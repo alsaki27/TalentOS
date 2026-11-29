@@ -21,6 +21,8 @@ it("gives staff a next action for LinkedIn's employer redirects", () => {
 
 describe("AI queue staff details", () => {
   it.each([
+    ["external_apply_jobsync_directapply", "LinkedIn directs applicants to JobSync DirectApply. Verify the employer’s application URL"],
+    ["unsupported_open_control", "Open the job in the candidate’s signed-in browser and check where Apply leads"],
     ["submission_endpoint_not_configured", "This worker PC has no validated submission endpoint"],
     ["submission_endpoint_mismatch", "The worker PC and TalentOS point to different submission endpoints"],
     ["submission_worker_update_required", "The worker PC did not confirm a compatible submission connection"],

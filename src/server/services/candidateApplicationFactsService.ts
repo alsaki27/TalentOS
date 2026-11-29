@@ -31,6 +31,7 @@ interface MissingQuestionRun {
   jobTitle: string | null;
   detectedAt: string | Date;
   questions: unknown;
+  requireNewApproval?: boolean;
 }
 
 interface MissingApplicationQuestion {
@@ -136,7 +137,8 @@ export async function listMissingApplicationQuestions(
       runs.push(...await query<MissingQuestionRun>(
         `SELECT DISTINCT ON (w.application_id) w.application_id AS "applicationId", w.status,
           w.job_id AS "jobId", j.title AS "jobTitle", w.completed_at AS "detectedAt",
-          w.result->'missingQuestions' AS questions
+          w.result->'missingQuestions' AS questions,
+          (w.result->>'reason' = 'missing_required_answers') AS "requireNewApproval"
         FROM browser_worker_queue_jobs w
         JOIN applications a ON a.id = w.application_id AND a.candidate_id = w.candidate_id AND a.job_id = w.job_id
         JOIN jobs j ON j.id = w.job_id
@@ -153,6 +155,7 @@ export async function listMissingApplicationQuestions(
   }
 
   const questions = new Map<string, MissingApplicationQuestion>();
+  const screeningReportedAt = new Map<string, number>();
   const seenApplications = new Set<string>();
   runs.sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime());
   for (const run of runs) {
@@ -164,6 +167,11 @@ export async function listMissingApplicationQuestions(
       const question = raw.trim().replace(/\s+/g, " ");
       if (!question || question.length > 400) continue;
       const key = applicationQuestionKey(question);
+      // The form can reject an existing approved value (for example an option
+      // the employer does not offer). That earlier approval cannot clear the report.
+      if (run.requireNewApproval && !screeningReportedAt.has(key)) {
+        screeningReportedAt.set(key, new Date(run.detectedAt).getTime());
+      }
       if (!questions.has(key)) {
         questions.set(key, {
           jobId: run.jobId,
@@ -176,9 +184,28 @@ export async function listMissingApplicationQuestions(
   }
 
   const entries = [...questions.values()];
-  const { blocked } = resolveApplicationFacts(facts, candidateId, "", profile, entries.map(entry => entry.question));
-  const unresolved = new Set(blocked.map(block => applicationQuestionKey(block.question)));
-  return entries.filter(entry => unresolved.has(applicationQuestionKey(entry.question)));
+  const pending = pendingReportedQuestions(candidateId, profile, facts, entries.map(entry => entry.question), screeningReportedAt);
+  return entries.filter(entry => pending.has(entry.question));
+}
+
+/** Shared by Profile Overview and the ticket-scoped staff answer form. */
+export function pendingReportedQuestions(
+  candidateId: string, profile: ApplicationFactProfile, facts: CandidateApplicationFact[],
+  questions: string[], screeningReportedAt: ReadonlyMap<string, number>,
+): Set<string> {
+  const { blocked, evidence } = resolveApplicationFacts(facts, candidateId, "", profile, questions);
+  const pending = new Set(blocked.map(block => block.question));
+  if (screeningReportedAt.size === 0) return pending;
+  const approvals = new Map(facts.filter(fact => fact.candidateId === candidateId)
+    .map(fact => [`${fact.id}:${fact.revision}`, fact.reviewedAt]));
+  for (const [question, source] of Object.entries(evidence)) {
+    const key = applicationQuestionKey(question);
+    const reportedAt = screeningReportedAt.get(key);
+    if (reportedAt === undefined) continue;
+    const approvedAt = approvals.get(`${source.factId}:${source.revision}`);
+    if (!approvedAt || !(Date.parse(approvedAt) > reportedAt)) pending.add(question);
+  }
+  return pending;
 }
 
 export async function createApplicationFactDraft(

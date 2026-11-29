@@ -23,7 +23,7 @@ vi.mock("@/server/db/neon", () => ({
   } }),
 }));
 import { approveAiTicketAnswer, getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
-import { getApprovedApplicationAnswers } from "@/server/services/candidateApplicationFactsService";
+import { getApprovedApplicationAnswers, listCandidateApplicationFacts, listMissingApplicationQuestions } from "@/server/services/candidateApplicationFactsService";
 import { GET as history } from "@/app/api/ai-apply-queue/[id]/history/route";
 
 // Never use the application's DATABASE_URL. This test needs an explicitly supplied disposable local database.
@@ -36,9 +36,9 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
     db.client = new Client({ connectionString: url });
     await db.client.connect();
     await db.client.query(`CREATE TEMP TABLE candidates(id uuid PRIMARY KEY,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text);
-      CREATE TEMP TABLE jobs(id uuid PRIMARY KEY,is_active boolean,apply_url text,source_url text);
+      CREATE TEMP TABLE jobs(id uuid PRIMARY KEY,is_active boolean,apply_url text,source_url text,title text);
       CREATE TEMP TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,applied_at timestamptz,ae_applied_at timestamptz,application_stage text,ae_stage text);
-      CREATE TEMP TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY,application_id uuid,candidate_id uuid,job_id uuid,job_url text,queue_lane text,status text,result jsonb,created_at timestamptz);`);
+      CREATE TEMP TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY,application_id uuid,candidate_id uuid,job_id uuid,job_url text,queue_lane text,status text,result jsonb,created_at timestamptz,completed_at timestamptz DEFAULT now(),browser_policy jsonb);`);
     await db.client.query((await readFile("sql/neon_fixes/136_candidate_application_facts.sql", "utf8"))
       .replace("CREATE TABLE IF NOT EXISTS candidate_application_facts", "CREATE TEMP TABLE candidate_application_facts"));
     await db.client.query("INSERT INTO candidates(id) VALUES ($1),($2)", [candidate, otherCandidate]);
@@ -65,12 +65,41 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
     await db.client!.query("INSERT INTO browser_worker_queue_jobs(id,application_id,queue_lane,status,created_at) VALUES ($1,$2,'ai_apply','queued',now())", [randomUUID(),application]);
     expect(await getAiTicketQuestions(application)).toEqual({candidateId:null,questions:[]});
   });
+  it("keeps a pinned employer's rejected answer visible to staff until a new candidate-wide approval", async () => {
+    const ticket = randomUUID(), posting = randomUUID(), run = randomUUID(), label = "Preferred schedule";
+    const origin = "https://careers.example.org", jobUrl = origin + "/jobs/42";
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+    try {
+      await db.client!.query("INSERT INTO jobs(id,is_active,apply_url,title) VALUES($1,true,$2,'Engineer')", [posting,jobUrl]);
+      await db.client!.query("INSERT INTO applications VALUES($1,$2,$3,null,null,'ready_for_application',null)",[ticket,otherCandidate,posting]);
+      await db.client!.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,job_url,queue_lane,status,result,created_at,completed_at,browser_policy)
+        VALUES($1,$2,$3,$4,$5,'ai_apply','needs_human',$6,now()-interval '1 hour',now()-interval '1 hour',$7)`,
+        [run,ticket,otherCandidate,posting,jobUrl,JSON.stringify({reason:"missing_required_answers",missingQuestions:[label]}),
+          JSON.stringify({origin,receiptUrl:origin+"/confirmation"})]);
+      await approveAiTicketAnswer(ticket,actor,{question:label,valueType:"option",answer:"Morning"});
+      // Same approved value was present before the employer later reported a mismatch.
+      await db.client!.query("UPDATE browser_worker_queue_jobs SET completed_at=now() WHERE id=$1",[run]);
+      const pending = async (id:string) => listMissingApplicationQuestions(id,{},await listCandidateApplicationFacts(id));
+      expect(await getAiTicketQuestions(ticket)).toEqual({candidateId:otherCandidate,questions:[label]});
+      expect((await pending(otherCandidate)).map(x=>x.question)).toEqual([label]);
+      expect((await pending(candidate)).map(x=>x.question)).not.toContain(label);
+      await approveAiTicketAnswer(ticket,actor,{question:label,valueType:"option",answer:"Evenings"});
+      expect(await getAiTicketQuestions(ticket)).toEqual({candidateId:otherCandidate,questions:[]});
+      expect(await pending(otherCandidate)).toEqual([]);
+      expect((await getApprovedApplicationAnswers(otherCandidate,posting)).answers[label]).toBe("Evenings");
+      // A later change of destination invalidates the historical report.
+      await db.client!.query("UPDATE browser_worker_queue_jobs SET completed_at=now() WHERE id=$1",[run]);
+      await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1",[posting,origin+"/jobs/other"]);
+      expect(await getAiTicketQuestions(ticket)).toEqual({candidateId:null,questions:[]});
+      expect(await pending(otherCandidate)).toEqual([]);
+    } finally { vi.unstubAllEnvs(); }
+  });
   it("shows prior handoff and worker reasons with stable, ticket-scoped history pagination", async () => {
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true");
     try {
       await db.client!.query(`ALTER TABLE browser_worker_queue_jobs ADD COLUMN worker_id uuid,ADD COLUMN requested_by uuid,ADD COLUMN pickup_after timestamptz,
-        ADD COLUMN started_at timestamptz,ADD COLUMN completed_at timestamptz,ADD COLUMN lease_expires_at timestamptz,ADD COLUMN attempt integer;
+        ADD COLUMN started_at timestamptz,ADD COLUMN lease_expires_at timestamptz,ADD COLUMN attempt integer;
         CREATE TEMP TABLE browser_worker_submission_attempts(request_id uuid,status text,expires_at timestamptz,observed_reason text,
           observed_at timestamptz,confirmed_at timestamptz,external_reference text);
         CREATE TEMP TABLE browser_worker_queue_workers(id uuid,label text);
