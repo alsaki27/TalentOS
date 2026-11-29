@@ -104,7 +104,7 @@ export async function requireCurrentUser(allowedRoles?: UserRole[]) {
   return { context, response: null };
 }
 
-/** Restrict contract file access to admin, manager, and co-manager role variants. */
+/** Restrict contract file access to the approved contract role keys. */
 export async function requireCandidateContractAccess() {
   const { context, response } = await requireCurrentUser(["admin", "manager"]);
   if (response) return { context: null, response };
