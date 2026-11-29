@@ -68,9 +68,13 @@ describe("dedicated browser worker queue routes", () => {
   it("strips tracking from a native posting and rejects deceptive or noncanonical URL shapes", () => {
     const posting = "https://www.linkedin.com/jobs/view/123";
     expect(browserQueueJobUrl(` ${posting}/?trackingId=EG%3D&refId=test `)).toBe(posting);
+    expect(browserQueueJobUrl("https://www.linkedin.com/jobs/view/3d-designer-at-example-123/?refId=test")).toBe(posting);
     for (const invalid of [`${posting}#other`, `${posting}?x=1#fragment`, `${posting}/apply`,
       `${posting}${"0".repeat(25)}`, "https://www.linkedin.com.evil.test/jobs/view/123",
-      "https://www.indeed.com/jobs/view/123", `${posting}?raw=space x`, `${posting}\n`]) {
+      "https://www.indeed.com/jobs/view/123", "https://www.linkedin.com/jobs/search/?currentJobId=123",
+      "https://www.linkedin.com/jobs/collections/recommended/?currentJobId=123", "https://www.linkedin.com/jobs/view/123-456",
+      "https://www.linkedin.com/jobs/view/role--123", "https://www.linkedin.com/jobs/view/role-00123",
+      "https://www.linkedin.com/jobs/view/role-123/more", `${posting}?raw=space x`, `${posting}\n`]) {
       expect(browserQueueJobUrl(invalid)).toBeNull();
     }
   });

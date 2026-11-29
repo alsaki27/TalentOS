@@ -8,6 +8,7 @@ export interface EmployerBrowserPolicy {
   referenceLabel: string;
   postingLinkLabel: string;
   submitUrl?: string;
+  singlePageSubmit?: true;
 }
 export const LINKEDIN_ORIGIN = "https://www.linkedin.com";
 interface LinkedInPolicy {
@@ -50,7 +51,8 @@ export function parseEmployerPolicy(value: unknown): EmployerBrowserPolicy | nul
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const p = value as Record<string, unknown>;
   const origin = employerBrowserOrigin(p.origin);
-  if (!origin || Object.keys(p).some(key => !["origin","receiptUrl","submitUrl",...labels].includes(key)) || typeof p.receiptUrl !== "string" ||
+  if (!origin || Object.keys(p).some(key => !["origin","receiptUrl","submitUrl","singlePageSubmit",...labels].includes(key)) ||
+      ("singlePageSubmit" in p && p.singlePageSubmit !== true) || typeof p.receiptUrl !== "string" ||
       !p.receiptUrl.startsWith(origin + "/") || p.receiptUrl.length > 2048 ||
       labels.some(k => typeof p[k] !== "string" || !(p[k] as string).trim() || (p[k] as string).trim().replace(/\s+/g," ") !== p[k] ||
         (p[k] as string).length > 160 || /[\p{Cc}\p{Cf}]/u.test(p[k] as string)) ||
@@ -66,7 +68,7 @@ export function parseEmployerPolicy(value: unknown): EmployerBrowserPolicy | nul
   } catch { return null; }
   return { origin, receiptUrl: p.receiptUrl, submitLabel: p.submitLabel as string, confirmationHeading: p.confirmationHeading as string,
     referenceLabel: p.referenceLabel as string, postingLinkLabel: p.postingLinkLabel as string,
-    ...(typeof p.submitUrl === "string" ? { submitUrl: p.submitUrl } : {}) };
+    ...(typeof p.submitUrl === "string" ? { submitUrl: p.submitUrl } : {}), ...(p.singlePageSubmit === true ? {singlePageSubmit:true} : {}) };
 }
 
 export function configuredEmployerPolicies(): EmployerBrowserPolicy[] {
