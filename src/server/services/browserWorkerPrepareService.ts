@@ -45,9 +45,9 @@ function id(value: unknown, name: string, uuid = false): string {
 function allowedKeys(body: Record<string, unknown>, keys: string[]) {
   if (Object.keys(body).some(key => !keys.includes(key))) throw new BrowserWorkerPrepareError(400, "Unknown request field");
 }
-export async function readPrepareJson(request: Request): Promise<unknown> {
-  const maxBytes = 32_768;
-  const tooLarge = () => new BrowserWorkerPrepareError(413, "Request body exceeds 32 KiB");
+export async function readPrepareJson(request: Request, maxKiB: 32 | 64 = 32): Promise<unknown> {
+  const maxBytes = maxKiB * 1024;
+  const tooLarge = () => new BrowserWorkerPrepareError(413, `Request body exceeds ${maxKiB} KiB`);
   if (Number(request.headers.get("content-length")) > maxBytes) throw tooLarge();
   if (!request.body) throw new BrowserWorkerPrepareError(400, "Invalid JSON");
   const reader = request.body.getReader();

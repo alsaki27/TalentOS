@@ -24,6 +24,7 @@ import { CandidateResumeFiles } from "@/components/candidates/CandidateResumeFil
 import { CandidateProfileSummary } from "@/components/candidates/CandidateProfileSummary";
 import overviewStyles from "@/components/candidates/CandidateProfileOverview.module.css";
 import { CandidateApplicationFactsPanel } from "@/components/candidates/CandidateApplicationFactsPanel";
+import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
 import { CandidateSubmissionRecords } from "@/components/candidates/CandidateSubmissionRecords";
 import CandidateApplicationsDashboard from "@/components/candidates/CandidateApplicationsDashboard";
 import CustomInterviewHub from "@/components/candidates/CustomInterviewHub";
@@ -42,6 +43,7 @@ interface BaseResumeSummary {
 
 interface Application {
   id: string;
+  app_number?: number | null;
   status: string;
   applied_at: string;
   resume_filename: string | null;
@@ -378,6 +380,11 @@ export default function CandidateProfilePage() {
   const [passwordResetting, setPasswordResetting] = useState(false);
   const [passwordResetMessage, setPasswordResetMessage] = useState("");
   const [activeTab, setActiveTab] = useState<CandidateProfileTab>(() => initialCandidateProfileTab(searchParams.get("tab")));
+  const aiApplyTicket = searchParams.get("aiApplyTicket");
+  const answerTicket = aiApplyTicket ? candidate?.applications.find(app => app.id === aiApplyTicket) : undefined;
+  useEffect(() => {
+    if (aiApplyTicket) setActiveTab("Profile Overview");
+  }, [aiApplyTicket]);
   const [evidence, setEvidence] = useState<Evidence[]>([]);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [showAddEvidence, setShowAddEvidence] = useState(false);
@@ -1136,6 +1143,9 @@ export default function CandidateProfilePage() {
             <CandidateTimezoneCard compact candidateName={candidate.name} timezone={candidate.timezone} currentLocation={candidate.current_location} />
             <CandidateOptCountdownCard compact candidateId={candidate.id} candidateName={candidate.name} />
           </div>
+          {answerTicket && <AiApplyTicketAnswer key={answerTicket.id}
+            candidateId={candidate.id} applicationId={answerTicket.id} appNumber={answerTicket.app_number ?? null} />}
+          {aiApplyTicket && !answerTicket && <p className="card" role="alert">The linked ticket does not belong to this candidate.</p>}
           <CandidateApplicationFactsPanel
             key={candidate.id}
             candidateId={candidate.id}

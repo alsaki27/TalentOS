@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ASSIGNMENT_MANAGER_ROLES, getCurrentUserContext, hasRole } from "@/lib/auth";
 import { applicationAutomation } from "@/lib/applicationAutomation";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { logActivity } from "@/lib/activity";
 import { EASTERN_TIME_ZONE, isInterviewTimeZone } from "@/lib/easternTime";
 import { triggerWebhooks } from "@/lib/webhookEngine";
@@ -12,6 +13,7 @@ import { queryOne, execute } from "@/server/db/neon";
 import { backgroundDispatch } from "@/server/lib/waitUntil";
 import {
   ApplicationStageChangedError,
+  assertManualApplyAvailable,
   findApplicationById,
   updateApplication,
   deleteApplication,
@@ -23,6 +25,7 @@ import {
   RESUME_RELEASE_REQUIRED_MESSAGE, ResumeReleaseChangedError, ResumeReleaseError, ResumeReleaseUpdatingError,
 } from "@/server/services/resumeEvidenceReleaseService";
 import { buildAppliedApplicationUpdates } from "@/server/services/applicationAppliedStage";
+import { dispatchReviewedAiTicket } from "@/server/services/aiApplyRoutingService";
 
 const AE_STAGES = ["in_ai_pipeline", "ready_for_review", "ready_for_application", "applied"] as const;
 type CustomInterviewStatusTransition = {
@@ -303,6 +306,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   try {
     let resumeRelease: Awaited<ReturnType<typeof approveEvidenceResumeForApplication>>;
+    if (approveAndApply && isAiApplyQueueEnabled()) await assertManualApplyAvailable(params.id);
     const entersReadyStage = updates.ae_stage === "ready_for_application" && effectiveStage !== "ready_for_application";
     if (entersReadyStage || reapproveResume) {
       try {
@@ -332,6 +336,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       ? { stage: effectiveStage, reviewStatus: previousReviewStatus }
       : undefined);
     const stageWriteMs = Math.round(performance.now() - stageWriteStarted);
+    if (updates.ae_reviewed_by_user_id || updates.review_status === "approved") {
+      // The review and its handoff row have committed. An idle authorized worker
+      // can pick up the durable handoff if this request ends before dispatch.
+      await dispatchReviewedAiTicket(params.id).catch(() => console.error("[AI Apply] Reviewed ticket still pending dispatch", params.id));
+    }
 
     // Team reports count completed workflow actions, not page views or repeated
     // saves. These events are written only when the application crosses the

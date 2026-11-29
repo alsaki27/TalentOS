@@ -1,0 +1,60 @@
+# Confirmed AI submissions
+
+The Application Queue hands an eligible reviewed pilot ticket to its registered worker PC. For an already-reviewed LinkedIn ticket, staff can click **Submit LinkedIn application** directly on the row. With one compatible registered PC, the first click queues the full browser submission. If multiple PCs qualify, staff choose the PC. An accepted queue request shows up in the AI Auto Apply Queue; **AE Applied** requires a confirmed receipt. Candidates outside the pilot retain the existing **Prepare LinkedIn** draft action.
+
+## LinkedIn Easy Apply in the candidate’s browser
+
+Apply migrations 152 through 155 in order. To pilot one reviewed ticket, configure `AI_APPLY_ROLLOUT=pilot`, `AI_APPLY_PILOT_CANDIDATE_IDS` with the candidate UUID, and `AI_APPLY_PILOT_APPLICATION_IDS` with the ticket UUID. Enable `BROWSER_WORKER_QUEUE_ENABLED`, `AI_APPLY_QUEUE_ENABLED`, `AI_APPLY_SUBMISSION_ENABLED` and the separate `AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED` switch. Configure the updated PC worker to advertise `https://www.linkedin.com` with the candidate’s registered profile. The LinkedIn switch defaults to off. Enrolled rows then display a paused submission action. An explicit submit request cannot fall back to a draft. Keep the AI queue enabled while reconciling any in-flight or uncertain tickets.
+
+For a reviewed AI queue ticket, TalentOS strips LinkedIn tracking parameters, pins the posting and selected PDF, and offers the job to a compatible PC. The PC must verify Easy Apply Review before requesting its single-use reservation. The worker reports the site’s application-specific reference with the canonical posting URL after verifying confirmation. TalentOS checks the reservation and records **AE Applied** once. A posting ID, a click, or a generic success message alone does not constitute a receipt. If confirmation is unavailable, the ticket returns for staff to check LinkedIn’s application history. No second application is started automatically. These paths have been exercised with local fixtures.
+
+### Starting the Windows lab with previously reviewed LinkedIn tickets
+
+During its configured hours, the lab PC advertises its candidate mappings and LinkedIn submission capability. New staff reviews create handoffs. An idle poll can also discover an older ready ticket with an identifiable reviewer, an active candidate in Applying, an open LinkedIn posting, and the selected approved archived PDF. Existing submission attempts and staff-action blockers remain protected. If more than one qualified PC advertises the same candidate, staff can select the PC on the ticket.
+
+Start with one candidate UUID and one application UUID. Omit the optional application setting when all eligible tickets of the pilot candidates may run. Use `AI_APPLY_ROLLOUT=all` only when enrollment can expand to all eligible candidates with configured workers. Worker startup, working hours and status messages are documented in the Windows package's **START-HERE.md**.
+
+## Employer forms in the candidate’s browser
+
+Apply database migrations 152 through 155 in order on the intended environment before enabling this path. Enable `BROWSER_WORKER_QUEUE_ENABLED`, `AI_APPLY_QUEUE_ENABLED` and `AI_APPLY_SUBMISSION_ENABLED` and configure `AI_APPLY_BROWSER_SUBMIT_SITES` with the employer's verified details. The default is an empty list. Each worker PC must separately advertise that employer origin and have the candidate's registered profile.
+
+The following employer and labels illustrate the format. Obtain the actual posting, form target, receipt page, accessible labels and stable reference from the employer before enabling a site.
+
+```json
+[{
+  "origin": "https://careers.employer.example",
+  "submitUrl": "https://careers.employer.example/applications",
+  "submitLabel": "Submit application",
+  "receiptUrl": "https://careers.employer.example/application-received",
+  "confirmationHeading": "Application received",
+  "referenceLabel": "Application reference",
+  "postingLinkLabel": "Job posting"
+}]
+```
+
+The optional `submitUrl` pins the form action when it differs from the posting URL. The server pins the policy, candidate, posting, résumé and PC when staff hand off the ticket. The worker claims an exact-origin job, receives `browserPolicy` and gets the approved answers with `browserSubmission.factsDigest`. After verifying Review, it reports `submissionReady: true, browserReview: true` and requests a single `browser-attempt` with the original worker credential and lease. A second request cannot reserve the same application.
+
+After a click, the PC sends the employer reference, posting URL, receipt URL, acceptance time and attempt ID to `browser-receipt`. TalentOS checks the registered PC, lease, pinned policy and attempt binding. The audit identifies this evidence as `worker_browser`. A confirmed receipt changes the canonical stage to **AE Applied** once. Uncertain delivery requires a check against the employer’s records. A stored receipt can be reconciled through the existing staff action if another stage change interrupted synchronization. Reconciliation never repeats Submit.
+
+Each employer form needs a qualified preparation adapter and a matching receipt. LinkedIn uses its own policy. Indeed and Glassdoor require separate adapters.
+
+## Provider configuration
+
+Keep submission disabled until the provider can verify acceptance for a specific posting and candidate. Enable both queue flags, `BROWSER_WORKER_QUEUE_ENABLED` and `AI_APPLY_QUEUE_ENABLED`, for the AI lane. Only enable `AI_APPLY_SUBMISSION_ENABLED=true` when the following server settings are available.
+
+| Setting | Purpose |
+| --- | --- |
+| `AI_APPLY_PROVIDER_ID` | Name agreed with the provider |
+| `AI_APPLY_PROVIDER_ENDPOINT` | Exact authorized HTTPS submission URL |
+| `AI_APPLY_GRANT_KEY` | Random 32-byte hex secret shared only by TalentOS and the provider |
+| `AI_APPLY_RECEIPT_PUBLIC_KEY` | Provider’s Ed25519 public key in PEM format. The private key stays with the provider. |
+
+## Protocol
+
+1. A correctly leased AI worker gets `submission` metadata with the approved facts. It reports `prepared / final_review_ready` with `submissionReady: true` only after it has verified Review and is ready to use its registered provider.
+2. The worker posts `{ factsDigest, profileVersion }` to `/api/browser-worker/v3/jobs/{requestId}/submission-attempt` with the original worker and lease headers. TalentOS rechecks the application snapshot, PC, profile, approved answers and PDF, persists one reservation per application and returns `{ attemptId, requestId, provider, endpoint, expiresAt, grant }` once.
+3. The provider verifies the grant before any employer action. The grant is `base64url(JSON).base64url(HMAC-SHA256)`. Verify the signature over the first segment using the hex-decoded grant key. Check version 1, purpose `talentos.submit`, provider, expiry and all bound identifiers. The provider must atomically deduplicate by attempt ID and verify the actual destination, candidate, facts and résumé against the grant. A connection error after dispatch requires reconciliation.
+4. The provider returns `{ receipt, signature }` only for independently verified employer acceptance. The receipt carries the bound identifiers, a unique provider reference and an ISO UTC acceptance time with milliseconds. Sign the UTF-8 JSON array returned by `submissionReceiptMessage` in the provider module. The signature is unpadded base64url. The worker can forward this envelope, and the provider can also deliver it directly to `/api/browser-worker/v3/jobs/{requestId}/submission-receipt` after the worker lease expires.
+5. TalentOS validates the existing attempt’s pinned receipt key, exact binding and acceptance time. It writes the signed receipt with the AE Applied transition and history, attributed to **AI Auto Apply**. If a staff stage change conflicts, the signed receipt is retained as **Receipt sync pending**. Replaying only that receipt after reconciliation can finish the update. An unknown delivery blocks every new submission reservation for the application.
+
+While the grant is current the AI queue can show **Submitting**. The PC can post `{ attemptId, reason }` to `/api/browser-worker/v3/jobs/{requestId}/submission-observation` with its original worker and lease credentials. TalentOS retains the first observed issue and its time. The allowed reasons are a provider timeout, unavailable response, mismatched or rejected receipt, and unavailable TalentOS receipt acknowledgement. Once the grant expires without evidence, or the worker reports one of those issues, staff see the ticket with the available reason. A signed receipt takes precedence over a worker observation.

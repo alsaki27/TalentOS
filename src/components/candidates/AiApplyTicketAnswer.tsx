@@ -1,0 +1,109 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { APPLICATION_FACT_KINDS, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
+
+const kindLabels: Record<ApplicationFactValueKind, string> = {
+  text: "Text", boolean: "Yes or No", integer: "Whole number", decimal: "Decimal number", date: "Date", option: "Exact option label",
+};
+
+export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber }: { candidateId: string; applicationId: string; appNumber: number | null }) {
+  const [questions, setQuestions] = useState<string[]>([]);
+  const [question, setQuestion] = useState("");
+  const [valueType, setValueType] = useState<ApplicationFactValueKind>("text");
+  const [value, setValue] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [version, setVersion] = useState(0);
+  const panel = useRef<HTMLElement>(null);
+  const sending = useRef(false);
+  const endpoint = `/api/applications/${encodeURIComponent(applicationId)}/ai-apply-answer`;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true); setError("");
+    async function load() {
+      try {
+        const res = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || "Could not read this ticket’s questions.");
+        if (controller.signal.aborted) return;
+        if (body.candidateId && body.candidateId !== candidateId) throw new Error("The linked ticket belongs to a different candidate.");
+        const pending: string[] = body.questions;
+        setQuestions(pending);
+        const requested = new URLSearchParams(window.location.hash.slice(1)).get("question");
+        setQuestion(requested && pending.includes(requested) ? requested : pending.length === 1 && !requested ? pending[0] : "");
+        setValue(""); setValueType("text");
+        if (requested && !pending.includes(requested)) setNotice("The linked question is no longer awaiting an answer.");
+      } catch (cause) {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not read this ticket’s questions.");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [candidateId, endpoint, version]);
+
+  useEffect(() => {
+    panel.current?.scrollIntoView?.({ block: "start" });
+    panel.current?.focus({ preventScroll: true });
+  }, [applicationId]);
+
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (sending.current || !questions.includes(question) || !value.trim()) return;
+    const answer = valueType === "boolean" ? value === "true" : valueType === "decimal" || valueType === "integer" ? Number(value) : value.trim();
+    if (typeof answer === "number" && (!Number.isFinite(answer) || (valueType === "integer" && !Number.isSafeInteger(answer)))) {
+      setError("Enter a valid number for this answer type."); return;
+    }
+    sending.current = true; setSaving(true); setError(""); setNotice("");
+    try {
+      const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, valueType, answer }) });
+      const body = await res.json();
+      if (!res.ok || body.approved !== true) throw new Error(body.error || "Could not approve the answer.");
+      setQuestions(previous => previous.filter(q => q !== question));
+      setQuestion(""); setValue(""); setValueType("text");
+      setNotice("Answer approved for this candidate. Return to the Application Queue when the ticket is ready to retry.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not approve the answer."); }
+    finally { sending.current = false; setSaving(false); }
+  }
+
+  return <section ref={panel} tabIndex={-1} className="card" style={{ marginBottom: 16, scrollMarginTop: 80 }} aria-labelledby="ai-apply-answer-heading">
+    <h3 id="ai-apply-answer-heading">AI Auto Apply questions{appNumber ? ` · A#${appNumber}` : ""}</h3>
+    {loading && <p role="status">Loading questions…</p>}
+    {error && <p role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {!loading && !error && questions.length === 0 && !notice && <p>No answers are pending for this ticket.</p>}
+    {!loading && questions.length > 0 && <form onSubmit={save} style={{ display: "grid", gap: 10, maxWidth: 650 }}>
+      <p className="muted">Save a verified answer for reuse across this candidate’s applications.</p>
+      <label>Pending question
+        <select className="input" aria-label="Pending question" value={question} required disabled={saving} onChange={e => {
+          setQuestion(e.target.value); setValue(""); setValueType("text"); setError(""); setNotice("");
+        }}><option value="">Select a question</option>{questions.map(q => <option key={q} value={q}>{q}</option>)}</select>
+      </label>
+      {question && <>
+        <label>Value type <select className="input" aria-label="Value type" value={valueType} disabled={saving} onChange={e => {
+          setValueType(e.target.value as ApplicationFactValueKind); setValue("");
+        }}>{APPLICATION_FACT_KINDS.map(kind => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}</select></label>
+        <label>Answer {valueType === "boolean" ? <select className="input" aria-label="Answer" required value={value} disabled={saving} onChange={e => setValue(e.target.value)}>
+          <option value="">Choose Yes or No</option><option value="true">Yes</option><option value="false">No</option>
+        </select> : valueType === "text" ? <textarea className="input" aria-label="Answer" required maxLength={1500} value={value}
+          disabled={saving} onChange={e => setValue(e.target.value)} /> :
+          <input className="input" aria-label="Answer" required type={valueType === "date" ? "date" : valueType === "option" ? "text" : "number"}
+            step={valueType === "integer" ? "1" : valueType === "decimal" ? "any" : undefined} maxLength={1500}
+            value={value} disabled={saving} onChange={e => setValue(e.target.value)} />}</label>
+        <div><button type="submit" className="btn-primary" disabled={saving || !value.trim()}>{saving ? "Saving…" : "Save and approve"}</button></div>
+      </>}
+    </form>}
+    <div className="action-group" style={{ marginTop: 12 }}>
+      <Link href={appNumber ? `/application-queue?ticket=${appNumber}` : "/application-queue"} className="btn-outline btn-sm">Return to ticket</Link>
+      <button type="button" className="btn-outline btn-sm" disabled={saving || loading}
+        onClick={() => setVersion(v => v + 1)}>Refresh questions</button>
+    </div>
+  </section>;
+}

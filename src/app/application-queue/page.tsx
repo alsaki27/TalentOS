@@ -16,8 +16,10 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { LegacyPageFitBatch, type LegacyPageFitResult } from "./components/LegacyPageFitBatch";
-import { LinkedInWorkerActions, LinkedInWorkerSetup, type RegisteredBrowserWorker } from "./components/LinkedInWorkerActions";
-import { browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
+import { LinkedInWorkerSetup, type RegisteredBrowserWorker } from "./components/LinkedInWorkerActions";
+import { QueueBrowserActions } from "./components/QueueBrowserActions";
+import { RunBadge, RunDetails } from "../ai-apply-queue/AiApplyActivity";
+import { aiApplyReason, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 
 interface PageFitMetrics {
   pageCount: number;
@@ -31,6 +33,8 @@ interface PageFitMetrics {
 
 interface QueueItem {
   id: string;
+  ai_apply?: AiApplyActivity | null;
+  ai_apply_enrolled?: boolean;
   app_number: number | null;
   status: string;
   assigned_by: string | null;
@@ -103,6 +107,7 @@ interface TeamUser {
   display_name: string;
   role: string;
 }
+
 
 interface QueueStats {
   all: number;
@@ -315,6 +320,9 @@ export default function ApplicationQueuePage() {
   const [users, setUsers] = useState<TeamUser[]>([]);
   const [me, setMe] = useState<{ profile: { user_id: string; role: string } } | null>(null);
   const [registeredWorkers, setRegisteredWorkers] = useState<RegisteredBrowserWorker[] | null>(null);
+  const [aiApplyEnabled, setAiApplyEnabled] = useState(false);
+  const [linkedInSubmitEnabled, setLinkedInSubmitEnabled] = useState(false);
+  const [employerOrigins, setEmployerOrigins] = useState<string[]>([]);
   const [workerListVersion, setWorkerListVersion] = useState(0);
   const workerManager = me?.profile?.role === "admin" || me?.profile?.role === "manager";
   useEffect(() => {
@@ -353,6 +361,13 @@ export default function ApplicationQueuePage() {
   const [filterCandidates, setFilterCandidates] = useState<{ id: string; name: string }[]>([]);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  useEffect(() => {
+    const ticketNumber = new URLSearchParams(window.location.search).get("ticket");
+    if (ticketNumber && /^\d{1,12}$/.test(ticketNumber)) {
+      setSearchInput(`A#${ticketNumber}`);
+      setSearch(`A#${ticketNumber}`);
+    }
+  }, []);
   const [pageInput, setPageInput] = useState("");
   const [pageError, setPageError] = useState("");
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -457,6 +472,9 @@ export default function ApplicationQueuePage() {
         meRes?.ok ? meRes.json() : null,
       ]);
       if (requestId !== loadRequestRef.current || currentQuery !== currentQueryRef.current) return;
+      setAiApplyEnabled(data.aiApplyEnabled === true);
+      setLinkedInSubmitEnabled(data.linkedInBrowserSubmissionEnabled === true);
+      setEmployerOrigins(Array.isArray(data.employerSubmissionOrigins) ? data.employerSubmissionOrigins : []);
       const newTotal = data.total ?? 0;
       const tp = Math.max(1, Math.ceil(newTotal / pageSize));
       if (pn > tp && pn > 1) return load(tp, clearFeedback, isBackgroundPoll);
@@ -524,6 +542,19 @@ export default function ApplicationQueuePage() {
   function refreshQueueInPlace() {
     return load(requestedPageRef.current, false, true);
   }
+
+  useEffect(() => {
+    if (!aiApplyEnabled) return;
+    let refreshing = false;
+    async function refreshVisibleQueue() {
+      if (document.visibilityState !== "visible" || refreshing) return;
+      refreshing = true;
+      try { await refreshQueueInPlace(); } finally { refreshing = false; }
+    }
+    const interval = setInterval(refreshVisibleQueue, 30000);
+    window.addEventListener("focus", refreshVisibleQueue);
+    return () => { clearInterval(interval); window.removeEventListener("focus", refreshVisibleQueue); };
+  }, [aiApplyEnabled]);
 
   const hasOtherActiveFilters = Boolean(searchInput || candidateFilter || stageFilter || fitScoreFilter || ownerFilter || priorityFilter || reviewFilter || qcStatusFilter || workModeFilter);
   const hasActiveFilters = hasOtherActiveFilters || Boolean(timeWindow) || viewFilter !== "all";
@@ -1290,6 +1321,7 @@ export default function ApplicationQueuePage() {
           <div className="page-kicker">Assigned tickets, AI agent pipeline, and review gates.</div>
         </div>
         <div className="header-actions">
+          {aiApplyEnabled && <Link className="btn-outline" href="/ai-apply-queue">AI Auto Apply Queue</Link>}
           <button className="btn-outline" onClick={() => load(page)} disabled={loading}>
             {loading ? "⟳" : "⟳ Refresh"}
           </button>
@@ -1731,7 +1763,8 @@ export default function ApplicationQueuePage() {
                           text on near-black. The global `select option` rule (solid
                           surface background + solid ink text) is reliably readable. */}
                       {Object.entries(AE_STAGE_LABELS).map(([value, label]) => (
-                        <option key={value} value={value}>{label}</option>
+                        <option key={value} value={value} disabled={value === "applied" &&
+                          ["submitting", "submission_unknown", "receipt_sync_pending"].includes(item.ai_apply?.status ?? "")}>{label}</option>
                       ))}
                     </select>
                     {pendingStages[item.id] && (
@@ -1763,6 +1796,10 @@ export default function ApplicationQueuePage() {
                         Reviewed by {item.ae_reviewed_by_name}
                       </div>
                     )}
+                    {item.ai_apply && <div className="queue-stage-meta">
+                      <RunBadge status={item.ai_apply.status} />
+                      {item.ai_apply.reason && <div>{aiApplyReason(item.ai_apply.reason)}</div>}
+                    </div>}
                     {item.ae_applied_by_name && (
                       <div className="queue-stage-meta queue-stage-meta-applied" title={item.ae_applied_at ? new Date(item.ae_applied_at).toLocaleString() : undefined}>
                         Applied by {item.ae_applied_by_name}
@@ -1790,13 +1827,13 @@ export default function ApplicationQueuePage() {
 
                   <td>
                     <div className="action-group" style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                      {registeredWorkers && item.candidates?.status === "active" && item.candidates.pipeline_stage === "applying" &&
-                        item.jobs?.is_active && !item.applied_at && !item.ae_applied_at &&
-                        ["assigned", "in_progress", "stacked"].includes(item.status) &&
-                        (item.effective_application_stage ?? item.ae_stage) === "ready_for_application" &&
-                        (item.review_status === "approved" || item.review_status === "not_required") &&
-                        browserQueueJobUrl(item.jobs.apply_url?.trim() || item.jobs.source_url) &&
-                        <LinkedInWorkerActions applicationId={item.id} candidateId={item.candidates.id} workers={registeredWorkers} />}
+                      <QueueBrowserActions item={item} aiEnabled={aiApplyEnabled} linkedInSubmitEnabled={linkedInSubmitEnabled}
+                        employerOrigins={employerOrigins} workers={registeredWorkers}
+                        onReconciled={() => { void refreshQueueInPlace(); setFeedback({ kind: "success", text: "AE Applied recorded from the verified receipt." }); }}
+                        onQueued={() => {
+                          void refreshQueueInPlace();
+                          setFeedback({ kind: "success", text: "Request recorded. Check the AI Auto Apply Queue for the outcome." });
+                        }} />
                       {(item.jobs?.source_url || item.id) && (
                         <button
                           className="btn-compact btn-sm"
@@ -1865,6 +1902,11 @@ export default function ApplicationQueuePage() {
           <div className="modal" onClick={e => e.stopPropagation()}>
             <h2>Edit{editing.candidates ? ` — ${editing.candidates.name}` : ""}</h2>
             <div className="modal-body" style={{ display: "grid", gap: 12 }}>
+              {editing.ai_apply && editing.candidates && <details className="card">
+                <summary>AI Auto Apply activity</summary>
+                <RunDetails activity={editing.ai_apply} applicationId={editing.id} candidateId={editing.candidates.id}
+                  onReconciled={() => { setEditing(null); void refreshQueueInPlace(); setFeedback({ kind: "success", text: "AE Applied recorded from the verified receipt." }); }} />
+              </details>}
               <div className="field-group">
                 <label>Owner</label>
                 <select className="input" value={editing.assigned_to_user_id || ""} onChange={e => setEditing({ ...editing, assigned_to_user_id: e.target.value, assigned_to: users.find(u => u.user_id === e.target.value)?.display_name || "" })}>

@@ -1,0 +1,522 @@
+import { createHash, createHmac, generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { Pool } from "pg";
+import type { BrowserType } from "@playwright/test";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { submissionReceiptMessage, verifiedSubmissionReceipt, type SubmissionReceipt } from "@/server/services/browserWorkerSubmissionProvider";
+import { claimBrowserQueueJob, getBrowserQueueArtifact, getBrowserQueueFacts, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
+import { routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
+import { POST as claimFromLab } from "@/app/api/browser-worker/v3/claims/route";
+import { parseEmployerPolicy } from "@/server/services/browserWorkerEmployerPolicy";
+import { reserveEmployerBrowserAttempt, recordEmployerBrowserReceipt } from "@/server/services/browserWorkerSubmissionService";
+import { reconcileBrowserSubmission, recordSubmissionObservation, reserveBrowserSubmission, retryStoredBrowserReceipt } from "@/server/services/browserWorkerSubmissionService";
+
+const db = vi.hoisted(() => ({ pool: null as Pool | null }));
+const fixtureArchive = vi.hoisted(() => new Map<string,Buffer>());
+vi.mock("@/lib/resumeStorage", () => ({
+  downloadResumeFile: async (provider:string,path:string) => {
+    const buffer = fixtureArchive.get(path);
+    if (provider !== "r2" || !buffer) throw Error("Unexpected archive request in isolated test");
+    return {buffer};
+  },
+}));
+vi.mock("@/lib/webhookEngine", () => ({ triggerWebhooks: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/server/db/neon", () => ({
+  sql: () => ({
+    query: (text: string, values: unknown[]) => ({text, values}),
+    transaction: async (statements: {text:string; values:unknown[]}[]) => {
+      const client = await db.pool!.connect();
+      try {
+        await client.query("BEGIN");
+        const results = [];
+        for (const s of statements) results.push((await client.query(s.text,s.values)).rows);
+        await client.query("COMMIT");
+        return results;
+      } catch (error) { await client.query("ROLLBACK"); throw error; }
+      finally { client.release(); }
+    },
+  }),
+  query: async (text: string, values?: unknown[]) => (await db.pool!.query(text, values)).rows,
+  queryOne: async (text: string, values?: unknown[]) => (await db.pool!.query(text, values)).rows[0] ?? null,
+}));
+const keys = generateKeyPairSync("ed25519");
+const publicKey = keys.publicKey.export({ type: "spki", format: "pem" }).toString();
+const binding = { provider: "test-partner", attemptId: randomUUID(), requestId: randomUUID(), applicationId: randomUUID(),
+  candidateId: randomUUID(), jobId: randomUUID(), jobUrl: "https://www.linkedin.com/jobs/view/12345",
+  resumeSha256: "a".repeat(64), factsDigest: "b".repeat(64) };
+function signed(receipt: SubmissionReceipt) {
+  return { receipt, signature: sign(null, Buffer.from(submissionReceiptMessage(receipt)), keys.privateKey).toString("base64url") };
+}
+it("requires an independently signed acceptance for this exact attempt and permitted time", () => {
+  const appliedAt = new Date().toISOString();
+  const envelope = signed({ ...binding, appliedAt, externalReference: "external-001" });
+  expect(verifiedSubmissionReceipt(envelope, binding, publicKey, appliedAt, appliedAt)).toEqual(envelope.receipt);
+  for (const input of [{ success: true }, { receipt: envelope.receipt, signature: "x".repeat(86) },
+    { ...envelope, receipt: { ...envelope.receipt, jobId: randomUUID() } }]) {
+    expect(verifiedSubmissionReceipt(input, binding, publicKey, appliedAt, appliedAt)).toBeNull();
+  }
+  expect(verifiedSubmissionReceipt(envelope, binding, publicKey, appliedAt, "2020-01-01")).toBeNull();
+});
+
+// Explicit loopback-only fixture. Never uses the application database URL.
+describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on disposable PostgreSQL", () => {
+  const schema = "ai_receipts_" + randomUUID().replaceAll("-", "");
+  const actor = randomUUID(), worker = randomUUID();
+  const bearer = "tbwq_" + "a".repeat(64), token = "tblq_" + "b".repeat(64);
+  const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+  const request = new Request("https://example.test", { headers: { authorization: "Bearer " + bearer, "x-browser-worker-lease": token } });
+  let admin: Pool;
+  beforeAll(async () => {
+    const options = { host: "127.0.0.1", port: Number(process.env.AI_APPLY_TEST_PG_PORT ?? 55581),
+      database: "postgres", user: "talentos_queue_fixture", password: process.env.AI_APPLY_TEST_PG_PASSWORD, ssl: false };
+    admin = new Pool(options);
+    expect((await admin.query("SHOW cluster_name")).rows[0].cluster_name).toBe("ai_queue_fixture");
+    await admin.query("CREATE SCHEMA " + schema);
+    db.pool = new Pool({ ...options, options: "-c search_path=" + schema });
+    await db.pool.query(`
+      CREATE TABLE profiles(user_id uuid PRIMARY KEY,is_active boolean);
+      CREATE TABLE candidates(id uuid PRIMARY KEY,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text,status text,pipeline_stage text);
+      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,is_active boolean,apply_url text,source_url text);
+      CREATE TABLE target_jobs(id uuid,candidate_id uuid,job_id uuid);
+      CREATE TABLE application_ai_workflows(id uuid,config_snapshot jsonb);
+      CREATE TABLE application_resume_versions(id uuid PRIMARY KEY,candidate_id uuid,application_id uuid,job_id uuid,target_job_id uuid,workflow_id uuid,status text);
+      CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
+        content_sha256 text,file_size_bytes bigint,storage_provider text,file_path text,storage_url text,updated_at timestamptz,created_at timestamptz);
+      CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,tailored_resume_version_id uuid,ai_workflow_id uuid,
+        application_stage text,ae_stage text,status text,review_status text,applied_at timestamptz,ae_applied_at timestamptz,completed_at timestamptz,
+        ae_stage_updated_at timestamptz,ae_stage_updated_by_user_id uuid,ae_stage_updated_by_name text,
+        application_stage_changed_at timestamptz,application_stage_changed_by_user_id uuid,application_stage_changed_by_name text,
+        ae_applied_by_user_id uuid,ae_applied_by_name text,follow_up_at date,next_action text,follow_up_source text,
+        follow_up_created_at timestamptz,follow_up_completed_at timestamptz);
+      CREATE TABLE application_stage_history(application_id uuid,from_stage text,to_stage text,changed_at timestamptz,changed_by_name text,reason text,source text);
+      CREATE TABLE application_events(application_id uuid,from_status text,to_status text,note text);
+      CREATE TABLE audit_logs(action text,entity_type text,entity_id uuid,metadata jsonb);`);
+    await db.pool.query("ALTER TABLE applications ADD COLUMN ae_reviewed_at timestamptz, ADD COLUMN source_type text, ADD COLUMN ae_reviewed_by_user_id uuid, ADD COLUMN reviewed_by_user_id uuid");
+    for (const name of ["136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts"]) {
+      await db.pool.query(await readFile("sql/neon_fixes/" + name + ".sql","utf8"));
+    }
+    await db.pool.query("INSERT INTO profiles VALUES($1,true)",[actor]);
+    await db.pool.query("INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by) VALUES($1,'Test PC',$2,$3)",[worker,hash(bearer),actor]);
+    for (const [key,value] of Object.entries({BROWSER_WORKER_QUEUE_ENABLED:"true",AI_APPLY_QUEUE_ENABLED:"true",AI_APPLY_ROLLOUT:"all",AI_APPLY_SUBMISSION_ENABLED:"true",AI_APPLY_PROVIDER_ID:binding.provider,
+      AI_APPLY_GRANT_KEY:"f".repeat(64),AI_APPLY_PROVIDER_ENDPOINT:"https://partner.example.test/submit",AI_APPLY_RECEIPT_PUBLIC_KEY:publicKey})) vi.stubEnv(key,value);
+  });
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    if (db.pool) { await db.pool.end(); await admin.query("DROP SCHEMA " + schema + " CASCADE"); }
+    await admin?.end();
+  });
+  const site = { origin: "https://careers.employer.test", receiptUrl: "https://careers.employer.test/thank-you",
+    submitLabel: "Submit application", confirmationHeading: "Application received", referenceLabel: "Reference", postingLinkLabel: "Job posting" };
+  async function seedReviewed(resumeSha: string, fileLength: number, browserSite?: "employer" | "linkedin", candidateId: string = randomUUID()) {
+    const applicationId=randomUUID(), jobId=randomUUID(), version=randomUUID(), artifact=randomUUID();
+    const query = (s:string,params:unknown[]) => db.pool!.query(s,params);
+    await query("INSERT INTO candidates(id,name,status,pipeline_stage) VALUES($1,'Example','active','applying') ON CONFLICT(id) DO NOTHING",[candidateId]);
+    const jobUrl = browserSite === "employer" ? site.origin + "/jobs/" + jobId : binding.jobUrl;
+    const sourceUrl = browserSite === "linkedin" ? jobUrl + "/?trackingId=fixture" : jobUrl;
+    await query("INSERT INTO jobs VALUES($1,'Example','Engineer',true,$2,NULL)",[jobId,sourceUrl]);
+    await query("INSERT INTO applications(id,candidate_id,job_id,tailored_resume_version_id,status,ae_stage,application_stage,review_status,ae_reviewed_at,ae_reviewed_by_user_id) VALUES($1,$2,$3,$4,'assigned','ready_for_application','ready_for_application','approved',now(),$5)",[applicationId,candidateId,jobId,version,actor]);
+    await query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$4,NULL,'approved')",[version,candidateId,applicationId,jobId]);
+    await query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,$5,'r2','fixture.pdf',NULL,NULL,now())",[artifact,applicationId,version,resumeSha,fileLength]);
+    return {applicationId,candidateId,jobId,version,artifact,jobUrl};
+  }
+  async function fixture(lane = "ai_apply", resumeSha = binding.resumeSha256, fileLength = 20, browserSite?: "employer" | "linkedin") {
+    const {applicationId,candidateId,jobId,version,artifact,jobUrl}=await seedReviewed(resumeSha,fileLength,browserSite);
+    const requestId=randomUUID();
+    const query = (s:string,params:unknown[]) => db.pool!.query(s,params);
+    if (browserSite) {
+      const policy = browserSite === "employer" ? site : {kind:"linkedin_easy_apply", origin:"https://www.linkedin.com",receiptUrl:jobUrl,submitLabel:"Submit application"};
+      const unavailable = browserSite === "employer" ? "employer_worker_unavailable" : "linkedin_submit_worker_unavailable";
+      const profiles = [{candidateId, profileVersion:"v1", profileRef:candidateId}];
+      const poll = (browserSubmissionOrigins?: string[]) => claimBrowserQueueJob(request, {profiles,...(browserSubmissionOrigins ? {browserSubmissionOrigins} : {})});
+      const nextOpenAt=new Date((Math.floor(Date.now()/60000)+60)*60000).toISOString();
+      const schedule=(open:boolean,browserSubmissionOrigins?:string[]) => updateBrowserWorkerAvailability(request,
+        {profiles,timeZone:"UTC",acceptingClaims:open,nextOpenAt:open ? null : nextOpenAt,...(browserSubmissionOrigins && {browserSubmissionOrigins})});
+      await schedule(false);
+      expect(await routeAiApplyTicket(applicationId,actor,"old-worker-"+applicationId)).toMatchObject({reason:unavailable});
+      await schedule(false,[policy.origin]);
+      expect(await routeAiApplyTicket(applicationId,actor,"compatible-"+applicationId)).toMatchObject({status:"queued"});
+      expect(await poll([policy.origin])).toBeNull();
+      await schedule(true,[policy.origin]);
+      expect(await poll()).toBeNull();
+      const claim = await poll([policy.origin]);
+      expect(claim).toMatchObject({browserPolicy:policy,jobUrl,manifest:{candidateId,applicationId,jobId}});
+      const claimedRequest = new Request(request.url, {headers:{authorization:"Bearer "+bearer,"x-browser-worker-lease":claim!.leaseToken}});
+      const facts = await getBrowserQueueFacts(claimedRequest, claim!.requestId);
+      expect(facts).not.toHaveProperty("submission");
+      return {applicationId,candidateId,jobId,requestId:claim!.requestId,jobUrl,claimedRequest,
+        factsDigest: (facts as {browserSubmission:{factsDigest:string}}).browserSubmission.factsDigest};
+    }
+    await query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,worker_id,requested_by,idempotency_key,
+      job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length,status,
+      attempt,profile_version,lease_token_hash,lease_expires_at,queue_lane)
+      SELECT $1::uuid,$2,$3,$4,$5,$6,($1::uuid)::text,$7,'Apply to Example',encode(sha256(convert_to(to_jsonb(j)::text,'UTF8')),'hex'),
+        encode(sha256(convert_to(to_jsonb(v)::text,'UTF8')),'hex'),$8,$9,$10,$13,'leased',1,'v1',$11,now()+interval '5 minutes',$12
+      FROM jobs j,application_resume_versions v WHERE j.id=$4 AND v.id=$9`,
+      [requestId,applicationId,candidateId,jobId,worker,actor,binding.jobUrl,artifact,version,resumeSha,hash(token),lane,fileLength]);
+    const facts = await getBrowserQueueFacts(request,requestId);
+    return {applicationId,candidateId,jobId,requestId,
+      factsDigest:"submission" in facts ? (facts.submission as { factsDigest:string }).factsDigest : ""};
+  }
+  const prepared = { status:"prepared", reason:"final_review_ready", submissionReady:true };
+  it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT || !process.env.BROWSER_EXECUTABLE_PATH)(
+    "carries a historical review, archived PDF and approved facts through Brave Submit to exactly one AE Applied transition",async () => {
+      const requireWorker=createRequire(join(process.env.AI_APPLY_WORKER_TEST_ROOT!,"package.json"));
+      const {chromium}=requireWorker("playwright") as {chromium:BrowserType};
+      const {html,answers}=requireWorker("./scripts/test-linkedin-easy-apply.cjs");
+      const {prepareBrowserArtifact}=requireWorker("./scripts/dedicated-preparation.cjs");
+      const {ensureLinkedInContext}=requireWorker("./dist/applications/linkedin-easy-apply-preparer");
+      const {createDedicatedBrowserWorker}=requireWorker("./dist/applications/dedicated-browser-worker");
+      const {runDedicatedWorker}=requireWorker("./scripts/run-dedicated-worker.cjs");
+      const bytes=Buffer.from("%PDF-1.4\nSynthetic reviewed PDF " + randomUUID() + "\n%%EOF");
+      const job=await seedReviewed(hash(bytes.toString()),bytes.length,"linkedin");
+      const file=job.artifact + ".pdf";
+      fixtureArchive.set(file,bytes);
+      await db.pool!.query("UPDATE application_resume_exports SET file_path=$1 WHERE id=$2",[file,job.artifact]);
+      await db.pool!.query("UPDATE jobs SET company='Example Employer' WHERE id=$1",[job.jobId]);
+      await db.pool!.query("UPDATE candidates SET name='Fixture Applicant',email=$1,phone=$2 WHERE id=$3",
+        [answers["Email address"],answers["Phone number"],job.candidateId]);
+      for(const [question,value] of Object.entries(answers)) {
+        await db.pool!.query(`INSERT INTO candidate_application_facts(candidate_id,section,question,question_key,
+          value_kind,disposition,answer_value,source_kind,source_ref,review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
+          VALUES($1,'Screening',$2,lower($2),'text','known',to_jsonb($3::text),'candidate_attested','fixture','approved',$4,$4,now())`,
+          [job.candidateId,question,value,actor]);
+      }
+      const profile={candidateId:job.candidateId,profileRef:job.candidateId,profileVersion:"v1",connectionMode:"existing_chrome"};
+      const origin="https://www.linkedin.com";
+      const sends:string[]=[], unexpected:string[]=[], receiptAcks:unknown[]=[];
+      const transport:typeof fetch=async(url,options) => {
+        const req=new Request(url,options);
+        if(req.url.endsWith("/claims")) return claimFromLab(req);
+        const match=new URL(req.url).pathname.match(/\/jobs\/([\w-]+)\/([\w-]+)$/);
+        if (!match) throw Error("Unexpected worker request");
+        const [,id,action]=match;
+        switch(action) {
+          case "artifact": return new Response(Buffer.from(await getBrowserQueueArtifact(req,id)),{headers:{"content-type":"application/pdf"}});
+          case "facts": return Response.json(await getBrowserQueueFacts(req,id));
+          case "result": return Response.json(await recordBrowserQueueResult(req,id,await req.json()));
+          case "browser-attempt": return Response.json(await reserveEmployerBrowserAttempt(req,id,await req.json()),{status:201});
+          case "browser-receipt": {
+            const ack=await recordEmployerBrowserReceipt(req,id,await req.json());
+            receiptAcks.push(ack);
+            if(receiptAcks.length===1) throw Error("Lost acknowledgement after commit");
+            return Response.json(ack);
+          }
+          default: throw Error("Unexpected worker action "+action);
+        }
+      };
+      const pc=createDedicatedBrowserWorker("linkedin",{TALENTOS_DEDICATED_BASE_URL:"https://talent.skarion.com",
+        TALENTOS_DEDICATED_WORKER_KEY:bearer,TALENTOS_BROWSER_SUBMIT_ORIGINS:JSON.stringify([origin])},{fetch:transport});
+      const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE_PATH});
+      vi.stubEnv("AI_APPLY_ROLLOUT","pilot");
+      vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS",job.candidateId);
+      vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+      try {
+        const context=await browser.newContext({serviceWorkers:"block"});
+        const reference=origin+"/jobs/applications/APP-6815/";
+        const notice='<section role="status"><h2>Your application was sent to Example Employer.</h2><a href="'+reference+'">View application</a><a href="'+job.jobUrl+'">View job</a></section>';
+        const header='<main><header><a href="'+job.jobUrl+'">Engineer</a><span>Example Employer</span><p id="badge"></p></header></main><div id="notice"></div>';
+        const pageHtml=html.replace('<dialog data-testid=',header+'<dialog data-testid=')
+          .replace("filename = file.files[0].name;","filename = file.files[0].name; window.archivedPdf = file.files[0].text();")
+          .replace("window.screeningAdvances++; review();","window.confirmedYes=document.getElementById('yes').checked; window.years=screen.querySelector('input[type=text]').value; window.screeningAdvances++; review();")
+          .replace("() => window.submissions++",`async () => {
+            await fetch('/fixture/accepted',{method:'POST',body:JSON.stringify({pdf:await window.archivedPdf,filename,yes:window.confirmedYes,years:window.years})});
+            modal.remove(); document.getElementById('badge').textContent='Applied'; document.getElementById('notice').innerHTML=${JSON.stringify(notice)};
+          }`);
+        await context.route("**/*",route=>{
+          const r=route.request();
+          if(r.url()===job.jobUrl && r.method()==="GET") return route.fulfill({contentType:"text/html",body:pageHtml});
+          if(r.url()===origin+"/fixture/accepted" && r.method()==="POST") {
+            sends.push(r.postData()!);
+            return route.fulfill({status:201,headers:{location:reference,"content-type":"text/plain"},body:"received"});
+          }
+          unexpected.push(r.url());
+          return route.abort();
+        });
+        await ensureLinkedInContext(context);
+        const prepare=Object.assign(async (_profile:unknown,jobInfo:{jobUrl:string},artifact:Uint8Array,facts:unknown,options:object) => {
+          const page=await context.newPage();
+          await page.goto(jobInfo.jobUrl);
+          return prepareBrowserArtifact(page,{...jobInfo,...options},new URL(jobInfo.jobUrl),artifact,facts);
+        },{managesExistingChromeLock:true});
+        const events:{status:string}[]=[];
+        await runDedicatedWorker({worker:pc,registry:{profiles:[profile]},mode:"linkedin",once:true,prepare,
+          emit:(e:{status:string})=>events.push(e)});
+        expect(events.at(-1),JSON.stringify(events)).toMatchObject({status:"submitted"});
+        expect(unexpected).toEqual([]);
+        expect(sends).toHaveLength(1);
+        expect(JSON.parse(sends[0])).toMatchObject({pdf:bytes.toString(),filename:expect.stringMatching(/^Fixture Applicant - Engineer - .+\.pdf$/),yes:true,years:"3"});
+        expect(receiptAcks).toMatchObject([{status:"submitted",duplicate:false},{status:"submitted",duplicate:true}]);
+        expect((await db.pool!.query("SELECT application_stage,ae_applied_by_name FROM applications WHERE id=$1",[job.applicationId])).rows)
+          .toEqual([{application_stage:"applied",ae_applied_by_name:"AI Auto Apply"}]);
+        expect((await db.pool!.query("SELECT source FROM application_stage_history WHERE application_id=$1",[job.applicationId])).rows)
+          .toEqual([{source:"ai_auto_apply"}]);
+      } finally {
+        await browser.close();
+        fixtureArchive.delete(file);
+        vi.stubEnv("AI_APPLY_ROLLOUT","all");
+        vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false");
+      }
+    },90_000);
+  it("starts with historical reviews, processes two eligible tickets in sequence and leaves the controls in the ordinary queue",async () => {
+    const first = await seedReviewed(binding.resumeSha256,20,"linkedin");
+    const second = await seedReviewed(binding.resumeSha256,20,"linkedin",first.candidateId);
+    const control = await seedReviewed(binding.resumeSha256,20,"linkedin");
+    const pending = await seedReviewed(binding.resumeSha256,20,"linkedin",first.candidateId);
+    await db.pool!.query("UPDATE applications SET review_status='pending' WHERE id=$1",[pending.applicationId]);
+    const profiles=[first,control].map(({candidateId}) => ({candidateId,profileRef:candidateId,profileVersion:"v1"}));
+    const config={ profiles, browserSubmissionOrigins:["https://www.linkedin.com"] };
+    const poll=() => claimFromLab(new Request("http://127.0.0.1/claims",{method:"POST",
+      headers:{authorization:"Bearer "+bearer,"content-type":"application/json"},body:JSON.stringify(config)}));
+    vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+    vi.stubEnv("AI_APPLY_ROLLOUT","pilot");
+    vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS",first.candidateId);
+    try {
+      for (const ticket of [first,second]) {
+        const response=await poll();
+        const raw=await response.text();
+        expect(response.status,raw).toBe(200);
+        const claim=JSON.parse(raw);
+        expect(claim).toMatchObject({manifest:{applicationId:ticket.applicationId,candidateId:first.candidateId,
+          artifact:{exportId:ticket.artifact,sha256:binding.resumeSha256}},browserPolicy:{kind:"linkedin_easy_apply"}});
+        expect((await poll()).status).toBe(204);
+        const req=new Request(request.url,{headers:{authorization:"Bearer "+bearer,"x-browser-worker-lease":claim.leaseToken}});
+        const facts=await getBrowserQueueFacts(req,claim.requestId) as {browserSubmission:{factsDigest:string}};
+        await recordBrowserQueueResult(req,claim.requestId,{...prepared,browserReview:true});
+        const grant=await reserveEmployerBrowserAttempt(req,claim.requestId,{profileVersion:"v1",factsDigest:facts.browserSubmission.factsDigest});
+        expect((await db.pool!.query("SELECT application_stage FROM applications WHERE id=$1",[ticket.applicationId])).rows[0].application_stage).toBe("ready_for_application");
+        const receipt={attemptId:grant.attemptId,externalReference:"fixture-"+randomUUID(),appliedAt:new Date().toISOString(),jobUrl:claim.jobUrl,receiptUrl:claim.jobUrl};
+        expect(await recordEmployerBrowserReceipt(req,claim.requestId,receipt)).toMatchObject({status:"submitted",duplicate:false});
+        expect(await recordEmployerBrowserReceipt(req,claim.requestId,receipt)).toMatchObject({status:"submitted",duplicate:true});
+      }
+      expect((await poll()).status).toBe(204);
+      expect((await db.pool!.query("SELECT source,changed_by_name FROM application_stage_history WHERE application_id=ANY($1::uuid[])",[[first.applicationId,second.applicationId]])).rows)
+        .toEqual(Array(2).fill({source:"ai_auto_apply",changed_by_name:"AI Auto Apply"}));
+      expect((await db.pool!.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=ANY($1::uuid[])",[[control.applicationId,pending.applicationId]])).rowCount).toBe(0);
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT","all");
+      vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false");
+    }
+  });
+  it("pins a LinkedIn receipt to the canonical posting, the opted-in PC and the reviewed AI ticket", async () => {
+    vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+    try {
+      const job=await fixture("ai_apply",binding.resumeSha256,20,"linkedin");
+      const {claimedRequest:req,requestId:id}=job;
+      if (!req || !job.jobUrl) throw Error("LinkedIn claim missing");
+      const next = await seedReviewed(binding.resumeSha256,20,"linkedin",job.candidateId);
+      expect(await routeAiApplyTicket(next.applicationId,actor,"sequence-"+next.applicationId,null,false,true)).toMatchObject({status:"queued"});
+      const poll = () => claimBrowserQueueJob(request,{profiles:[{candidateId:job.candidateId,profileRef:job.candidateId,profileVersion:"v1"}],
+        browserSubmissionOrigins:["https://www.linkedin.com"]});
+      await recordBrowserQueueResult(req,id,{...prepared,browserReview:true});
+      expect(await Promise.all([poll(),poll()])).toEqual([null,null]);
+      const snapshot={factsDigest:job.factsDigest,profileVersion:"v1"};
+      await expect(reserveBrowserSubmission(req,id,snapshot)).rejects.toThrow();
+      vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false");
+      await expect(reserveEmployerBrowserAttempt(req,id,snapshot)).rejects.toThrow();
+      vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+      vi.stubEnv("AI_APPLY_ROLLOUT","off");
+      await expect(reserveEmployerBrowserAttempt(req,id,snapshot)).rejects.toThrow();
+      expect((await db.pool!.query("SELECT id FROM browser_worker_submission_attempts WHERE application_id=$1",[job.applicationId])).rowCount).toBe(0);
+      vi.stubEnv("AI_APPLY_ROLLOUT","all");
+      const grant=await reserveEmployerBrowserAttempt(req,id,snapshot);
+      expect(await Promise.all([poll(),poll()])).toEqual([null,null]);
+      const receipt={attemptId:grant.attemptId,externalReference:"fixture-accepted-86",jobUrl:job.jobUrl,receiptUrl:job.jobUrl,appliedAt:new Date().toISOString()};
+      await expect(recordEmployerBrowserReceipt(req,id,{...receipt,receiptUrl:"https://www.linkedin.com/jobs/view/22333"})).rejects.toThrow();
+      expect((await db.pool!.query("SELECT application_stage FROM applications WHERE id=$1",[job.applicationId])).rows[0].application_stage).toBe("ready_for_application");
+      vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false");
+      vi.stubEnv("AI_APPLY_ROLLOUT","off");
+      expect(await recordEmployerBrowserReceipt(req,id,receipt)).toMatchObject({status:"submitted",duplicate:false});
+      expect(await recordEmployerBrowserReceipt(req,id,receipt)).toMatchObject({status:"submitted",duplicate:true});
+      expect((await db.pool!.query("SELECT source FROM application_stage_history WHERE application_id=$1",[job.applicationId])).rows).toEqual([{source:"ai_auto_apply"}]);
+      vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+      vi.stubEnv("AI_APPLY_ROLLOUT","all");
+      const [claim,...additional] = (await Promise.all([poll(),poll()])).filter(c => c !== null);
+      expect(additional).toHaveLength(0);
+      expect(claim?.manifest.applicationId).toBe(next.applicationId);
+      const nextRequest = new Request(request.url,{headers:{authorization:"Bearer "+bearer,"x-browser-worker-lease":claim!.leaseToken}});
+      await recordBrowserQueueResult(nextRequest,claim!.requestId,{status:"prepared",reason:"final_review_ready"});
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT","all");
+      vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false");
+    }
+  });
+  it("parallel idle polls prefer an existing review handoff and backfill the next ticket under its recorded reviewer", async () => {
+    const earlier = await seedReviewed(binding.resumeSha256,20,"linkedin");
+    const waiting = await seedReviewed(binding.resumeSha256,20,"linkedin",earlier.candidateId);
+    const helper = randomUUID(), pc = randomUUID(), secret = "tbwq_"+hash(pc);
+    const dbPool = db.pool!;
+    await dbPool.query("INSERT INTO profiles VALUES ($1,true)",[helper]);
+    await dbPool.query("INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by) VALUES($1,'Idle PC',$2,$3)",[pc,hash(secret),actor]);
+    await dbPool.query("UPDATE applications SET ae_reviewed_at=now()-interval '1 day' WHERE id=$1",[earlier.applicationId]);
+    await dbPool.query(`INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason) VALUES
+      ($1,$2,'candidate_profile_not_registered'),($3,$2,'review_handoff_pending')`,[earlier.applicationId,helper,waiting.applicationId]);
+    const poll = () => claimFromLab(new Request("http://127.0.0.1/claims",{method:"POST",
+      headers:{authorization:"Bearer "+secret,"content-type":"application/json"},body:JSON.stringify({
+        profiles:[{candidateId:earlier.candidateId,profileRef:earlier.candidateId,profileVersion:"v1"}],
+        browserSubmissionOrigins:["https://www.linkedin.com"]})}));
+    vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+    try {
+      for (const [ticket,expectedRequester] of [[waiting,helper],[earlier,actor]] as const) {
+        const polls = await Promise.all([poll(),poll()]);
+        expect(polls.map(p => p.status).sort()).toEqual([200,204]);
+        const claim = await polls.find(p => p.status===200)!.json();
+        expect(claim.manifest.applicationId).toBe(ticket.applicationId);
+        expect((await dbPool.query("SELECT requested_by FROM browser_worker_queue_jobs WHERE application_id=$1",[ticket.applicationId])).rows)
+          .toEqual([{requested_by:expectedRequester}]);
+        const local = new Request(request.url,{headers:{authorization:"Bearer "+secret,"x-browser-worker-lease":claim.leaseToken}});
+        await recordBrowserQueueResult(local,claim.requestId,{status:"prepared",reason:"final_review_ready"});
+      }
+      expect((await poll()).status).toBe(204);
+    } finally { vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false"); }
+  });
+  it("routes employer jobs only to capable PCs, consumes one reservation, and records an observed receipt exactly once", async () => {
+    vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES",JSON.stringify([site]));
+    try {
+      expect(parseEmployerPolicy({...site,origin:"https://www.linkedin.com",receiptUrl:"https://www.linkedin.com/thanks"})).toBeNull();
+      expect(parseEmployerPolicy({...site,receiptUrl:"https://careers.employer.test.other.test/thanks"})).toBeNull();
+      const job = await fixture("ai_apply",binding.resumeSha256,20,"employer");
+      const {claimedRequest:req,requestId:id}=job;
+      if (!req || !job.jobUrl) throw Error("Employer claim missing");
+      await recordBrowserQueueResult(req,id,{...prepared,browserReview:true});
+      const snapshot={factsDigest:job.factsDigest,profileVersion:"v1"};
+      await expect(reserveBrowserSubmission(req,id,snapshot)).rejects.toThrow();
+      vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES",JSON.stringify([{...site,submitLabel:"Send application"}]));
+      await expect(reserveEmployerBrowserAttempt(req,id,snapshot)).rejects.toThrow();
+      vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES",JSON.stringify([site]));
+      const reservations=await Promise.allSettled([reserveEmployerBrowserAttempt(req,id,snapshot),reserveEmployerBrowserAttempt(req,id,snapshot)]);
+      expect(reservations.filter(r=>r.status==="fulfilled")).toHaveLength(1);
+      const grant=reservations.find(r=>r.status==="fulfilled")!;
+      if (grant.status!=="fulfilled") throw Error("Missing reservation");
+      const receipt={attemptId:grant.value.attemptId,externalReference:"fixture-"+randomUUID(),jobUrl:job.jobUrl,receiptUrl:site.receiptUrl,appliedAt:new Date().toISOString()};
+      await expect(recordEmployerBrowserReceipt(request,id,receipt)).rejects.toThrow();
+      await expect(reconcileBrowserSubmission(id,receipt)).rejects.toThrow();
+      for(const invalid of [{jobUrl:site.origin+"/jobs/other"},{receiptUrl:site.origin+"/thanks"},{appliedAt:"2001-01-01T00:00:00.000Z"}]) {
+        await expect(recordEmployerBrowserReceipt(req,id,{...receipt,...invalid})).rejects.toThrow();
+      }
+      await recordSubmissionObservation(req,id,{attemptId:receipt.attemptId,reason:"browser_submit_unconfirmed"});
+      expect((await db.pool!.query("SELECT application_stage FROM applications WHERE id=$1",[job.applicationId])).rows[0].application_stage).toBe("ready_for_application");
+      await db.pool!.query("UPDATE applications SET review_status='pending' WHERE id=$1",[job.applicationId]);
+      expect((await recordEmployerBrowserReceipt(req,id,receipt)).status).toBe("receipt_sync_pending");
+      await db.pool!.query("UPDATE applications SET review_status='approved' WHERE id=$1",[job.applicationId]);
+      const results=await Promise.all([recordEmployerBrowserReceipt(req,id,receipt),retryStoredBrowserReceipt(job.applicationId,actor)]);
+      expect(results.map(r=>r.duplicate).sort()).toEqual([false,true]);
+      await expect(recordEmployerBrowserReceipt(req,id,{...receipt,externalReference:"other"})).rejects.toThrow();
+      expect((await db.pool!.query("SELECT source FROM application_stage_history WHERE application_id=$1",[job.applicationId])).rows).toEqual([{source:"ai_auto_apply"}]);
+      expect((await db.pool!.query("SELECT metadata->>'evidenceType' AS evidence FROM audit_logs WHERE entity_id=$1",[job.applicationId])).rows).toEqual([{evidence:"worker_browser"}]);
+    } finally {vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES","[]");}
+  });
+  it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT)("connects the built PC worker to the real receipt services through a synthetic partner", async () => {
+    const root = process.env.AI_APPLY_WORKER_TEST_ROOT!;
+    const requireWorker = createRequire(join(root, "package.json"));
+    const { createDedicatedBrowserWorker } = requireWorker("./dist/applications/dedicated-browser-worker");
+    const { runDedicatedWorker } = requireWorker("./scripts/run-dedicated-worker.cjs");
+    const pdf = "%PDF-1.7 Synthetic auto-apply fixture";
+    const job = await fixture("ai_apply", hash(pdf), Buffer.byteLength(pdf));
+    const profile = { candidateId: job.candidateId, profileRef: job.candidateId, profileVersion: "v1", connectionMode: "existing_chrome" };
+    const row = (await db.pool!.query("SELECT * FROM browser_worker_queue_jobs WHERE id=$1", [job.requestId])).rows[0];
+    const endpoint = process.env.AI_APPLY_PROVIDER_ENDPOINT!;
+    let sends = 0, recordings = 0;
+    const transport: typeof fetch = async (url, options) => {
+      const req = new Request(url, options);
+      if (req.url === endpoint) {
+        sends++;
+        expect(req.headers.get("authorization")).toBeNull();
+        const order = await req.json();
+        const [payload,mac] = order.grant.split(".");
+        expect(mac).toBe(createHmac("sha256",Buffer.from(process.env.AI_APPLY_GRANT_KEY!,"hex")).update(payload).digest("base64url"));
+        const {version,purpose,expiresAt,...bound} = JSON.parse(Buffer.from(payload,"base64url").toString());
+        expect([version,purpose]).toEqual([1,"talentos.submit"]);
+        expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now());
+        expect(order.attemptId).toBe(bound.attemptId);
+        return Response.json(signed({...bound,appliedAt:new Date().toISOString(),externalReference:"fixture-"+randomUUID()}));
+      }
+      if (req.url.endsWith("/claims")) return Response.json({requestId:job.requestId,attempt:1,leaseToken:token,
+        leaseExpiresAt:new Date(row.lease_expires_at).toISOString(),jobUrl:row.job_url,expectedDialogHeading:row.expected_dialog_heading,
+        manifest:{version:1,mode:"prepare",effectiveStage:"ready_for_application",applicationId:job.applicationId,candidateId:job.candidateId,
+          jobId:job.jobId,jobVersion:row.job_version,profileRef:profile.profileRef,profileVersion:profile.profileVersion,
+          artifact:{exportId:row.export_id,resumeVersionId:row.resume_version_id,sha256:row.content_sha256,byteLength:Buffer.byteLength(pdf),contentType:"application/pdf"}}});
+      if (req.url.endsWith("/artifact")) return new Response(pdf,{headers:{"Content-Type":"application/pdf"}});
+      if (req.url.endsWith("/facts")) return Response.json(await getBrowserQueueFacts(req,job.requestId));
+      if (req.url.endsWith("/result")) return Response.json(await recordBrowserQueueResult(req,job.requestId,await req.json()));
+      if (req.url.endsWith("/submission-attempt")) return Response.json(await reserveBrowserSubmission(req,job.requestId,await req.json()),{status:201});
+      if (req.url.endsWith("/submission-receipt")) {
+        const ack = await reconcileBrowserSubmission(job.requestId,await req.json());
+        if (++recordings === 1) throw new Error("Simulated lost response after database commit");
+        return Response.json(ack);
+      }
+      throw new Error("Unexpected fixture request");
+    };
+    const pc = createDedicatedBrowserWorker("linkedin",{TALENTOS_DEDICATED_BASE_URL:"https://talent.skarion.com",
+      TALENTOS_DEDICATED_WORKER_KEY:bearer,TALENTOS_APPROVED_SUBMISSION_ENDPOINT:endpoint},{fetch:transport});
+    const prepare = Object.assign(async (_profile:unknown,_job:unknown,bytes:Uint8Array) => {
+      expect(Buffer.from(bytes).toString()).toBe(pdf);
+      return {status:"prepared",reason:"final_review_ready",resumeSelected:true,missingQuestions:[]};
+    },{managesExistingChromeLock:true});
+    const events: {status:string}[] = [];
+    await runDedicatedWorker({worker:pc,registry:{profiles:[profile]},mode:"linkedin",once:true,prepare,emit:(e:{status:string})=>events.push(e)});
+    expect(events.at(-1)?.status).toBe("submitted");
+    expect([sends,recordings]).toEqual([1,2]);
+    expect((await db.pool!.query("SELECT changed_by_name,source FROM application_stage_history WHERE application_id=$1",[job.applicationId])).rows)
+      .toEqual([{changed_by_name:"AI Auto Apply",source:"ai_auto_apply"}]);
+  });
+  it("preserves ordinary preparation and returns an old worker's AI ticket for staff", async () => {
+    const manual=await fixture("manual");
+    await recordBrowserQueueResult(request,manual.requestId,{status:"prepared",reason:"final_review_ready"});
+    expect((await db.pool!.query("SELECT status FROM browser_worker_queue_jobs WHERE id=$1",[manual.requestId])).rows[0].status).toBe("prepared");
+    const legacy=await fixture();
+    await recordBrowserQueueResult(request,legacy.requestId,{status:"prepared",reason:"final_review_ready"});
+    expect((await db.pool!.query("SELECT result FROM browser_worker_queue_jobs WHERE id=$1",[legacy.requestId])).rows[0].result.reason).toBe("submission_worker_update_required");
+    for (const submissionBlocker of ["submission_endpoint_not_configured","submission_endpoint_mismatch"]) {
+      const job=await fixture();
+      await expect(recordBrowserQueueResult(request,job.requestId,{...prepared,submissionBlocker})).rejects.toThrow();
+      await recordBrowserQueueResult(request,job.requestId,{status:"prepared",reason:"final_review_ready",submissionBlocker});
+      expect((await db.pool!.query("SELECT result FROM browser_worker_queue_jobs WHERE id=$1",[job.requestId])).rows[0].result)
+        .toEqual({status:"needs_human",reason:submissionBlocker});
+    }
+  });
+  it("reserves once, holds an unknown delivery, and commits one attributed stage transition on concurrent receipt replay", async () => {
+    const job=await fixture();
+    await recordBrowserQueueResult(request,job.requestId,prepared);
+    const body={factsDigest:job.factsDigest,profileVersion:"v1"};
+    await expect(reserveBrowserSubmission(request,job.requestId,{...body,profileVersion:"someone-else"})).rejects.toThrow();
+    const attempts=await Promise.allSettled([reserveBrowserSubmission(request,job.requestId,body),reserveBrowserSubmission(request,job.requestId,body)]);
+    expect(attempts.filter(a=>a.status==="fulfilled")).toHaveLength(1);
+    const grant=attempts.find(a=>a.status==="fulfilled")!;
+    if(grant.status!=="fulfilled") throw Error("Grant missing");
+    expect((await db.pool!.query("SELECT status FROM browser_worker_submission_attempts WHERE request_id=$1",[job.requestId])).rows[0].status).toBe("submission_unknown");
+    await expect(retryStoredBrowserReceipt(job.applicationId,actor)).rejects.toThrow("no verified receipt");
+    const report = (reason:string) => recordSubmissionObservation(request,job.requestId,{attemptId:grant.value.attemptId,reason});
+    await expect(report("made_up_reason")).rejects.toThrow();
+    await report("partner_timeout");
+    await report("partner_response_unavailable");
+    expect((await db.pool!.query("SELECT observed_reason FROM browser_worker_submission_attempts WHERE request_id=$1",[job.requestId])).rows[0].observed_reason).toBe("partner_timeout");
+    const payload=signed({...binding,...job,attemptId:grant.value.attemptId,appliedAt:new Date().toISOString(),externalReference:"test-"+randomUUID()});
+    await expect(reconcileBrowserSubmission(job.requestId,{...payload,signature:"a".repeat(86)})).rejects.toThrow();
+    const results=await Promise.all([reconcileBrowserSubmission(job.requestId,payload),reconcileBrowserSubmission(job.requestId,payload)]);
+    expect(results.map(x=>x.duplicate).sort()).toEqual([false,true]);
+    expect(results.every(x=>x.status==="submitted")).toBe(true);
+    await report("receipt_acknowledgement_unavailable");
+    expect((await db.pool!.query("SELECT application_stage,ae_applied_by_name FROM applications WHERE id=$1",[job.applicationId])).rows[0]).toEqual({application_stage:"applied",ae_applied_by_name:"AI Auto Apply"});
+    expect((await db.pool!.query("SELECT source FROM application_stage_history WHERE application_id=$1",[job.applicationId])).rows).toEqual([{source:"ai_auto_apply"}]);
+    expect((await db.pool!.query("SELECT metadata FROM audit_logs WHERE entity_id=$1",[job.applicationId])).rows).toEqual([
+      {metadata:{source:"ai_auto_apply",stage:"applied",workerId:worker,requestedBy:actor,attemptId:grant.value.attemptId,requestId:job.requestId}}]);
+  });
+  it("invalidates changed answers and preserves signed receipts when a manual stage edit prevents synchronization", async () => {
+    const job=await fixture();
+    await recordBrowserQueueResult(request,job.requestId,prepared);
+    await db.pool!.query("UPDATE candidates SET name='Edited' WHERE id=$1",[job.candidateId]);
+    await expect(reserveBrowserSubmission(request,job.requestId,{factsDigest:job.factsDigest,profileVersion:"v1"})).rejects.toThrow();
+    const second=await fixture();
+    await recordBrowserQueueResult(request,second.requestId,prepared);
+    const grant=await reserveBrowserSubmission(request,second.requestId,{factsDigest:second.factsDigest,profileVersion:"v1"});
+    await db.pool!.query("UPDATE applications SET review_status='pending' WHERE id=$1",[second.applicationId]);
+    const envelope=signed({...binding,...second,attemptId:grant.attemptId,appliedAt:new Date().toISOString(),externalReference:"test-"+randomUUID()});
+    expect((await reconcileBrowserSubmission(second.requestId,envelope)).status).toBe("receipt_sync_pending");
+    expect((await db.pool!.query("SELECT applied_at FROM applications WHERE id=$1",[second.applicationId])).rows[0].applied_at).toBeNull();
+    await db.pool!.query("UPDATE applications SET review_status='approved' WHERE id=$1",[second.applicationId]);
+    expect((await retryStoredBrowserReceipt(second.applicationId,actor)).status).toBe("submitted");
+    expect((await db.pool!.query("SELECT metadata->>'reconciledBy' AS staff FROM audit_logs WHERE entity_id=$1",[second.applicationId])).rows[0].staff).toBe(actor);
+  });
+});
