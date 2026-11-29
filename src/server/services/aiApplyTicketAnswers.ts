@@ -1,15 +1,16 @@
 import {
   APPLICATION_PROFILE_NOTES_SECTION, applicationQuestionAliases, applicationQuestionKey,
-  parseApplicationFactDraft, resolveApplicationFacts,
+  parseApplicationFactDraft,
 } from "@/lib/candidateApplicationFacts";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
 import { queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError } from "./browserWorkerQueueService";
-import { listCandidateApplicationFacts, loadApplicationFactProfile } from "./candidateApplicationFactsService";
+import { listCandidateApplicationFacts, loadApplicationFactProfile, pendingReportedQuestions } from "./candidateApplicationFactsService";
 
 // Choose the latest attempt before testing its status. An old block must not grant
 // write access after a different PC takes the ticket or the posting changes.
-const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.result->'missingQuestions' AS questions
+const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.result->'missingQuestions' AS questions,
+  CASE WHEN q.result->>'reason'='missing_required_answers' THEN q.completed_at END AS screening_reported_at
   FROM applications a JOIN jobs j ON j.id = a.job_id
   JOIN LATERAL (SELECT * FROM browser_worker_queue_jobs WHERE application_id = a.id
     ORDER BY created_at DESC, id DESC LIMIT 1) q ON true
@@ -20,14 +21,16 @@ const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.result->'missingQ
     AND COALESCE(a.application_stage,a.ae_stage) = 'ready_for_application'`;
 
 async function ticketQuestions(applicationId: string) {
-  const run = await queryOne<{ candidate_id: string; job_id: string; id: string; questions: string[] }>(currentBlock, [applicationId]);
+  const run = await queryOne<{ candidate_id: string; job_id: string; id: string; questions: string[]; screening_reported_at: string | Date | null }>(currentBlock, [applicationId]);
   if (!run || !Array.isArray(run.questions)) return null;
   const [profile, facts] = await Promise.all([loadApplicationFactProfile(run.candidate_id), listCandidateApplicationFacts(run.candidate_id)]);
   if (!profile) return null;
   const reported = [...new Set(run.questions.filter(q => typeof q === "string" && q.trim() && q.length <= 400))];
-  const resolved = resolveApplicationFacts(facts, run.candidate_id, run.job_id, profile, reported);
-  const pendingKeys = new Set(resolved.blocked.map(q => applicationQuestionKey(q.question)));
-  return { run, facts, reported, pending: reported.filter(q => pendingKeys.has(applicationQuestionKey(q))) };
+  const observed = run.screening_reported_at ? new Date(run.screening_reported_at).getTime() : null;
+  const screeningReportedAt = new Map<string, number>();
+  if (observed !== null) for (const question of reported) screeningReportedAt.set(applicationQuestionKey(question), observed);
+  const pending = pendingReportedQuestions(run.candidate_id, profile, facts, reported, screeningReportedAt);
+  return { run, facts, reported, pending: reported.filter(q => pending.has(q)) };
 }
 
 export async function getAiTicketQuestions(applicationId: string) {

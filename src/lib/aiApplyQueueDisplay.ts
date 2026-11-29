@@ -69,6 +69,7 @@ const reasons: Record<string, string> = {
   posting_url_missing: "Add the application URL to the linked job so the worker can identify the destination.",
   reviewer_unavailable: "The worker could not verify the person who reviewed this ticket. Have active staff confirm the review in TalentOS.",
   external_apply_link: "LinkedIn directs applicants to another site. Verify the employer’s application URL on the job and qualify that site separately.",
+  unsupported_open_control: "The worker opened the posting but could not verify an application button. Open the job in the candidate’s signed-in browser and check where Apply leads.",
   posting_company_unverified: "Confirm the employer on the linked job before retrying.",
   approved_pdf_unavailable: "Check the ticket’s approved tailored résumé and archived PDF.",
   submission_already_reserved: "An attempt already exists. Check the submission record before another action.",
@@ -115,7 +116,7 @@ const reasons: Record<string, string> = {
 
 const externalDestinations: Record<string,string> = { indeed:"Indeed", workday:"Workday", actalent:"Actalent", hiringcafe:"HiringCafe",
     smartrecruiters:"SmartRecruiters", greenhouse:"Greenhouse", lever:"Lever", paylocity:"Paylocity",
-    icims:"iCIMS", ashby:"Ashby", glassdoor:"Glassdoor" };
+    icims:"iCIMS", ashby:"Ashby", glassdoor:"Glassdoor", jobsync_directapply:"JobSync DirectApply" };
 export function aiApplyReason(code: string): string {
   const prefix = "external_apply_";
   const site = code.slice(prefix.length);

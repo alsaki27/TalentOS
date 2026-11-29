@@ -97,4 +97,21 @@ describe("Candidate application questions", () => {
     query.mockRejectedValue({ code: "42P01" });
     await expect(listMissingApplicationQuestions(candidateId, {}, [])).resolves.toEqual([]);
   });
+
+  it("holds a reported v3 screening field until the same candidate's matching revision has a later approval", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+    const label = "Can you commute?";
+    const report = { applicationId, status:"needs_human", jobId, detectedAt, questions:[label], requireNewApproval:true };
+    const later = "2026-11-09T11:00:00.000Z";
+    const other = { ...reusable, candidateId:otherCandidateId, reviewedAt:later };
+    for (const [approved, expected] of [
+      [{...reusable, reviewedAt:"2026-11-08T10:00:00.000Z"}, [label]],
+      [{...reusable, reviewedAt:detectedAt}, [label]],
+      [{...reusable, revision:2, value:false, reviewedAt:later}, []],
+    ] as const) {
+      query.mockResolvedValueOnce([]).mockResolvedValueOnce([report]);
+      const pending = await listMissingApplicationQuestions(candidateId,{}, [other,approved]);
+      expect(pending.map(entry => entry.question)).toEqual(expected);
+    }
+  });
 });
