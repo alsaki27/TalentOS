@@ -86,12 +86,16 @@ describe("Edit profile permissions", () => {
     },
   );
 
-  it("keeps manager and contract permissions independent of profile editing", async () => {
+  it("grants contract changes to manager roles while keeping other engineers restricted", async () => {
     useRole("application_engineer_manager_reviewer");
     expect((await edit({ pipeline_stage: "applying" })).status).toBe(200);
-    expect((await edit({ has_contract: true })).status).toBe(403);
+    expect((await edit({ has_contract: true })).status).toBe(200);
     useRole("co_manager");
     expect((await edit({ has_contract: true })).status).toBe(200);
+    useRole("manager");
+    expect((await edit({ has_contract: true })).status).toBe(200);
+    useRole("application_engineer_reviewer");
+    expect((await edit({ has_contract: true })).status).toBe(403);
     useRole("application_engineer_grunter");
     expect((await DELETE(new NextRequest(candidateUrl, { method: "DELETE" }), params)).status).toBe(403);
     expect(mocks.execute).not.toHaveBeenCalled();
