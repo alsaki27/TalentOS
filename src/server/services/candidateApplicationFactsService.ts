@@ -10,7 +10,7 @@ import {
   type ApprovedApplicationAnswers,
   type CandidateApplicationFact,
 } from "@/lib/candidateApplicationFacts";
-import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
+import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
 import { query, queryOne, sql } from "@/server/db/neon";
 
 const maxFacts = 500;
@@ -141,7 +141,7 @@ export async function listMissingApplicationQuestions(
         JOIN applications a ON a.id = w.application_id AND a.candidate_id = w.candidate_id AND a.job_id = w.job_id
         JOIN jobs j ON j.id = w.job_id
         WHERE w.candidate_id = $1 AND a.applied_at IS NULL AND j.is_active
-          AND ${BROWSER_QUEUE_JOB_URL_SQL} = w.job_url AND w.completed_at IS NOT NULL
+          AND ${pinnedJobUrlSql("w")} = w.job_url AND w.completed_at IS NOT NULL
           AND ((w.status = 'needs_human' AND w.result->>'reason' IN ('missing_required_answers', 'missing_verified_contact'))
             OR (w.status = 'prepared' AND w.result->>'reason' = 'final_review_ready'))
         ORDER BY w.application_id, w.completed_at DESC, w.id DESC`,

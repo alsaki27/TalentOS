@@ -1,4 +1,4 @@
-import { BROWSER_QUEUE_JOB_URL_SQL, browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
+import { BROWSER_QUEUE_JOB_URL_SQL, MANUAL_QUEUE_JOB_URL_SQL, browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 
 export interface EmployerBrowserPolicy {
   origin: string;
@@ -118,6 +118,8 @@ export function currentBrowserPolicySql(binding: string) {
     ${linkedInBrowserEnabled() ? `OR (q.job_url=${BROWSER_QUEUE_JOB_URL_SQL} AND q.browser_policy=${linkedInPolicySql()})` : ""})`;
 }
 
-export function pinnedJobUrlSql() {
-  return `coalesce(${BROWSER_QUEUE_JOB_URL_SQL}, ${employerJobUrlSql("to_jsonb(q)->'browser_policy'")})`;
+export function pinnedJobUrlSql(queue: "q" | "w" = "q") {
+  return `(CASE WHEN to_jsonb(${queue})->>'queue_lane'='ai_apply'
+    THEN coalesce(${BROWSER_QUEUE_JOB_URL_SQL}, ${employerJobUrlSql(`to_jsonb(${queue})->'browser_policy'`)})
+    ELSE ${MANUAL_QUEUE_JOB_URL_SQL} END)`;
 }

@@ -6,7 +6,7 @@ import { Pool } from "pg";
 import type { BrowserType } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { submissionReceiptMessage, verifiedSubmissionReceipt, type SubmissionReceipt } from "@/server/services/browserWorkerSubmissionProvider";
-import { claimBrowserQueueJob, getBrowserQueueArtifact, getBrowserQueueFacts, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
+import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueArtifact, getBrowserQueueFacts, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
 import { routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { POST as claimFromLab } from "@/app/api/browser-worker/v3/claims/route";
 import { parseEmployerPolicy } from "@/server/services/browserWorkerEmployerPolicy";
@@ -381,6 +381,41 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
       const result=await db.pool!.query(`SELECT ${BROWSER_QUEUE_JOB_URL_SQL} AS canonical FROM (SELECT $1::text AS apply_url,$2::text AS source_url) j`,[apply,source]);
       expect(result.rows[0].canonical).toBe(expected);
       expect(browserQueueJobUrl(apply ?? source)).toBe(expected);
+    }
+  });
+  it("preserves numeric-only manual preparation for unselected candidates while the scoped worker can claim the same title-slug posting",async () => {
+    const pilot=await seedReviewed(binding.resumeSha256,20,"linkedin");
+    const ordinary=await seedReviewed(binding.resumeSha256,20,"linkedin");
+    const pc=randomUUID(), secret="tbwq_"+hash(pc), canonical=binding.jobUrl;
+    const slug=canonical.replace(/(\d+)$/,"engineer-at-example-$1");
+    const poll=() => claimBrowserQueueJob(new Request(request.url,{headers:{authorization:"Bearer "+secret}}),{
+      profiles:[pilot,ordinary].map(({candidateId})=>({candidateId,profileRef:candidateId,profileVersion:"v1"})),browserSubmissionOrigins:["https://www.linkedin.com"]});
+    const dbPool=db.pool!;
+    await dbPool.query("INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by) VALUES($1,'Isolated PC',$2,$3)",[pc,hash(secret),actor]);
+    await dbPool.query("UPDATE jobs SET apply_url=$1 WHERE id=ANY($2::uuid[])",[slug,[pilot.jobId,ordinary.jobId]]);
+    vi.stubEnv("AI_APPLY_ROLLOUT","pilot"); vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS",pilot.candidateId);
+    vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+    try {
+      expect(await poll()).toBeNull();
+      const manual=() => enqueueBrowserQueueJob({applicationId:ordinary.applicationId,workerId:pc},actor,"manual-"+ordinary.applicationId);
+      await expect(manual()).rejects.toMatchObject({status:409});
+      await expect(routeAiApplyTicket(ordinary.applicationId,actor,"refuse-"+ordinary.applicationId,pc,false,true)).rejects.toMatchObject({status:403});
+      expect(await routeAiApplyTicket(pilot.applicationId,actor,"slug-"+pilot.applicationId,pc,false,true)).toMatchObject({status:"queued"});
+      const claim=await poll();
+      expect(claim).toMatchObject({jobUrl:canonical,manifest:{applicationId:pilot.applicationId},browserPolicy:{kind:"linkedin_easy_apply"}});
+      const claimed=new Request(request.url,{headers:{authorization:"Bearer "+secret,"x-browser-worker-lease":claim!.leaseToken}});
+      await recordBrowserQueueResult(claimed,claim!.requestId,{status:"prepared",reason:"final_review_ready"});
+      await dbPool.query("UPDATE jobs SET apply_url=$1 WHERE id=$2",[canonical+"/?trackingId=test",ordinary.jobId]);
+      expect(await manual()).toMatchObject({duplicate:false});
+      const draft=await poll();
+      expect(draft).toMatchObject({jobUrl:canonical,manifest:{applicationId:ordinary.applicationId}});
+      expect(draft).not.toHaveProperty("browserPolicy");
+      const draftRequest=new Request(request.url,{headers:{authorization:"Bearer "+secret,"x-browser-worker-lease":draft!.leaseToken}});
+      await recordBrowserQueueResult(draftRequest,draft!.requestId,{status:"prepared",reason:"final_review_ready"});
+      expect((await dbPool.query("SELECT queue_lane,status FROM browser_worker_queue_jobs WHERE id=$1",[draft!.requestId])).rows).toEqual([{queue_lane:"manual",status:"prepared"}]);
+      expect((await dbPool.query("SELECT applied_at,application_stage FROM applications WHERE id=$1",[ordinary.applicationId])).rows).toEqual([{applied_at:null,application_stage:"ready_for_application"}]);
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT","all"); vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS",undefined); vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false");
     }
   });
   it("pins a LinkedIn receipt to the canonical posting, the opted-in PC and the reviewed AI ticket", async () => {
