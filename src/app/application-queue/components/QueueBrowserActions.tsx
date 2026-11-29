@@ -1,6 +1,6 @@
 "use client";
 
-import { browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
+import { browserQueueJobUrl, manualBrowserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import { canRetryAiApply, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 import { AiApplyDialog, AiApplyHandoff } from "../../ai-apply-queue/AiApplyActivity";
 import { LinkedInWorkerActions, type RegisteredBrowserWorker } from "./LinkedInWorkerActions";
@@ -41,12 +41,12 @@ export function QueueBrowserActions({ item, aiEnabled, linkedInSubmitEnabled, em
   if (!item.candidates) return null;
   const activity = aiEnabled ? item.ai_apply : null;
   const posting = item.jobs?.apply_url?.trim() || item.jobs?.source_url;
-  const linkedIn = Boolean(browserQueueJobUrl(posting));
+  const enrolled = aiEnabled && item.ai_apply_enrolled === true;
+  const linkedIn = Boolean(enrolled ? browserQueueJobUrl(posting) : manualBrowserQueueJobUrl(posting));
   const ready = item.candidates.status === "active" && item.candidates.pipeline_stage === "applying" &&
     item.jobs?.is_active && !item.applied_at && !item.ae_applied_at &&
     ["assigned", "in_progress", "stacked"].includes(item.status) &&
     (item.effective_application_stage ?? item.ae_stage) === "ready_for_application";
-  const enrolled = aiEnabled && item.ai_apply_enrolled === true;
   const reviewed = item.review_status === "approved" || (item.review_status === "not_required" && Boolean(item.ae_reviewed_at));
   const canHandoff = Boolean(enrolled && ready && reviewed && item.source_type !== "custom_interview" &&
     (!activity || canRetryAiApply(activity.status)));

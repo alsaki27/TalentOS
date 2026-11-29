@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
-import { aiApplyAnswerHref, aiApplyState, canRetryAiApply, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyAnswerHref, aiApplyReason, aiApplyState, canRetryAiApply, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 
 const run: AiApplyActivity = {
   requestId: "request-1", status: "needs_human", workerId: "pc-1", workerLabel: "Recruiting PC",
@@ -10,6 +10,14 @@ const run: AiApplyActivity = {
   createdAt: "2026-11-24T11:00:00Z", startedAt: "2026-11-24T12:00:00Z", completedAt: "2026-11-24T12:02:00Z",
   attempt: 2, reason: "missing_required_answers", missingQuestions: ["Work on A&B / evenings?"],
 };
+
+it("gives staff a next action for LinkedIn's employer redirects", () => {
+  expect(aiApplyReason("external_apply_link")).toContain("application URL");
+  for (const [code,label] of [["workday","Workday"],["actalent","Actalent"],["glassdoor","Glassdoor"]]) {
+    expect(aiApplyReason("external_apply_"+code)).toContain(label);
+    expect(aiApplyReason("external_apply_"+code)).toContain("qualify that destination");
+  }
+});
 
 describe("AI queue staff details", () => {
   it.each([

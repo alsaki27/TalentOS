@@ -66,6 +66,9 @@ const reasons: Record<string, string> = {
   candidate_inactive: "This candidate is inactive.",
   candidate_not_applying: "This candidate’s pipeline has not reached Applying.",
   unsupported_platform: "The posting URL has no enabled application route. Check the employer link and the worker’s supported sites.",
+  posting_url_missing: "Add the application URL to the linked job so the worker can identify the destination.",
+  reviewer_unavailable: "The worker could not verify the person who reviewed this ticket. Have active staff confirm the review in TalentOS.",
+  external_apply_link: "LinkedIn directs applicants to another site. Verify the employer’s application URL on the job and qualify that site separately.",
   posting_company_unverified: "Confirm the employer on the linked job before retrying.",
   approved_pdf_unavailable: "Check the ticket’s approved tailored résumé and archived PDF.",
   submission_already_reserved: "An attempt already exists. Check the submission record before another action.",
@@ -110,7 +113,15 @@ const reasons: Record<string, string> = {
   final_review_ready: "The worker verified the draft at the final Review screen.",
 };
 
+const externalDestinations: Record<string,string> = { indeed:"Indeed", workday:"Workday", actalent:"Actalent", hiringcafe:"HiringCafe",
+    smartrecruiters:"SmartRecruiters", greenhouse:"Greenhouse", lever:"Lever", paylocity:"Paylocity",
+    icims:"iCIMS", ashby:"Ashby", glassdoor:"Glassdoor" };
 export function aiApplyReason(code: string): string {
+  const prefix = "external_apply_";
+  const site = code.slice(prefix.length);
+  if (code.startsWith(prefix) && Object.hasOwn(externalDestinations,site)) {
+    return `LinkedIn directs applicants to ${externalDestinations[site]}. Verify the employer’s application URL on the job and qualify that destination separately.`;
+  }
   return reasons[code] ?? code.replaceAll("_", " ");
 }
 

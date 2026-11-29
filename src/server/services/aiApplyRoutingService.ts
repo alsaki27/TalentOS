@@ -79,6 +79,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         WHEN c.status IS DISTINCT FROM 'active' THEN 'candidate_inactive'
         WHEN c.pipeline_stage IS DISTINCT FROM 'applying' THEN 'candidate_not_applying'
         WHEN j.is_active IS DISTINCT FROM TRUE THEN 'posting_closed'
+        WHEN coalesce(nullif(btrim(j.apply_url),''),nullif(btrim(j.source_url),'')) IS NULL THEN 'posting_url_missing'
         ${pendingOnly && !linkedInBrowserEnabled() ? `WHEN ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL THEN 'linkedin_browser_submission_unavailable'` : ""}
         ${requireLinkedInSubmission ? "WHEN site.policy->>'kind' IS DISTINCT FROM 'linkedin_easy_apply' THEN 'linkedin_browser_submission_unavailable'" : ""}
         WHEN ${url} IS NULL THEN 'unsupported_platform'

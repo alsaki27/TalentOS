@@ -35,6 +35,12 @@ describe("Application Queue browser action", () => {
       expect(html).not.toContain("Submit LinkedIn application");
     }
   });
+  it("allows title-slug links only for enrolled submit actions", () => {
+    const jobs = { title:"Engineer",is_active:true,source_url:"https://www.linkedin.com/jobs/view/engineer-at-example-123" };
+    expect(render({jobs})).toContain("Submit LinkedIn application");
+    expect(render({jobs,ai_apply_enrolled:false})).not.toMatch(/Prepare LinkedIn|Submit LinkedIn application/);
+    expect(render({jobs},{aiEnabled:false})).not.toMatch(/Prepare LinkedIn|Submit LinkedIn application/);
+  });
   it("keeps active, uncertain and completed tickets in details without a resubmit action", () => {
     for (const status of ["queued","leased","submitting","submission_unknown","receipt_sync_pending","submitted","pilot_paused"]) {
       const activity = {status} as AiApplyActivity;
