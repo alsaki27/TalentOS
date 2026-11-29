@@ -16,6 +16,27 @@ describe("application queue query", () => {
     (query as unknown as { mockResolvedValue: (value: unknown) => void }).mockResolvedValue([]);
   });
 
+  it("separates AI work before counting and paginating, and does not require the new schema while disabled", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+    try {
+      vi.stubEnv("AI_APPLY_QUEUE_ENABLED","false");
+      await listApplicationQueue({page:1});
+      expect(vi.mocked(query).mock.calls[0][0]).not.toContain("browser_worker_queue_handoffs");
+      vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true");
+      await listApplicationQueue({page:2,pageSize:10});
+      for (const sql of [vi.mocked(query).mock.calls[1][0],vi.mocked(queryOne).mock.calls[1][0]]) {
+        expect(sql).toContain("queue_lane='ai_apply'");
+        expect(sql).toContain("AND NOT ((ai_state.status IN ('scheduled','queued','leased','prepared','submitting')");
+      }
+      const ordinary=vi.mocked(query).mock.calls[1][0];
+      expect(ordinary.indexOf("AND NOT ((ai_state.status")).toBeLessThan(ordinary.indexOf("OFFSET"));
+      await listApplicationQueue({view:"ai_apply"});
+      expect(vi.mocked(query).mock.calls[2][0]).toContain("AND ai_state.status IS NOT NULL");
+      expect(vi.mocked(query).mock.calls[2][0]).not.toContain("AND NOT ((ai_state.status");
+      expect(vi.mocked(query).mock.calls[2][1]?.[0]).toEqual([]);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it("projects every workflow field referenced through the lateral alias", async () => {
     await listApplicationQueue({ page: 1, pageSize: 25 });
 

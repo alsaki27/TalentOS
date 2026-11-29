@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ASSIGNMENT_MANAGER_ROLES, getCurrentUserContext, hasRole } from "@/lib/auth";
 import { applicationAutomation } from "@/lib/applicationAutomation";
+import { dispatchReviewedAiTicket } from "@/server/services/aiApplyRoutingService";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { isAiApplyEnrolled } from "@/server/services/aiApplyEnrollment";
 import { execute, queryOne } from "@/server/db/neon";
 import {
   deleteApplication,
+  ApplicationStageChangedError,
   findApplicationById,
   updateApplication,
 } from "@/server/repositories/applicationsRepository";
@@ -37,7 +41,7 @@ type BulkBody = {
   updateData?: Record<string, unknown>;
 };
 
-type BulkUpdateFailure = { id: string; error: string; code?: "resume_release_required" };
+type BulkUpdateFailure = { id: string; error: string; code?: "resume_release_required" | "application_stage_changed" };
 
 function errorResponse(error: string, status: number) {
   return NextResponse.json({ error }, { status });
@@ -152,6 +156,10 @@ export async function POST(req: NextRequest) {
       const previousStage = current.application_stage ?? current.ae_stage;
       const markingApplied = rowUpdates.ae_stage === "applied";
       const changedAt = new Date().toISOString();
+      if (isAiApplyEnrolled(current.candidate_id, current.id) && rowUpdates.review_status === "approved" && current.review_status !== "approved") {
+        rowUpdates.reviewed_by_user_id = actor.userId;
+        rowUpdates.reviewed_at = changedAt;
+      }
       if (markingApplied) {
         Object.assign(rowUpdates, buildAppliedApplicationUpdates(current, actor, changedAt));
         const reviewStatus = rowUpdates.review_status ?? current.review_status;
@@ -175,6 +183,9 @@ export async function POST(req: NextRequest) {
       }
 
       await updateApplication(id, rowUpdates as any);
+      if (rowUpdates.reviewed_by_user_id && !markingApplied) {
+        await dispatchReviewedAiTicket(id).catch(() => console.error("[AI Apply] Reviewed ticket still pending dispatch", id));
+      }
 
       if (markingApplied && previousStage !== "applied") {
         await execute(
@@ -207,6 +218,7 @@ export async function POST(req: NextRequest) {
     } catch (error) {
       failed.push(isResumeReleaseGateError(error)
         ? { id, error: RESUME_RELEASE_REQUIRED_MESSAGE, code: "resume_release_required" }
+        : isAiApplyQueueEnabled() && error instanceof ApplicationStageChangedError ? {id,error:error.message,code:"application_stage_changed"}
         : { id, error: error instanceof Error ? error.message : "Update failed" });
     }
   }
@@ -214,7 +226,7 @@ export async function POST(req: NextRequest) {
   let status = 200;
   if (failed.length > 0) {
     if (updated.length > 0) status = 207;
-    else status = failed.every(failure => failure.code === "resume_release_required") ? 409 : 500;
+    else status = failed.every(failure => !!failure.code) ? 409 : 500;
   }
   return NextResponse.json({
     ok: failed.length === 0,

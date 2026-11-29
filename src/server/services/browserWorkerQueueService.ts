@@ -1,12 +1,17 @@
 import { createHash, randomBytes } from "node:crypto";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
 import { BROWSER_QUEUE_JOB_URL_SQL as JOB_URL } from "@/lib/browserWorkerQueuePosting";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
+import { configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
+  LINKEDIN_ORIGIN, pinnedJobUrlSql, type BrowserSubmissionPolicy } from "./browserWorkerEmployerPolicy";
 import { downloadResumeFile } from "@/lib/resumeStorage";
-import { query, queryOne } from "@/server/db/neon";
+import { query, queryOne, sql } from "@/server/db/neon";
 import { findExportById } from "@/server/repositories/applicationResumeExportsRepository";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 import { readApprovedResumePdf } from "./approvedResumePdfDownload";
 import { getApprovedApplicationAnswers } from "./candidateApplicationFactsService";
+import { SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -37,7 +42,8 @@ function queueUuid(value: unknown, field: string) {
 }
 
 type ResultStatus = "prepared" | "needs_human" | "failed";
-interface QueueResult { status: ResultStatus; reason: string; missingQuestions?: string[] }
+type SubmissionBlocker = "submission_endpoint_not_configured" | "submission_endpoint_mismatch";
+interface QueueResult { status: ResultStatus; reason: string; missingQuestions?: string[]; submissionReady?: true; browserReview?: true; submissionBlocker?: SubmissionBlocker }
 
 interface QueueJob {
   id: string;
@@ -52,6 +58,8 @@ interface QueueJob {
   completed_at: string | null;
   lease_expires_at: string | null;
   result: QueueResult | null;
+  queue_lane?: string;
+  browser_policy?: BrowserSubmissionPolicy | null;
 }
 
 interface JobClaim extends QueueJob {
@@ -112,16 +120,31 @@ const READY = `COALESCE(a.application_stage, a.ae_stage) = 'ready_for_applicatio
   AND a.review_status IN ('approved','not_required')
   AND c.status = 'active' AND c.pipeline_stage = 'applying'
   AND j.is_active = true AND v.status = 'approved'
-  AND octet_length(BTRIM(j.company)) BETWEEN 1 AND 160 AND j.company !~ '[[:cntrl:]]'
-  AND ${JOB_URL} IS NOT NULL`;
-const BOUND_JOINS = `JOIN applications a ON a.id = q.application_id ${SOURCE_JOINS}`;
-const BOUND = `${READY}
+  AND octet_length(BTRIM(j.company)) BETWEEN 1 AND 160 AND j.company !~ '[[:cntrl:]]'`;
+const manualReady = `${READY} AND ${JOB_URL} IS NOT NULL`;
+export const BOUND_JOINS = `JOIN applications a ON a.id = q.application_id ${SOURCE_JOINS}`;
+export const BOUND = `${READY}
   AND a.candidate_id = q.candidate_id AND a.job_id = q.job_id
-  AND ${JOB_URL} = q.job_url AND (${DIALOG_HEADING}) = q.expected_dialog_heading
+  AND ${pinnedJobUrlSql()} = q.job_url AND (${DIALOG_HEADING}) = q.expected_dialog_heading
   AND ${JOB_VERSION} = q.job_version AND ${RESUME_VERSION} = q.resume_revision
   AND x.id = q.export_id AND v.id = q.resume_version_id
   AND x.content_sha256 = q.content_sha256 AND x.file_size_bytes = q.byte_length`;
 const expiredResult = (reason: string): QueueResult => ({ status: "failed", reason });
+
+// Both queue lanes pin the same approved document and posting.
+export const browserQueueSnapshotSql = { sourceJoins: SOURCE_JOINS, ready: READY, dialogHeading: DIALOG_HEADING,
+  jobVersion: JOB_VERSION, resumeVersion: RESUME_VERSION };
+
+// A verified Review releases the preparation lease's unique index. Keep this PC
+// on the same candidate until its grant resolves or expires. The ticket's own
+// reservation still prevents a retry even after the PC is free for other work.
+export const pcCompletingAiSubmissionSql = `EXISTS (
+  SELECT 1 FROM browser_worker_queue_jobs active
+  LEFT JOIN browser_worker_submission_attempts grant_row ON grant_row.request_id=active.id
+  WHERE active.worker_id=w.id AND active.queue_lane='ai_apply' AND active.status='prepared'
+    AND active.result @> '{"submissionReady":true}'::jsonb
+    AND ((grant_row.id IS NULL AND active.lease_expires_at>now())
+      OR (grant_row.status='submission_unknown' AND grant_row.observed_reason IS NULL AND grant_row.expires_at>now())))`;
 
 function publicJob(job: QueueJob) {
   return {
@@ -184,15 +207,18 @@ export async function enqueueBrowserQueueJob(input: unknown, actor: string, idem
   if (!idempotency || !REFERENCE.test(idempotency)) throw new BrowserWorkerQueueError(400, "Valid Idempotency-Key required");
   // Enqueue and attachment selection are one statement. The unique indexes
   // settle retries and concurrent operators without changing applications.
-  const inserted = await queryOne<QueueJob>(
-    `WITH workers AS MATERIALIZED (
+  const aiQueue = isAiApplyQueueEnabled();
+  const statement = `WITH workers AS MATERIALIZED (
        SELECT id FROM browser_worker_queue_workers WHERE revoked_at IS NULL
          AND ($2::uuid IS NULL OR id = $2) ORDER BY id LIMIT 2
      ), source AS (
        SELECT a.id, a.candidate_id, a.job_id, ${JOB_URL} AS url, ${DIALOG_HEADING} AS heading,
          ${JOB_VERSION} AS job_version, ${RESUME_VERSION} AS resume_revision, x.id AS export_id, v.id AS resume_version,
          x.content_sha256, x.file_size_bytes
-       FROM applications a ${SOURCE_JOINS} WHERE a.id = $1 AND ${READY}
+       FROM applications a ${SOURCE_JOINS} WHERE a.id = $1 AND ${manualReady}
+       ${aiQueue ? `AND NOT EXISTS (SELECT 1 FROM browser_worker_submission_attempts t WHERE t.application_id = a.id)
+         AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs r WHERE r.application_id = a.id
+           AND r.queue_lane = 'ai_apply' AND r.status = 'prepared' AND r.lease_expires_at > now())` : ""}
      ) INSERT INTO browser_worker_queue_jobs
        (application_id,candidate_id,job_id,worker_id,requested_by,idempotency_key,job_url,expected_dialog_heading,
         job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length)
@@ -201,8 +227,19 @@ export async function enqueueBrowserQueueJob(input: unknown, actor: string, idem
        FROM source JOIN browser_worker_queue_workers w ON w.id = (SELECT id FROM workers LIMIT 1)
        WHERE (SELECT count(*) FROM workers) = 1 AND w.revoked_at IS NULL
        FOR UPDATE OF w
-       ON CONFLICT DO NOTHING RETURNING *`, [applicationId, requestedWorker, actor, idempotency],
-  );
+       ON CONFLICT DO NOTHING RETURNING *`;
+  const values = [applicationId, requestedWorker, actor, idempotency];
+  let inserted: QueueJob | null;
+  if (aiQueue) {
+    const connection = sql();
+    const [, rows] = await connection.transaction<QueueJob[]>([
+      connection.query("SELECT id FROM applications WHERE id = $1 FOR UPDATE", [applicationId]),
+      connection.query(statement, values),
+    ]);
+    inserted = rows[0] ?? null;
+  } else {
+    inserted = await queryOne<QueueJob>(statement, values);
+  }
   if (inserted) return { job: publicJob(inserted), duplicate: false };
   const existing = await queryOne<QueueJob>(
     `SELECT * FROM browser_worker_queue_jobs WHERE requested_by = $1 AND idempotency_key = $2`, [actor, idempotency],
@@ -221,20 +258,20 @@ export async function enqueueBrowserQueueJob(input: unknown, actor: string, idem
   throw new BrowserWorkerQueueError(409, "Application already queued or missing a ready stage, approved review, active candidate, or approved archived PDF");
 }
 
-function workerHash(request: Request) {
+export function workerHash(request: Request) {
   const bearer = request.headers.get("authorization") ?? "";
   if (!/^Bearer tbwq_[a-f0-9]{64}$/.test(bearer)) throw new BrowserWorkerQueueError(401, "Valid registered worker credential required");
   return sha(bearer.slice(7));
 }
 
-function leaseHash(request: Request) {
+export function leaseHash(request: Request) {
   const lease = request.headers.get("x-browser-worker-lease") ?? "";
   if (!/^tblq_[a-f0-9]{64}$/.test(lease)) throw new BrowserWorkerQueueError(409, "Valid worker lease required");
   return sha(lease);
 }
 
 function registeredProfiles(input: unknown) {
-  const { profiles } = queueObject(input, ["profiles"]);
+  const { profiles } = queueObject(input, ["profiles", "browserSubmissionOrigins"]);
   if (!Array.isArray(profiles) || profiles.length === 0 || profiles.length > 100) {
     throw new BrowserWorkerQueueError(400, "Supply between 1 and 100 registered candidate profiles");
   }
@@ -251,13 +288,62 @@ function registeredProfiles(input: unknown) {
   });
 }
 
+export async function updateBrowserWorkerAvailability(request: Request, input: unknown) {
+  if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
+  const credential = workerHash(request);
+  const { profiles, timeZone, acceptingClaims, nextOpenAt } = queueObject(input,
+    ["profiles", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins"]);
+  const candidateIds = registeredProfiles({ profiles }).map(profile => profile.candidateId).sort();
+  const origins = registeredBrowserOrigins(input);
+  const browserEnabled = configuredEmployerPolicies().length > 0 || linkedInBrowserEnabled();
+  if (typeof timeZone !== "string" || !timeZone.length || timeZone.length > 100 || typeof acceptingClaims !== "boolean") {
+    throw new BrowserWorkerQueueError(400, "Invalid worker availability");
+  }
+  try { new Intl.DateTimeFormat("en", { timeZone }); }
+  catch { throw new BrowserWorkerQueueError(400, "Invalid worker time zone"); }
+  const opens = typeof nextOpenAt === "string" ? Date.parse(nextOpenAt) : NaN;
+  const now = Date.now();
+  if (acceptingClaims ? nextOpenAt !== null : (!Number.isFinite(opens) || new Date(opens).toISOString() !== nextOpenAt ||
+      opens % 60_000 !== 0 || opens <= now - 60_000 || opens > now + 15 * 86_400_000)) {
+    throw new BrowserWorkerQueueError(400, "Invalid next opening time");
+  }
+  const connection = sql();
+  const [workers] = await connection.transaction([
+    connection.query(`UPDATE browser_worker_queue_workers SET last_seen_at=now(),
+      advertised_candidate_ids=$2::uuid[], schedule_time_zone=$3, next_claim_at=$4::timestamptz
+      ${browserEnabled ? ",browser_submission_origins=$5::text[]" : ""}
+      WHERE credential_hash=$1 AND revoked_at IS NULL RETURNING id`, [credential,candidateIds,timeZone,nextOpenAt,...(browserEnabled ? [origins] : [])]),
+    // New enqueues lock this same worker. A second statement sees any enqueue
+    // committed before the worker lock was acquired, including on concurrent handoff.
+    connection.query(`UPDATE browser_worker_queue_jobs q SET pickup_after=COALESCE($3::timestamptz,now())
+      FROM browser_worker_queue_workers w WHERE q.worker_id=w.id AND w.credential_hash=$1 AND w.revoked_at IS NULL
+        AND q.candidate_id=ANY($2::uuid[]) AND q.queue_lane='ai_apply' AND q.status='queued' AND ${aiApplyEnrollmentSql("q")}
+        AND COALESCE(q.pickup_after,q.created_at)>now()-interval '15 minutes'
+        AND q.pickup_after IS DISTINCT FROM COALESCE($3::timestamptz,now())`, [credential,candidateIds,nextOpenAt]),
+  ]);
+  if (!workers.length) throw new BrowserWorkerQueueError(401, "Worker credential is invalid or revoked");
+}
+
+export function registeredBrowserOrigins(input: unknown): string[] {
+  const origins = (input as { browserSubmissionOrigins?: unknown }).browserSubmissionOrigins ?? [];
+  if (!Array.isArray(origins) || origins.length > 64 || origins.some(o => o !== LINKEDIN_ORIGIN && !employerBrowserOrigin(o)) || new Set(origins).size !== origins.length) {
+    throw new BrowserWorkerQueueError(400, "Invalid browser submission origins");
+  }
+  return origins as string[];
+}
+
 export async function claimBrowserQueueJob(request: Request, input: unknown) {
   const credential = workerHash(request);
   const profiles = registeredProfiles(input);
+  const origins = registeredBrowserOrigins(input);
+  const sites = configuredEmployerPolicies();
+  const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
+  const browserOrigins = browserEnabled ? origins : [];
   const leaseToken = `tblq_${randomBytes(32).toString("hex")}`;
   const stale = expiredResult("application_no_longer_ready");
   const exhausted = expiredResult("worker_lease_exhausted");
   const missingProfile = expiredResult("registered_profile_unavailable");
+  const aiQueue = isAiApplyQueueEnabled();
   // Lock one worker, retry its expired prepare lease once, and expire a stale
   // pinned snapshot or exhausted lease without moving the recruiting stage.
   const result = await queryOne<{ authorized: boolean; job: ClaimWithResumeNaming | null }>(
@@ -265,24 +351,35 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
        SELECT id FROM browser_worker_queue_workers WHERE credential_hash = $1 AND revoked_at IS NULL FOR UPDATE
      ), profiles AS (
        SELECT * FROM jsonb_to_recordset($2::jsonb) AS p("candidateId" uuid, "profileVersion" text)
-     ), eligible AS MATERIALIZED (
+     )${aiQueue ? `, advertised AS (
+       UPDATE browser_worker_queue_workers w
+       SET ${browserEnabled ? "browser_submission_origins=$10::text[]," : ""} advertised_candidate_ids = ARRAY(SELECT "candidateId" FROM profiles ORDER BY "candidateId"), last_seen_at=now()
+       FROM worker WHERE w.id = worker.id AND (w.advertised_candidate_ids IS DISTINCT FROM
+         ARRAY(SELECT "candidateId" FROM profiles ORDER BY "candidateId") ${browserEnabled ? 'OR w.browser_submission_origins IS DISTINCT FROM $10::text[]' : ''} OR w.last_seen_at IS NULL OR w.last_seen_at<now()-interval '1 minute')
+     )` : ""}, eligible AS MATERIALIZED (
        SELECT q.id, p."profileVersion", c.name AS candidate_name, j.title AS job_title
        FROM browser_worker_queue_jobs q JOIN worker w ON w.id = q.worker_id
        JOIN profiles p ON p."candidateId" = q.candidate_id ${BOUND_JOINS}
        WHERE q.status IN ('queued','leased') AND (q.profile_version IS NULL OR q.profile_version = p."profileVersion") AND ${BOUND}
+         AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiApplyEnrollmentSql("q")})
+         ${browserEnabled ? `AND (q.browser_policy IS NULL OR ${currentBrowserPolicySql("$11")})` : "AND to_jsonb(q)->>'browser_policy' IS NULL"}
+         ${aiQueue ? "AND (q.queue_lane <> 'ai_apply' OR (q.status <> 'leased' AND COALESCE(q.pickup_after,q.created_at)>now()-interval '15 minutes'))" : ""}
      ), candidate AS (
        SELECT q.id,e."profileVersion",p."profileVersion" AS reported_version FROM browser_worker_queue_jobs q
        JOIN worker w ON w.id = q.worker_id LEFT JOIN profiles p ON p."candidateId" = q.candidate_id
        LEFT JOIN eligible e ON e.id = q.id
        WHERE (q.status = 'leased' AND q.lease_expires_at <= now())
-          OR (q.status = 'queued' AND p."profileVersion" IS NOT NULL AND NOT EXISTS (
+          OR (q.status = 'queued' AND p."profileVersion" IS NOT NULL
+            AND (to_jsonb(q)->>'browser_policy' IS NULL ${browserEnabled ? `OR q.browser_policy->>'origin'=ANY($10::text[])` : ""})
+            ${aiQueue ? "AND (q.pickup_after IS NULL OR q.pickup_after<=now())" : ""} AND NOT EXISTS (
             SELECT 1 FROM browser_worker_queue_jobs leased WHERE leased.worker_id = w.id AND leased.status = 'leased'
-          ))
+          ) ${aiQueue ? `AND NOT ${pcCompletingAiSubmissionSql}` : ""})
        ORDER BY (q.status = 'leased') DESC,
          (e.id IS NOT NULL) DESC, q.created_at, q.id
        FOR UPDATE OF q SKIP LOCKED LIMIT 1
      ), changed AS (
        UPDATE browser_worker_queue_jobs q SET
+         ${aiQueue ? "started_at = CASE WHEN q.attempt < 2 AND c.\"profileVersion\" IS NOT NULL THEN COALESCE(q.started_at, now()) ELSE q.started_at END," : ""}
          status = CASE WHEN q.attempt >= 2 OR c."profileVersion" IS NULL
             THEN 'failed' ELSE 'leased' END,
          attempt = CASE WHEN q.attempt < 2 AND c."profileVersion" IS NOT NULL
@@ -291,10 +388,14 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
          lease_token_hash = CASE WHEN q.attempt < 2 AND c."profileVersion" IS NOT NULL THEN $3 ELSE q.lease_token_hash END,
          lease_expires_at = CASE WHEN q.attempt < 2 AND c."profileVersion" IS NOT NULL THEN now() + interval '5 minutes' ELSE q.lease_expires_at END,
          completed_at = CASE WHEN q.attempt >= 2 OR c."profileVersion" IS NULL THEN now() ELSE NULL END,
-         result = CASE WHEN q.attempt >= 2 THEN $6::jsonb
+         result = CASE WHEN to_jsonb(q)->>'queue_lane'='ai_apply' AND NOT (${aiApplyEnrollmentSql("q")}) THEN jsonb_build_object('status','failed','reason','pilot_enrollment_paused')
+           ${aiQueue ? `WHEN q.queue_lane='ai_apply' AND q.status='leased' THEN jsonb_build_object('status','failed','reason','worker_lease_expired')
+           WHEN q.queue_lane='ai_apply' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes' THEN jsonb_build_object('status','failed','reason','worker_pickup_timed_out')` : ""} WHEN q.attempt >= 2 THEN $6::jsonb
            WHEN c.reported_version IS NULL OR (q.profile_version IS NOT NULL AND q.profile_version <> c.reported_version) THEN $8::jsonb
            WHEN c."profileVersion" IS NULL THEN $4::jsonb ELSE NULL END,
-         result_hash = CASE WHEN q.attempt >= 2 THEN $7
+         result_hash = CASE WHEN to_jsonb(q)->>'queue_lane'='ai_apply' AND NOT (${aiApplyEnrollmentSql("q")}) THEN '${sha(JSON.stringify(expiredResult("pilot_enrollment_paused")))}'
+           ${aiQueue ? `WHEN q.queue_lane='ai_apply' AND q.status='leased' THEN '${sha(JSON.stringify(expiredResult("worker_lease_expired")))}'
+           WHEN q.queue_lane='ai_apply' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes' THEN '${sha(JSON.stringify(expiredResult("worker_pickup_timed_out")))}'` : ""} WHEN q.attempt >= 2 THEN $7
            WHEN c.reported_version IS NULL OR (q.profile_version IS NOT NULL AND q.profile_version <> c.reported_version) THEN $9
            WHEN c."profileVersion" IS NULL THEN $5 ELSE NULL END
        FROM candidate c WHERE q.id = c.id RETURNING q.*
@@ -302,7 +403,8 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
        (SELECT to_jsonb(changed) || jsonb_build_object('candidate_name', e.candidate_name, 'job_title', e.job_title)
         FROM changed JOIN eligible e ON e.id = changed.id WHERE changed.status = 'leased') AS job`,
     [credential, JSON.stringify(profiles), sha(leaseToken), JSON.stringify(stale), sha(JSON.stringify(stale)),
-      JSON.stringify(exhausted), sha(JSON.stringify(exhausted)), JSON.stringify(missingProfile), sha(JSON.stringify(missingProfile))],
+      JSON.stringify(exhausted), sha(JSON.stringify(exhausted)), JSON.stringify(missingProfile), sha(JSON.stringify(missingProfile)),
+      ...(browserEnabled ? [browserOrigins,JSON.stringify(sites)] : [])],
   ).catch((error: unknown) => {
     const failure = error as { code?: string; constraint?: string };
     if (failure.code === "23505" && failure.constraint === "browser_worker_queue_worker_lease") {
@@ -319,6 +421,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
     requestId: job.id, attempt: job.attempt, leaseToken,
     leaseExpiresAt: new Date(job.lease_expires_at).toISOString(), jobUrl: job.job_url,
     expectedDialogHeading: job.expected_dialog_heading,
+    ...(job.browser_policy ? { browserPolicy: job.browser_policy } : {}),
     ...(candidateName && jobTitle ? { resumeNaming: { candidateName, jobTitle } } : {}),
     manifest: {
       version: 1, mode: "prepare", applicationId: job.application_id, candidateId: job.candidate_id, jobId: job.job_id,
@@ -335,10 +438,14 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
     `SELECT q.* FROM browser_worker_queue_jobs q
      JOIN browser_worker_queue_workers w ON w.id = q.worker_id ${BOUND_JOINS}
      WHERE q.id = $1 AND w.credential_hash = $2 AND w.revoked_at IS NULL
+       AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiApplyEnrollmentSql("q")})
        AND q.status = 'leased' AND q.lease_token_hash = $3 AND q.lease_expires_at > now() AND ${BOUND}`,
     [requestId, credential, lease],
   );
   if (!job) throw new BrowserWorkerQueueError(409, "Lease expired or the pinned application is no longer ready");
+  if (job.browser_policy && !currentBrowserPolicy(job.browser_policy, job.job_url)) {
+    throw new BrowserWorkerQueueError(409, "The approved browser submission route changed before preparation completed");
+  }
   return job;
 }
 
@@ -375,11 +482,24 @@ export function getBrowserQueueArtifact(request: Request, value: unknown) {
 }
 
 export function getBrowserQueueFacts(request: Request, value: unknown) {
-  return withQueueLease(request, value, job => getApprovedApplicationAnswers(job.candidate_id, job.job_id));
+  return withQueueLease(request, value, async job => {
+    const config = job.queue_lane === "ai_apply" ? submissionProvider() : null;
+    const browser = job.queue_lane === "ai_apply" && currentBrowserPolicy(job.browser_policy, job.job_url);
+    if (!browser && (!config || job.browser_policy)) return getApprovedApplicationAnswers(job.candidate_id, job.job_id);
+    const readDigest = () => queryOne<{ digest: string }>(
+      `SELECT ${SUBMISSION_FACTS_DIGEST_SQL} AS digest FROM candidates c WHERE c.id = $1`, [job.candidate_id]);
+    const snapshot = await readDigest();
+    const facts = await getApprovedApplicationAnswers(job.candidate_id, job.job_id);
+    if (!snapshot || snapshot.digest !== (await readDigest())?.digest) {
+      throw new BrowserWorkerQueueError(409, "Candidate answers changed while preparing the ticket");
+    }
+    if (browser) return { ...facts, browserSubmission: { factsDigest: snapshot.digest } };
+    return { ...facts, submission: { factsDigest: snapshot.digest, provider: config!.provider, endpoint: config!.endpoint } };
+  });
 }
 
 export function validateBrowserQueueResult(input: unknown): QueueResult {
-  const body = queueObject(input, ["status", "reason", "missingQuestions"]);
+  const body = queueObject(input, ["status", "reason", "missingQuestions", "submissionReady", "submissionBlocker", "browserReview"]);
   const { status, reason, missingQuestions } = body;
   if (status !== "prepared" && status !== "needs_human" && status !== "failed") {
     throw new BrowserWorkerQueueError(400, "Only preparation outcomes are accepted");
@@ -397,7 +517,21 @@ export function validateBrowserQueueResult(input: unknown): QueueResult {
   if ((questionBlocker && (status !== "needs_human" || questions.length === 0)) || (!questionBlocker && questions.length)) {
     throw new BrowserWorkerQueueError(400, "Missing questions require a waiting preparation outcome");
   }
-  return { status, reason, ...(questions.length ? { missingQuestions: [...new Set(questions.map(question => question.trim()))] } : {}) };
+  if (body.submissionReady !== undefined && (status !== "prepared" || body.submissionReady !== true)) {
+    throw new BrowserWorkerQueueError(400, "Submission readiness requires verified final Review");
+  }
+  if (body.browserReview !== undefined && (body.browserReview !== true || body.submissionReady !== true)) {
+    throw new BrowserWorkerQueueError(400, "Browser submission requires a verified final Review");
+  }
+  const blocker = body.submissionBlocker;
+  if (blocker !== undefined && (status !== "prepared" || body.submissionReady ||
+      (blocker !== "submission_endpoint_not_configured" && blocker !== "submission_endpoint_mismatch"))) {
+    throw new BrowserWorkerQueueError(400, "Invalid submission setup issue");
+  }
+  return { status, reason, ...(questions.length ? { missingQuestions: [...new Set(questions.map(question => question.trim()))] } : {}),
+    ...(body.submissionReady === true ? { submissionReady: true as const } : {}),
+    ...(body.browserReview === true ? { browserReview: true as const } : {}),
+    ...(blocker === "submission_endpoint_not_configured" || blocker === "submission_endpoint_mismatch" ? { submissionBlocker: blocker } : {}) };
 }
 
 export async function recordBrowserQueueResult(request: Request, value: unknown, input: unknown) {
@@ -409,13 +543,22 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
   const resultHash = sha(encoded);
   const requireReady = result.status === "prepared" || result.reason === "missing_required_answers" ||
     result.reason === "missing_verified_contact";
+  const fallback = result.browserReview ? null : !submissionProvider() ? "submission_provider_unavailable" :
+    !result.submissionReady ? result.submissionBlocker ?? "submission_worker_update_required" : null;
+  const returnAtReview = `to_jsonb(q)->>'queue_lane' = 'ai_apply' AND $4 = 'prepared' AND $7::text IS NOT NULL`;
   const updated = await queryOne(
-    `UPDATE browser_worker_queue_jobs q SET status = $4, result = $5::jsonb, result_hash = $6, completed_at = now()
+    `UPDATE browser_worker_queue_jobs q SET status = CASE WHEN ${returnAtReview} THEN 'needs_human' ELSE $4 END,
+       result = CASE WHEN ${returnAtReview} THEN jsonb_build_object('status','needs_human','reason',$7::text)
+         ELSE $5::jsonb END, result_hash = $6, completed_at = now()
      FROM browser_worker_queue_workers w WHERE w.id = q.worker_id AND w.credential_hash = $2 AND w.revoked_at IS NULL
      AND q.id = $1 AND q.status = 'leased' AND q.lease_token_hash = $3 AND q.lease_expires_at > now()
+     ${requireReady ? `AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiApplyEnrollmentSql("q")})` : ""}
+     ${result.browserReview ? "AND to_jsonb(q)->>'queue_lane'='ai_apply' AND to_jsonb(q)->>'browser_policy' IS NOT NULL" : ""}
      ${requireReady ? `AND EXISTS (SELECT 1 FROM applications a ${SOURCE_JOINS} WHERE a.id = q.application_id AND ${BOUND})` : ""}
-     RETURNING q.id`, [requestId, credential, lease, result.status, encoded, resultHash],
+     RETURNING q.id`, [requestId, credential, lease, result.status, encoded, resultHash, fallback],
   );
+  // The v3 acknowledgement echoes the accepted PC result (legacy clients check
+  // for exact equality). The stored job is the authoritative staff-facing outcome.
   if (updated) return { requestId, status: result.status, duplicate: false };
   const replay = await queryOne(
     `SELECT q.id FROM browser_worker_queue_jobs q JOIN browser_worker_queue_workers w ON w.id = q.worker_id

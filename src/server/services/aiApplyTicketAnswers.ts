@@ -1,0 +1,82 @@
+import {
+  APPLICATION_PROFILE_NOTES_SECTION, applicationQuestionAliases, applicationQuestionKey,
+  parseApplicationFactDraft, resolveApplicationFacts,
+} from "@/lib/candidateApplicationFacts";
+import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
+import { queryOne, sql } from "@/server/db/neon";
+import { BrowserWorkerQueueError } from "./browserWorkerQueueService";
+import { listCandidateApplicationFacts, loadApplicationFactProfile } from "./candidateApplicationFactsService";
+
+// Choose the latest attempt before testing its status. An old block must not grant
+// write access after a different PC takes the ticket or the posting changes.
+const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.result->'missingQuestions' AS questions
+  FROM applications a JOIN jobs j ON j.id = a.job_id
+  JOIN LATERAL (SELECT * FROM browser_worker_queue_jobs WHERE application_id = a.id
+    ORDER BY created_at DESC, id DESC LIMIT 1) q ON true
+  WHERE a.id = $1 AND q.queue_lane = 'ai_apply' AND q.status = 'needs_human'
+    AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
+    AND q.candidate_id = a.candidate_id AND q.job_id = a.job_id AND q.job_url = ${pinnedJobUrlSql()}
+    AND j.is_active AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+    AND COALESCE(a.application_stage,a.ae_stage) = 'ready_for_application'`;
+
+async function ticketQuestions(applicationId: string) {
+  const run = await queryOne<{ candidate_id: string; job_id: string; id: string; questions: string[] }>(currentBlock, [applicationId]);
+  if (!run || !Array.isArray(run.questions)) return null;
+  const [profile, facts] = await Promise.all([loadApplicationFactProfile(run.candidate_id), listCandidateApplicationFacts(run.candidate_id)]);
+  if (!profile) return null;
+  const reported = [...new Set(run.questions.filter(q => typeof q === "string" && q.trim() && q.length <= 400))];
+  const resolved = resolveApplicationFacts(facts, run.candidate_id, run.job_id, profile, reported);
+  const pendingKeys = new Set(resolved.blocked.map(q => applicationQuestionKey(q.question)));
+  return { run, facts, reported, pending: reported.filter(q => pendingKeys.has(applicationQuestionKey(q))) };
+}
+
+export async function getAiTicketQuestions(applicationId: string) {
+  const data = await ticketQuestions(applicationId);
+  return { candidateId: data?.run.candidate_id ?? null, questions: data?.pending ?? [] };
+}
+
+export async function approveAiTicketAnswer(applicationId: string, actor: string, input: unknown) {
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).some(key => !["question", "valueType", "answer"].includes(key))) {
+    throw new BrowserWorkerQueueError(400, "Provide a question and a typed answer.");
+  }
+  const body = input as Record<string, unknown>;
+  const data = await ticketQuestions(applicationId);
+  if (!data || typeof body.question !== "string" || !data.pending.includes(body.question)) {
+    throw new BrowserWorkerQueueError(409, "This ticket no longer needs that answer. Refresh the ticket.");
+  }
+  const { run } = data;
+  const draft = parseApplicationFactDraft({ section: "Screening", question: body.question, disposition: "known",
+    valueKind: body.valueType, value: body.answer, sourceKind: "document", sourceRef: `staff-entry:${actor}:worker-request:${run.id}` });
+  if (!draft) throw new BrowserWorkerQueueError(400, "The answer does not match the selected value type.");
+  const aliases = applicationQuestionAliases(draft.question);
+  const active = data.facts.filter(f => f.section !== APPLICATION_PROFILE_NOTES_SECTION && f.reviewState !== "revoked" &&
+    applicationQuestionKey(f.question) === applicationQuestionKey(draft.question));
+  if (active.length > 1 || active.some(f => f.disposition === "declined")) {
+    throw new BrowserWorkerQueueError(409, "Review this candidate’s conflicting or declined answers in Profile Overview.");
+  }
+  const previous = active[0];
+  const [, , rows] = await sql().transaction<{ id: string }[]>(tx => [
+    tx.query("SELECT id FROM applications WHERE id = $1 FOR UPDATE", [applicationId]),
+    tx.query("SELECT id FROM candidates WHERE id = $1 FOR UPDATE", [run.candidate_id]),
+    tx.query<{ id: string }[]>(`WITH ticket AS (${currentBlock}), latest AS (
+        SELECT DISTINCT ON (id) id, revision, review_state, disposition FROM candidate_application_facts
+        WHERE candidate_id = $2 AND section <> $12 AND question_key = ANY($11::text[]) ORDER BY id, revision DESC
+      ), active AS (SELECT * FROM latest WHERE review_state <> 'revoked')
+      INSERT INTO candidate_application_facts (id, revision, candidate_id, job_id, section, question, question_key,
+        value_kind, disposition, answer_value, source_kind, source_ref, created_by_user_id, review_state, reviewed_by_user_id, reviewed_at)
+      SELECT COALESCE($8::uuid,gen_random_uuid()), COALESCE($9::integer,0)+1, ticket.candidate_id, NULL,
+        'Screening',$4,$5,$6,'known',$7::jsonb,'document',$10,$13::uuid,'approved',$13::uuid,now()
+      FROM ticket WHERE ticket.candidate_id=$2 AND ticket.id=$3 AND ticket.questions ? $4
+        AND ((CAST($8 AS uuid) IS NULL AND NOT EXISTS (SELECT FROM active) AND
+          (SELECT COUNT(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$2) < 500)
+          OR ((SELECT count(*) FROM active)=1 AND EXISTS (
+            SELECT FROM active WHERE id=$8 AND revision=$9 AND disposition <> 'declined')))
+      ON CONFLICT (id,revision) DO NOTHING RETURNING id`,
+      [applicationId, run.candidate_id, run.id, draft.question, applicationQuestionKey(draft.question), draft.valueKind,
+        JSON.stringify(draft.value), previous?.id ?? null, previous?.revision ?? null, draft.sourceRef, aliases,
+        APPLICATION_PROFILE_NOTES_SECTION, actor]),
+  ]);
+  if (!rows.length) throw new BrowserWorkerQueueError(409, "The ticket or answer changed. Refresh before approving.");
+  return { approved: true };
+}

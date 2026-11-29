@@ -2,7 +2,7 @@ import type { ApplicationRow } from "@/server/repositories/applicationsRepositor
 
 export function buildAppliedApplicationUpdates(
   current: Pick<ApplicationRow, "applied_at" | "completed_at" | "ae_applied_at" | "ae_stage" | "application_stage">,
-  actor: { userId: string; name: string | null },
+  actor: { userId: string | null; name: string | null },
   now: string,
 ): Partial<ApplicationRow> {
   const previouslyApplied = (current.application_stage ?? current.ae_stage) === "applied";

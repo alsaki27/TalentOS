@@ -2,13 +2,19 @@ import { NextResponse } from "next/server";
 import { readPrepareJson } from "@/server/services/browserWorkerPrepareService";
 import { claimBrowserQueueJob } from "@/server/services/browserWorkerQueueService";
 import { queueResponse } from "../_http";
+import { recoverPendingAiHandoff } from "@/server/services/aiApplyRoutingService";
+import { discoverReviewedLinkedInTicket } from "@/server/services/aiApplyBacklogService";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export function POST(request: Request) {
   return queueResponse(async () => {
-    const claim = await claimBrowserQueueJob(request, await readPrepareJson(request));
+    const input = await readPrepareJson(request, 64);
+    let claim = await claimBrowserQueueJob(request, input);
+    if (!claim && (await discoverReviewedLinkedInTicket(request, input) || await recoverPendingAiHandoff())) {
+      claim = await claimBrowserQueueJob(request, input);
+    }
     return claim ? NextResponse.json(claim) : new Response(null, { status: 204 });
   });
 }

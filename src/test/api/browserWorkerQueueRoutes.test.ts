@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as list, POST as enqueue } from "@/app/api/browser-worker/v3/jobs/route";
 import { POST as register } from "@/app/api/browser-worker/v3/workers/route";
 import { POST as claim } from "@/app/api/browser-worker/v3/claims/route";
+import { POST as availability } from "@/app/api/browser-worker/v3/availability/route";
 import { POST as record } from "@/app/api/browser-worker/v3/jobs/[id]/result/route";
 import { browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import { validateBrowserQueueResult } from "@/server/services/browserWorkerQueueService";
+import { readPrepareJson } from "@/server/services/browserWorkerPrepareService";
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
@@ -21,6 +23,24 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/resumeStorage", () => ({ downloadResumeFile: vi.fn() }));
 
 const applicationId = "10000000-0000-4000-8000-000000000001";
+
+it("has room for 100 profile versions plus site origins and bounds streamed registry input", async () => {
+  const profiles=Array.from({length:100},(_,i)=>{
+    const candidateId="00000000-0000-4000-8000-"+i.toString().padStart(12,"0");
+    return {candidateId,profileRef:candidateId,profileVersion:"v".repeat(128)};
+  });
+  const origins=Array.from({length:32},(_,i)=>"https://"+("a".repeat(60)+".").repeat(3)+"b".repeat(54)+i+".test");
+  const body={profiles,browserSubmissionOrigins:origins,timeZone:"UTC",acceptingClaims:true,nextOpenAt:null};
+  expect(JSON.stringify(body).length).toBeGreaterThan(32*1024);
+  await expect(readPrepareJson(post("availability",body))).rejects.toMatchObject({status:413});
+  await expect(readPrepareJson(post("availability",body),64)).resolves.toEqual(body);
+  vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true"); vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+  try {
+    for (const handler of [claim,availability]) {
+      expect((await handler(post("worker",{oversized:"x".repeat(65536)}))).status).toBe(413);
+    }
+  } finally { vi.unstubAllEnvs(); }
+});
 const workerId = "10000000-0000-4000-8000-000000000002";
 const operatorId = "10000000-0000-4000-8000-000000000003";
 const requestId = "10000000-0000-4000-8000-000000000004";

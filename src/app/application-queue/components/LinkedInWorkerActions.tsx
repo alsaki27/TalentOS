@@ -29,8 +29,8 @@ const jobLabels: Record<LinkedInWorkerJob["status"], string> = {
 const blockerLabels: Record<string, string> = {
   missing_verified_contact: "Confirm the contact details in the candidate’s Overview.",
   missing_required_answers: "Answer the required questions in the candidate’s Overview.",
-  chrome_connection_required: "Check the candidate’s Chrome profile on the worker PC.",
-  linkedin_sign_in_required: "Sign in to LinkedIn in the candidate’s Chrome profile on the worker PC.",
+  chrome_connection_required: "Check the candidate’s registered browser profile on the worker PC.",
+  linkedin_sign_in_required: "Sign in to LinkedIn in the candidate’s registered browser profile on the worker PC.",
   candidate_identity_not_verified: "The worker could not verify the LinkedIn account.",
   candidate_email_not_verified: "The LinkedIn email did not match the approved email.",
   posting_unavailable: "The worker could not open the approved LinkedIn posting.",
@@ -180,7 +180,7 @@ export function LinkedInWorkerActions({ applicationId, candidateId, workers }: {
         <ul>{job.result.missingQuestions.map(question => <li key={question}>{question}</li>)}</ul>
         <p>Open the <Link href={`/candidates/${candidateId}`}>candidate profile</Link>, then choose Profile Overview to answer the required questions.</p>
       </>}
-      {job?.status === "prepared" && <p>The worker reached Review and closed its Chrome window before submission.</p>}
+      {job?.status === "prepared" && <p>The draft reached LinkedIn Review. It has not been submitted.</p>}
       {error && <div role="alert">{error}</div>}
     </div>}
   </div>;

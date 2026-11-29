@@ -2,7 +2,10 @@
 // GET -> paginated/filterable assigned/stacked application work tickets
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireCurrentUser } from "@/lib/auth";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { configuredEmployerPolicies, linkedInBrowserEnabled } from "@/server/services/browserWorkerEmployerPolicy";
+import { isAiApplyEnrolled } from "@/server/services/aiApplyEnrollment";
+import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { QUEUE_ACTIVITY_WINDOWS, parseQueueSort } from "@/lib/applicationQueueFilters";
 import { listApplicationQueue, listApplicationQueueCandidates } from "@/server/repositories/applicationsRepository";
 
@@ -59,7 +62,14 @@ export async function GET(req: NextRequest) {
       sortDirection,
     });
 
-    return NextResponse.json({ items: result.items, total: result.total, page, pageSize, stats: result.stats });
+    const aiApplyEnabled = isAiApplyQueueEnabled();
+    const canRoute = aiApplyEnabled && APPLICATION_WORKER_ROLES.includes(context!.profile.role);
+    const items = canRoute ? result.items.map(item => ({
+      ...item, ai_apply_enrolled: isAiApplyEnrolled(item.candidate_id, item.id),
+    })) : result.items;
+    return NextResponse.json({ items, total: result.total, page, pageSize, stats: result.stats, aiApplyEnabled,
+      linkedInBrowserSubmissionEnabled: canRoute && linkedInBrowserEnabled(),
+      employerSubmissionOrigins: configuredEmployerPolicies().map(p => p.origin) });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

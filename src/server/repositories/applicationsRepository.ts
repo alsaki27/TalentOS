@@ -2,8 +2,13 @@
 // Data-access abstraction for the applications table.
 
 import { parseQueueSort, type QueueSort } from "@/lib/applicationQueueFilters";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
+import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyOwnsTicket, manualApplyBlocked } from "./aiApplyQueueProjection";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
-import { query, queryOne, execute } from "@/server/db/neon";
+import { query, queryOne, execute, sql } from "@/server/db/neon";
+
+export const APPLICATION_QUEUE_TICKET_SOURCE_SQL = "COALESCE(a.source_type, '') <> 'custom_interview'";
 
 export type ApplicationSourceType = "base_resume" | "original_resume" | "blank" | "manual" | "email_confirmation" | "custom_interview" | null;
 
@@ -315,6 +320,14 @@ export async function createApplications(
 
 export class ApplicationStageChangedError extends Error {}
 
+const activeAiApplyMessage = "Check this ticket’s AI Apply activity before marking it applied. The worker owns the ticket or its submission needs reconciliation.";
+
+export async function assertManualApplyAvailable(id: string) {
+  if (isAiApplyQueueEnabled() && await queryOne(`SELECT id FROM applications WHERE id=$1 AND (${manualApplyBlocked()})`,[id])) {
+    throw new ApplicationStageChangedError(activeAiApplyMessage);
+  }
+}
+
 type ApplicationUpdateGuard = {
   stage: string | null;
   reviewStatus: string | null;
@@ -365,13 +378,44 @@ export function applicationUpdateStatement(
       AND v.release_receipt->>'pdfHash' = $${keys.length + 6}
   )` : "";
   if (pdf) values.push(pdf.versionId, pdf.revision, pdf.hash);
-  return { statement: `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1}${guard}${pdfGuard} RETURNING *`, values };
+  const protectAi = isAiApplyQueueEnabled() && (updates.ae_stage === "applied" || updates.status === "applied");
+  const write = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1}${guard}${pdfGuard}${protectAi ? ` AND NOT (${manualApplyBlocked()})` : ""}`;
+  // Also covers the evidence-PDF release transaction and the manager-review path.
+  const reviewActor = input.ae_reviewed_by_user_id ?? (input.review_status === "approved" ? input.reviewed_by_user_id : null);
+  if (reviewActor && isAiApplyQueueEnabled()) {
+    values.push(reviewActor);
+    return { statement: `WITH previous AS MATERIALIZED (
+      SELECT id,COALESCE(application_stage,ae_stage) AS stage,review_status FROM applications WHERE id=$${keys.length + 1} FOR UPDATE
+    ), changed AS (${write} AND EXISTS (SELECT 1 FROM previous) RETURNING *), handoff AS (
+      INSERT INTO browser_worker_queue_handoffs(application_id, requested_by)
+      SELECT changed.id, $${values.length}::uuid FROM changed JOIN previous ON previous.id=changed.id
+      WHERE COALESCE(application_stage,ae_stage)='ready_for_application'
+        AND ${aiApplyEnrollmentSql("changed")}
+        AND (previous.stage IS DISTINCT FROM 'ready_for_application' OR previous.review_status IS DISTINCT FROM changed.review_status)
+        AND applied_at IS NULL AND ae_applied_at IS NULL AND changed.review_status IN ('approved','not_required')
+        AND COALESCE(source_type,'') <> 'custom_interview'
+      ON CONFLICT(application_id) DO UPDATE SET requested_by=EXCLUDED.requested_by, created_at=now(),reason='review_handoff_pending'
+    ) SELECT * FROM changed`, values };
+  }
+  return { statement: write + " RETURNING *", values };
 }
 
 /** Update an application by ID, optionally requiring an unchanged handoff. */
 export async function updateApplication(id: string, input: UpdateApplicationInput, expected?: ApplicationUpdateGuard): Promise<ApplicationRow> {
   const { statement, values } = applicationUpdateStatement(id, input, expected);
-  const result = await queryOne<ApplicationRow>(statement, values);
+  let result: ApplicationRow | null;
+  if (isAiApplyQueueEnabled() && (input.ae_stage === "applied" || input.status === "applied")) {
+    const connection = sql();
+    const [, held, rows] = await connection.transaction<ApplicationRow[]>([
+      connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE",[id]),
+      connection.query(`SELECT id FROM applications WHERE id=$1 AND (${manualApplyBlocked()})`,[id]),
+      connection.query(statement, values),
+    ]);
+    if (held.length) throw new ApplicationStageChangedError(activeAiApplyMessage);
+    result = rows[0] ?? null;
+  } else {
+    result = await queryOne<ApplicationRow>(statement, values);
+  }
   if (!result && expected) throw new ApplicationStageChangedError("The application or its review changed. Reload the queue and try again.");
   if (!result) throw new Error("Update failed");
   return result;
@@ -670,8 +714,10 @@ export async function listApplicationQueue(
     ? new Date(now.getTime() - minutes * 60_000).toISOString()
     : null;
   const lifecycleStage = `COALESCE(a.application_stage, CASE WHEN a.status = 'replied' THEN 'screening' ELSE a.status::text END)`;
+  const aiEnabled = isAiApplyQueueEnabled();
+  const aiView = queryParams.view === "ai_apply" || queryParams.view === "ai_apply_history";
   const excludeStatuses = queryParams.excludeStatuses ?? (
-    lifecycleStageFilter || aeStageFilter === "applied" ? [] : DEFAULT_EXCLUDED_STATUSES
+    aiView || lifecycleStageFilter || aeStageFilter === "applied" ? [] : DEFAULT_EXCLUDED_STATUSES
   );
   const params = [
     excludeStatuses, search, `%${search}%`, queryParams.owner || "", queryParams.priority || "", queryParams.review || "",
@@ -704,11 +750,14 @@ export async function listApplicationQueue(
       WHERE ${effectiveStage} = 'ready_for_review'
     ) review_entry ON true
     LEFT JOIN application_resume_qc rq ON rq.application_id = a.id
+    ${aiEnabled ? aiApplyStateJoins() : ""}
   `;
   const commonWhere = `
-    COALESCE(a.source_type, '') <> 'custom_interview'
+    ${APPLICATION_QUEUE_TICKET_SOURCE_SQL}
+    ${aiEnabled ? aiView ? "AND ai_state.status IS NOT NULL" : `AND NOT (${aiApplyOwnsTicket})` : aiView ? "AND FALSE" : ""}
     AND
-    NOT (${lifecycleStage} = ANY($1))
+    (NOT (${lifecycleStage} = ANY($1))${aiEnabled && !aiView ?
+      " OR ai_state.status IN ('submission_unknown','receipt_sync_pending')" : ""})
     AND (($2 = '' AND $9::bigint IS NULL)
       OR ($2 <> '' AND (c.name ILIKE $3 OR j.title ILIKE $3 OR j.company ILIKE $3 OR j.location ILIKE $3))
       OR ($9::bigint IS NOT NULL AND (
@@ -731,6 +780,8 @@ export async function listApplicationQueue(
   const reviewActivity = activity("review_entry.pending_since");
   const defaultActivity = aeStageFilter === "ready_for_review" ? reviewActivity : activity("a.created_at");
   const viewPredicates = {
+    ai_apply: aiEnabled ? aiApplyOwnsTicket : "FALSE",
+    ai_apply_history: aiEnabled ? "ai_state.status IS NOT NULL" : "FALSE",
     all: defaultActivity,
     mine: `${defaultActivity} AND COALESCE(a.assigned_to_user_id::text, a.assigned_to) = settings.viewer`,
     ae_review: `${reviewActivity} AND ${effectiveStage} = 'ready_for_review'`,
@@ -749,7 +800,8 @@ export async function listApplicationQueue(
   const pageSizeParam = params.length + 2;
 
   const dataSql = `
-    SELECT a.id, a.app_number, a.status, a.assigned_by, a.assigned_to, a.assigned_by_user_id, a.assigned_to_user_id,
+    SELECT a.id, a.candidate_id, a.app_number, a.status, a.assigned_by, a.assigned_to, a.assigned_by_user_id, a.assigned_to_user_id,
+      ${aiEnabled ? aiApplyDetails : "NULL::jsonb"} AS ai_apply,
       a.assignment_note, a.assignment_due_at, a.priority, a.review_status, a.review_note, a.reviewed_at,
       a.next_action, a.notes, a.applied_at, a.proof_url, a.proof_filename, a.proof_uploaded_at, a.source_type,
       a.ae_stage, ${effectiveStage} AS effective_application_stage, a.ae_stage_updated_at, a.ae_stage_updated_by_user_id, a.ae_stage_updated_by_name,
@@ -799,6 +851,7 @@ export async function listApplicationQueue(
       a.resume_generation_status
     ${fromJoins}
     ${fitScoreJoin}
+    ${aiEnabled ? aiApplyDetailsJoins : ""}
     LEFT JOIN LATERAL (
       SELECT data FROM application_ai_artifacts
       WHERE workflow_id = w.id AND automation_id = 'application_hiring_panel'

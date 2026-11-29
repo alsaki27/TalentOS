@@ -45,6 +45,12 @@ function applyRuntimeSecrets(env) {
     "BROWSER_WORKER_QUEUE_ENABLED",
     "BROWSER_WORKER_ENVIRONMENT",
     "BROWSER_WORKER_PRODUCTION_PILOT_APPLICATION_ID",
+    "AI_APPLY_QUEUE_ENABLED",
+    "AI_APPLY_ROLLOUT",
+    "AI_APPLY_PILOT_CANDIDATE_IDS",
+    "AI_APPLY_PILOT_APPLICATION_IDS",
+    "AI_APPLY_SUBMISSION_ENABLED",
+    "AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED",
   ]) {
     const value = env?.[name];
     if (typeof value === "string") process.env[name] = value;

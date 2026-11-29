@@ -1,0 +1,155 @@
+import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
+import { browserPolicySiteJoin, configuredEmployerPolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
+import { query, queryOne, sql } from "@/server/db/neon";
+import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot } from "./browserWorkerQueueService";
+
+const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+function checkTicket(id: unknown): asserts id is string {
+  if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
+  if (typeof id !== "string" || !uuid.test(id)) throw new BrowserWorkerQueueError(400, "Invalid application ID");
+}
+
+export async function listAiApplyCandidateWorkers(applicationId: string) {
+  checkTicket(applicationId);
+  const sites = configuredEmployerPolicies();
+  const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
+  return { workers: await query<{ id: string; label: string }>(
+    `SELECT w.id, w.label FROM applications a JOIN browser_worker_queue_workers w
+       ON w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
+     JOIN jobs j ON j.id=a.job_id
+     ${browserEnabled ? browserPolicySiteJoin("$2") : ""}
+     WHERE a.id = $1 AND ${aiApplyEnrollmentSql("a")} ${browserEnabled ? `AND ((site.policy IS NULL AND ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL)
+       OR site.policy->>'origin'=ANY(w.browser_submission_origins))` : ""}
+     ORDER BY w.label,w.id`, [applicationId,...(browserEnabled ? [JSON.stringify(sites)] : [])]) };
+}
+
+type RouteResult = { status: string; requestId: string | null; reason: string | null };
+
+// The first statement takes the same ticket lock used when reserving a submission.
+// The second then reads a fresh snapshot, pins the PDF, and either routes the ticket
+// or records a specific explanation for the regular queue, all in the same commit.
+export async function routeAiApplyTicket(applicationId: string, actor: string, key: string, workerId: string | null = null,
+  pendingOnly = false, requireLinkedInSubmission = false): Promise<RouteResult> {
+  checkTicket(applicationId);
+  if (requireLinkedInSubmission && !linkedInBrowserEnabled()) throw new BrowserWorkerQueueError(409, "LinkedIn browser submission is disabled");
+  if (!/^[a-z0-9][a-z0-9._:-]{0,110}$/i.test(key) || !uuid.test(actor) || (workerId !== null && !uuid.test(workerId))) {
+    throw new BrowserWorkerQueueError(400, "Invalid worker or handoff request ID");
+  }
+  const connection = sql();
+  const employerSites = configuredEmployerPolicies();
+  const employerEnabled = employerSites.length > 0 || linkedInBrowserEnabled();
+  const siteJoin = employerEnabled ? browserPolicySiteJoin("$6") : "";
+  const url = employerEnabled ? `coalesce(${BROWSER_QUEUE_JOB_URL_SQL},${employerJobUrlSql("site.policy")})` : BROWSER_QUEUE_JOB_URL_SQL;
+  const statement = `WITH candidate_workers AS MATERIALIZED (
+      SELECT w.id FROM applications a JOIN browser_worker_queue_workers w ON
+        w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
+      JOIN jobs j ON j.id=a.job_id ${siteJoin}
+      WHERE a.id = $1 AND ${aiApplyEnrollmentSql("a")} AND ($4::uuid IS NULL OR w.id = $4)
+        ${employerEnabled ? "AND (site.policy IS NULL OR site.policy->>'origin'=ANY(w.browser_submission_origins))" : ""}
+      ORDER BY w.id LIMIT 2 FOR SHARE OF w
+    ), existing AS MATERIALIZED (
+      SELECT q.* FROM browser_worker_queue_jobs q WHERE q.requested_by=$2 AND q.idempotency_key=$3
+    ), source AS MATERIALIZED (
+      SELECT a.id, a.candidate_id, a.job_id, ${url} AS url, ${snapshot.dialogHeading} AS heading,
+        ${employerEnabled ? "site.policy," : ""}
+        ${snapshot.jobVersion} AS job_version, ${snapshot.resumeVersion} AS revision, x.id AS export_id,
+        v.id AS version_id, x.content_sha256, x.file_size_bytes FROM applications a ${snapshot.sourceJoins}
+      ${siteJoin} WHERE a.id=$1 AND ${aiApplyEnrollmentSql("a")} AND ${snapshot.ready} AND ${url} IS NOT NULL
+    ), decision AS MATERIALIZED (
+      SELECT a.id, CASE
+        WHEN NOT (${aiApplyEnrollmentSql("a")}) THEN 'pilot_not_enrolled'
+        WHEN EXISTS (SELECT 1 FROM existing) THEN CASE WHEN EXISTS
+          (SELECT 1 FROM existing WHERE application_id=$1 AND ($4::uuid IS NULL OR worker_id=$4) AND queue_lane='ai_apply'
+           ${requireLinkedInSubmission ? "AND browser_policy->>'kind'='linkedin_easy_apply'" : ""})
+          THEN 'duplicate' ELSE 'idempotency_conflict' END
+        WHEN $5 AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_handoffs h WHERE h.application_id=a.id
+          AND h.reason='review_handoff_pending' AND h.requested_by=$2
+          AND $3='ai:'||h.application_id::text||':'||extract(epoch FROM h.created_at)::text) THEN 'not_pending'
+        WHEN EXISTS (SELECT 1 FROM browser_worker_submission_attempts t WHERE t.application_id=a.id) THEN 'submission_already_reserved'
+        WHEN EXISTS (SELECT 1 FROM browser_worker_queue_jobs q WHERE q.application_id=a.id
+          AND (q.status IN ('queued','leased','submission_unknown') OR
+            (q.queue_lane='ai_apply' AND q.status='prepared' AND q.lease_expires_at > now()))) THEN 'existing_worker_request'
+        WHEN COALESCE(a.application_stage,a.ae_stage,'') <> 'ready_for_application' OR a.applied_at IS NOT NULL
+          OR a.ae_applied_at IS NOT NULL OR a.status NOT IN ('assigned','in_progress','stacked')
+          OR a.source_type='custom_interview' THEN 'ticket_not_ready'
+        WHEN a.review_status IS NULL OR a.review_status NOT IN ('approved','not_required')
+          OR (a.ae_reviewed_at IS NULL AND a.review_status <> 'approved') THEN 'review_incomplete'
+        WHEN c.status IS DISTINCT FROM 'active' THEN 'candidate_inactive'
+        WHEN c.pipeline_stage IS DISTINCT FROM 'applying' THEN 'candidate_not_applying'
+        WHEN j.is_active IS DISTINCT FROM TRUE THEN 'posting_closed'
+        ${pendingOnly && !linkedInBrowserEnabled() ? `WHEN ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL THEN 'linkedin_browser_submission_unavailable'` : ""}
+        ${requireLinkedInSubmission ? "WHEN site.policy->>'kind' IS DISTINCT FROM 'linkedin_easy_apply' THEN 'linkedin_browser_submission_unavailable'" : ""}
+        WHEN ${url} IS NULL THEN 'unsupported_platform'
+        WHEN octet_length(BTRIM(j.company)) NOT BETWEEN 1 AND 160 OR j.company IS NULL OR j.company ~ '[[:cntrl:]]' THEN 'posting_company_unverified'
+        WHEN NOT EXISTS (SELECT 1 FROM source) THEN 'approved_pdf_unavailable'
+        ${employerEnabled ? `WHEN site.policy IS NOT NULL AND NOT EXISTS (SELECT 1 FROM candidate_workers)
+          THEN CASE WHEN site.policy->>'kind'='linkedin_easy_apply' THEN 'linkedin_submit_worker_unavailable' ELSE 'employer_worker_unavailable' END` : ''}
+        WHEN NOT EXISTS (SELECT 1 FROM candidate_workers) THEN 'candidate_profile_not_registered'
+        WHEN (SELECT count(*) FROM candidate_workers)>1 THEN 'multiple_candidate_workers'
+        ELSE NULL END AS reason
+      FROM applications a LEFT JOIN candidates c ON c.id=a.candidate_id LEFT JOIN jobs j ON j.id=a.job_id ${siteJoin} WHERE a.id=$1
+    ), enqueued AS (
+      INSERT INTO browser_worker_queue_jobs(application_id,candidate_id,job_id,worker_id,requested_by,idempotency_key,queue_lane,
+        job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length${employerEnabled ? ",browser_policy" : ""})
+      SELECT s.id,s.candidate_id,s.job_id,w.id,$2,$3,'ai_apply',s.url,s.heading,s.job_version,s.revision,s.export_id,s.version_id,
+        s.content_sha256,s.file_size_bytes${employerEnabled ? ",s.policy" : ""} FROM source s CROSS JOIN candidate_workers w JOIN decision d ON d.reason IS NULL
+      ON CONFLICT DO NOTHING RETURNING id
+    ), outcome AS (
+      SELECT d.id, CASE WHEN d.reason IS NULL AND NOT EXISTS (SELECT 1 FROM enqueued) THEN 'existing_worker_request'
+        ELSE d.reason END AS reason FROM decision d
+    ), logged AS (
+      INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
+      SELECT id,$2,$3,reason FROM outcome WHERE reason IS NOT NULL AND reason NOT IN ('duplicate','idempotency_conflict','not_pending','pilot_not_enrolled')
+      ON CONFLICT(application_id,requested_by,idempotency_key) DO NOTHING
+    ), returned AS (
+      INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason)
+      SELECT id,$2,reason FROM outcome WHERE reason IS NOT NULL
+        AND reason NOT IN ('duplicate','idempotency_conflict','not_pending','pilot_not_enrolled','submission_already_reserved','existing_worker_request','ticket_not_ready')
+      ON CONFLICT(application_id) DO UPDATE SET requested_by=EXCLUDED.requested_by,created_at=now(),reason=EXCLUDED.reason
+    ), cleared AS (
+      DELETE FROM browser_worker_queue_handoffs h USING outcome o WHERE h.application_id=o.id AND
+      (o.reason IS NULL OR (h.reason='review_handoff_pending' AND o.reason IN ('existing_worker_request','ticket_not_ready','submission_already_reserved','pilot_not_enrolled')))
+    ) SELECT CASE WHEN reason='duplicate' THEN (SELECT status FROM existing) WHEN reason IS NULL THEN 'queued'
+        ELSE 'routing_blocked' END AS status, CASE WHEN reason='duplicate' THEN (SELECT id FROM existing)
+        ELSE (SELECT id FROM enqueued) END AS "requestId", NULLIF(reason,'duplicate') AS reason FROM outcome`;
+  const [, , rows] = await connection.transaction<RouteResult[]>([
+    connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE", [applicationId]),
+    connection.query(`UPDATE browser_worker_queue_jobs q SET status='failed',completed_at=now(),
+      result=jsonb_build_object('status','failed','reason',CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),
+      result_hash=encode(sha256(convert_to((CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),'UTF8')),'hex')
+      FROM browser_worker_queue_workers w WHERE q.application_id=$1 AND q.queue_lane='ai_apply' AND q.worker_id=w.id
+        AND ${aiApplyEnrollmentSql("q")}
+        AND ((q.status='leased' AND q.lease_expires_at<=now()) OR
+          (q.status='queued' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes'))
+        AND NOT EXISTS (SELECT 1 FROM browser_worker_submission_attempts t WHERE t.application_id=q.application_id)`, [applicationId]),
+    connection.query(statement, [applicationId, actor, "ai:" + key, workerId, pendingOnly, ...(employerEnabled ? [JSON.stringify(employerSites)] : [])]),
+  ]);
+  if (!rows[0]) throw new BrowserWorkerQueueError(404, "Application not found");
+  if (rows[0].reason === "pilot_not_enrolled") {
+    if (pendingOnly) return rows[0];
+    throw new BrowserWorkerQueueError(403, "This ticket is outside the AI Apply pilot");
+  }
+  if (rows[0].reason === "idempotency_conflict") throw new BrowserWorkerQueueError(409, "Request ID belongs to a different ticket or worker");
+  return rows[0];
+}
+
+export async function dispatchReviewedAiTicket(applicationId: string) {
+  if (!isAiApplyQueueEnabled()) return;
+  const pending = await queryOne<{ requested_by: string; key: string }>(
+    `SELECT requested_by, application_id::text || ':' || extract(epoch from created_at)::text AS key
+       FROM browser_worker_queue_handoffs WHERE application_id=$1 AND reason='review_handoff_pending'`, [applicationId]);
+  if (pending) await routeAiApplyTicket(applicationId, pending.requested_by, pending.key, null, true);
+}
+
+export async function recoverPendingAiHandoff() {
+  if (!isAiApplyQueueEnabled()) return false;
+  const pending = await queryOne<{ application_id: string }>(
+    `SELECT h.application_id FROM browser_worker_queue_handoffs h JOIN applications a ON a.id=h.application_id
+       WHERE h.reason='review_handoff_pending' AND ${aiApplyEnrollmentSql("a")}
+       ORDER BY h.created_at,h.application_id LIMIT 1`);
+  if (!pending) return false;
+  await dispatchReviewedAiTicket(pending.application_id);
+  return true;
+}

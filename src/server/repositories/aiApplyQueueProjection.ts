@@ -1,0 +1,70 @@
+import { aiApplyEnrollmentSql } from "../services/aiApplyEnrollment";
+
+// The application row remains canonical. Only the latest AI handoff determines its
+// work list. A receipt reservation takes precedence over all later routing messages.
+export const aiRunStatusSql = () => `CASE
+  WHEN ai_attempt.status='submission_unknown' AND ai_attempt.expires_at>now() AND ai_attempt.observed_reason IS NULL THEN 'submitting'
+  WHEN ai_attempt.status IS NOT NULL THEN ai_attempt.status
+  WHEN ai_job.status='queued' AND NOT (${aiApplyEnrollmentSql("ai_job")}) THEN 'pilot_paused'
+  WHEN ai_job.status IN ('leased','prepared') AND ai_job.lease_expires_at<=now() THEN 'needs_human'
+  WHEN ai_job.status='queued' AND ai_job.pickup_after>now() THEN 'scheduled'
+  WHEN ai_job.status='queued' AND COALESCE(ai_job.pickup_after,ai_job.created_at)<=now()-interval '15 minutes' THEN 'needs_human'
+  ELSE ai_job.status END`;
+
+export const aiRunReasonSql = `CASE WHEN ai_state.status='submitting' THEN NULL
+  WHEN ai_state.status='pilot_paused' THEN 'pilot_enrollment_paused'
+  WHEN ai_attempt.status='submission_unknown' THEN COALESCE(ai_attempt.observed_reason,'submission_unknown')
+  WHEN ai_attempt.status IS NOT NULL THEN ai_attempt.status
+  WHEN ai_job.status='prepared' AND ai_state.status='needs_human' THEN 'submission_authorization_expired'
+  WHEN ai_job.status='leased' AND ai_state.status='needs_human' THEN 'worker_lease_expired'
+  WHEN ai_job.status='queued' AND ai_state.status='needs_human' THEN 'worker_pickup_timed_out'
+  ELSE ai_job.result->>'reason' END`;
+
+export const aiApplyStateJoins = () => `
+  LEFT JOIN LATERAL (
+    SELECT id,candidate_id,application_id,status,result,attempt,worker_id,requested_by,created_at,started_at,completed_at,lease_expires_at,pickup_after
+    FROM browser_worker_queue_jobs WHERE application_id=a.id AND queue_lane='ai_apply'
+    ORDER BY created_at DESC,id DESC LIMIT 1
+  ) ai_job ON true
+  LEFT JOIN browser_worker_queue_workers ai_pc ON ai_pc.id=ai_job.worker_id
+  LEFT JOIN browser_worker_submission_attempts ai_attempt ON ai_attempt.application_id=a.id
+  LEFT JOIN browser_worker_queue_handoffs ai_issue ON ai_issue.application_id=a.id
+    AND ai_attempt.request_id IS NULL
+    AND (ai_issue.reason<>'review_handoff_pending' OR ${aiApplyEnrollmentSql("a")})
+    AND (ai_job.id IS NULL OR (ai_issue.created_at>ai_job.created_at AND NOT (
+      (ai_job.status='queued' AND COALESCE(ai_job.pickup_after,ai_job.created_at)>now()-interval '15 minutes')
+      OR (ai_job.status IN ('leased','prepared') AND ai_job.lease_expires_at>now()))))
+  CROSS JOIN LATERAL (SELECT CASE WHEN ai_issue.application_id IS NOT NULL THEN 'routing_blocked'
+    ELSE ${aiRunStatusSql()} END AS status) ai_state`;
+
+export const aiApplyOwnsTicket = `(ai_state.status IN ('scheduled','queued','leased','prepared','submitting')
+  AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application' AND a.applied_at IS NULL AND a.ae_applied_at IS NULL) IS TRUE`;
+
+export const aiApplyDetailsJoins = `
+  LEFT JOIN profiles ai_requester ON ai_requester.user_id=COALESCE(ai_issue.requested_by,ai_job.requested_by)`;
+
+export const aiApplyDetails = `CASE WHEN ai_state.status='routing_blocked' THEN jsonb_build_object(
+  'status',ai_state.status,'requestId',NULL,'attempt',0,'workerId',NULL,'workerLabel',NULL,'workerLastSeenAt',NULL,
+  'requestedBy',ai_issue.requested_by,'requestedByName',ai_requester.display_name,'createdAt',ai_issue.created_at,
+  'startedAt',NULL,'completedAt',NULL,'reason',ai_issue.reason,'missingQuestions','[]'::jsonb)
+  WHEN ai_state.status IS NOT NULL THEN jsonb_build_object(
+  'status',ai_state.status, 'requestId',ai_job.id,'attempt',COALESCE(ai_job.attempt,0),
+  'workerId',ai_job.worker_id,'workerLabel',ai_pc.label,'workerLastSeenAt',ai_pc.last_seen_at,
+  'requestedBy',COALESCE(ai_issue.requested_by,ai_job.requested_by),'requestedByName',ai_requester.display_name,
+  'createdAt',COALESCE(ai_issue.created_at,ai_job.created_at),'startedAt',ai_job.started_at,
+  'nextPickupAt',CASE WHEN ai_state.status='scheduled' THEN ai_job.pickup_after END,
+  'receiptReference',ai_attempt.external_reference,'receiptEvidenceType',to_jsonb(ai_attempt)->>'evidence_type',
+  'receiptConfirmedAt',ai_attempt.confirmed_at,'submissionStartedAt',ai_attempt.started_at,
+  'completedAt',CASE WHEN ai_state.status='submitting' THEN NULL ELSE COALESCE(ai_attempt.confirmed_at,ai_attempt.observed_at,
+    CASE WHEN ai_attempt.status='submission_unknown' THEN ai_attempt.expires_at END,ai_job.completed_at) END,
+  'reason',${aiRunReasonSql},
+  'missingQuestions',COALESCE(ai_job.result->'missingQuestions','[]'::jsonb)) END`;
+
+export function manualApplyBlockedFor(application: "a" | "applications") {
+  return `EXISTS (SELECT 1 FROM browser_worker_submission_attempts t
+    WHERE t.application_id=${application}.id AND t.status IN ('submission_unknown','receipt_sync_pending'))
+    OR EXISTS (SELECT 1 FROM browser_worker_queue_jobs r WHERE r.application_id=${application}.id AND r.queue_lane='ai_apply'
+      AND (r.status='submission_unknown' OR (r.status='queued' AND ${aiApplyEnrollmentSql("r")} AND COALESCE(r.pickup_after,r.created_at)>now()-interval '15 minutes') OR
+        (r.status IN ('leased','prepared') AND r.lease_expires_at>now())))`;
+}
+export const manualApplyBlocked = () => manualApplyBlockedFor("applications");

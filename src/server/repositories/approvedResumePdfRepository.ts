@@ -1,4 +1,5 @@
 import { queryOne, sql } from "@/server/db/neon";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 import { applicationUpdateStatement, type ApplicationRow, type UpdateApplicationInput } from "./applicationsRepository";
 
@@ -82,9 +83,12 @@ export async function publishStagedResumePdf(input: PublishPdf) {
     approvedPdf: { versionId: input.versionId, revision: input.revision, hash: input.hash },
   });
   const connection = sql();
-  const [receipt, rows] = await connection.transaction<any>([
+  const guardManualApply = isAiApplyQueueEnabled() && input.advance.updates.ae_stage === "applied";
+  const outputs = await connection.transaction<any>([
+    ...(guardManualApply ? [connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE",[input.applicationId])] : []),
     connection.query(statement, params),
     connection.query(next.statement, next.values),
   ]);
+  const [receipt, rows] = outputs.slice(-2);
   return { published: receipt.length > 0, retained: receipt[0]?.retained === true, application: rows[0] as ApplicationRow | undefined };
 }
