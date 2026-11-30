@@ -10,7 +10,7 @@ import { listCandidateApplicationFacts, loadApplicationFactProfile, pendingRepor
 
 // Choose the latest attempt before testing its status. An old block must not grant
 // write access after a different PC takes the ticket or the posting changes.
-const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.result->'missingQuestions' AS questions,
+const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,
   CASE WHEN q.result->>'reason'='missing_required_answers' THEN q.completed_at END AS screening_reported_at
   FROM applications a JOIN jobs j ON j.id = a.job_id
   JOIN LATERAL (SELECT * FROM browser_worker_queue_jobs WHERE application_id = a.id
@@ -22,7 +22,7 @@ const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.result->'missingQ
     AND COALESCE(a.application_stage,a.ae_stage) = 'ready_for_application'`;
 
 async function ticketQuestions(applicationId: string) {
-  const run = await queryOne<{ candidate_id: string; job_id: string; id: string; questions: string[]; screening_reported_at: string | Date | null }>(currentBlock, [applicationId]);
+  const run = await queryOne<{ candidate_id: string; job_id: string; id: string; completed_at: string | Date; questions: string[]; screening_reported_at: string | Date | null }>(currentBlock, [applicationId]);
   if (!run || !Array.isArray(run.questions)) return null;
   const [profile, facts] = await Promise.all([loadApplicationFactProfile(run.candidate_id), listCandidateApplicationFacts(run.candidate_id)]);
   if (!profile) return null;
@@ -37,6 +37,14 @@ async function ticketQuestions(applicationId: string) {
 export async function getAiTicketQuestions(applicationId: string) {
   const data = await ticketQuestions(applicationId);
   return { candidateId: data?.run.candidate_id ?? null, questions: data?.pending ?? [] };
+}
+
+export async function isAiRunAnswerSetReady(applicationId: string, runId: string) {
+  const data = await ticketQuestions(applicationId);
+  if (!data || data.run.id !== runId || !data.reported.length || data.pending.length) return false;
+  const keys = new Set(data.reported.map(applicationQuestionKey));
+  return data.facts.some(f => f.reviewState === 'approved' && f.reviewedAt && keys.has(applicationQuestionKey(f.question)) &&
+    Date.parse(f.reviewedAt) > new Date(data.run.completed_at).getTime());
 }
 
 export async function approveAiTicketAnswer(applicationId: string, actor: string, input: unknown) {
@@ -83,5 +91,7 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
   ]);
   if (!rows.length) throw new BrowserWorkerQueueError(409, "The ticket or answer changed. Refresh before approving.");
   await deliverAiApplyStaffNotices({candidates:[run.candidate_id], answersChanged:true});
+  const { afterAiAnswerApproval } = await import('./aiApplyStaffRecovery');
+  await afterAiAnswerApproval(run.candidate_id,actor);
   return { approved: true };
 }

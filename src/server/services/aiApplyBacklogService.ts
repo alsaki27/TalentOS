@@ -7,7 +7,7 @@ import { browserPolicySiteJoin, configuredEmployerPolicies, linkedInBrowserEnabl
 import { browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, workerHash } from "./browserWorkerQueueService";
 
 // Only pre-claim routing problems may be revisited without a new staff decision.
-const recoverable = "('candidate_profile_not_registered','linkedin_submit_worker_unavailable','employer_worker_unavailable','linkedin_browser_submission_unavailable','multiple_candidate_workers','approved_pdf_unavailable','review_incomplete','reviewer_unavailable','ticket_not_ready','candidate_not_applying','candidate_inactive','posting_closed','posting_url_missing','unsupported_platform','posting_company_unverified')";
+const recoverable = "('candidate_profile_not_registered','linkedin_submit_worker_unavailable','employer_worker_unavailable','linkedin_browser_submission_unavailable','multiple_candidate_workers','approved_pdf_unavailable','review_incomplete','reviewer_unavailable','ticket_not_ready','candidate_not_applying','candidate_inactive','posting_closed','posting_url_missing','posting_company_unverified')";
 
 // The claims service authenticates the PC and validates its advertised profile list before calling this.
 export async function discoverReviewedTicket(request: Request, input: unknown): Promise<boolean> {
@@ -46,6 +46,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
           AND site.policy->>'origin'=ANY(pc.browser_submission_origins)
       ) pcs
       WHERE ${enrollment} AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
+        AND NOT EXISTS (SELECT FROM browser_worker_queue_routing_events m WHERE m.application_id=a.id AND m.reason='manual_takeover')
         AND a.status IN ('assigned','in_progress','stacked') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
         AND coalesce(a.source_type,'')<>'custom_interview'
         AND (a.review_status='approved' OR (a.review_status='not_required' AND a.ae_reviewed_at IS NOT NULL))

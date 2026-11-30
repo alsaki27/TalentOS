@@ -209,6 +209,12 @@ export function pendingReportedQuestions(
   return pending;
 }
 
+async function notifyApprovedFacts(candidateId: string,actor: string) {
+  await deliverAiApplyStaffNotices({candidates:[candidateId], answersChanged:true});
+  const { afterAiAnswerApproval } = await import('./aiApplyStaffRecovery');
+  await afterAiAnswerApproval(candidateId,actor);
+}
+
 export async function createApplicationFactDraft(
   candidateId: string, draft: ApplicationFactDraft, userId: string, approve = false,
 ): Promise<CandidateApplicationFact | null> {
@@ -232,14 +238,16 @@ export async function createApplicationFactDraft(
     tx.query("SELECT id FROM candidates WHERE id = $1 FOR UPDATE", [candidateId]),
     tx.query<FactRow[]>(statement, values),
   ]);
-  if (approve && rows[0]) await deliverAiApplyStaffNotices({candidates:[candidateId], answersChanged:true});
+  if (approve && rows[0]) await notifyApprovedFacts(candidateId,userId);
   return rows[0] ? asFact(rows[0]) : null;
 }
 
 export async function reviseApplicationFact(
   candidateId: string, factId: string, expectedRevision: number, draft: ApplicationFactDraft, userId: string,
 ): Promise<CandidateApplicationFact | null> {
-  const row = await queryOne<FactRow>(
+  const [, rows] = await sql().transaction<FactRow[]>(tx => [
+    tx.query('SELECT id FROM candidates WHERE id=$1 FOR UPDATE',[candidateId]),
+    tx.query<FactRow[]>(
     `INSERT INTO candidate_application_facts (id, revision, ${writeColumns})
      SELECT current_fact.id, current_fact.revision + 1, ${writeValues}
      FROM candidate_application_facts current_fact
@@ -252,8 +260,8 @@ export async function reviseApplicationFact(
      ON CONFLICT (id, revision) DO NOTHING
      RETURNING ${columns}`,
     [...draftValues(candidateId, draft, userId), factId, expectedRevision],
-  );
-  return row && asFact(row);
+  )]);
+  return rows[0] ? asFact(rows[0]) : null;
 }
 
 export async function reviewApplicationFact(
@@ -272,7 +280,9 @@ export async function reviewApplicationFact(
     if (!profile || !current || current.section === APPLICATION_PROFILE_NOTES_SECTION || !profileMatchesApplicationFact(current, profile)) return null;
     questionAliases = applicationQuestionAliases(current.question);
   }
-  const row = await queryOne<FactRow>(
+  const [, rows] = await sql().transaction<FactRow[]>(tx => [
+    tx.query('SELECT id FROM candidates WHERE id=$1 FOR UPDATE',[candidateId]),
+    tx.query<FactRow[]>(
     `UPDATE candidate_application_facts f SET
       ${action === "approve"
         ? "review_state = 'approved', reviewed_by_user_id = $4, reviewed_at = now()"
@@ -298,7 +308,8 @@ export async function reviewApplicationFact(
     action === "approve"
       ? [candidateId, factId, expectedRevision, userId, questionAliases]
       : [candidateId, factId, expectedRevision, userId],
-  );
-  if (row && action === "approve") await deliverAiApplyStaffNotices({candidates:[candidateId], answersChanged:true});
+  )]);
+  const row = rows[0] ?? null;
+  if (row && action === "approve") await notifyApprovedFacts(candidateId,userId);
   return row && asFact(row);
 }

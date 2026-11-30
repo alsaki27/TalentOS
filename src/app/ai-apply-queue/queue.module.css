@@ -29,6 +29,7 @@
 .detail p, .detail h3, .handoff p { margin: 0; }
 .outcome { display: grid; justify-items: start; gap: .65rem; padding: 1rem; background: var(--surface-2); border-radius: var(--radius); }
 .reason { display: grid; gap: .4rem; }
+.staffActions { display: grid; gap: .65rem; }
 .reason p { line-height: 1.5; }
 .detail .actionLink { font-weight: 600; color: var(--accent-hover); }
 .historyNote { color: var(--ink-soft); }

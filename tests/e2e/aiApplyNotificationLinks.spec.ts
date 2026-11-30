@@ -29,6 +29,9 @@ test("staff notifications open the specified ticket, question and run on desktop
     ai_apply: { requestId: run, status: "needs_human", reason: "chrome_connection_required", attempt: 1, missingQuestions: [], workerLabel: "Lab PC" } };
   const exactRequests: string[] = [];
   const approvals: object[] = [];
+  const handoffs: object[] = [];
+  let current = true;
+  const nextRun = "17cb69ca-a2d2-4b34-b64f-d63aa8a04b4a";
   const marked = new Set<string>();
   await page.route("**/api/**", async route => {
     const request = route.request();
@@ -45,7 +48,12 @@ test("staff notifications open the specified ticket, question and run on desktop
       result = searchParams.has("options") ? [] : { aiApplyEnabled: true,
         items: target === application ? [ticket] : [], total: target === application ? 1 : 0 };
     }
-    if (pathname === `/api/ai-apply-queue/runs/${run}`) result = { ...ticket, current: true };
+    if (pathname === `/api/ai-apply-queue/runs/${run}`) result = { ...ticket, current, currentRunId: current ? run : nextRun };
+    if (pathname === `/api/ai-apply-queue/runs/${run}/handoff`) {
+      handoffs.push(request.postDataJSON());
+      current = false;
+      return route.fulfill({status:409,json:{error:"A newer attempt owns this ticket."}});
+    }
     if (pathname === `/api/candidates/${candidate}`) result = {
       ...ticket.candidates, status: "active", resumes: [], applications: [ticket], skills: [],
     };
@@ -82,6 +90,7 @@ test("staff notifications open the specified ticket, question and run on desktop
   await page.getByLabel("Answer", { exact: true }).fill("5");
   await page.getByRole("button", { name: "Save and approve" }).click();
   await expect(page.getByText(/Answer approved for this candidate/)).toBeVisible();
+  await expect(page.getByRole("status").filter({hasText:"worker queue automatically"})).toBeVisible();
   expect(approvals).toEqual([{ question: second, valueType: "text", answer: "5" }]);
   await page.goto("/notifications");
   await page.getByRole("link", { name: second, exact: true }).click();
@@ -102,4 +111,16 @@ test("staff notifications open the specified ticket, question and run on desktop
   expect([...marked].sort()).toEqual(["1", "2", "3"]);
   await page.getByRole("button", { name: "Open menu" }).click();
   await expect(page.locator('.mob-panel a[href="/application-queue"] + a[href="/ai-apply-queue"]')).toBeVisible();
+
+  ticket.ai_apply.reason = "linkedin_sign_in_required";
+  await page.goto(runHref);
+  const confirm = dialog.getByRole("button", {name:"Sign-in completed"});
+  await confirm.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText("A newer attempt");
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole("button", {name:"Refresh current activity"}).click();
+  await expect(dialog.getByRole("link", {name:"View current activity"})).toHaveAttribute("href",aiApplyRunHref(nextRun));
+  await expect(confirm).toHaveCount(0);
+  expect(handoffs).toEqual([{action:"sign_in_completed"}]);
 });

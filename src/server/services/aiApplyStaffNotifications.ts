@@ -84,7 +84,7 @@ export async function syncAiApplyStaffNotices(scope: Scope): Promise<void> {
     if (resolved && !row.delivered) return [];
     const runLink = row.eventId ? aiApplyRunHref(row.eventId) : `/application-queue?applicationId=${encodeURIComponent(row.applicationId)}`;
     const detail = resolved
-      ? "There are no pending answers on this ticket. Check the current run before retrying."
+      ? "Staff approved the requested answers. Eligible tickets return to the registered worker automatically."
       : aiApplyReason(row.reason ?? row.status);
     return [{ id: row.id, user_id: row.userId, candidate_id: row.candidateId, event_key: row.eventKey,
       title: `${aiApplyState(row.status)[0]} · ${row.candidate}${row.appNumber ? ` · A#${row.appNumber}` : ""}`,

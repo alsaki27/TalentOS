@@ -6,7 +6,9 @@ The Application Queue hands an eligible reviewed pilot ticket to its registered 
 
 Apply migration `156_candidate_application_team.sql` to enable candidate team assignments. In **Candidate → Profile Overview → Application team**, an admin or manager can assign one Application Manager and multiple Application Grunters. Save the team for each candidate who needs alerts.
 
-When a ticket needs staff, its assigned team receives an in-app notification. For missing answers, the link opens the exact candidate and ticket with the employer’s question selected. Saving an approved answer updates the alert to the next pending question. For other issues, the alert opens the recorded attempt in **AI Apply Queue**, with its reason and available actions. An older attempt remains available after a retry.
+When a ticket needs staff, its assigned team receives an in-app notification. For missing answers, the link opens the exact candidate and ticket with the employer’s question selected. Approving an answer updates the alert to the next pending question. Approval of the final requested answer returns the eligible ticket to its registered worker. A polling PC can recover the handoff after a temporary interruption. The prior attempt and its reported questions remain in the activity history.
+
+For a supported site’s sign-in prompt, sign in on the registered PC and select **Sign-in completed** on the current activity. A changed candidate profile version or a newly archived approved PDF can also resume its matching blocker when the PC polls. Staff can confirm an outside-browser prerequisite from the activity when the normal routing checks pass. A staff takeover assigns the ticket to that operator, preserves the existing AE stage and records the decision in history. The operator finishes through the Application Queue. Existing submission reservations and uncertain receipts stay in reconciliation.
 
 ## LinkedIn Easy Apply in the candidate’s browser
 

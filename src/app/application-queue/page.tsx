@@ -1863,6 +1863,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                     <div className="action-group" style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                       <QueueBrowserActions item={item} aiEnabled={aiApplyEnabled} linkedInSubmitEnabled={linkedInSubmitEnabled}
                         employerOrigins={employerOrigins} workers={registeredWorkers}
+                        onHandoffChange={message => { void refreshQueueInPlace(); if (message) setFeedback({kind:"success", text:message}); }}
                         onReconciled={() => { void refreshQueueInPlace(); setFeedback({ kind: "success", text: "AE Applied recorded from the verified receipt." }); }}
                         onQueued={() => {
                           void refreshQueueInPlace();
@@ -1940,6 +1941,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                 <summary>AI Auto Apply activity</summary>
                 <RunDetails activity={editing.ai_apply} applicationId={editing.id} jobId={editing.jobs?.id} candidateId={editing.candidates.id}
                   onNavigate={() => setEditing(null)}
+                  onHandoffChange={message => { setEditing(null); void refreshQueueInPlace(); if (message) setFeedback({kind:"success", text:message}); }}
                   onReconciled={() => { setEditing(null); void refreshQueueInPlace(); setFeedback({ kind: "success", text: "AE Applied recorded from the verified receipt." }); }} />
               </details>}
               <div className="field-group">
