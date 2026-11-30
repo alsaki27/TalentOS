@@ -23,7 +23,7 @@ function offsetPhrase(candidateOffset: number, aeOffset: number): string {
 
 export function CandidateTimezoneCard({
   candidateName,
-  timezone,
+  timezone: savedTimezone,
   currentLocation,
   marginBottom = 20,
   compact = false,
@@ -42,6 +42,19 @@ export function CandidateTimezoneCard({
     const interval = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(interval);
   }, []);
+
+  const [detected, setDetected] = useState<{ location: string; timezone: string }>();
+  useEffect(() => {
+    if (savedTimezone || !currentLocation) return;
+    const controller = new AbortController();
+    fetch(`/api/candidates/timezone?location=${encodeURIComponent(currentLocation)}`, { signal: controller.signal })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((result) => {
+        if (!controller.signal.aborted && result?.status === "resolved") setDetected({ location: currentLocation, timezone: result.timezone });
+      }).catch(() => undefined);
+    return () => controller.abort();
+  }, [savedTimezone, currentLocation]);
+  const timezone = savedTimezone || (detected?.location === currentLocation ? detected?.timezone : null);
 
   const nowIso = now.toISOString();
   const tone = timezone ? TONE_KNOWN : TONE_UNKNOWN;

@@ -1,5 +1,7 @@
+import { customSectionDateLabel } from '@/lib/falood/resumeSectionOptions';
+import { ResumeCertifications, ResumeProjectDescription, ResumeCustomSectionBody } from '../ResumeSectionOptions';
 import React from 'react';
-import { ResumeData } from '@/components/falood/resumify/types/resume';
+import { CERTIFICATION_SECTION_ID, ResumeData } from '@/components/falood/resumify/types/resume';
 import { getResumeTitleSpacingStyle, ResumeContactLinks, ResumeProjectTitle, getResumeProjectTitle } from '../ResumeTemplateParts';
 
 interface TemplateProps {
@@ -310,10 +312,11 @@ export const BJetProfessionalTemplate: React.FC<TemplateProps> = ({ data }) => {
             S = Team Lead or Managerial Level experience, A = Professional project Experience, B=Highly confident skill, 
             C = Personal / Academic Project Experience, D = Theoretical Knowledge
           </p>
-          <table className="border-collapse w-full" style={{ border: `1px solid ${colors.secondary}` }}>
+          {Array.from({ length: Math.ceil(skills.categorized.length / 4) }, (_, index) => skills.categorized.slice(index * 4, index * 4 + 4)).map((categories, groupIndex) => (
+          <table key={groupIndex} className={`border-collapse w-full${groupIndex ? ' mt-3' : ''}`} style={{ border: `1px solid ${colors.secondary}` }}>
             <thead>
               <tr>
-                {skills.categorized.slice(0, 4).map((category) => (
+                {categories.map((category) => (
                   <React.Fragment key={category.id}>
                     <th 
                       className="font-semibold p-2 border text-center"
@@ -332,9 +335,9 @@ export const BJetProfessionalTemplate: React.FC<TemplateProps> = ({ data }) => {
               </tr>
             </thead>
             <tbody>
-              {Array.from({ length: Math.max(...skills.categorized.slice(0, 4).map(c => c.skills.length)) }).map((_, rowIndex) => (
+              {Array.from({ length: Math.max(...categories.map(c => c.skills.length)) }).map((_, rowIndex) => (
                 <tr key={rowIndex}>
-                  {skills.categorized.slice(0, 4).map((category) => (
+                  {categories.map((category) => (
                     <React.Fragment key={`${category.id}-${rowIndex}`}>
                       <td className="p-2 border" style={{ borderColor: colors.secondary }}>
                         {category.skills[rowIndex] || ''}
@@ -347,7 +350,7 @@ export const BJetProfessionalTemplate: React.FC<TemplateProps> = ({ data }) => {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table>))}
         </div>
       )}
 
@@ -357,67 +360,81 @@ export const BJetProfessionalTemplate: React.FC<TemplateProps> = ({ data }) => {
           <h2 className="font-bold mb-2" style={{ fontSize: '14px', color: colors.text }}>
             Professional Project Experience 仕事としての経験
           </h2>
-          {projects.map((project, index) => (
-            <table key={project.id} className={`border-collapse w-full ${index > 0 ? 'mt-3' : ''}`} style={{ border: `1px solid ${colors.secondary}` }}>
-              <thead>
-                <tr>
-                  <th 
-                    className="font-semibold p-2 border"
-                    style={{ backgroundColor: colors.accent + '30', borderColor: colors.secondary, width: '20%' }}
-                  >
-                    Duration
-                  </th>
-                  <th 
-                    className="font-semibold p-2 border"
-                    style={{ backgroundColor: colors.accent + '30', borderColor: colors.secondary, width: '40%' }}
-                  >
-                    Project Details
-                  </th>
-                  <th 
-                    className="font-semibold p-2 border"
-                    style={{ backgroundColor: colors.accent + '30', borderColor: colors.secondary, width: '20%' }}
-                  >
-                    Technology Used
-                  </th>
-                  <th 
-                    className="font-semibold p-2 border"
-                    style={{ backgroundColor: colors.accent + '30', borderColor: colors.secondary, width: '20%' }}
-                  >
-                    Your Role
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td className="p-2 border align-top" style={{ borderColor: colors.secondary }}>
-                    {project.startDate && formatDate(project.startDate)}
-                    {project.endDate && ` - ${formatDate(project.endDate)}`}
-                  </td>
-                  <td className="p-2 border align-top" style={{ borderColor: colors.secondary }}>
-                    <div className="space-y-1">
-                      {getResumeProjectTitle(project) && (
-                        <div>
-                          <span className="font-medium">Project Title:</span>{' '}
-                          <ResumeProjectTitle project={project} as="span" />
-                        </div>
-                      )}
-                      <div><span className="font-medium">Project Overview:</span> {project.description}</div>
-                      {project.liveUrl && (
-                        <div><span className="font-medium">Project Link:</span> {project.liveUrl}</div>
-                      )}
-                    </div>
-                  </td>
-                  <td className="p-2 border align-top" style={{ borderColor: colors.secondary }}>
-                    {project.technologies.join(', ')}
-                  </td>
-                  <td className="p-2 border align-top" style={{ borderColor: colors.secondary }}>
-                    {/* Role information can be added here */}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          ))}
+          {projects.map((project, index) => {
+            const dateLabel = customSectionDateLabel(project);
+            const showDuration = project.dateMode === undefined || !!dateLabel;
+            return (
+              <table key={project.id} className={`border-collapse w-full ${index > 0 ? 'mt-3' : ''}`} style={{ border: `1px solid ${colors.secondary}` }}>
+                <thead>
+                  <tr>
+                    {showDuration && (
+                      <th
+                        className="font-semibold p-2 border"
+                        style={{ backgroundColor: colors.accent + '30', borderColor: colors.secondary, width: '20%' }}
+                      >
+                        Duration
+                      </th>
+                    )}
+                    <th
+                      className="font-semibold p-2 border"
+                      style={{ backgroundColor: colors.accent + '30', borderColor: colors.secondary, width: '40%' }}
+                    >
+                      Project Details
+                    </th>
+                    <th
+                      className="font-semibold p-2 border"
+                      style={{ backgroundColor: colors.accent + '30', borderColor: colors.secondary, width: '20%' }}
+                    >
+                      Technology Used
+                    </th>
+                    <th
+                      className="font-semibold p-2 border"
+                      style={{ backgroundColor: colors.accent + '30', borderColor: colors.secondary, width: '20%' }}
+                    >
+                      Your Role
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    {showDuration && (
+                      <td className="p-2 border align-top" style={{ borderColor: colors.secondary }}>
+                        {project.dateMode !== undefined ? dateLabel : <>
+                          {project.startDate && formatDate(project.startDate)}
+                          {project.endDate && ` - ${formatDate(project.endDate)}`}
+                        </>}
+                      </td>
+                    )}
+                    <td className="p-2 border align-top" style={{ borderColor: colors.secondary }}>
+                      <div className="space-y-1">
+                        {getResumeProjectTitle(project) && (
+                          <div>
+                            <span className="font-medium">Project Title:</span>{' '}
+                            <ResumeProjectTitle project={project} as="span" />
+                          </div>
+                        )}
+                        <ResumeProjectDescription project={project} className=""><div><span className="font-medium">Project Overview:</span> {project.description}</div></ResumeProjectDescription>
+                        {project.liveUrl && (
+                          <div><span className="font-medium">Project Link:</span> {project.liveUrl}</div>
+                        )}
+                      </div>
+                    </td>
+                    <td className="p-2 border align-top" style={{ borderColor: colors.secondary }}>
+                      {project.technologies.join(', ')}
+                    </td>
+                    <td className="p-2 border align-top" style={{ borderColor: colors.secondary }}>
+                      {/* Role information can be added here */}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            );
+          })}
         </div>
+      )}
+
+      {data.sections.some(section => section.id === CERTIFICATION_SECTION_ID && section.visible) && (
+        <ResumeCertifications entries={data.certificationEntries ?? []} colors={colors} headingClassName="font-bold mb-2" />
       )}
 
       {customSections.filter(section => section.visible)
@@ -426,15 +443,17 @@ export const BJetProfessionalTemplate: React.FC<TemplateProps> = ({ data }) => {
             <h2 className="font-bold mb-2" style={{ fontSize: '14px', color: colors.text }}>
               {section.title}
             </h2>
-            {section.type === 'bullets' ? (
-              <ul className="list-disc list-inside space-y-1">
-                {section.content.split('\n').filter(line => line.trim()).map((point, idx) => (
-                  <li key={idx}>{point.replace(/^[•\-\*]\s*/, '')}</li>
-                ))}
-              </ul>
-            ) : (
-              <div className="whitespace-pre-wrap">{section.content}</div>
-            )}
+            <ResumeCustomSectionBody section={section}>
+              {section.type === 'bullets' ? (
+                <ul className="list-disc list-inside space-y-1">
+                  {section.content.split('\n').filter(line => line.trim()).map((point, idx) => (
+                    <li key={idx}>{point.replace(/^[•\-\*]\s*/, '')}</li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="whitespace-pre-wrap">{section.content}</div>
+              )}
+            </ResumeCustomSectionBody>
           </div>
         ))}
     </div>

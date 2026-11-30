@@ -17,8 +17,10 @@
 // pass whatever shape it has without its own adapter.
 
 import { ResumeDocument, ResumeFormatting } from "@/lib/falood/types";
+import { CERTIFICATION_SECTION_ID } from "@/components/falood/resumify/types/resume";
 import { currentExperienceIndex, isPresentEndDate } from "@/lib/falood/currentEmployment";
 import { customSectionSlot, pickResumePresentation, readResumePresentation } from "@/lib/falood/resumePresentation";
+import { customSectionDateLabel, readCertificationEntries, readCustomSectionDates, readProjectPresentation } from "@/lib/falood/resumeSectionOptions";
 
 export const DEFAULT_FORMATTING: ResumeFormatting = {
   styleId: "default",
@@ -60,11 +62,17 @@ export function visibleDocumentExtras(content: ResumeDocument) {
         ? (section.type === "paragraph" ? [section.content] : section.content.split(/\r?\n/))
         : (section.bullets ?? []).map(bullet => typeof bullet === "string" ? bullet : bullet?.text);
       const text = lines.filter(line => line?.trim());
-      return text.length ? [{ title: section.title, type: section.type, lines: text }] : [];
+      const dateLabel = customSectionDateLabel(section);
+      return text.length ? [{ title: section.title, type: section.type, lines: text, ...(dateLabel ? { dateLabel } : {}) }] : [];
     });
   const certifications: { name: string; issuer?: string; date?: string }[] =
     (content.certifications ?? []).map(cert => typeof cert === "string" ? { name: cert } : cert);
   return { certifications, customSections };
+}
+
+export function visibleCertificationEntries(content: Pick<ResumeDocument, "certificationEntries">) {
+  const section = readResumePresentation(content).sections.find(item => item.id === CERTIFICATION_SECTION_ID);
+  return section?.visible === false ? [] : readCertificationEntries(content.certificationEntries).filter(entry => entry.title.trim());
 }
 
 /** Converts the legacy Resumify editor shape into the canonical PDF document shape. */
@@ -131,8 +139,8 @@ export function resumifyResumeDataToExportDocument(data: any): ResumeDocument {
       technologies: Array.isArray(entry?.technologies) ? entry.technologies : [],
       liveUrl: entry?.liveUrl,
       githubUrl: entry?.githubUrl,
-      startDate: entry?.startDate,
-      endDate: entry?.endDate,
+      ...readCustomSectionDates(entry),
+      ...readProjectPresentation(entry),
     })) : [],
     ...(Array.isArray(data?.sections) ? { sections: data.sections } : {}),
     customSections: Array.isArray(data?.customSections) ? data.customSections.map((section: any, index: number) => ({
@@ -141,12 +149,16 @@ export function resumifyResumeDataToExportDocument(data: any): ResumeDocument {
       visible: section?.visible !== false,
       type: section?.type,
       content: section?.content,
+      placement: section?.placement,
+      order: section?.order,
+      ...readCustomSectionDates(section),
       bullets: String(section?.content || "").split(/\r?\n/).filter(Boolean).map((text, bulletIndex) => ({
         id: `custom-${index}-bullet-${bulletIndex}`,
         text,
       })),
     })) : [],
     certifications: [],
+    ...(Array.isArray(data?.certificationEntries) ? { certificationEntries: readCertificationEntries(data.certificationEntries) } : {}),
     formatting: {
       pageFormat: data?.pageFormat === "letter" ? "letter" : "a4",
       fontFamily: typeof data?.fontFamily === "string" ? data.fontFamily : "Inter",
@@ -221,6 +233,7 @@ export function mergeResumifyEditorIntoBaseResume(
     experience: converted.experience,
     education: converted.education,
     projects: converted.projects,
+    ...(converted.certificationEntries ? { certificationEntries: converted.certificationEntries } : {}),
     // Only the presentation keys this save actually carried, so a
     // content-only caller leaves the stored settings alone rather than
     // resetting them. `formatting` is intentionally left as-is: it is the

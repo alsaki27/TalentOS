@@ -1,3 +1,5 @@
+import type { ResumeCertification, ResumeSectionDates } from '@/lib/falood/resumeSectionOptions';
+
 export interface PersonalInfo {
   fullName: string;
   jobTitle: string;
@@ -33,15 +35,15 @@ export interface Education {
   honors?: string;
 }
 
-export interface Project {
+export interface Project extends ResumeSectionDates {
   id: string;
   title: string;
   description: string;
+  descriptionType?: 'paragraph' | 'bullets';
+  placement?: 'left' | 'right';
   technologies: string[];
   liveUrl?: string;
   githubUrl?: string;
-  startDate?: string;
-  endDate?: string;
 }
 
 export interface SkillCategory {
@@ -64,6 +66,9 @@ export interface CustomSection {
   visible: boolean;
   order: number;
   placement?: 'left' | 'right';
+  dateMode?: 'none' | 'range' | 'end';
+  startDate?: string;
+  endDate?: string;
 }
 
 export interface ResumeColors {
@@ -87,6 +92,7 @@ export interface ResumeData {
   experience: Experience[];
   education: Education[];
   projects: Project[];
+  certificationEntries?: ResumeCertification[];
   skills: Skills;
   customSections: CustomSection[];
   sections: ResumeSection[];
@@ -182,6 +188,8 @@ export function getPageSizeCss(pageFormat: ResumeData['pageFormat']) {
 export const CUSTOM_SECTION_GROUP: ResumeSection = {
   id: 'custom', title: 'Custom Sections', visible: true, order: 6,
 };
+
+export const CERTIFICATION_SECTION_ID = 'certification-entries';
 
 export const DEFAULT_SECTIONS: ResumeSection[] = [
   { id: 'summary', title: 'Professional Summary', visible: true, order: 1 },

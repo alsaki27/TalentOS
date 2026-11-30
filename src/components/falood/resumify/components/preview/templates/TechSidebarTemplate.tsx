@@ -1,5 +1,7 @@
+import { customSectionDateLabel } from '@/lib/falood/resumeSectionOptions';
+import { ResumeCertifications, ResumeProjectDescription, ResumeCustomSectionBody, ResumeSidebarProjects } from '../ResumeSectionOptions';
 import React from 'react';
-import { ResumeData } from '@/components/falood/resumify/types/resume';
+import { CERTIFICATION_SECTION_ID, ResumeData } from '@/components/falood/resumify/types/resume';
 import { Globe, Code2 } from 'lucide-react';
 import { getResumeTitleSpacingStyle, ResumeContactLine, ResumeProjectTitle } from '../ResumeTemplateParts';
 
@@ -8,8 +10,9 @@ interface TemplateProps {
 }
 
 export const TechSidebarTemplate: React.FC<TemplateProps> = ({ data }) => {
-  const { personalInfo, summary, experience, education, projects, skills, customSections, sections, colors, fontSize, fontFamily } = data;
+  const { personalInfo, summary, experience, education, projects: allProjects, skills, customSections, sections, colors, fontSize, fontFamily } = data;
 
+  const projects = allProjects.filter(project => project.placement !== 'left');
   const visibleSections = sections.filter(s => s.visible).sort((a, b) => a.order - b.order);
   
   const formatDate = (dateStr: string | undefined) => {
@@ -31,8 +34,8 @@ export const TechSidebarTemplate: React.FC<TemplateProps> = ({ data }) => {
     return url.startsWith('http') ? url : `https://${url}`;
   };
 
-  const sidebarSections = ['skills', 'education'];
-  const mainSections = ['summary', 'experience', 'projects'];
+  const sidebarSections = ['skills', 'education', CERTIFICATION_SECTION_ID];
+  const mainSections = ['summary', 'experience', 'projects', CERTIFICATION_SECTION_ID];
 
   return (
     <div 
@@ -87,6 +90,9 @@ export const TechSidebarTemplate: React.FC<TemplateProps> = ({ data }) => {
           {/* Sidebar Sections */}
           {visibleSections.filter(s => sidebarSections.includes(s.id)).map(section => (
             <div key={section.id} className="page-break-inside-avoid">
+              {section.id === CERTIFICATION_SECTION_ID && (
+                <ResumeCertifications entries={data.certificationEntries ?? []} colors={colors} headingClassName="text-sm font-bold mb-3 pb-1 border-b uppercase" column="left" />
+              )}
               {section.id === 'skills' && skills && ((skills.mode === 'simple' && skills.simple.length > 0) || (skills.mode === 'categorized' && skills.categorized.length > 0)) && (
                 <div>
                   <h3 
@@ -166,24 +172,28 @@ export const TechSidebarTemplate: React.FC<TemplateProps> = ({ data }) => {
             </div>
           ))}
 
+          {visibleSections.some(section => section.id === 'projects') && <ResumeSidebarProjects projects={allProjects.filter(project => project.placement === 'left')} colors={colors} headingClassName="text-sm font-bold mb-3 pb-1 border-b" />}
+
           {/* Custom sections for left column */}
           {customSections.filter(cs => cs.visible && (!cs.placement || cs.placement === 'left')).map((customSection) => (
             <div key={customSection.id} className="page-break-inside-avoid">
-              <h3 
+              <h3
                 className="text-sm font-bold mb-2 pb-1 border-b"
                 style={{ color: colors.primary, borderColor: colors.primary }}
               >
                 {customSection.title.toUpperCase()}
               </h3>
-              {customSection.type === 'bullets' ? (
-                <div className="space-y-1">
-                  {formatBulletPoints(customSection.content).map((point, idx) => (
-                    <div key={idx} className="text-xs">• {point}</div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-xs">{customSection.content}</div>
-              )}
+              <ResumeCustomSectionBody section={customSection}>
+                {customSection.type === 'bullets' ? (
+                  <div className="space-y-1">
+                    {formatBulletPoints(customSection.content).map((point, idx) => (
+                      <div key={idx} className="text-xs">• {point}</div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-xs">{customSection.content}</div>
+                )}
+              </ResumeCustomSectionBody>
             </div>
           ))}
         </div>
@@ -192,6 +202,9 @@ export const TechSidebarTemplate: React.FC<TemplateProps> = ({ data }) => {
         <div className="w-[70%] space-y-5">
           {visibleSections.filter(s => mainSections.includes(s.id)).map(section => (
             <div key={section.id} className="page-break-inside-avoid">
+              {section.id === CERTIFICATION_SECTION_ID && (
+                <ResumeCertifications entries={data.certificationEntries ?? []} colors={colors} headingClassName="text-sm font-bold mb-3 pb-1 border-b uppercase" column="right" />
+              )}
               {section.id === 'summary' && summary && (
                 <div>
                   <h3 
@@ -262,16 +275,18 @@ export const TechSidebarTemplate: React.FC<TemplateProps> = ({ data }) => {
                       <div key={project.id} className="page-break-inside-avoid">
                         <div className="flex justify-between items-start mb-1">
                           <ResumeProjectTitle project={project} className="text-xs font-medium" />
-                          {(project.startDate || project.endDate) && (
+                          {(project.dateMode === undefined ? project.startDate || project.endDate : customSectionDateLabel(project)) && (
                             <span 
                               className="text-xs"
                               style={{ color: colors.secondary }}
                             >
+                              {project.dateMode !== undefined ? customSectionDateLabel(project) : <>
                               {formatDate(project.startDate)} {project.endDate && `- ${formatDate(project.endDate)}`}
+                            </>}
                             </span>
                           )}
                         </div>
-                        <p className="text-xs mb-2">{project.description}</p>
+                        <ResumeProjectDescription project={project} className="text-xs mb-2"><p className="text-xs mb-2">{project.description}</p></ResumeProjectDescription>
                         {project.technologies.length > 0 && (
                           <div className="flex flex-wrap gap-1 mb-1">
                             {project.technologies.map((tech) => (
@@ -316,24 +331,26 @@ export const TechSidebarTemplate: React.FC<TemplateProps> = ({ data }) => {
           {/* Custom sections for right column */}
           {customSections.filter(cs => cs.visible && cs.placement === 'right').map((customSection) => (
             <div key={customSection.id} className="page-break-inside-avoid">
-              <h3 
+              <h3
                 className="text-sm font-bold mb-2 pb-1 border-b"
                 style={{ color: colors.primary, borderColor: colors.primary }}
               >
                 {customSection.title.toUpperCase()}
               </h3>
-              {customSection.type === 'bullets' ? (
-                <div className="space-y-1">
-                  {formatBulletPoints(customSection.content).map((point, idx) => (
-                    <div key={idx} className="text-xs flex items-start">
-                      <span className="mr-2">•</span>
-                      <span>{point}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-xs">{customSection.content}</div>
-              )}
+              <ResumeCustomSectionBody section={customSection}>
+                {customSection.type === 'bullets' ? (
+                  <div className="space-y-1">
+                    {formatBulletPoints(customSection.content).map((point, idx) => (
+                      <div key={idx} className="text-xs flex items-start">
+                        <span className="mr-2">•</span>
+                        <span>{point}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-xs">{customSection.content}</div>
+                )}
+              </ResumeCustomSectionBody>
             </div>
           ))}
         </div>

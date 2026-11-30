@@ -3,6 +3,8 @@ import { prepareEvidenceStage, sendEvidenceTask } from "@/lib/ai/application-age
 import { renderEvidenceReleasePdf } from "@/lib/ai/application-agents/resumeReleasePdf";
 import type { AgentContext } from "@/lib/ai/application-agents/types";
 import { buildProviderFromDbKey } from "@/server/services/aiProvider";
+import { mergeResumifyEditorIntoBaseResume } from "@/lib/falood/resumeDocumentAdapters";
+import { studioDocumentToResumeData } from "@/lib/falood/studioDocumentToResumeData";
 
 function context(): AgentContext {
   return {
@@ -26,6 +28,34 @@ function context(): AgentContext {
 }
 
 describe("evidence resume pipeline", () => {
+  it("carries the saved base's certification and project settings through release, reopen and PDF", async () => {
+    const ctx = context();
+    const editor = studioDocumentToResumeData(ctx.baseResume.content);
+    editor.projects = [{
+      id: "project", title: "Deployment tooling", description: "Built release checks",
+      technologies: [], dateMode: "end", startDate: "2024-01", endDate: "2025-03",
+    }];
+    editor.certificationEntries = [
+      { id: "cert1", title: "Cloud Operator", description: "Practical assessment\nArchitecture review",
+        descriptionType: "bullets", placement: "left", dateMode: "range", startDate: "2024-06", endDate: "2025-06" },
+      { id: "cert2", title: "Infrastructure Certification", description: "",
+        placement: "right", dateMode: "none", endDate: "2024-11" },
+    ];
+    const saved = mergeResumifyEditorIntoBaseResume(ctx.baseResume.content, editor);
+    ctx.baseResume.content = JSON.parse(JSON.stringify(saved));
+    const release = await prepareEvidenceStage("application_release_editor", ctx, 6000);
+    const result = await release.finish({ prioritize: [] }) as { studioDocument: Parameters<typeof studioDocumentToResumeData>[0] };
+    const reopened = studioDocumentToResumeData(JSON.parse(JSON.stringify(result.studioDocument)));
+    expect(reopened.certificationEntries).toEqual(editor.certificationEntries);
+    expect(reopened.projects[0]).toMatchObject({ dateMode: "end", startDate: "2024-01", endDate: "2025-03" });
+    const rendered = await renderEvidenceReleasePdf(result.studioDocument, 2);
+    expect(rendered.passed).toBe(true);
+    const pdf = new TextDecoder("windows-1252").decode(rendered.bytes);
+    for (const text of ["Cloud Operator", "Practical assessment", "Architecture review", "Infrastructure Certification", "Mar 2025", "Jun 2025"]) {
+      expect(pdf).toContain(text);
+    }
+    expect(pdf).not.toMatch(/Nov 2024|Jan 2024/);
+  });
   it("finds evidence for a requirement after the former cutoff without sending the entire resume", async () => {
     const stage = await prepareEvidenceStage("application_resume_forge", context(), 6000);
     expect(stage.task?.body).toContain("You must know Kubernetes deployment.");

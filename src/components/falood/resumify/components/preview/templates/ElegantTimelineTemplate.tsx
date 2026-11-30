@@ -1,5 +1,7 @@
+import { customSectionDateLabel } from '@/lib/falood/resumeSectionOptions';
+import { ResumeDatedRow, ResumeCertifications, ResumeProjectDescription, ResumeCustomSectionBody } from '../ResumeSectionOptions';
 import React from 'react';
-import { ResumeData } from '@/components/falood/resumify/types/resume';
+import { CERTIFICATION_SECTION_ID, ResumeData } from '@/components/falood/resumify/types/resume';
 import { Globe, Code2 } from 'lucide-react';
 import { getResumeTitleSpacingStyle, ResumeContactLine, ResumeProjectTitle } from '../ResumeTemplateParts';
 
@@ -70,6 +72,9 @@ export const ElegantTimelineTemplate: React.FC<TemplateProps> = ({ data }) => {
       <div className="space-y-6">
         {visibleSections.map(section => (
           <div key={section.id} className="page-break-inside-avoid">
+            {section.id === CERTIFICATION_SECTION_ID && (
+              <ResumeCertifications entries={data.certificationEntries ?? []} colors={colors} headingClassName="text-sm font-semibold mb-3 text-center" />
+            )}
             {section.id === 'summary' && summary && (
               <div>
                 <h3 
@@ -151,8 +156,10 @@ export const ElegantTimelineTemplate: React.FC<TemplateProps> = ({ data }) => {
                 <div className="space-y-4">
                   {projects.map((project) => (
                       <div key={project.id} className="text-center page-break-inside-avoid">
-                        <ResumeProjectTitle project={project} className="font-semibold" />
-                        {project.description && <p className="text-xs mt-1 max-w-2xl mx-auto">{project.description}</p>}
+                        <ResumeDatedRow date={customSectionDateLabel(project)}>
+                          <ResumeProjectTitle project={project} className="font-semibold" />
+                        </ResumeDatedRow>
+                        {project.description && <ResumeProjectDescription project={project} className="text-xs mt-1 max-w-2xl mx-auto"><p className="text-xs mt-1 max-w-2xl mx-auto">{project.description}</p></ResumeProjectDescription>}
                       {project.technologies && project.technologies.length > 0 && (
                         <div className="flex flex-wrap justify-center gap-1 mt-2">
                           {project.technologies.map(tech => (
@@ -261,23 +268,25 @@ export const ElegantTimelineTemplate: React.FC<TemplateProps> = ({ data }) => {
               <div className="space-y-4">
                 {customSections.filter(cs => cs.visible).map((customSection) => (
                   <div key={customSection.id} className="page-break-inside-avoid">
-                    <h3 
+                    <h3
                       className={`${getHeadingSize()} font-semibold mb-3 text-center`}
                       style={{ color: colors.primary }}
                     >
                       {customSection.title.toUpperCase()}
                     </h3>
-                    <div className="text-center">
-                      {customSection.type === 'paragraph' ? (
-                        <p>{customSection.content}</p>
-                      ) : (
-                        <ul className="space-y-1 inline-block text-left">
-                          {formatBulletPoints(customSection.content).map((point, idx) => (
-                            <li key={idx} className={``}>• {point}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
+                    <ResumeCustomSectionBody section={customSection}>
+                      <div className="text-center">
+                        {customSection.type === 'paragraph' ? (
+                          <p>{customSection.content}</p>
+                        ) : (
+                          <ul className="space-y-1 inline-block text-left">
+                            {formatBulletPoints(customSection.content).map((point, idx) => (
+                              <li key={idx} className={``}>• {point}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </ResumeCustomSectionBody>
                   </div>
                 ))}
               </div>

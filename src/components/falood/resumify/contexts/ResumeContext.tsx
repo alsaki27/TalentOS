@@ -25,6 +25,7 @@ type ResumeAction =
   | { type: 'UPDATE_SUMMARY'; payload: string }
   | { type: 'UPDATE_EXPERIENCE'; payload: ResumeData['experience'] }
   | { type: 'UPDATE_EDUCATION'; payload: ResumeData['education'] }
+  | { type: 'UPDATE_CERTIFICATIONS'; payload: NonNullable<ResumeData['certificationEntries']> }
   | { type: 'UPDATE_PROJECTS'; payload: ResumeData['projects'] }
   | { type: 'UPDATE_SKILLS'; payload: ResumeData['skills'] }
   | { type: 'UPDATE_CUSTOM_SECTIONS'; payload: ResumeData['customSections'] }
@@ -88,6 +89,9 @@ function resumeReducer(state: ResumeState, action: ResumeAction): ResumeState {
         ...state,
         resumeData: { ...state.resumeData, education: action.payload }
       };
+    case 'UPDATE_CERTIFICATIONS':
+      return { ...state, resumeData: { ...state.resumeData, certificationEntries: action.payload } };
+
     case 'UPDATE_PROJECTS':
       return {
         ...state,
@@ -184,6 +188,7 @@ interface ResumeContextType {
   updateSummary: (summary: string) => void;
   updateExperience: (experience: ResumeData['experience']) => void;
   updateEducation: (education: ResumeData['education']) => void;
+  updateCertificationEntries: (entries: NonNullable<ResumeData['certificationEntries']>) => void;
   updateProjects: (projects: ResumeData['projects']) => void;
   updateSkills: (skills: ResumeData['skills']) => void;
   updateCustomSections: (sections: ResumeData['customSections']) => void;
@@ -227,6 +232,10 @@ export const ResumeProvider: React.FC<{ children: ReactNode; initialResume?: Res
 
   const updateEducation = useCallback((education: ResumeData['education']) => {
     dispatch({ type: 'UPDATE_EDUCATION', payload: education });
+  }, []);
+
+  const updateCertificationEntries = useCallback((entries: NonNullable<ResumeData['certificationEntries']>) => {
+    dispatch({ type: 'UPDATE_CERTIFICATIONS', payload: entries });
   }, []);
 
   const updateProjects = useCallback((projects: ResumeData['projects']) => {
@@ -325,6 +334,7 @@ export const ResumeProvider: React.FC<{ children: ReactNode; initialResume?: Res
     updateExperience,
     updateEducation,
     updateProjects,
+    updateCertificationEntries,
     updateSkills,
     updateCustomSections,
     updateSections,
@@ -353,6 +363,7 @@ export const ResumeProvider: React.FC<{ children: ReactNode; initialResume?: Res
     updateExperience,
     updateEducation,
     updateProjects,
+    updateCertificationEntries,
     updateSkills,
     updateCustomSections,
     updateSections,

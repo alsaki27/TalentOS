@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { PATCH } from "@/app/api/falood/applications/route";
 import { formatPageFitSummary } from "@/lib/scoreScale";
+import { studioDocumentToResumeData } from "@/lib/falood/studioDocumentToResumeData";
 
 const mocks = vi.hoisted(() => ({
   queryOne: vi.fn(),
@@ -25,8 +26,27 @@ const RESUME = {
   skills: { mode: "simple", simple: [], categorized: [] },
   pageFormat: "letter",
   fontSize: 10,
+  projects: [{
+    id: "project", title: "Example project", description: "One\nTwo", descriptionType: "bullets",
+    placement: "left", dateMode: "end", startDate: "2023-04", endDate: "2024-06", technologies: [],
+  }],
+  customSections: [{
+    id: "custom", title: "Community work", content: "Volunteer example", type: "paragraph",
+    visible: true, order: 1, dateMode: "range", startDate: "2024-05", endDate: "2025-02",
+  }],
+  certificationEntries: [{
+    id: "cert", title: "Example credential", description: "", placement: "right",
+    dateMode: "none", endDate: "2025-10",
+  }],
 };
 const EXISTING = { header: { fullName: "Test Candidate" }, formatting: { fontSize: 12 } };
+
+function expectSavedOptions(raw: string) {
+  const reopened = studioDocumentToResumeData(JSON.parse(raw));
+  expect(reopened.projects).toMatchObject(RESUME.projects);
+  expect(reopened.customSections).toMatchObject(RESUME.customSections);
+  expect(reopened.certificationEntries).toEqual(RESUME.certificationEntries);
+}
 
 function patch(body: unknown) {
   return PATCH(new NextRequest(`https://talentos.test/api/falood/applications?id=${SESSION}`, {
@@ -57,6 +77,7 @@ describe("saving page fit from a linked Tailor Studio", () => {
     expect(sql).toContain("FROM saved");
     expect(parameters.slice(-3)).toEqual(["staff-id", "human_falood_studio_save", VERSION]);
     expect(JSON.parse(parameters.at(-6))).toMatchObject({ summary: { text: RESUME.summary }, formatting: EXISTING.formatting });
+    expectSavedOptions(parameters.at(-6));
     const metrics = JSON.parse(parameters.at(-5));
     expect(metrics).toMatchObject({ pageCount: fills.length, pageUtilizations: fills, overflow: fills.length > 1 });
     expect(formatPageFitSummary(metrics)).toBe(label);
@@ -96,6 +117,7 @@ describe("saving page fit from a linked Tailor Studio", () => {
     expect(sql).toContain("UPDATE base_resumes");
     expect(sql).toContain("AND EXISTS (SELECT 1 FROM synced)");
     expect(JSON.parse(parameters.at(-2))).toMatchObject({ summary: { text: RESUME.summary }, studioSkills: RESUME.skills });
+    expectSavedOptions(parameters.at(-2));
     expect(mocks.measureResumePageFitMetrics).not.toHaveBeenCalled();
   });
 

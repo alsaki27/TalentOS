@@ -4,6 +4,7 @@ import { SummaryForm } from './sections/SummaryForm';
 import { ExperienceForm } from './sections/ExperienceForm';
 import { EducationForm } from './sections/EducationForm';
 import { ProjectsForm } from './sections/ProjectsForm';
+import { CertificationsForm } from './sections/CertificationsForm';
 import { SkillsForm } from './sections/SkillsForm';
 import { CustomSectionsForm } from './sections/CustomSectionsForm';
 import { TemplateSelector } from './sections/TemplateSelector';
@@ -44,6 +45,7 @@ export const ResumeForm: React.FC<ResumeFormProps> = ({
             <ExperienceForm />
             <ProjectsForm />
             <EducationForm />
+            <CertificationsForm />
             <SkillsForm />
             <CustomSectionsForm />
           </div>

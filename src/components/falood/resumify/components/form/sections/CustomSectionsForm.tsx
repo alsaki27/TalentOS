@@ -1,3 +1,4 @@
+import { ResumeDateFields } from './ResumeDateFields';
 import React from 'react';
 import { useResume } from '@/components/falood/resumify/contexts/ResumeContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,7 +19,7 @@ export const CustomSectionsForm: React.FC = () => {
 
   const addCustomSection = () => {
     const newSection: CustomSection = {
-      id: Date.now().toString(),
+      id: crypto.randomUUID(),
       title: '',
       content: '',
       type: 'paragraph',
@@ -40,7 +41,6 @@ export const CustomSectionsForm: React.FC = () => {
   };
 
   const commonSectionExamples = [
-    { title: 'Certifications', type: 'bullets', placeholder: 'List your professional certifications...' },
     { title: 'Awards & Recognition', type: 'bullets', placeholder: 'List your awards and achievements...' },
     { title: 'Languages', type: 'paragraph', placeholder: 'English (Native), Spanish (Conversational), French (Basic)' },
     { title: 'Publications', type: 'bullets', placeholder: 'List your published work...' },
@@ -50,7 +50,7 @@ export const CustomSectionsForm: React.FC = () => {
 
   const addPredefinedSection = (example: typeof commonSectionExamples[0]) => {
     const newSection: CustomSection = {
-      id: Date.now().toString(),
+      id: crypto.randomUUID(),
       title: example.title,
       content: '',
       type: example.type as 'paragraph' | 'bullets',
@@ -200,6 +200,11 @@ export const CustomSectionsForm: React.FC = () => {
                      </p>
                    </div>
 
+                  <ResumeDateFields dates={section}
+                    onChange={(dates) => updateCustomSections(customSections.map((item) =>
+                      item.id === section.id ? { ...item, ...dates } : item
+                    ))} />
+
                   <div className="space-y-2">
                     <Label>Content *</Label>
                     <Textarea
@@ -228,7 +233,7 @@ export const CustomSectionsForm: React.FC = () => {
         {customSections.length === 0 && (
           <div className="text-center py-8 text-muted-foreground border-t">
             <p>No custom sections added yet.</p>
-            <p className="text-sm">Add sections like certifications, awards, or languages to enhance your resume.</p>
+            <p className="text-sm">Add sections like awards, languages, or publications to enhance your resume.</p>
           </div>
         )}
       </CardContent>

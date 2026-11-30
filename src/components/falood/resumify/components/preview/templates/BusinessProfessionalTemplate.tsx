@@ -1,5 +1,7 @@
+import { customSectionDateLabel } from '@/lib/falood/resumeSectionOptions';
+import { ResumeCertifications, ResumeProjectDescription, ResumeCustomSectionBody } from '../ResumeSectionOptions';
 import React from 'react';
-import { ResumeData } from '@/components/falood/resumify/types/resume';
+import { CERTIFICATION_SECTION_ID, ResumeData } from '@/components/falood/resumify/types/resume';
 import { getResumeTitleSpacingStyle, ResumeContactLine, ResumeProjectTitle } from '../ResumeTemplateParts';
 
 interface TemplateProps {
@@ -85,6 +87,9 @@ export const BusinessProfessionalTemplate: React.FC<TemplateProps> = ({ data, va
       <div className="space-y-5">
         {visibleSections.map(section => (
           <div key={section.id} className="page-break-inside-avoid">
+            {section.id === CERTIFICATION_SECTION_ID && (
+              <ResumeCertifications entries={data.certificationEntries ?? []} colors={colors} headingClassName="text-sm font-bold mb-3 pb-1 border-b uppercase tracking-wide" />
+            )}
             {section.id === 'summary' && summary && (
               <div>
                 <h3
@@ -198,16 +203,18 @@ export const BusinessProfessionalTemplate: React.FC<TemplateProps> = ({ data, va
                     <div key={project.id}>
                       <div className="flex justify-between items-start mb-1">
                         <ResumeProjectTitle project={project} className="text-xs font-bold" />
-                        {(project.startDate || project.endDate) && (
+                        {(project.dateMode === undefined ? project.startDate || project.endDate : customSectionDateLabel(project)) && (
                           <span
                             className="text-xs font-medium"
                             style={{ color: displayColors.secondary }}
                           >
-                            {formatDate(project.startDate)} {project.endDate && `- ${formatDate(project.endDate)}`}
+                            {project.dateMode !== undefined ? customSectionDateLabel(project) : <>
+                              {formatDate(project.startDate)} {project.endDate && `- ${formatDate(project.endDate)}`}
+                            </>}
                           </span>
                         )}
                       </div>
-                      <p className="text-xs mb-2 text-justify">{project.description}</p>
+                      <ResumeProjectDescription project={project} className="text-xs mb-2 text-justify"><p className="text-xs mb-2 text-justify">{project.description}</p></ResumeProjectDescription>
                       {project.technologies.length > 0 && (
                         <div className="text-xs mb-2">
                           <strong>Technologies:</strong> {project.technologies.join(', ')}
@@ -263,7 +270,8 @@ export const BusinessProfessionalTemplate: React.FC<TemplateProps> = ({ data, va
                     >
                       {customSection.title}
                     </h3>
-                    {customSection.type === 'bullets' ? (
+                    <ResumeCustomSectionBody section={customSection}>
+                      {customSection.type === 'bullets' ? (
                       <ul className="space-y-1 ml-4">
                         {formatBulletPoints(customSection.content).map((point, idx) => (
                           <li key={idx} className="text-xs list-disc text-justify">{point}</li>
@@ -272,6 +280,7 @@ export const BusinessProfessionalTemplate: React.FC<TemplateProps> = ({ data, va
                     ) : (
                       <p className="text-xs text-justify">{customSection.content}</p>
                     )}
+                    </ResumeCustomSectionBody>
                   </div>
                 ))}
               </div>

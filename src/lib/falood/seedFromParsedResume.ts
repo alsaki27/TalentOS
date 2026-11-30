@@ -1,3 +1,4 @@
+import { readCertificationEntries, readCustomSectionDates, readProjectPresentation } from "@/lib/falood/resumeSectionOptions";
 import { currentExperienceIndex, isPresentEndDate, savedCurrentFlag } from "@/lib/falood/currentEmployment";
 import type { ParsedResume } from "@/lib/resumeParsing";
 import type {
@@ -58,6 +59,7 @@ const KNOWN_PARSED_KEYS = new Set([
   "experience",
   "education",
   "certifications",
+  "certificationEntries",
   "projects",
   "customSections",
   "header",
@@ -668,6 +670,10 @@ function normalizeProjects(rawProjects: unknown): ProjectBlock[] {
           : undefined,
         bullets,
         url: asTrimmedString(record.url) || asTrimmedString(record.liveUrl) || undefined,
+        liveUrl: asTrimmedString(record.liveUrl) || asTrimmedString(record.url) || undefined,
+        githubUrl: asTrimmedString(record.githubUrl) || undefined,
+        ...readCustomSectionDates(record),
+        ...readProjectPresentation(record),
       });
       return acc;
     }, []);
@@ -701,6 +707,9 @@ function normalizeExistingCustomSections(rawCustomSections: unknown): ResumeCust
             id: asTrimmedString(record.id) || `custom-${index}`,
             title,
             bullets,
+            ...readCustomSectionDates(record),
+            ...(record.placement === "left" || record.placement === "right" ? { placement: record.placement } : {}),
+            ...(record.type === "paragraph" || record.type === "bullets" ? { type: record.type, content: asTrimmedString(record.content) || undefined } : {}),
           }
         : null;
     })
@@ -761,6 +770,7 @@ export function buildResumeDocumentFromParsedResume(
     education,
     projects: projects.length ? projects : undefined,
     certifications: certifications.length ? certifications : [],
+    ...(Array.isArray(parsed.certificationEntries) ? { certificationEntries: readCertificationEntries(parsed.certificationEntries) } : {}),
     customSections: customSections.length ? customSections : undefined,
     formatting,
   };

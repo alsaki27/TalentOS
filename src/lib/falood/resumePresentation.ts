@@ -39,6 +39,7 @@ import {
   MAX_TITLE_SPACING,
   DEFAULT_SECTIONS,
   CUSTOM_SECTION_GROUP,
+  CERTIFICATION_SECTION_ID,
   DEFAULT_FONT_SIZE,
 } from "@/components/falood/resumify/types/resume";
 
@@ -142,6 +143,16 @@ export function sectionsForPreview(sections: ResumeSection[]): ResumeSection[] {
     if (section === slot) return [slot.id === CUSTOM_SECTION_GROUP.id ? slot : { ...slot, id: CUSTOM_SECTION_GROUP.id }];
     return section.id === "certifications" || section.id === CUSTOM_SECTION_GROUP.id ? [] : [section];
   });
+}
+
+export function sectionsWithCertifications(sections: ResumeSection[]): ResumeSection[] {
+  if (sections.some(section => section.id === CERTIFICATION_SECTION_ID)) return sections;
+  return [...sections, {
+    id: CERTIFICATION_SECTION_ID,
+    title: "Certifications",
+    visible: true,
+    order: sections.reduce((last, section) => Math.max(last, section.order), 0) + 1,
+  }];
 }
 
 function readSections(value: unknown): ResumeSection[] {

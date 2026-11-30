@@ -58,6 +58,21 @@ beforeEach(() => {
 });
 
 describe("Edit profile permissions", () => {
+  it("saves a worldwide location using the same server resolver as the location picker", async () => {
+    const response = await edit({ current_location: "Montreal, QC, Canada" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ current_location: "Montreal, QC, Canada", timezone: "America/Toronto" });
+  });
+
+  it("rejects ambiguous and stale timezone choices before changing the profile", async () => {
+    expect((await edit({ current_location: "London" })).status).toBe(400);
+    expect((await edit({ current_location: "Montreal, QC, Canada", timezone_choice: "Asia/Dhaka" })).status).toBe(400);
+    expect(mocks.logActivity).not.toHaveBeenCalled();
+    expect(candidate).not.toHaveProperty("current_location");
+    const selected = await edit({ current_location: "London", timezone_choice: "Europe/London" });
+    expect(selected.status).toBe(200);
+    expect(await selected.json()).toMatchObject({ timezone: "Europe/London" });
+  });
   it.each(TEAM_ROLE_KEYS)("lets %s save and reopen the existing profile fields", async (role) => {
     useRole(role);
     const fields = {

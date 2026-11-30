@@ -14,7 +14,7 @@ import { deleteCandidateContract } from "@/server/storage/candidateContractStora
 import { query, queryOne, execute } from "@/server/db/neon";
 import { backgroundDispatch } from "@/server/lib/waitUntil";
 import { isCandidatePipelineStage } from "@/lib/candidatePipeline";
-import { deriveTimezoneFromLocation } from "@/lib/usTimezoneFromLocation";
+import { candidateTimezoneForSave } from "@/server/services/locationTimezoneService";
 import { isMissingPostgresColumn } from "@/server/db/schemaCompatibility";
 
 export const dynamic = "force-dynamic";
@@ -96,12 +96,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (f in body) updates[f] = body[f];
   }
 
-  // Re-derive server-side whenever current_location changes, so timezone can never drift
-  // from it (never trusted directly from the client) — same mapper the create path and the
-  // backfill script use, kept in sync by being the one shared implementation.
   if ("current_location" in updates) {
-    const { timezone } = deriveTimezoneFromLocation(updates.current_location as string | null);
-    updates.timezone = timezone;
+    if (updates.current_location !== null && (typeof updates.current_location !== "string" || updates.current_location.length > 300)) {
+      return NextResponse.json({ error: "Enter a valid current location." }, { status: 400 });
+    }
+    try {
+      updates.timezone = await candidateTimezoneForSave(updates.current_location, body.timezone_choice);
+    } catch (error) {
+      return NextResponse.json({ error: error instanceof Error ? error.message : "Timezone lookup failed." }, { status: 400 });
+    }
   }
 
   try {

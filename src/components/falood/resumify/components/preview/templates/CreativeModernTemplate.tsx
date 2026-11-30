@@ -1,5 +1,7 @@
+import { customSectionDateLabel } from '@/lib/falood/resumeSectionOptions';
+import { ResumeDatedRow, ResumeCertifications, ResumeProjectDescription, ResumeCustomSectionBody, ResumeSidebarProjects } from '../ResumeSectionOptions';
 import React from 'react';
-import { ResumeData } from '@/components/falood/resumify/types/resume';
+import { CERTIFICATION_SECTION_ID, ResumeData } from '@/components/falood/resumify/types/resume';
 import { getResumeTitleSpacingStyle, ResumeContactLine, ResumeProjectLinks, ResumeProjectTitle } from '../ResumeTemplateParts';
 
 interface TemplateProps {
@@ -7,8 +9,9 @@ interface TemplateProps {
 }
 
 export const CreativeModernTemplate: React.FC<TemplateProps> = ({ data }) => {
-  const { personalInfo, summary, experience, education, projects, skills, customSections, sections, colors, fontSize, fontFamily } = data;
+  const { personalInfo, summary, experience, education, projects: allProjects, skills, customSections, sections, colors, fontSize, fontFamily } = data;
 
+  const projects = allProjects.filter(project => project.placement !== 'left');
   const visibleSections = sections.filter(s => s.visible).sort((a, b) => a.order - b.order);
   
   const formatDate = (dateStr: string | undefined) => {
@@ -61,8 +64,11 @@ export const CreativeModernTemplate: React.FC<TemplateProps> = ({ data }) => {
       <div className="flex gap-8 px-2">
         {/* Left Sidebar */}
         <div className="w-1/3 space-y-6">
-          {visibleSections.filter(s => ['skills', 'education'].includes(s.id)).map(section => (
+          {visibleSections.filter(s => ['skills', 'education', CERTIFICATION_SECTION_ID].includes(s.id)).map(section => (
             <div key={section.id} className="page-break-inside-avoid">
+              {section.id === CERTIFICATION_SECTION_ID && (
+                <ResumeCertifications entries={data.certificationEntries ?? []} colors={colors} headingClassName="text-sm font-bold mb-4" column="left" />
+              )}
               {section.id === 'skills' && skills && ((skills.mode === 'simple' && skills.simple.length > 0) || (skills.mode === 'categorized' && skills.categorized.length > 0)) && (
                 <div>
                   <h3 
@@ -142,32 +148,39 @@ export const CreativeModernTemplate: React.FC<TemplateProps> = ({ data }) => {
             </div>
           ))}
 
+          {visibleSections.some(section => section.id === 'projects') && <ResumeSidebarProjects projects={allProjects.filter(project => project.placement === 'left')} colors={colors} headingClassName={`${getHeadingSize()} font-bold mb-4`} />}
+
           {/* Custom sections for left column */}
           {customSections.filter(cs => cs.visible && cs.placement === 'left').map((customSection) => (
             <div key={customSection.id} className="page-break-inside-avoid">
-              <h3 
+              <h3
                 className={`${getHeadingSize()} font-bold mb-3 pb-2 border-b-2`}
                 style={{ color: colors.primary, borderColor: colors.accent }}
               >
                 {customSection.title.toUpperCase()}
               </h3>
-              {customSection.type === 'paragraph' ? (
-                <p>{customSection.content}</p>
-              ) : (
-                <ul className="space-y-1">
-                  {formatBulletPoints(customSection.content).map((point, idx) => (
-                    <li key={idx} className={``}>• {point}</li>
-                  ))}
-                </ul>
-              )}
+              <ResumeCustomSectionBody section={customSection}>
+                {customSection.type === 'paragraph' ? (
+                  <p>{customSection.content}</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {formatBulletPoints(customSection.content).map((point, idx) => (
+                      <li key={idx} className={``}>• {point}</li>
+                    ))}
+                  </ul>
+                )}
+              </ResumeCustomSectionBody>
             </div>
           ))}
         </div>
 
         {/* Right Main Content */}
         <div className="w-2/3 space-y-6">
-          {visibleSections.filter(s => ['summary', 'experience', 'projects'].includes(s.id)).map(section => (
+          {visibleSections.filter(s => ['summary', 'experience', 'projects', CERTIFICATION_SECTION_ID].includes(s.id)).map(section => (
             <div key={section.id} className="page-break-inside-avoid">
+              {section.id === CERTIFICATION_SECTION_ID && (
+                <ResumeCertifications entries={data.certificationEntries ?? []} colors={colors} headingClassName="text-sm font-bold mb-4" column="right" />
+              )}
               {section.id === 'summary' && summary && (
                 <div>
                   <h3 className={`${getHeadingSize()} font-bold mb-3`} style={{ color: colors.primary }}>
@@ -215,8 +228,10 @@ export const CreativeModernTemplate: React.FC<TemplateProps> = ({ data }) => {
                   <div className="space-y-3">
                     {projects.map((project) => (
                       <div key={project.id} className="page-break-inside-avoid">
-                        <ResumeProjectTitle project={project} className="font-bold" />
-                        <p className="text-xs mb-2">{project.description}</p>
+                        <ResumeDatedRow date={customSectionDateLabel(project)}>
+                          <ResumeProjectTitle project={project} className="font-bold" />
+                        </ResumeDatedRow>
+                        <ResumeProjectDescription project={project} className="text-xs mb-2"><p className="text-xs mb-2">{project.description}</p></ResumeProjectDescription>
                         {project.technologies.length > 0 && (
                           <div className="flex flex-wrap gap-1">
                             {project.technologies.map((tech) => (
@@ -245,15 +260,17 @@ export const CreativeModernTemplate: React.FC<TemplateProps> = ({ data }) => {
               <h3 className={`${getHeadingSize()} font-bold mb-3`} style={{ color: colors.primary }}>
                 {customSection.title.toUpperCase()}
               </h3>
-              {customSection.type === 'paragraph' ? (
-                <p>{customSection.content}</p>
-              ) : (
-                <ul className="space-y-1">
-                  {formatBulletPoints(customSection.content).map((point, idx) => (
-                    <li key={idx} className={``}>• {point}</li>
-                  ))}
-                </ul>
-              )}
+              <ResumeCustomSectionBody section={customSection}>
+                {customSection.type === 'paragraph' ? (
+                  <p>{customSection.content}</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {formatBulletPoints(customSection.content).map((point, idx) => (
+                      <li key={idx} className={``}>• {point}</li>
+                    ))}
+                  </ul>
+                )}
+              </ResumeCustomSectionBody>
             </div>
           ))}
         </div>

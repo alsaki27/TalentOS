@@ -11,6 +11,7 @@
 import type { PageFitV1, RequirementAnalysisEntry } from "./schemas";
 import { requirementMatchesText } from "./requirementCoverage";
 import type { ResumeDocument } from "@/lib/falood/types";
+import { visibleCertificationEntries } from "@/lib/falood/resumeDocumentAdapters";
 import { normalizeResumeBullet } from "./resumeIntegrity";
 
 export interface FinalResumeScoreInput {
@@ -151,6 +152,9 @@ export function resumeDocumentText(doc: ResumeDocument): string {
   for (const cert of doc.certifications ?? []) {
     const text = typeof cert === "string" ? cert : (cert as any)?.name;
     if (text) parts.push(String(text));
+  }
+  for (const entry of visibleCertificationEntries(doc)) {
+    parts.push(entry.title, entry.description);
   }
   for (const edu of doc.education ?? []) {
     if (edu.degree) parts.push(String(edu.degree));

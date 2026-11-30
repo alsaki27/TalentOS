@@ -1,6 +1,6 @@
 import React from 'react';
 import { CUSTOM_SECTION_GROUP, ResumeData, TEMPLATE_CONFIGS } from '@/components/falood/resumify/types/resume';
-import { sectionsForPreview } from '@/lib/falood/resumePresentation';
+import { sectionsForPreview, sectionsWithCertifications } from '@/lib/falood/resumePresentation';
 import './resumeFonts.css';
 import { TechSidebarTemplate } from './templates/TechSidebarTemplate';
 import { BusinessProfessionalTemplate } from './templates/BusinessProfessionalTemplate';
@@ -27,7 +27,10 @@ const studioFonts: Readonly<Record<string, string>> = {
 
 export const ResumeTemplateSwitch: React.FC<{ data: ResumeData }> = ({ data: resume }) => {
   const font = resume.fontFamily || TEMPLATE_CONFIGS.find((template) => template.id === resume.template)?.fontFamily || 'Inter';
-  const sections = sectionsForPreview(resume.sections);
+  const savedSections = sectionsForPreview(resume.sections);
+  const sections = resume.certificationEntries?.some(entry => entry.title.trim())
+    ? sectionsWithCertifications(savedSections)
+    : savedSections;
   const data = {
     ...resume,
     sections,

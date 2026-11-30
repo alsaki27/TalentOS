@@ -18,6 +18,7 @@ import { pickResumePresentation, type ResumePresentation } from "@/lib/falood/re
 import { studioDocumentToResumeData } from "@/lib/falood/studioDocumentToResumeData";
 import type { Education, Skills } from "@/components/falood/resumify/types/resume";
 import type { ResumeCustomSection } from "@/lib/falood/types";
+import { readCustomSectionDates, readProjectPresentation, type ResumeCertification, type ResumeProjectPresentation, type ResumeSectionDates } from "@/lib/falood/resumeSectionOptions";
 
 // FinalResumeV1's QA-only fields (appliedIssueIds, rejectedIssueIds,
 // unresolvedWarnings, finalQaScore, exportReady, pageFit) are never read by
@@ -56,12 +57,18 @@ export interface ResumeDocument extends Partial<ResumePresentation> {
   }[];
   education: { id: string; degree: string; school: string; graduationDate?: string; gpa?: string; honors?: string }[];
   certifications?: { id: string; name: string; issuer?: string; date?: string }[];
-  projects?: {
+  projects?: ({
     id: string;
     title: string;
     description?: string;
+    technologies?: string[];
+    startDate?: string;
+    endDate?: string;
+    liveUrl?: string;
+    githubUrl?: string;
     bullets: { id: string; text: string }[];
-  }[];
+  } & ResumeProjectPresentation & ResumeSectionDates)[];
+  certificationEntries?: ResumeCertification[];
   customSections?: ResumeCustomSection[];
 }
 
@@ -167,7 +174,9 @@ function mapSkills(skills: FinalResumeV1["skills"], baseSkills: Skills) {
 
 function mapCertifications(certs: any[], baseContent: any) {
   // A stored credential list is authoritative, even if an older model response omitted an entry.
-  const source: any[] = Array.isArray(baseContent?.certifications) ? baseContent.certifications : certs;
+  const source: any[] = Array.isArray(baseContent?.certifications)
+    ? baseContent.certifications
+    : Array.isArray(baseContent?.certificationEntries) ? [] : certs;
   const out: { id: string; name: string; issuer?: string; date?: string }[] = [];
   for (const cert of source) {
     const c = typeof cert === 'string' ? cert : (cert && cert.name ? String(cert.name) : "");
@@ -213,6 +222,7 @@ function mapCustomSections(baseContent: any): ResumeCustomSection[] {
         content: typeof s.content === "string" ? s.content : undefined,
         type: s.type === "paragraph" ? "paragraph" as const : "bullets" as const,
         placement: s.placement === "left" || s.placement === "right" ? s.placement : undefined,
+        ...readCustomSectionDates(s),
         order: typeof s.order === "number" ? s.order : index,
         visible: true,
         bullets,
@@ -221,10 +231,13 @@ function mapCustomSections(baseContent: any): ResumeCustomSection[] {
     .filter((s) => s.bullets.length > 0);
 }
 
-function mapProjects(projects: FinalResumeV1["projects"]) {
-  return projects
+function mapProjects(projects: FinalResumeV1["projects"], baseProjects: import("@/components/falood/resumify/types/resume").Project[]) {
+  const projectKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
+  const mapped = projects
     .filter((p) => p && typeof p.name === "string")
     .map((p) => {
+      const matches = baseProjects.filter(source => projectKey(source.title) === projectKey(p.name));
+      const original = matches.length === 1 ? matches[0] : undefined;
       const techLine = Array.isArray(p.technologies) && p.technologies.length > 0 ? `Tech: ${p.technologies.join(", ")}` : "";
       const bullets: { id: string; text: string }[] = [];
       if (p.description) bullets.push({ id: uid("pb"), text: p.description });
@@ -233,9 +246,22 @@ function mapProjects(projects: FinalResumeV1["projects"]) {
         id: uid("proj"),
         title: p.name,
         description: p.description || undefined,
+        technologies: p.technologies,
+        ...(original ? { ...readProjectPresentation(original), ...readCustomSectionDates(original), liveUrl: original.liveUrl, githubUrl: original.githubUrl } : {}),
         bullets,
       };
     });
+  const included = new Set(mapped.map(project => projectKey(project.title)));
+  // A project with saved date settings must still be available if the model
+  // drops it. Restore only entries that the candidate's base already contains.
+  for (const project of baseProjects) {
+    const key = projectKey(project.title);
+    const hasSavedPresentation = project.dateMode !== undefined || project.descriptionType !== undefined || project.placement !== undefined;
+    if (!hasSavedPresentation || !key || included.has(key)) continue;
+    mapped.push({ ...project, bullets: [] });
+    included.add(key);
+  }
+  return mapped;
 }
 
 export function finalResumeToStudioDocument(final: RenderableResumeContent, baseContent: any): ResumeDocument {
@@ -258,7 +284,8 @@ export function finalResumeToStudioDocument(final: RenderableResumeContent, base
     experience: mapExperience(final.experience, base.experience),
     education: mapEducation(final.education, editorBase.education),
     certifications: mapCertifications(final.certifications, base),
-    projects: mapProjects(final.projects),
+    ...(editorBase.certificationEntries ? { certificationEntries: editorBase.certificationEntries } : {}),
+    projects: mapProjects(final.projects, editorBase.projects),
     customSections: mapCustomSections(base),
     pageFormat: editorBase.pageFormat,
     ...pickResumePresentation(base),

@@ -1,4 +1,5 @@
 import { currentExperienceIndex, isPresentEndDate } from "@/lib/falood/currentEmployment";
+import { readCertificationEntries } from "@/lib/falood/resumeSectionOptions";
 import {
   DEFAULT_COLORS, DEFAULT_FONT_SIZE, DEFAULT_LINE_SPACING, DEFAULT_PAGE_PADDING,
   DEFAULT_SECTIONS, DEFAULT_TITLE_SPACING, normalizeTitleSpacing, type Experience, type ResumeData,
@@ -28,6 +29,7 @@ export const INITIAL_RESUME_DATA: ResumeData = {
 
 export function normalizeImportedResumeData(input: Partial<ResumeData>): ResumeData {
   const data = { ...INITIAL_RESUME_DATA, ...input };
+  if (data.certificationEntries !== undefined) data.certificationEntries = readCertificationEntries(data.certificationEntries);
   data.experience = withSingleCurrentExperience(Array.isArray(data.experience) ? data.experience : []);
   if (!Number.isFinite(data.fontSize)) data.fontSize = DEFAULT_FONT_SIZE;
   data.titleSpacing = normalizeTitleSpacing(data.titleSpacing);

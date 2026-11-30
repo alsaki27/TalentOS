@@ -1,6 +1,7 @@
 import { textOf, type AiProvider } from "@/lib/ai/provider";
 import { renderEvidenceReleasePdf } from "./resumeReleasePdf";
 import { finalResumeToStudioDocument } from "./finalResumeToStudioDocument";
+import { readCertificationEntries } from "@/lib/falood/resumeSectionOptions";
 import { enforceEducationIntegrity, enforceExperienceIntegrity, readBaseSummary, readResumeText, validateEmploymentChronology } from "./resumeIntegrity";
 import { resolveJobDescription } from "./prompts/jobLens";
 import { significantTokens } from "./requirementCoverage";
@@ -116,7 +117,10 @@ function getInput(ctx: AgentContext) {
     const name = readResumeText(project.name ?? project.title);
     return name ? [{ name, description: readResumeText(project.description), technologies: rows(project.technologies).map(readResumeText).filter(Boolean) }] : [];
   });
-  const certifications = rows(base.certifications).map(item => readResumeText(record(item).name ?? item)).filter(Boolean);
+  const certifications = [...new Set([
+    ...rows(base.certifications).map(item => readResumeText(record(item).name ?? item)),
+    ...readCertificationEntries(base.certificationEntries).map(entry => entry.title.trim()),
+  ].filter(Boolean))];
   const draft: ResumeDraftV1 = {
     summary: readBaseSummary(base), skills: baseSkills, experience, certifications, projects,
     education: enforceEducationIntegrity([], rows(base.education)),

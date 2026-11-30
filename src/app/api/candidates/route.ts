@@ -9,7 +9,7 @@ import { triggerWebhooks } from "@/lib/webhookEngine";
 import { query, queryOne } from "@/server/db/neon";
 import { isMissingPostgresColumn } from "@/server/db/schemaCompatibility";
 import { isCandidatePipelineStage } from "@/lib/candidatePipeline";
-import { deriveTimezoneFromLocation } from "@/lib/usTimezoneFromLocation";
+import { candidateTimezoneForSave } from "@/server/services/locationTimezoneService";
 import { countApplicationStatusRows, emptyStatusCounts, type ApplicationStatusCountRow } from "@/lib/applicationDisplayStatus";
 import { candidateUpcoming } from "@/server/repositories/candidateActivityRepository";
 import { CANDIDATE_CARD_UPCOMING_LIMIT } from "@/lib/candidateActivity";
@@ -266,10 +266,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid candidate pipeline stage" }, { status: 400 });
   }
 
-  // Derived server-side (not trusted from the client) so it can't drift from
-  // current_location — same mapper used by the backfill script, kept in sync by being
-  // the one shared implementation.
-  const { timezone } = deriveTimezoneFromLocation(body.current_location);
+  if (body.current_location.length > 300) return NextResponse.json({ error: "Location is too long." }, { status: 400 });
+  let timezone: string | null;
+  try {
+    timezone = await candidateTimezoneForSave(body.current_location, body.timezone_choice);
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Timezone lookup failed." }, { status: 400 });
+  }
 
   try {
     const values = [

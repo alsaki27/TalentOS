@@ -29,7 +29,7 @@ import { CandidateSubmissionRecords } from "@/components/candidates/CandidateSub
 import CandidateApplicationsDashboard from "@/components/candidates/CandidateApplicationsDashboard";
 import CustomInterviewHub from "@/components/candidates/CustomInterviewHub";
 import { CANDIDATE_PROFILE_TABS, initialCandidateProfileTab, type CandidateProfileTab } from "@/lib/candidateProfileTabs";
-import { deriveTimezoneFromLocation } from "@/lib/usTimezoneFromLocation";
+import { CandidateLocationField } from "@/components/candidates/CandidateLocationField";
 
 interface BaseResumeSummary {
   id: string;
@@ -1773,6 +1773,7 @@ function EditProfileModal({ candidate, onClose, onSaved }: { candidate: Candidat
   const [targetIndustries, setTargetIndustries] = useState(candidate.target_industries?.join(", ") ?? "");
   const [verifiedSkills, setVerifiedSkills] = useState(candidate.verified_skills?.join(", ") ?? "");
   const [currentLocation, setCurrentLocation] = useState(candidate.current_location ?? "");
+  const [timezoneChoice, setTimezoneChoice] = useState("");
   const [locationPreference, setLocationPreference] = useState(candidate.location_preference ?? "");
   const [workModePreference, setWorkModePreference] = useState(candidate.work_mode_preference ?? "");
   const [availableStartDate, setAvailableStartDate] = useState(candidate.available_start_date ?? "");
@@ -1804,7 +1805,7 @@ function EditProfileModal({ candidate, onClose, onSaved }: { candidate: Candidat
       visa_status: visaStatus.trim() || null,
       target_industries: targetIndustries ? targetIndustries.split(",").map((s) => s.trim()).filter(Boolean) : null,
       verified_skills: verifiedSkills ? verifiedSkills.split(",").map((s) => s.trim()).filter(Boolean) : [],
-      current_location: currentLocation.trim() || null,
+      ...((currentLocation.trim() || null) !== candidate.current_location || !candidate.timezone || timezoneChoice ? { current_location: currentLocation.trim() || null, timezone_choice: timezoneChoice || undefined } : {}),
       location_preference: locationPreference.trim() || null,
       work_mode_preference: workModePreference.trim() || null,
       available_start_date: availableStartDate || null,
@@ -1858,18 +1859,7 @@ function EditProfileModal({ candidate, onClose, onSaved }: { candidate: Candidat
                 <label>Phone number</label>
                 <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. +1 (555) 010-2030" />
               </div>
-              <div className="field-group">
-                <label>Current location</label>
-                <input value={currentLocation} onChange={(e) => setCurrentLocation(e.target.value)} placeholder="e.g. Dallas, TX" />
-                {currentLocation.trim() && (() => {
-                  const { timezone } = deriveTimezoneFromLocation(currentLocation);
-                  return (
-                    <p style={{ margin: "4px 0 0", fontSize: 12, color: timezone ? "var(--accent)" : "var(--ink-soft)" }}>
-                      {timezone ? `Detected timezone: ${timezone}` : "Timezone not detected yet — use \"City, ST\" format"}
-                    </p>
-                  );
-                })()}
-              </div>
+              <CandidateLocationField value={currentLocation} onChange={setCurrentLocation} timezoneChoice={timezoneChoice} onTimezoneChoice={setTimezoneChoice} />
               <div className="field-group">
                 <label>Location preference</label>
                 <input value={locationPreference} onChange={(e) => setLocationPreference(e.target.value)} placeholder="e.g. Remote, NYC" />

@@ -1,5 +1,7 @@
+import { customSectionDateLabel } from '@/lib/falood/resumeSectionOptions';
+import { ResumeCertifications, ResumeProjectDescription, ResumeCustomSectionBody, ResumeSidebarProjects } from '../ResumeSectionOptions';
 import React from 'react';
-import { ResumeData } from '@/components/falood/resumify/types/resume';
+import { CERTIFICATION_SECTION_ID, ResumeData } from '@/components/falood/resumify/types/resume';
 import { Globe, Code2 } from 'lucide-react';
 import { getResumeTitleSpacingStyle, ResumeContactLine, ResumeProjectTitle } from '../ResumeTemplateParts';
 
@@ -8,8 +10,9 @@ interface TemplateProps {
 }
 
 export const ModernMinimalTemplate: React.FC<TemplateProps> = ({ data }) => {
-  const { personalInfo, summary, experience, education, projects, skills, customSections, sections, colors, fontSize, fontFamily } = data;
+  const { personalInfo, summary, experience, education, projects: allProjects, skills, customSections, sections, colors, fontSize, fontFamily } = data;
 
+  const projects = allProjects.filter(project => project.placement !== 'left');
   const visibleSections = sections.filter(s => s.visible).sort((a, b) => a.order - b.order);
   
   const formatDate = (dateStr: string | undefined) => {
@@ -31,8 +34,8 @@ export const ModernMinimalTemplate: React.FC<TemplateProps> = ({ data }) => {
     return url.startsWith('http') ? url : `https://${url}`;
   };
 
-  const leftSections = ['skills', 'education'];
-  const rightSections = ['summary', 'experience', 'projects'];
+  const leftSections = ['skills', 'education', CERTIFICATION_SECTION_ID];
+  const rightSections = ['summary', 'experience', 'projects', CERTIFICATION_SECTION_ID];
 
   return (
     <div 
@@ -75,6 +78,9 @@ export const ModernMinimalTemplate: React.FC<TemplateProps> = ({ data }) => {
         <div className="w-[35%] space-y-6">
           {visibleSections.filter(s => leftSections.includes(s.id)).map(section => (
             <div key={section.id} className="page-break-inside-avoid">
+              {section.id === CERTIFICATION_SECTION_ID && (
+                <ResumeCertifications entries={data.certificationEntries ?? []} colors={colors} headingClassName="text-lg font-bold mb-4" column="left" />
+              )}
               {section.id === 'skills' && skills && ((skills.mode === 'simple' && skills.simple.length > 0) || (skills.mode === 'categorized' && skills.categorized.length > 0)) && (
                 <div>
                   <h3 
@@ -86,7 +92,7 @@ export const ModernMinimalTemplate: React.FC<TemplateProps> = ({ data }) => {
                   {skills.mode === 'simple' ? (
                     <div className="flex flex-wrap gap-2">
                       {skills.simple.map((skill) => (
-                        <span 
+                        <span
                           key={skill}
                           className="px-3 py-1 text-xs rounded-full font-medium"
                           style={{ 
@@ -111,7 +117,7 @@ export const ModernMinimalTemplate: React.FC<TemplateProps> = ({ data }) => {
                           </h4>
                           <div className="flex flex-wrap gap-2">
                             {category.skills.map((skill) => (
-                              <span 
+                              <span
                                 key={skill}
                                 className="px-3 py-1 text-xs rounded-full font-medium"
                                 style={{ 
@@ -167,30 +173,34 @@ export const ModernMinimalTemplate: React.FC<TemplateProps> = ({ data }) => {
             </div>
           ))}
 
+          {visibleSections.some(section => section.id === 'projects') && <ResumeSidebarProjects projects={allProjects.filter(project => project.placement === 'left')} colors={colors} headingClassName="text-lg font-bold mb-4" />}
+
           {/* Custom sections for left column */}
           {customSections.filter(cs => cs.visible && (!cs.placement || cs.placement === 'left')).map((customSection) => (
             <div key={customSection.id} className="page-break-inside-avoid">
-              <h3 
+              <h3
                 className="text-lg font-bold mb-3"
                 style={{ color: colors.primary }}
               >
                 {customSection.title}
               </h3>
-              {customSection.type === 'bullets' ? (
-                <div className="space-y-2">
-                  {formatBulletPoints(customSection.content).map((point, idx) => (
-                    <div key={idx} className="flex items-start gap-2">
-                      <span 
-                        className="w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0"
-                        style={{ backgroundColor: colors.accent }}
-                      />
-                      <span className="text-xs">{point}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs">{customSection.content}</p>
-              )}
+              <ResumeCustomSectionBody section={customSection}>
+                {customSection.type === 'bullets' ? (
+                  <div className="space-y-2">
+                    {formatBulletPoints(customSection.content).map((point, idx) => (
+                      <div key={idx} className="flex items-start gap-2">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0"
+                          style={{ backgroundColor: colors.accent }}
+                        />
+                        <span className="text-xs">{point}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs">{customSection.content}</p>
+                )}
+              </ResumeCustomSectionBody>
             </div>
           ))}
         </div>
@@ -199,6 +209,9 @@ export const ModernMinimalTemplate: React.FC<TemplateProps> = ({ data }) => {
         <div className="w-[65%] space-y-6">
           {visibleSections.filter(s => rightSections.includes(s.id)).map(section => (
             <div key={section.id} className="page-break-inside-avoid">
+              {section.id === CERTIFICATION_SECTION_ID && (
+                <ResumeCertifications entries={data.certificationEntries ?? []} colors={colors} headingClassName="text-lg font-bold mb-4" column="right" />
+              )}
               {section.id === 'summary' && summary && (
                 <div>
                   <h3 
@@ -249,7 +262,7 @@ export const ModernMinimalTemplate: React.FC<TemplateProps> = ({ data }) => {
                           <div className="space-y-2">
                             {exp.bulletPoints.filter(point => point.trim()).map((point, idx) => (
                               <div key={idx} className="flex items-start gap-2">
-                                <span 
+                                <span
                                   className="w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0"
                                   style={{ backgroundColor: colors.accent }}
                                 />
@@ -277,7 +290,7 @@ export const ModernMinimalTemplate: React.FC<TemplateProps> = ({ data }) => {
                       <div key={project.id} className="page-break-inside-avoid">
                         <div className="flex justify-between items-start mb-2">
                           <ResumeProjectTitle project={project} className="text-sm font-bold" />
-                          {(project.startDate || project.endDate) && (
+                          {(project.dateMode === undefined ? project.startDate || project.endDate : customSectionDateLabel(project)) && (
                             <div 
                               className="text-xs font-medium px-3 py-1 rounded-full"
                               style={{ 
@@ -285,15 +298,17 @@ export const ModernMinimalTemplate: React.FC<TemplateProps> = ({ data }) => {
                                 color: colors.primary
                               }}
                             >
+                              {project.dateMode !== undefined ? customSectionDateLabel(project) : <>
                               {formatDate(project.startDate)} {project.endDate && `- ${formatDate(project.endDate)}`}
+                            </>}
                             </div>
                           )}
                         </div>
-                        <p className="text-xs mb-3">{project.description}</p>
+                        <ResumeProjectDescription project={project} className="text-xs mb-3"><p className="text-xs mb-3">{project.description}</p></ResumeProjectDescription>
                         {project.technologies.length > 0 && (
                           <div className="flex flex-wrap gap-2 mb-2">
                             {project.technologies.map((tech) => (
-                              <span 
+                              <span
                                 key={tech}
                                 className="px-2 py-1 text-xs rounded font-medium"
                                 style={{ 
@@ -333,27 +348,29 @@ export const ModernMinimalTemplate: React.FC<TemplateProps> = ({ data }) => {
           {/* Custom sections for right column */}
           {customSections.filter(cs => cs.visible && cs.placement === 'right').map((customSection) => (
             <div key={customSection.id} className="page-break-inside-avoid">
-              <h3 
+              <h3
                 className="text-lg font-bold mb-3"
                 style={{ color: colors.primary }}
               >
                 {customSection.title}
               </h3>
-              {customSection.type === 'bullets' ? (
-                <div className="space-y-2">
-                  {formatBulletPoints(customSection.content).map((point, idx) => (
-                    <div key={idx} className="flex items-start gap-2">
-                      <span 
-                        className="w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0"
-                        style={{ backgroundColor: colors.accent }}
-                      />
-                      <span className="text-xs">{point}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs">{customSection.content}</p>
-              )}
+              <ResumeCustomSectionBody section={customSection}>
+                {customSection.type === 'bullets' ? (
+                  <div className="space-y-2">
+                    {formatBulletPoints(customSection.content).map((point, idx) => (
+                      <div key={idx} className="flex items-start gap-2">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0"
+                          style={{ backgroundColor: colors.accent }}
+                        />
+                        <span className="text-xs">{point}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs">{customSection.content}</p>
+                )}
+              </ResumeCustomSectionBody>
             </div>
           ))}
         </div>

@@ -7,7 +7,7 @@ import { toCsv, downloadCsv } from "@/lib/csv";
 import Pagination from "@/components/Pagination";
 import { CANDIDATE_PIPELINE_STAGES } from "@/lib/candidatePipeline";
 import { formatOptCalendarDate, getOptApprovalCountdown, localCalendarDateIso } from "@/lib/candidateOptStatus";
-import { deriveTimezoneFromLocation } from "@/lib/usTimezoneFromLocation";
+import { CandidateLocationField } from "@/components/candidates/CandidateLocationField";
 import { CandidateUpcomingPreview } from "@/components/candidates/CandidateActivity";
 import { CANDIDATE_ACTIVITY_REFRESH_MS, type CandidateActivityItem } from "@/lib/candidateActivity";
 
@@ -506,6 +506,7 @@ function AddCandidateModal({ onClose, onCreated }: { onClose: () => void; onCrea
   const [portfolioUrl, setPortfolioUrl] = useState("");
   const [visaStatus, setVisaStatus] = useState("");
   const [currentLocation, setCurrentLocation] = useState("");
+  const [timezoneChoice, setTimezoneChoice] = useState("");
   const [locationPreference, setLocationPreference] = useState("");
   const [workModePreference, setWorkModePreference] = useState("");
   const [availableStartDate, setAvailableStartDate] = useState("");
@@ -530,7 +531,7 @@ function AddCandidateModal({ onClose, onCreated }: { onClose: () => void; onCrea
     setGithubUrl("");
     setPortfolioUrl("");
     setVisaStatus("");
-    setCurrentLocation("");
+    setCurrentLocation(""); setTimezoneChoice("");
     setLocationPreference("");
     setWorkModePreference("");
     setAvailableStartDate("");
@@ -566,6 +567,7 @@ function AddCandidateModal({ onClose, onCreated }: { onClose: () => void; onCrea
       visa_status: visaStatus || null,
       target_industries: targetIndustries.split(",").map((s) => s.trim()).filter(Boolean),
       current_location: currentLocation.trim(),
+      timezone_choice: timezoneChoice || undefined,
       location_preference: locationPreference || null,
       work_mode_preference: workModePreference || null,
       available_start_date: availableStartDate || null,
@@ -664,18 +666,7 @@ function AddCandidateModal({ onClose, onCreated }: { onClose: () => void; onCrea
               <label>Visa Status</label>
               <input value={visaStatus} onChange={(e) => setVisaStatus(e.target.value)} placeholder="e.g. H-1B, OPT, Citizen..." />
             </div>
-            <div className="field-group">
-              <label>Current Location <span style={{ color: "var(--danger)" }}>*</span></label>
-              <input value={currentLocation} onChange={(e) => setCurrentLocation(e.target.value)} placeholder="City, State (e.g. Dallas, TX)" />
-              {currentLocation.trim() && (() => {
-                const { timezone } = deriveTimezoneFromLocation(currentLocation);
-                return (
-                  <p style={{ margin: "4px 0 0", fontSize: 12, color: timezone ? "var(--accent)" : "var(--ink-soft)" }}>
-                    {timezone ? `Detected timezone: ${timezone}` : "Timezone not detected yet — use \"City, ST\" format"}
-                  </p>
-                );
-              })()}
-            </div>
+            <CandidateLocationField value={currentLocation} onChange={setCurrentLocation} timezoneChoice={timezoneChoice} onTimezoneChoice={setTimezoneChoice} required />
             <div className="field-group">
               <label>Location Preference</label>
               <input value={locationPreference} onChange={(e) => setLocationPreference(e.target.value)} placeholder="City, State, or Remote..." />

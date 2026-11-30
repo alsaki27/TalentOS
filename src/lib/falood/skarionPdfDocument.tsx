@@ -1,3 +1,4 @@
+import { customSectionDateLabel, projectDescriptionBullets } from "@/lib/falood/resumeSectionOptions";
 // src/lib/falood/skarionPdfDocument.tsx
 // Renders a ResumeDocument into a PDF using jsPDF - same "Skarion Compact
 // Professional" layout intent as before (one page target, compact but readable,
@@ -28,7 +29,7 @@
 
 import { jsPDF } from "jspdf";
 import { ResumeDocument } from "@/lib/falood/types";
-import { visibleDocumentExtras } from "@/lib/falood/resumeDocumentAdapters";
+import { visibleCertificationEntries, visibleDocumentExtras } from "@/lib/falood/resumeDocumentAdapters";
 import { READABILITY_FLOOR_FONT_SIZE } from "@/lib/falood/pageFitThresholds";
 export { READABILITY_FLOOR_FONT_SIZE } from "@/lib/falood/pageFitThresholds";
 
@@ -131,11 +132,20 @@ function renderInternal(content: ResumeDocument): RenderResult {
     bumpY(lineHeight + 0.02);
   }
 
-  function bullet(text: string) {
+  function dateOnRow(date: string) {
+    if (!date) return contentWidth;
+    ensureSpace(lineHeight);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(baseFontSize - 0.5);
+    doc.text(date, marginLeft + contentWidth, y, { align: "right" });
+    return contentWidth - doc.getTextWidth(date) - 0.16;
+  }
+
+  function bullet(text: string, width = contentWidth) {
     const bulletIndent = 0.14;
     doc.setFont("helvetica", "normal");
     doc.setFontSize(baseFontSize - 0.5);
-    const lines = doc.splitTextToSize(text, contentWidth - bulletIndent) as string[];
+    const lines = doc.splitTextToSize(text, width - bulletIndent) as string[];
     lines.forEach((line, i) => {
       ensureSpace(lineHeight);
       if (i === 0) doc.text("•", marginLeft, y);
@@ -207,11 +217,17 @@ function renderInternal(content: ResumeDocument): RenderResult {
       doc.setFont("helvetica", "bold");
       doc.setFontSize(baseFontSize - 0.5);
       const title = p.name + (p.technologies?.length ? ` (${p.technologies.join(", ")})` : "");
-      horizontalOverflow ||= doc.getTextWidth(title) > contentWidth;
-      doc.text(title, marginLeft, y);
-      bumpY(lineHeight);
-      if (p.description) writeWrapped(p.description, marginLeft, contentWidth, baseFontSize - 0.5);
-      for (const b of p.bullets) bullet(b.text);
+      const date = customSectionDateLabel(p);
+      if (date) writeWrapped(title, marginLeft, dateOnRow(date), baseFontSize - 0.5, { bold: true });
+      else {
+        horizontalOverflow ||= doc.getTextWidth(title) > contentWidth;
+        doc.text(title, marginLeft, y);
+        bumpY(lineHeight);
+      }
+      if (p.descriptionType === "bullets") {
+        for (const line of projectDescriptionBullets(p.description || "")) bullet(line);
+      } else if (p.description) writeWrapped(p.description, marginLeft, contentWidth, baseFontSize - 0.5);
+      for (const b of p.bullets) if (p.descriptionType !== "bullets" || b.text !== p.description) bullet(b.text);
     }
     bumpY(sectionSpacing * 0.5);
   }
@@ -230,7 +246,8 @@ function renderInternal(content: ResumeDocument): RenderResult {
   }
 
   const extras = visibleDocumentExtras(content);
-  if (extras.certifications.length > 0) {
+  const entries = visibleCertificationEntries(content);
+  if (extras.certifications.length > 0 || entries.length > 0) {
     sectionTitle("Certifications");
     for (const c of extras.certifications) {
       writeWrapped(
@@ -240,14 +257,24 @@ function renderInternal(content: ResumeDocument): RenderResult {
         baseFontSize - 0.5
       );
     }
+    for (const entry of entries) {
+      writeWrapped(entry.title, marginLeft, dateOnRow(customSectionDateLabel(entry)), baseFontSize - 0.5, { bold: true });
+      if (entry.descriptionType === "bullets") {
+        for (const line of projectDescriptionBullets(entry.description)) bullet(line);
+      } else if (entry.description.trim()) {
+        writeWrapped(entry.description, marginLeft, contentWidth, baseFontSize - 0.5);
+      }
+    }
     bumpY(sectionSpacing * 0.5);
   }
 
   for (const section of extras.customSections) {
+    if (section.dateLabel) ensureSpace(lineHeight * 2 + sectionSpacing);
     sectionTitle(section.title);
-    for (const line of section.lines) {
-      if (section.type === "paragraph") writeWrapped(line, marginLeft, contentWidth, baseFontSize - 0.5);
-      else bullet(line);
+    for (const [index, line] of section.lines.entries()) {
+      const width = index === 0 ? dateOnRow(section.dateLabel ?? "") : contentWidth;
+      if (section.type === "paragraph") writeWrapped(line, marginLeft, width, baseFontSize - 0.5);
+      else bullet(line, width);
     }
   }
 

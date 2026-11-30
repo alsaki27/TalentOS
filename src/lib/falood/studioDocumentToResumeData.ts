@@ -30,6 +30,7 @@ import {
 } from "@/components/falood/resumify/types/resume";
 import { readResumePresentation } from "@/lib/falood/resumePresentation";
 import { currentExperienceIndex, isPresentEndDate } from "@/lib/falood/currentEmployment";
+import { readCertificationEntries, readCustomSectionDates, readProjectPresentation, type ResumeSectionDates, type ResumeProjectPresentation } from "@/lib/falood/resumeSectionOptions";
 
 export interface StudioDocumentLike {
   header?: {
@@ -61,8 +62,9 @@ export interface StudioDocumentLike {
     bullets?: { text?: string }[] | string[];
   }[];
   education?: { id?: string; degree?: string; school?: string; graduationDate?: string; location?: string; gpa?: string; honors?: string }[];
+  certificationEntries?: ResumeData['certificationEntries'];
   certifications?: (string | { name?: string; issuer?: string; date?: string })[];
-  projects?: {
+  projects?: ({
     id?: string;
     title?: string;
     name?: string;
@@ -80,8 +82,8 @@ export interface StudioDocumentLike {
     repository_url?: string;
     repoUrl?: string;
     repo_url?: string;
-  }[];
-  customSections?: {
+  } & ResumeProjectPresentation & ResumeSectionDates)[];
+  customSections?: ({
     id?: string;
     title?: string;
     bullets?: { text?: string }[] | string[];
@@ -100,7 +102,7 @@ export interface StudioDocumentLike {
     visible?: boolean;
     order?: number;
     placement?: "left" | "right";
-  }[];
+  } & ResumeSectionDates)[];
 }
 
 function bulletTexts(bullets: { text?: string }[] | string[] | undefined): string[] {
@@ -206,8 +208,8 @@ function normalizeResumifyNative(d: any): ResumeData {
     // again, because this mapping only carried title/description/
     // technologies through - the round trip silently dropped the rest.
     ...projectLinkFields(p),
-    startDate: p?.startDate ? asString(p.startDate) : undefined,
-    endDate: p?.endDate ? asString(p.endDate) : undefined,
+    ...readProjectPresentation(p),
+    ...readCustomSectionDates(p),
   }));
   const skillsRaw = d.skills && typeof d.skills === "object" && !Array.isArray(d.skills) ? d.skills : {};
   const categorized = asArray<any>(skillsRaw.categorized).map((g) => ({
@@ -233,6 +235,7 @@ function normalizeResumifyNative(d: any): ResumeData {
     experience,
     education,
     projects,
+    ...(Array.isArray(d.certificationEntries) ? { certificationEntries: readCertificationEntries(d.certificationEntries) } : {}),
     skills: {
       mode: skillsRaw.mode === "simple" ? "simple" : "categorized",
       simple: asArray<string>(skillsRaw.simple),
@@ -246,6 +249,7 @@ function normalizeResumifyNative(d: any): ResumeData {
       visible: c?.visible !== false,
       order: typeof c?.order === "number" ? c.order : DEFAULT_SECTIONS.length + 1,
       placement: c?.placement === "left" || c?.placement === "right" ? c.placement : undefined,
+      ...readCustomSectionDates(c),
     })),
     ...readResumePresentation(d),
   };
@@ -285,9 +289,9 @@ function convertStudioDocument(d: StudioDocumentLike): ResumeData {
     title: (typeof p?.title === "string" ? p.title.trim() : "") || (typeof p?.name === "string" ? p.name.trim() : ""),
     description: p?.description ?? bulletTexts(p?.bullets).join("\n"),
     technologies: asArray<string>(p?.technologies),
-    startDate: p?.startDate,
-    endDate: p?.endDate,
+    ...readCustomSectionDates(p),
     ...projectLinkFields(p),
+    ...readProjectPresentation(p),
   }));
 
   const skillGroups = asArray<NonNullable<StudioDocumentLike["skills"]>[number]>(d.skills);
@@ -328,6 +332,7 @@ function convertStudioDocument(d: StudioDocumentLike): ResumeData {
       visible: cs.visible !== false,
       order: typeof cs.order === "number" ? cs.order : DEFAULT_SECTIONS.length + 1 + idx,
       placement: cs.placement === "left" || cs.placement === "right" ? cs.placement : undefined,
+      ...readCustomSectionDates(cs),
     }));
   const certifications = asArray<NonNullable<StudioDocumentLike["certifications"]>[number]>(d.certifications);
   if (certifications.length > 0) {
@@ -358,6 +363,7 @@ function convertStudioDocument(d: StudioDocumentLike): ResumeData {
     experience,
     education,
     projects,
+    ...(Array.isArray(d.certificationEntries) ? { certificationEntries: readCertificationEntries(d.certificationEntries) } : {}),
     skills: {
       mode,
       simple: mode === "simple" ? [...new Set(categorized.flatMap((group) => group.skills))] : asArray<string>(d.studioSkills?.simple),

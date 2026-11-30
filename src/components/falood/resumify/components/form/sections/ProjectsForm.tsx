@@ -1,9 +1,12 @@
+import { projectDateMode } from '@/lib/falood/resumeSectionOptions';
+import { ResumeDateFields } from './ResumeDateFields';
 import React from 'react';
 import { useResume } from '@/components/falood/resumify/contexts/ResumeContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Plus, Trash2, GripVertical, X } from 'lucide-react';
@@ -15,14 +18,13 @@ export const ProjectsForm: React.FC = () => {
 
   const addProject = () => {
     const newProject: Project = {
-      id: Date.now().toString(),
+      id: crypto.randomUUID(),
       title: '',
       description: '',
       technologies: [],
       liveUrl: '',
       githubUrl: '',
-      startDate: '',
-      endDate: ''
+      dateMode: 'none'
     };
     updateProjects([...projects, newProject]);
   };
@@ -110,33 +112,34 @@ export const ProjectsForm: React.FC = () => {
 
                 <div className="space-y-2">
                   <Label>Description *</Label>
+                  <RadioGroup aria-label={`Project ${index + 1} description style`} value={project.descriptionType || 'paragraph'}
+                    onValueChange={(value) => updateProject(project.id, 'descriptionType', value)} className="flex flex-wrap gap-4">
+                    <div className="flex items-center gap-2"><RadioGroupItem id={`project-paragraph-${project.id}`} value="paragraph" /><Label htmlFor={`project-paragraph-${project.id}`}>Paragraph</Label></div>
+                    <div className="flex items-center gap-2"><RadioGroupItem id={`project-bullets-${project.id}`} value="bullets" /><Label htmlFor={`project-bullets-${project.id}`}>Bullet points</Label></div>
+                  </RadioGroup>
                   <Textarea
-                    placeholder="Describe your project, its purpose, and key features..."
+                    aria-label={`Project ${index + 1} description`}
+                    placeholder={project.descriptionType === 'bullets' ? "Write one achievement or detail per line..." : "Describe your project, its purpose, and key features..."}
                     value={project.description}
                     onChange={(e) => updateProject(project.id, 'description', e.target.value)}
                     rows={4}
                   />
+                  {project.descriptionType === 'bullets' && <p className="text-xs text-muted-foreground">Each nonempty line becomes a bullet point.</p>}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Start Date</Label>
-                    <Input
-                      type="month"
-                      value={project.startDate}
-                      onChange={(e) => updateProject(project.id, 'startDate', e.target.value)}
-                    />
-                  </div>
-                  
-                  <div className="space-y-2">
-                    <Label>End Date</Label>
-                    <Input
-                      type="month"
-                      value={project.endDate}
-                      onChange={(e) => updateProject(project.id, 'endDate', e.target.value)}
-                    />
-                  </div>
+                <div className="space-y-2">
+                  <Label>Column placement (two-column templates)</Label>
+                  <RadioGroup aria-label={`Project ${index + 1} column`} value={project.placement || 'right'}
+                    onValueChange={(value) => updateProject(project.id, 'placement', value)} className="flex flex-wrap gap-4">
+                    <div className="flex items-center gap-2"><RadioGroupItem id={`project-left-${project.id}`} value="left" /><Label htmlFor={`project-left-${project.id}`}>Left column</Label></div>
+                    <div className="flex items-center gap-2"><RadioGroupItem id={`project-right-${project.id}`} value="right" /><Label htmlFor={`project-right-${project.id}`}>Right column</Label></div>
+                  </RadioGroup>
                 </div>
+
+                <ResumeDateFields dates={project} mode={projectDateMode(project)}
+                  onChange={(dates) => updateProjects(projects.map((item) =>
+                    item.id === project.id ? { ...item, dateMode: projectDateMode(item), ...dates } : item
+                  ))} />
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2">
