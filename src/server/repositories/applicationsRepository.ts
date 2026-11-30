@@ -788,7 +788,8 @@ export async function listApplicationQueue(
   const defaultActivity = aeStageFilter === "ready_for_review" ? reviewActivity : activity("a.created_at");
   const viewPredicates = {
     ai_apply: aiEnabled ? aiApplyOwnsTicket : "FALSE",
-    ai_apply_history: aiEnabled ? "ai_state.status IS NOT NULL" : "FALSE",
+    // A current routing handoff shows no worker, even if a previous run had one.
+    ai_apply_history: aiEnabled ? "ai_state.status <> 'routing_blocked' AND ai_job.worker_id IS NOT NULL" : "FALSE",
     ai_apply_attention: aiEnabled ? aiApplyNeedsAttention : "FALSE",
     all: defaultActivity,
     mine: `${defaultActivity} AND COALESCE(a.assigned_to_user_id::text, a.assigned_to) = settings.viewer`,
