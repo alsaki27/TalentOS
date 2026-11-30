@@ -1,7 +1,9 @@
 import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { AI_APPLY_MANUAL_REASONS } from '@/lib/aiApplyStaffHandoff';
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
+import { answerEvidenceSql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
 import { browserPolicySiteJoin, configuredEmployerPolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot } from "./browserWorkerQueueService";
@@ -32,7 +34,7 @@ type RouteResult = { status: string; requestId: string | null; reason: string | 
 // The second then reads a fresh snapshot, pins the PDF, and either routes the ticket
 // or records a specific explanation for the regular queue, all in the same commit.
 export async function routeAiApplyTicket(applicationId: string, actor: string, key: string, workerId: string | null = null,
-  pendingOnly = false, requireLinkedInSubmission = false): Promise<RouteResult> {
+  pendingOnly = false, requireLinkedInSubmission = false, recovery?: AiApplyRecovery): Promise<RouteResult> {
   checkTicket(applicationId);
   if (requireLinkedInSubmission && !linkedInBrowserEnabled()) throw new BrowserWorkerQueueError(409, "LinkedIn browser submission is disabled");
   if (!/^[a-z0-9][a-z0-9._:-]{0,110}$/i.test(key) || !uuid.test(actor) || (workerId !== null && !uuid.test(workerId))) {
@@ -43,6 +45,24 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   const employerEnabled = employerSites.length > 0 || linkedInBrowserEnabled();
   const siteJoin = employerEnabled ? browserPolicySiteJoin("$6") : "";
   const url = employerEnabled ? `coalesce(${BROWSER_QUEUE_JOB_URL_SQL},${employerJobUrlSql("site.policy")})` : BROWSER_QUEUE_JOB_URL_SQL;
+  const params: unknown[] = [applicationId, actor, "ai:" + key, workerId, pendingOnly, ...(employerEnabled ? [JSON.stringify(employerSites)] : [])];
+  const manualReasons = '$' + params.push(AI_APPLY_MANUAL_REASONS);
+  let recoveryGate = "";
+  if (recovery) {
+    const run = "$" + params.push(recovery.runId), reason = "$" + params.push(recovery.reason);
+    const facts = recovery.answerEvidence ? `AND ${answerEvidenceSql("b.candidate_id")}=$${params.push(recovery.answerEvidence)}` : "";
+    recoveryGate = `WHEN NOT EXISTS (SELECT 1 FROM profiles p WHERE p.user_id=$2 AND p.is_active) THEN 'reviewer_unavailable'
+      WHEN NOT EXISTS (SELECT 1 FROM (${currentAiBlockSql()}) b
+      WHERE b.application_id=a.id AND b.run_id=${run}::uuid AND b.reason=${reason} AND (b.worker_id IS NULL OR b.worker_id=$4)
+      ${facts} AND (b.worker_id IS NULL OR EXISTS (SELECT 1 FROM browser_worker_queue_jobs old JOIN source s ON s.id=old.application_id
+        WHERE old.id=b.run_id AND old.candidate_id=s.candidate_id AND old.job_id=s.job_id AND old.job_url=s.url
+          AND old.browser_policy IS NOT DISTINCT FROM ${employerEnabled ? 's.policy' : 'NULL::jsonb'}
+          AND (${reason}<>'employer_sign_in_required' OR (old.browser_policy IS NOT NULL AND old.browser_policy->>'kind' IS DISTINCT FROM 'linkedin_easy_apply'))
+          AND (${reason}<>'linkedin_sign_in_required' OR old.browser_policy IS NULL OR old.browser_policy->>'kind'='linkedin_easy_apply')
+          AND CASE WHEN ${reason}='approved_pdf_unavailable' THEN old.export_id<>s.export_id
+            ELSE old.export_id=s.export_id AND old.content_sha256=s.content_sha256 END)))
+      THEN 'staff_handoff_changed'`;
+  }
   const statement = `WITH candidate_workers AS MATERIALIZED (
       SELECT w.id FROM applications a JOIN browser_worker_queue_workers w ON
         w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
@@ -65,10 +85,18 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
           (SELECT 1 FROM existing WHERE application_id=$1 AND ($4::uuid IS NULL OR worker_id=$4) AND queue_lane='ai_apply'
            ${requireLinkedInSubmission ? "AND browser_policy->>'kind'='linkedin_easy_apply'" : ""})
           THEN 'duplicate' ELSE 'idempotency_conflict' END
+        WHEN EXISTS (SELECT 1 FROM browser_worker_submission_attempts t WHERE t.application_id=a.id) THEN 'submission_already_reserved'
+        WHEN EXISTS (SELECT 1 FROM browser_worker_queue_routing_events e WHERE e.application_id=a.id AND e.reason='manual_takeover') THEN 'staff_handoff_changed'
+        WHEN EXISTS (SELECT FROM browser_worker_queue_handoffs h WHERE h.application_id=a.id
+          AND (h.reason LIKE 'external\\_apply\\_%' OR h.reason=ANY(${manualReasons}::text[]))) THEN 'staff_handoff_changed'
+        ${recoveryGate}
+        ${recovery ? '' : `WHEN EXISTS (SELECT FROM LATERAL (SELECT q.status,q.attempt,q.result FROM browser_worker_queue_jobs q
+          WHERE q.application_id=a.id AND q.queue_lane='ai_apply' ORDER BY q.created_at DESC,q.id DESC LIMIT 1) last
+          WHERE last.status IN ('needs_human','failed') AND NOT (last.attempt=0 AND coalesce(last.result->>'reason','')='worker_pickup_timed_out'))
+          THEN 'staff_handoff_changed'`}
         WHEN $5 AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_handoffs h WHERE h.application_id=a.id
           AND h.reason='review_handoff_pending' AND h.requested_by=$2
           AND $3='ai:'||h.application_id::text||':'||extract(epoch FROM h.created_at)::text) THEN 'not_pending'
-        WHEN EXISTS (SELECT 1 FROM browser_worker_submission_attempts t WHERE t.application_id=a.id) THEN 'submission_already_reserved'
         WHEN EXISTS (SELECT 1 FROM browser_worker_queue_jobs q WHERE q.application_id=a.id
           AND (q.status IN ('queued','leased','submission_unknown') OR
             (q.queue_lane='ai_apply' AND q.status='prepared' AND q.lease_expires_at > now()))) THEN 'existing_worker_request'
@@ -103,12 +131,12 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         ELSE d.reason END AS reason FROM decision d
     ), logged AS (
       INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
-      SELECT id,$2,$3,reason FROM outcome WHERE reason IS NOT NULL AND reason NOT IN ('duplicate','idempotency_conflict','not_pending','pilot_not_enrolled')
+      SELECT id,$2,$3,reason FROM outcome WHERE ${recovery ? 'FALSE' : 'TRUE'} AND reason IS NOT NULL AND reason NOT IN ('duplicate','idempotency_conflict','not_pending','pilot_not_enrolled','staff_handoff_changed')
       ON CONFLICT(application_id,requested_by,idempotency_key) DO NOTHING
     ), returned AS (
       INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason)
-      SELECT id,$2,reason FROM outcome WHERE reason IS NOT NULL
-        AND reason NOT IN ('duplicate','idempotency_conflict','not_pending','pilot_not_enrolled','submission_already_reserved','existing_worker_request','ticket_not_ready')
+      SELECT id,$2,reason FROM outcome WHERE ${recovery ? 'FALSE' : 'TRUE'} AND reason IS NOT NULL
+        AND reason NOT IN ('duplicate','idempotency_conflict','not_pending','pilot_not_enrolled','submission_already_reserved','existing_worker_request','ticket_not_ready','staff_handoff_changed')
       ON CONFLICT(application_id) DO UPDATE SET requested_by=EXCLUDED.requested_by,created_at=now(),reason=EXCLUDED.reason
     ), cleared AS (
       DELETE FROM browser_worker_queue_handoffs h USING outcome o WHERE h.application_id=o.id AND
@@ -116,25 +144,28 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     ) SELECT CASE WHEN reason='duplicate' THEN (SELECT status FROM existing) WHEN reason IS NULL THEN 'queued'
         ELSE 'routing_blocked' END AS status, CASE WHEN reason='duplicate' THEN (SELECT id FROM existing)
         ELSE (SELECT id FROM enqueued) END AS "requestId", NULLIF(reason,'duplicate') AS reason FROM outcome`;
-  const [, , rows] = await connection.transaction<RouteResult[]>([
+  const results = await connection.transaction<RouteResult[]>([
     connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE", [applicationId]),
-    connection.query(`UPDATE browser_worker_queue_jobs q SET status='failed',completed_at=now(),
+    ...(recovery?.answerEvidence ? [connection.query("SELECT c.id FROM candidates c JOIN applications a ON a.candidate_id=c.id WHERE a.id=$1 FOR UPDATE OF c", [applicationId])] : []),
+    ...(recovery ? [] : [connection.query(`UPDATE browser_worker_queue_jobs q SET status='failed',completed_at=now(),
       result=jsonb_build_object('status','failed','reason',CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),
       result_hash=encode(sha256(convert_to((CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),'UTF8')),'hex')
       FROM browser_worker_queue_workers w WHERE q.application_id=$1 AND q.queue_lane='ai_apply' AND q.worker_id=w.id
         AND ${aiApplyEnrollmentSql("q")}
         AND ((q.status='leased' AND q.lease_expires_at<=now()) OR
           (q.status='queued' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes'))
-        AND NOT EXISTS (SELECT 1 FROM browser_worker_submission_attempts t WHERE t.application_id=q.application_id)`, [applicationId]),
-    connection.query(statement, [applicationId, actor, "ai:" + key, workerId, pendingOnly, ...(employerEnabled ? [JSON.stringify(employerSites)] : [])]),
+        AND NOT EXISTS (SELECT 1 FROM browser_worker_submission_attempts t WHERE t.application_id=q.application_id)`, [applicationId])]),
+    connection.query(statement, params),
   ]);
+  const rows = results[results.length - 1];
   if (!rows[0]) throw new BrowserWorkerQueueError(404, "Application not found");
   if (rows[0].reason === "pilot_not_enrolled") {
     if (pendingOnly) return rows[0];
     throw new BrowserWorkerQueueError(403, "This ticket is outside the AI Apply pilot");
   }
   if (rows[0].reason === "idempotency_conflict") throw new BrowserWorkerQueueError(409, "Request ID belongs to a different ticket or worker");
-  if (rows[0].status === "routing_blocked") await deliverAiApplyStaffNotices({applications:[applicationId]});
+  if (rows[0].reason === 'staff_handoff_changed' && !recovery) throw new BrowserWorkerQueueError(409, "Open the current handoff to resolve this ticket.");
+  if (!recovery && rows[0].status === "routing_blocked") await deliverAiApplyStaffNotices({applications:[applicationId]});
   return rows[0];
 }
 

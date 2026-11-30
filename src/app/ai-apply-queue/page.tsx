@@ -87,14 +87,14 @@ export default function AiApplyQueuePage() {
             <td data-label="Candidate / ticket">{ticket.candidates && <Link className={styles.name} href={`/candidates/${ticket.candidates.id}`}>{ticket.candidates.name}</Link>}
               <small className={styles.line}>{ticket.app_number ? `A#${ticket.app_number}` : ticket.id}</small></td>
             <td data-label="Job"><strong>{ticket.jobs?.title || "Job unavailable"}</strong><small className={styles.line}>{ticket.jobs?.company}</small></td>
-            <td data-label="Run status"><RunBadge status={ticket.ai_apply.status} />
+            <td data-label="Run status"><RunBadge status={ticket.ai_apply.status} reason={ticket.ai_apply.reason} />
               {ticket.ai_apply.reason && <small className={styles.line}>{aiApplyReason(ticket.ai_apply.reason)}</small>}</td>
             <td data-label="Worker / last activity">{ticket.ai_apply.workerLabel || ticket.ai_apply.workerId || "Unassigned"}
               <small className={styles.line}><RunTime value={ticket.ai_apply.completedAt || ticket.ai_apply.startedAt || ticket.ai_apply.createdAt} /></small></td>
             <td>{ticket.candidates && <AiApplyDialog candidateId={ticket.candidates.id} jobId={ticket.jobs?.id} applicationId={ticket.id}
               activity={ticket.ai_apply} title={ticket.jobs?.title || "Application activity"}
               contextLabel={[ticket.app_number && `A#${ticket.app_number}`, ticket.candidates.name, ticket.jobs?.company].filter(Boolean).join(" · ")}
-              onReconciled={() => setVersion(n => n + 1)} />}</td>
+              onReconciled={() => setVersion(n => n + 1)} onHandoffChange={() => setVersion(n => n + 1)} />}</td>
           </tr>)}</tbody>
         </table></div>}
       {!loading && total > 0 && <div className={styles.footer}>

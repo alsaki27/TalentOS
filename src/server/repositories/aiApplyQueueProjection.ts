@@ -42,7 +42,7 @@ export const aiApplyOwnsTicket = `(ai_state.status IN ('scheduled','queued','lea
 
 export const aiApplyNeedsAttention = `((ai_state.status IN ('submission_unknown','receipt_sync_pending') OR
   (ai_state.status IN ('needs_human','routing_blocked','failed') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
-   AND coalesce(a.application_stage,a.ae_stage)='ready_for_application')) AND ai_issue.reason IS DISTINCT FROM 'review_handoff_pending')`;
+   AND coalesce(a.application_stage,a.ae_stage)='ready_for_application')) AND (ai_issue.reason IS NULL OR ai_issue.reason NOT IN ('review_handoff_pending','manual_takeover')))`;
 
 export const aiHandoffEventId = `SELECT r.id FROM browser_worker_queue_routing_events r
   WHERE r.application_id=ai_issue.application_id AND r.reason=ai_issue.reason AND r.requested_by=ai_issue.requested_by
@@ -53,7 +53,7 @@ export const aiApplyDetailsJoins = `
   LEFT JOIN profiles ai_requester ON ai_requester.user_id=COALESCE(ai_issue.requested_by,ai_job.requested_by)`;
 
 export const aiApplyDetails = `CASE WHEN ai_state.status='routing_blocked' THEN jsonb_build_object(
-  'status',ai_state.status,'requestId',NULL,'attempt',0,'workerId',NULL,'workerLabel',NULL,'workerLastSeenAt',NULL,
+  'status',ai_state.status,'requestId',NULL,'routingEventId',(${aiHandoffEventId}),'attempt',0,'workerId',NULL,'workerLabel',NULL,'workerLastSeenAt',NULL,
   'requestedBy',ai_issue.requested_by,'requestedByName',ai_requester.display_name,'createdAt',ai_issue.created_at,
   'startedAt',NULL,'completedAt',NULL,'reason',ai_issue.reason,'missingQuestions','[]'::jsonb)
   WHEN ai_state.status IS NOT NULL THEN jsonb_build_object(

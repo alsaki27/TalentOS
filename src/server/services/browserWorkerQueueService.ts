@@ -218,6 +218,7 @@ export async function enqueueBrowserQueueJob(input: unknown, actor: string, idem
          x.content_sha256, x.file_size_bytes
        FROM applications a ${SOURCE_JOINS} WHERE a.id = $1 AND ${manualReady}
        ${aiQueue ? `AND NOT EXISTS (SELECT 1 FROM browser_worker_submission_attempts t WHERE t.application_id = a.id)
+         AND NOT EXISTS (SELECT FROM browser_worker_queue_routing_events e WHERE e.application_id=a.id AND e.reason='manual_takeover')
          AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs r WHERE r.application_id = a.id
            AND r.queue_lane = 'ai_apply' AND r.status = 'prepared' AND r.lease_expires_at > now())` : ""}
      ) INSERT INTO browser_worker_queue_jobs

@@ -76,7 +76,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       if (!res.ok || body.approved !== true) throw new Error(body.error || "Could not approve the answer.");
       setQuestions(previous => previous.filter(q => q !== question));
       setQuestion(""); setValue(""); setValueType("text");
-      setNotice("Answer approved for this candidate. Return to the Application Queue when the ticket is ready to retry.");
+      setNotice("Answer approved for this candidate. Once all required answers are approved, eligible tickets return to the worker queue automatically.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not approve the answer."); }
     finally { sending.current = false; setSaving(false); }
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { browserQueueJobUrl, manualBrowserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
-import { canRetryAiApply, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
+import type { AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 import { AiApplyDialog, AiApplyHandoff } from "../../ai-apply-queue/AiApplyActivity";
 import { LinkedInWorkerActions, type RegisteredBrowserWorker } from "./LinkedInWorkerActions";
 
@@ -29,7 +29,7 @@ function employerPosting(source: string | null | undefined, origins: string[]) {
   } catch { return false; }
 }
 
-export function QueueBrowserActions({ item, aiEnabled, linkedInSubmitEnabled, employerOrigins, workers, onQueued, onReconciled }: {
+export function QueueBrowserActions({ item, aiEnabled, linkedInSubmitEnabled, employerOrigins, workers, onQueued, onReconciled, onHandoffChange }: {
   item: BrowserActionTicket;
   aiEnabled: boolean;
   linkedInSubmitEnabled: boolean;
@@ -37,6 +37,7 @@ export function QueueBrowserActions({ item, aiEnabled, linkedInSubmitEnabled, em
   workers: RegisteredBrowserWorker[] | null;
   onQueued: () => void;
   onReconciled: () => void;
+  onHandoffChange: (message?: string) => void;
 }) {
   if (!item.candidates) return null;
   const activity = aiEnabled ? item.ai_apply : null;
@@ -49,7 +50,7 @@ export function QueueBrowserActions({ item, aiEnabled, linkedInSubmitEnabled, em
     (item.effective_application_stage ?? item.ae_stage) === "ready_for_application";
   const reviewed = item.review_status === "approved" || (item.review_status === "not_required" && Boolean(item.ae_reviewed_at));
   const canHandoff = Boolean(enrolled && ready && reviewed && item.source_type !== "custom_interview" &&
-    (!activity || canRetryAiApply(activity.status)));
+    !activity);
   const employerHandoff = canHandoff && !linkedIn && employerPosting(posting, employerOrigins);
   const legacyPrepare = !enrolled && !activity && ready && linkedIn &&
     ["approved", "not_required"].includes(item.review_status);
@@ -58,7 +59,7 @@ export function QueueBrowserActions({ item, aiEnabled, linkedInSubmitEnabled, em
     {canHandoff && linkedIn && <AiApplyHandoff applicationId={item.id} linkedInSubmit paused={!linkedInSubmitEnabled} onQueued={onQueued} />}
     {(activity || employerHandoff) && <AiApplyDialog activity={activity ?? null} candidateId={item.candidates.id}
       applicationId={item.id} jobId={item.jobs?.id} title={item.jobs?.title ?? "Application activity"}
-      onReconciled={onReconciled} allowHandoff={employerHandoff} onQueued={onQueued} />}
+      onReconciled={onReconciled} onHandoffChange={onHandoffChange} allowHandoff={employerHandoff} onQueued={onQueued} />}
     {legacyPrepare && workers && <LinkedInWorkerActions applicationId={item.id} candidateId={item.candidates.id} workers={workers} />}
   </>;
 }

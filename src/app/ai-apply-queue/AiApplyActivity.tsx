@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, canRetryAiApply, type AiApplyActivity, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, type AiApplyActivity, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock, type AiApplyStaffHandoff } from "@/lib/aiApplyStaffHandoff";
 import styles from "./queue.module.css";
 
 export function RunTime({ value }: { value?: string | null }) {
@@ -15,8 +16,8 @@ export function RunTime({ value }: { value?: string | null }) {
   })}</time>;
 }
 
-export function RunBadge({ status }: { status: string }) {
-  const [label, color] = aiApplyState(status);
+export function RunBadge({ status, reason }: { status: string; reason?: string | null }) {
+  const [label, color] = aiApplyState(reason === "manual_takeover" ? reason : status);
   return <span className={`badge ${color}`}>{label}</span>;
 }
 
@@ -31,6 +32,7 @@ interface Props {
   currentRunId?: string | null;
   onNavigate?: () => void;
   onReconciled?: () => void;
+  onHandoffChange?: (message?: string) => void;
 }
 
 type PreviousRun = Pick<AiApplyActivity, "requestId" | "status" | "reason" | "missingQuestions" | "workerLabel"
@@ -78,7 +80,7 @@ function PreviousRuns({ applicationId, onOpenAttempt }: { applicationId: string;
     <summary>Attempt history</summary>
     {open && <>
       {rows.length > 0 && <ol>{rows.map(row => <li key={row.eventId}>
-        <RunBadge status={row.status} /> <Link href={aiApplyRunHref(row.eventId)} onClick={onOpenAttempt}>View this attempt</Link>
+        <RunBadge status={row.status} reason={row.reason} /> <Link href={aiApplyRunHref(row.eventId)} onClick={onOpenAttempt}>View this attempt</Link>
         <p>{row.workerLabel || "Unassigned PC"} · {row.requestedByName || "Requester unavailable"}</p>
         <p>Requested <RunTime value={row.createdAt} />{row.startedAt && <> · Started <RunTime value={row.startedAt} /></>}
           {row.completedAt && <> · Finished <RunTime value={row.completedAt} /></>}</p>
@@ -95,7 +97,93 @@ function PreviousRuns({ applicationId, onOpenAttempt }: { applicationId: string;
   </details>;
 }
 
-export function RunDetails({ activity, candidateId, applicationId, jobId, current = true, currentRunId, onNavigate, onReconciled }: Omit<Props, "title">) {
+type StaffAction = "sign_in_completed" | "prerequisite_completed" | "take_over";
+
+function prerequisiteLabel(reason: string) {
+  switch (reason) {
+    case "approved_pdf_unavailable": return "Approved PDF is ready";
+    case "candidate_profile_not_registered": return "Candidate profile registered";
+    case "chrome_profile_not_active": return "Candidate profile reopened";
+    case "candidate_profile_busy": return "Candidate profile is available";
+    case "chrome_connection_required": return "Browser reconnected";
+    default: return "Worker is ready";
+  }
+}
+
+function StaffHandoffActions({ runId, kind, reason, onRefresh }: {
+  runId: string; kind: AiApplyStaffHandoff; reason: string; onRefresh?: (message?: string) => void;
+}) {
+  const [pending, setPending] = useState<StaffAction | null>(null);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [closed, setClosed] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const locked = useRef(false);
+  const runUrl = `/api/ai-apply-queue/runs/${encodeURIComponent(runId)}`;
+
+  async function refresh() {
+    setChecking(true);
+    try {
+      const response = await fetch(runUrl, { cache: "no-store" });
+      if (!response.ok) throw new Error();
+      const ticket: LinkedAiApplyTicket = await response.json();
+      if (ticket.current && ticket.currentRunId === runId && ticket.ai_apply.reason === reason &&
+          ["needs_human", "failed", "routing_blocked"].includes(ticket.ai_apply.status)) {
+        locked.current = false;
+        setClosed(false); setError(""); setNotice("This is still the current handoff.");
+      } else {
+        setError(""); setNotice("This handoff has ended. Check the current ticket activity.");
+      }
+      onRefresh?.();
+    } catch { setError("Could not refresh this attempt. Check the current activity before continuing."); }
+    finally { setChecking(false); }
+  }
+
+  async function record(action: StaffAction) {
+    if (locked.current) return;
+    locked.current = true; setPending(action); setError(""); setNotice("");
+    try {
+      const res = await fetch(`${runUrl}/handoff`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (res.status === 409) {
+        setClosed(true);
+        setError(data.error || "This attempt changed or is no longer eligible. Check the current activity.");
+        return;
+      }
+      if (!res.ok) throw new Error(data.error || "TalentOS could not record the handoff.");
+      if (action === "take_over" ? data.status !== "manual_takeover" :
+          data.status !== "queued" || typeof data.requestId !== "string" || !data.requestId) {
+        throw new Error("TalentOS could not confirm the handoff. Refresh the current activity.");
+      }
+      setClosed(true);
+      const message = action === "take_over" ? "Manual takeover recorded. Continue on the application ticket." : "A new worker attempt is queued.";
+      setNotice(message);
+      onRefresh?.(message);
+    } catch (cause) {
+      // A lost response can follow a committed action. Re-read the current run before offering another action.
+      setClosed(true);
+      setError(cause instanceof Error ? cause.message : "Could not confirm the handoff. Check the current activity.");
+    } finally { setPending(null); }
+  }
+
+  return <section className={styles.staffActions} aria-label="Staff handoff">
+    {kind === "sign_in" && <p>Once sign-in is complete in the candidate’s registered browser on the assigned PC, confirm it here to resume the application.</p>}
+    {kind === "prerequisite" && <p>Confirm the update when it is ready. TalentOS will check the ticket before queuing another attempt.</p>}
+    <div className={styles.actions}>
+      {(kind === "sign_in" || kind === "prerequisite") &&
+        <button type="button" className="btn-primary btn-sm" disabled={closed || !!pending}
+          onClick={() => void record(kind === "sign_in" ? "sign_in_completed" : "prerequisite_completed")}>
+          {kind === "sign_in" ? "Sign-in completed" : prerequisiteLabel(reason)}</button>}
+      <button type="button" className="btn-outline btn-sm" disabled={closed || !!pending} onClick={() => void record("take_over")}>Take over manually</button>
+    </div>
+    {(pending || notice) && <p role="status">{pending ? "Recording staff action…" : notice}</p>}
+    {error && <p role="alert">{error} <button type="button" className="btn-outline btn-sm" disabled={checking} onClick={() => void refresh()}>Refresh current activity</button></p>}
+  </section>;
+}
+
+export function RunDetails({ activity, candidateId, applicationId, jobId, current = true, currentRunId, onNavigate, onReconciled, onHandoffChange }: Omit<Props, "title">) {
   const [syncResult, setSyncResult] = useState("");
   const [syncing, setSyncing] = useState(false);
   const syncBusy = useRef(false);
@@ -115,16 +203,23 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, curren
   }
   if (!activity) return null;
   const action = current ? aiApplyResolutionLink(activity, candidateId, applicationId, jobId) : null;
+  const blocked = current && !activity.submissionStartedAt && !activity.receiptConfirmedAt && !activity.receiptReference &&
+    ["needs_human", "failed", "routing_blocked"].includes(activity.status);
+  const terminalWorkerBlock = activity.requestId && activity.completedAt && canTakeOverAiWorkerBlock(activity.status, activity.reason);
+  const kind = blocked ? aiApplyStaffHandoff(activity.reason) ?? (terminalWorkerBlock ? "manual" : null) : null;
+  const runId = activity.requestId || activity.routingEventId || currentRunId;
+  const ticketHref = `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
   return <div className={styles.detail}>
     <section className={styles.outcome} aria-label="Run outcome">
-      <RunBadge status={activity.status} />
+      <RunBadge status={activity.status} reason={activity.reason} />
       {activity.reason && <div className={styles.reason}><p>{aiApplyReason(activity.reason)}</p>
         <small>Recorded reason <code>{activity.reason}</code></small></div>}
       {!current && <p className={styles.historyNote}>This is an earlier attempt.{" "}
         {currentRunId ? <Link href={aiApplyRunHref(currentRunId)}>View current activity</Link> :
           <Link href={`/application-queue?applicationId=${encodeURIComponent(applicationId)}`}>View ticket</Link>}</p>}
       {current && activity.status === "submission_unknown" && <p role="status">Check the employer’s record before another attempt. Automatic retry is on hold.</p>}
-      {action && <a className={styles.actionLink} href={action.href} onClick={onNavigate}>{action.label}<span aria-hidden="true"> →</span></a>}
+      {action && <a className={styles.actionLink} href={action.href} onClick={onNavigate}>{kind === "manual" && action.href === ticketHref ? "Open the manual application ticket" : action.label}<span aria-hidden="true"> →</span></a>}
+      {kind === "manual" && action?.href !== ticketHref && <Link href={ticketHref} onClick={onNavigate}>Open the manual application ticket</Link>}
       {current && jobId && activity.status === "submission_unknown" && <Link href={`/jobs/${encodeURIComponent(jobId)}`}>View the linked job</Link>}
     </section>
     {current && activity.status === "receipt_sync_pending" && <div>
@@ -136,14 +231,16 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, curren
     {syncResult && <p role="status">{syncResult}</p>}
     {!!activity.missingQuestions?.length && <section>
       <h3>{current ? "Questions to answer" : "Questions reported in this attempt"}</h3>
+      {kind === "answers" && <p>Open each question and approve the candidate’s answer. Once all required answers are approved, eligible tickets return to the worker queue automatically.</p>}
       <ul className={styles.questions}>{activity.missingQuestions.map(question => <li key={question}>
         {current ? <Link href={aiApplyAnswerHref(candidateId, applicationId, question)}>{question}<span aria-hidden="true"> →</span></Link> : question}
       </li>)}</ul>
     </section>}
+    {kind && runId && <StaffHandoffActions key={runId} runId={runId} kind={kind} reason={activity.reason!} onRefresh={onHandoffChange} />}
     <dl className={styles.metadata}>
       <div><dt>Worker PC</dt><dd>{activity.workerLabel || activity.workerId || "Unassigned"}</dd></div>
       {activity.workerId && <div><dt>PC last seen</dt><dd><RunTime value={activity.workerLastSeenAt} /></dd></div>}
-      <div><dt>Requested by</dt><dd>{activity.requestedByName || activity.requestedBy || "Unavailable"}</dd></div>
+      <div><dt>{activity.reason === "manual_takeover" ? "Taken over by" : "Requested by"}</dt><dd>{activity.requestedByName || activity.requestedBy || "Unavailable"}</dd></div>
       <div><dt>Requested</dt><dd><RunTime value={activity.createdAt} /></dd></div>
       {activity.nextPickupAt && <div><dt>Next worker opening</dt><dd><RunTime value={activity.nextPickupAt} /></dd></div>}
       <div><dt>Started</dt><dd><RunTime value={activity.startedAt} /></dd></div>
@@ -226,18 +323,18 @@ export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused =
   </div>;
 }
 
-export function AiApplyDialog({ title, contextLabel, activity, candidateId, applicationId, jobId, allowHandoff, onQueued, onReconciled }: Props & {
+export function AiApplyDialog({ title, contextLabel, activity, candidateId, applicationId, jobId, allowHandoff, onQueued, onReconciled, onHandoffChange }: Props & {
   allowHandoff?: boolean; onQueued?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const canHandoff = allowHandoff && (!activity || canRetryAiApply(activity.status));
+  const canHandoff = allowHandoff && !activity;
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild><button type="button" className="btn-compact btn-sm">
       {activity ? "AI run details" : "Send to AI Auto Apply"}
     </button></DialogTrigger>
     <DialogContent className={styles.dialog}>
       <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{contextLabel || "AI Auto Apply"}</DialogDescription></DialogHeader>
-      <RunDetails {...{ activity, candidateId, applicationId, jobId, onReconciled }} onNavigate={() => setOpen(false)} />
+      <RunDetails {...{ activity, candidateId, applicationId, jobId, onReconciled, onHandoffChange }} onNavigate={() => setOpen(false)} />
       {canHandoff && <AiApplyHandoff applicationId={applicationId} onQueued={() => { setOpen(false); onQueued?.(); }} />}
     </DialogContent>
   </Dialog>;
@@ -277,6 +374,7 @@ function ExactRunDialog({ run, close, onReconciled }: { run: string; close: () =
     })();
     return () => controller.abort();
   }, [run, version]);
+  function refreshActivity() { setVersion(n => n + 1); onReconciled(); }
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent className={styles.dialog} onCloseAutoFocus={event => {
       event.preventDefault(); document.getElementById("ai-apply-heading")?.focus();
@@ -286,7 +384,7 @@ function ExactRunDialog({ run, close, onReconciled }: { run: string; close: () =
       {error ? <p role="alert">{error} <button className="btn-outline btn-sm" onClick={() => setVersion(n => n + 1)}>Try again</button></p>
         : ticket?.candidates ? <RunDetails activity={ticket.ai_apply} applicationId={ticket.id} jobId={ticket.jobs?.id}
           candidateId={ticket.candidates.id} current={ticket.current} currentRunId={ticket.currentRunId}
-          onReconciled={() => { setVersion(n => n + 1); onReconciled(); }} />
+          onReconciled={refreshActivity} onHandoffChange={refreshActivity} />
         : <p role="status">Loading run details…</p>}
     </DialogContent>
   </Dialog>;

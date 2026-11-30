@@ -392,6 +392,7 @@ export function applicationUpdateStatement(
       SELECT changed.id, $${values.length}::uuid FROM changed JOIN previous ON previous.id=changed.id
       WHERE COALESCE(application_stage,ae_stage)='ready_for_application'
         AND ${aiApplyEnrollmentSql("changed")}
+        AND NOT EXISTS (SELECT FROM browser_worker_queue_routing_events owned WHERE owned.application_id=changed.id AND owned.reason='manual_takeover')
         AND (previous.stage IS DISTINCT FROM 'ready_for_application' OR previous.review_status IS DISTINCT FROM changed.review_status)
         AND applied_at IS NULL AND ae_applied_at IS NULL AND changed.review_status IN ('approved','not_required')
         AND COALESCE(source_type,'') <> 'custom_interview'

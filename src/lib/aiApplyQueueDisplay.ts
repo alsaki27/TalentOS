@@ -1,5 +1,6 @@
 export interface AiApplyActivity {
   requestId: string | null;
+  routingEventId?: string | null;
   status: string;
   workerId: string | null;
   workerLabel: string | null;
@@ -44,6 +45,7 @@ const states: Record<string, [string, string]> = {
   needs_human: ["Staff action needed", "badge-warning"],
   routing_blocked: ["Handoff needs attention", "badge-warning"],
   failed: ["Worker stopped", "badge-danger"],
+  manual_takeover: ["Staff took over", "badge-info"],
 };
 
 export function aiApplyState(status: string): [string, string] {
@@ -53,11 +55,11 @@ export function aiApplyState(status: string): [string, string] {
 const reasons: Record<string, string> = {
   pilot_enrollment_paused: "This candidate or ticket is outside the active pilot. Queued work is paused.",
   linkedin_browser_submission_unavailable: "LinkedIn submission is unavailable. Check the posting, submission settings and registered worker PC.",
-  linkedin_submit_worker_unavailable: "Start a LinkedIn submission-enabled worker with this candidate’s profile, then retry.",
-  employer_worker_unavailable: "Start a worker with this candidate’s profile and the matching employer browser policy, then retry.",
+  linkedin_submit_worker_unavailable: "Start the assigned worker with this candidate’s registered profile and LinkedIn submission enabled.",
+  employer_worker_unavailable: "Start the assigned worker with this candidate’s registered profile and the employer site enabled.",
   employer_form_unverified: "The worker could not match one application form to the employer on this ticket. Check the posting and employer.",
   employer_unverified_prefill: "The employer form already contained an answer the worker could not verify. Review that answer in the candidate’s profile.",
-  employer_sign_in_required: "Sign in to the employer site in this candidate’s registered browser profile, then retry.",
+  employer_sign_in_required: "The employer site asked for sign-in. Open it in this candidate’s registered browser profile on the assigned PC.",
   employer_preparation_failed: "The employer form could not be completed. Inspect the posting in the registered browser before retrying.",
   browser_portal_not_qualified: "This site’s submission and confirmation steps have not been qualified.",
   browser_review_not_verified: "The worker could not verify the posting, résumé or final Submit control on Review. Check the draft before retrying.",
@@ -69,7 +71,8 @@ const reasons: Record<string, string> = {
   browser_submit_unconfirmed: "The PC could not verify the result of Submit. Check the candidate’s application history on the job site before taking further action.",
   browser_confirmation_mismatch: "The confirmation did not match the expected posting or receipt page. Check the candidate’s application history on the job site.",
   browser_receipt_unavailable: "The PC could not read an application reference. Check the candidate’s application history on the job site.",
-  candidate_profile_not_registered: "Start the worker with this candidate’s registered browser profile, then retry.",
+  candidate_profile_not_registered: "Register this candidate’s browser profile on the assigned worker PC.",
+  candidate_profile_busy: "The candidate’s browser profile is in use. Finish the other session before making the profile available to this worker.",
   multiple_candidate_workers: "Choose which registered PC should handle this candidate.",
   existing_worker_request: "This ticket already has a worker request. Check the existing run before starting another.",
   ticket_not_eligible: "Check the review, application stage, active posting and approved résumé.",
@@ -82,6 +85,8 @@ const reasons: Record<string, string> = {
   reviewer_unavailable: "The worker could not verify the person who reviewed this ticket. Have active staff confirm the review in TalentOS.",
   external_apply_link: "LinkedIn directs applicants to another site. Verify the employer’s application URL on the job and qualify that site separately.",
   external_apply_handshake_sign_in_required: "LinkedIn opens the employer’s Handshake page. Handshake showed “Log in or sign up to apply”. Open the job in the candidate’s registered browser to continue there.",
+  external_apply_handshake_account_page: "Brave opened Handshake’s “Log in or sign up” page. Staff must continue this application on Handshake.",
+  manual_takeover: "A staff member took over this application. Continue from the application ticket.",
   posting_scope_unverified: "The worker could not tie an Apply control to this posting. Open the linked job and check its application options.",
   apply_control_missing: "The worker found no visible Apply control for this posting. Check whether the employer is still accepting applications.",
   apply_control_disabled: "The posting’s Apply control was disabled. Check the posting for the employer’s instructions.",
@@ -155,13 +160,16 @@ export function aiApplyReason(code: string): string {
   if (code.startsWith(prefix) && Object.hasOwn(externalDestinations,site)) {
     return `LinkedIn directs applicants to ${externalDestinations[site]}. Verify the employer’s application URL on the job and qualify that destination separately.`;
   }
-  return reasons[code] ?? "The worker reported an issue without further details. Check the ticket and the recorded reason before retrying.";
+  return reasons[code] ?? "The worker reported an issue without further details. Check the application ticket and its recorded reason.";
 }
 
 export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: string, applicationId: string, jobId?: string) {
+  const ticket = `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
+  if (activity.reason === "manual_takeover" || activity.status === "manual_takeover") {
+    return { label: "Open the manual application ticket", href: ticket };
+  }
   if (!["needs_human", "routing_blocked", "failed", "submission_unknown", "receipt_sync_pending"].includes(activity.status) ||
       activity.reason === "review_handoff_pending") return null;
-  const ticket = `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
   const reason = activity.reason ?? "";
   if (activity.status === "receipt_sync_pending") return null; // The reconciliation button is in the open dialog.
   if (activity.status !== "submission_unknown") {
@@ -187,10 +195,6 @@ export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: st
     }
   }
   return { label: "Open this application ticket", href: ticket };
-}
-
-export function canRetryAiApply(status: string): boolean {
-  return ["routing_blocked", "needs_human", "failed"].includes(status);
 }
 
 export function aiApplyAnswerHref(candidateId: string, applicationId: string, question: string) {

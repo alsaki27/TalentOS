@@ -11,7 +11,7 @@ const ticket: BrowserActionTicket = {
   status:"assigned", ae_stage:"ready_for_application",
 };
 const options = { aiEnabled:true, linkedInSubmitEnabled:true, employerOrigins:["https://careers.example.test"], workers:[{id:"pc",label:"PC"}],
-  onQueued() {}, onReconciled() {} };
+  onQueued() {}, onReconciled() {}, onHandoffChange() {} };
 const render = (changes: Partial<BrowserActionTicket> = {}, flags: Partial<typeof options> = {}) =>
   renderToStaticMarkup(createElement(QueueBrowserActions, { ...options, ...flags, item:{...ticket,...changes} }));
 
@@ -49,7 +49,14 @@ describe("Application Queue browser action", () => {
       expect(html).not.toMatch(/Submit LinkedIn application|Prepare LinkedIn/);
       expect(render({ai_apply:activity,ai_apply_enrolled:false})).not.toMatch(/Submit LinkedIn application|Prepare LinkedIn/);
     }
-    expect(render({ai_apply:{status:"needs_human"} as AiApplyActivity})).toContain("Submit LinkedIn application");
+    for (const reason of ["missing_required_answers","linkedin_sign_in_required","unsupported_open_control",
+      "external_apply_handshake_account_page","external_apply_lever","manual_takeover","unclassified_reason"]) {
+      const blocked = {ai_apply:{status:"needs_human",reason} as AiApplyActivity};
+      expect(render(blocked)).toContain("AI run details");
+      expect(render(blocked)).not.toMatch(/Submit LinkedIn application|Prepare LinkedIn|Send to AI Auto Apply/);
+      expect(render({...blocked,jobs:{title:"Employer job",is_active:true,source_url:"https://careers.example.test/jobs/1"}}))
+        .not.toMatch(/Submit LinkedIn application|Prepare LinkedIn|Send to AI Auto Apply/);
+    }
   });
   it("withholds submit from unreviewed, inactive, applied and external jobs", () => {
     for (const html of [render({review_status:"pending"}),render({review_status:"not_required",ae_reviewed_at:null}),

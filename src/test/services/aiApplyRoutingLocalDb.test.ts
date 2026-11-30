@@ -10,6 +10,8 @@ import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
 import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
 import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { approveAiTicketAnswer } from "@/server/services/aiApplyTicketAnswers";
+import { completeAiApplyHandoff, recoverForPollingPc, resumeAnsweredAiRuns } from "@/server/services/aiApplyStaffRecovery";
+import { answerEvidenceSql } from '@/server/services/aiApplyRecoveryEvidence';
 import { getAiApplyRun } from "@/server/repositories/aiApplyRun";
 import * as auth from "@/lib/auth";
 import { GET as listNotifications } from "@/app/api/notifications/route";
@@ -42,8 +44,9 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   const schema="routing_fixture_"+randomUUID().replaceAll("-","");
   const read = async (ticket=app) => (await db.client!.query(`SELECT ${aiApplyDetails} AS details,${aiApplyOwnsTicket} AS owned
     FROM applications a ${aiApplyStateJoins()} ${aiApplyDetailsJoins} WHERE a.id=$1`,[ticket])).rows[0];
-  const poll = () => claimBrowserQueueJob(new Request("http://127.0.0.1/claims",{headers:{Authorization:"Bearer "+key}}),
-    {profiles:[{candidateId:candidate,profileRef:candidate,profileVersion:"test"}],browserSubmissionOrigins:["https://www.linkedin.com"]});
+  const pollRequest = () => new Request("http://127.0.0.1/claims",{headers:{Authorization:"Bearer "+key}});
+  const pollBody = (profileVersion='test') => ({profiles:[{candidateId:candidate,profileRef:candidate,profileVersion}],browserSubmissionOrigins:["https://www.linkedin.com"]});
+  const poll = (version='test') => claimBrowserQueueJob(pollRequest(),pollBody(version));
   const nextOpening = () => new Date((Math.floor(Date.now()/60_000)+720)*60_000).toISOString();
   const availability = (nextOpenAt:string|null, bearer=key) =>
     updateBrowserWorkerAvailability(new Request("http://127.0.0.1/availability",{headers:{Authorization:"Bearer "+bearer}}),
@@ -63,7 +66,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,is_active boolean);
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,application_stage text,ae_stage text,status text,
         applied_at timestamptz,ae_applied_at timestamptz,review_status text,ae_reviewed_at timestamptz,ae_reviewed_by_user_id uuid,
-        ai_workflow_id uuid,tailored_resume_version_id uuid,source_type text,app_number bigint);
+        ai_workflow_id uuid,tailored_resume_version_id uuid,source_type text,app_number bigint,assigned_to_user_id uuid,assigned_to text);
       CREATE TABLE application_ai_workflows(id uuid PRIMARY KEY,config_snapshot jsonb);
       CREATE TABLE application_resume_versions(id uuid PRIMARY KEY,candidate_id uuid,application_id uuid,job_id uuid,target_job_id uuid,workflow_id uuid,status text);
       CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
@@ -73,6 +76,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       await db.client.query(await readFile("sql/neon_fixes/"+file+".sql","utf8"));
     }
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
+    await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
     await db.client.query("INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,tailored_resume_version_id) VALUES($1,$2,$3,'ready_for_review','ready_for_review','in_progress','not_required',$4)",[app,candidate,job,resume]);
     await db.client.query("INSERT INTO target_jobs VALUES($1,$2,$3)",[target,candidate,job]);
@@ -132,7 +136,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     const runLink=aiApplyRunHref(routingEvent);
     const recipients=[manager,grunter,secondGrunter].sort();
     expect((await notices(runLink)).map(row=>row.user_id)).toEqual(recipients);
-    expect((await notices(runLink))[0].body).toContain("Start a LinkedIn submission-enabled worker");
+    expect((await notices(runLink))[0].body).toContain("LinkedIn submission enabled");
     await db.client!.query("UPDATE notifications SET read_at=now() WHERE user_id=$1",[manager]);
     await syncAiApplyStaffNotices({applications:[app]});
     expect((await notices(runLink)).map(row=>row.user_id)).toEqual(recipients);
@@ -179,13 +183,63 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     expect((await notices(answerLink)).map(row=>row.user_id)).toContain(inactive);
     expect((await notices(runLink)).map(row=>row.user_id)).not.toContain(inactive);
     await approveAiTicketAnswer(app,manager,{question:"Work onsite?", valueType:"boolean", answer:true});
+    expect((await read()).details.requestId).toBe(queued.requestId);
     const remainingLink=aiApplyAnswerHref(candidate,app,"Work weekends?");
     const stillAssigned=[manager,secondGrunter,inactive].sort();
     expect((await notices(remainingLink)).map(row=>row.user_id)).toEqual(stillAssigned);
+    // A second connection revokes the same revision after the caller has resolved its facts.
+    const snapshot = (await db.client!.query(`SELECT ${answerEvidenceSql('$1')} AS evidence`,[candidate])).rows[0].evidence;
+    const otherConnection = new Client({connectionString:url});
+    await otherConnection.connect();
+    try {
+      await otherConnection.query(`SET search_path=${schema}`);
+      await otherConnection.query('BEGIN');
+      await otherConnection.query('SELECT id FROM candidates WHERE id=$1 FOR UPDATE',[candidate]);
+      const racingResume = routeAiApplyTicket(app,manager,'stale-answer-evidence',worker,false,false,
+        {runId:queued.requestId!,reason:'missing_required_answers',answerEvidence:snapshot});
+      await otherConnection.query("UPDATE candidate_application_facts SET review_state='revoked',revoked_at=now(),revoked_by_user_id=$1 WHERE candidate_id=$2 AND question='Work onsite?'",[manager,candidate]);
+      await otherConnection.query('COMMIT');
+      expect(await racingResume).toMatchObject({requestId:null,reason:'staff_handoff_changed'});
+    } finally { await otherConnection.end(); }
+    await approveAiTicketAnswer(app,manager,{question:'Work onsite?',valueType:'boolean',answer:true});
     await approveAiTicketAnswer(app,manager,{question:"Work weekends?", valueType:"boolean", answer:false});
     const completed=await notices(aiApplyRunHref(queued.requestId!));
     expect(completed.map(row=>row.user_id)).toEqual(stillAssigned);
-    expect(completed.every(row=>row.read_at && row.body.includes("no pending answers"))).toBe(true);
+    expect(completed.every(row=>row.read_at && row.body.includes("approved the requested answers"))).toBe(true);
+    const resumed = (await read()).details;
+    expect(resumed).toMatchObject({status:'queued',workerId:worker,requestedBy:manager});
+    expect(resumed.requestId).not.toBe(queued.requestId);
+    expect(await resumeAnsweredAiRuns(candidate,worker)).toBe(false);
+    const signIn = await poll();
+    const report = (claim: NonNullable<typeof signIn>, reason: string) => recordBrowserQueueResult(new Request('http://127.0.0.1/result',{
+      headers:{Authorization:'Bearer '+key,'x-browser-worker-lease':claim.leaseToken}}),claim.requestId,{status:'needs_human',reason});
+    await report(signIn!, 'linkedin_sign_in_required');
+    await expect(completeAiApplyHandoff(queued.requestId!,manager,'sign_in_completed')).rejects.toMatchObject({status:409});
+    await expect(completeAiApplyHandoff(signIn!.requestId,manager,'prerequisite_completed')).rejects.toMatchObject({status:409});
+    const signedIn = await completeAiApplyHandoff(signIn!.requestId,manager,'sign_in_completed');
+    expect(signedIn).toMatchObject({status:'queued'});
+    await expect(completeAiApplyHandoff(signIn!.requestId,manager,'sign_in_completed')).rejects.toMatchObject({status:409});
+    const profileBlock = await poll();
+    await report(profileBlock!,'chrome_profile_not_active');
+    expect(await recoverForPollingPc(pollRequest(),pollBody())).toBe(false);
+    expect(await recoverForPollingPc(pollRequest(),pollBody('updated-profile'))).toBe(true);
+    const pdfBlock = await poll('updated-profile');
+    await report(pdfBlock!,'approved_pdf_unavailable');
+    await expect(completeAiApplyHandoff(pdfBlock!.requestId,manager,'prerequisite_completed')).rejects.toMatchObject({status:409});
+    const replacement = randomUUID();
+    await db.client!.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'replacement.pdf',now(),now())",[replacement,app,resume,'d'.repeat(64)]);
+    expect(await recoverForPollingPc(pollRequest(),pollBody('updated-profile'))).toBe(true);
+    const employer = await poll('updated-profile');
+    expect((await db.client!.query('SELECT export_id FROM browser_worker_queue_jobs WHERE id=$1',[employer!.requestId])).rows[0]).toEqual({export_id:replacement});
+    await report(employer!, 'external_apply_handshake_sign_in_required');
+    await expect(completeAiApplyHandoff(employer!.requestId,manager,'sign_in_completed')).rejects.toMatchObject({status:409});
+    vi.stubEnv('AI_APPLY_ROLLOUT','off');
+    await expect(completeAiApplyHandoff(employer!.requestId,manager,'take_over')).rejects.toMatchObject({status:409});
+    vi.stubEnv('AI_APPLY_ROLLOUT','all');
+    expect(await completeAiApplyHandoff(employer!.requestId,manager,'take_over')).toEqual({status:'manual_takeover',requestId:null});
+    expect((await read()).details).toMatchObject({reason:'manual_takeover',requestedBy:manager});
+    await expect(routeAiApplyTicket(app,actor,'manual-replay')).rejects.toMatchObject({status:409});
+    expect((await db.client!.query('SELECT assigned_to_user_id FROM applications WHERE id=$1',[app])).rows[0].assigned_to_user_id).toBe(manager);
     await db.client!.query("INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role) VALUES($1,$2,'grunter')",[candidate,grunter]);
     await syncAiApplyStaffNotices({recipient:grunter,candidates:[candidate]});
     // User-facing listing and count both exclude notices from a previous appointment.
@@ -196,7 +250,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       expect(await feed.json()).toMatchObject({total:1,notifications:[{title:"Other team update"}]});
     } finally { loggedIn.mockRestore(); }
     await db.client!.query(statement,values);
-    expect((await db.client!.query("SELECT 1 FROM browser_worker_queue_handoffs")).rowCount).toBe(0);
+    expect((await db.client!.query("SELECT reason FROM browser_worker_queue_handoffs WHERE application_id=$1",[app])).rows).toEqual([{reason:'manual_takeover'}]);
     const {rows}=await db.client!.query("SELECT application_stage,applied_at FROM applications WHERE id=$1",[app]);
     expect(rows[0]).toEqual({application_stage:"ready_for_application",applied_at:null});
     expect((await db.client!.query("SELECT reason FROM browser_worker_queue_routing_events WHERE application_id=$1",[app])).rows)
@@ -204,34 +258,55 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   });
 
   it("auto-routes a new staff review to its registered PC, accepts an older preparation result, and preserves routing history", async () => {
+    const app=randomUUID(), revision=randomUUID(), exportId=randomUUID();
+    await db.client!.query("INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,tailored_resume_version_id) VALUES($1,$2,$3,'ready_for_review','ready_for_review','in_progress','not_required',$4)",[app,candidate,job,revision]);
+    await db.client!.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",[revision,candidate,app,job,target]);
+    await db.client!.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'fixture.pdf',now(),now())",[exportId,app,revision,'f'.repeat(64)]);
     const alt=randomUUID();
     await poll();
     await db.client!.query("UPDATE applications SET application_stage='ready_for_application',ae_stage='ready_for_application',ae_reviewed_at=now() WHERE id=$1",[app]);
     await db.client!.query("INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,advertised_candidate_ids,browser_submission_origins) VALUES($1,'Other PC',repeat('a',64),$2,ARRAY[$3]::uuid[],ARRAY['https://www.linkedin.com'])",[alt,actor,candidate]);
     expect(await routeAiApplyTicket(app,actor,"ambiguous")).toMatchObject({reason:"multiple_candidate_workers"});
-    expect((await read()).details).toMatchObject({reason:"multiple_candidate_workers",workerLabel:null,requestId:null,missingQuestions:[]});
+    expect((await read(app)).details).toMatchObject({reason:"multiple_candidate_workers",workerLabel:null,requestId:null,missingQuestions:[]});
     await db.client!.query("UPDATE browser_worker_queue_workers SET revoked_at=now() WHERE id=$1",[alt]);
     await db.client!.query("UPDATE applications SET application_stage='ready_for_review',ae_stage='ready_for_review' WHERE id=$1",[app]);
     await updateApplication(app,{ae_stage:"ready_for_application",application_stage:"ready_for_application",
       ae_reviewed_at:new Date().toISOString(),ae_reviewed_by_user_id:actor});
     await dispatchReviewedAiTicket(app);
-    expect(await read()).toMatchObject({owned:true,details:{status:"queued",requestedBy:actor,workerLabel:"Test PC"}});
+    expect(await read(app)).toMatchObject({owned:true,details:{status:"queued",requestedBy:actor,workerLabel:"Test PC"}});
     const lease=await poll();
     expect(lease).toBeTruthy();
     await recordBrowserQueueResult(new Request("http://127.0.0.1/result",{headers:{Authorization:"Bearer "+key,
       "x-browser-worker-lease":lease!.leaseToken}}),lease!.requestId,{status:"prepared",reason:"final_review_ready"});
-    expect(await read()).toMatchObject({owned:false,details:{status:"needs_human",reason:"submission_provider_unavailable"}});
+    expect(await read(app)).toMatchObject({owned:false,details:{status:"needs_human",reason:"submission_provider_unavailable"}});
     const events=await db.client!.query("SELECT reason FROM browser_worker_queue_routing_events WHERE application_id=$1",[app]);
     expect(events.rows.map(row=>row.reason)).toContain("multiple_candidate_workers");
-    const first=await routeAiApplyTicket(app,actor,"retry-reservation");
-    expect(first.requestId).toBeTruthy();
+    await expect(routeAiApplyTicket(app,actor,"retry-reservation")).rejects.toMatchObject({status:409});
     await db.client!.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,facts_digest,expires_at)
-      VALUES($1,$2,'fixture','fixture',repeat('a',64),now()+interval '1 minute')`,[first.requestId,app]);
-    expect(await read()).toMatchObject({owned:true,details:{status:"submitting"}});
+      VALUES($1,$2,'fixture','fixture',repeat('a',64),now()+interval '1 minute')`,[lease!.requestId,app]);
+    expect(await read(app)).toMatchObject({owned:true,details:{status:"submitting"}});
     await db.client!.query("UPDATE browser_worker_submission_attempts SET observed_reason='partner_timeout',observed_at=now() WHERE application_id=$1",[app]);
-    expect(await read()).toMatchObject({owned:false,details:{status:"submission_unknown",reason:"partner_timeout"}});
+    expect(await read(app)).toMatchObject({owned:false,details:{status:"submission_unknown",reason:"partner_timeout"}});
+    await expect(completeAiApplyHandoff(lease!.requestId,actor,'take_over')).rejects.toMatchObject({status:409});
     expect(await routeAiApplyTicket(app,actor,"held")).toMatchObject({reason:"submission_already_reserved"});
     await expect(updateApplication(app,{status:"applied"})).rejects.toThrow(/AI Apply/);
+  });
+
+  it.each(['step_did_not_advance','previously_unrecognized_form_step'])("allows staff to own a verified pre-submission worker block %s without retrying it", async reason => {
+    const ticket=randomUUID(),revision=randomUUID(),exportId=randomUUID();
+    await db.client!.query("INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,tailored_resume_version_id,ae_reviewed_at) VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',$4,now())",[ticket,candidate,job,revision]);
+    await db.client!.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",[revision,candidate,ticket,job,target]);
+    await db.client!.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'fixture.pdf',now(),now())",[exportId,ticket,revision,'e'.repeat(64)]);
+    const queued = await routeAiApplyTicket(ticket,actor,'fixture-'+ticket,worker);
+    // Create a terminal fixture directly. Earlier cases exercise the real worker claim and result endpoints.
+    await db.client!.query("UPDATE browser_worker_queue_jobs SET status='failed',completed_at=now(),result=jsonb_build_object('status','failed','reason',$2::text),result_hash=encode(sha256(convert_to($2,'UTF8')),'hex') WHERE id=$1",[queued.requestId,reason]);
+    await expect(completeAiApplyHandoff(queued.requestId!,actor,'prerequisite_completed')).rejects.toMatchObject({status:409});
+    await expect(routeAiApplyTicket(ticket,actor,'blind-'+ticket)).rejects.toMatchObject({status:409});
+    await db.client!.query('UPDATE applications SET job_id=$2 WHERE id=$1',[ticket,randomUUID()]);
+    await expect(completeAiApplyHandoff(queued.requestId!,actor,'take_over')).rejects.toMatchObject({status:409});
+    await db.client!.query('UPDATE applications SET job_id=$2 WHERE id=$1',[ticket,job]);
+    expect(await completeAiApplyHandoff(queued.requestId!,actor,'take_over')).toEqual({status:'manual_takeover',requestId:null});
+    expect((await db.client!.query('SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1',[ticket])).rows[0].n).toBe(1);
   });
 
   it("returns a ticket that nobody picked up, and a worker coming back later cannot revive that request", async () => {
