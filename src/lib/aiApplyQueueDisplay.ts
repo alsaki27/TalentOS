@@ -81,6 +81,13 @@ const reasons: Record<string, string> = {
   posting_url_missing: "Add the application URL to the linked job so the worker can identify the destination.",
   reviewer_unavailable: "The worker could not verify the person who reviewed this ticket. Have active staff confirm the review in TalentOS.",
   external_apply_link: "LinkedIn directs applicants to another site. Verify the employer’s application URL on the job and qualify that site separately.",
+  external_apply_handshake_sign_in_required: "LinkedIn opens the employer’s Handshake page. Handshake showed “Log in or sign up to apply”. Open the job in the candidate’s registered browser to continue there.",
+  posting_scope_unverified: "The worker could not tie an Apply control to this posting. Open the linked job and check its application options.",
+  apply_control_missing: "The worker found no visible Apply control for this posting. Check whether the employer is still accepting applications.",
+  apply_control_disabled: "The posting’s Apply control was disabled. Check the posting for the employer’s instructions.",
+  apply_controls_ambiguous: "The worker found competing Apply controls and could not identify one destination for this posting. Check the linked job.",
+  apply_control_unverified: "An Apply control was visible, but the worker could not verify its action or destination. Check where it leads in the candidate’s browser.",
+  apply_control_unstable: "The Apply control changed during the attempt. Open the job to confirm the current application route.",
   unsupported_open_control: "The worker opened the posting but could not verify an application button. Open the job in the candidate’s signed-in browser and check where Apply leads.",
   posting_company_unverified: "Confirm the employer on the linked job before retrying.",
   approved_pdf_unavailable: "Check the ticket’s approved tailored résumé and archived PDF.",
@@ -141,7 +148,7 @@ const reasons: Record<string, string> = {
 
 const externalDestinations: Record<string,string> = { indeed:"Indeed", workday:"Workday", actalent:"Actalent", hiringcafe:"HiringCafe",
     smartrecruiters:"SmartRecruiters", greenhouse:"Greenhouse", lever:"Lever", paylocity:"Paylocity",
-    icims:"iCIMS", ashby:"Ashby", glassdoor:"Glassdoor", jobsync_directapply:"JobSync DirectApply" };
+    icims:"iCIMS", ashby:"Ashby", glassdoor:"Glassdoor", jobsync_directapply:"JobSync DirectApply", handshake:"Handshake" };
 export function aiApplyReason(code: string): string {
   const prefix = "external_apply_";
   const site = code.slice(prefix.length);
@@ -174,7 +181,7 @@ export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: st
           "employer_sign_in_required", "candidate_identity_not_verified", "candidate_email_not_verified", "claude_timeout", "claude_unavailable"].includes(reason)) {
       return { label: "Check worker setup", href: ticket + "#worker-setup" };
     }
-    if (jobId && (/^(posting_|external_apply_)/.test(reason) ||
+    if (jobId && (/^(posting_|external_apply_|apply_controls?_)/.test(reason) ||
         ["unsupported_platform", "unsupported_open_control", "employer_form_unverified", "browser_portal_not_qualified", "wrong_linkedin_posting"].includes(reason))) {
       return { label: "Check the job and application URL", href: `/jobs/${encodeURIComponent(jobId)}` };
     }
