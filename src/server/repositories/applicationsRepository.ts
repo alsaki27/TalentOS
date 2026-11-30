@@ -4,7 +4,7 @@
 import { parseQueueSort, type QueueSort } from "@/lib/applicationQueueFilters";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
-import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyOwnsTicket, manualApplyBlocked } from "./aiApplyQueueProjection";
+import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyOwnsTicket, aiApplyNeedsAttention, manualApplyBlocked } from "./aiApplyQueueProjection";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
 import { query, queryOne, execute, sql } from "@/server/db/neon";
 
@@ -163,6 +163,7 @@ export interface UpdateApplicationInput {
 }
 
 export interface ListApplicationsQuery {
+  applicationId?: string;
   page?: number;
   pageSize?: number;
   search?: string;
@@ -715,7 +716,7 @@ export async function listApplicationQueue(
     : null;
   const lifecycleStage = `COALESCE(a.application_stage, CASE WHEN a.status = 'replied' THEN 'screening' ELSE a.status::text END)`;
   const aiEnabled = isAiApplyQueueEnabled();
-  const aiView = queryParams.view === "ai_apply" || queryParams.view === "ai_apply_history";
+  const aiView = ["ai_apply", "ai_apply_history", "ai_apply_attention"].includes(queryParams.view ?? "");
   const excludeStatuses = queryParams.excludeStatuses ?? (
     aiView || lifecycleStageFilter || aeStageFilter === "applied" ? [] : DEFAULT_EXCLUDED_STATUSES
   );
@@ -726,6 +727,10 @@ export async function listApplicationQueue(
   ];
 
   // Share filter predicates between the paginated rows and the counters.
+  if (qcStatus && qcStatus !== "not_checked") params.push(qcStatus);
+  const ticketFilter = queryParams.applicationId
+    ? `AND a.id = $${params.push(queryParams.applicationId)}::uuid`
+    : "";
   // The selected view determines which event the Activity window measures.
   const fromJoins = `
     FROM applications a
@@ -754,6 +759,7 @@ export async function listApplicationQueue(
   `;
   const commonWhere = `
     ${APPLICATION_QUEUE_TICKET_SOURCE_SQL}
+    ${ticketFilter}
     ${aiEnabled ? aiView ? "AND ai_state.status IS NOT NULL" : `AND NOT (${aiApplyOwnsTicket})` : aiView ? "AND FALSE" : ""}
     AND
     (NOT (${lifecycleStage} = ANY($1))${aiEnabled && !aiView ?
@@ -782,6 +788,7 @@ export async function listApplicationQueue(
   const viewPredicates = {
     ai_apply: aiEnabled ? aiApplyOwnsTicket : "FALSE",
     ai_apply_history: aiEnabled ? "ai_state.status IS NOT NULL" : "FALSE",
+    ai_apply_attention: aiEnabled ? aiApplyNeedsAttention : "FALSE",
     all: defaultActivity,
     mine: `${defaultActivity} AND COALESCE(a.assigned_to_user_id::text, a.assigned_to) = settings.viewer`,
     ae_review: `${reviewActivity} AND ${effectiveStage} = 'ready_for_review'`,
@@ -795,7 +802,6 @@ export async function listApplicationQueue(
   const view = Object.prototype.hasOwnProperty.call(viewPredicates, requestedView)
     ? requestedView as keyof typeof viewPredicates
     : "all";
-  if (qcStatus && qcStatus !== "not_checked") params.push(qcStatus);
   const offsetParam = params.length + 1;
   const pageSizeParam = params.length + 2;
 

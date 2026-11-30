@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
-import { aiApplyAnswerHref, aiApplyReason, aiApplyState, canRetryAiApply, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyState, canRetryAiApply, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 
 const run: AiApplyActivity = {
   requestId: "request-1", status: "needs_human", workerId: "pc-1", workerLabel: "Recruiting PC",
@@ -20,6 +20,23 @@ it("gives staff a next action for LinkedIn's employer redirects", () => {
 });
 
 describe("AI queue staff details", () => {
+  it.each([
+    ["external_apply_lever", "/jobs/job"],
+    ["approved_pdf_unavailable", "/application-queue?applicationId=ticket"],
+    ["worker_not_polling", "/application-queue?applicationId=ticket#worker-setup"],
+    ["approved_answers_load_failed", "/candidates/candidate?tab=Profile+Overview#application-readiness"],
+    ["review_incomplete", "/application-queue?applicationId=ticket"],
+    ["candidate_not_applying", "/candidates/candidate"],
+  ])("provides a relevant destination for %s without changing ticket state", (reason, href) => {
+    expect(aiApplyResolutionLink({...run,reason,missingQuestions:[]}, "candidate","ticket","job")?.href).toEqual(href);
+  });
+
+  it("shows recorded questions as context once a newer attempt supersedes them", () => {
+    const html = renderToStaticMarkup(createElement(RunDetails, { activity:run, candidateId:"candidate", applicationId:"ticket", current:false }));
+    expect(html).toContain("earlier attempt");
+    expect(html).toContain("Work on A&amp;B / evenings?");
+    expect(html).not.toContain("aiApplyTicket=");
+  });
   it.each([
     ["external_apply_jobsync_directapply", "LinkedIn directs applicants to JobSync DirectApply. Verify the employer’s application URL"],
     ["unsupported_open_control", "Open the job in the candidate’s signed-in browser and check where Apply leads"],

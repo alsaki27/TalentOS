@@ -18,7 +18,7 @@ export interface BrowserActionTicket {
   effective_application_stage?: string | null;
   source_type: string | null;
   candidates: { id: string; status?: string; pipeline_stage?: string } | null;
-  jobs: { title: string; is_active?: boolean; apply_url?: string | null; source_url: string | null } | null;
+  jobs: { id?: string; title: string; is_active?: boolean; apply_url?: string | null; source_url: string | null } | null;
 }
 
 function employerPosting(source: string | null | undefined, origins: string[]) {
@@ -57,7 +57,7 @@ export function QueueBrowserActions({ item, aiEnabled, linkedInSubmitEnabled, em
   return <>
     {canHandoff && linkedIn && <AiApplyHandoff applicationId={item.id} linkedInSubmit paused={!linkedInSubmitEnabled} onQueued={onQueued} />}
     {(activity || employerHandoff) && <AiApplyDialog activity={activity ?? null} candidateId={item.candidates.id}
-      applicationId={item.id} title={item.jobs?.title ?? "Application activity"}
+      applicationId={item.id} jobId={item.jobs?.id} title={item.jobs?.title ?? "Application activity"}
       onReconciled={onReconciled} allowHandoff={employerHandoff} onQueued={onQueued} />}
     {legacyPrepare && workers && <LinkedInWorkerActions applicationId={item.id} candidateId={item.candidates.id} workers={workers} />}
   </>;

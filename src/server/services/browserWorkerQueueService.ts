@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
 import { MANUAL_QUEUE_JOB_URL_SQL as JOB_URL } from "@/lib/browserWorkerQueuePosting";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
@@ -555,11 +556,16 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
      ${requireReady ? `AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiApplyEnrollmentSql("q")})` : ""}
      ${result.browserReview ? "AND to_jsonb(q)->>'queue_lane'='ai_apply' AND to_jsonb(q)->>'browser_policy' IS NOT NULL" : ""}
      ${requireReady ? `AND EXISTS (SELECT 1 FROM applications a ${SOURCE_JOINS} WHERE a.id = q.application_id AND ${BOUND})` : ""}
-     RETURNING q.id`, [requestId, credential, lease, result.status, encoded, resultHash, fallback],
+     RETURNING q.id, q.application_id, to_jsonb(q)->>'queue_lane' AS lane, q.status`, [requestId, credential, lease, result.status, encoded, resultHash, fallback],
   );
   // The v3 acknowledgement echoes the accepted PC result (legacy clients check
   // for exact equality). The stored job is the authoritative staff-facing outcome.
-  if (updated) return { requestId, status: result.status, duplicate: false };
+  if (updated) {
+    if (updated.lane === "ai_apply" && ["failed","needs_human"].includes(updated.status)) {
+      await deliverAiApplyStaffNotices({applications:[updated.application_id]});
+    }
+    return { requestId, status: result.status, duplicate: false };
+  }
   const replay = await queryOne(
     `SELECT q.id FROM browser_worker_queue_jobs q JOIN browser_worker_queue_workers w ON w.id = q.worker_id
      WHERE q.id = $1 AND w.credential_hash = $2 AND w.revoked_at IS NULL

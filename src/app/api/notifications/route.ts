@@ -5,6 +5,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUserContext, requireCurrentUser, CANDIDATE_JOB_REVIEW_ROLES } from "@/lib/auth";
 import { query, queryOne } from "@/server/db/neon";
+import { AI_NOTICE_PREFIX, aiNoticeEntitySql, aiNoticeMembership, deliverAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
+import { candidateTeamEligibleSql } from "@/server/services/candidateApplicationTeam";
 
 export const dynamic = "force-dynamic";
 
@@ -96,9 +98,17 @@ export async function GET(req: NextRequest) {
   const type = url.searchParams.get("type") || "";
   const unreadOnly = url.searchParams.get("unread") === "1";
 
-  const conditions: string[] = ["user_id = $1"];
-  const values: any[] = [context.profile.user_id];
-  let paramIdx = 2;
+  const userId = context.profile.user_id;
+  const candidates = await aiNoticeMembership(userId);
+  if (candidates.length) await deliverAiApplyStaffNotices({recipient:userId, candidates});
+  // Reassignment and team-role changes hide even previously delivered candidate-specific notices.
+  const assignedNotice = candidates.length ? ` OR EXISTS (SELECT 1 FROM candidate_application_team t
+    JOIN profiles p ON p.user_id=t.user_id WHERE t.user_id=$1::text::uuid
+    AND notifications.entity_type=${aiNoticeEntitySql} AND ${candidateTeamEligibleSql("t","p")})` : "";
+  const conditions: string[] = ["user_id = $1",
+    `(entity_type IS NULL OR left(entity_type,length($2::text))<>$2${assignedNotice})`];
+  const values: any[] = [userId, AI_NOTICE_PREFIX];
+  let paramIdx = 3;
 
   if (type) {
     conditions.push(`type = $${paramIdx++}`);
@@ -133,6 +143,9 @@ export async function POST(req: NextRequest) {
   if (response) return response;
 
   const body = await req.json();
+  if (typeof body?.entity_type === "string" && body.entity_type.startsWith(AI_NOTICE_PREFIX)) {
+    return NextResponse.json({error:"AI worker notices are generated from recorded queue activity."}, {status:400});
+  }
 
   const result = await queryOne(
     `INSERT INTO notifications (user_id, type, title, body, link, entity_type, entity_id)

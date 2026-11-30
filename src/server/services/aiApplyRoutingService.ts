@@ -1,5 +1,6 @@
 import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { browserPolicySiteJoin, configuredEmployerPolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { query, queryOne, sql } from "@/server/db/neon";
@@ -133,6 +134,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     throw new BrowserWorkerQueueError(403, "This ticket is outside the AI Apply pilot");
   }
   if (rows[0].reason === "idempotency_conflict") throw new BrowserWorkerQueueError(409, "Request ID belongs to a different ticket or worker");
+  if (rows[0].status === "routing_blocked") await deliverAiApplyStaffNotices({applications:[applicationId]});
   return rows[0];
 }
 

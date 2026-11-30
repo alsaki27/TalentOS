@@ -493,6 +493,13 @@ body::before {
   .mob-panel         { display: none !important; }
 }
 
+/* Keep the extra queue link and staff controls accessible on smaller laptops. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .topnav[data-ai-queue] :is(.nav-desktop-links, .nav-desktop-user) { display: none; }
+  .topnav[data-ai-queue] .nav-mobile-right { display: flex; }
+  .topnav[data-ai-queue] + .mob-panel { display: block !important; }
+}
+
 /* ============================================================
    MOBILE PANEL (< 1024px)
    Fixed full-width dropdown below the sticky topnav.

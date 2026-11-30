@@ -83,7 +83,7 @@ function UserIcon() {
   );
 }
 
-export default function NavBar() {
+export default function NavBar({ aiApplyEnabled }: { aiApplyEnabled: boolean }) {
   const pathname = usePathname();
   const [me, setMe] = useState<MeResponse | null>(null);
   const [notifications, setNotifications] = useState<Notifications | null>(null);
@@ -147,6 +147,7 @@ export default function NavBar() {
       href: "/application-queue", label: "App Queue", show: true, bc: "badge-danger",
       badge: notifications ? notifications.queue.overdue + notifications.queue.pendingReview + notifications.queue.urgent : 0,
     },
+    { href: "/ai-apply-queue", label: "AI Apply Queue", show: aiApplyEnabled, badge: 0, bc: "" },
     {
       href: "/candidate-job-review", label: "Review Queue", show: canReviewJobs, bc: "badge-accent",
       badge: notifications?.candidateJobReview?.pending ?? 0,
@@ -188,7 +189,7 @@ export default function NavBar() {
   return (
     <>
       {/* ══ TOP NAV BAR ══════════════════════════════════════════════════════ */}
-      <nav className="topnav">
+      <nav className="topnav" data-ai-queue={aiApplyEnabled || undefined}>
 
         {/* Logo — always visible on all screen sizes */}
         <Link href="/candidates" className="nav-brand">
@@ -200,6 +201,7 @@ export default function NavBar() {
         <div className="nav-desktop-links">
           {primary.map(l => (
             <Link key={l.href} href={l.href}
+              aria-current={isActive(l.href) ? "page" : undefined}
               className={`nav-link${isActive(l.href) ? " active" : ""}`}>
               {l.label}
               {l.badge > 0 && <span className={`nav-badge ${l.bc}`}>{l.badge}</span>}
@@ -278,6 +280,7 @@ export default function NavBar() {
           <p className="mob-label">Navigation</p>
           {primary.map(l => (
             <Link key={l.href} href={l.href}
+              aria-current={isActive(l.href) ? "page" : undefined}
               className={`mob-link${isActive(l.href) ? " active" : ""}`}
               onClick={() => setMobileOpen(false)}>
               <span>{l.label}</span>

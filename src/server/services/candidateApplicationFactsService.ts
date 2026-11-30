@@ -12,6 +12,7 @@ import {
 } from "@/lib/candidateApplicationFacts";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
 import { query, queryOne, sql } from "@/server/db/neon";
+import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 
 const maxFacts = 500;
 const columns = `id, candidate_id AS "candidateId", job_id AS "jobId", revision, section, question,
@@ -231,6 +232,7 @@ export async function createApplicationFactDraft(
     tx.query("SELECT id FROM candidates WHERE id = $1 FOR UPDATE", [candidateId]),
     tx.query<FactRow[]>(statement, values),
   ]);
+  if (approve && rows[0]) await deliverAiApplyStaffNotices({candidates:[candidateId], answersChanged:true});
   return rows[0] ? asFact(rows[0]) : null;
 }
 
@@ -297,5 +299,6 @@ export async function reviewApplicationFact(
       ? [candidateId, factId, expectedRevision, userId, questionAliases]
       : [candidateId, factId, expectedRevision, userId],
   );
+  if (row && action === "approve") await deliverAiApplyStaffNotices({candidates:[candidateId], answersChanged:true});
   return row && asFact(row);
 }

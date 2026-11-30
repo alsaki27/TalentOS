@@ -19,6 +19,15 @@ beforeEach(() => {
 describe("application queue filters", () => {
   afterEach(() => vi.unstubAllEnvs());
 
+  it("opens a specific ticket in the ordinary queue and rejects malformed ticket links", async () => {
+    const ticket = "79eee42e-11be-4003-a04d-2eb08b83e7bb";
+    await GET(new NextRequest(`https://talentos.test/api/application-queue?applicationId=${ticket}`));
+    expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ applicationId: ticket, view: "all", userId: "ae-1" }));
+    const invalid = await GET(new NextRequest("https://talentos.test/api/application-queue?applicationId=invalid"));
+    expect(invalid.status).toBe(400);
+    expect(mocks.list).toHaveBeenCalledTimes(1);
+  });
+
   it("reports each ticket’s own submission access without disclosing enrollment lists", async () => {
     const candidate = "8de187e7-e7a2-45ee-a69d-70a4a474b70e";
     const other = "703790ac-57eb-47b8-829d-eb9506bb580c";

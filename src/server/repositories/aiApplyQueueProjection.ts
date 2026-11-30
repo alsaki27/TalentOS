@@ -40,6 +40,15 @@ export const aiApplyStateJoins = () => `
 export const aiApplyOwnsTicket = `(ai_state.status IN ('scheduled','queued','leased','prepared','submitting')
   AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application' AND a.applied_at IS NULL AND a.ae_applied_at IS NULL) IS TRUE`;
 
+export const aiApplyNeedsAttention = `((ai_state.status IN ('submission_unknown','receipt_sync_pending') OR
+  (ai_state.status IN ('needs_human','routing_blocked','failed') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+   AND coalesce(a.application_stage,a.ae_stage)='ready_for_application')) AND ai_issue.reason IS DISTINCT FROM 'review_handoff_pending')`;
+
+export const aiHandoffEventId = `SELECT r.id FROM browser_worker_queue_routing_events r
+  WHERE r.application_id=ai_issue.application_id AND r.reason=ai_issue.reason AND r.requested_by=ai_issue.requested_by
+    AND (r.created_at=ai_issue.created_at OR r.idempotency_key='backlog:'||ai_issue.application_id::text||':'||extract(epoch FROM ai_issue.created_at)::text)
+  ORDER BY r.created_at DESC,r.id DESC LIMIT 1`;
+
 export const aiApplyDetailsJoins = `
   LEFT JOIN profiles ai_requester ON ai_requester.user_id=COALESCE(ai_issue.requested_by,ai_job.requested_by)`;
 
