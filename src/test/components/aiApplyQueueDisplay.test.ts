@@ -13,7 +13,7 @@ const run: AiApplyActivity = {
 
 it("gives staff a next action for LinkedIn's employer redirects", () => {
   expect(aiApplyReason("external_apply_link")).toContain("application URL");
-  for (const [code,label] of [["workday","Workday"],["actalent","Actalent"],["glassdoor","Glassdoor"]]) {
+  for (const [code,label] of [["workday","Workday"],["actalent","Actalent"],["glassdoor","Glassdoor"],["handshake","Handshake"]]) {
     expect(aiApplyReason("external_apply_"+code)).toContain(label);
     expect(aiApplyReason("external_apply_"+code)).toContain("qualify that destination");
   }
@@ -22,6 +22,10 @@ it("gives staff a next action for LinkedIn's employer redirects", () => {
 describe("AI queue staff details", () => {
   it.each([
     ["external_apply_lever", "/jobs/job"],
+    ["external_apply_handshake_sign_in_required", "/jobs/job"],
+    ["apply_controls_ambiguous", "/jobs/job"],
+    ["apply_control_missing", "/jobs/job"],
+    ["posting_scope_unverified", "/jobs/job"],
     ["approved_pdf_unavailable", "/application-queue?applicationId=ticket"],
     ["worker_not_polling", "/application-queue?applicationId=ticket#worker-setup"],
     ["approved_answers_load_failed", "/candidates/candidate?tab=Profile+Overview#application-readiness"],
@@ -40,6 +44,11 @@ describe("AI queue staff details", () => {
   it.each([
     ["external_apply_jobsync_directapply", "LinkedIn directs applicants to JobSync DirectApply. Verify the employer’s application URL"],
     ["unsupported_open_control", "Open the job in the candidate’s signed-in browser and check where Apply leads"],
+    ["external_apply_handshake_sign_in_required", "Handshake showed “Log in or sign up to apply”"],
+    ["apply_control_disabled", "Apply control was disabled"],
+    ["apply_controls_ambiguous", "competing Apply controls"],
+    ["apply_control_unverified", "could not verify its action or destination"],
+    ["apply_control_unstable", "changed during the attempt"],
     ["submission_endpoint_not_configured", "This worker PC has no validated submission endpoint"],
     ["submission_endpoint_mismatch", "The worker PC and TalentOS point to different submission endpoints"],
     ["submission_worker_update_required", "The worker PC did not confirm a compatible submission connection"],
