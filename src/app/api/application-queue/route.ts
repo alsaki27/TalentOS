@@ -7,6 +7,7 @@ import { configuredEmployerPolicies, linkedInBrowserEnabled } from "@/server/ser
 import { isAiApplyEnrolled } from "@/server/services/aiApplyEnrollment";
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { QUEUE_ACTIVITY_WINDOWS, parseQueueSort } from "@/lib/applicationQueueFilters";
+import { SUBMISSION_UUID } from "@/lib/submissionRecords";
 import { listApplicationQueue, listApplicationQueueCandidates } from "@/server/repositories/applicationsRepository";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,10 @@ export async function GET(req: NextRequest) {
   if (response) return response;
 
   const url = new URL(req.url);
+  const applicationId = url.searchParams.get("applicationId");
+  if (applicationId !== null && !SUBMISSION_UUID.test(applicationId)) {
+    return NextResponse.json({ error: "Invalid application ticket ID." }, { status: 400 });
+  }
   const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
   const pageSize = Math.min(100, Math.max(1, parseInt(url.searchParams.get("pageSize") || "50", 10) || 50));
   const search = (url.searchParams.get("search") || "").trim().replace(/[,()]/g, "");
@@ -41,6 +46,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(await listApplicationQueueCandidates());
     }
     const result = await listApplicationQueue({
+      ...(applicationId && { applicationId }),
       page,
       pageSize,
       search,

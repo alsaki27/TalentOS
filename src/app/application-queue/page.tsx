@@ -290,7 +290,13 @@ function CopyableId({ label, value }: { label: string; value: string | null | un
   );
 }
 
-export default function ApplicationQueuePage() {
+export default function ApplicationQueuePage({ searchParams }: { searchParams?: { applicationId?: string | string[] } }) {
+  const target = searchParams?.applicationId;
+  const ticketId = Array.isArray(target) ? "" : target;
+  return <ApplicationQueue key={ticketId ?? "queue"} ticketId={ticketId} />;
+}
+
+function ApplicationQueue({ ticketId }: { ticketId?: string }) {
   const loadRequestRef = useRef(0);
   const foregroundLoadRef = useRef<number | null>(null);
   const refreshAfterLoadRef = useRef(false);
@@ -324,13 +330,26 @@ export default function ApplicationQueuePage() {
   const [linkedInSubmitEnabled, setLinkedInSubmitEnabled] = useState(false);
   const [employerOrigins, setEmployerOrigins] = useState<string[]>([]);
   const [workerListVersion, setWorkerListVersion] = useState(0);
+  const [setupRequested, setSetupRequested] = useState(false);
+  const [setupLoaded, setSetupLoaded] = useState(false);
   const workerManager = me?.profile?.role === "admin" || me?.profile?.role === "manager";
+  useEffect(() => {
+    const readTarget = () => setSetupRequested(window.location.hash === "#worker-setup");
+    readTarget();
+    window.addEventListener("hashchange", readTarget);
+    window.addEventListener("popstate", readTarget);
+    return () => {
+      window.removeEventListener("hashchange", readTarget);
+      window.removeEventListener("popstate", readTarget);
+    };
+  }, []);
   useEffect(() => {
     if (!workerManager) {
       setRegisteredWorkers(null);
       return;
     }
     const controller = new AbortController();
+    setSetupLoaded(false);
     void fetch("/api/browser-worker/v3/jobs", { cache: "no-store", signal: controller.signal })
       .then(response => response.ok ? response.json() : null)
       .then(data => {
@@ -338,6 +357,8 @@ export default function ApplicationQueuePage() {
       })
       .catch(() => {
         if (!controller.signal.aborted) setRegisteredWorkers(null);
+      }).finally(() => {
+        if (!controller.signal.aborted) setSetupLoaded(true);
       });
     return () => controller.abort();
   }, [workerManager, workerListVersion]);
@@ -418,6 +439,10 @@ export default function ApplicationQueuePage() {
     const p = new URLSearchParams();
     p.set("page", String(pn));
     p.set("pageSize", String(pageSize));
+    if (ticketId !== undefined) {
+      p.set("applicationId", ticketId);
+      return p;
+    }
     if (search) p.set("search", search);
     if (candidateFilter) p.set("candidate_id", candidateFilter);
     if (stageFilter) p.set("stage", stageFilter);
@@ -465,7 +490,7 @@ export default function ApplicationQueuePage() {
         isBackgroundPoll ? null : fetch("/api/users", { cache: "no-store" }),
         isBackgroundPoll ? null : fetch("/api/bootstrap", { cache: "no-store" }),
       ]);
-      if (!queueRes.ok) throw new Error("Could not load queue.");
+      if (!queueRes.ok) throw new Error(ticketId !== undefined ? "Could not open the requested ticket. Check its link and your access." : "Could not load queue.");
       const [data, nextUsers, nextMe] = await Promise.all([
         queueRes.json(),
         usersRes?.ok ? usersRes.json() : null,
@@ -1321,15 +1346,19 @@ export default function ApplicationQueuePage() {
           <div className="page-kicker">Assigned tickets, AI agent pipeline, and review gates.</div>
         </div>
         <div className="header-actions">
-          {aiApplyEnabled && <Link className="btn-outline" href="/ai-apply-queue">AI Auto Apply Queue</Link>}
           <button className="btn-outline" onClick={() => load(page)} disabled={loading}>
             {loading ? "⟳" : "⟳ Refresh"}
           </button>
         </div>
       </div>
 
-      {registeredWorkers && <LinkedInWorkerSetup workers={registeredWorkers}
+      {registeredWorkers && <LinkedInWorkerSetup workers={registeredWorkers} reveal={setupRequested}
         onRegistered={() => setWorkerListVersion(version => version + 1)} />}
+      {setupRequested && me && !registeredWorkers && (!workerManager || setupLoaded) && (
+        <p id="worker-setup" className="card" role="status">{workerManager
+          ? "Worker setup is unavailable. Check that the dedicated worker queue is enabled and reload."
+          : "An admin or manager can register or check the worker PC in LinkedIn worker setup."}</p>
+      )}
 
       {feedback && (
         <div className={`alert ${feedback.kind === "error" ? "alert-error" : "alert-success"}`} style={{ marginBottom: 12 }}>
@@ -1338,7 +1367,10 @@ export default function ApplicationQueuePage() {
         </div>
       )}
 
-      <div className="page-kicker" style={{ marginBottom: 8 }}>
+      {ticketId !== undefined ? <div className="header-actions" style={{ margin: "1rem 0" }}>
+        <strong>Linked application ticket</strong>
+        <Link href="/application-queue" className="btn-outline btn-sm">Show all tickets</Link>
+      </div> : <><div className="page-kicker" style={{ marginBottom: 8 }}>
         Counts reflect the filters below. {activityWindow ? `${activityWindow.label} by ${activityEvent}` : "Any time"}{hasOtherActiveFilters ? ", with additional filters applied" : ""}.
       </div>
 
@@ -1480,7 +1512,7 @@ export default function ApplicationQueuePage() {
           </button>
         </div>
         <span className="text-muted" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{items.length} / {total}</span>
-      </div>
+      </div></>}
 
       {selected.size > 0 && (
         <div className="bulk-bar">
@@ -1552,7 +1584,9 @@ export default function ApplicationQueuePage() {
       {loading ? (
         <div className="loading-panel" style={{ padding: "40px 0", textAlign: "center", color: "var(--ink-soft)" }}>Loading...</div>
       ) : total === 0 ? (
-        <div className="empty-state" style={{ padding: "40px 0", textAlign: "center", color: "var(--ink-soft)" }}>No application tickets found.</div>
+        <div className="empty-state" style={{ padding: "40px 0", textAlign: "center", color: "var(--ink-soft)" }}>{ticketId !== undefined
+          ? "This ticket is unavailable in the Application Queue. It may have moved since the alert was created."
+          : "No application tickets found."}</div>
       ) : (
         <div className="table-shell">
           <table
@@ -1904,7 +1938,8 @@ export default function ApplicationQueuePage() {
             <div className="modal-body" style={{ display: "grid", gap: 12 }}>
               {editing.ai_apply && editing.candidates && <details className="card">
                 <summary>AI Auto Apply activity</summary>
-                <RunDetails activity={editing.ai_apply} applicationId={editing.id} candidateId={editing.candidates.id}
+                <RunDetails activity={editing.ai_apply} applicationId={editing.id} jobId={editing.jobs?.id} candidateId={editing.candidates.id}
+                  onNavigate={() => setEditing(null)}
                   onReconciled={() => { setEditing(null); void refreshQueueInPlace(); setFeedback({ kind: "success", text: "AE Applied recorded from the verified receipt." }); }} />
               </details>}
               <div className="field-group">

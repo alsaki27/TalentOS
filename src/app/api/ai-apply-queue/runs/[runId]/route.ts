@@ -1,0 +1,21 @@
+import { NextResponse } from "next/server";
+import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { isApplicationFactUuid } from "@/lib/candidateApplicationFacts";
+import { getAiApplyRun } from "@/server/repositories/aiApplyRun";
+import { queueResponse } from "@/app/api/browser-worker/v3/_http";
+import { BrowserWorkerQueueError } from "@/server/services/browserWorkerQueueService";
+
+export const dynamic = "force-dynamic";
+
+export function GET(_request: Request, { params }: { params: { runId: string } }) {
+  return queueResponse(async () => {
+    const { response } = await requireCurrentUser(APPLICATION_WORKER_ROLES);
+    if (response) return response;
+    if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Auto Apply is disabled.");
+    if (!isApplicationFactUuid(params.runId)) throw new BrowserWorkerQueueError(400, "Invalid AI activity link.");
+    const ticket = await getAiApplyRun(params.runId);
+    if (!ticket) throw new BrowserWorkerQueueError(404, "This AI activity is unavailable.");
+    return NextResponse.json(ticket, { headers: { "Cache-Control": "no-store, private" } });
+  });
+}

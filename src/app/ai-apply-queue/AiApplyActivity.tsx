@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { aiApplyAnswerHref, aiApplyReason, aiApplyState, canRetryAiApply, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, canRetryAiApply, type AiApplyActivity, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
 import styles from "./queue.module.css";
 
 export function RunTime({ value }: { value?: string | null }) {
@@ -24,6 +25,11 @@ interface Props {
   applicationId: string;
   activity: AiApplyActivity | null;
   title: string;
+  contextLabel?: string;
+  jobId?: string;
+  current?: boolean;
+  currentRunId?: string | null;
+  onNavigate?: () => void;
   onReconciled?: () => void;
 }
 
@@ -34,7 +40,7 @@ type PreviousRun = Pick<AiApplyActivity, "requestId" | "status" | "reason" | "mi
   confirmedAt: string | null;
 };
 
-function PreviousRuns({ applicationId }: { applicationId: string }) {
+function PreviousRuns({ applicationId, onOpenAttempt }: { applicationId: string; onOpenAttempt?: () => void }) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<PreviousRun[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -72,7 +78,7 @@ function PreviousRuns({ applicationId }: { applicationId: string }) {
     <summary>Attempt history</summary>
     {open && <>
       {rows.length > 0 && <ol>{rows.map(row => <li key={row.eventId}>
-        <RunBadge status={row.status} />
+        <RunBadge status={row.status} /> <Link href={aiApplyRunHref(row.eventId)} onClick={onOpenAttempt}>View this attempt</Link>
         <p>{row.workerLabel || "Unassigned PC"} · {row.requestedByName || "Requester unavailable"}</p>
         <p>Requested <RunTime value={row.createdAt} />{row.startedAt && <> · Started <RunTime value={row.startedAt} /></>}
           {row.completedAt && <> · Finished <RunTime value={row.completedAt} /></>}</p>
@@ -89,12 +95,12 @@ function PreviousRuns({ applicationId }: { applicationId: string }) {
   </details>;
 }
 
-export function RunDetails({ activity, candidateId, applicationId, onReconciled }: Omit<Props, "title">) {
+export function RunDetails({ activity, candidateId, applicationId, jobId, current = true, currentRunId, onNavigate, onReconciled }: Omit<Props, "title">) {
   const [syncResult, setSyncResult] = useState("");
   const [syncing, setSyncing] = useState(false);
   const syncBusy = useRef(false);
   async function retryStageUpdate() {
-    if (!activity || activity.status !== "receipt_sync_pending" || syncBusy.current) return;
+    if (!current || !activity || activity.status !== "receipt_sync_pending" || syncBusy.current) return;
     syncBusy.current = true; setSyncing(true); setSyncResult("");
     try {
       const response = await fetch(`/api/applications/${encodeURIComponent(applicationId)}/ai-apply-reconcile`, { method: "POST" });
@@ -108,14 +114,20 @@ export function RunDetails({ activity, candidateId, applicationId, onReconciled 
     finally { syncBusy.current = false; setSyncing(false); }
   }
   if (!activity) return null;
+  const action = current ? aiApplyResolutionLink(activity, candidateId, applicationId, jobId) : null;
   return <div className={styles.detail}>
-    <div><RunBadge status={activity.status} /></div>
-    {activity.reason && <div className={styles.reason}>
-      <p>{aiApplyReason(activity.reason)}</p>
-      <small>Recorded reason <code>{activity.reason}</code></small>
-    </div>}
-    {activity.status === "submission_unknown" && <p role="status">Check the employer’s record before another attempt. Automatic retry is on hold.</p>}
-    {activity.status === "receipt_sync_pending" && <div>
+    <section className={styles.outcome} aria-label="Run outcome">
+      <RunBadge status={activity.status} />
+      {activity.reason && <div className={styles.reason}><p>{aiApplyReason(activity.reason)}</p>
+        <small>Recorded reason <code>{activity.reason}</code></small></div>}
+      {!current && <p className={styles.historyNote}>This is an earlier attempt.{" "}
+        {currentRunId ? <Link href={aiApplyRunHref(currentRunId)}>View current activity</Link> :
+          <Link href={`/application-queue?applicationId=${encodeURIComponent(applicationId)}`}>View ticket</Link>}</p>}
+      {current && activity.status === "submission_unknown" && <p role="status">Check the employer’s record before another attempt. Automatic retry is on hold.</p>}
+      {action && <a className={styles.actionLink} href={action.href} onClick={onNavigate}>{action.label}<span aria-hidden="true"> →</span></a>}
+      {current && jobId && activity.status === "submission_unknown" && <Link href={`/jobs/${encodeURIComponent(jobId)}`}>View the linked job</Link>}
+    </section>
+    {current && activity.status === "receipt_sync_pending" && <div>
       <p>Use the recorded receipt to retry the TalentOS stage update.</p>
       <button type="button" className="btn-outline btn-sm" disabled={syncing} onClick={() => void retryStageUpdate()}>
         {syncing ? "Updating stage…" : "Retry TalentOS stage update"}
@@ -123,9 +135,9 @@ export function RunDetails({ activity, candidateId, applicationId, onReconciled 
     </div>}
     {syncResult && <p role="status">{syncResult}</p>}
     {!!activity.missingQuestions?.length && <section>
-      <h3>Questions reported by the worker</h3>
-      <ul>{activity.missingQuestions.map(question => <li key={question}>
-        <Link href={aiApplyAnswerHref(candidateId, applicationId, question)}>{question}</Link>
+      <h3>{current ? "Questions to answer" : "Questions reported in this attempt"}</h3>
+      <ul className={styles.questions}>{activity.missingQuestions.map(question => <li key={question}>
+        {current ? <Link href={aiApplyAnswerHref(candidateId, applicationId, question)}>{question}<span aria-hidden="true"> →</span></Link> : question}
       </li>)}</ul>
     </section>}
     <dl className={styles.metadata}>
@@ -142,7 +154,7 @@ export function RunDetails({ activity, candidateId, applicationId, onReconciled 
       <div><dt>Worker attempts</dt><dd>{activity.attempt}</dd></div>
       {activity.requestId && <div><dt>Request ID</dt><dd><code>{activity.requestId}</code></dd></div>}
     </dl>
-    <PreviousRuns applicationId={applicationId} />
+    <PreviousRuns applicationId={applicationId} onOpenAttempt={onNavigate} />
   </div>;
 }
 
@@ -214,7 +226,7 @@ export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused =
   </div>;
 }
 
-export function AiApplyDialog({ title, activity, candidateId, applicationId, allowHandoff, onQueued, onReconciled }: Props & {
+export function AiApplyDialog({ title, contextLabel, activity, candidateId, applicationId, jobId, allowHandoff, onQueued, onReconciled }: Props & {
   allowHandoff?: boolean; onQueued?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -224,9 +236,58 @@ export function AiApplyDialog({ title, activity, candidateId, applicationId, all
       {activity ? "AI run details" : "Send to AI Auto Apply"}
     </button></DialogTrigger>
     <DialogContent className={styles.dialog}>
-      <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>AI Auto Apply</DialogDescription></DialogHeader>
-      <RunDetails {...{ activity, candidateId, applicationId, onReconciled }} />
+      <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{contextLabel || "AI Auto Apply"}</DialogDescription></DialogHeader>
+      <RunDetails {...{ activity, candidateId, applicationId, jobId, onReconciled }} onNavigate={() => setOpen(false)} />
       {canHandoff && <AiApplyHandoff applicationId={applicationId} onQueued={() => { setOpen(false); onQueued?.(); }} />}
+    </DialogContent>
+  </Dialog>;
+}
+
+export function LinkedRunDialog({ onReconciled }: { onReconciled: () => void }) {
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
+  const run = params.get("run");
+  if (run === null) return null;
+  function close() {
+    const remaining = new URLSearchParams(params.toString());
+    remaining.delete("run");
+    router.replace(pathname + (remaining.size ? "?" + remaining : ""), { scroll: false });
+  }
+  return <ExactRunDialog key={run} run={run} close={close} onReconciled={onReconciled} />;
+}
+
+function ExactRunDialog({ run, close, onReconciled }: { run: string; close: () => void; onReconciled: () => void }) {
+  const [ticket, setTicket] = useState<LinkedAiApplyTicket | null>(null);
+  const [error, setError] = useState("");
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setError(""); setTicket(null);
+    void (async () => {
+      try {
+        if (!run) throw new Error("Invalid AI activity link.");
+        const res = await fetch(`/api/ai-apply-queue/runs/${encodeURIComponent(run)}`, { signal: controller.signal, cache: "no-store" });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || "This AI activity is unavailable.");
+        if (!controller.signal.aborted) setTicket(body);
+      } catch (err) {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not open this run.");
+      }
+    })();
+    return () => controller.abort();
+  }, [run, version]);
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent className={styles.dialog} onCloseAutoFocus={event => {
+      event.preventDefault(); document.getElementById("ai-apply-heading")?.focus();
+    }}>
+      <DialogHeader><DialogTitle>{ticket?.jobs?.title || "AI run details"}</DialogTitle>
+        <DialogDescription>{ticket && [ticket.app_number && `A#${ticket.app_number}`, ticket.candidates?.name, ticket.jobs?.company].filter(Boolean).join(" · ") || "AI Auto Apply"}</DialogDescription></DialogHeader>
+      {error ? <p role="alert">{error} <button className="btn-outline btn-sm" onClick={() => setVersion(n => n + 1)}>Try again</button></p>
+        : ticket?.candidates ? <RunDetails activity={ticket.ai_apply} applicationId={ticket.id} jobId={ticket.jobs?.id}
+          candidateId={ticket.candidates.id} current={ticket.current} currentRunId={ticket.currentRunId}
+          onReconciled={() => { setVersion(n => n + 1); onReconciled(); }} />
+        : <p role="status">Loading run details…</p>}
     </DialogContent>
   </Dialog>;
 }

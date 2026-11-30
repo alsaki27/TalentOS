@@ -1,6 +1,7 @@
 import { applicationAutomation } from "@/lib/applicationAutomation";
 import { triggerWebhooks } from "@/lib/webhookEngine";
 import { backgroundDispatch } from "@/server/lib/waitUntil";
+import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { queryOne } from "@/server/db/neon";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { buildAppliedApplicationUpdates } from "./applicationAppliedStage";
@@ -99,8 +100,9 @@ export async function recordSubmissionObservation(request: Request, requestId: s
     FROM browser_worker_queue_jobs q JOIN browser_worker_queue_workers w ON w.id=q.worker_id
     WHERE s.request_id=q.id AND q.id=$1 AND s.id=$2 AND w.credential_hash=$3 AND w.revoked_at IS NULL AND q.lease_token_hash=$4
     AND ($5='receipt_acknowledgement_unavailable' OR (left($5,8)='browser_')=(coalesce(to_jsonb(s)->>'evidence_type','signed_provider')='worker_browser'))
-    RETURNING s.id`, [requestId,body.attemptId,worker,lease,body.reason]);
+    RETURNING s.id,s.application_id,s.status`, [requestId,body.attemptId,worker,lease,body.reason]);
   if (!observed) throw new BrowserWorkerQueueError(409, "Observation does not match this worker attempt");
+  if (observed.status === "submission_unknown") await deliverAiApplyStaffNotices({applications:[observed.application_id]});
   return { requestId, attemptId: body.attemptId, recorded: true };
 }
 
@@ -220,6 +222,7 @@ async function finalizeAttempt(requestId: string, attempt: SubmissionBinding,
       throw e;
     });
   if (!outcome) throw new BrowserWorkerQueueError(409, "This attempt has a conflicting provider receipt");
+  if (outcome.status === "receipt_sync_pending") await deliverAiApplyStaffNotices({applications:[attempt.applicationId]});
   if (outcome.status === "submitted" && !outcome.duplicate) {
     backgroundDispatch(triggerWebhooks("application.updated", { application_id: attempt.applicationId,
       updates: entries.map(([name]) => name), updated_by: null, source: "ai_auto_apply", request_id: requestId }));

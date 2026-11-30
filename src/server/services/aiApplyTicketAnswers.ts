@@ -3,6 +3,7 @@ import {
   parseApplicationFactDraft,
 } from "@/lib/candidateApplicationFacts";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
+import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError } from "./browserWorkerQueueService";
 import { listCandidateApplicationFacts, loadApplicationFactProfile, pendingReportedQuestions } from "./candidateApplicationFactsService";
@@ -81,5 +82,6 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
         APPLICATION_PROFILE_NOTES_SECTION, actor]),
   ]);
   if (!rows.length) throw new BrowserWorkerQueueError(409, "The ticket or answer changed. Refresh before approving.");
+  await deliverAiApplyStaffNotices({candidates:[run.candidate_id], answersChanged:true});
   return { approved: true };
 }

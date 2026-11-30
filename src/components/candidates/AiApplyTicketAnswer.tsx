@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { APPLICATION_FACT_KINDS, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
+import { selectPendingTicketQuestion } from "@/lib/candidateAnswerNavigation";
 
 const kindLabels: Record<ApplicationFactValueKind, string> = {
   text: "Text", boolean: "Yes or No", integer: "Whole number", decimal: "Decimal number", date: "Date", option: "Exact option label",
 };
 
-export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber }: { candidateId: string; applicationId: string; appNumber: number | null }) {
+export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, requestedQuestion }: { candidateId: string; applicationId: string; appNumber: number | null; requestedQuestion: string | null }) {
   const [questions, setQuestions] = useState<string[]>([]);
   const [question, setQuestion] = useState("");
   const [valueType, setValueType] = useState<ApplicationFactValueKind>("text");
@@ -19,6 +20,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber }: {
   const [notice, setNotice] = useState("");
   const [version, setVersion] = useState(0);
   const panel = useRef<HTMLElement>(null);
+  const answerField = useRef<HTMLLabelElement>(null);
   const sending = useRef(false);
   const endpoint = `/api/applications/${encodeURIComponent(applicationId)}/ai-apply-answer`;
 
@@ -34,10 +36,10 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber }: {
         if (body.candidateId && body.candidateId !== candidateId) throw new Error("The linked ticket belongs to a different candidate.");
         const pending: string[] = body.questions;
         setQuestions(pending);
-        const requested = new URLSearchParams(window.location.hash.slice(1)).get("question");
-        setQuestion(requested && pending.includes(requested) ? requested : pending.length === 1 && !requested ? pending[0] : "");
+        const selected = selectPendingTicketQuestion(pending,requestedQuestion);
+        setQuestion(selected);
         setValue(""); setValueType("text");
-        if (requested && !pending.includes(requested)) setNotice("The linked question is no longer awaiting an answer.");
+        setNotice(requestedQuestion && !selected ? "The linked question is no longer awaiting an answer." : "");
       } catch (cause) {
         if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not read this ticket’s questions.");
       } finally {
@@ -46,12 +48,18 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber }: {
     }
     void load();
     return () => controller.abort();
-  }, [candidateId, endpoint, version]);
+  }, [candidateId, endpoint, version, requestedQuestion]);
 
   useEffect(() => {
     panel.current?.scrollIntoView?.({ block: "start" });
     panel.current?.focus({ preventScroll: true });
-  }, [applicationId]);
+  }, [applicationId, requestedQuestion]);
+
+  useEffect(() => {
+    if (!loading && requestedQuestion && question === requestedQuestion) {
+      answerField.current?.querySelector<HTMLElement>("input,select,textarea")?.focus({preventScroll:true});
+    }
+  },[loading,question,requestedQuestion]);
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -90,7 +98,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber }: {
         <label>Value type <select className="input" aria-label="Value type" value={valueType} disabled={saving} onChange={e => {
           setValueType(e.target.value as ApplicationFactValueKind); setValue("");
         }}>{APPLICATION_FACT_KINDS.map(kind => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}</select></label>
-        <label>Answer {valueType === "boolean" ? <select className="input" aria-label="Answer" required value={value} disabled={saving} onChange={e => setValue(e.target.value)}>
+        <label ref={answerField}>Answer {valueType === "boolean" ? <select className="input" aria-label="Answer" required value={value} disabled={saving} onChange={e => setValue(e.target.value)}>
           <option value="">Choose Yes or No</option><option value="true">Yes</option><option value="false">No</option>
         </select> : valueType === "text" ? <textarea className="input" aria-label="Answer" required maxLength={1500} value={value}
           disabled={saving} onChange={e => setValue(e.target.value)} /> :
@@ -101,7 +109,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber }: {
       </>}
     </form>}
     <div className="action-group" style={{ marginTop: 12 }}>
-      <Link href={appNumber ? `/application-queue?ticket=${appNumber}` : "/application-queue"} className="btn-outline btn-sm">Return to ticket</Link>
+      <Link href={`/application-queue?applicationId=${encodeURIComponent(applicationId)}`} className="btn-outline btn-sm">Return to ticket</Link>
       <button type="button" className="btn-outline btn-sm" disabled={saving || loading}
         onClick={() => setVersion(v => v + 1)}>Refresh questions</button>
     </div>

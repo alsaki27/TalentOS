@@ -66,6 +66,16 @@ describe("application queue query", () => {
     }
   });
 
+  it("pins linked ticket rows and counts, including when another filter binds a parameter", async () => {
+    const ticket = "79eee42e-11be-4003-a04d-2eb08b83e7bb";
+    await listApplicationQueue({ applicationId: ticket, qcStatus: "qualified" });
+    for (const [statement, params] of [vi.mocked(query).mock.calls[0], vi.mocked(queryOne).mock.calls[0]]) {
+      expect(statement).toContain("rq.status = $16");
+      expect(statement).toContain("a.id = $17::uuid");
+      expect(params?.slice(15, 17)).toEqual(["qualified", ticket]);
+    }
+  });
+
   it("checks the current approval receipt on ready evidence tickets without changing queue counts", async () => {
     await listApplicationQueue({ page: 1, pageSize: 25 });
     const [dataSql] = vi.mocked(query).mock.calls[0];

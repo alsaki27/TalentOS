@@ -1,0 +1,105 @@
+import { expect, test } from "@playwright/test";
+import { aiApplyAnswerHref, aiApplyRunHref } from "../../src/lib/aiApplyQueueDisplay";
+
+// Exercise actual Next navigation and focus using a local staff login and synthetic tickets.
+test("staff notifications open the specified ticket, question and run on desktop and mobile", async ({ page, baseURL }) => {
+  test.skip(!baseURL || !["localhost", "127.0.0.1"].includes(new URL(baseURL).hostname) ||
+    !process.env.TEST_ADMIN_EMAIL || !process.env.TEST_ADMIN_PASSWORD, "Requires a local TalentOS staff fixture.");
+  test.setTimeout(180_000);
+  const login = await page.request.post("/api/signin", {
+    data: { email: process.env.TEST_ADMIN_EMAIL, password: process.env.TEST_ADMIN_PASSWORD },
+  });
+  expect(login.ok()).toBe(true);
+  const staff = await login.json();
+  const candidate = "a7ee7171-6b97-47f0-b51e-42e45905ffff";
+  const application = "f5bf0721-6132-4205-8ff5-314ed5e6c997";
+  const run = "31252554-8283-4be6-b139-edc91dd2f377";
+  const job = { id: "f0c106d3-5766-43b5-9f16-225122f94a6f", title: "Fixture engineering position", company: "Local test employer" };
+  const first = "Can you travel?";
+  const second = "How many years of C++ & C# experience?";
+  const pending = [first, second];
+  const href = (question: string) => aiApplyAnswerHref(candidate, application, question);
+  const runHref = aiApplyRunHref(run);
+  const notices = [first, second, "Inspect worker problem"].map((title, index) => ({
+    id: String(index + 1), type: "warning", title, body: job.title, created_at: "2026-01-01T12:00:00Z",
+    read_at: null, link: index === 2 ? runHref : href(title),
+  }));
+  const ticket = { id: application, app_number: 42, status: "assigned", priority: "normal", ae_stage: "ready_for_application",
+    review_status: "approved", candidates: { id: candidate, name: "Fixture Candidate" }, jobs: job,
+    ai_apply: { requestId: run, status: "needs_human", reason: "chrome_connection_required", attempt: 1, missingQuestions: [], workerLabel: "Lab PC" } };
+  const exactRequests: string[] = [];
+  const approvals: object[] = [];
+  const marked = new Set<string>();
+  await page.route("**/api/**", async route => {
+    const request = route.request();
+    const { pathname, searchParams } = new URL(request.url());
+    let result: unknown = [];
+    if (pathname === "/api/bootstrap") result = staff;
+    if (pathname === "/api/notifications") result = searchParams.has("page")
+      ? { notifications: notices, total: notices.length }
+      : { queue: { overdue: 0, pendingReview: 0, urgent: 0 }, followUps: { due: 0 } };
+    if (pathname.endsWith("/read")) marked.add(pathname.split("/").at(-2)!);
+    if (pathname === "/api/application-queue") {
+      const target = searchParams.get("applicationId");
+      if (target) exactRequests.push(target);
+      result = searchParams.has("options") ? [] : { aiApplyEnabled: true,
+        items: target === application ? [ticket] : [], total: target === application ? 1 : 0 };
+    }
+    if (pathname === `/api/ai-apply-queue/runs/${run}`) result = { ...ticket, current: true };
+    if (pathname === `/api/candidates/${candidate}`) result = {
+      ...ticket.candidates, status: "active", resumes: [], applications: [ticket], skills: [],
+    };
+    if (pathname.endsWith("/application-team")) result = { members: [], options: [], version: "" };
+    if (pathname.endsWith("/opt-status")) result = { data: {} };
+    if (pathname.endsWith("/application-facts")) result = { facts: [], missingQuestions: [] };
+    if (pathname.endsWith("/ai-apply-answer")) {
+      expect(pathname).toBe(`/api/applications/${application}/ai-apply-answer`);
+      if (request.method() === "POST") {
+        const body = request.postDataJSON();
+        approvals.push(body);
+        pending.splice(pending.indexOf(body.question), 1);
+        result = { approved: true };
+      } else result = { candidateId: candidate, questions: pending };
+    }
+    if (pathname === "/api/browser-worker/v3/jobs") result = { workers: [], enabled: true };
+    await route.fulfill({ json: result });
+  });
+  await page.goto("/notifications");
+  const menu = page.locator("nav");
+  await expect(menu.locator('a[href="/application-queue"] + a[href="/ai-apply-queue"]')).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect.poll(() => menu.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("link", { name: first, exact: true }).click();
+  await expect(page.getByLabel("Pending question")).toHaveValue(first);
+  await expect(page.getByLabel("Answer", { exact: true })).toBeFocused();
+
+  // A second alert on the same ticket only changes the fragment.
+  await page.getByRole("button", { name: "Notifications", exact: true }).click();
+  await page.locator(".notif-panel").getByRole("link").filter({ hasText: second }).click();
+  await expect(page.getByLabel("Pending question")).toHaveValue(second);
+  await expect(page.getByLabel("Answer", { exact: true })).toBeFocused();
+  await page.getByLabel("Answer", { exact: true }).fill("5");
+  await page.getByRole("button", { name: "Save and approve" }).click();
+  await expect(page.getByText(/Answer approved for this candidate/)).toBeVisible();
+  expect(approvals).toEqual([{ question: second, valueType: "text", answer: "5" }]);
+  await page.goto("/notifications");
+  await page.getByRole("link", { name: second, exact: true }).click();
+  await expect(page.getByText(/linked question is no longer awaiting an answer/i)).toBeVisible();
+  await expect(page.getByLabel("Answer", { exact: true })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/notifications");
+  await page.getByRole("link", { name: "Inspect worker problem", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: job.title });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("A#42");
+  await expect(dialog).toContainText("Lab PC");
+  await dialog.getByRole("link", { name: "Check worker setup" }).click();
+  await expect(page.locator("details#worker-setup")).toHaveAttribute("open", "");
+  await expect(page.locator("details#worker-setup summary")).toBeFocused();
+  expect(exactRequests).toContain(application);
+  expect([...marked].sort()).toEqual(["1", "2", "3"]);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await expect(page.locator('.mob-panel a[href="/application-queue"] + a[href="/ai-apply-queue"]')).toBeVisible();
+});

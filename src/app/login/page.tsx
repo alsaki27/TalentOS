@@ -2,6 +2,7 @@
 
 import { FormEvent, Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { rememberAnswerAtLogin } from "@/lib/candidateAnswerNavigation";
 
 export default function LoginPage() {
   return (
@@ -19,6 +20,12 @@ function AuthForm() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (window.location.hash.startsWith("#question=") || window.location.hash === "#application-readiness") {
+      try { rememberAnswerAtLogin(window.sessionStorage,nextPath,window.location.hash); } catch { /* Storage disabled. */ }
+    }
+  },[nextPath]);
 
   useEffect(() => {
     const authError = searchParams?.get("error");

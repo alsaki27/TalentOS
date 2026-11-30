@@ -2,6 +2,7 @@ import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
 import { queryOne } from "@/server/db/neon";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { dispatchReviewedAiTicket } from "./aiApplyRoutingService";
+import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { browserPolicySiteJoin, configuredEmployerPolicies, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, workerHash } from "./browserWorkerQueueService";
 
@@ -15,7 +16,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
   const body = input as { profiles?: { candidateId: string }[] };
   if (!body?.profiles?.length) return false;
   const candidateIds = body.profiles.map(p => p.candidateId);
-  const discovered = await queryOne<{ application_id: string }>(`
+  const discovered = await queryOne<{ application_id: string | null; reported_ids: string[] }>(`
     WITH worker AS MATERIALIZED (
       SELECT w.id,w.registered_by,w.advertised_candidate_ids,w.browser_submission_origins FROM browser_worker_queue_workers w
       WHERE w.credential_hash=$1 AND w.revoked_at IS NULL
@@ -98,9 +99,11 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       ON CONFLICT(application_id) DO UPDATE SET reason='review_handoff_pending',requested_by=EXCLUDED.requested_by,created_at=clock_timestamp()
         WHERE h.reason IN ${recoverable}
       RETURNING application_id
-    ) SELECT application_id FROM created UNION ALL SELECT id FROM locked WHERE pending IS TRUE`,
+    ) SELECT (SELECT application_id FROM created UNION ALL SELECT id FROM locked WHERE pending IS TRUE LIMIT 1) AS application_id,
+      ARRAY(SELECT application_id FROM reported) AS reported_ids`,
     [workerHash(request),candidateIds,JSON.stringify(configuredEmployerPolicies())]);
-  if (!discovered) return false;
+  if (discovered?.reported_ids?.length) await deliverAiApplyStaffNotices({applications:discovered.reported_ids});
+  if (!discovered?.application_id) return false;
   // Recheck the staff decision, current policy, candidate, PDF and PC under the canonical ticket lock.
   await dispatchReviewedAiTicket(discovered.application_id);
   return true;

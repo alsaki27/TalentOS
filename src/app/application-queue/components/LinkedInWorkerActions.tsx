@@ -39,10 +39,17 @@ const blockerLabels: Record<string, string> = {
   lease_expired: "The worker lost its connection before it could report a result.",
 };
 
-export function LinkedInWorkerSetup({ workers, onRegistered }: {
+export function LinkedInWorkerSetup({ workers, onRegistered, reveal = false }: {
   workers: RegisteredBrowserWorker[];
   onRegistered: () => void;
+  reveal?: boolean;
 }) {
+  const panel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!reveal || !panel.current) return;
+    panel.current.open = true;
+    panel.current.querySelector("summary")?.focus();
+  }, [reveal]);
   const [label, setLabel] = useState("");
   const [credential, setCredential] = useState("");
   const [error, setError] = useState("");
@@ -71,7 +78,7 @@ export function LinkedInWorkerSetup({ workers, onRegistered }: {
     }
   }
 
-  return <details className="card" style={{ marginBottom: 12 }}>
+  return <details ref={panel} id="worker-setup" className="card" style={{ marginBottom: 12, scrollMarginTop: "calc(var(--nav-height) + 1rem)" }}>
     <summary>LinkedIn worker setup</summary>
     <p className="muted">{workers.length ? workers.map(worker => worker.label).join(", ") : "No worker registered."}</p>
     <form onSubmit={register}>

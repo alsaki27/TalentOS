@@ -25,6 +25,8 @@ import { CandidateProfileSummary } from "@/components/candidates/CandidateProfil
 import overviewStyles from "@/components/candidates/CandidateProfileOverview.module.css";
 import { CandidateApplicationFactsPanel } from "@/components/candidates/CandidateApplicationFactsPanel";
 import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
+import { CandidateApplicationTeam } from "@/components/candidates/CandidateApplicationTeam";
+import { takeAnswerAfterLogin } from "@/lib/candidateAnswerNavigation";
 import { CandidateSubmissionRecords } from "@/components/candidates/CandidateSubmissionRecords";
 import CandidateApplicationsDashboard from "@/components/candidates/CandidateApplicationsDashboard";
 import CustomInterviewHub from "@/components/candidates/CustomInterviewHub";
@@ -381,10 +383,34 @@ export default function CandidateProfilePage() {
   const [passwordResetMessage, setPasswordResetMessage] = useState("");
   const [activeTab, setActiveTab] = useState<CandidateProfileTab>(() => initialCandidateProfileTab(searchParams.get("tab")));
   const aiApplyTicket = searchParams.get("aiApplyTicket");
+  const [profileFragment, setProfileFragment] = useState("");
+  const readinessPanel = useRef<HTMLDivElement>(null);
   const answerTicket = aiApplyTicket ? candidate?.applications.find(app => app.id === aiApplyTicket) : undefined;
   useEffect(() => {
-    if (aiApplyTicket) setActiveTab("Profile Overview");
-  }, [aiApplyTicket]);
+    function followLink() {
+      let hash = window.location.hash;
+      if (aiApplyTicket || searchParams.get("tab") === "Profile Overview") {
+        try {
+          const restored = takeAnswerAfterLogin(window.sessionStorage,window.location.pathname + window.location.search);
+          if (!hash && restored) {
+            hash = restored;
+            window.history.replaceState(window.history.state,"",window.location.pathname + window.location.search + hash);
+          }
+        } catch { /* Storage disabled. The staff member can choose from the pending questions. */ }
+      }
+      setProfileFragment(hash);
+      if (aiApplyTicket || hash === "#application-readiness") setActiveTab("Profile Overview");
+    }
+    followLink();
+    window.addEventListener("hashchange",followLink);
+    return () => window.removeEventListener("hashchange",followLink);
+  }, [aiApplyTicket,searchParams]);
+  useEffect(() => {
+    if (profileFragment === "#application-readiness" && activeTab === "Profile Overview" && candidate?.id === id) {
+      readinessPanel.current?.scrollIntoView({block:"start"});
+      readinessPanel.current?.focus({preventScroll:true});
+    }
+  },[profileFragment,activeTab,candidate?.id,id]);
   const [evidence, setEvidence] = useState<Evidence[]>([]);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [showAddEvidence, setShowAddEvidence] = useState(false);
@@ -1143,19 +1169,23 @@ export default function CandidateProfilePage() {
             <CandidateTimezoneCard compact candidateName={candidate.name} timezone={candidate.timezone} currentLocation={candidate.current_location} />
             <CandidateOptCountdownCard compact candidateId={candidate.id} candidateName={candidate.name} />
           </div>
-          {answerTicket && <AiApplyTicketAnswer key={answerTicket.id}
-            candidateId={candidate.id} applicationId={answerTicket.id} appNumber={answerTicket.app_number ?? null} />}
-          {aiApplyTicket && !answerTicket && <p className="card" role="alert">The linked ticket does not belong to this candidate.</p>}
-          <CandidateApplicationFactsPanel
-            key={candidate.id}
-            candidateId={candidate.id}
-            canManage={isManager}
-            profile={candidate}
-            hasPrimaryResume={Boolean(primaryResume)}
-            jobs={[...new Map(
-              candidate.applications.flatMap(({ jobs }) => jobs ? [[jobs.id, jobs] as const] : []),
-            ).values()]}
-          />
+          <CandidateApplicationTeam key={candidate.id} candidateId={candidate.id} canManage={isManager} />
+          <div id="application-readiness" ref={readinessPanel} tabIndex={-1} style={{scrollMarginTop:80}}>
+            {answerTicket && <AiApplyTicketAnswer key={answerTicket.id}
+              candidateId={candidate.id} applicationId={answerTicket.id} appNumber={answerTicket.app_number ?? null}
+              requestedQuestion={new URLSearchParams(profileFragment.slice(1)).get("question")} />}
+            {aiApplyTicket && !answerTicket && <p className="card" role="alert">The linked ticket does not belong to this candidate.</p>}
+            <CandidateApplicationFactsPanel
+              key={candidate.id}
+              candidateId={candidate.id}
+              canManage={isManager}
+              profile={candidate}
+              hasPrimaryResume={Boolean(primaryResume)}
+              jobs={[...new Map(
+                candidate.applications.flatMap(({ jobs }) => jobs ? [[jobs.id, jobs] as const] : []),
+              ).values()]}
+            />
+          </div>
           <section className={overviewStyles.resumeCard} aria-label="Primary resume">
             <div>
               <div className={overviewStyles.resumeHeading}>

@@ -1,0 +1,116 @@
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { aiApplyAnswerHref, aiApplyReason, aiApplyRunHref, aiApplyState } from "@/lib/aiApplyQueueDisplay";
+import { query } from "@/server/db/neon";
+import { aiApplyNeedsAttention, aiApplyStateJoins, aiHandoffEventId, aiRunReasonSql } from "@/server/repositories/aiApplyQueueProjection";
+import { candidateTeamEligibleSql } from "./candidateApplicationTeam";
+
+/** The entity namespace binds even historical notices to current team membership. */
+export const AI_NOTICE_PREFIX = "ai_apply_attention:";
+// Include the assignment epoch so removing and later reassigning the same person
+// restores access only to work still needing attention during the new assignment.
+export const aiNoticeEntitySql = `$2::text||t.candidate_id::text||':'||extract(epoch FROM t.assigned_at)::text`;
+type Scope = { applications: string[] } | { candidates: string[]; answersChanged?: boolean } | { recipient: string; candidates: string[] };
+interface PendingNotice {
+  id: string; eventKey: string; eventId: string | null; applicationId: string; appNumber: number | null; assignmentEpoch: string;
+  candidateId: string; candidate: string; job: string; userId: string;
+  status: string; reason: string; questions: string[] | null; observedAt: Date | string; delivered: boolean;
+}
+
+export async function aiNoticeMembership(userId: string): Promise<string[]> {
+  if (!isAiApplyQueueEnabled()) return [];
+  try {
+    const rows = await query<{ candidate_id: string }>(`SELECT t.candidate_id FROM candidate_application_team t
+      JOIN profiles p ON p.user_id=t.user_id WHERE t.user_id=$1 AND ${candidateTeamEligibleSql("t","p")}`, [userId]);
+    return rows.map(row => row.candidate_id);
+  } catch (error) {
+    // During a rolling deploy the existing notification feed must still work before migration 156.
+    if ((error as { code?: string }).code === "42P01") return [];
+    throw error;
+  }
+}
+
+export async function syncAiApplyStaffNotices(scope: Scope): Promise<void> {
+  const byApplication = "applications" in scope;
+  const ids = byApplication ? scope.applications : scope.candidates;
+  if (!ids.length || !isAiApplyQueueEnabled()) return;
+  const recipient = "recipient" in scope ? scope.recipient : null;
+  const refreshAnswers = "answersChanged" in scope && scope.answersChanged === true;
+  const rows = await query<PendingNotice>(`WITH team AS MATERIALIZED (
+      SELECT t.candidate_id,t.user_id,t.assigned_at FROM candidate_application_team t
+      JOIN profiles p ON p.user_id=t.user_id WHERE ${candidateTeamEligibleSql("t","p")}
+        AND ($2::uuid IS NULL OR t.user_id=$2::uuid) AND ${byApplication
+          ? "t.candidate_id IN (SELECT candidate_id FROM applications WHERE id=ANY($1::uuid[]))"
+          : "t.candidate_id=ANY($1::uuid[])"}
+    ), blocked AS MATERIALIZED (
+      SELECT a.id AS "applicationId", a.app_number AS "appNumber", a.candidate_id AS "candidateId",
+        c.name AS candidate, j.title AS job, ai_state.status,
+        CASE WHEN ai_state.status='routing_blocked' THEN ai_issue.reason ELSE ${aiRunReasonSql} END AS reason,
+        CASE WHEN ai_state.status='routing_blocked' THEN e.id ELSE coalesce(ai_attempt.request_id,ai_job.id) END AS "eventId",
+        CASE WHEN ai_state.status='routing_blocked' THEN ai_issue.created_at ELSE
+          coalesce(ai_attempt.confirmed_at,ai_attempt.observed_at,ai_attempt.expires_at,ai_job.completed_at,
+            CASE WHEN ai_job.status='queued' THEN coalesce(ai_job.pickup_after,ai_job.created_at)+interval '15 minutes' ELSE ai_job.lease_expires_at END,
+            ai_job.created_at) END AS "observedAt",
+        CASE WHEN ai_state.status='needs_human' THEN ai_job.result->'missingQuestions' END AS questions
+      FROM applications a JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
+      JOIN (SELECT DISTINCT candidate_id FROM team) assigned ON assigned.candidate_id=a.candidate_id
+      ${aiApplyStateJoins()}
+      LEFT JOIN LATERAL (${aiHandoffEventId}) e ON true
+      WHERE ${byApplication ? "a.id" : "a.candidate_id"}=ANY($1::uuid[]) AND ${aiApplyNeedsAttention}
+    ), recipients AS (
+      SELECT b.*,t.user_id AS "userId",extract(epoch FROM t.assigned_at)::text AS "assignmentEpoch",
+        md5(concat_ws('|',coalesce(b."eventId"::text,b."applicationId"::text||':'||extract(epoch FROM b."observedAt")::text),
+          coalesce(b.reason,b.status)))::uuid AS "eventKey"
+      FROM blocked b JOIN team t ON t.candidate_id=b."candidateId"
+    ), notices AS (
+      SELECT r.*,md5(concat_ws(':','talentos-ai-apply',r."userId"::text,r."eventKey"::text,r."assignmentEpoch"))::uuid AS id FROM recipients r
+    )
+    SELECT n.*,prior.id IS NOT NULL AS delivered FROM notices n LEFT JOIN notifications prior ON prior.id=n.id
+    WHERE prior.id IS NULL OR ($3 AND jsonb_array_length(n.questions)>0)`,
+  [ids, recipient, refreshAnswers]);
+  if (!rows.length) return;
+
+  // Only resolve newly reportable events. A new assignee or an offline bell may arrive after a
+  // teammate has already approved one or more answers. Never link them to an obsolete question.
+  const questionsByApp = new Map<string, string[]>();
+  for (const row of rows) {
+    if (!row.questions?.length || questionsByApp.has(row.applicationId)) continue;
+    const { getAiTicketQuestions } = await import("./aiApplyTicketAnswers");
+    const { candidateId, questions } = await getAiTicketQuestions(row.applicationId);
+    questionsByApp.set(row.applicationId, candidateId === row.candidateId ? questions : []);
+  }
+  const notices = rows.flatMap(row => {
+    const questions = questionsByApp.get(row.applicationId) ?? [];
+    const resolved = Boolean(row.questions?.length && !questions.length);
+    if (resolved && !row.delivered) return [];
+    const runLink = row.eventId ? aiApplyRunHref(row.eventId) : `/application-queue?applicationId=${encodeURIComponent(row.applicationId)}`;
+    const detail = resolved
+      ? "There are no pending answers on this ticket. Check the current run before retrying."
+      : aiApplyReason(row.reason ?? row.status);
+    return [{ id: row.id, user_id: row.userId, candidate_id: row.candidateId, event_key: row.eventKey,
+      title: `${aiApplyState(row.status)[0]} · ${row.candidate}${row.appNumber ? ` · A#${row.appNumber}` : ""}`,
+      body: [row.job,detail,questions[0]].filter(Boolean).join(" — "),
+      link: questions.length ? aiApplyAnswerHref(row.candidateId,row.applicationId,questions[0]) : runLink,
+      observed_at: row.observedAt, assignment_epoch:row.assignmentEpoch, resolved }];
+  });
+  if (!notices.length) return;
+  // Membership is checked again in the write statement. Retried workers, concurrent bell
+  // polls and role changes cannot duplicate notices or reset an existing read timestamp.
+  await query(`INSERT INTO notifications AS existing(id,user_id,type,title,body,link,entity_type,entity_id,created_at,read_at)
+    SELECT n.id,n.user_id::text,'warning',n.title,n.body,n.link,${aiNoticeEntitySql},n.event_key,n.observed_at,
+      CASE WHEN n.resolved THEN now() END
+    FROM jsonb_to_recordset($1::jsonb) AS n(id uuid,user_id uuid,candidate_id uuid,event_key uuid,title text,body text,link text,observed_at timestamptz,assignment_epoch text,resolved boolean)
+    JOIN candidate_application_team t ON t.candidate_id=n.candidate_id AND t.user_id=n.user_id
+    JOIN profiles p ON p.user_id=t.user_id WHERE ${candidateTeamEligibleSql("t","p")} AND extract(epoch FROM t.assigned_at)::text=n.assignment_epoch
+    ON CONFLICT (id) DO UPDATE SET body=EXCLUDED.body, link=EXCLUDED.link, read_at=coalesce(existing.read_at,EXCLUDED.read_at)
+    WHERE $3::boolean AND (existing.body,existing.link) IS DISTINCT FROM (EXCLUDED.body,EXCLUDED.link)`,
+  [JSON.stringify(notices), AI_NOTICE_PREFIX, refreshAnswers]);
+}
+
+/** Source outcomes have already committed. A notification outage must never cause a second submission. */
+export async function deliverAiApplyStaffNotices(scope: Scope): Promise<void> {
+  try {
+    await syncAiApplyStaffNotices(scope);
+  } catch (error) {
+    console.error("[AI Apply] Staff notification delivery deferred to the notification feed", (error as {code?: string})?.code ?? "unknown");
+  }
+}

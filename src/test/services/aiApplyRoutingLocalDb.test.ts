@@ -7,6 +7,13 @@ import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, routeAiApplyTick
 import { applicationUpdateStatement, updateApplication } from "@/server/repositories/applicationsRepository";
 import { aiApplyDetails, aiApplyDetailsJoins, aiApplyOwnsTicket, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
 import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
+import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
+import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
+import { approveAiTicketAnswer } from "@/server/services/aiApplyTicketAnswers";
+import { getAiApplyRun } from "@/server/repositories/aiApplyRun";
+import * as auth from "@/lib/auth";
+import { GET as listNotifications } from "@/app/api/notifications/route";
+import { NextRequest } from "next/server";
 
 type Statement = { text: string; values: unknown[] };
 const db = vi.hoisted(() => ({ client: null as Client | null }));
@@ -15,7 +22,8 @@ vi.mock("@/server/db/neon", () => ({
   queryOne: async (s: string, v: unknown[]) => (await db.client!.query(s,v)).rows[0] ?? null,
   sql: () => ({
     query: (text: string, values: unknown[]) => ({text,values}),
-    transaction: async (statements: Statement[]) => {
+    transaction: async (input: Statement[] | ((tx:{query:(text:string,values:unknown[])=>Statement})=>Statement[])) => {
+      const statements = typeof input === "function" ? input({query:(text,values)=>({text,values})}) : input;
       await db.client!.query("BEGIN");
       try {
         const out = [];
@@ -49,18 +57,19 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
     db.client=new Client({connectionString:url}); await db.client.connect();
     await db.client.query(`CREATE SCHEMA ${schema}; SET search_path=${schema};
-      CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text);
-      CREATE TABLE candidates(id uuid PRIMARY KEY,status text,pipeline_stage text,name text);
+      CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text,role text,role_variant text,is_active boolean DEFAULT true);
+      CREATE TABLE candidates(id uuid PRIMARY KEY,status text,pipeline_stage text,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text);
+      CREATE TABLE notifications(id uuid PRIMARY KEY,user_id text,type text,title text,body text,link text,entity_type text,entity_id uuid,created_at timestamptz,read_at timestamptz);
       CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,is_active boolean);
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,application_stage text,ae_stage text,status text,
         applied_at timestamptz,ae_applied_at timestamptz,review_status text,ae_reviewed_at timestamptz,ae_reviewed_by_user_id uuid,
-        ai_workflow_id uuid,tailored_resume_version_id uuid,source_type text);
+        ai_workflow_id uuid,tailored_resume_version_id uuid,source_type text,app_number bigint);
       CREATE TABLE application_ai_workflows(id uuid PRIMARY KEY,config_snapshot jsonb);
       CREATE TABLE application_resume_versions(id uuid PRIMARY KEY,candidate_id uuid,application_id uuid,job_id uuid,target_job_id uuid,workflow_id uuid,status text);
       CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
         content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,created_at timestamptz,updated_at timestamptz);
       CREATE TABLE target_jobs(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid);`);
-    for (const file of ["145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts"]) {
+    for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","156_candidate_application_team"]) {
       await db.client.query(await readFile("sql/neon_fixes/"+file+".sql","utf8"));
     }
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
@@ -109,18 +118,38 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   });
 
   it("keeps a reviewed ticket visible when no PC has offered its candidate, then isolates a retried ticket and restores a real blocker", async () => {
+    const manager=randomUUID(), grunter=randomUUID(), secondGrunter=randomUUID(), other=randomUUID(), inactive=randomUUID();
+    await db.client!.query("INSERT INTO profiles(user_id,role,role_variant,is_active) VALUES($1,'manager',null,true),($2,'application_engineer','application_engineer_grunter',true),($3,'application_engineer','application_engineer_grunter',true),($4,'admin',null,true),($5,'application_engineer','application_engineer_grunter',false)",[manager,grunter,secondGrunter,other,inactive]);
+    await db.client!.query("INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role) VALUES($1,$2,'manager'),($1,$3,'grunter'),($1,$4,'grunter'),($1,$5,'grunter')",[candidate,manager,grunter,secondGrunter,inactive]);
+    const notices=async (link:string)=>(await db.client!.query("SELECT user_id,body,read_at FROM notifications WHERE link=$1 ORDER BY user_id",[link])).rows;
     const {statement,values}=applicationUpdateStatement(app,{ae_stage:"ready_for_application",application_stage:"ready_for_application",
       ae_reviewed_at:new Date().toISOString(),ae_reviewed_by_user_id:actor});
     await db.client!.query(statement,values);
     expect((await read()).details.reason).toBe("review_handoff_pending");
     await dispatchReviewedAiTicket(app);
     expect(await read()).toMatchObject({owned:false,details:{reason:"linkedin_submit_worker_unavailable",workerLabel:null}});
+    const routingEvent=(await db.client!.query("SELECT id FROM browser_worker_queue_routing_events WHERE application_id=$1 AND reason='linkedin_submit_worker_unavailable'",[app])).rows[0].id;
+    const runLink=aiApplyRunHref(routingEvent);
+    const recipients=[manager,grunter,secondGrunter].sort();
+    expect((await notices(runLink)).map(row=>row.user_id)).toEqual(recipients);
+    expect((await notices(runLink))[0].body).toContain("Start a LinkedIn submission-enabled worker");
+    await db.client!.query("UPDATE notifications SET read_at=now() WHERE user_id=$1",[manager]);
+    await syncAiApplyStaffNotices({applications:[app]});
+    expect((await notices(runLink)).map(row=>row.user_id)).toEqual(recipients);
+    expect((await notices(runLink)).find(row=>row.user_id===manager).read_at).toBeTruthy();
+    expect(await aiNoticeMembership(other)).toEqual([]);
+    const event = (await db.client!.query("SELECT id FROM browser_worker_queue_routing_events WHERE application_id=$1 AND reason='linkedin_submit_worker_unavailable'", [app])).rows[0].id;
+    expect(await getAiApplyRun(event)).toMatchObject({current:true, id:app, candidates:{id:candidate}, jobs:{id:job},
+      ai_apply:{status:"routing_blocked", reason:"linkedin_submit_worker_unavailable", requestId:null}});
+    expect(await getAiApplyRun(randomUUID())).toBeNull();
     await poll();
     expect((await listAiApplyCandidateWorkers(app)).workers).toEqual([{id:worker,label:"Test PC"}]);
     const opening=nextOpening();
     await availability(opening);
     const queued=await routeAiApplyTicket(app,actor,"retry");
     expect(queued.status).toBe("queued");
+    expect(await getAiApplyRun(queued.requestId!)).toMatchObject({current:true, ai_apply:{status:"scheduled",workerLabel:"Test PC"}});
+    expect(await getAiApplyRun(event)).toMatchObject({current:false, currentRunId:queued.requestId, ai_apply:{status:"routing_blocked", reason:"linkedin_submit_worker_unavailable"}});
     expect(await routeAiApplyTicket(app,actor,"retry")).toEqual(queued);
     const scheduled=await read();
     expect(scheduled).toMatchObject({owned:true,details:{status:"scheduled",workerLabel:"Test PC"}});
@@ -131,11 +160,41 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     expect((await read()).details.status).toBe("scheduled");
     await availability(null);
     expect((await read()).details.status).toBe("queued");
-    expect(await poll()).toMatchObject({requestId:queued.requestId});
+    const claim=await poll();
+    expect(claim).toMatchObject({requestId:queued.requestId});
     expect(await read()).toMatchObject({owned:true,details:{status:"leased",startedAt:expect.any(String),workerLastSeenAt:expect.any(String)}});
-    await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',completed_at=now(),result_hash=repeat('a',64),
-      result='{"status":"needs_human","reason":"missing_required_answers","missingQuestions":["Work onsite?"]}' WHERE id=$1`,[queued.requestId]);
-    expect(await read()).toMatchObject({owned:false,details:{reason:"missing_required_answers",missingQuestions:["Work onsite?"]}});
+    const workerResult = () => recordBrowserQueueResult(new Request("http://127.0.0.1/result",{
+      headers:{Authorization:"Bearer "+key,"x-browser-worker-lease":claim!.leaseToken},
+    }),claim!.requestId,{status:"needs_human",reason:"missing_required_answers",missingQuestions:["Work onsite?","Work weekends?"]});
+    expect(await workerResult()).toMatchObject({duplicate:false});
+    expect(await workerResult()).toMatchObject({duplicate:true});
+    expect(await read()).toMatchObject({owned:false,details:{reason:"missing_required_answers",missingQuestions:["Work onsite?","Work weekends?"]}});
+    const answerLink=aiApplyAnswerHref(candidate,app,"Work onsite?");
+    expect((await notices(answerLink)).map(row=>row.user_id)).toEqual(recipients);
+    expect((await notices(answerLink))[0].body).toContain("Work onsite?");
+    await db.client!.query("DELETE FROM candidate_application_team WHERE user_id=$1",[grunter]);
+    expect(await aiNoticeMembership(grunter)).toEqual([]);
+    await db.client!.query("UPDATE profiles SET is_active=true WHERE user_id=$1",[inactive]);
+    await syncAiApplyStaffNotices({recipient:inactive,candidates:await aiNoticeMembership(inactive)});
+    expect((await notices(answerLink)).map(row=>row.user_id)).toContain(inactive);
+    expect((await notices(runLink)).map(row=>row.user_id)).not.toContain(inactive);
+    await approveAiTicketAnswer(app,manager,{question:"Work onsite?", valueType:"boolean", answer:true});
+    const remainingLink=aiApplyAnswerHref(candidate,app,"Work weekends?");
+    const stillAssigned=[manager,secondGrunter,inactive].sort();
+    expect((await notices(remainingLink)).map(row=>row.user_id)).toEqual(stillAssigned);
+    await approveAiTicketAnswer(app,manager,{question:"Work weekends?", valueType:"boolean", answer:false});
+    const completed=await notices(aiApplyRunHref(queued.requestId!));
+    expect(completed.map(row=>row.user_id)).toEqual(stillAssigned);
+    expect(completed.every(row=>row.read_at && row.body.includes("no pending answers"))).toBe(true);
+    await db.client!.query("INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role) VALUES($1,$2,'grunter')",[candidate,grunter]);
+    await syncAiApplyStaffNotices({recipient:grunter,candidates:[candidate]});
+    // User-facing listing and count both exclude notices from a previous appointment.
+    const loggedIn=vi.spyOn(auth,"getCurrentUserContext").mockResolvedValue({user:{id:grunter},profile:{user_id:grunter}} as NonNullable<Awaited<ReturnType<typeof auth.getCurrentUserContext>>>);
+    try {
+      await db.client!.query("INSERT INTO notifications(id,user_id,type,title) VALUES(gen_random_uuid(),$1,'info','Other team update')",[grunter]);
+      const feed=await listNotifications(new NextRequest("http://localhost/api/notifications?page=1"));
+      expect(await feed.json()).toMatchObject({total:1,notifications:[{title:"Other team update"}]});
+    } finally { loggedIn.mockRestore(); }
     await db.client!.query(statement,values);
     expect((await db.client!.query("SELECT 1 FROM browser_worker_queue_handoffs")).rowCount).toBe(0);
     const {rows}=await db.client!.query("SELECT application_stage,applied_at FROM applications WHERE id=$1",[app]);
@@ -187,12 +246,20 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       VALUES($1,$2,$3,$4,$5,$6,'stale','ai_apply','https://www.linkedin.com/jobs/view/12345','Apply to Test company',
         repeat('a',64),repeat('b',64),$7,$8,repeat('c',64),60,now()-interval '16 minutes')`,[requestId,ticket,candidate,job,latePc,actor,pdf,resume]);
     expect(await read(ticket)).toMatchObject({owned:false,details:{reason:"worker_pickup_timed_out",startedAt:null}});
+    const member=(await db.client!.query("SELECT user_id FROM candidate_application_team WHERE candidate_id=$1 AND assignment_role='manager'",[candidate])).rows[0].user_id;
+    const catchUp=()=>syncAiApplyStaffNotices({recipient:member,candidates:[candidate]});
+    const lateNotices=async ()=>(await db.client!.query("SELECT id,body FROM notifications WHERE user_id=$1 AND link=$2",[member,aiApplyRunHref(requestId)])).rows;
+    await catchUp();
+    const projected=await lateNotices();
+    expect(projected).toHaveLength(1);
     await availability(nextOpening(),lateKey);
     expect(await read(ticket)).toMatchObject({owned:false,details:{reason:"worker_pickup_timed_out"}});
     await claimBrowserQueueJob(new Request("http://127.0.0.1/claims",{headers:{Authorization:"Bearer "+lateKey}}),
       {profiles:[{candidateId:candidate,profileRef:candidate,profileVersion:"test"}]});
     const row=await db.client!.query("SELECT status,started_at FROM browser_worker_queue_jobs WHERE id=$1",[requestId]);
     expect(row.rows[0]).toEqual({status:"failed",started_at:null});
+    await catchUp();
+    expect(await lateNotices()).toEqual(projected);
     expect(await read(ticket)).toMatchObject({owned:false,details:{reason:"worker_pickup_timed_out"}});
   });
 

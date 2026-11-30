@@ -256,7 +256,7 @@ export function CandidateApplicationFactsPanel({
       <section className="card" style={{ marginBottom: 20 }}>
         <h3>Application Readiness and Answers</h3>
         <p className="muted">{summary}</p>
-        <p className="muted">Managers and admins manage the full answer library. Staff can open a returned ticket’s questions from the Application Queue.</p>
+        <p className="muted">Managers and admins manage the full answer library. Open a ticket’s question from your notification or its AI run details to save an approved answer.</p>
       </section>
     );
   }

@@ -19,6 +19,18 @@ export interface AiApplyActivity {
   missingQuestions: string[];
 }
 
+export interface AiApplyQueueTicket {
+  id: string;
+  app_number: number | null;
+  candidates: { id: string; name: string } | null;
+  jobs: { id: string; title: string; company: string | null } | null;
+  ai_apply: AiApplyActivity;
+}
+
+export type LinkedAiApplyTicket = AiApplyQueueTicket & { current: boolean; currentRunId: string | null };
+
+export const aiApplyRunHref = (runId: string) => `/ai-apply-queue?run=${encodeURIComponent(runId)}`;
+
 const states: Record<string, [string, string]> = {
   pilot_paused: ["Pilot paused", "badge-warning"],
   scheduled: ["Waiting for working hours", "badge-info"],
@@ -94,6 +106,19 @@ const reasons: Record<string, string> = {
   unsupported_question_control: "The worker could not fill a question using the controls on this form.",
   unsupported_application_step: "The worker stopped at an unrecognized application step.",
   step_did_not_advance: "The worker could not confirm that the application advanced to the next step.",
+  unsupported_advance_control: "The worker could not verify which button would advance the form. Check the draft on the registered PC.",
+  unsupported_resume_step: "The worker could not identify a supported résumé upload field. Check the upload step in the draft.",
+  step_controls_changed: "The site changed the fields while the worker was filling the form. Inspect the current draft before retrying.",
+  step_validation_blocked: "The site marked a field as invalid. Check the validation message on the application form.",
+  approved_answers_changed: "Approved answers changed or expired during this attempt. Review the candidate’s current answers before retrying.",
+  final_review_not_verified: "The worker could not verify that the final draft still matched the reviewed answers and résumé.",
+  unexpected_navigation: "The browser left the expected posting or opened an unexpected page. Compare the draft with the saved job link.",
+  unexpected_dialog: "An unexpected dialog prevented the worker from verifying the application form. Inspect the candidate’s browser.",
+  apply_dialog_not_visible: "The application dialog did not appear after the worker activated Apply. Check the posting on the registered PC.",
+  submission_unknown: "TalentOS has no verified receipt for this submission attempt. Check the employer’s application history.",
+  claude_timeout: "The worker timed out while matching a screening answer. Check the signed-in Claude session on the registered PC.",
+  claude_unavailable: "The worker could not reach Claude to match a screening answer. Check the configured account on the registered PC.",
+  claude_response_invalid: "The worker could not verify Claude’s answer against the candidate’s approved facts. Review the candidate’s answers.",
   lease_expired: "The worker lease ended before a result was recorded.",
   worker_lease_expired: "The worker lease ended before a result was recorded. Check the worker PC.",
   worker_pickup_timed_out: "The PC did not claim the ticket in time. Check the worker and selected candidate profile before retrying.",
@@ -123,7 +148,38 @@ export function aiApplyReason(code: string): string {
   if (code.startsWith(prefix) && Object.hasOwn(externalDestinations,site)) {
     return `LinkedIn directs applicants to ${externalDestinations[site]}. Verify the employer’s application URL on the job and qualify that destination separately.`;
   }
-  return reasons[code] ?? code.replaceAll("_", " ");
+  return reasons[code] ?? "The worker reported an issue without further details. Check the ticket and the recorded reason before retrying.";
+}
+
+export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: string, applicationId: string, jobId?: string) {
+  if (!["needs_human", "routing_blocked", "failed", "submission_unknown", "receipt_sync_pending"].includes(activity.status) ||
+      activity.reason === "review_handoff_pending") return null;
+  const ticket = `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
+  const reason = activity.reason ?? "";
+  if (activity.status === "receipt_sync_pending") return null; // The reconciliation button is in the open dialog.
+  if (activity.status !== "submission_unknown") {
+    if (activity.missingQuestions?.length) return null; // Each question links to its own editor.
+    if (["missing_required_answers", "missing_verified_contact", "linkedin_missing_verified_contact", "invalid_approved_answer",
+        "approved_answers_load_failed", "approved_answers_changed", "claude_response_invalid", "employer_unverified_prefill"].includes(reason)) {
+      return { label: "Review candidate answers", href: `/candidates/${encodeURIComponent(candidateId)}?tab=Profile+Overview#application-readiness` };
+    }
+    if (["candidate_inactive", "candidate_not_applying"].includes(reason)) {
+      return { label: "Open candidate profile", href: `/candidates/${encodeURIComponent(candidateId)}` };
+    }
+    if (["approved_pdf_unavailable", "resume_not_verified", "resume_unavailable", "resume_download_or_verification_failed"].includes(reason)) {
+      return { label: "Check the ticket’s résumé", href: ticket };
+    }
+    if (/^(chrome_|worker_|submission_endpoint_|submission_worker_|linkedin_submit_worker_|employer_worker_)/.test(reason) ||
+        ["candidate_profile_not_registered", "multiple_candidate_workers", "lease_expired", "linkedin_sign_in_required",
+          "employer_sign_in_required", "candidate_identity_not_verified", "candidate_email_not_verified", "claude_timeout", "claude_unavailable"].includes(reason)) {
+      return { label: "Check worker setup", href: ticket + "#worker-setup" };
+    }
+    if (jobId && (/^(posting_|external_apply_)/.test(reason) ||
+        ["unsupported_platform", "unsupported_open_control", "employer_form_unverified", "browser_portal_not_qualified", "wrong_linkedin_posting"].includes(reason))) {
+      return { label: "Check the job and application URL", href: `/jobs/${encodeURIComponent(jobId)}` };
+    }
+  }
+  return { label: "Open this application ticket", href: ticket };
 }
 
 export function canRetryAiApply(status: string): boolean {

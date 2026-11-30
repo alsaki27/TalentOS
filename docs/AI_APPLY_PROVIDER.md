@@ -2,6 +2,12 @@
 
 The Application Queue hands an eligible reviewed pilot ticket to its registered worker PC. For an already-reviewed LinkedIn ticket, staff can click **Submit LinkedIn application** directly on the row. With one compatible registered PC, the first click queues the full browser submission. If multiple PCs qualify, staff choose the PC. An accepted queue request shows up in the AI Auto Apply Queue; **AE Applied** requires a confirmed receipt. Candidates outside the pilot retain the existing **Prepare LinkedIn** draft action.
 
+## Assigning staff to handle blocked tickets
+
+Apply migration `156_candidate_application_team.sql` to enable candidate team assignments. In **Candidate → Profile Overview → Application team**, an admin or manager can assign one Application Manager and multiple Application Grunters. Save the team for each candidate who needs alerts.
+
+When a ticket needs staff, its assigned team receives an in-app notification. For missing answers, the link opens the exact candidate and ticket with the employer’s question selected. Saving an approved answer updates the alert to the next pending question. For other issues, the alert opens the recorded attempt in **AI Apply Queue**, with its reason and available actions. An older attempt remains available after a retry.
+
 ## LinkedIn Easy Apply in the candidate’s browser
 
 Apply migrations 152 through 155 in order. To pilot one reviewed ticket, configure `AI_APPLY_ROLLOUT=pilot`, `AI_APPLY_PILOT_CANDIDATE_IDS` with the candidate UUID, and `AI_APPLY_PILOT_APPLICATION_IDS` with the ticket UUID. Enable `BROWSER_WORKER_QUEUE_ENABLED`, `AI_APPLY_QUEUE_ENABLED`, `AI_APPLY_SUBMISSION_ENABLED` and the separate `AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED` switch. Configure the updated PC worker to advertise `https://www.linkedin.com` with the candidate’s registered profile. The LinkedIn switch defaults to off. Enrolled rows then display a paused submission action. An explicit submit request cannot fall back to a draft. Keep the AI queue enabled while reconciling any in-flight or uncertain tickets.
