@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/db/neon", () => ({
@@ -35,6 +36,43 @@ describe("application queue query", () => {
       expect(vi.mocked(query).mock.calls[2][0]).not.toContain("AND NOT ((ai_state.status");
       expect(vi.mocked(query).mock.calls[2][1]?.[0]).toEqual([]);
     } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("paginates and counts only activity with a currently assigned worker", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+    const db = new DatabaseSync(":memory:");
+    try {
+      await listApplicationQueue({ view: "ai_apply_history", search: "engineer", page: 2, pageSize: 10 });
+      const [rowsSql, rowsParams] = vi.mocked(query).mock.calls[0];
+      const [countsSql, countsParams] = vi.mocked(queryOne).mock.calls[0];
+      const predicate = countsSql.match(/COUNT\(\*\) FILTER \(WHERE ([^\n]+)\)::int AS "ai_apply_history"/)?.[1];
+      expect(predicate).toBeTruthy();
+      expect(rowsSql.slice(0, rowsSql.lastIndexOf("ORDER BY"))).toContain(`AND (${predicate})`);
+      expect(rowsParams?.slice(0, -2)).toEqual(countsParams);
+      expect(countsParams).toContain("%engineer%");
+      expect(rowsParams?.slice(-2)).toEqual([10, 10]);
+
+      // Exercise the same predicate used for both rows and totals. A new handoff can
+      // hide the previous worker, and an assigned worker can have no display label.
+      const visible = db.prepare(`WITH activity(ticket, status, worker_id, label) AS (
+        VALUES ('never assigned', 'routing_blocked', NULL, NULL),
+               ('new handoff', 'routing_blocked', 'older-pc', 'Lab'),
+               ('id fallback', 'needs_human', 'pc-1', NULL),
+               ('queued', 'queued', 'pc-2', 'Lab'))
+        SELECT ai_state.ticket FROM activity ai_state
+        JOIN activity ai_job USING (ticket) JOIN activity ai_pc USING (ticket)
+        WHERE ${predicate} ORDER BY ai_state.ticket`).all();
+      expect(visible.map(row => row.ticket)).toEqual(["id fallback", "queued"]);
+
+      for (const view of ["ai_apply_attention", "ai_apply", "all"]) {
+        await listApplicationQueue({ view });
+        expect(vi.mocked(query).mock.lastCall![0]).not.toContain(`AND (${predicate})`);
+      }
+    } finally {
+      db.close();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("projects every workflow field referenced through the lateral alias", async () => {
