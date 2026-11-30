@@ -37,10 +37,15 @@ export async function startAudioUpload(file: PreparationUpload, scope: string) {
     const iv = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", sessionKey(), iv);
     cipher.setAAD(Buffer.from(scope));
-    const encrypted = Buffer.concat([cipher.update(JSON.stringify(session)), cipher.final()]);
+    // Workers requires bytes when Cipher.update has no input encoding.
+    const encrypted = Buffer.concat([cipher.update(Buffer.from(JSON.stringify(session), "utf8")), cipher.final()]);
     const handle = Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64url");
     return NextResponse.json({ handle }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (cause) {
+    console.error("[interview-audio] Could not create upload session", {
+      name: cause instanceof Error ? cause.name : "unknown",
+      status: (cause as { status?: number } | null)?.status,
+    });
     return error("SharePoint could not start the recording upload.", 502);
   }
 }
