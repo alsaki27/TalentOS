@@ -66,7 +66,7 @@ describe("evidence resume pipeline", () => {
     const send = vi.fn(async () => ({ stopReason: "end_turn", content: [{ type: "text" as const, text: JSON.stringify({ prioritize: [selected.id] }) }] }));
     const result: any = await stage.finish(await sendEvidenceTask(task, { send }, { max_output_tokens: 300 }));
     expect(send).toHaveBeenCalledTimes(1);
-    expect(result.draft.skills).toContainEqual({ title: "Verified skills", skills: ["Kubernetes"] });
+    expect(result.draft.skills).toEqual([{ title: "Platforms", skills: ["Kubernetes", "Linux"] }]);
     expect(result.draft.experience[0].bullets).toEqual(["Reviewed deployment workflows before release."]);
     expect(result.draft.experience[0].endDate).toBe("2023");
     const mixed: any = await stage.finish({ prioritize: ["fabricated-evidence", selected.id] });
@@ -77,6 +77,117 @@ describe("evidence resume pipeline", () => {
     expect(recovered.draft.prioritizedIds).not.toContain("fabricated-evidence");
     await expect(stage.finish({ prioritize: [42] })).rejects.toThrow("unknown evidence");
   });
+
+  it("places confirmed job skills in the base categories through every stage and Studio reopen", async () => {
+    const ctx = context();
+    const base = ctx.baseResume.content as any;
+    base.skills = [
+      { name: "Languages", skills: ["Python"] },
+      { name: "Infrastructure", skills: ["Linux"] },
+      { name: "Web", skills: ["HTML"] },
+    ];
+    ctx.verifiedSkills = ["Kubernetes", "React", "PYTHON", "Unrelated tool"];
+    ctx.sourceOfTruth = { confirmedSkills: ["Kubernetes"] } as any;
+    ctx.job.description = "Required qualifications\nMust use Kubernetes and React with Python and Linux.";
+    const original = JSON.stringify(base);
+    const forge = await prepareEvidenceStage("application_resume_forge", ctx, 6000);
+    const payload = JSON.parse(forge.providerTask!.body);
+    expect(payload.skillCategories.map((group: any) => group.name)).toEqual(["Languages", "Infrastructure", "Web"]);
+    const ids = ["Kubernetes", "React"].map(text => payload.proof.find((item: any) => item.text === text).id);
+    const categories = ["Infrastructure", "Web"];
+    const selected = { prioritize: ids, skillCategories: ids.map((evidenceId, index) => ({ evidenceId, category: categories[index] })) };
+    expect(forge.providerTask!.schema).toMatchObject({ properties: { skillCategories: {
+      items: { properties: { category: { enum: ["Languages", "Infrastructure", "Web"] } } },
+    } } });
+    const forged: any = await forge.finish(selected);
+    const expected = [
+      { title: "Languages", skills: ["Python"] },
+      { title: "Infrastructure", skills: ["Kubernetes", "Linux"] },
+      { title: "Web", skills: ["React", "HTML"] },
+    ];
+    expect(forged.draft.skills).toEqual(expected);
+    ctx.previousOutputs.application_resume_forge = { data: forged.draft } as any;
+    const panel = await prepareEvidenceStage("application_hiring_panel", ctx, 6000);
+    const reviewed = await panel.finish({ atsScore: 8, recruiterScore: 8, roleFitScore: 8, risk: "clear", issues: [] });
+    ctx.previousOutputs.application_hiring_panel = { data: reviewed } as any;
+    const polish = await prepareEvidenceStage("application_final_polish", ctx, 6000);
+    expect(polish.task).toBeNull();
+    const polished: any = await polish.finish();
+    expect(polished.skills).toEqual(expected);
+    ctx.previousOutputs.application_final_polish = { data: polished } as any;
+    const opportunities = await prepareEvidenceStage("application_opportunity_reviewer", ctx, 6000);
+    ctx.previousOutputs.application_opportunity_reviewer = { data: await opportunities.finish() } as any;
+    const release = await prepareEvidenceStage("application_release_editor", ctx, 6000);
+    const released: any = await release.finish();
+    expect(released.skills).toEqual(expected);
+    expect(released.unresolvedWarnings).toEqual([]);
+    expect(released.exportReady).toBe(true);
+    const editor = studioDocumentToResumeData(JSON.parse(JSON.stringify(released.studioDocument)));
+    expect(editor.skills.categorized.map(({ name, skills }) => ({ title: name, skills }))).toEqual(expected);
+    const reopened = studioDocumentToResumeData(mergeResumifyEditorIntoBaseResume(released.studioDocument, editor));
+    expect(reopened.skills).toEqual(editor.skills);
+    expect(JSON.stringify(base)).toBe(original);
+    expect(JSON.stringify(released.skills)).not.toMatch(/Verified|Unrelated|PYTHON/);
+  });
+
+  it("rejects invented category headings without changing a base skill's category", async () => {
+    const ctx = context();
+    (ctx.baseResume.content as any).skills.push({ name: "Languages", skills: ["Python"] });
+    const stage = await prepareEvidenceStage("application_resume_forge", ctx, 6000);
+    const proof = JSON.parse(stage.providerTask!.body).proof;
+    const extra = proof.find((item: any) => item.text === "Kubernetes");
+    const result: any = await stage.finish({ prioritize: [extra.id], skillCategories: [
+      { evidenceId: extra.id, category: "Verified skills" },
+      { evidenceId: "s0", category: "Languages" },
+    ] });
+    expect(result.draft.skills).toEqual([
+      { title: "Platforms", skills: ["Linux"] }, { title: "Languages", skills: ["Python"] },
+    ]);
+    expect(result.draft.reviewerWarnings).toContain("Confirm an existing skill category for Kubernetes.");
+  });
+
+  it("retains category choices for overlooked skills accepted by the release editor", async () => {
+    const ctx = context();
+    (ctx.baseResume.content as any).skills = [
+      { name: "Platforms", skills: ["Linux"] }, { name: "Web", skills: ["HTML"] },
+    ];
+    ctx.verifiedSkills = ["Kubernetes", "React"];
+    ctx.job.description = "Required qualifications\nMust know Kubernetes and React.";
+    const forge = await prepareEvidenceStage("application_resume_forge", ctx, 6000);
+    const forged: any = await forge.finish({ prioritize: [] });
+    ctx.previousOutputs.application_resume_forge = { data: forged.draft } as any;
+    const polish = await prepareEvidenceStage("application_final_polish", ctx, 6000);
+    ctx.previousOutputs.application_final_polish = { data: await polish.finish() } as any;
+    const opportunity = await prepareEvidenceStage("application_opportunity_reviewer", ctx, 6000);
+    const proof = JSON.parse(opportunity.task!.body).proof;
+    const chosen = proof.filter((item: any) => item.additional);
+    const selections = { prioritize: chosen.map((item: any) => item.id), skillCategories: chosen.map((item: any) => ({
+      evidenceId: item.id, category: item.text === "React" ? "Web" : "Platforms",
+    })) };
+    ctx.previousOutputs.application_opportunity_reviewer = { data: await opportunity.finish(selections) } as any;
+    const release = await prepareEvidenceStage("application_release_editor", ctx, 6000);
+    expect(JSON.parse(release.task!.body).skillCategories).toHaveLength(2);
+    const react = chosen.find((item: any) => item.text === "React");
+    const result: any = await release.finish({ prioritize: [react.id] });
+    expect(result.skills).toEqual([
+      { title: "Platforms", skills: ["Linux"] }, { title: "Web", skills: ["React", "HTML"] },
+    ]);
+    expect(result.unresolvedWarnings).not.toContain("Confirm an existing skill category for React.");
+  });
+
+  it.each([[], ["Linux"], { mode: "simple", simple: ["Linux"], categorized: [] }])(
+    "keeps flat skills flat without adding a provenance heading for %j", async skills => {
+      const ctx = context();
+      (ctx.baseResume.content as any).skills = skills;
+      const stage = await prepareEvidenceStage("application_resume_forge", ctx, 6000);
+      const proof = JSON.parse(stage.providerTask!.body).proof;
+      const extra = proof.find((item: any) => item.text === "Kubernetes");
+      const result: any = await stage.finish({ prioritize: [extra.id] });
+      expect(result.draft.skills).toEqual([{ title: "Skills", skills: skills instanceof Array && !skills.length
+        ? ["Kubernetes"] : ["Kubernetes", "Linux"] }]);
+      expect(result.draft.reviewerWarnings).toEqual([]);
+    },
+  );
 
   it("sends only IDs actually included after trimming proof and constrains the response", async () => {
     const ctx = context();

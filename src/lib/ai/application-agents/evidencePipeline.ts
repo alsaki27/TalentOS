@@ -25,7 +25,8 @@ const reviewSchema = compactSchema({
 type Evidence = { id: string; text: string; scope: "skill" | "bullet"; group?: string; role?: number; additional?: boolean };
 type Requirement = { id: string; text: string; strength: "required" | "preferred" | "unclear"; supported: string[] };
 type Review = ReviewScoreV1 & { risk: "clear" | "unknown" | "conflict"; evidenceIssues: { evidenceId: string; detail: string; material: boolean }[] };
-type PrioritizedDraft = ResumeDraftV1 & { prioritizedIds: string[]; reviewerWarnings?: string[] };
+type SkillCategory = { evidenceId: string; category: string };
+type PrioritizedDraft = ResumeDraftV1 & { prioritizedIds: string[]; skillCategories?: SkillCategory[]; reviewerWarnings?: string[] };
 type EvidenceTask = { system: string; body: string; schema: Record<string, unknown> };
 export type EvidenceStage = {
   task: EvidenceTask | null;
@@ -88,14 +89,15 @@ function getInput(ctx: AgentContext) {
   }
   const proof: Evidence[] = [];
   const skillSeen = new Set<string>();
-  function addSkill(text: string, group: string, additional: boolean) {
+  function addSkill(text: string, group: string | undefined, additional: boolean) {
     if (!text || skillSeen.has(normalized(text))) return;
     skillSeen.add(normalized(text));
     proof.push({ id: `s${proof.length}`, scope: "skill", text, group, additional });
   }
   for (const group of baseSkills) for (const skill of group.skills) addSkill(skill, group.title, false);
+  const categoryNames = [...new Set(baseSkills.map(group => group.title))];
   for (const skill of [...(ctx.sourceOfTruth?.confirmedSkills ?? []), ...ctx.verifiedSkills]) {
-    addSkill(readResumeText(skill), "Verified skills", true);
+    addSkill(readResumeText(skill), categoryNames.length <= 1 ? categoryNames[0] ?? "Skills" : undefined, true);
   }
   experience.forEach((role, roleIndex) => role.bullets.forEach((text, index) => {
     proof.push({ id: `b${roleIndex}.${index}`, scope: "bullet", text, role: roleIndex });
@@ -158,25 +160,59 @@ function jobAnalysis(ctx: AgentContext, requirements: Requirement[]): JobAnalysi
   };
 }
 
-function applySelection(source: ReturnType<typeof getInput>, selected: string[]): PrioritizedDraft {
+function withSkillCategories(task: EvidenceTask | null, source: ReturnType<typeof getInput>, proof: Evidence[]): EvidenceTask | null {
+  const ungrouped = proof.filter(item => item.scope === "skill" && item.additional && !item.group);
+  if (!task || !ungrouped.length) return task;
+  const categories = source.draft.skills.map(group => ({ name: group.title, examples: group.skills.slice(0, 4) }));
+  return {
+    ...task,
+    system: task.system + ' For each prioritized additional skill, include one skillCategories entry with its evidenceId and the best matching category name from skillCategories in the input. Use the existing category meanings and examples. Never create or rename categories or use verification/source labels as resume headings. Use an empty skillCategories array when no additional skills are selected.',
+    body: JSON.stringify({ ...JSON.parse(task.body), skillCategories: categories }),
+    schema: compactSchema({
+      ...record(task.schema.properties),
+      skillCategories: { type: "array", items: compactSchema({
+        evidenceId: { type: "string", enum: ungrouped.map(item => item.id) },
+        category: { type: "string", enum: [...new Set(categories.map(group => group.name))] },
+      }) },
+    }),
+  };
+}
+
+function applySelection(source: ReturnType<typeof getInput>, selected: string[], answer?: unknown, previous: SkillCategory[] = []): PrioritizedDraft {
   const byId = new Map(source.proof.map(proof => [proof.id, proof]));
   const priorities = [...new Set(selected)].flatMap(id => byId.get(id) ?? []);
   const orderedIds = new Set(priorities.map(item => item.id));
   const remaining = source.proof.filter(item => !orderedIds.has(item.id) && !item.additional);
   const all = [...priorities, ...remaining];
-  const groups = new Map<string, string[]>();
+  const categories = new Set(source.draft.skills.map(group => group.title));
+  const assignments = new Map<string, string>();
+  for (const entry of [...previous, ...rows(record(answer).skillCategories)]) {
+    const { evidenceId, category } = record(entry);
+    if (typeof evidenceId === "string" && typeof category === "string" && categories.has(category)) {
+      assignments.set(evidenceId, category);
+    }
+  }
+  const groups = new Map(source.draft.skills.map(group => [group.title, [] as string[]]));
+  const reviewerWarnings: string[] = [];
   for (const item of all) {
-    if (item.scope !== "skill" || !item.group) continue;
-    const list = groups.get(item.group) ?? [];
+    if (item.scope !== "skill") continue;
+    const group = item.group ?? assignments.get(item.id);
+    if (!group) {
+      reviewerWarnings.push(`Confirm an existing skill category for ${item.text}.`);
+      continue;
+    }
+    const list = groups.get(group) ?? [];
     list.push(item.text);
-    groups.set(item.group, list);
+    groups.set(group, list);
   }
   const experience: ExperienceEntry[] = source.draft.experience.map((entry, role) => ({
     ...entry, bullets: all.filter(item => item.role === role).map(item => item.text),
   }));
   return {
-    ...source.draft, skills: Array.from(groups, ([title, skills]) => ({ title, skills })),
-    experience, prioritizedIds: Array.from(orderedIds),
+    ...source.draft, skills: Array.from(groups, ([title, skills]) => ({ title, skills })).filter(group => group.skills.length),
+    experience, prioritizedIds: Array.from(orderedIds), reviewerWarnings,
+    skillCategories: Array.from(assignments, ([evidenceId, category]) => ({ evidenceId, category }))
+      .filter(item => orderedIds.has(item.evidenceId)),
   };
 }
 
@@ -204,13 +240,11 @@ export async function prepareEvidenceStage(agent: ApplicationAgentId, ctx: Agent
   const prior = ctx.previousOutputs.application_resume_forge?.data as PrioritizedDraft | undefined;
   const review = ctx.previousOutputs.application_hiring_panel?.data as Review | undefined;
   const polished = ctx.previousOutputs.application_final_polish?.data as PrioritizedDraft | undefined;
-  const opportunity = ctx.previousOutputs.application_opportunity_reviewer?.data as { selected: string[] } | undefined;
+  const opportunity = ctx.previousOutputs.application_opportunity_reviewer?.data as { selected: string[]; skillCategories?: SkillCategory[] } | undefined;
   switch (agent) {
     case "application_resume_forge": {
-      // Keep the original checkpoint fingerprint so these inputs still find
-      // their prior paid result. The provider sees only selectable references.
-      const task = proof.length > 1 || proof.some(item => item.additional)
-        ? { system: instructions + " Prioritize only the existing resume evidence that best fits the job. Return an empty list if no useful change.", schema: selectionSchema, body: JSON.stringify(evidencePayload) } : null;
+      const task = withSkillCategories(proof.length > 1 || proof.some(item => item.additional)
+        ? { system: instructions + " Prioritize only the existing resume evidence that best fits the job. Return an empty list if no useful change.", schema: selectionSchema, body: JSON.stringify(evidencePayload) } : null, source, proof);
       const offeredRequirements = requirements.map(item => ({ ...item, match: item.match.filter(id => allowed.has(id)) }));
       const fallbackSelection = {
         prioritize: [...new Set(offeredRequirements.flatMap(item => item.match))],
@@ -219,8 +253,8 @@ export async function prepareEvidenceStage(agent: ApplicationAgentId, ctx: Agent
         task,
         providerTask: task ? {
           system: task.system + ' Return {"prioritize":[...]} with IDs copied from proof[].id.',
-          schema: compactSchema({ prioritize: { type: "array", items: { type: "string", enum: [...allowed] } } }),
-          body: JSON.stringify({ ...evidencePayload, requirements: offeredRequirements }),
+          schema: compactSchema({ ...record(task.schema.properties), prioritize: { type: "array", items: { type: "string", enum: [...allowed] } } }),
+          body: JSON.stringify({ ...JSON.parse(task.body), requirements: offeredRequirements }),
         } : undefined,
         fallbackSelection,
         finish: async answer => {
@@ -232,7 +266,7 @@ export async function prepareEvidenceStage(agent: ApplicationAgentId, ctx: Agent
             : readSelection(answer, allowed);
           const selected = verified.length === 0 && Array.isArray(requested) && requested.length > 0
             ? fallbackSelection.prioritize : verified;
-          return { jobAnalysis: jobAnalysis(ctx, source.requirements), draft: applySelection(source, selected) };
+          return { jobAnalysis: jobAnalysis(ctx, source.requirements), draft: applySelection(source, selected, answer) };
         },
       };
     }
@@ -315,14 +349,14 @@ export async function prepareEvidenceStage(agent: ApplicationAgentId, ctx: Agent
     case "application_final_polish": {
       const issues = review?.evidenceIssues.filter(issue => issue.material) ?? [];
       const editable = new Set(issues.map(issue => issue.evidenceId).filter(id => allowed.has(id)));
-      const task = editable.size > 0 ? {
+      const task = withSkillCategories(editable.size > 0 ? {
         system: instructions + " Select only the supplied evidence IDs that resolve the review findings." + selectionFormat,
         schema: selectionSchema, body: JSON.stringify({ issues, proof: proof.filter(item => editable.has(item.id)) }),
-      } : null;
-      return { task, finish: async answer => ({
-        ...applySelection(source, [...readSelection(answer, editable), ...(prior?.prioritizedIds ?? [])]),
-        reviewerWarnings: issues.map(issue => issue.detail),
-      }) };
+      } : null, source, proof.filter(item => editable.has(item.id)));
+      return { task, finish: async answer => {
+        const draft = applySelection(source, [...readSelection(answer, editable), ...(prior?.prioritizedIds ?? [])], answer, prior?.skillCategories);
+        return { ...draft, reviewerWarnings: [...draft.reviewerWarnings ?? [], ...issues.map(issue => issue.detail)] };
+      } };
     }
     case "application_opportunity_reviewer": {
       const included = new Set([
@@ -332,11 +366,14 @@ export async function prepareEvidenceStage(agent: ApplicationAgentId, ctx: Agent
       const related = requirements.filter(item => item.strength === "required" &&
         !item.match.some(id => included.has(id)));
       const opportunities = new Set(related.flatMap(item => item.match).filter(id => allowed.has(id)));
-      const task = opportunities.size ? {
+      const task = withSkillCategories(opportunities.size ? {
         system: instructions + " Pick up to three pieces of materially useful overlooked evidence." + selectionFormat,
         schema: selectionSchema, body: JSON.stringify({ requirements: related, proof: proof.filter(item => opportunities.has(item.id)) }),
-      } : null;
-      return { task, finish: async answer => ({ selected: readSelection(answer, opportunities).slice(0, 3) }) };
+      } : null, source, proof.filter(item => opportunities.has(item.id)));
+      return { task, finish: async answer => {
+        const selected = readSelection(answer, opportunities).slice(0, 3);
+        return { selected, skillCategories: applySelection(source, selected, answer).skillCategories };
+      } };
     }
     case "application_release_editor": {
       const proposals = opportunity?.selected ?? [];
@@ -344,13 +381,14 @@ export async function prepareEvidenceStage(agent: ApplicationAgentId, ctx: Agent
       const conflicts = proposals.length > 1 && requirements.some(item =>
         item.strength === "required" && item.match.filter(id => proposalIds.has(id)).length > 1,
       );
-      const task = conflicts ? {
+      const task = withSkillCategories(conflicts ? {
         system: instructions + " Accept only material proposals. Prefer specific existing proof over redundant emphasis. Return evidence IDs in priority order." + selectionFormat,
         schema: selectionSchema, body: JSON.stringify({ proposals: proof.filter(item => proposalIds.has(item.id)), requirements }),
-      } : null;
+      } : null, source, proof.filter(item => proposalIds.has(item.id)));
       return { task, finish: async answer => {
-        const draft = applySelection(source, [...(task ? readSelection(answer, proposalIds) : proposals), ...(polished?.prioritizedIds ?? [])]);
-        const issues = [...(polished?.reviewerWarnings ?? []), ...validateEmploymentChronology(draft.experience, draft.education, ctx.job)];
+        const draft = applySelection(source, [...(task ? readSelection(answer, proposalIds) : proposals), ...(polished?.prioritizedIds ?? prior?.prioritizedIds ?? [])], answer,
+          [...prior?.skillCategories ?? [], ...polished?.skillCategories ?? [], ...opportunity?.skillCategories ?? []]);
+        const issues = [...new Set([...(draft.reviewerWarnings ?? []), ...(polished?.reviewerWarnings ?? []), ...validateEmploymentChronology(draft.experience, draft.education, ctx.job)])];
         const resume: FinalResumeV1 = {
           ...draft, appliedIssueIds: [], rejectedIssueIds: [], unresolvedWarnings: issues,
           finalQaScore: review ? (review.atsScore + review.recruiterScore + review.roleFitScore) / 3 : 0,
