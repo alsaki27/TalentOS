@@ -18,6 +18,7 @@ export interface PortalDashboard {
   page: number;
   pageSize: number;
   totalPages: number;
+  statusCounts: Record<string, number>;
   sourceCounts: Record<string, number>;
   trend: { hourly24h: { bucket: string; count: number }[]; daily7d: { bucket: string; count: number }[]; monthly6m: { bucket: string; count: number }[] };
   actionItems: { id: string; type: "interview" | "follow_up"; title: string; description: string; due_at: string | null; href: string }[];

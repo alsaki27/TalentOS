@@ -77,18 +77,43 @@ describe("candidate portal read model", () => {
     expect(legacy?.time_zone).toBe("America/New_York");
     expect(result!.interviews.map((interview) => interview.time_zone)).toEqual(["America/Chicago", "America/New_York"]);
 
-    // The stage number, not the always-"Interview" round_name, is what
-    // actually distinguishes two timeline entries from each other.
+    // The stage number is shown within its round type.
     expect(chicago).toMatchObject({
-      label: "Interview rescheduled · Stage 1",
+      label: "Interview rescheduled · Interview Round 1",
       previous_scheduled_at: "2099-08-11T15:00:00.000Z",
       previous_time_zone: "America/New_York",
       scheduled_at: "2099-08-12T15:00:00.000Z",
     });
-    expect(legacy?.label).toBe("Interview scheduled · Stage 2");
+    expect(legacy?.label).toBe("Interview scheduled · Interview Round 2");
     expect(chicago?.rescheduled).toBe(true);
     expect(legacy?.rescheduled).toBe(false);
     expect(result!.interviews.map((interview) => interview.rescheduled)).toEqual([true, false]);
+  });
+  it("shows an existing Screening Round as stage 1 even when its saved round number follows an interview", async () => {
+    (queryOne as any).mockResolvedValueOnce({ id: "application-a", status: "interview", can_access_interview_details: true });
+    (query as any).mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { id: "screening", round_name: "Screening Round", round_type: "screening", round_number: 2,
+        scheduled_at: null, status: "planned", panel: [] },
+      { id: "interview", round_name: "Interview Round", round_type: "interview", round_number: 1,
+        scheduled_at: "2099-08-12T15:00:00.000Z", status: "scheduled", panel: [] },
+    ]).mockResolvedValueOnce([]);
+    const result = await getCandidatePortalApplicationDetail("candidate-a", "application-a");
+    expect(result!.interviews.map((stage) => [stage.id, stage.round_number, stage.type_round_number])).toEqual([
+      ["screening", 2, 1], ["interview", 1, 1],
+    ]);
+    expect(result!.timeline.find((event) => event.id === "interview:screening")?.label).toBe("Interview stage added · Screening Round 1");
+  });
+
+  it("keeps missing scheduling fields blank for undated screening rounds", async () => {
+    (queryOne as any).mockResolvedValueOnce({ id: "application-a", status: "interview", can_access_interview_details: true, job_id: "job-a" });
+    (query as any).mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { id: "screening", round_name: "Screening Round", round_type: "screening", round_number: 1,
+        scheduled_at: null, time_zone: null, duration_minutes: null, status: "planned", interview_format: null, panel: [] },
+    ]).mockResolvedValueOnce([]);
+    const result = await getCandidatePortalApplicationDetail("candidate-a", "application-a");
+    expect(result!.interviews[0]).toMatchObject({
+      round_type: "screening", scheduled_at: null, time_zone: null, duration_minutes: null, interview_format: null,
+    });
   });
 
   it("scopes the interview center and only includes candidate-visible updates", async () => {
@@ -130,4 +155,23 @@ describe("candidate portal read model", () => {
     expect(query).toHaveBeenCalledTimes(2);
     expect(vi.mocked(query).mock.calls[1][0]).toContain("FROM application_events");
   });
+  it("keeps Withdrawn distinct, includes it in Interview and excludes private notes from portal rows", async () => {
+    vi.mocked(query).mockImplementation(async (sql: string) => {
+      if (sql.includes("GROUP BY public_status_key")) return [
+        { public_status_key: "interview", count: "2" }, { public_status_key: "rejected", count: "3" },
+        { public_status_key: "withdrawn", count: "1" }, { public_status_key: "offer", count: "1" },
+      ] as any;
+      if (sql.includes("SELECT * FROM candidate_apps")) return [{
+        id: "withdrawn-app", status: "withdrawn", notes: "Private staff notes", missing_info: [],
+      }] as any;
+      return [];
+    });
+    const data = await buildCandidatePortalDashboardPage("candidate-a", "Candidate", { status: "Withdrawn" });
+    expect(data.statusCounts).toMatchObject({ Interview: 7, Rejected: 3, Withdrawn: 1 });
+    expect(data.applications[0].public_status.label).toBe("Withdrawn");
+    expect(data.applications[0]).not.toHaveProperty("notes");
+    const list = vi.mocked(query).mock.calls.find(([sql]) => sql.includes("SELECT * FROM candidate_apps"))!;
+    expect(list[1]).toContainEqual(["withdrawn"]);
+  });
+
 });

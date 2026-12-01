@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import ScorecardForm from "@/components/ScorecardForm";
 import ConsensusPanel from "@/components/ConsensusPanel";
 import { formatZonedDateTime } from "@/lib/easternTime";
+import { INTERVIEW_ROUND_TYPES } from "@/lib/applicationInterviewPreparation";
 
 interface Profile {
   user_id: string;
@@ -37,7 +38,9 @@ interface Scorecard {
 interface InterviewDetail {
   id: string;
   round_name: string;
+  round_type?: "screening" | "interview";
   round_number: number;
+  type_round_number?: number;
   scheduled_at: string | null;
   time_zone: string;
   duration_minutes: number;
@@ -289,7 +292,7 @@ export default function InterviewDetailPage() {
         <div>
           <h1>{interview.round_name}</h1>
           <div className="page-kicker">
-            Round {interview.round_number} • {interview.applications?.candidates?.name ?? "—"} • {interview.applications?.jobs?.title ?? "—"}
+            {INTERVIEW_ROUND_TYPES[interview.round_type ?? "interview"]} {interview.type_round_number ?? interview.round_number} • {interview.applications?.candidates?.name ?? "—"} • {interview.applications?.jobs?.title ?? "—"}
           </div>
         </div>
         <div style={{ display: "flex", gap: 10 }}>

@@ -70,13 +70,13 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return NextResponse.json({ error: "Enter a date before scheduling this interview." }, { status: 400 });
   }
   if ("timeZone" in body || "time_zone" in body) {
-    const timeZone = body.timeZone ?? body.time_zone;
-    if (!isInterviewTimeZone(timeZone)) return NextResponse.json({ error: "Invalid time zone." }, { status: 400 });
+    const timeZone = "timeZone" in body ? body.timeZone : body.time_zone;
+    if (!isInterviewTimeZone(timeZone) && !(timeZone === null && !scheduledAt)) return NextResponse.json({ error: "Invalid time zone." }, { status: 400 });
     values.push(timeZone);
     sets.push(`time_zone = $${values.length}`);
   }
   if ("format" in body) {
-    if (body.format !== "online" && body.format !== "onsite") {
+    if (body.format !== null && body.format !== "online" && body.format !== "onsite") {
       return NextResponse.json({ error: "format must be \"online\" or \"onsite\"." }, { status: 400 });
     }
     values.push(body.format);

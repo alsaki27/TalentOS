@@ -2,7 +2,7 @@
 
 var STATUS_LABELS: Record<string, string> = {
   applied: "Applied",
-  replied: "Screening",
+  replied: "Interview",
   interview: "Interview",
   offer: "Offer",
   rejected: "Rejected",

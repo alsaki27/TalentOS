@@ -5,13 +5,16 @@ import Link from "next/link";
 import InterviewCard from "@/components/InterviewCard";
 import Pagination from "@/components/Pagination";
 import { formatZonedDate, formatZonedTime, zonedDateKey } from "@/lib/easternTime";
+import { INTERVIEW_ROUND_TYPES } from "@/lib/applicationInterviewPreparation";
 
 interface InterviewItem {
   id: string;
   schedule_id: string | null;
   application_id: string;
   round_name: string;
+  round_type?: "screening" | "interview";
   round_number: number;
+  type_round_number?: number;
   scheduled_at: string | null;
   time_zone: string;
   duration_minutes: number;
@@ -306,7 +309,7 @@ export default function InterviewsPage() {
                       </td>
                       <td>
                         <div style={{ fontWeight: 600 }}>{item.round_name}</div>
-                        <div className="muted" style={{ fontSize: 11 }}>Round {item.round_number}</div>
+                        {item.schedule_id && <div className="muted" style={{ fontSize: 11 }}>{INTERVIEW_ROUND_TYPES[item.round_type ?? "interview"]} {item.type_round_number ?? item.round_number}</div>}
                       </td>
                       <td>{formatDate(item.scheduled_at, item.time_zone)}</td>
                       <td>{formatTime(item.scheduled_at, item.time_zone)}</td>

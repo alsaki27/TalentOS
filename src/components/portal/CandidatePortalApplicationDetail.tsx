@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, ExternalLink, Video, Trash2, FileText } from "lucide-react";
 import { formatZonedDateTime } from "@/lib/easternTime";
-import { INTERVIEW_STAGE_STATUS, isInterviewAudio, safeMeetingUrl } from "@/lib/applicationInterviewPreparation";
+import { INTERVIEW_ROUND_TYPES, sortInterviewStages, INTERVIEW_STAGE_STATUS, isInterviewAudio, safeMeetingUrl } from "@/lib/applicationInterviewPreparation";
 import ApplicationPreparationFiles from "@/components/candidates/ApplicationPreparationFiles";
 import InterviewAudioPanel from "@/components/shared/InterviewAudioPanel";
 import type { InterviewPreparationFile } from "@/lib/applicationInterviewPreparation";
@@ -58,7 +58,7 @@ function PortalInterviewStage({ interview, audio, endpoint }: {
     <article className="portal-interview-stage" id={`interview-${interview.id}`} data-status={interview.status}>
       <header className="portal-interview-stage-header">
         <div>
-          <span className="portal-interview-stage-number">Stage {interview.round_number}</span>
+          <span className="portal-interview-stage-number">{INTERVIEW_ROUND_TYPES[interview.round_type ?? "interview"]} · Stage {interview.type_round_number ?? interview.round_number}</span>
           <h3>{interview.round_name || "Interview"}</h3>
         </div>
         <div className="portal-interview-statuses">
@@ -282,7 +282,7 @@ export default function CandidatePortalApplicationDetail({ application, resume, 
             {application.interviews.length ? (
               <div className="portal-interview-stages">
                 <h3>Interview stages</h3>
-                {application.interviews.map((interview) => (
+                {sortInterviewStages(application.interviews).map((interview) => (
                   <PortalInterviewStage key={interview.id} interview={interview}
                     audio={files.filter((file) => file.schedule_id === interview.id && isInterviewAudio(file))}
                     endpoint={`${preparationApi}/interviews/${interview.id}/preparation`} />

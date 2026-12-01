@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { INTERVIEW_ROUND_TYPES, type InterviewRoundType } from "@/lib/applicationInterviewPreparation";
 import InterviewTimeZoneField from "@/components/InterviewTimeZoneField";
 import { EASTERN_TIME_ZONE, resolveInterviewTimeZone, zonedDateTimeToUtcIso, type InterviewTimeZone } from "@/lib/easternTime";
 
 export interface InterviewDetails {
+  roundType?: InterviewRoundType;
   scheduledAt: string; // UTC ISO
   format: "online" | "onsite";
   timeZone: InterviewTimeZone;
@@ -18,6 +20,7 @@ interface Props {
 
 export default function ScheduleInterviewModal({ applicationLabel, onCancel, onConfirm }: Props) {
   const [date, setDate] = useState("");
+  const [roundType, setRoundType] = useState<InterviewRoundType>("interview");
   const [time, setTime] = useState("");
   const [timeZone, setTimeZone] = useState<InterviewTimeZone>(EASTERN_TIME_ZONE);
   const [useArizonaTime, setUseArizonaTime] = useState(false);
@@ -39,7 +42,7 @@ export default function ScheduleInterviewModal({ applicationLabel, onCancel, onC
     setError(null);
     setSaving(true);
     try {
-      await onConfirm({ scheduledAt, format, timeZone: selectedTimeZone });
+      await onConfirm({ scheduledAt, format, timeZone: selectedTimeZone, roundType });
     } finally {
       setSaving(false);
     }
@@ -51,6 +54,12 @@ export default function ScheduleInterviewModal({ applicationLabel, onCancel, onC
         <h2>Schedule Interview</h2>
         <div style={{ fontSize: 12, color: "var(--ink-soft)", marginBottom: 16 }}>{applicationLabel}</div>
 
+        <div className="field-group">
+          <label>Round type</label>
+          <select value={roundType} onChange={event => setRoundType(event.target.value as InterviewRoundType)}>
+            {Object.entries(INTERVIEW_ROUND_TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
         <div className="field-group">
           <label>Date</label>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />

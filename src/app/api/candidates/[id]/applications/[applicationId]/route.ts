@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ALL_USER_ROLES, requireCurrentUser } from "@/lib/auth";
 import type { ApplicationActivity, ApplicationDetailData, ApplicationDetailRecord } from "@/lib/candidateApplicationDetail";
-import type { ApplicationInterviewStage } from "@/lib/applicationInterviewPreparation";
+import { numberInterviewStagesByType, type ApplicationInterviewStage } from "@/lib/applicationInterviewPreparation";
 import { query, queryOne } from "@/server/db/neon";
 import { INTERVIEW_STAGE_COLUMNS } from "@/server/services/interviewStageFields";
 import { listInterviewPreparationFiles, UUID_PATTERN } from "@/server/services/interviewPreparationFiles";
@@ -92,7 +92,7 @@ export async function GET(_request: Request, { params }: { params: { id: string;
       event.action !== "application.interview_scheduled" &&
       event.kind !== "interview"
     );
-    const data: ApplicationDetailData = { application, stages, files, activity: visibleActivity };
+    const data: ApplicationDetailData = { application, stages: numberInterviewStagesByType(stages), files, activity: visibleActivity };
     return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const code = (error as { code?: string }).code;

@@ -154,10 +154,9 @@ export default function CandidatePortalApplications({ applications, total, page,
         <FilterSelect label="Stage" value={filters.status} onChange={(value) => onFiltersChange({ status: value, page: 1 })}>
           <option value="">All stages</option>
           <option value="Applied">Applied</option>
-          <option value="Screening">Screening</option>
           <option value="Interview">Interview</option>
           <option value="Offer">Offer</option>
-          <option value="Rejected">Closed</option>
+          <option value="Rejected">Rejected</option><option value="Withdrawn">Withdrawn</option>
         </FilterSelect>
         <FilterSelect label="Date" value={filters.dateRange} onChange={(value) => onFiltersChange({ dateRange: value, page: 1 })}>
           <option value="all">Any date</option>

@@ -3659,6 +3659,7 @@ label {
 .candidate-application-count-interview { --candidate-count-rgb: 99, 102, 241; }
 .candidate-application-count-offer { --candidate-count-rgb: 245, 158, 11; }
 .candidate-application-count-rejected { --candidate-count-rgb: 244, 63, 94; }
+.candidate-application-count-withdrawn { --candidate-count-rgb: var(--neutral-rgb); }
 
 .candidate-application-count-value {
   display: block;

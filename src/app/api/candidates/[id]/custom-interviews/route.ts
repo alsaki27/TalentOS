@@ -88,6 +88,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
        LEFT JOIN LATERAL (
          SELECT json_agg(json_build_object(
            'round_number', s.round_number,
+           'round_type', COALESCE(to_jsonb(s)->>'round_type', 'interview'),
            'scheduled_at', s.scheduled_at,
            'time_zone', s.time_zone,
            'interview_format', s.interview_format,

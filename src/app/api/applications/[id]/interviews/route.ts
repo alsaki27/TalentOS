@@ -7,6 +7,7 @@ import { query, sql } from "@/server/db/neon";
 import { INTERVIEW_STAGE_COLUMNS, INTERVIEW_STAGE_COLUMNS_S, parsePreparationFields } from "@/server/services/interviewStageFields";
 import { getApplicationInterviewAccess } from "@/server/services/applicationInterviewAccess";
 import { APPLICATION_INTERVIEW_ACCESS_SQL } from "@/lib/applicationInterviewAccess";
+import { INTERVIEW_ROUND_TYPES, numberInterviewStagesByType, sortInterviewStages, type ApplicationInterviewStage, type InterviewRoundType } from "@/lib/applicationInterviewPreparation";
 
 // Not exported: a route.ts file in the App Router may only export the HTTP
 // method handlers and a small fixed set of special names (dynamic, config,
@@ -29,7 +30,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
      ORDER BY s.round_number ASC, s.created_at ASC`,
     [params.id]
   );
-  return NextResponse.json({ stages });
+  return NextResponse.json({ stages: sortInterviewStages(numberInterviewStagesByType(stages as ApplicationInterviewStage[])) });
 }
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
@@ -47,7 +48,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const roundNumber = requestedRound == null ? null : Number(requestedRound);
   const scheduledAt = body.scheduledAt;
   const format = body.format;
-  const timeZone = body.timeZone ?? body.time_zone ?? EASTERN_TIME_ZONE;
+  const timeZone = "timeZone" in body ? body.timeZone : "time_zone" in body ? body.time_zone : EASTERN_TIME_ZONE;
   const notes = typeof body.notes === "string" ? body.notes.trim() || null : null;
   let preparation;
   try {
@@ -60,14 +61,15 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ error: `Stage must be a whole number from 1 to ${MAX_INTERVIEW_STAGES}.` }, { status: 400 });
   }
   const validDate = typeof scheduledAt === "string" && !Number.isNaN(new Date(scheduledAt).getTime());
-  const validFormat = format === "online" || format === "onsite";
+  const validFormat = format == null || format === "" || format === "online" || format === "onsite";
   const status = preparation.status ?? "scheduled";
   const hasNoDate = scheduledAt == null && (status === "planned" || status === "cancelled");
-  if ((!validDate && !hasNoDate) || !validFormat || !isInterviewTimeZone(timeZone)) {
+  if ((!validDate && !hasNoDate) || !validFormat || (!isInterviewTimeZone(timeZone) && !(hasNoDate && timeZone == null))) {
     return NextResponse.json({ error: "scheduledAt, timeZone, and format must be valid." }, { status: 400 });
   }
 
   const actor = currentUser.profile;
+  const roundType = (preparation.round_type as InterviewRoundType | undefined) ?? "interview";
   const db = sql();
   // Serialize additions for this application before reading its current rounds.
   const [applications, stages] = await db.transaction((tx) => [
@@ -75,9 +77,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     tx.query(
       `WITH added AS (
          INSERT INTO interview_schedules (application_id, round_number, round_name, scheduled_at, time_zone,
-           interview_format, notes, created_by, status, location, meeting_link, preparation_notes, duration_minutes)
+           interview_format, notes, created_by, status, location, meeting_link, preparation_notes, duration_minutes, round_type)
          SELECT a.id, COALESCE($2::int, (SELECT MAX(round_number) + 1 FROM interview_schedules WHERE application_id = a.id), 1),
-           $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+           $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $16
          FROM applications a WHERE a.id = $1 AND ${APPLICATION_INTERVIEW_ACCESS_SQL} AND NOT EXISTS (
            SELECT 1 FROM interview_schedules WHERE application_id = a.id AND round_number = $2::int
          )
@@ -89,9 +91,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
          FROM added
        )
        SELECT * FROM added`,
-      [params.id, roundNumber, preparation.round_name ?? "Interview", scheduledAt ?? null, timeZone, format, notes,
+      [params.id, roundNumber, preparation.round_name ?? INTERVIEW_ROUND_TYPES[roundType], scheduledAt ?? null, timeZone, format || null, notes,
         actor.display_name || actor.email || "TalentOS staff", status, preparation.location ?? null, preparation.meeting_link ?? null,
-        preparation.preparation_notes ?? null, preparation.duration_minutes ?? 60, actor.user_id, actor.email]
+        preparation.preparation_notes ?? null, "duration_minutes" in preparation ? preparation.duration_minutes : 60, actor.user_id, actor.email, roundType]
     ),
   ]);
   if (!applications.length) {

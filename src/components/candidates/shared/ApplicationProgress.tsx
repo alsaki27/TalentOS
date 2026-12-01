@@ -11,8 +11,8 @@ const stageLabels: Record<string, string> = {
   stacked: "Queued",
   in_progress: "In progress",
   applied: "Applied",
-  replied: "Screening",
-  screening: "Screening",
+  replied: "Interview",
+  screening: "Interview",
   interview: "Interview",
   offer: "Offer",
   rejected: "Rejected",
@@ -36,7 +36,7 @@ export function currentApplicationStage(status: string, canonical: string | null
 
 function milestone(stage: string) {
   if (["offer", "rejected", "withdrawn", "closed"].includes(stage)) return 3;
-  if (stage === "interview") return 2;
+  if (["interview", "replied", "screening"].includes(stage)) return 2;
   if (["applied", "replied", "screening"].includes(stage)) return 1;
   return 0;
 }

@@ -13,6 +13,7 @@ import {
   isInterviewTimeZone,
   zonedDateKey,
 } from "@/lib/easternTime";
+import { INTERVIEW_ROUND_TYPES } from "@/lib/applicationInterviewPreparation";
 
 export type ScheduleKind = "interview" | "mock" | "meeting";
 export type ScheduleBucket = "upcoming" | "past" | "cancelled" | "unscheduled";
@@ -54,7 +55,9 @@ export interface PortalInterview {
   job_location: string | null;
   job_posting_url: string | null;
   round_name: string;
+  round_type?: "screening" | "interview";
   round_number: number;
+  type_round_number?: number;
   scheduled_at: string | null;
   time_zone: string;
   duration_minutes: number | null;
@@ -133,9 +136,9 @@ export function interviewToScheduleEvent(interview: PortalInterview, now: Date):
     key: `interview:${interview.application_id}:${interview.id ?? "unscheduled"}`,
     kind: "interview",
     bucket,
-    // Every stage shows its number, not just round 2+, so the candidate can
-    // always tell which of up to 4 interview stages a card refers to.
-    title: `${interview.round_name || "Interview"} · Stage ${interview.round_number}`,
+    // The visible number is independent for Screening and Interview rounds;
+    // the stored round_number still identifies the stage and its attachments.
+    title: interview.id ? `${interview.round_name || INTERVIEW_ROUND_TYPES[interview.round_type ?? "interview"]} · Stage ${interview.type_round_number ?? interview.round_number}` : "Interview not scheduled",
     subtitle: `${interview.job_title} · ${interview.company_name || "Company unavailable"}`,
     startsAt: hasTime ? interview.scheduled_at : null,
     dateKey: null,

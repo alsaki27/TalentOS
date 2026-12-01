@@ -10,16 +10,16 @@
 // "Applied", the same bucket as a genuinely-applied application - so the
 // dashboard's "Applied" count was really "applied or still being worked",
 // nearly equal to the grand total. They now bucket into "In Progress"
-// instead. 'applied' itself, and everything from 'replied' (Screening)
-// through 'withdrawn' (Rejected), is unchanged - those are real,
-// human-confirmed pipeline stages and were never the problem.
+// instead. Outcomes remain distinct current-status buckets, while Interview
+// also includes outcomes reached after an application was submitted.
 export const DISPLAY_GROUPS: Record<string, string> = {
   applied: "Applied",
-  replied: "Screening",
+  replied: "Interview",
+  screening: "Interview",
   interview: "Interview",
   offer: "Offer",
   rejected: "Rejected",
-  withdrawn: "Rejected",
+  withdrawn: "Withdrawn",
   assigned: "In Progress",
   stacked: "In Progress",
   in_progress: "In Progress",
@@ -44,24 +44,28 @@ for (const rawStatusKey in DISPLAY_GROUPS) {
 // expression would keep masking the real status underneath it.
 export const STATUS_EXPR = "(CASE WHEN a.ae_stage = 'applied' AND a.status IN ('assigned', 'stacked', 'in_progress') THEN 'applied' ELSE a.status END)";
 
+export const INTERVIEW_COUNT_STATUSES = ["replied", "screening", "interview", "offer", "rejected", "withdrawn"];
+
 /** Zero-initialized display-bucket counts, so every dashboard filter box always has a value, never appears only when non-zero. */
 export function emptyStatusCounts(): Record<string, number> {
-  return { Applied: 0, "In Progress": 0, Screening: 0, Interview: 0, Offer: 0, Rejected: 0 };
+  return { Applied: 0, "In Progress": 0, Interview: 0, Offer: 0, Rejected: 0, Withdrawn: 0 };
 }
 
 export interface ApplicationStatusCountRow {
   status: string;
   application_stage: string | null;
   has_active_interview: boolean;
+  has_interview_history?: boolean;
   source_type?: string | null;
 }
 
-/** Counts each application independently, matching the candidate Applications dashboard. */
+/** Interview is cumulative. Other buckets reflect the current saved status. */
 export function countApplicationStatusRows(rows: ApplicationStatusCountRow[]): Record<string, number> {
   const counts = emptyStatusCounts();
   for (const row of rows) {
     const group = applicationDashboardStatusGroup(row.status, row.application_stage, row.has_active_interview, row.source_type);
     if (Object.prototype.hasOwnProperty.call(counts, group)) counts[group] += 1;
+    if (["Offer", "Rejected", "Withdrawn"].includes(group)) counts.Interview += 1;
   }
   return counts;
 }
@@ -70,14 +74,8 @@ export function countApplicationStatusRows(rows: ApplicationStatusCountRow[]): R
 export function applicationDashboardStatusGroup(
   status: string,
   applicationStage: string | null,
-  hasActiveInterview: boolean,
-  sourceType?: string | null,
+  _hasActiveInterview: boolean,
+  _sourceType?: string | null,
 ): string {
-  const group = DISPLAY_GROUPS[status] || status;
-  // A manual lifecycle change must control this record's filter/count even
-  // when an older interview round is retained in its history.
-  if (sourceType === "custom_interview") return group;
-  if (group === "Offer" || group === "Rejected" || applicationStage === "closed") return group;
-  if (applicationStage === "interview" || hasActiveInterview) return "Interview";
-  return group;
+  return DISPLAY_GROUPS[status] || DISPLAY_GROUPS[applicationStage ?? ""] || status;
 }

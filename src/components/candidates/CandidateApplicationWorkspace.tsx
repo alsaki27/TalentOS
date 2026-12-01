@@ -6,7 +6,7 @@ import { ArrowLeft, BriefcaseBusiness, CalendarDays, ExternalLink, FileText, Map
 import { formatZonedDateTime } from "@/lib/easternTime";
 import { openFaloodStudio } from "@/lib/falood/openStudio";
 import { formatEligibilityRestrictionLabel } from "@/lib/jobEligibilityRestrictions";
-import { isInterviewAudio, safeMeetingUrl, INTERVIEW_STAGE_STATUS } from "@/lib/applicationInterviewPreparation";
+import { isInterviewAudio, safeMeetingUrl, INTERVIEW_STAGE_STATUS, sortInterviewStages } from "@/lib/applicationInterviewPreparation";
 import { canAccessInterviewDetails } from "@/lib/applicationInterviewAccess";
 import type { ApplicationActivity, ApplicationDetailData, ApplicationDetailRecord } from "@/lib/candidateApplicationDetail";
 import ApplicationProgress, { applicationStageLabel, currentApplicationStage } from "./shared/ApplicationProgress";
@@ -16,7 +16,7 @@ import { InterviewStageCard, StageEditor } from "./ApplicationInterviewStageCard
 import ApplicationPreparationFiles, { requestJson } from "./ApplicationPreparationFiles";
 import styles from "./CandidateApplicationWorkspace.module.css";
 
-const statuses = ["assigned", "stacked", "in_progress", "applied", "replied", "interview", "offer", "rejected", "withdrawn"];
+const statuses = ["assigned", "stacked", "in_progress", "applied", "interview", "offer", "rejected", "withdrawn"];
 const activityLabels: Record<string, string> = {
   "application.updated": "Next action or follow-up saved",
   "application.interview_scheduled": "Interview scheduled",
@@ -124,7 +124,7 @@ function ApplicationOverview({ application, api, onChange, onInterviewStarted }:
             <textarea id="application-next-action" name="next_action" maxLength={2000} defaultValue={application.next_action ?? ""} />
           </div>
           <p className={styles.muted}>A status change uses the workflow’s default follow-up and next action unless you enter replacements here. The candidate can see these fields.</p>
-          <label>Application notes for staff<textarea name="notes" maxLength={10000} defaultValue={application.notes ?? ""} /></label>
+          <label>Staff notes · Private<textarea name="notes" maxLength={10000} defaultValue={application.notes ?? ""} /></label>
           {error && <p className={styles.error} role="alert">{error}</p>}
           <div className={styles.actions}>
             <button disabled={busy} type="submit">{busy ? "Saving…" : "Save application"}</button>
@@ -134,6 +134,9 @@ function ApplicationOverview({ application, api, onChange, onInterviewStarted }:
       ) : (
         <>
           <strong className={styles.detailsText}>{application.next_action || "No next action recorded"}</strong>
+          {application.notes?.trim() && <div className={styles.staffNotes}>
+            <strong>Staff notes · Private</strong><p>{application.notes}</p>
+          </div>}
           <p className={styles.muted}>Follow-up {dateLabel(application.follow_up_at)}</p>
         </>
       )}
@@ -179,7 +182,8 @@ export default function CandidateApplicationWorkspace({ candidateId, application
     </div>
   );
 
-  const { application, activity, stages, files } = data;
+  const { application, activity, files } = data;
+  const stages = sortInterviewStages(data.stages);
   const stage = currentApplicationStage(application.status, application.application_stage, application.ae_stage);
   const history = activity.flatMap((item) => [item.before_value, item.after_value]
     .filter((value): value is string => Boolean(value) && (item.kind === "stage" || item.kind === "status")));
@@ -277,7 +281,6 @@ export default function CandidateApplicationWorkspace({ candidateId, application
             {application.eligibility_restricted && <p className={styles.note}><strong>{formatEligibilityRestrictionLabel(application)}</strong>
               {application.eligibility_restriction_evidence && <><br />{application.eligibility_restriction_evidence}</>}
             </p>}
-            {application.notes && <div className={styles.staffNotes}><strong>Staff notes</strong><p>{application.notes}</p></div>}
           </section>
           <section className={styles.card + " " + styles.stack}>
             <div className={styles.heading}><h2>Activity timeline</h2></div>

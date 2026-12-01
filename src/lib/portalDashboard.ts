@@ -18,8 +18,9 @@ const PIPELINE_STATUSES = new Set(["assigned", "stacked", "in_progress"]);
 export function publicStatus(status: string) {
   if (status === "interview") return { stage: "interview", label: "Interview" };
   if (status === "offer") return { stage: "offer", label: "Offer" };
-  if (status === "rejected" || status === "withdrawn") return { stage: "closed", label: "Rejected" };
-  if (status === "replied") return { stage: "waiting", label: "Screening" };
+  if (status === "rejected") return { stage: "closed", label: "Rejected" };
+  if (status === "withdrawn") return { stage: "closed", label: "Withdrawn" };
+  if (status === "replied" || status === "screening") return { stage: "interview", label: "Interview" };
   return { stage: "submitted", label: "Applied" };
 }
 

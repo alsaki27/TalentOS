@@ -30,15 +30,15 @@ interface Candidate {
   upcoming_activities?: CandidateActivityItem[] | null;
 }
 
-type CandidateApplicationStatusCounts = Record<"Applied" | "In Progress" | "Screening" | "Interview" | "Offer" | "Rejected", number>;
+type CandidateApplicationStatusCounts = Record<"Applied" | "In Progress" | "Interview" | "Offer" | "Rejected" | "Withdrawn", number>;
 
 const APPLICATION_STATUS_METRICS: { key: keyof CandidateApplicationStatusCounts; tone: string }[] = [
   { key: "Applied", tone: "applied" },
   { key: "In Progress", tone: "progress" },
-  { key: "Screening", tone: "screening" },
   { key: "Interview", tone: "interview" },
   { key: "Offer", tone: "offer" },
   { key: "Rejected", tone: "rejected" },
+  { key: "Withdrawn", tone: "withdrawn" },
 ];
 
 const AUDIT_STATUS_LABELS: Record<string, string> = {

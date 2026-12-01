@@ -2,7 +2,7 @@ const lifecycleStages = new Set([
   "screening", "replied", "interview", "offer", "rejected", "withdrawn", "on_hold", "closed",
 ]);
 
-const interviewAccessibleStages = new Set(["interview", "offer", "rejected", "withdrawn"]);
+const interviewAccessibleStages = new Set(["screening", "replied", "interview", "offer", "rejected", "withdrawn"]);
 
 export const EFFECTIVE_APPLICATION_STAGE_SQL = `CASE
   WHEN a.application_stage IN ('on_hold', 'closed') THEN a.application_stage
@@ -10,7 +10,7 @@ export const EFFECTIVE_APPLICATION_STAGE_SQL = `CASE
   ELSE COALESCE(a.application_stage, a.ae_stage, a.status)
 END`;
 
-export const APPLICATION_INTERVIEW_ACCESS_SQL = `(${EFFECTIVE_APPLICATION_STAGE_SQL}) IN ('interview', 'offer', 'rejected', 'withdrawn')`;
+export const APPLICATION_INTERVIEW_ACCESS_SQL = `(${EFFECTIVE_APPLICATION_STAGE_SQL}) IN ('screening', 'replied', 'interview', 'offer', 'rejected', 'withdrawn')`;
 
 export function effectiveApplicationStage(
   status: string | null | undefined,

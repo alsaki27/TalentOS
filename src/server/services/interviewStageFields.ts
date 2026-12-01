@@ -1,12 +1,14 @@
-import { INTERVIEW_STAGE_STATUS, safeMeetingUrl } from "@/lib/applicationInterviewPreparation";
+import { INTERVIEW_ROUND_TYPES, INTERVIEW_STAGE_STATUS, safeMeetingUrl } from "@/lib/applicationInterviewPreparation";
 
 export const INTERVIEW_STAGE_COLUMNS = `id, round_number, round_name, scheduled_at, time_zone, duration_minutes, status,
+       COALESCE(to_jsonb(interview_schedules)->>'round_type', 'interview') AS round_type,
        interview_format, location, meeting_link, notes, preparation_notes, rescheduled_at, created_at,
        (to_jsonb(interview_schedules)->>'mock_interview_taken')::boolean AS mock_interview_taken,
        to_jsonb(interview_schedules)->>'previous_scheduled_at' AS previous_scheduled_at,
        to_jsonb(interview_schedules)->>'previous_time_zone' AS previous_time_zone`;
 
 export const INTERVIEW_STAGE_COLUMNS_S = `s.id, s.round_number, s.round_name, s.scheduled_at, s.time_zone, s.duration_minutes, s.status,
+       COALESCE(to_jsonb(s)->>'round_type', 'interview') AS round_type,
        s.interview_format, s.location, s.meeting_link, s.notes, s.preparation_notes, s.rescheduled_at, s.created_at,
        (to_jsonb(s)->>'mock_interview_taken')::boolean AS mock_interview_taken,
        to_jsonb(s)->>'previous_scheduled_at' AS previous_scheduled_at,
@@ -14,6 +16,12 @@ export const INTERVIEW_STAGE_COLUMNS_S = `s.id, s.round_number, s.round_name, s.
 
 export function parsePreparationFields(body: Record<string, unknown>) {
   const fields: Record<string, string | number | null> = {};
+  if ("roundType" in body) {
+    if (typeof body.roundType !== "string" || !Object.hasOwn(INTERVIEW_ROUND_TYPES, body.roundType)) {
+      throw new Error("Choose Screening Round or Interview Round.");
+    }
+    fields.round_type = body.roundType;
+  }
   const textFields = [
     ["roundName", "round_name", 120],
     ["location", "location", 500],
@@ -33,10 +41,10 @@ export function parsePreparationFields(body: Record<string, unknown>) {
   }
   if ("durationMinutes" in body) {
     const value = body.durationMinutes;
-    if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 1440) {
+    if (value !== null && (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 1440)) {
       throw new Error("Duration must be between 1 and 1,440 minutes.");
     }
-    fields.duration_minutes = value;
+    fields.duration_minutes = value as number | null;
   }
   if ("status" in body) {
     if (typeof body.status !== "string" || !Object.hasOwn(INTERVIEW_STAGE_STATUS, body.status)) {

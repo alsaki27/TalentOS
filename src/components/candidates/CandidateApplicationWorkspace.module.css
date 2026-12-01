@@ -69,6 +69,8 @@
 .emphasis { color: var(--accent); font-weight: 750; }
 
 .summaryGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
+.roundPicker { display: flex; flex-wrap: wrap; gap: 8px; }
+.roundPicker button[aria-pressed="true"] { color: var(--primary); border-color: var(--primary); }
 button.summaryCard {
   display: flex;
   align-items: center;
@@ -130,14 +132,16 @@ button.summaryCard[aria-pressed="true"] { border-color: var(--accent); box-shado
 .recordsTable td { padding: 10px 12px; text-align: start; vertical-align: top; }
 .recordsTable th { color: var(--ink-soft); background: var(--surface); font-size: .70rem; font-weight: 750; text-transform: uppercase; white-space: nowrap; }
 .recordsTable td { border-top: 1px solid var(--border); color: var(--ink-soft); font-size: .84rem; overflow-wrap: anywhere; }
-.recordsTable td:nth-child(-n+2) { min-width: 130px; }
-.recordsTable td:nth-child(2) strong { color: var(--ink); }
-.recordsTable td:nth-child(3), .recordsTable td:nth-child(10), .recordsTable td:last-child { white-space: nowrap; }
-.recordsTable td:nth-child(3) { min-width: 118px; }
-.recordsTable th:nth-child(4), .recordsTable .sourceColumn { min-width: 140px; }
-.recordsTable td:nth-child(5) { min-width: 110px; }
+.recordsTable .recordCompany, .recordsTable .recordRole { min-width: 130px; }
+.recordsTable .recordRole strong { color: var(--ink); }
+.recordsTable .recordJobId, .recordsTable .recordApplied, .recordsTable td:last-child { white-space: nowrap; }
+.recordsTable .recordJobId { min-width: 118px; }
+.recordsTable .sourceColumn { min-width: 140px; }
+.recordsTable .recordLocation { min-width: 110px; }
 .recordsTable td:last-child { width: 1%; }
 .recordsTable tbody tr:hover { background: color-mix(in srgb, var(--surface-raised) 93%, var(--accent)); }
+.recordCandidate { min-width: 150px; }
+.recordCandidate a { color: var(--ink); font-weight: 700; text-decoration: none; }
 .recordsTable .recordNextAction { width: 16%; min-width: 140px; max-width: 285px; white-space: pre-wrap; overflow-wrap: anywhere; }
 button.sortHeader { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-transform: inherit; }
 .recordsTable th[aria-sort="ascending"] svg, .recordsTable th[aria-sort="descending"] svg { color: var(--accent); }
@@ -267,7 +271,8 @@ button.jobId { display: inline-flex; align-items: center; gap: 6px; background: 
 .documentBody pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @media (max-width: 1000px) {
-  .summaryGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .summaryGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .summaryGrid > :first-child { grid-column: 1 / -1; }
   .grid { grid-template-columns: minmax(0, 1fr); }
   .filterGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stageModalBody { grid-template-columns: minmax(0, 1fr); }

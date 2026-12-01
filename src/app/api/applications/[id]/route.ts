@@ -3,6 +3,7 @@
 // DELETE -> remove an application (and its status-change history)
 
 import { NextRequest, NextResponse } from "next/server";
+import { INTERVIEW_ROUND_TYPES, type InterviewRoundType } from "@/lib/applicationInterviewPreparation";
 import { ASSIGNMENT_MANAGER_ROLES, getCurrentUserContext, hasRole } from "@/lib/auth";
 import { applicationAutomation } from "@/lib/applicationAutomation";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
@@ -288,10 +289,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   // required here - other status='interview' writers (e.g. email-detected
   // interview approvals) must keep working without ever sending this field;
   // the UI enforces "required" by gating the status write behind the modal.
-  let interviewToCreate: { scheduledAt: string; format: "online" | "onsite"; timeZone: string } | null = null;
+  let interviewToCreate: { scheduledAt: string; format: "online" | "onsite"; timeZone: string; roundType: InterviewRoundType } | null = null;
   if (updates.status === "interview" && body.interview) {
     const scheduledAt = body.interview.scheduledAt;
     const format = body.interview.format;
+    const roundType = body.interview.roundType ?? "interview";
+    if (!Object.hasOwn(INTERVIEW_ROUND_TYPES, roundType)) return NextResponse.json({ error: "Choose a valid round type." }, { status: 400 });
     const timeZone = body.interview.timeZone ?? body.interview.time_zone ?? EASTERN_TIME_ZONE;
     const validDate = typeof scheduledAt === "string" && !Number.isNaN(new Date(scheduledAt).getTime());
     const validFormat = format === "online" || format === "onsite";
@@ -301,7 +304,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         { status: 400 }
       );
     }
-    interviewToCreate = { scheduledAt, format, timeZone };
+    interviewToCreate = { scheduledAt, format, timeZone, roundType };
   }
 
   try {
@@ -389,14 +392,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (interviewToCreate) {
       createdInterview = await queryOne(
         `INSERT INTO interview_schedules
-           (application_id, round_number, round_name, scheduled_at, time_zone, interview_format, created_by)
+           (application_id, round_number, round_name, scheduled_at, time_zone, interview_format, created_by, round_type)
          VALUES (
            $1,
            COALESCE((SELECT MAX(round_number) + 1 FROM interview_schedules WHERE application_id = $1), 1),
-           'Interview', $2, $3, $4, $5
+           $7, $2, $3, $4, $5, $6
          )
          RETURNING id, application_id, round_number, round_name, scheduled_at, time_zone, interview_format`,
-        [params.id, interviewToCreate.scheduledAt, interviewToCreate.timeZone, interviewToCreate.format, currentUser.profile.display_name || currentUser.profile.email]
+        [params.id, interviewToCreate.scheduledAt, interviewToCreate.timeZone, interviewToCreate.format, currentUser.profile.display_name || currentUser.profile.email,
+          interviewToCreate.roundType, INTERVIEW_ROUND_TYPES[interviewToCreate.roundType]]
       );
     }
 

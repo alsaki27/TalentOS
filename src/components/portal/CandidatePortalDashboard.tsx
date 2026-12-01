@@ -33,7 +33,8 @@ var STATUS_ICONS: Record<string, string> = {
   Applied: "✅",
   Interview: "🎯",
   Offer: "🏆",
-  Closed: "❌",
+  Rejected: "❌",
+  Withdrawn: "↩",
 };
 
 export default function CandidatePortalDashboard({ token }: { token: string }) {
@@ -60,7 +61,7 @@ export default function CandidatePortalDashboard({ token }: { token: string }) {
   var statusCounts = data.statusCounts ?? {};
   var sourceCounts = data.sourceCounts ?? {};
 
-  var statusChartData = ["Applied", "Interview", "Offer", "Closed"].map(function (label) {
+  var statusChartData = ["Applied", "Interview", "Offer", "Rejected", "Withdrawn"].map(function (label) {
     return { label: label, count: statusCounts[label] || 0 };
   });
   var sourceChartData = Object.keys(sourceCounts).sort().map(function (key) {
@@ -95,7 +96,8 @@ export default function CandidatePortalDashboard({ token }: { token: string }) {
           { label: "Applied", value: String(statusCounts["Applied"] || 0) },
           { label: "Interview", value: String(statusCounts["Interview"] || 0) },
           { label: "Offer", value: String(statusCounts["Offer"] || 0) },
-          { label: "Closed", value: String(statusCounts["Closed"] || 0) },
+          { label: "Rejected", value: String(statusCounts["Rejected"] || 0) },
+          { label: "Withdrawn", value: String(statusCounts["Withdrawn"] || 0) },
         ].map(function (card) { return (
           <StatCard
             key={card.label}

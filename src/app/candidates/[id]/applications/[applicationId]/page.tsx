@@ -10,10 +10,11 @@ export default function CandidateApplicationPage({ params, searchParams }: {
     const value = filters.get(key);
     if (value) backQuery.set(key, value);
   }
-  const backFilters = backQuery.toString();
   if (searchParams.tab === "Custom Interview" || filters.get("tab") === "Custom Interview") {
     backQuery.set("tab", "Custom Interview");
   }
-  const backHref = "/candidates/" + params.id + (backQuery.size ? "?" + backQuery.toString() : "");
+  const fromDashboard = filters.get("origin") === "candidate-dashboard";
+  if (fromDashboard && filters.get("candidateId")) backQuery.set("candidateId", filters.get("candidateId")!);
+  const backHref = (fromDashboard ? "/candidate-dashboard" : "/candidates/" + params.id) + (backQuery.size ? "?" + backQuery.toString() : "");
   return <CandidateApplicationWorkspace key={params.applicationId} candidateId={params.id} applicationId={params.applicationId} backHref={backHref} />;
 }

@@ -4,7 +4,7 @@ import { canAccessInterviewDetails, effectiveApplicationStage } from "@/lib/appl
 describe("application interview detail access", () => {
   it.each([
     ["applied", false],
-    ["replied", false],
+    ["replied", true],
     ["interview", true],
     ["offer", true],
     ["rejected", true],

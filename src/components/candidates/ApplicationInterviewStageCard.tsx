@@ -7,7 +7,7 @@ import {
   formatAnyZonedTime, formatZonedDateTime, utcIsoToZonedParts, zonedDateTimeToUtcIso,
 } from "@/lib/easternTime";
 import {
-  INTERVIEW_STAGE_STATUS, safeMeetingUrl,
+  INTERVIEW_ROUND_TYPES, INTERVIEW_STAGE_STATUS, safeMeetingUrl, type InterviewRoundType,
   type ApplicationInterviewStage, type InterviewPreparationFile,
 } from "@/lib/applicationInterviewPreparation";
 import { requestJson } from "./ApplicationPreparationFiles";
@@ -20,8 +20,10 @@ export function StageEditor({ api, stage, onSaved, onCancel }: {
   onSaved: () => void;
   onCancel: () => void;
 }) {
-  const zone = isInterviewTimeZone(stage?.time_zone) ? stage.time_zone : EASTERN_TIME_ZONE;
-  const initial = utcIsoToZonedParts(stage?.scheduled_at ?? null, zone);
+  const zone = isInterviewTimeZone(stage?.time_zone) ? stage.time_zone : stage ? "" : EASTERN_TIME_ZONE;
+  const initial = utcIsoToZonedParts(stage?.scheduled_at ?? null, zone || EASTERN_TIME_ZONE);
+  const [roundType, setRoundType] = useState<InterviewRoundType>(stage?.round_type ?? "interview");
+  const [roundName, setRoundName] = useState(stage?.round_name || INTERVIEW_ROUND_TYPES[roundType]);
   const [timeZone, setTimeZone] = useState(zone);
   const [date, setDate] = useState(initial.date);
   const [time, setTime] = useState(initial.time);
@@ -35,6 +37,10 @@ export function StageEditor({ api, stage, onSaved, onCancel }: {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    if ((date || time) && !isInterviewTimeZone(timeZone)) {
+      setError("Choose a time zone for the scheduled date and time.");
+      return;
+    }
     const keptOriginal = stage?.scheduled_at && date === initial.date && time === initial.time && timeZone === zone;
     const scheduledAt = keptOriginal ? stage.scheduled_at : date || time ? zonedDateTimeToUtcIso(date, time, timeZone) : null;
     const keepLegacyDate = stage && !stage.scheduled_at && !date && !time && status === initialStatus;
@@ -44,15 +50,15 @@ export function StageEditor({ api, stage, onSaved, onCancel }: {
     }
     const readText = (field: string) => String(form.get(field) ?? "").trim();
     const values = {
-      roundName: readText("roundName"), ...(!keepLegacyDate ? { scheduledAt, status } : {}), timeZone,
-      ...(form.get("format") ? { format: form.get("format") } : {}), durationMinutes: Number(form.get("duration")),
+      roundName: readText("roundName"), roundType, ...(!keepLegacyDate ? { scheduledAt, status } : {}), timeZone: timeZone || null,
+      ...(form.get("format") ? { format: form.get("format") } : {}), durationMinutes: form.get("duration") ? Number(form.get("duration")) : null,
       location: readText("location"), meetingLink: readText("meetingLink"),
       notes: readText("notes"), preparationNotes: readText("preparationNotes"),
       ...(stage && mockResult !== null ? { mockInterviewTaken: mockResult } : {}),
     };
     const initialValues: Record<string, unknown> = {
-      roundName: stage?.round_name || "Interview", scheduledAt: stage?.scheduled_at ?? null, status: initialStatus,
-      timeZone: zone, format: stage?.interview_format, durationMinutes: stage?.duration_minutes ?? 60,
+      roundName: stage?.round_name || "Interview Round", roundType: stage?.round_type ?? "interview", scheduledAt: stage?.scheduled_at ?? null, status: initialStatus,
+      timeZone: zone || null, format: stage?.interview_format, durationMinutes: stage ? stage.duration_minutes ?? null : 60,
       location: stage?.location?.trim() || "", meetingLink: stage?.meeting_link?.trim() || "",
       notes: stage?.notes?.trim() || "", preparationNotes: stage?.preparation_notes?.trim() || "",
       mockInterviewTaken: stage?.mock_interview_taken ?? null,
@@ -80,17 +86,23 @@ export function StageEditor({ api, stage, onSaved, onCancel }: {
   return (
     <form onSubmit={save} className={styles.form}>
       <div className={styles.fields}>
-        <label>Stage name<input name="roundName" required maxLength={120} defaultValue={stage?.round_name || "Interview"} /></label>
+        <label>Round type<select value={roundType} onChange={(event) => {
+          const next = event.target.value as InterviewRoundType;
+          if (roundName === INTERVIEW_ROUND_TYPES[roundType]) setRoundName(INTERVIEW_ROUND_TYPES[next]);
+          setRoundType(next);
+        }}>{Object.entries(INTERVIEW_ROUND_TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>Stage name<input name="roundName" required maxLength={120} value={roundName} onChange={(event) => setRoundName(event.target.value)} /></label>
         <label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}>
           {Object.entries(INTERVIEW_STAGE_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
         <label>Date<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
         <label>Time<input type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label>
-        <label>Time zone<select value={timeZone} onChange={(event) => { if (isInterviewTimeZone(event.target.value)) setTimeZone(event.target.value); }}>
+        <label>Time zone<select value={timeZone} onChange={(event) => { if (!event.target.value || isInterviewTimeZone(event.target.value)) setTimeZone(event.target.value); }}>
+          <option value="">Not added</option>
           {INTERVIEW_TIME_ZONES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           <option value={ARIZONA_TIME_ZONE}>Arizona (MST year-round)</option>
         </select></label>
-        <label>Duration in minutes<input name="duration" type="number" min={1} max={1440} required defaultValue={stage?.duration_minutes ?? 60} /></label>
+        <label>Duration in minutes<input name="duration" type="number" min={1} max={1440} defaultValue={stage ? stage.duration_minutes ?? "" : 60} /></label>
         <label>Format<select name="format" defaultValue={stage ? stage.interview_format ?? "" : "online"}>
           {stage && !stage.interview_format && <option value="">Unspecified</option>}
           <option value="online">Online</option><option value="onsite">Onsite</option>
@@ -132,6 +144,8 @@ export function InterviewStageCard({ stage, files, api, candidateZone, onChange 
   const localTime = stage.scheduled_at && candidateZone && stage.time_zone !== candidateZone
     ? formatAnyZonedTime(stage.scheduled_at, candidateZone) : null;
   const status = stage.status || (stage.scheduled_at ? "scheduled" : "planned");
+  const typeLabel = INTERVIEW_ROUND_TYPES[stage.round_type ?? "interview"];
+  const stageNumber = stage.type_round_number ?? stage.round_number;
 
   useEffect(() => {
     if (!editing) return;
@@ -147,7 +161,7 @@ export function InterviewStageCard({ stage, files, api, candidateZone, onChange 
 
   async function removeStage() {
     if (!window.confirm(
-      `Remove Stage ${stage.round_number}? Its panel assignments and feedback will be deleted, and its audio will no longer be accessible here or in the portal. Remaining stages will be renumbered.`
+      `Remove ${typeLabel} Stage ${stageNumber}? Its panel assignments and feedback will be deleted, and its audio will no longer be accessible here or in the portal. Remaining rounds of this type will be renumbered.`
     )) return;
     setRemoving(true);
     setError("");
@@ -169,8 +183,8 @@ export function InterviewStageCard({ stage, files, api, candidateZone, onChange 
       <article className={styles.round} data-status={status} id={"interview-" + stage.id}>
         <div className={styles.heading}>
           <div className={styles.roundTitle}>
-            <span className={styles.roundNumber} aria-label={"Stage " + stage.round_number}>{stage.round_number}</span>
-            <div><h3>{stage.round_name}</h3><p className={styles.muted}>Interview stage {stage.round_number}</p></div>
+            <span className={styles.roundNumber} aria-label={typeLabel + " Stage " + stageNumber}>{stageNumber}</span>
+            <div><h3>{stage.round_name}</h3><p className={styles.muted}>{typeLabel} · Stage {stageNumber}</p></div>
             <span className={styles.stageBadge} data-status={status}>{INTERVIEW_STAGE_STATUS[status] ?? status.replace(/_/g, " ")}</span>
             {stage.rescheduled_at && <span className={styles.rescheduledBadge}>Rescheduled</span>}
           </div>
@@ -211,7 +225,7 @@ export function InterviewStageCard({ stage, files, api, candidateZone, onChange 
       {editing && <div className={styles.modalBackdrop} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditing(false); }}>
         <section className={styles.stageModal} role="dialog" aria-modal="true" aria-labelledby={"edit-stage-title-" + stage.id}>
           <header className={styles.stageModalHeader}>
-            <div><span className={styles.eyebrow}>INTERVIEW STAGE {stage.round_number}</span><h2 id={"edit-stage-title-" + stage.id}>Edit {stage.round_name}</h2>
+            <div><span className={styles.eyebrow}>{typeLabel.toUpperCase()} STAGE {stageNumber}</span><h2 id={"edit-stage-title-" + stage.id}>Edit {stage.round_name}</h2>
               <p>Update timing, candidate instructions, staff notes, and interview audio.</p></div>
             <button className={styles.iconButton} type="button" aria-label="Close stage editor" onClick={() => setEditing(false)} disabled={busy}><X size={19} /></button>
           </header>

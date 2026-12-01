@@ -132,6 +132,7 @@ describe("interview links", () => {
   it("keeps an unscheduled interview off the grid", () => {
     const [event] = buildScheduleEvents([interview({ id: null, scheduled_at: null, status: "not_scheduled", interview_status: null })], [], NOW);
     expect(event.bucket).toBe("unscheduled");
+    expect(event.title).toBe("Interview not scheduled");
     expect(event.startsAt).toBeNull();
     expect(event.timeZone).toBeNull();
   });
@@ -141,6 +142,11 @@ describe("interview links", () => {
     const [stage3] = buildScheduleEvents([interview({ round_number: 3 })], [], NOW);
     expect(stage1.title).toBe("Interview · Stage 1");
     expect(stage3.title).toBe("Interview · Stage 3");
+  });
+  it("uses the screening stage number even if the stored round number is later", () => {
+    const [event] = buildScheduleEvents([interview({ round_name: "Screening Round", round_type: "screening",
+      round_number: 3, type_round_number: 1 })], [], NOW);
+    expect(event.title).toBe("Screening Round · Stage 1");
   });
 
   it("carries the reschedule flag through to the event", () => {

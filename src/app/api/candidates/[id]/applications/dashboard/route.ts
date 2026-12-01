@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUserContext, ALL_USER_ROLES } from "@/lib/auth";
 import { query } from "@/server/db/neon";
-import { applicationDashboardStatusGroup, emptyStatusCounts } from "@/lib/applicationDisplayStatus";
+import { applicationDashboardStatusGroup, countApplicationStatusRows, emptyStatusCounts, type ApplicationStatusCountRow } from "@/lib/applicationDisplayStatus";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +40,7 @@ interface DashboardRow {
   interview_scheduled_at: string | null;
   interview_time_zone: string | null;
   interview_format: "online" | "onsite" | null;
-  interview_stages: { round_number: number; scheduled_at: string | null; time_zone: string | null; interview_format: "online" | "onsite" | null; status: string; notes: string | null; rescheduled_at: string | null }[] | null;
+  interview_stages: { round_number: number; round_type?: "screening" | "interview"; scheduled_at: string | null; time_zone: string | null; interview_format: "online" | "onsite" | null; status: string; notes: string | null; rescheduled_at: string | null }[] | null;
   candidate_timezone: string | null;
 }
 
@@ -57,6 +57,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   var url = new URL(req.url);
   var search = (url.searchParams.get("search") || "").trim().toLowerCase();
   var statusGroup = url.searchParams.get("statusGroup") || "";
+  if (statusGroup === "Screening") statusGroup = "Interview";
   var source = url.searchParams.get("source") || "";
   var sourceType = url.searchParams.get("sourceType") || "";
   var matchLevel = url.searchParams.get("matchLevel") || "";
@@ -146,6 +147,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       LEFT JOIN LATERAL (
         SELECT json_agg(json_build_object(
           'round_number', s.round_number,
+          'round_type', COALESCE(to_jsonb(s)->>'round_type', 'interview'),
           'scheduled_at', s.scheduled_at,
           'time_zone', s.time_zone,
           'interview_format', s.interview_format,
@@ -165,14 +167,15 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       ? allRows.filter((row) => row.source_type === "custom_interview")
       : allRows;
 
-    // Compute status counts from display groups
-    var statusCounts: Record<string, number> = emptyStatusCounts();
+    var statusCounts = countApplicationStatusRows(scopedRows.map(dashboardCountRow));
+    // The distribution chart represents current status without double counting.
+    var currentStatusCounts = emptyStatusCounts();
     var sourceCounts: Record<string, number> = {};
 
     for (var i = 0; i < scopedRows.length; i++) {
       var r = scopedRows[i];
       var group = dashboardStatusGroup(r);
-      statusCounts[group] = (statusCounts[group] || 0) + 1;
+      currentStatusCounts[group] = (currentStatusCounts[group] || 0) + 1;
       var src = dashboardSource(r);
       sourceCounts[src] = (sourceCounts[src] || 0) + 1;
     }
@@ -187,7 +190,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       });
     }
     if (statusGroup && statusGroup !== "All") {
-      filtered = filtered.filter(function (r) { return dashboardStatusGroup(r) === statusGroup; });
+      filtered = filtered.filter(function (r) {
+        return dashboardStatusGroup(r) === statusGroup || (statusGroup === "Interview" && ["Offer", "Rejected", "Withdrawn"].includes(dashboardStatusGroup(r)));
+      });
     }
     if (source) {
       filtered = filtered.filter(function (r) { return dashboardSource(r) === source.toLowerCase(); });
@@ -235,7 +240,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       status_group: dashboardStatusGroup(row),
       has_preparation: prepared.has(row.application_id),
     }));
-    return NextResponse.json({ applications, total, page, pageSize, statusCounts, sourceCounts });
+    return NextResponse.json({ applications, total, page, pageSize, statusCounts, currentStatusCounts, sourceCounts });
   } catch (error: any) {
     console.error("[Dashboard API] Error:", error.message);
     return NextResponse.json({ error: "Failed to load applications" }, { status: 500 });
@@ -243,12 +248,19 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 }
 
 function dashboardStatusGroup(row: DashboardRow) {
+  const countRow = dashboardCountRow(row);
   return applicationDashboardStatusGroup(
-    row.status,
-    row.application_stage,
-    Boolean(row.interview_stages?.some((stage) => ["planned", "scheduled", "in_progress"].includes(stage.status))),
-    row.source_type,
+    countRow.status, countRow.application_stage, countRow.has_active_interview, countRow.source_type,
   );
+}
+
+function dashboardCountRow(row: DashboardRow): ApplicationStatusCountRow {
+  return {
+    status: row.status,
+    application_stage: row.application_stage,
+    source_type: row.source_type,
+    has_active_interview: Boolean(row.interview_stages?.some((stage) => ["planned", "scheduled", "in_progress"].includes(stage.status))),
+  };
 }
 
 function dashboardSource(row: DashboardRow) {

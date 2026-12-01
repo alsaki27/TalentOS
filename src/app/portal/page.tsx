@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Briefcase, Activity, CalendarCheck2, Award, type LucideIcon } from "lucide-react";
+import { Briefcase, Activity, CalendarCheck2, Award, CircleX, Undo2, type LucideIcon } from "lucide-react";
 // ARCHIVED 2026-09-08 — FileCheck2 backed the "Resumes ready" stat card,
 // commented out below. To restore: uncomment the import and the stat card.
 // import { FileCheck2 } from "lucide-react";
@@ -78,6 +78,8 @@ export default function PortalOverviewPage() {
         <StatCard icon={Activity} badgeClass="portal-icon-badge-coral" value={data.summary.activeApplications} label="Active" index={2} />
         <StatCard icon={CalendarCheck2} badgeClass="portal-icon-badge-amber" value={data.summary.interviews} label="Interviews" index={3} />
         <StatCard icon={Award} badgeClass="portal-icon-badge-green" value={data.summary.offers} label="Offers" index={4} />
+        <StatCard icon={CircleX} badgeClass="portal-icon-badge-coral" value={data.statusCounts.Rejected ?? 0} label="Rejected" index={5} />
+        <StatCard icon={Undo2} badgeClass="portal-icon-badge-navy" value={data.statusCounts.Withdrawn ?? 0} label="Withdrawn" index={6} />
         {/* ARCHIVED 2026-09-08 — "Resumes ready" stat card hidden pending a
             future redesign of this metric. To restore: uncomment this and
             the FileCheck2 import above.
