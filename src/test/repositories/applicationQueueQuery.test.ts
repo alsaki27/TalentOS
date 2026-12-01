@@ -38,7 +38,7 @@ describe("application queue query", () => {
     } finally { vi.unstubAllEnvs(); }
   });
 
-  it("paginates and counts only activity with a currently assigned worker", async () => {
+  it("paginates and counts assigned activity and pending shared-pool resets", async () => {
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
     const db = new DatabaseSync(":memory:");
@@ -55,15 +55,16 @@ describe("application queue query", () => {
 
       // Exercise the same predicate used for both rows and totals. A new handoff can
       // hide the previous worker, and an assigned worker can have no display label.
-      const visible = db.prepare(`WITH activity(ticket, status, worker_id, label) AS (
-        VALUES ('never assigned', 'routing_blocked', NULL, NULL),
-               ('new handoff', 'routing_blocked', 'older-pc', 'Lab'),
-               ('id fallback', 'needs_human', 'pc-1', NULL),
-               ('queued', 'queued', 'pc-2', 'Lab'))
+      const visible = db.prepare(`WITH activity(ticket, status, worker_id, label, reason) AS (
+        VALUES ('never assigned', 'routing_blocked', NULL, NULL, 'unsupported_platform'),
+               ('new handoff', 'routing_blocked', 'older-pc', 'Lab', 'unsupported_platform'),
+               ('id fallback', 'needs_human', 'pc-1', NULL, NULL),
+               ('pool reset', 'queued', NULL, 'First available eligible PC', 'staff_reset_waiting_worker'),
+               ('queued', 'queued', 'pc-2', 'Lab', NULL))
         SELECT ai_state.ticket FROM activity ai_state
-        JOIN activity ai_job USING (ticket) JOIN activity ai_pc USING (ticket)
+        JOIN activity ai_job USING (ticket) JOIN activity ai_pc USING (ticket) JOIN activity ai_issue USING (ticket)
         WHERE ${predicate} ORDER BY ai_state.ticket`).all();
-      expect(visible.map(row => row.ticket)).toEqual(["id fallback", "queued"]);
+      expect(visible.map(row => row.ticket)).toEqual(["id fallback", "pool reset", "queued"]);
 
       for (const view of ["ai_apply_attention", "ai_apply", "all"]) {
         await listApplicationQueue({ view });

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { AiApplyDialog, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
-import { aiApplyReason, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyReason, aiApplyResetUnavailable, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import styles from "./queue.module.css";
 
 const pageSize = 25;
@@ -21,6 +21,38 @@ export default function AiApplyQueuePage() {
   const [loading, setLoading] = useState(true);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [resetting, setResetting] = useState<string | null>(null);
+  const [resetMessage, setResetMessage] = useState("");
+  const [resetError, setResetError] = useState("");
+
+  async function resetActivity(ticket: AiApplyQueueTicket) {
+    if (resetting || aiApplyResetUnavailable(ticket)) return;
+    setResetting(ticket.id);
+    setResetMessage("");
+    setResetError("");
+    try {
+      const response = await fetch(`/api/ai-apply-queue/${encodeURIComponent(ticket.id)}/reset`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          runId: ticket.ai_apply.requestId || ticket.ai_apply.routingEventId || null,
+          createdAt: ticket.ai_apply.createdAt,
+          workerId: null,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || (result.reason && aiApplyReason(result.reason)) || "Could not reset this ticket.");
+      const label = ticket.app_number ? `A#${ticket.app_number}` : ticket.jobs?.title || "Ticket";
+      setResetMessage(result.status === "queued"
+        ? `${label} reset. Waiting for the first available eligible worker PC.`
+        : `${label} already has this reset request. Its latest activity is shown below.`);
+    } catch (cause) {
+      setResetError(cause instanceof Error ? cause.message : "Could not reset this ticket.");
+    } finally {
+      setResetting(null);
+      setVersion(n => n + 1);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -62,6 +94,8 @@ export default function AiApplyQueuePage() {
       <button type="button" className="btn-outline btn-sm" disabled={loading} onClick={() => setVersion(n => n + 1)}>Refresh</button>
     </header>
     {error && <p className="alert alert-error" role="alert">{error}</p>}
+    {resetError && <p className="alert alert-error" role="alert">{resetError}</p>}
+    {resetMessage && <p role="status">{resetMessage}</p>}
     {enabled === false && <p className="card" role="status">AI Auto Apply is disabled in this environment.</p>}
     <Suspense fallback={null}><LinkedRunDialog onReconciled={() => setVersion(n => n + 1)} /></Suspense>
     {enabled !== false && <section aria-label="Application activity" className={styles.panel}>
@@ -91,10 +125,18 @@ export default function AiApplyQueuePage() {
               {ticket.ai_apply.reason && <small className={styles.line}>{aiApplyReason(ticket.ai_apply.reason)}</small>}</td>
             <td data-label="Worker / last activity">{ticket.ai_apply.workerLabel || ticket.ai_apply.workerId || "Unassigned"}
               <small className={styles.line}><RunTime value={ticket.ai_apply.completedAt || ticket.ai_apply.startedAt || ticket.ai_apply.createdAt} /></small></td>
-            <td>{ticket.candidates && <AiApplyDialog candidateId={ticket.candidates.id} jobId={ticket.jobs?.id} applicationId={ticket.id}
+            <td><div className={styles.rowActions}>{ticket.candidates && <AiApplyDialog candidateId={ticket.candidates.id} jobId={ticket.jobs?.id} applicationId={ticket.id}
               activity={ticket.ai_apply} title={ticket.jobs?.title || "Application activity"}
               contextLabel={[ticket.app_number && `A#${ticket.app_number}`, ticket.candidates.name, ticket.jobs?.company].filter(Boolean).join(" · ")}
-              onReconciled={() => setVersion(n => n + 1)} onHandoffChange={() => setVersion(n => n + 1)} />}</td>
+              onReconciled={() => setVersion(n => n + 1)} onHandoffChange={() => setVersion(n => n + 1)} />}
+              <button type="button" className="btn-outline btn-sm"
+                aria-label={`Reset ${ticket.app_number ? `A#${ticket.app_number}` : "activity"}`}
+                title={aiApplyResetUnavailable(ticket) || "Request a fresh worker check using the current approved résumé and answers"}
+                disabled={resetting !== null || aiApplyResetUnavailable(ticket) !== null}
+                onClick={() => void resetActivity(ticket)}>
+                {resetting === ticket.id ? "Resetting…" : "Reset"}
+              </button>
+            </div></td>
           </tr>)}</tbody>
         </table></div>}
       {!loading && total > 0 && <div className={styles.footer}>

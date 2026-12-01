@@ -1,6 +1,7 @@
 import { queryOne } from "@/server/db/neon";
 import type { LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
 import { APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "./applicationsRepository";
+import { aiApplyEnrollmentSql } from "../services/aiApplyEnrollment";
 import { aiApplyDetails, aiApplyDetailsJoins, aiApplyStateJoins, aiHandoffEventId, aiRunStatusSql } from "./aiApplyQueueProjection";
 
 // A notification can outlive its run. Look up that immutable worker request or
@@ -15,9 +16,12 @@ export async function getAiApplyRun(runId: string) {
     )
     SELECT a.id, a.app_number, jsonb_build_object('id',c.id,'name',c.name) AS candidates,
       jsonb_build_object('id',j.id,'title',j.title,'company',j.company) AS jobs, ${aiApplyDetails} AS ai_apply,
-      CASE WHEN latest.status='routing_blocked' THEN latest.routing_event ELSE latest.worker_run END AS "currentRunId",
+      CASE WHEN latest.status='routing_blocked' OR latest.handoff_reason='staff_reset_waiting_worker'
+        THEN latest.routing_event ELSE latest.worker_run END AS "currentRunId",
       CASE WHEN matched.worker_run IS NOT NULL THEN latest.worker_run=matched.worker_run AND latest.status<>'routing_blocked'
-        ELSE latest.status='routing_blocked' AND latest.routing_event=matched.routing_event END IS TRUE AS current
+          AND latest.handoff_reason IS DISTINCT FROM 'staff_reset_waiting_worker'
+        ELSE (latest.status='routing_blocked' OR latest.handoff_reason='staff_reset_waiting_worker')
+          AND latest.routing_event=matched.routing_event END IS TRUE AS current
     FROM matched JOIN applications a ON a.id=matched.application_id
     JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
     LEFT JOIN browser_worker_queue_jobs ai_job ON ai_job.id=matched.worker_run
@@ -25,10 +29,12 @@ export async function getAiApplyRun(runId: string) {
     LEFT JOIN browser_worker_queue_workers ai_pc ON ai_pc.id=ai_job.worker_id
     LEFT JOIN browser_worker_submission_attempts ai_attempt ON ai_attempt.request_id=ai_job.id
     ${aiApplyDetailsJoins}
-    CROSS JOIN LATERAL (SELECT CASE WHEN matched.routing_event IS NOT NULL THEN 'routing_blocked'
+    CROSS JOIN LATERAL (SELECT CASE WHEN ai_issue.reason='staff_reset_waiting_worker' AND NOT (${aiApplyEnrollmentSql("a")}) THEN 'pilot_paused'
+      WHEN ai_issue.reason='staff_reset_waiting_worker' THEN 'queued'
+      WHEN matched.routing_event IS NOT NULL THEN 'routing_blocked'
       ELSE ${aiRunStatusSql()} END AS status) ai_state
     CROSS JOIN LATERAL (
-      SELECT ai_state.status, ai_job.id AS worker_run, (${aiHandoffEventId}) AS routing_event
+      SELECT ai_state.status, ai_issue.reason AS handoff_reason, ai_job.id AS worker_run, (${aiHandoffEventId}) AS routing_event
       FROM applications a ${aiApplyStateJoins()} WHERE a.id=matched.application_id
     ) latest
     WHERE ${APPLICATION_QUEUE_TICKET_SOURCE_SQL}

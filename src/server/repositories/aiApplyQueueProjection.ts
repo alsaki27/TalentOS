@@ -34,11 +34,19 @@ export const aiApplyStateJoins = () => `
     AND (ai_job.id IS NULL OR (ai_issue.created_at>ai_job.created_at AND NOT (
       (ai_job.status='queued' AND COALESCE(ai_job.pickup_after,ai_job.created_at)>now()-interval '15 minutes')
       OR (ai_job.status IN ('leased','prepared') AND ai_job.lease_expires_at>now()))))
-  CROSS JOIN LATERAL (SELECT CASE WHEN ai_issue.application_id IS NOT NULL THEN 'routing_blocked'
+  CROSS JOIN LATERAL (SELECT CASE WHEN ai_issue.reason='staff_reset_waiting_worker' AND NOT (${aiApplyEnrollmentSql("a")}) THEN 'pilot_paused'
+    WHEN ai_issue.reason='staff_reset_waiting_worker' THEN 'queued'
+    WHEN ai_issue.application_id IS NOT NULL THEN 'routing_blocked'
     ELSE ${aiRunStatusSql()} END AS status) ai_state`;
 
 export const aiApplyOwnsTicket = `(ai_state.status IN ('scheduled','queued','leased','prepared','submitting')
   AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application' AND a.applied_at IS NULL AND a.ae_applied_at IS NULL) IS TRUE`;
+
+export function aiApplyManualTakeoverSql(application: "a" | "changed") {
+  return `COALESCE((SELECT ownership.reason FROM browser_worker_queue_routing_events ownership
+    WHERE ownership.application_id=${application}.id AND ownership.reason IN ('manual_takeover','staff_reset')
+    ORDER BY ownership.created_at DESC,ownership.id DESC LIMIT 1),'')='manual_takeover'`;
+}
 
 export const aiApplyNeedsAttention = `((ai_state.status IN ('submission_unknown','receipt_sync_pending') OR
   (ai_state.status IN ('needs_human','routing_blocked','failed') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
@@ -52,7 +60,12 @@ export const aiHandoffEventId = `SELECT r.id FROM browser_worker_queue_routing_e
 export const aiApplyDetailsJoins = `
   LEFT JOIN profiles ai_requester ON ai_requester.user_id=COALESCE(ai_issue.requested_by,ai_job.requested_by)`;
 
-export const aiApplyDetails = `CASE WHEN ai_state.status='routing_blocked' THEN jsonb_build_object(
+export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_worker' THEN jsonb_build_object(
+  'status',ai_state.status,'requestId',NULL,'routingEventId',(${aiHandoffEventId}),'attempt',0,
+  'workerId',NULL,'workerLabel','First available eligible PC','workerLastSeenAt',NULL,
+  'requestedBy',ai_issue.requested_by,'requestedByName',ai_requester.display_name,'createdAt',ai_issue.created_at,
+  'startedAt',NULL,'completedAt',NULL,'reason',CASE WHEN ai_state.status='pilot_paused' THEN 'pilot_enrollment_paused' ELSE ai_issue.reason END,'missingQuestions','[]'::jsonb)
+  WHEN ai_state.status='routing_blocked' THEN jsonb_build_object(
   'status',ai_state.status,'requestId',NULL,'routingEventId',(${aiHandoffEventId}),'attempt',0,'workerId',NULL,'workerLabel',NULL,'workerLastSeenAt',NULL,
   'requestedBy',ai_issue.requested_by,'requestedByName',ai_requester.display_name,'createdAt',ai_issue.created_at,
   'startedAt',NULL,'completedAt',NULL,'reason',ai_issue.reason,'missingQuestions','[]'::jsonb)

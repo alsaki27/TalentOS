@@ -10,6 +10,7 @@
 .filters button[aria-pressed="true"] { color: var(--ink); background: var(--surface-raised); box-shadow: 0 0 0 1px var(--border); }
 .filters button:hover { color: var(--ink); }
 .actions input { width: min(18rem, 48vw); }
+.rowActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .scroll { overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; text-align: left; font-size: .9rem; }
 .table th, .table td { padding: .8rem 1rem; vertical-align: top; }
@@ -58,5 +59,6 @@
   .table td, .table td:nth-child(3) { display: block; padding: .25rem 0; border: none; max-width: none; }
   .table td[data-label]::before { content: attr(data-label); display: block; font-size: .72rem; font-weight: 600; color: var(--ink-soft); margin-bottom: .14rem; }
   .table td:last-child { text-align: left; padding-top: .5rem; }
+  .rowActions { justify-content: flex-start; }
   .line { margin-top: .1rem; }
 }

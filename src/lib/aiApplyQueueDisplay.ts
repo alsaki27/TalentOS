@@ -26,9 +26,30 @@ export interface AiApplyQueueTicket {
   candidates: { id: string; name: string } | null;
   jobs: { id: string; title: string; company: string | null } | null;
   ai_apply: AiApplyActivity;
+  effective_application_stage?: string | null;
+  applied_at?: string | null;
+  ae_applied_at?: string | null;
 }
 
 export type LinkedAiApplyTicket = AiApplyQueueTicket & { current: boolean; currentRunId: string | null };
+
+export function aiApplyResetUnavailable(ticket: AiApplyQueueTicket): string | null {
+  const activity = ticket.ai_apply;
+  if (ticket.applied_at || ticket.ae_applied_at || ticket.effective_application_stage === "applied" || activity.status === "submitted") {
+    return "This ticket is already applied.";
+  }
+  if (activity.submissionStartedAt || activity.receiptConfirmedAt || activity.receiptReference ||
+      ["submitting", "submission_unknown", "receipt_sync_pending"].includes(activity.status)) {
+    return "Check the existing submission before taking further action.";
+  }
+  if (ticket.effective_application_stage !== "ready_for_application") {
+    return "Reset requires Ready for AE Application.";
+  }
+  if (!["needs_human", "failed", "routing_blocked"].includes(activity.status) || activity.reason === "review_handoff_pending") {
+    return "Reset is available after a worker attempt has stopped.";
+  }
+  return null;
+}
 
 export const aiApplyRunHref = (runId: string) => `/ai-apply-queue?run=${encodeURIComponent(runId)}`;
 
@@ -46,6 +67,8 @@ const states: Record<string, [string, string]> = {
   routing_blocked: ["Handoff needs attention", "badge-warning"],
   failed: ["Worker stopped", "badge-danger"],
   manual_takeover: ["Staff took over", "badge-info"],
+  staff_reset: ["Reset by staff", "badge-info"],
+  staff_reset_waiting_worker: ["Reset requested", "badge-info"],
 };
 
 export function aiApplyState(status: string): [string, string] {
@@ -53,6 +76,8 @@ export function aiApplyState(status: string): [string, string] {
 }
 
 const reasons: Record<string, string> = {
+  staff_reset: "Staff requested a fresh worker check for this ticket.",
+  staff_reset_waiting_worker: "Waiting for the first available eligible worker PC to start a fresh check.",
   pilot_enrollment_paused: "This candidate or ticket is outside the active pilot. Queued work is paused.",
   linkedin_browser_submission_unavailable: "LinkedIn submission is unavailable. Check the posting, submission settings and registered worker PC.",
   linkedin_submit_worker_unavailable: "Start the assigned worker with this candidate’s registered profile and LinkedIn submission enabled.",

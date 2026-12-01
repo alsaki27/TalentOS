@@ -1,5 +1,15 @@
 # Confirmed AI submissions
 
+## Reset a stopped activity
+
+Staff can click **Reset** beside **AI run details** in the AI Auto Apply Queue to request a fresh check of a stopped ticket. TalentOS verifies the displayed activity and the current reviewed, unapplied ticket, then records a new reset activity with zero attempts. It immediately shows **Waiting for worker**. The first eligible authenticated PC that polls claims the ticket. TalentOS then pins its current approved PDF and job link in a new worker request. The worker reads the current approved candidate answers through its usual terminal command.
+
+Earlier attempts remain in history with a **Reset by staff** event recording the request. A successful reset hands a previously manual ticket back to the worker. A changed activity, an active worker request, an Applied ticket or any recorded submission attempt blocks reset. If the current résumé, browser registration or application route is unavailable, TalentOS reports that blocker.
+
+The Brave worker uses its existing v3 queue interface. This feature requires the TalentOS website update.
+
+Only one eligible PC can own the new request. A PC must have the candidate registered, support the application route, and be available within its configured working hours.
+
 The Application Queue hands an eligible reviewed pilot ticket to its registered worker PC. For an already-reviewed LinkedIn ticket, staff can click **Submit LinkedIn application** directly on the row. With one compatible registered PC, the first click queues the full browser submission. If multiple PCs qualify, staff choose the PC. An accepted queue request shows up in the AI Auto Apply Queue; **AE Applied** requires a confirmed receipt. Candidates outside the pilot retain the existing **Prepare LinkedIn** draft action.
 
 ## Assigning staff to handle blocked tickets

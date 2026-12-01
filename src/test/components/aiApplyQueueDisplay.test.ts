@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
-import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyState, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyResetUnavailable, aiApplyState, type AiApplyActivity, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyStaffHandoff } from "@/lib/aiApplyStaffHandoff";
 
 const run: AiApplyActivity = {
@@ -11,6 +11,27 @@ const run: AiApplyActivity = {
   createdAt: "2026-11-24T11:00:00Z", startedAt: "2026-11-24T12:00:00Z", completedAt: "2026-11-24T12:02:00Z",
   attempt: 2, reason: "missing_required_answers", missingQuestions: ["Work on A&B / evenings?"],
 };
+
+it("offers reset only for stopped, unapplied ready tickets and identifies staff resets in history", () => {
+  const ticket: AiApplyQueueTicket = {
+    id: "ticket", app_number: 12345, candidates: { id: "candidate", name: "Candidate" },
+    jobs: { id: "job", title: "Engineer", company: "Employer" },
+    effective_application_stage: "ready_for_application", ai_apply: run,
+  };
+  for (const status of ["needs_human", "failed", "routing_blocked"]) {
+    expect(aiApplyResetUnavailable({ ...ticket, ai_apply: { ...run, status } })).toBeNull();
+  }
+  for (const status of ["queued", "scheduled", "leased", "prepared", "submitting", "submission_unknown", "receipt_sync_pending", "submitted"]) {
+    expect(aiApplyResetUnavailable({ ...ticket, ai_apply: { ...run, status } })).toBeTruthy();
+  }
+  expect(aiApplyResetUnavailable({ ...ticket, ae_applied_at: "2026-12-01T10:00:00Z" })).toContain("already applied");
+  expect(aiApplyResetUnavailable({ ...ticket, effective_application_stage: "applied" })).toContain("already applied");
+  expect(aiApplyResetUnavailable({ ...ticket, effective_application_stage: "ready_for_review" })).toContain("Ready for AE Application");
+  expect(aiApplyResetUnavailable({ ...ticket, ai_apply: { ...run, submissionStartedAt: "2026-12-01T10:00:00Z" } })).toBeTruthy();
+  expect(aiApplyResetUnavailable({ ...ticket, ai_apply: { ...run, reason: "review_handoff_pending" } })).toBeTruthy();
+  expect(aiApplyState("staff_reset")[0]).toBe("Reset by staff");
+  expect(aiApplyReason("staff_reset")).toContain("fresh worker check");
+});
 
 it("gives staff a next action for LinkedIn's employer redirects", () => {
   expect(aiApplyReason("external_apply_link")).toContain("application URL");

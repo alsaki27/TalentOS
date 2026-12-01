@@ -17,7 +17,7 @@ export function RunTime({ value }: { value?: string | null }) {
 }
 
 export function RunBadge({ status, reason }: { status: string; reason?: string | null }) {
-  const [label, color] = aiApplyState(reason === "manual_takeover" ? reason : status);
+  const [label, color] = aiApplyState(reason === "manual_takeover" || reason === "staff_reset" ? reason : status);
   return <span className={`badge ${color}`}>{label}</span>;
 }
 
@@ -80,7 +80,7 @@ function PreviousRuns({ applicationId, onOpenAttempt }: { applicationId: string;
     <summary>Attempt history</summary>
     {open && <>
       {rows.length > 0 && <ol>{rows.map(row => <li key={row.eventId}>
-        <RunBadge status={row.status} reason={row.reason} /> <Link href={aiApplyRunHref(row.eventId)} onClick={onOpenAttempt}>View this attempt</Link>
+        <RunBadge status={row.reason === "staff_reset_waiting_worker" ? row.reason : row.status} reason={row.reason} /> <Link href={aiApplyRunHref(row.eventId)} onClick={onOpenAttempt}>View this attempt</Link>
         <p>{row.workerLabel || "Unassigned PC"} · {row.requestedByName || "Requester unavailable"}</p>
         <p>Requested <RunTime value={row.createdAt} />{row.startedAt && <> · Started <RunTime value={row.startedAt} /></>}
           {row.completedAt && <> · Finished <RunTime value={row.completedAt} /></>}</p>
