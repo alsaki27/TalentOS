@@ -18,9 +18,19 @@ import { GET as listNotifications } from "@/app/api/notifications/route";
 import { NextRequest } from "next/server";
 
 type Statement = { text: string; values: unknown[] };
-const db = vi.hoisted(() => ({ client: null as Client | null }));
+const db = vi.hoisted(() => ({
+  client: null as Client | null,
+  beforeNoticeWrite: null as (() => Promise<void>) | null,
+}));
 vi.mock("@/server/db/neon", () => ({
-  query: async (s: string, v: unknown[]) => (await db.client!.query(s,v)).rows,
+  query: async (s: string, v: unknown[]) => {
+    if (s.startsWith("INSERT INTO notifications AS existing") && db.beforeNoticeWrite) {
+      const beforeWrite = db.beforeNoticeWrite;
+      db.beforeNoticeWrite = null;
+      await beforeWrite();
+    }
+    return (await db.client!.query(s,v)).rows;
+  },
   queryOne: async (s: string, v: unknown[]) => (await db.client!.query(s,v)).rows[0] ?? null,
   sql: () => ({
     query: (text: string, values: unknown[]) => ({text,values}),
@@ -336,6 +346,161 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await catchUp();
     expect(await lateNotices()).toEqual(projected);
     expect(await read(ticket)).toMatchObject({owned:false,details:{reason:"worker_pickup_timed_out"}});
+  });
+
+  it.each(["applied", "superseded", "takeover", "new_issue", "concurrent_change", "unmatched_event"])(
+    "retires only obsolete team alerts after %s and preserves their history", async change => {
+      const client = db.client!;
+      const owner = randomUUID(), manager = randomUUID(), grunter = randomUUID(), secondGrunter = randomUUID();
+      const ticket = randomUUID(), otherTicket = randomUUID(), requestId = randomUUID();
+      const secondRequest = randomUUID(), ordinaryNotice = randomUUID();
+      await client.query("BEGIN");
+      try {
+        await client.query("INSERT INTO candidates VALUES($1,'active','applying','Notice fixture')", [owner]);
+        await client.query(`INSERT INTO profiles(user_id,display_name,role,role_variant,is_active)
+          VALUES($1,'Manager','manager',null,true),($2,'Grunter one','application_engineer','application_engineer_grunter',true),
+            ($3,'Grunter two','application_engineer','application_engineer_grunter',true)`, [manager, grunter, secondGrunter]);
+        await client.query(`INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role)
+          VALUES($1,$2,'manager'),($1,$3,'grunter'),($1,$4,'grunter')`, [owner, manager, grunter, secondGrunter]);
+        await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,ae_reviewed_at)
+          SELECT x,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',now()
+          FROM unnest($1::uuid[]) x`, [[ticket, otherTicket], owner, job]);
+        const insertRun = async (id: string, application: string, status = "needs_human") => {
+          await client.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,worker_id,requested_by,
+              idempotency_key,queue_lane,job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,
+              content_sha256,byte_length,status,attempt,result,result_hash,completed_at,created_at)
+            VALUES($1,$2,$3,$4,$5,$6,$1::uuid::text,'ai_apply','https://www.linkedin.com/jobs/view/12345',
+              'Apply to Test company',repeat('a',64),repeat('b',64),$7,$8,repeat('c',64),60,$9,1,
+              CASE WHEN $9='queued' THEN NULL ELSE '{"status":"needs_human","reason":"unsupported_open_control"}'::jsonb END,
+              CASE WHEN $9='queued' THEN NULL ELSE repeat('d',64) END,
+              CASE WHEN $9='queued' THEN NULL ELSE now() END,clock_timestamp())`,
+          [id,application,owner,job,worker,actor,pdf,resume,status]);
+        };
+        await insertRun(requestId, ticket);
+        await insertRun(secondRequest, otherTicket);
+        if (change === "unmatched_event") {
+          await client.query(`INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at)
+            VALUES($1,$2,'unsupported_platform',clock_timestamp())`, [ticket, actor]);
+        }
+        await client.query(`INSERT INTO notifications(id,user_id,type,title,entity_type,created_at)
+          VALUES($1,$2,'info','Ordinary message','notification_demo',now())`, [ordinaryNotice, manager]);
+        const sync = () => syncAiApplyStaffNotices({ applications: [ticket] });
+        await sync();
+        const noticeRows = async () => (await client.query(
+          "SELECT id,user_id,link,read_at FROM notifications WHERE entity_type LIKE $1 AND link<>$2 ORDER BY id",
+          ["ai_apply_attention:" + owner + ":%", aiApplyRunHref(secondRequest)])).rows;
+        const before = await noticeRows();
+        expect(before).toHaveLength(3);
+        expect(before.every(row => row.read_at === null)).toBe(true);
+        await client.query("UPDATE notifications SET read_at='2026-11-01T00:00:00Z' WHERE id=$1", [before.find(row=>row.user_id===manager).id]);
+        const existing = await noticeRows();
+        await syncAiApplyStaffNotices({ applications: [otherTicket] });
+        const unrelated = async () => (await client.query("SELECT id,read_at FROM notifications WHERE link=$1 ORDER BY id", [aiApplyRunHref(secondRequest)])).rows;
+        const stillPending = await unrelated();
+        expect(stillPending).toHaveLength(3);
+        const applyChange = async () => {
+          if (change === "applied" || change === "concurrent_change") {
+            await client.query("UPDATE applications SET application_stage='applied',ae_stage='applied',ae_applied_at=now() WHERE id=$1", [ticket]);
+          } else if (change === "superseded") {
+            await insertRun(randomUUID(), ticket, "queued");
+          } else {
+            const reason = change === "takeover" ? "manual_takeover" : "linkedin_submit_worker_unavailable";
+            await client.query(`INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at)
+              VALUES($1,$2,$3,clock_timestamp()) ON CONFLICT(application_id)
+              DO UPDATE SET reason=EXCLUDED.reason,created_at=EXCLUDED.created_at`, [ticket, actor, reason]);
+          }
+        };
+        if (change === "concurrent_change") {
+          // Simulate an answer lookup/write gap: the canonical ticket changes after SELECT.
+          await client.query("DELETE FROM notifications WHERE id=ANY($1::uuid[])", [before.map(row=>row.id)]);
+          db.beforeNoticeWrite = applyChange;
+          await sync();
+          expect(await noticeRows()).toHaveLength(0);
+        } else {
+          await applyChange();
+          await sync();
+          const after = await noticeRows();
+          for (const previous of existing) {
+            const preserved = after.find(row=>row.id===previous.id);
+            expect(preserved.read_at).toBeTruthy();
+            if (previous.read_at) expect(preserved.read_at).toEqual(previous.read_at);
+          }
+          expect(after.filter(row=>row.read_at===null)).toHaveLength(["new_issue","unmatched_event"].includes(change) ? 3 : 0);
+          await sync();
+          expect(await noticeRows()).toEqual(after);
+        }
+        expect((await client.query("SELECT read_at FROM notifications WHERE id=$1", [ordinaryNotice])).rows[0].read_at).toBeNull();
+        // Resolving one ticket must preserve the other unresolved ticket's alerts.
+        expect(await unrelated()).toEqual(stillPending);
+        expect((await client.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE id=ANY($1::uuid[])", [[requestId,secondRequest]])).rows[0].n).toBe(2);
+      } finally {
+        db.beforeNoticeWrite = null;
+        await client.query("ROLLBACK");
+      }
+    },
+  );
+
+  it("handles a question race and refreshes a delivered notice on the next bell", async () => {
+    const client = db.client!;
+    const owner = randomUUID(), ticket = randomUUID(), requestId = randomUUID();
+    const manager = randomUUID(), grunter = randomUUID();
+    const questions = ["Can you work evenings?", "Can you work weekends?"];
+    const { applicationQuestionKey } = await import("@/lib/candidateApplicationFacts");
+    await client.query("BEGIN");
+    try {
+      await client.query("INSERT INTO candidates VALUES($1,'active','applying','Question race candidate')", [owner]);
+      await client.query(`INSERT INTO profiles(user_id,role,role_variant,is_active)
+        VALUES($1,'manager',null,true),($2,'application_engineer','application_engineer_grunter',true)`, [manager, grunter]);
+      await client.query(`INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role)
+        VALUES($1,$2,'manager'),($1,$3,'grunter')`, [owner, manager, grunter]);
+      await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,ae_reviewed_at)
+        VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',now())`, [ticket, owner, job]);
+      await client.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,worker_id,requested_by,
+          idempotency_key,queue_lane,job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,
+          content_sha256,byte_length,status,attempt,result,result_hash,completed_at)
+        VALUES($1,$2,$3,$4,$5,$6,$1::uuid::text,'ai_apply','https://www.linkedin.com/jobs/view/12345',
+          'Apply to Test company',repeat('a',64),repeat('b',64),$7,$8,repeat('c',64),60,'needs_human',1,
+          jsonb_build_object('status','needs_human','reason','missing_required_answers','missingQuestions',$9::jsonb),
+          repeat('d',64),now()-interval '1 minute')`,
+      [requestId, ticket, owner, job, worker, actor, pdf, resume, JSON.stringify(questions)]);
+      const sync = () => syncAiApplyStaffNotices({ recipient: manager, candidates: [owner] });
+      const notices = async () => (await client.query<{ id: string; body: string; link: string; read_at: Date | null }>(
+        "SELECT id,body,link,read_at FROM notifications WHERE user_id=$1 AND entity_type LIKE $2 ORDER BY id",
+        [manager, "ai_apply_attention:" + owner + ":%"])).rows;
+      const approve = async (question: string) => {
+        await client.query(`INSERT INTO candidate_application_facts(candidate_id,section,question,question_key,value_kind,
+            disposition,answer_value,source_kind,source_ref,created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
+          VALUES($1,'Screening',$2,$3,'boolean','known','true'::jsonb,'document','Synthetic answer race',
+            $4,'approved',$4,now())`, [owner, question, applicationQuestionKey(question), manager]);
+      };
+      await syncAiApplyStaffNotices({ applications: [ticket] });
+      expect(await notices()).toMatchObject([{ link: aiApplyAnswerHref(owner, ticket, questions[0]), read_at: null }]);
+      await client.query("UPDATE notifications SET read_at='2026-11-01T00:00:00Z' WHERE user_id=$1", [manager]);
+      const initial = await notices();
+
+      // The run stays the same while an answer changes after question selection.
+      db.beforeNoticeWrite = () => approve(questions[0]);
+      await sync();
+      expect(await notices()).toEqual(initial);
+      await sync();
+      const refreshed = await notices();
+      expect(refreshed).toMatchObject([{ id: initial[0].id, link: aiApplyAnswerHref(owner, ticket, questions[1]) }]);
+      expect(refreshed[0].body).toContain(questions[1]);
+      expect(refreshed[0].read_at).toEqual(initial[0].read_at);
+
+      db.beforeNoticeWrite = () => approve(questions[1]);
+      await sync();
+      expect(await notices()).toEqual(refreshed);
+      await syncAiApplyStaffNotices({ applications: [ticket] });
+      expect(await notices()).toMatchObject([{ id: initial[0].id, link: aiApplyRunHref(requestId), read_at: initial[0].read_at }]);
+      expect((await notices())[0].body).toContain("Staff approved the requested answers");
+      const other = (await client.query("SELECT link,read_at FROM notifications WHERE user_id=$1", [grunter])).rows;
+      expect(other).toMatchObject([{ link: aiApplyRunHref(requestId), read_at: expect.any(Date) }]);
+      expect((await client.query("SELECT status FROM browser_worker_queue_jobs WHERE id=$1", [requestId])).rows[0].status).toBe("needs_human");
+    } finally {
+      db.beforeNoticeWrite = null;
+      await client.query("ROLLBACK");
+    }
   });
 
   it("limits review handoffs and direct submissions to the enrolled candidate AND ticket; removing the pilot returns queued work", async () => {
