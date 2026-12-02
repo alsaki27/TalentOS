@@ -12,6 +12,7 @@ import { customSectionDateLabel, projectDescriptionBullets } from "@/lib/falood/
 import { Document, Paragraph, TextRun, HeadingLevel, AlignmentType, BorderStyle, Tab, TabStopType } from "docx";
 import { ResumeDocument } from "@/lib/falood/types";
 import { visibleCertificationEntries, visibleDocumentExtras } from "@/lib/falood/resumeDocumentAdapters";
+import { currentExperienceIndices, employmentEndDate } from "@/lib/falood/currentEmployment";
 
 function contactLine(content: ResumeDocument): string {
   return [
@@ -80,14 +81,23 @@ export function buildResumeDocxDocument(content: ResumeDocument): Document {
 
   if (content.experience.length > 0) {
     children.push(sectionHeading("Professional Experience"));
-    for (const exp of content.experience) {
+    const currentIndices = currentExperienceIndices(content.experience);
+    for (const [index, exp] of content.experience.entries()) {
+      const dates = [exp.startDate, employmentEndDate(exp.endDate, currentIndices.has(index))].filter(Boolean).join(" – ");
       children.push(new Paragraph({
         children: [
           new TextRun({ text: `${exp.title} — ${exp.company}${exp.location ? `, ${exp.location}` : ""}`, bold: true }),
-          new TextRun({ text: `\t${exp.startDate} – ${exp.isCurrent ? "Present" : exp.endDate ?? ""}`, italics: true }),
+          new TextRun({ text: `\t${dates}`, italics: true }),
         ],
         spacing: { before: 120 },
       }));
+      if (exp.description?.trim()) {
+        children.push(new Paragraph({
+          children: exp.description.split(/\r?\n/).map((text, line) => new TextRun({
+            text, break: line ? 1 : undefined, bold: exp.descriptionStyle === "bold", italics: exp.descriptionStyle === "italic",
+          })),
+        }));
+      }
       for (const b of exp.bullets) children.push(bulletParagraph(b.text));
     }
   }

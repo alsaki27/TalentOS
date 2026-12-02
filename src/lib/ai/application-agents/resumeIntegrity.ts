@@ -1,5 +1,5 @@
 import type { ExperienceEntry } from "./schemas";
-import { currentExperienceIndex, employmentEndDate } from "@/lib/falood/currentEmployment";
+import { currentExperienceIndices, employmentEndDate } from "@/lib/falood/currentEmployment";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -213,7 +213,7 @@ export function enforceExperienceIntegrity(
 
   const used = new Set<number>();
   const sourceRoles = baseEntries.map(entry => isRecord(entry) ? entry : null);
-  const currentRole = sourceRoles[currentExperienceIndex(sourceRoles)];
+  const currentRoles = new Set(Array.from(currentExperienceIndices(sourceRoles), index => sourceRoles[index]));
   return validBase.map((base, index) => {
     const generated = bestUnusedMatch(
       base,
@@ -225,7 +225,7 @@ export function enforceExperienceIntegrity(
     );
     const tailoredBullets = generated ? readBullets(generated) : [];
     const startDate = readResumeText(base.startDate) || null;
-    const endDate = employmentEndDate(readResumeText(base.endDate), base === currentRole);
+    const endDate = employmentEndDate(readResumeText(base.endDate), currentRoles.has(base));
     return {
       title: readTitle(base),
       company: readResumeText(base.company),

@@ -15,8 +15,15 @@ export function employmentEndDate(value: string | null | undefined, selected: bo
   return isPresentEndDate(value) ? null : value || null;
 }
 
-export function currentExperienceIndex(roles: readonly (EmploymentStatus | null | undefined)[]): number {
-  const selected = roles.findIndex(role => savedCurrentFlag(role) === true);
-  if (selected >= 0) return selected;
-  return roles.findIndex(role => savedCurrentFlag(role) === undefined && isPresentEndDate(role?.endDate));
+export function currentExperienceIndices(roles: readonly (EmploymentStatus | null | undefined)[]): ReadonlySet<number> {
+  const selected = new Set<number>();
+  roles.forEach((role, index) => {
+    if (savedCurrentFlag(role) === true) selected.add(index);
+  });
+  if (!selected.size) {
+    // Keep the prior fallback for legacy records with only a text end date.
+    const legacy = roles.findIndex(role => savedCurrentFlag(role) === undefined && isPresentEndDate(role?.endDate));
+    if (legacy >= 0) selected.add(legacy);
+  }
+  return selected;
 }

@@ -7,17 +7,17 @@ import { buildResumeDocumentFromParsedResume } from "@/lib/falood/seedFromParsed
 import { studioDocumentToResumeData } from "@/lib/falood/studioDocumentToResumeData";
 
 type Status = { current?: boolean; endDate?: string };
-const cases: [string, Status[], number][] = [
-  ["the second role selected", [{}, { current: true }], 1],
-  ["legacy Present", [{ endDate: " pReSeNt " }, {}], 0],
-  ["an explicit selection overrides legacy Present", [{ endDate: "Present" }, { current: true }], 1],
-  ["an explicit false overrides Present", [{ current: false, endDate: "Present" }], -1],
-  ["missing, blank and unrecognized dates", [{}, { endDate: "" }, { endDate: "TBD" }], -1],
-  ["all former roles", [{ endDate: "2022" }, { current: false }], -1],
-  ["multiple saved selections", [{}, { current: true }, { current: true }], 1],
-  ["multiple legacy markers", [{}, { endDate: "Present" }, { endDate: "Present" }], 1],
-  ["a selected role with an old end date", [{ current: true, endDate: "2022" }], 0],
-  ["no experience", [], -1],
+const cases: [string, Status[], number[]][] = [
+  ["the second role selected", [{}, { current: true }], [1]],
+  ["legacy Present", [{ endDate: " pReSeNt " }, {}], [0]],
+  ["an explicit selection overrides legacy Present", [{ endDate: "Present" }, { current: true }], [1]],
+  ["an explicit false overrides Present", [{ current: false, endDate: "Present" }], []],
+  ["missing, blank and unrecognized dates", [{}, { endDate: "" }, { endDate: "TBD" }], []],
+  ["all former roles", [{ endDate: "2022" }, { current: false }], []],
+  ["multiple saved selections", [{}, { current: true }, { current: true }], [1, 2]],
+  ["multiple legacy markers", [{}, { endDate: "Present" }, { endDate: "Present" }], [1]],
+  ["a selected role with an old end date", [{ current: true, endDate: "2022" }], [0]],
+  ["no experience", [], []],
 ];
 
 const finalContent = { summary: null, skills: [], education: [], projects: [], certifications: [] };
@@ -28,7 +28,7 @@ describe("current employment across base and tailored resumes", () => {
       title: `Role ${index}`, company: "Example", startDate: "2020", endDate, isCurrent: current, bullets: [],
     }));
     const nativeRoles = canonicalRoles.map(({ title, isCurrent, ...role }) => ({ ...role, jobTitle: title, current: isCurrent }));
-    const expected = statuses.map((_, index) => index === selected);
+    const expected = statuses.map((_, index) => selected.includes(index));
     const seeded = buildResumeDocumentFromParsedResume({ experience: canonicalRoles }, { name: "Fixture" }, DEFAULT_FORMATTING);
     expect(seeded.experience.map(role => role.isCurrent)).toEqual(expected);
     for (const base of [{ header: {}, experience: canonicalRoles }, { personalInfo: {}, experience: nativeRoles }]) {
@@ -45,6 +45,11 @@ describe("current employment across base and tailored resumes", () => {
       const reopened = studioDocumentToResumeData(generated);
       expect(reopened.experience.map(role => role.current)).toEqual(expected);
       expect(reopened.experience.every(role => role.endDate !== "Present")).toBe(true);
+      for (const index of selected) {
+        if (statuses[index].current && statuses[index].endDate) {
+          expect(reopened.experience[index].endDate).toBe(statuses[index].endDate);
+        }
+      }
     }
   });
 

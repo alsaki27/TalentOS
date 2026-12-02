@@ -18,7 +18,7 @@ import {
   ApplicationResumeExportRow,
 } from "@/server/repositories/applicationResumeExportsRepository";
 import { ResumeDocument } from "@/lib/falood/types";
-import { currentExperienceIndex, employmentEndDate } from "@/lib/falood/currentEmployment";
+import { currentExperienceIndices, employmentEndDate } from "@/lib/falood/currentEmployment";
 import { customSectionDateLabel, projectDescriptionBullets } from "@/lib/falood/resumeSectionOptions";
 import { normalizeResumeContentForExport, visibleCertificationEntries, visibleDocumentExtras } from "@/lib/falood/resumeDocumentAdapters";
 import { query, execute } from "@/server/db/neon";
@@ -293,12 +293,16 @@ function renderResumeAsMarkdownText(content: ResumeDocument): string {
 
   if (content.experience.length > 0) {
     lines.push("## Professional Experience");
-    const currentIndex = currentExperienceIndex(content.experience);
+    const currentIndices = currentExperienceIndices(content.experience);
     for (const [index, exp] of content.experience.entries()) {
-      const end = employmentEndDate(exp.endDate, index === currentIndex);
+      const end = employmentEndDate(exp.endDate, currentIndices.has(index));
       const dates = [exp.startDate, end].filter(Boolean).join(" – ");
       lines.push(`### ${exp.title} — ${exp.company}${exp.location ? `, ${exp.location}` : ""}`);
       if (dates) lines.push(`*${dates}*`);
+      if (exp.description?.trim()) {
+        const marker = exp.descriptionStyle === "bold" ? "**" : exp.descriptionStyle === "italic" ? "*" : "";
+        lines.push(...exp.description.split(/\r?\n/).map(line => line.trim() ? `${marker}${line}${marker}` : line));
+      }
       for (const b of exp.bullets) lines.push(`- ${b.text}`);
       lines.push("");
     }

@@ -4,7 +4,7 @@
 // store resumes as plain HTML/PDF only; this JSON is what Falood CLI commands read and
 // propose changes to, and what the PDF/DOCX export pipeline (Phase 5) renders from.
 
-import type { ResumeCertification, ResumeSectionDates } from "@/lib/falood/resumeSectionOptions";
+import type { ExperienceDescriptionStyle, ResumeCertification, ResumeSectionDates } from "@/lib/falood/resumeSectionOptions";
 
 export interface ResumeHeader {
   fullName: string;
@@ -47,6 +47,7 @@ export interface ExperienceBlock {
   endDate?: string;
   isCurrent?: boolean;
   description?: string;
+  descriptionStyle?: ExperienceDescriptionStyle;
   bullets: ResumeBullet[];
 }
 
@@ -80,7 +81,7 @@ export interface CertificationBlock {
   date?: string;
 }
 
-export interface ResumeCustomSection {
+export interface ResumeCustomSection extends ResumeSectionDates {
   id: string;
   title: string;
   bullets: ResumeBullet[];
@@ -89,9 +90,6 @@ export interface ResumeCustomSection {
   visible?: boolean;
   order?: number;
   placement?: "left" | "right";
-  dateMode?: "none" | "range" | "end";
-  startDate?: string;
-  endDate?: string;
 }
 
 export interface ResumeFormatting {

@@ -1,5 +1,5 @@
-import { currentExperienceIndex, isPresentEndDate } from "@/lib/falood/currentEmployment";
-import { readCertificationEntries } from "@/lib/falood/resumeSectionOptions";
+import { currentExperienceIndices, isPresentEndDate } from "@/lib/falood/currentEmployment";
+import { readCertificationEntries, readExperienceDescriptionStyle } from "@/lib/falood/resumeSectionOptions";
 import {
   DEFAULT_COLORS, DEFAULT_FONT_SIZE, DEFAULT_LINE_SPACING, DEFAULT_PAGE_PADDING,
   DEFAULT_SECTIONS, DEFAULT_TITLE_SPACING, normalizeTitleSpacing, type Experience, type ResumeData,
@@ -30,7 +30,7 @@ export const INITIAL_RESUME_DATA: ResumeData = {
 export function normalizeImportedResumeData(input: Partial<ResumeData>): ResumeData {
   const data = { ...INITIAL_RESUME_DATA, ...input };
   if (data.certificationEntries !== undefined) data.certificationEntries = readCertificationEntries(data.certificationEntries);
-  data.experience = withSingleCurrentExperience(Array.isArray(data.experience) ? data.experience : []);
+  data.experience = normalizeCurrentExperience(Array.isArray(data.experience) ? data.experience : []);
   if (!Number.isFinite(data.fontSize)) data.fontSize = DEFAULT_FONT_SIZE;
   data.titleSpacing = normalizeTitleSpacing(data.titleSpacing);
   if (data.skills?.categorized) {
@@ -45,12 +45,12 @@ export function normalizeImportedResumeData(input: Partial<ResumeData>): ResumeD
   return data;
 }
 
-/** Older resumes can have several current roles. Keep the first in resume order. */
-export function withSingleCurrentExperience(experience: Experience[]): Experience[] {
-  const currentIndex = currentExperienceIndex(experience);
+function normalizeCurrentExperience(experience: Experience[]): Experience[] {
+  const currentIndices = currentExperienceIndices(experience);
   return experience.map((entry, index) => ({
     ...entry,
-    current: index === currentIndex,
+    current: currentIndices.has(index),
+    descriptionStyle: readExperienceDescriptionStyle(entry.descriptionStyle),
     endDate: isPresentEndDate(entry.endDate) ? "" : entry.endDate,
   }));
 }

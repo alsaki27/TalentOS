@@ -31,6 +31,7 @@ import { jsPDF } from "jspdf";
 import { ResumeDocument } from "@/lib/falood/types";
 import { visibleCertificationEntries, visibleDocumentExtras } from "@/lib/falood/resumeDocumentAdapters";
 import { READABILITY_FLOOR_FONT_SIZE } from "@/lib/falood/pageFitThresholds";
+import { currentExperienceIndices, employmentEndDate } from "@/lib/falood/currentEmployment";
 export { READABILITY_FLOOR_FONT_SIZE } from "@/lib/falood/pageFitThresholds";
 
 const PAGE_WIDTH_IN = 8.5;
@@ -193,7 +194,8 @@ function renderInternal(content: ResumeDocument): RenderResult {
 
   if (content.experience.length > 0) {
     sectionTitle("Professional Experience");
-    for (const exp of content.experience) {
+    const currentIndices = currentExperienceIndices(content.experience);
+    for (const [index, exp] of content.experience.entries()) {
       ensureSpace(lineHeight * 2);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(baseFontSize - 0.5);
@@ -201,10 +203,16 @@ function renderInternal(content: ResumeDocument): RenderResult {
       const headingWidth = doc.getTextWidth(heading);
       doc.text(heading, marginLeft, y);
       doc.setFont("helvetica", "italic");
-      const dates = `${exp.startDate} – ${exp.isCurrent ? "Present" : exp.endDate ?? ""}`;
+      const dates = [exp.startDate, employmentEndDate(exp.endDate, currentIndices.has(index))].filter(Boolean).join(" – ");
       horizontalOverflow ||= headingWidth + doc.getTextWidth(dates) > contentWidth;
       doc.text(dates, marginLeft + contentWidth, y, { align: "right" });
       bumpY(lineHeight);
+      if (exp.description?.trim()) {
+        writeWrapped(exp.description, marginLeft, contentWidth, baseFontSize - 0.5, {
+          bold: exp.descriptionStyle === "bold",
+          italic: exp.descriptionStyle === "italic",
+        });
+      }
       for (const b of exp.bullets) bullet(b.text);
     }
     bumpY(sectionSpacing * 0.5);

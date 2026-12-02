@@ -13,12 +13,12 @@
 
 import type { FinalResumeV1, ExperienceEntry } from "./schemas";
 import { readBaseSummary, readResumeText } from "./resumeIntegrity";
-import { currentExperienceIndex, isPresentEndDate } from "@/lib/falood/currentEmployment";
+import { currentExperienceIndices, isPresentEndDate } from "@/lib/falood/currentEmployment";
 import { pickResumePresentation, type ResumePresentation } from "@/lib/falood/resumePresentation";
 import { studioDocumentToResumeData } from "@/lib/falood/studioDocumentToResumeData";
 import type { Education, Skills } from "@/components/falood/resumify/types/resume";
-import type { ResumeCustomSection } from "@/lib/falood/types";
-import { readCustomSectionDates, readProjectPresentation, type ResumeCertification, type ResumeProjectPresentation, type ResumeSectionDates } from "@/lib/falood/resumeSectionOptions";
+import type { ExperienceBlock, ResumeCustomSection } from "@/lib/falood/types";
+import { readCustomSectionDates, readExperienceDescriptionStyle, readProjectPresentation, type ResumeCertification, type ResumeProjectPresentation, type ResumeSectionDates } from "@/lib/falood/resumeSectionOptions";
 
 // FinalResumeV1's QA-only fields (appliedIssueIds, rejectedIssueIds,
 // unresolvedWarnings, finalQaScore, exportReady, pageFit) are never read by
@@ -45,16 +45,7 @@ export interface ResumeDocument extends Partial<ResumePresentation> {
   summary?: { id: string; text: string };
   skills: { id: string; name: string; skills: string[] }[];
   skillDisplayMode: Skills["mode"];
-  experience: {
-    id: string;
-    title: string;
-    company: string;
-    location?: string;
-    startDate: string;
-    endDate?: string;
-    isCurrent?: boolean;
-    bullets: { id: string; text: string }[];
-  }[];
+  experience: ExperienceBlock[];
   education: { id: string; degree: string; school: string; graduationDate?: string; gpa?: string; honors?: string }[];
   certifications?: { id: string; name: string; issuer?: string; date?: string }[];
   projects?: ({
@@ -106,37 +97,54 @@ function readHeader(baseContent: any): ResumeDocumentHeader {
 
 const identityKey = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
 
-type RoleIdentity = { title?: unknown; jobTitle?: unknown; company?: unknown; startDate?: unknown };
+type BaseRole = {
+  title?: unknown; jobTitle?: unknown; company?: unknown; startDate?: unknown;
+  endDate?: unknown; isCurrent?: unknown; current?: unknown; description?: unknown; descriptionStyle?: unknown;
+};
 
-function findSelectedRole(entries: ExperienceEntry[], base: RoleIdentity[], selected: RoleIdentity) {
-  const title = (role: RoleIdentity) => identityKey(readResumeText(role.title) || readResumeText(role.jobTitle));
-  const company = (role: RoleIdentity) => identityKey(readResumeText(role.company));
-  const start = (role: RoleIdentity) => identityKey(readResumeText(role.startDate));
-  const sameRole = (role: RoleIdentity) => role && title(role) === title(selected) && company(role) === company(selected);
+function findGeneratedRole(entries: ExperienceEntry[], base: BaseRole[], selected: BaseRole) {
+  const title = (role: BaseRole) => identityKey(readResumeText(role.title) || readResumeText(role.jobTitle));
+  const company = (role: BaseRole) => identityKey(readResumeText(role.company));
+  const start = (role: BaseRole) => identityKey(readResumeText(role.startDate));
+  const sameRole = (role: BaseRole) => role && title(role) === title(selected) && company(role) === company(selected);
   const candidates = entries.filter(sameRole);
   const originals = base.filter(sameRole);
   if (candidates.length === 1 && originals.length === 1) return entries.indexOf(candidates[0]);
   // Separate repeat engagements by start date. Identical records retain base order in the pipeline.
-  const sameStart = (role: RoleIdentity) => start(role) === start(selected);
+  const sameStart = (role: BaseRole) => start(role) === start(selected);
   const engagements = originals.filter(sameStart);
   const generated = candidates.filter(sameStart);
   return engagements.length === generated.length ? entries.indexOf(generated[engagements.indexOf(selected)]) : -1;
 }
 
 function mapExperience(entries: ExperienceEntry[], rawBaseExperience: unknown) {
-  const base = Array.isArray(rawBaseExperience) ? rawBaseExperience : [];
-  const selected = base[currentExperienceIndex(base)];
-  const currentIndex = selected ? findSelectedRole(entries, base, selected) : -1;
+  const base: BaseRole[] = Array.isArray(rawBaseExperience) ? rawBaseExperience : [];
+  const currentIndices = currentExperienceIndices(base);
+  const sources = new Map<number, { role: BaseRole; current: boolean }>();
+  base.forEach((role, index) => {
+    if (!role) return;
+    const match = findGeneratedRole(entries, base, role);
+    if (match !== -1) sources.set(match, { role, current: currentIndices.has(index) });
+  });
   return entries.map((e, index) => {
-    const isCurrent = index === currentIndex;
+    const source = sources.get(index);
+    const isCurrent = source?.current === true;
+    // Only the base can mark a role current. Retain its saved end date so
+    // unchecking a current role in Studio can restore the previous value.
+    const end = isCurrent ? readResumeText(source?.role.endDate) : e.endDate;
+    const description = source?.role.description;
     return {
       id: uid("exp"),
       title: e.title,
       company: e.company,
       location: e.location ?? undefined,
       startDate: e.startDate ?? "",
-      endDate: isCurrent || isPresentEndDate(e.endDate) ? undefined : e.endDate ?? undefined,
+      endDate: isPresentEndDate(end) ? undefined : end || undefined,
       isCurrent,
+      ...(typeof description === "string" ? {
+        description,
+        descriptionStyle: readExperienceDescriptionStyle(source?.role.descriptionStyle),
+      } : {}),
       bullets: e.bullets.map((b) => ({ id: uid("b"), text: b })),
     };
   });

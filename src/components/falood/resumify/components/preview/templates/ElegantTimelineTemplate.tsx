@@ -1,3 +1,4 @@
+import { ExperienceDescription } from '../ExperienceDescription';
 import { customSectionDateLabel } from '@/lib/falood/resumeSectionOptions';
 import { ResumeDatedRow, ResumeCertifications, ResumeProjectDescription, ResumeCustomSectionBody } from '../ResumeSectionOptions';
 import React from 'react';
@@ -127,7 +128,7 @@ export const ElegantTimelineTemplate: React.FC<TemplateProps> = ({ data }) => {
                             <div className="text-xs mb-2">
                               {formatDate(exp.startDate)} - {exp.current ? 'Present' : formatDate(exp.endDate)}
                             </div>
-                            {exp.description && <p className="text-xs mb-2">{exp.description}</p>}
+                            {exp.description && <p className="text-xs mb-2"><ExperienceDescription experience={exp} /></p>}
                             {exp.bulletPoints.filter(point => point.trim()).length > 0 && (
                               <ul className="space-y-1">
                                 {exp.bulletPoints.filter(point => point.trim()).map((point, idx) => (

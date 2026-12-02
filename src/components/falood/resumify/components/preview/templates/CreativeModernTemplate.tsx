@@ -1,3 +1,4 @@
+import { ExperienceDescription } from '../ExperienceDescription';
 import { customSectionDateLabel } from '@/lib/falood/resumeSectionOptions';
 import { ResumeDatedRow, ResumeCertifications, ResumeProjectDescription, ResumeCustomSectionBody, ResumeSidebarProjects } from '../ResumeSectionOptions';
 import React from 'react';
@@ -206,7 +207,7 @@ export const CreativeModernTemplate: React.FC<TemplateProps> = ({ data }) => {
                         <div className={``} style={{ color: colors.secondary }}>
                           {exp.company} • {formatDate(exp.startDate)} - {exp.current ? 'Present' : formatDate(exp.endDate)}
                         </div>
-                        {exp.description && <p className="text-xs mt-1">{exp.description}</p>}
+                        {exp.description && <p className="text-xs mt-1"><ExperienceDescription experience={exp} /></p>}
                         {exp.bulletPoints.filter(point => point.trim()).length > 0 && (
                           <ul className="space-y-1 mt-2">
                             {exp.bulletPoints.filter(point => point.trim()).map((point, idx) => (

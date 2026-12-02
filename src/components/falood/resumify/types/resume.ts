@@ -1,4 +1,4 @@
-import type { ResumeCertification, ResumeSectionDates } from '@/lib/falood/resumeSectionOptions';
+import type { ExperienceDescriptionStyle, ResumeCertification, ResumeSectionDates } from '@/lib/falood/resumeSectionOptions';
 
 export interface PersonalInfo {
   fullName: string;
@@ -22,6 +22,7 @@ export interface Experience {
   endDate: string;
   current: boolean;
   description: string;
+  descriptionStyle?: ExperienceDescriptionStyle;
   bulletPoints: string[];
 }
 
@@ -58,7 +59,7 @@ export interface Skills {
   categorized: SkillCategory[];
 }
 
-export interface CustomSection {
+export interface CustomSection extends ResumeSectionDates {
   id: string;
   title: string;
   content: string;
@@ -66,9 +67,6 @@ export interface CustomSection {
   visible: boolean;
   order: number;
   placement?: 'left' | 'right';
-  dateMode?: 'none' | 'range' | 'end';
-  startDate?: string;
-  endDate?: string;
 }
 
 export interface ResumeColors {

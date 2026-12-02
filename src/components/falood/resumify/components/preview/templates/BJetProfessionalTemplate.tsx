@@ -1,3 +1,4 @@
+import { ExperienceDescription } from '../ExperienceDescription';
 import { customSectionDateLabel } from '@/lib/falood/resumeSectionOptions';
 import { ResumeCertifications, ResumeProjectDescription, ResumeCustomSectionBody } from '../ResumeSectionOptions';
 import React from 'react';
@@ -254,7 +255,7 @@ export const BJetProfessionalTemplate: React.FC<TemplateProps> = ({ data }) => {
                     Job Responsibilities
                   </td>
                   <td className="p-2 border" style={{ borderColor: colors.secondary }}>
-                    {exp.description}
+                    <ExperienceDescription experience={exp} />
                     {exp.bulletPoints.filter(p => p.trim()).length > 0 && (
                       <ul className="list-disc list-inside mt-1 space-y-1">
                         {exp.bulletPoints.filter(p => p.trim()).map((point, idx) => (

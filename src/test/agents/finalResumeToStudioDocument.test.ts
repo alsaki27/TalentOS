@@ -3,6 +3,8 @@ import { finalResumeToStudioDocument, type RenderableResumeContent } from "@/lib
 import { mergeResumifyEditorIntoBaseResume } from "@/lib/falood/resumeDocumentAdapters";
 import { studioDocumentToResumeData } from "@/lib/falood/studioDocumentToResumeData";
 import { renderEvidenceReleasePdf } from "@/lib/ai/application-agents/resumeReleasePdf";
+import { enforceExperienceIntegrity } from "@/lib/ai/application-agents/resumeIntegrity";
+import { customSectionDateLabel } from "@/lib/falood/resumeSectionOptions";
 
 const minimalFinal: RenderableResumeContent = {
   summary: "Tailored summary.",
@@ -14,6 +16,37 @@ const minimalFinal: RenderableResumeContent = {
   certifications: [],
   projects: [],
 };
+
+it("preserves each role's description style and each section's year through generation and reopening", async () => {
+  const roles = [
+    { title: "Designer", company: "Example", startDate: "2020", endDate: "2021", isCurrent: false, description: "Plain narrative", descriptionStyle: "normal", bullets: [] },
+    { title: "Designer", company: "Example", startDate: "2022", isCurrent: true, description: "Bold narrative", descriptionStyle: "bold", bullets: [] },
+    { title: "Analyst", company: "Example", startDate: "2023", isCurrent: true, description: "Italic narrative", descriptionStyle: "italic", bullets: [] },
+  ];
+  const base = {
+    header: { fullName: "Test Candidate" },
+    experience: roles,
+    projects: [{ title: "Project fixture", description: "Built a prototype", dateMode: "year", year: "2017", endDate: "2018-04" }],
+    certificationEntries: [{ id: "cert", title: "Certification fixture", description: "", dateMode: "year", year: "2019" }],
+    customSections: [{ id: "extra", title: "Awards", content: "Award fixture", type: "paragraph", dateMode: "year", year: "2024" }],
+  };
+  const experience = enforceExperienceIntegrity([], roles);
+  const final = finalResumeToStudioDocument({ ...minimalFinal, experience: [experience[2], experience[0], experience[1]] }, base);
+  const editor = studioDocumentToResumeData(final);
+  const reopened = studioDocumentToResumeData(JSON.parse(JSON.stringify(mergeResumifyEditorIntoBaseResume(final, editor))));
+  expect(reopened.experience.map(({ current, description, descriptionStyle }) => ({ current, description, descriptionStyle }))).toEqual([
+    { current: true, description: "Italic narrative", descriptionStyle: "italic" },
+    { current: false, description: "Plain narrative", descriptionStyle: "normal" },
+    { current: true, description: "Bold narrative", descriptionStyle: "bold" },
+  ]);
+  expect([...reopened.projects, ...reopened.certificationEntries!, ...reopened.customSections].map(customSectionDateLabel)).toEqual(["2017", "2019", "2024"]);
+  expect(reopened.projects[0].endDate).toBe("2018-04");
+  expect(customSectionDateLabel({ dateMode: "none", year: "2017" })).toBe("");
+  expect(customSectionDateLabel({ dateMode: "year", year: "201" })).toBe("");
+  const pdf = new TextDecoder("windows-1252").decode((await renderEvidenceReleasePdf(final, 2)).bytes);
+  for (const text of ["Bold narrative", "Italic narrative", "Plain narrative", "2017", "2019", "2024"]) expect(pdf).toContain(text);
+  expect(pdf.match(/Present/g)).toHaveLength(2);
+});
 
 it("carries saved base formatting and education through the generated Studio document", () => {
   const base = mergeResumifyEditorIntoBaseResume({ header: { fullName: "Test Candidate" } }, {

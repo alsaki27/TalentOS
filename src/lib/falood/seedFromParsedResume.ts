@@ -1,5 +1,5 @@
-import { readCertificationEntries, readCustomSectionDates, readProjectPresentation } from "@/lib/falood/resumeSectionOptions";
-import { currentExperienceIndex, isPresentEndDate, savedCurrentFlag } from "@/lib/falood/currentEmployment";
+import { readCertificationEntries, readCustomSectionDates, readExperienceDescriptionStyle, readProjectPresentation } from "@/lib/falood/resumeSectionOptions";
+import { currentExperienceIndices, isPresentEndDate, savedCurrentFlag } from "@/lib/falood/currentEmployment";
 import type { ParsedResume } from "@/lib/resumeParsing";
 import type {
   CertificationBlock,
@@ -543,8 +543,12 @@ function normalizeExperience(rawExperience: unknown): ExperienceBlock[] {
       const record = asRecord(item);
       if (!record) return acc;
 
-      const bullets = Array.isArray(record.bullets)
-        ? record.bullets
+      const descriptionStyle = readExperienceDescriptionStyle(record.descriptionStyle);
+      const description = typeof record.description === "string" ? record.description : undefined;
+      const rawBullets = record.bullets ?? record.bulletPoints;
+      const keepDescription = Array.isArray(rawBullets) || descriptionStyle !== undefined;
+      const bullets = Array.isArray(rawBullets)
+        ? rawBullets
             .map((bullet, bulletIndex) => {
               if (typeof bullet === "string") {
                 return makeBullet(`exp-${index}-bullet-${bulletIndex}`, bullet);
@@ -555,8 +559,8 @@ function normalizeExperience(rawExperience: unknown): ExperienceBlock[] {
                 : null;
             })
             .filter((bullet): bullet is ResumeBullet => Boolean(bullet))
-        : typeof record.description === "string" && record.description.trim()
-          ? [makeBullet(`exp-${index}-bullet-0`, record.description.trim())].filter((bullet): bullet is ResumeBullet => Boolean(bullet))
+        : !keepDescription && description?.trim()
+          ? [makeBullet(`exp-${index}-bullet-0`, description.trim())].filter((bullet): bullet is ResumeBullet => Boolean(bullet))
           : [];
 
       const title = asTrimmedString(record.title) || asTrimmedString(record.jobTitle) || "";
@@ -572,14 +576,15 @@ function normalizeExperience(rawExperience: unknown): ExperienceBlock[] {
         startDate: asTrimmedString(record.startDate) || asTrimmedString(record.start_date) || "",
         endDate: endDate || undefined,
         isCurrent: savedCurrentFlag(record),
+        ...(keepDescription && description ? { description, descriptionStyle } : {}),
         bullets,
       });
       return acc;
     }, []);
-  const currentIndex = currentExperienceIndex(roles);
+  const currentIndices = currentExperienceIndices(roles);
   return roles.map((role, index) => ({
     ...role,
-    isCurrent: index === currentIndex,
+    isCurrent: currentIndices.has(index),
     endDate: isPresentEndDate(role.endDate) ? undefined : role.endDate,
   }));
 }

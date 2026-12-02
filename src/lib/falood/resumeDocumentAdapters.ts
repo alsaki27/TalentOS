@@ -18,9 +18,9 @@
 
 import { ResumeDocument, ResumeFormatting } from "@/lib/falood/types";
 import { CERTIFICATION_SECTION_ID } from "@/components/falood/resumify/types/resume";
-import { currentExperienceIndex, isPresentEndDate } from "@/lib/falood/currentEmployment";
+import { currentExperienceIndices, isPresentEndDate } from "@/lib/falood/currentEmployment";
 import { customSectionSlot, pickResumePresentation, readResumePresentation } from "@/lib/falood/resumePresentation";
-import { customSectionDateLabel, readCertificationEntries, readCustomSectionDates, readProjectPresentation } from "@/lib/falood/resumeSectionOptions";
+import { customSectionDateLabel, readCertificationEntries, readCustomSectionDates, readExperienceDescriptionStyle, readProjectPresentation } from "@/lib/falood/resumeSectionOptions";
 
 export const DEFAULT_FORMATTING: ResumeFormatting = {
   styleId: "default",
@@ -79,7 +79,7 @@ export function visibleCertificationEntries(content: Pick<ResumeDocument, "certi
 export function resumifyResumeDataToExportDocument(data: any): ResumeDocument {
   const personalInfo = data?.personalInfo ?? {};
   const roles: any[] = Array.isArray(data?.experience) ? data.experience : [];
-  const currentIndex = currentExperienceIndex(roles);
+  const currentIndices = currentExperienceIndices(roles);
   const skills = data?.skills ?? {};
   const groups = Array.isArray(skills.categorized) ? skills.categorized : [];
   const simpleSkills = Array.isArray(skills.simple) ? skills.simple : [];
@@ -115,8 +115,9 @@ export function resumifyResumeDataToExportDocument(data: any): ResumeDocument {
       location: entry?.location,
       startDate: entry?.startDate || "",
       endDate: isPresentEndDate(entry?.endDate) ? undefined : entry?.endDate,
-      isCurrent: index === currentIndex,
+      isCurrent: currentIndices.has(index),
       description: entry?.description,
+      descriptionStyle: readExperienceDescriptionStyle(entry?.descriptionStyle),
       bullets: (Array.isArray(entry?.bulletPoints) ? entry.bulletPoints : []).map((text: unknown, bulletIndex: number) => ({
         id: `experience-${index}-bullet-${bulletIndex}`,
         text: typeof text === "string" ? text : "",

@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Plus, Trash2, GripVertical } from 'lucide-react';
 import { Experience } from '@/components/falood/resumify/types/resume';
+import { readExperienceDescriptionStyle } from '@/lib/falood/resumeSectionOptions';
 
 export const ExperienceForm: React.FC = () => {
   const { state, updateExperience } = useResume();
@@ -35,7 +36,7 @@ export const ExperienceForm: React.FC = () => {
     updateExperience(experience.filter(exp => exp.id !== id));
   };
 
-  const updateExp = (id: string, field: keyof Experience, value: any) => {
+  const updateExp = <K extends keyof Experience>(id: string, field: K, value: Experience[K]) => {
     updateExperience(experience.map(exp => 
       exp.id === id ? { ...exp, [field]: value } : exp
     ));
@@ -155,17 +156,28 @@ export const ExperienceForm: React.FC = () => {
                   <Checkbox
                     id={`current-${exp.id}`}
                     checked={exp.current}
-                    onCheckedChange={(checked) => updateExperience(experience.map((entry) =>
-                      entry.id === exp.id ? { ...entry, current: checked === true }
-                        : checked === true && entry.current ? { ...entry, current: false } : entry
-                    ))}
+                    onCheckedChange={(checked) => updateExp(exp.id, 'current', checked === true)}
                   />
                   <Label htmlFor={`current-${exp.id}`}>Currently working here</Label>
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Description</Label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label htmlFor={`description-${exp.id}`}>Description</Label>
+                    <select
+                      aria-label="Description style"
+                      className="rounded-md border bg-background px-2 py-1 text-sm"
+                      value={exp.descriptionStyle ?? 'normal'}
+                      onChange={(event) => updateExp(exp.id, 'descriptionStyle', readExperienceDescriptionStyle(event.target.value))}
+                    >
+                      <option value="normal">Normal</option>
+                      <option value="bold">Bold</option>
+                      <option value="italic">Italic</option>
+                    </select>
+                  </div>
                   <Textarea
+                    id={`description-${exp.id}`}
+                    className={exp.descriptionStyle === 'bold' ? 'font-bold' : exp.descriptionStyle === 'italic' ? 'italic' : undefined}
                     placeholder="Brief description of your role and responsibilities..."
                     value={exp.description}
                     onChange={(e) => updateExp(exp.id, 'description', e.target.value)}

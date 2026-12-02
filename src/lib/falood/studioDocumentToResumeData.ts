@@ -29,8 +29,8 @@ import {
   DEFAULT_SECTIONS,
 } from "@/components/falood/resumify/types/resume";
 import { readResumePresentation } from "@/lib/falood/resumePresentation";
-import { currentExperienceIndex, isPresentEndDate } from "@/lib/falood/currentEmployment";
-import { readCertificationEntries, readCustomSectionDates, readProjectPresentation, type ResumeSectionDates, type ResumeProjectPresentation } from "@/lib/falood/resumeSectionOptions";
+import { currentExperienceIndices, isPresentEndDate } from "@/lib/falood/currentEmployment";
+import { readCertificationEntries, readCustomSectionDates, readExperienceDescriptionStyle, readProjectPresentation, type ResumeSectionDates, type ResumeProjectPresentation } from "@/lib/falood/resumeSectionOptions";
 
 export interface StudioDocumentLike {
   header?: {
@@ -59,6 +59,7 @@ export interface StudioDocumentLike {
     endDate?: string;
     isCurrent?: boolean;
     description?: string;
+    descriptionStyle?: ResumeData["experience"][number]["descriptionStyle"];
     bullets?: { text?: string }[] | string[];
   }[];
   education?: { id?: string; degree?: string; school?: string; graduationDate?: string; location?: string; gpa?: string; honors?: string }[];
@@ -177,7 +178,7 @@ function uid(prefix: string): string {
 function normalizeResumifyNative(d: any): ResumeData {
   const personalInfo = d.personalInfo && typeof d.personalInfo === "object" ? d.personalInfo : {};
   const roles = asArray<any>(d.experience);
-  const currentIndex = currentExperienceIndex(roles);
+  const currentIndices = currentExperienceIndices(roles);
   const experience = roles.map((e, index) => ({
     id: asString(e?.id) || uid("exp"),
     jobTitle: asString(e?.jobTitle),
@@ -185,8 +186,9 @@ function normalizeResumifyNative(d: any): ResumeData {
     location: asString(e?.location),
     startDate: asString(e?.startDate),
     endDate: isPresentEndDate(e?.endDate) ? "" : asString(e?.endDate),
-    current: index === currentIndex,
+    current: currentIndices.has(index),
     description: asString(e?.description),
+    descriptionStyle: readExperienceDescriptionStyle(e?.descriptionStyle),
     bulletPoints: asArray<string>(e?.bulletPoints),
   }));
   const education = asArray<any>(d.education).map((e) => ({
@@ -262,7 +264,7 @@ function convertStudioDocument(d: StudioDocumentLike): ResumeData {
   const summaryText = typeof d.summary === "string" ? d.summary : d.summary?.text ?? "";
 
   const roles = asArray<NonNullable<StudioDocumentLike["experience"]>[number]>(d.experience);
-  const currentIndex = currentExperienceIndex(roles);
+  const currentIndices = currentExperienceIndices(roles);
   const experience = roles.map((e, index) => ({
     id: e?.id || uid("exp"),
     jobTitle: e?.title ?? "",
@@ -270,8 +272,9 @@ function convertStudioDocument(d: StudioDocumentLike): ResumeData {
     location: e?.location ?? "",
     startDate: e?.startDate ?? "",
     endDate: isPresentEndDate(e?.endDate) ? "" : asString(e?.endDate),
-    current: index === currentIndex,
+    current: currentIndices.has(index),
     description: asString(e?.description),
+    descriptionStyle: readExperienceDescriptionStyle(e?.descriptionStyle),
     bulletPoints: bulletTexts(e?.bullets),
   }));
   const education = asArray<NonNullable<StudioDocumentLike["education"]>[number]>(d.education).map((e) => ({

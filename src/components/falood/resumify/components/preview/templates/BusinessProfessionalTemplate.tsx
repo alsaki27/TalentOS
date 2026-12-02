@@ -1,3 +1,4 @@
+import { ExperienceDescription } from '../ExperienceDescription';
 import { customSectionDateLabel } from '@/lib/falood/resumeSectionOptions';
 import { ResumeCertifications, ResumeProjectDescription, ResumeCustomSectionBody } from '../ResumeSectionOptions';
 import React from 'react';
@@ -131,7 +132,7 @@ export const BusinessProfessionalTemplate: React.FC<TemplateProps> = ({ data, va
                         </span>
                       </div>
                       {exp.description && (
-                        <p className="text-xs mb-2 text-justify">{exp.description}</p>
+                        <p className="text-xs mb-2 text-justify"><ExperienceDescription experience={exp} /></p>
                       )}
                       {exp.bulletPoints.filter(point => point.trim()).length > 0 && (
                         <ul className="space-y-1 ml-4">

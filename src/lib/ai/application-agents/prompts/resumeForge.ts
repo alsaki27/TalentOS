@@ -3,7 +3,7 @@
 // and the job analysis. No hardcoded category maps. The AI decides where skills belong.
 
 import { readBaseSummary } from "../resumeIntegrity";
-import { currentExperienceIndex, employmentEndDate } from "@/lib/falood/currentEmployment";
+import { currentExperienceIndices, employmentEndDate } from "@/lib/falood/currentEmployment";
 import { mergeSkillSources } from "./mergeSkillSources";
 import { projectJobAnalysisForDraft } from "../promptProjections";
 
@@ -62,9 +62,9 @@ function buildBulletRequirements(experiences: any[]): string {
  */
 function buildExperienceSnapshot(experiences: any[]): string {
   if (!experiences || experiences.length === 0) return "(no experience entries)";
-  const currentIndex = currentExperienceIndex(experiences);
+  const currentIndices = currentExperienceIndices(experiences);
   return experiences.map((exp, idx) => {
-    const dates = [exp.startDate, employmentEndDate(exp.endDate, idx === currentIndex)].filter(Boolean).join(" – ");
+    const dates = [exp.startDate, employmentEndDate(exp.endDate, currentIndices.has(idx))].filter(Boolean).join(" – ");
     const header = `${idx + 1}. ${exp.title ?? "Role"} at ${exp.company ?? ""}${dates ? ` (${dates})` : ""}`;
     const bullets: string[] = Array.isArray(exp.bullets) ? exp.bullets : [];
     const bulletLines = bullets.length > 0
@@ -106,7 +106,7 @@ function stripRedundantRawJsonFields(baseContent: any): any {
   if (Array.isArray(stripped.experience)) {
     stripped.experience = stripped.experience.map((exp: any) => {
       if (!exp || typeof exp !== "object") return exp;
-      const { startDate, endDate, bullets, bulletPoints, ...rest } = exp;
+      const { startDate, endDate, bullets, bulletPoints, descriptionStyle, ...rest } = exp;
       return rest;
     });
   }
@@ -156,7 +156,7 @@ Rules:
 * Never invent experience, years, permits, agencies, software, certifications, metrics, or responsibilities.
 * Prioritize the job's most important skills and responsibilities.
 * Rewrite existing experience to show direct relevance using strong action verbs and measurable results.
-* EVERY experience bullet, for every role including the candidate's current/most recent role, MUST be written in strict past tense (e.g. "Managed", "Designed", "Led", "Delivered" — never "Manage", "Leading", or "Will manage"). Never use future tense or future-oriented phrasing anywhere in a bullet ("will", "shall", "going to", "would", "plan to", "expect to" are all forbidden). A bullet describes work that was done, period — not work that is planned or ongoing in a future sense.
+* EVERY experience bullet, for every role including every current role, MUST be written in strict past tense (e.g. "Managed", "Designed", "Led", "Delivered" — never "Manage", "Leading", or "Will manage"). Never use future tense or future-oriented phrasing anywhere in a bullet ("will", "shall", "going to", "would", "plan to", "expect to" are all forbidden). A bullet describes work that was done, period — not work that is planned or ongoing in a future sense.
 * Keep the strongest metrics, project scale, tools, and technical deliverables.
 * Do not copy full sentences from the job description or insert unsupported keywords.
 * Remove weak, repetitive, irrelevant, and generic content.
