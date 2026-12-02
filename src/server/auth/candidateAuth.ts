@@ -24,6 +24,7 @@ export interface CandidateAccount {
   google_sub: string | null;
   password_hash: string | null;
   account_created_at: string | null;
+  last_login_at?: string | null;
   contract_terms_version?: string | null;
   agreement_runs?: AgreementRun[] | null;
   has_contract?: boolean;
@@ -47,12 +48,21 @@ export async function findCandidateByGoogleSub(sub: string) {
 }
 
 export async function findCandidateByPortalToken(token: string) {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(token)) return null;
   return queryOne<CandidateAccount & { portal_token_expires_at: string | null; portal_token_revoked_at: string | null }>(
     `SELECT id, name, email, account_email, google_sub, password_hash, account_created_at,
-            portal_token_expires_at, portal_token_revoked_at
+            last_login_at, portal_token_expires_at, portal_token_revoked_at
      FROM candidates WHERE portal_token = $1`,
     [token]
   );
+}
+
+export function isCandidateInviteActive(candidate: {
+  portal_token_expires_at: string | null;
+  portal_token_revoked_at: string | null;
+}) {
+  return !candidate.portal_token_revoked_at &&
+    (!candidate.portal_token_expires_at || new Date(candidate.portal_token_expires_at).getTime() > Date.now());
 }
 
 export async function findCandidateById(id: string) {
