@@ -40,6 +40,7 @@ interface ResumeDocument {
 }
 
 interface ApplicationResumeVersion {
+  sourceEmail?: string;
   id: string;
   candidate_id: string;
   base_resume_id: string;
@@ -343,7 +344,7 @@ export default function ApplicationResumeStudioPage() {
       const legacy: any = rawContent;
       if (legacy && typeof legacy === "object" && !legacy.header) {
         rawContent = {
-          header: { fullName: (ar as any).candidate_name ?? "" },
+          header: { fullName: (ar as any).candidate_name ?? "", email: ar.sourceEmail },
           summary: legacy.summary ? { id: "sum-legacy", text: legacy.summary } : undefined,
           skills: Array.isArray(legacy.skills) && legacy.skills.length > 0 && typeof legacy.skills[0] === "string"
             ? [{ id: "skg-legacy", title: "Skills", skills: legacy.skills }]

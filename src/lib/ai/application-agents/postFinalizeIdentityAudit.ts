@@ -21,6 +21,7 @@
 
 import { queryOne, execute } from "@/server/db/neon";
 import { logActivity } from "@/lib/activity";
+import { readResumeEmail, withResumeEmail } from "@/lib/falood/resumeEmail";
 
 export interface IdentityAuditResult {
   checked: boolean;
@@ -83,15 +84,20 @@ export async function auditAndRepairResumeVersionIdentity(
     return { checked: false, changed: false, mismatches: [] };
   }
 
-  const doc: Rec = isRec(version.content) ? { ...version.content } : {};
+  let doc: Rec = isRec(version.content) ? { ...version.content } : {};
   const mismatches: string[] = [];
   let changed = false;
 
   // ── header / personalInfo ──
+  const sourceEmail = readResumeEmail(baseContent);
+  if (sourceEmail !== undefined && readResumeEmail(doc) !== sourceEmail) {
+    doc = withResumeEmail(doc, sourceEmail) as Rec;
+    mismatches.push("Resume email restored from the linked base resume");
+    changed = true;
+  }
   const base = baseHeader(baseContent);
   const correctHeader: Rec = {
     fullName: readText(base.fullName ?? base.name),
-    email: readText(base.email),
     phone: readText(base.phone),
     github: readText(base.github),
     linkedin: readText(base.linkedin),
@@ -99,7 +105,7 @@ export async function auditAndRepairResumeVersionIdentity(
   };
   const docHeader: Rec = isRec(doc.header) ? doc.header : {};
   const nextHeader: Rec = { ...docHeader };
-  for (const field of ["fullName", "email", "phone", "github", "linkedin", "location"] as const) {
+  for (const field of ["fullName", "phone", "github", "linkedin", "location"] as const) {
     const want = readText(correctHeader[field]);
     const have = readText(docHeader[field]);
     if (want && !sameText(want, have)) {

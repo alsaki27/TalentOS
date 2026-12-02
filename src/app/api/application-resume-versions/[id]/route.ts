@@ -8,6 +8,8 @@ import { APPLICATION_WORKER_ROLES, DESTRUCTIVE_MANAGER_ROLES, requireCurrentUser
 import { logActivity } from "@/lib/activity";
 import { queryOne, execute } from "@/server/db/neon";
 import { measureResumePageFitMetrics } from "@/lib/falood/resumePageFitMeasurement";
+import { readResumeEmail, withResumeEmail } from "@/lib/falood/resumeEmail";
+import { linkedBaseResumeEmail } from "@/server/services/linkedBaseResumeEmail";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const { response } = await requireCurrentUser(APPLICATION_WORKER_ROLES);
@@ -67,6 +69,14 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     if (typeof data.formatting === "string") {
       try { data.formatting = JSON.parse(data.formatting); } catch { /* leave as-is */ }
     }
+    if (data.base_resume_id) {
+      const sourceEmail = await linkedBaseResumeEmail(params.id);
+      data.sourceEmail = sourceEmail;
+      // Studio converts older documents that have no header into the current form.
+      if (readResumeEmail(data.content) !== undefined) {
+        data.content = withResumeEmail(data.content, sourceEmail);
+      }
+    }
   }
 
   return NextResponse.json(data);
@@ -98,6 +108,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   // tokens: same renderResumePdfWithMetrics pipeline the Studio toolbar badge
   // already uses client-side.
   if ("content" in updates) {
+    updates.content = withResumeEmail(updates.content, await linkedBaseResumeEmail(params.id));
     const measured = measureResumePageFitMetrics(updates.content);
     if (measured !== undefined) updates.page_fit_metrics = measured;
   }

@@ -17,6 +17,17 @@ const minimalFinal: RenderableResumeContent = {
   projects: [],
 };
 
+it.each(["Exact.Case@example.test", ""])("takes the email shown in the base editor (%j) through generation and reopening", (email) => {
+  const base = {
+    header: { fullName: "Test Candidate", email: "older@example.test" },
+    personalInfo: { fullName: "Test Candidate", email },
+  };
+  expect(studioDocumentToResumeData(base).personalInfo.email).toBe(email);
+  const generated = finalResumeToStudioDocument(minimalFinal, base);
+  expect(generated.header.email).toBe(email);
+  expect(studioDocumentToResumeData(generated).personalInfo.email).toBe(email);
+});
+
 it("preserves each role's description style and each section's year through generation and reopening", async () => {
   const roles = [
     { title: "Designer", company: "Example", startDate: "2020", endDate: "2021", isCurrent: false, description: "Plain narrative", descriptionStyle: "normal", bullets: [] },

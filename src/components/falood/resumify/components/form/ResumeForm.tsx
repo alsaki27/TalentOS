@@ -15,6 +15,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 interface ResumeFormProps {
   activePanel: 'form' | 'customize' | 'settings';
   jobLocation?: string | null;
+  sourceEmailLocked?: boolean;
   jobLocationSyncEnabled?: boolean;
   jobLocationLookupError?: string | null;
   resolveJobLocation?: () => Promise<string>;
@@ -24,6 +25,7 @@ interface ResumeFormProps {
 export const ResumeForm: React.FC<ResumeFormProps> = ({
   activePanel,
   jobLocation,
+  sourceEmailLocked,
   jobLocationSyncEnabled = false,
   jobLocationLookupError,
   resolveJobLocation,
@@ -36,6 +38,7 @@ export const ResumeForm: React.FC<ResumeFormProps> = ({
           <div className="space-y-6 p-6">
             <PersonalInfoForm
               jobLocation={jobLocation}
+              sourceEmailLocked={sourceEmailLocked}
               jobLocationSyncEnabled={jobLocationSyncEnabled}
               jobLocationLookupError={jobLocationLookupError}
               resolveJobLocation={resolveJobLocation}

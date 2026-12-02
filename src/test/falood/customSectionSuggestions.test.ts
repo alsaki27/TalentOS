@@ -23,6 +23,21 @@ function baseResumeData(customSections: ResumeData["customSections"] = []): Resu
   };
 }
 
+it("preserves the saved email if a Copilot suggestion tries to change it", () => {
+  const resumeData = baseResumeData();
+  resumeData.personalInfo.email = "saved@example.test";
+  const result = getSuggestionApplyResult(resumeData, {
+    id: "email-change",
+    type: "personal_info",
+    title: "Update contact email",
+    description: "Update email",
+    targetId: "email",
+    suggested: "alternate@example.test",
+  });
+  expect(result.applied).toBe(false);
+  expect(result.resumeData.personalInfo.email).toBe("saved@example.test");
+});
+
 describe("applySuggestionToResumeData - custom sections", () => {
   it("adds a new custom section via custom_section_add", () => {
     const resumeData = baseResumeData();

@@ -44,6 +44,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [candidateId, setCandidateId] = useState<string | null>(null);
+    const [sourceEmail, setSourceEmail] = useState<string | undefined>();
     const [jobLocation, setJobLocation] = useState<string | null>(null);
     const [jobLocationSyncEnabled, setJobLocationSyncEnabled] = useState(false);
     const [jobLocationLookupError, setJobLocationLookupError] = useState<string | null>(null);
@@ -128,6 +129,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
                 setIsLoading(true);
                 setLoadError(null);
                 setJobLocation(null);
+                setSourceEmail(undefined);
                 setJobLocationSyncEnabled(false);
                 setJobLocationLookupError(null);
             try {
@@ -157,6 +159,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
                         ? json.data.chatHistory.find((m: any) => m?.id === 'meta-candidate')?.candidateId
                         : null;
                     setCandidateId(json.data.candidateId || legacyCandidateId || null);
+                    setSourceEmail(typeof json.data.sourceEmail === 'string' ? json.data.sourceEmail : undefined);
                     setJobLocation(typeof json.data.jobLocation === 'string' ? json.data.jobLocation : null);
                     setJobLocationSyncEnabled(json.data.jobLocationSyncEnabled === true);
                     setJobLocationLookupError(typeof json.data.jobLocationLookupError === 'string' ? json.data.jobLocationLookupError : null);
@@ -300,6 +303,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
 
         try {
             const resumeData = await importResumeFromJSON(file);
+            if (sourceEmail !== undefined) resumeData.personalInfo.email = sourceEmail;
             dispatch({ type: 'IMPORT_RESUME_DATA', payload: resumeData });
             showToast('Resume imported.');
         } catch {
@@ -463,6 +467,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
                                 <ResumeForm
                                     activePanel={activePanel}
                                     jobLocation={jobLocation}
+                                    sourceEmailLocked={sourceEmail !== undefined}
                                     jobLocationSyncEnabled={jobLocationSyncEnabled}
                                     jobLocationLookupError={jobLocationLookupError}
                                     resolveJobLocation={resolveJobLocation}

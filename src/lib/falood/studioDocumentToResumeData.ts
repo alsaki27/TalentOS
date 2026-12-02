@@ -30,6 +30,7 @@ import {
 } from "@/components/falood/resumify/types/resume";
 import { readResumePresentation } from "@/lib/falood/resumePresentation";
 import { currentExperienceIndices, isPresentEndDate } from "@/lib/falood/currentEmployment";
+import { readResumeEmail } from "@/lib/falood/resumeEmail";
 import { readCertificationEntries, readCustomSectionDates, readExperienceDescriptionStyle, readProjectPresentation, type ResumeSectionDates, type ResumeProjectPresentation } from "@/lib/falood/resumeSectionOptions";
 
 export interface StudioDocumentLike {
@@ -224,7 +225,7 @@ function normalizeResumifyNative(d: any): ResumeData {
     personalInfo: {
       fullName: asString(personalInfo.fullName),
       jobTitle: asString(personalInfo.jobTitle),
-      email: asString(personalInfo.email),
+      email: readResumeEmail(d) ?? "",
       phone: asString(personalInfo.phone),
       location: asString(personalInfo.location),
       website: personalInfo.website ? asString(personalInfo.website) : undefined,
@@ -353,7 +354,7 @@ function convertStudioDocument(d: StudioDocumentLike): ResumeData {
     personalInfo: {
       fullName: header.fullName ?? "",
       jobTitle: header.jobTitle ?? "",
-      email: header.email ?? "",
+      email: readResumeEmail(d) ?? "",
       phone: header.phone ?? "",
       location: header.location ?? "",
       website: header.portfolio ?? header.website ?? undefined,

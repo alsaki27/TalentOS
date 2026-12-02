@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { PATCH } from "@/app/api/falood/applications/route";
+import { GET, PATCH } from "@/app/api/falood/applications/route";
 import { formatPageFitSummary } from "@/lib/scoreScale";
 import { studioDocumentToResumeData } from "@/lib/falood/studioDocumentToResumeData";
 
@@ -60,6 +60,46 @@ beforeEach(() => {
   mocks.getCurrentUserContext.mockResolvedValue({ profile: { user_id: "staff-id" } });
   mocks.queryOne.mockResolvedValueOnce({ id: VERSION, content: EXISTING })
     .mockResolvedValueOnce({ id: SESSION, name: `application_resume_version:${VERSION}`, resumeVersionId: VERSION });
+});
+
+describe("email from the selected base resume", () => {
+  const sourceEmail = "Saved.Email@example.test";
+  const oldResume = { ...RESUME, personalInfo: { ...RESUME.personalInfo, email: "old@example.test" } };
+
+  it("uses the linked base for both a saved draft and its version previews", async () => {
+    mocks.queryOne.mockReset()
+      .mockResolvedValueOnce({
+        id: SESSION,
+        name: `application_resume_version:${VERSION}`,
+        resumeData: JSON.stringify(oldResume),
+        versions: JSON.stringify([{ id: "older", resumeData: oldResume }]),
+      })
+      .mockResolvedValueOnce({ content: { header: { email: sourceEmail } } });
+
+    const response = await GET(new NextRequest(`https://talentos.test/api/falood/applications?id=${SESSION}`));
+    expect(response.status).toBe(200);
+    const updated = { ...oldResume, personalInfo: { ...oldResume.personalInfo, email: sourceEmail } };
+    expect((await response.json()).data).toMatchObject({
+      sourceEmail,
+      resumeData: updated,
+      versions: [{ id: "older", resumeData: updated }],
+    });
+    expect(mocks.queryOne.mock.calls[1][0]).toContain("br.id = rv.base_resume_id");
+    expect(mocks.queryOne.mock.calls[1][1]).toEqual([VERSION]);
+    expect(mocks.execute).not.toHaveBeenCalled();
+  });
+
+  it.each([sourceEmail, ""])("saves the exact base value (%j) in Studio and the application version", async email => {
+    mocks.queryOne.mockReset()
+      .mockResolvedValueOnce({ id: VERSION, content: EXISTING, base_content: { personalInfo: { email } } })
+      .mockResolvedValueOnce({ id: SESSION, resumeVersionId: VERSION });
+
+    const response = await patch({ resumeData: oldResume, pageUtilizations: [0.9] });
+    expect(response.status).toBe(200);
+    const [, parameters] = mocks.queryOne.mock.calls[1];
+    expect(JSON.parse(parameters[0])).toMatchObject({ personalInfo: { email }, summary: RESUME.summary });
+    expect(JSON.parse(parameters.at(-6))).toMatchObject({ header: { email }, summary: { text: RESUME.summary } });
+  });
 });
 
 describe("saving page fit from a linked Tailor Studio", () => {

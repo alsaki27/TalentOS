@@ -22,6 +22,8 @@ import { currentExperienceIndices, employmentEndDate } from "@/lib/falood/curren
 import { customSectionDateLabel, projectDescriptionBullets } from "@/lib/falood/resumeSectionOptions";
 import { normalizeResumeContentForExport, visibleCertificationEntries, visibleDocumentExtras } from "@/lib/falood/resumeDocumentAdapters";
 import { query, execute } from "@/server/db/neon";
+import { withResumeEmail } from "@/lib/falood/resumeEmail";
+import { linkedBaseResumeEmail } from "@/server/services/linkedBaseResumeEmail";
 
 // Cloudflare Workers: PDF/DOCX export disabled — @react-pdf/renderer and docx are Node.js-only
 // and exceed the free tier bundle size limit. Re-enable by externalizing to a Node.js microservice.
@@ -211,7 +213,8 @@ async function exportResume(
   const version = await findResumeVersionById(resumeVersionId);
   if (!version) throw new Error("Resume version not found");
 
-  const content = formatContentForExport(version.content as unknown as ResumeDocument, options);
+  const sourceEmail = version.base_resume_id ? await linkedBaseResumeEmail(resumeVersionId) : undefined;
+  const content = formatContentForExport(withResumeEmail(version.content, sourceEmail) as ResumeDocument, options);
   const fileName = buildFileName(content, applicationId, exportType);
 
   // 2. Create export record (pending)

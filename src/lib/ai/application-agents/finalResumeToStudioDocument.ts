@@ -18,6 +18,7 @@ import { pickResumePresentation, type ResumePresentation } from "@/lib/falood/re
 import { studioDocumentToResumeData } from "@/lib/falood/studioDocumentToResumeData";
 import type { Education, Skills } from "@/components/falood/resumify/types/resume";
 import type { ExperienceBlock, ResumeCustomSection } from "@/lib/falood/types";
+import { readResumeEmail } from "@/lib/falood/resumeEmail";
 import { readCustomSectionDates, readExperienceDescriptionStyle, readProjectPresentation, type ResumeCertification, type ResumeProjectPresentation, type ResumeSectionDates } from "@/lib/falood/resumeSectionOptions";
 
 // FinalResumeV1's QA-only fields (appliedIssueIds, rejectedIssueIds,
@@ -77,7 +78,7 @@ function readHeader(baseContent: any): ResumeDocumentHeader {
       jobTitle: raw.jobTitle,
       location: raw.location ?? undefined,
       phone: raw.phone ?? undefined,
-      email: raw.email ?? undefined,
+      email: readResumeEmail(baseContent),
       linkedin: raw.linkedin ?? undefined,
       github: raw.github ?? undefined,
       portfolio: raw.portfolio ?? raw.website ?? undefined,
@@ -86,7 +87,7 @@ function readHeader(baseContent: any): ResumeDocumentHeader {
   return {
     fullName: baseContent?.personalInfo?.fullName ?? "",
     jobTitle: baseContent?.personalInfo?.jobTitle,
-    email: baseContent?.personalInfo?.email ?? undefined,
+    email: readResumeEmail(baseContent),
     phone: baseContent?.personalInfo?.phone ?? undefined,
     location: baseContent?.personalInfo?.location ?? undefined,
     linkedin: baseContent?.personalInfo?.linkedin ?? undefined,

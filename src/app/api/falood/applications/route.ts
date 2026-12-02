@@ -14,6 +14,8 @@ import { kickSavedResumePdfRefresh } from "@/server/services/approvedResumePdfJo
 import { isResumeDataEffectivelyEmpty } from "@/lib/falood/resumeEmptyCheck";
 import { measureResumePageFitMetrics } from "@/lib/falood/resumePageFitMeasurement";
 import { studioPageFit } from "@/lib/falood/studioPageFit";
+import { readResumeEmail, withResumeEmail } from "@/lib/falood/resumeEmail";
+import { linkedBaseResumeEmail } from "@/server/services/linkedBaseResumeEmail";
 
 export const runtime = "nodejs";
 
@@ -116,6 +118,19 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ success: false, error: "Not found" }, { status: 404 });
       }
       const data = normalizeRow(row);
+      const versionId = typeof row.name === "string"
+        ? /^application_resume_version:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(row.name.trim())?.[1]
+        : undefined;
+      const sourceEmail = versionId ? await linkedBaseResumeEmail(versionId) : undefined;
+      data.sourceEmail = sourceEmail;
+      data.resumeData = withResumeEmail(data.resumeData, sourceEmail);
+      if (sourceEmail !== undefined && Array.isArray(data.versions)) {
+        data.versions = data.versions.map((version: { resumeData?: unknown } | null) =>
+          version && typeof version === "object"
+            ? { ...version, resumeData: withResumeEmail(version.resumeData, sourceEmail) }
+            : version
+        );
+      }
       data.archiveContext = await resolveArchiveContext(row.name);
       try {
         const jobLocation = await resolveJobLocation(row.name);
@@ -188,6 +203,7 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
     const updates: string[] = [];
     const values: unknown[] = [];
+    let resumeDataIndex = -1;
 
     if ("name" in body) {
       updates.push(`name = $${values.length + 1}`);
@@ -234,6 +250,7 @@ export async function PATCH(req: NextRequest) {
         }
       }
       updates.push(`resume_data = $${values.length + 1}`);
+      resumeDataIndex = values.length;
       values.push(JSON.stringify(body.resumeData));
     }
 
@@ -253,15 +270,16 @@ export async function PATCH(req: NextRequest) {
 
     updates.push(`updated_at = NOW()`);
 
-    const linked = "resumeData" in body ? await queryOne<{ id: string; content: unknown; source?: string }>(
-      `SELECT rv.id, rv.content, 'application_resume_version'::text AS source
+    const linked = "resumeData" in body ? await queryOne<{ id: string; content: unknown; source?: string; base_content?: unknown }>(
+      `SELECT rv.id, rv.content, 'application_resume_version'::text AS source, br.content AS base_content
        FROM falood_saved_applications s
        JOIN application_resume_versions rv ON rv.id = CASE
          WHEN trim(s.name) ~* '^application_resume_version:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
          THEN split_part(trim(s.name), ':', 2)::uuid END
+       LEFT JOIN base_resumes br ON br.id = rv.base_resume_id AND br.candidate_id = rv.candidate_id
        WHERE s.id = $1
        UNION ALL
-       SELECT br.id, br.content, 'base_resume'
+       SELECT br.id, br.content, 'base_resume', NULL::jsonb
        FROM falood_saved_applications s
        JOIN base_resumes br ON br.id = CASE
          WHEN trim(s.name) ~* '^base_resume:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
@@ -303,7 +321,9 @@ export async function PATCH(req: NextRequest) {
         success: false, error: "The base resume changed during the save. Review the latest version and try again.",
       }, { status: 409 });
     } else if (linked) {
-      const merged = mergeResumifyEditorIntoBaseResume(safeParseJson(linked.content), body.resumeData);
+      const resumeData = withResumeEmail(body.resumeData, readResumeEmail(linked.base_content));
+      values[resumeDataIndex] = JSON.stringify(resumeData);
+      const merged = mergeResumifyEditorIntoBaseResume(safeParseJson(linked.content), resumeData);
       // Preserve the server fallback for older clients. If Studio explicitly
       // reports that its layout is unavailable, clear the previous badge.
       const metrics = "pageUtilizations" in body
