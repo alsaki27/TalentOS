@@ -123,7 +123,7 @@ export function createTailoringMatcher() {
   return (line: string, evidence: string, skill: boolean) => compareTerms(tokens(line), tokens(evidence), skill);
 }
 
-function usePostingTerminology(text: string, jobText: string) {
+function applyPostingTerminology(text: string, jobText: string) {
   for (const pair of equivalents) {
     const pattern = equivalencePattern(pair);
     const wanted = jobText.match(pattern)?.[0];
@@ -161,7 +161,7 @@ export function buildTailoringEdits(
 ): TailoringEdit[] {
   const edits: TailoringEdit[] = [];
   if (summary) {
-    const focused = usePostingTerminology(emphasizeSentence(summary, jobText), jobText);
+    const focused = applyPostingTerminology(emphasizeSentence(summary, jobText), jobText);
     if (focused !== summary) {
       edits.push({ id: "summary-focus", target: "summary", before: summary, text: focused, sources: ["base-summary"] });
     }
@@ -172,7 +172,7 @@ export function buildTailoringEdits(
       !/\b(?:not|without|only|this|these|those|above)\b/i.test(item.text));
     if (accomplishment && summary.length + accomplishment.text.length <= 390 &&
         !summary.toLowerCase().includes(accomplishment.text.replace(/[.!?]$/, "").toLowerCase())) {
-      const lead = usePostingTerminology(emphasizeTool(accomplishment.text, accomplishment.jobText), accomplishment.jobText);
+      const lead = applyPostingTerminology(emphasizeTool(accomplishment.text, accomplishment.jobText), accomplishment.jobText);
       const sentence = /[.!?]$/.test(lead) ? lead : lead + ".";
       edits.push({
         id: "summary-" + accomplishment.id, target: "summary", before: summary,
@@ -197,7 +197,7 @@ export function buildTailoringEdits(
   }
   for (const item of experience) {
     const focus = emphasizeTool(item.kind === "bullet" ? item.text : emphasizeSentence(item.text, item.jobText), item.jobText);
-    const text = usePostingTerminology(focus, item.jobText);
+    const text = applyPostingTerminology(focus, item.jobText);
     if (text !== item.text) {
       edits.push({ id: "edit-" + item.id, target: item.id, before: item.text, text, sources: [item.id] });
     }
