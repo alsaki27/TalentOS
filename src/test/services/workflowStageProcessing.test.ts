@@ -87,6 +87,8 @@ import {
   updateWorkflowStatus,
 } from "@/server/repositories/applicationAiWorkflowRepository";
 import { callWithUsageTracking, AiRouteCallError } from "@/lib/ai/routing";
+import { EVIDENCE_TAILORING_VERSION } from "@/lib/ai/application-agents/resumeTailoring";
+import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
 
 function hiringPanelWorkflow() {
   return {
@@ -122,6 +124,50 @@ function mockCompletedForge() {
   vi.mocked(listStageRuns).mockResolvedValue([forgeRun] as any);
   vi.mocked(listArtifacts).mockResolvedValue([forgeArtifact] as any);
 }
+
+it("uses verified local Opportunity edits during provider cooldown and advances without re-running Forge", async () => {
+  vi.clearAllMocks();
+  const workflow = {
+    ...hiringPanelWorkflow(),
+    status: "running", current_stage: 3, lock_version: 1,
+    config_snapshot: {
+      ...hiringPanelWorkflow().config_snapshot,
+      pipelineVariant: RESUME_EVIDENCE_VARIANT, evidenceTailoringVersion: EVIDENCE_TAILORING_VERSION,
+      evidenceConfigs: { application_opportunity_reviewer: { is_active: true, max_attempts: 2, timeout_ms: 5000 } },
+      job: { title: "CAD Technician", description: "AutoCAD drawings." },
+      baseResume: { content: {
+        skills: [{ name: "Tools", skills: ["AutoCAD"] }],
+        experience: [{ title: "Technician", company: "Previous employer", bullets: ["Drafted 12 drawings using AutoCAD."] }],
+      } },
+    },
+  };
+  vi.mocked(findWorkflowById).mockResolvedValue(workflow);
+  const previous = [
+    forgeArtifact,
+    { id: "panel-review", automation_id: "application_hiring_panel", data: { risk: "clear", evidenceIssues: [] } },
+    { id: "polished", automation_id: "application_final_polish", data: { prioritizedIds: [], tailoringEdits: [] } },
+  ];
+  vi.mocked(listArtifacts).mockResolvedValue(previous as any);
+  vi.mocked(listStageRuns).mockResolvedValue(previous.map((entry, i) => ({
+    ...forgeRun, automation_id: entry.automation_id, sequence_number: i + 1, output_artifact_id: entry.id,
+  })) as any);
+  vi.mocked(callWithUsageTracking).mockRejectedValue(new AiRouteCallError("Provider cooling down", {
+    aiKeyId: null, provider: "opencode", model: "glm-5.3-flash", routeRank: 1, errorCode: "quota_exhausted",
+  }));
+
+  await processWorkflowStage("wf-1", 1);
+
+  expect(callWithUsageTracking).toHaveBeenCalledTimes(1);
+  expect(callWithUsageTracking).toHaveBeenCalledWith("application_opportunity_reviewer", expect.anything(), expect.any(Function));
+  expect(commitStageResult).toHaveBeenCalledWith(expect.objectContaining({
+    provider: "deterministic", inputTokens: 0, outputTokens: 0,
+    output: expect.objectContaining({
+      automationId: "application_opportunity_reviewer",
+      data: { selected: [], skillCategories: [], tailoringEditIds: ["edit-b0.0"], providerFallback: "quota_exhausted" },
+    }),
+  }));
+  expect(updateWorkflowStatus).toHaveBeenCalledWith("wf-1", "queued", expect.objectContaining({ current_stage: 4 }), 1);
+});
 
 describe("processWorkflowStage — Hiring Panel gate", () => {
   beforeEach(() => {

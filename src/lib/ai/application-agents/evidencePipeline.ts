@@ -478,9 +478,21 @@ export async function prepareEvidenceStage(agent: ApplicationAgentId, ctx: Agent
       } : null, source, proof.filter(item => opportunities.has(item.id)));
       const task = selectionTask ? withTailoringChoices(selectionTask, choices) : null;
       return { task, finish: async answer => {
-        const selected = readSelection(answer, opportunities).slice(0, 3);
+        if (!source.posting) {
+          const selected = readSelection(answer, opportunities).slice(0, 3);
+          return { selected, skillCategories: applySelection(source, selected, answer).skillCategories };
+        }
+        // This is an optional review. A provider can omit the unused array
+        // or put a valid edit ID in the evidence array. Resolve both against
+        // the supplied allowlists and drop anything else without retrying.
+        const rankedIds = rows(record(answer).prioritize);
+        const editIds = rows(record(answer).editIds);
+        const ids = [...new Set([...rankedIds, ...editIds])];
+        const selected = ids.filter((id): id is string => typeof id === "string" && opportunities.has(id)).slice(0, 3);
+        const unambiguous = choices.filter(edit => choices.filter(candidate => candidate.target === edit.target).length === 1);
+        const suggestions = selectedTailoringEdits(answer === undefined ? unambiguous.map(edit => edit.id) : ids, choices);
         return { selected, skillCategories: applySelection(source, selected, answer).skillCategories,
-          ...(source.posting ? { tailoringEditIds: selectedTailoringEdits(record(answer).editIds, choices).map(edit => edit.id) } : {}) };
+          tailoringEditIds: suggestions.map(edit => edit.id) };
       } };
     }
     case "application_release_editor": {

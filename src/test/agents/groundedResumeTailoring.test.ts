@@ -225,4 +225,17 @@ describe("grounded tailoring through all five resume stages", () => {
     expect(result.unresolvedWarnings).toContain("Verify the drawing attribution.");
     expect(result.exportReady).toBe(false);
   });
+
+  it("recovers an offered Opportunity edit from the wrong array and ignores unknown IDs", async () => {
+    const ctx = context(short);
+    const base = ctx.baseResume.content as { summary?: unknown };
+    delete base.summary;
+    const reviewer = await prepareEvidenceStage("application_opportunity_reviewer", ctx, 6000);
+    expect(reviewer.task).not.toBeNull();
+    await expect(reviewer.finish({ prioritize: ["edit-b0.0", "not-offered"] })).resolves.toEqual({
+      selected: [], skillCategories: [], tailoringEditIds: ["edit-b0.0"],
+    });
+    await expect(reviewer.finish()).resolves.toMatchObject({ tailoringEditIds: ["edit-b0.0"] });
+    await expect(reviewer.finish({ editIds: ["not-offered"] })).resolves.toMatchObject({ tailoringEditIds: [] });
+  });
 });

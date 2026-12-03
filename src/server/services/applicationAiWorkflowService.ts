@@ -1199,7 +1199,22 @@ export async function processWorkflowStage(workflowId: string, expectedLockVersi
           });
           const call = cached
             ? { ...cached, providerName: cached.providerName === "deterministic" ? "deterministic" : "checkpoint", aiKeyId: null, inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 }
-            : await runStage();
+            : await runStage().catch(async error => {
+              const code = error instanceof AiRouteCallError ? error.errorCode : classifyAiErrorCode(error);
+              if (!groundedTailoring || agentId !== "application_opportunity_reviewer" || !evidence ||
+                  !["quota_exhausted", "rate_limit", "timeout", "server_error", "invalid_output", "model_unavailable", "billing_error"].includes(code ?? "")) {
+                throw error;
+              }
+              // A failed optional review cannot invalidate the saved Forge
+              // draft. Only its unambiguous, prevalidated local choices can
+              // pass forward; provider attempts remain in usage telemetry.
+              const result = await evidence.finish() as Record<string, unknown>;
+              return {
+                result: { ...result, providerFallback: code },
+                providerName: "deterministic", aiKeyId: null, model: null,
+                routeRank: null, limitSkipped: false, inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0, latencyMs: 0,
+              };
+            });
           agentOutput = forgeTask ? await evidence!.finish(call.result) : call.result;
           resolvedProviderName = call.providerName;
           resolvedKeyId = call.aiKeyId;
