@@ -31,6 +31,7 @@ import {
   type QualificationFitResult,
 } from "./qualificationFit";
 import { RESUME_EVIDENCE_VARIANT } from "./workflowStages";
+import { EVIDENCE_TAILORING_VERSION, readTailoringPosting } from "./resumeTailoring";
 import { sha256Hex } from "@/lib/sha256";
 
 export async function finalizeWorkflow(
@@ -209,7 +210,10 @@ export async function finalizeWorkflow(
   const resumeForgeContext = evidenceVersion ? wf.config_snapshot : (resumeForgeInputArtifact?.data as any)?.context ?? {};
   const jobSnapshot = resumeForgeContext.job ?? {};
   const sourceOfTruthSnapshot = resumeForgeContext.sourceOfTruth ?? {};
-  const qualificationJobDescription = resolveQualificationJobDescription(jobSnapshot, evidenceVersion);
+  const groundedTailoring = wf.config_snapshot?.evidenceTailoringVersion === EVIDENCE_TAILORING_VERSION;
+  const qualificationJobDescription = groundedTailoring
+    ? readTailoringPosting(jobSnapshot).description || null
+    : resolveQualificationJobDescription(jobSnapshot, evidenceVersion);
   const qualificationCandidateSnapshot = {
     // Use the exact candidate snapshot Resume Forge analyzed. Falling back to
     // a current base-resume row could make citations resolve against content
@@ -252,7 +256,7 @@ export async function finalizeWorkflow(
   const qualificationFitSequence = Math.max(0, ...artifacts.map((artifact) => artifact.sequence_number)) + 1;
   const normalizedFinal = normalizeResumeContentForExport(studioDocument);
   const finalScores = computeFinalScores({
-    finalText: resumeDocumentText(normalizedFinal),
+    finalText: resumeDocumentText(normalizedFinal, groundedTailoring),
     requirementAnalysis: jobLensData?.requirementAnalysis ?? null,
     review: reviewData
       ? {

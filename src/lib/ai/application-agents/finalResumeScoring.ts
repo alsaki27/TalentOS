@@ -130,7 +130,7 @@ export function computeFinalScores(input: FinalResumeScoreInput): FinalResumeSco
  * Build the searchable text of a canonical ResumeDocument so coverage
  * matching runs against exactly what the AE sees rendered.
  */
-export function resumeDocumentText(doc: ResumeDocument): string {
+export function resumeDocumentText(doc: ResumeDocument, includeExperienceDescriptions = false): string {
   const parts: string[] = [];
   if (doc.header?.fullName) parts.push(String(doc.header.fullName));
   if (doc.summary?.text) parts.push(String(doc.summary.text));
@@ -144,6 +144,7 @@ export function resumeDocumentText(doc: ResumeDocument): string {
   for (const entry of doc.experience ?? []) {
     if (entry.title) parts.push(String(entry.title));
     if (entry.company) parts.push(String(entry.company));
+    if (includeExperienceDescriptions && entry.description) parts.push(entry.description);
     for (const bullet of entry.bullets ?? []) {
       const text = normalizeResumeBullet(bullet);
       if (text) parts.push(text);

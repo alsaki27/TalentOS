@@ -19,6 +19,7 @@ function Findings({ details }: { details: WorkflowDetails }) {
   const finalPolish = artifacts.find(artifact => artifact.automation_id === "application_final_polish")?.data;
   const release = artifacts.find(artifact => artifact.automation_id === "application_release_editor")?.data;
   const releaseCheck = release ?? finalPolish;
+  const tailoring = release?.tailoring;
   const pageFit = finalPolish?.pageFit ?? panel?.pageFit;
   const lastError = details.workflow?.status === "failed" ? details.workflow.last_error : null;
   const failure = lastError ? classifyWorkflowFailure(lastError) : null;
@@ -131,6 +132,16 @@ function Findings({ details }: { details: WorkflowDetails }) {
             <h3 className={heading}>Release checks</h3>
             {releaseCheck && <span className={`badge badge-${releaseCheck.exportReady ? "success" : "warning"}`}>{releaseCheck.exportReady ? "Ready at AI review" : "Flagged at AI review"}</span>}
           </div>
+          {tailoring && (
+            <p className="text-[var(--ink-soft)]">
+              {tailoring.limitedJobDetails && <span className="badge badge-warning mr-2">Limited job details</span>}
+              {tailoring.summaryUpdated || tailoring.experienceEdits > 0
+                ? [tailoring.summaryUpdated && "Summary updated",
+                  tailoring.experienceEdits > 0 && (tailoring.experienceEdits === 1
+                    ? "1 experience edit" : `${tailoring.experienceEdits} experience edits`)].filter(Boolean).join(" · ")
+                : tailoring.emphasisChanged ? "Verified evidence reprioritized" : "No supported tailoring changes applied"}
+            </p>
+          )}
           {Array.isArray(releaseCheck?.unresolvedWarnings) && releaseCheck.unresolvedWarnings.length > 0 && (
             <ul className="list-disc space-y-1 pl-5">
               {releaseCheck.unresolvedWarnings.map((warning: string, index: number) => <li key={index}>{warning}</li>)}

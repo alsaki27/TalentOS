@@ -8,6 +8,7 @@ import { callWithUsageTracking, recordUsageEvent, AiRouteCallError, classifyAiEr
 import { type ApplicationAgentId, type AgentContext, type ArtifactRecord } from "@/lib/ai/application-agents/types";
 import { EVIDENCE_RESUME_STAGES, LEGACY_RESUME_STAGES, RESUME_EVIDENCE_VARIANT, evidenceRouteId, resumeStages } from "@/lib/ai/application-agents/workflowStages";
 import { prepareEvidenceStage, sendEvidenceTask } from "@/lib/ai/application-agents/evidencePipeline";
+import { EVIDENCE_TAILORING_VERSION, readTailoringPosting } from "@/lib/ai/application-agents/resumeTailoring";
 import { findCompletedResumeModelCheckpoint, ResumeModelCheckpointError, withResumeModelCheckpoint } from "@/server/repositories/resumeModelCheckpointRepository";
 import { isOpenAiLuna } from "@/server/services/aiProvider";
 import { configuredOpenAiReasoningEffort, forgeReasoningOutputBudget } from "@/lib/ai/openAiReasoning";
@@ -181,6 +182,7 @@ export async function startWorkflow(input: {
     routingStateId,
     routeSnapshot,
     pipelineVariant: variant,
+    ...(variant === RESUME_EVIDENCE_VARIANT ? { evidenceTailoringVersion: EVIDENCE_TAILORING_VERSION } : {}),
     evidenceRouteChains,
     evidenceConfigs,
     forgeInputChars: settings.forgeInputChars,
@@ -714,6 +716,7 @@ async function buildAgentContext(wf: WorkflowRow, previousArtifacts: ArtifactRow
     sourceOfTruth: snapshot.sourceOfTruth ?? null,
     previousOutputs: outputsMap,
     pipelineVariant: typeof snapshot.pipelineVariant === "string" ? snapshot.pipelineVariant : null,
+    evidenceTailoringVersion: typeof snapshot.evidenceTailoringVersion === "string" ? snapshot.evidenceTailoringVersion : undefined,
     cachedRequirementAnalysis: Array.isArray(snapshot.cachedRequirementAnalysis) ? snapshot.cachedRequirementAnalysis : null,
   };
 }
@@ -1123,12 +1126,20 @@ export async function processWorkflowStage(workflowId: string, expectedLockVersi
         try {
           const allowOpenCodeFallback = oldPin?.provider === "anthropic" &&
             (agentId === "application_hiring_panel" || agentId === "application_final_polish");
-          const forgeTask = agentId === "application_resume_forge" ? evidence?.task : null;
+          const groundedTailoring = ctx.evidenceTailoringVersion === EVIDENCE_TAILORING_VERSION;
+          const forgeTask = agentId === "application_resume_forge"
+            ? (groundedTailoring ? evidence?.providerTask ?? evidence?.task : evidence?.task) : null;
           const draftIdentity = (model: string, effort?: string | null) => {
             const reasoning = configuredOpenAiReasoningEffort(model, effort);
             return {
               candidateId: ctx.candidateId, jobId: ctx.job.id, model,
-              base: ctx.baseResume.content, job: resolveJobDescription(ctx.job), verifiedSkills: ctx.verifiedSkills,
+              base: ctx.baseResume.content,
+              job: groundedTailoring ? readTailoringPosting(ctx.job).description : resolveJobDescription(ctx.job),
+              verifiedSkills: ctx.verifiedSkills,
+              ...(groundedTailoring ? {
+                evidenceTailoringVersion: ctx.evidenceTailoringVersion,
+                confirmedSkills: ctx.sourceOfTruth?.confirmedSkills ?? [],
+              } : {}),
               promptVersion: agentConfig?.prompt_version ?? null,
               // Preserve existing checkpoints made with the default (Off).
               ...(reasoning && reasoning !== "none" ? { reasoningEffort: reasoning } : {}),

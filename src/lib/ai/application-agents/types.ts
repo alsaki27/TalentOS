@@ -176,6 +176,7 @@ export interface AgentContext {
   // at startWorkflow() time. null for the overwhelming majority of workflows.
   // See startWorkflow's own doc comment for how/why this gets set.
   pipelineVariant?: string | null;
+  evidenceTailoringVersion?: string;
   // Phase 5 Regenerate reuse: a prior run's requirementAnalysis, reused by
   // resumeForge.ts's analyzeJob() when present - see startWorkflow's doc
   // comment for how this gets populated.

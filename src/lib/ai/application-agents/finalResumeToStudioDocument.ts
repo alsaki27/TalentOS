@@ -118,7 +118,7 @@ function findGeneratedRole(entries: ExperienceEntry[], base: BaseRole[], selecte
   return engagements.length === generated.length ? entries.indexOf(generated[engagements.indexOf(selected)]) : -1;
 }
 
-function mapExperience(entries: ExperienceEntry[], rawBaseExperience: unknown) {
+function mapExperience(entries: ExperienceEntry[], rawBaseExperience: unknown, descriptionEdits?: ReadonlyMap<number, string>) {
   const base: BaseRole[] = Array.isArray(rawBaseExperience) ? rawBaseExperience : [];
   const currentIndices = currentExperienceIndices(base);
   const sources = new Map<number, { role: BaseRole; current: boolean }>();
@@ -133,7 +133,7 @@ function mapExperience(entries: ExperienceEntry[], rawBaseExperience: unknown) {
     // Only the base can mark a role current. Retain its saved end date so
     // unchecking a current role in Studio can restore the previous value.
     const end = isCurrent ? readResumeText(source?.role.endDate) : e.endDate;
-    const description = source?.role.description;
+    const description = descriptionEdits?.get(index) ?? source?.role.description;
     return {
       id: uid("exp"),
       title: e.title,
@@ -273,7 +273,11 @@ function mapProjects(projects: FinalResumeV1["projects"], baseProjects: import("
   return mapped;
 }
 
-export function finalResumeToStudioDocument(final: RenderableResumeContent, baseContent: any): ResumeDocument {
+export function finalResumeToStudioDocument(
+  final: RenderableResumeContent,
+  baseContent: any,
+  descriptionEdits?: ReadonlyMap<number, string>,
+): ResumeDocument {
   const base = baseContent && typeof baseContent === "object" ? baseContent : {};
   const editorBase = studioDocumentToResumeData(base);
   // Summary follows the base resume: the pipeline output wins when it has a
@@ -290,7 +294,7 @@ export function finalResumeToStudioDocument(final: RenderableResumeContent, base
     summary,
     skills: mapSkills(final.skills, editorBase.skills),
     skillDisplayMode: editorBase.skills.mode,
-    experience: mapExperience(final.experience, base.experience),
+    experience: mapExperience(final.experience, base.experience, descriptionEdits),
     education: mapEducation(final.education, editorBase.education),
     certifications: mapCertifications(final.certifications, base),
     ...(editorBase.certificationEntries ? { certificationEntries: editorBase.certificationEntries } : {}),
