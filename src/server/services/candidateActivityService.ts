@@ -3,6 +3,7 @@ import { activityDate, activityDateLabel, activityInDateRange, activityPage, saf
 import { CANDIDATE_PIPELINE_STAGES } from "@/lib/candidatePipeline";
 import * as repo from "@/server/repositories/candidateActivityRepository";
 import { customActivityState, type CandidateCustomActivity } from "@/lib/candidateCustomActivity";
+import { formatOptCalendarDate, optDurationLabel, optTrackerFromRow } from "@/lib/candidateOptStatus";
 
 type Row = Record<string, any>;
 const labels: Record<string, string> = {
@@ -124,22 +125,28 @@ export async function getCandidateActivity(candidateId: string, options: {
   }
   const training = rows[4][0];
   if (training) current.push({ label: "Training progress", value: `${training.progress ?? "Not recorded"}${training.progress == null ? "" : "%"}${training.rating ? ` · ${human(training.rating)}` : ""}`, href: trainingHref });
-  const opt = rows[5][0];
-  const optDetails = opt ? detail([["Work authorization type", opt.ead_work_authorization_type],
-    ["USCIS status", opt.uscis_current_status], ["Approval date", appointment(opt.approval_date)], ["Notes", opt.notes]]) : [];
-  if (opt) {
+  const optDetailsById = new Map<string, CandidateActivityItem["details"]>();
+  const loggedOpt = rows[6].filter((row) => row.entity_type === "candidate_opt_status");
+  for (const opt of rows[5]) {
+    const tracker = optTrackerFromRow(opt);
+    const approvalDate = opt.approval_date ? formatOptCalendarDate(opt.approval_date) : null;
+    const optDetails = detail([["Country", tracker.country], ["Window", optDurationLabel(tracker)],
+      ["Work authorization type", opt.ead_work_authorization_type], ["Current status", opt.uscis_current_status],
+      ["Approval date", approvalDate], ["Notes", opt.notes]]);
+    optDetailsById.set(opt.id, optDetails);
     const status = opt.uscis_current_status || opt.ead_work_authorization_type;
-    if (status) current.push({ label: "OPT / work authorization", value: status, href: optHref });
-    const logged = rows[6].filter((row) => row.entity_type === "candidate_opt_status");
-    if (!logged.length) {
-      add(`opt:${opt.id}:created`, "opt", "OPT record added", opt.created_at, "", [], optHref);
+    if (status) current.push({ label: `${tracker.country} OPT`, value: status, href: optHref });
+    if (!loggedOpt.some((row) => row.metadata?.opt_record_id === opt.id ||
+      (!row.metadata?.opt_record_id && rows[5].length === 1))) {
+      add(`opt:${opt.id}:created`, "opt", "OPT tracker added", opt.created_at, tracker.country, [], optHref);
       if (activityDate(opt.updated_at) !== activityDate(opt.created_at)) add(`opt:${opt.id}:updated`, "opt", "OPT status updated", opt.updated_at, status || "",
-        detail([["Approval date", opt.approval_date], ["Current status", status]]), optHref,
+        detail([["Approval date", approvalDate], ["Current status", status]]), optHref,
         { currentDetails: optDetails, currentDetailsTitle: "Current OPT record" });
     }
   }
   for (const row of rows[6]) {
     const type = row.entity_type === "candidate_opt_status" ? "opt" : row.entity_type === "candidate_training" ? "training" : "status";
+    const optDetails = type === "opt" ? optDetailsById.get(row.metadata?.opt_record_id ?? (rows[5].length === 1 ? rows[5][0].id : "")) : undefined;
     const changes: [string, unknown][] = [];
     if (type === "training" && row.metadata?.after) {
       for (const [field, label] of [["progress", "Progress"], ["rating", "Rating"], ["domain", "Domain"],
@@ -155,13 +162,13 @@ export async function getCandidateActivity(candidateId: string, options: {
         if (before !== after) changes.push([label, `${before == null || before === "" ? "Not recorded" : String(before)} → ${after == null || after === "" ? "Not recorded" : String(after)}`]);
       }
     }
-    add(`candidate:${row.id}`, type, type === "opt" ? (row.type === "delete" ? "OPT record removed" : "OPT status updated") :
+    add(`candidate:${row.id}`, type, type === "opt" ? (row.type === "delete" ? "OPT tracker removed" : row.type === "create" ? "OPT tracker added" : "OPT status updated") :
       type === "training" ? "Training status updated" : "Candidate status updated", row.created_at,
-      changes.slice(0, 2).map(([label, value]) => `${label}: ${value}`).join(" · "),
+      [type === "opt" ? row.metadata?.country : null, ...changes.slice(0, 2).map(([label, value]) => `${label}: ${value}`)].filter(Boolean).join(" · "),
       detail([["Update", row.description], ["Changed by", row.actor_name],
         ["Updated fields", Array.isArray(row.metadata?.fields) ? row.metadata.fields.join(", ") : null], ...changes]),
       type === "opt" ? optHref : type === "training" ? trainingHref : `${base}?tab=Profile%20Overview`,
-      type === "opt" && optDetails.length ? { currentDetails: optDetails, currentDetailsTitle: "Current OPT record" } : {});
+      optDetails?.length ? { currentDetails: optDetails, currentDetailsTitle: "Current OPT record" } : {});
   }
   let upcoming: CandidateActivityItem[] = [];
   for (const row of rows[7]) {

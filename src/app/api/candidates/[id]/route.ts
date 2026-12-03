@@ -16,6 +16,8 @@ import { backgroundDispatch } from "@/server/lib/waitUntil";
 import { isCandidatePipelineStage } from "@/lib/candidatePipeline";
 import { candidateTimezoneForSave } from "@/server/services/locationTimezoneService";
 import { isMissingPostgresColumn } from "@/server/db/schemaCompatibility";
+import { CANDIDATE_CITIZENSHIP_FIELDS, parseCandidateCitizenship } from "@/lib/candidateCitizenship";
+import { isMissingCitizenshipColumn } from "@/server/repositories/candidatesRepository";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +32,7 @@ const managerFields = [
   "status", "pipeline_stage", "target_tier", "notes", "resume_url", "resume_filename",
   "portal_token_expires_at", "portal_token_revoked_at", "home_address", "birth_date", "open_to_relocation",
   "driving_license", "driving_license_state", "driving_license_expiry", "pe_license_il", "education_gpa",
-  "education_gpa_year",
+  "education_gpa_year", ...CANDIDATE_CITIZENSHIP_FIELDS,
 ];
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
@@ -87,6 +89,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (body.has_contract !== undefined && typeof body.has_contract !== "boolean") {
     return NextResponse.json({ error: "has_contract must be true or false" }, { status: 400 });
   }
+  const citizenship = parseCandidateCitizenship(body);
+  if (!citizenship.ok) return NextResponse.json({ error: citizenship.error }, { status: 400 });
   if ("has_contract" in body && !isCandidateContractRoleKey(getTeamRoleKey(context.profile.role, context.profile.role_variant))) {
     return NextResponse.json({ error: "Permission denied" }, { status: 403 });
   }
@@ -95,6 +99,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   for (const f of [...profileFields, ...managerFields, "has_contract"]) {
     if (f in body) updates[f] = body[f];
   }
+  Object.assign(updates, citizenship.value);
 
   if ("current_location" in updates) {
     if (updates.current_location !== null && (typeof updates.current_location !== "string" || updates.current_location.length > 300)) {
@@ -144,6 +149,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
     return NextResponse.json(data);
   } catch (error: any) {
+    if (citizenship.value && isMissingCitizenshipColumn(error)) {
+      return NextResponse.json({ error: "Citizenship settings require database migration 158." }, { status: 503 });
+    }
     if ("has_contract" in body && isMissingPostgresColumn(error, "has_contract")) {
       return NextResponse.json({ error: "Apply candidate contract migration 117 before changing contract status." }, { status: 503 });
     }

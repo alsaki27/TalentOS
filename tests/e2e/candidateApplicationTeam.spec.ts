@@ -36,7 +36,6 @@ test("staff save a candidate's application manager and two grunters through the 
     let result: unknown = [];
     if (path === "/api/notifications") result = { notifications: [], total: 0,
       queue: { overdue: 0, pendingReview: 0, urgent: 0 }, followUps: { due: 0 } };
-    if (path.endsWith("/opt-status")) result = { data: {} };
     if (path.endsWith("/application-facts")) result = { facts: [], missingQuestions: [] };
     return route.fulfill({ json: result });
   });

@@ -3788,7 +3788,19 @@ label {
 .candidate-profile-stage.stage-select-dropped { background: rgba(251, 113, 133, 0.15); color: #fecdd3 !important; border-color: rgba(251, 113, 133, 0.38) !important; }
 .candidate-profile-stage:disabled { cursor: progress; opacity: 0.65; }
 .candidate-profile-opt-field { justify-content: flex-start; }
-.candidate-profile-opt-field > div { min-width: 0 !important; gap: 4px !important; }
+.candidate-profile-opt-field > div { display: grid; justify-items: start; min-width: 0 !important; gap: 4px !important; }
+.candidate-profile-opt-field > div + div { margin-top: 4px; }
+.candidate-profile-opt-field strong { font-size: 12px; overflow-wrap: anywhere; }
+.candidate-profile-opt-field .candidate-opt-inapplicable {
+  display: inline-block;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
 .candidate-profile-opt-field .badge { padding: 4px 8px; font-size: 11px; font-weight: 750; }
 .candidate-profile-opt-field .muted { font-size: 11px !important; white-space: normal !important; }
 

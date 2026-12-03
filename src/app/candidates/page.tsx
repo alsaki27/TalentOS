@@ -6,12 +6,14 @@ import Link from "next/link";
 import { toCsv, downloadCsv } from "@/lib/csv";
 import Pagination from "@/components/Pagination";
 import { CANDIDATE_PIPELINE_STAGES } from "@/lib/candidatePipeline";
-import { formatOptCalendarDate, getOptApprovalCountdown, localCalendarDateIso } from "@/lib/candidateOptStatus";
+import { formatOptCalendarDate, getOptApprovalCountdown, localCalendarDateIso, type OptTrackerSummary } from "@/lib/candidateOptStatus";
 import { CandidateLocationField } from "@/components/candidates/CandidateLocationField";
+import { CandidateCitizenshipField } from "@/components/candidates/CandidateCitizenshipField";
+import { citizenshipLabel, optTrackingEnabled, readCitizenship, supportsGreenCardStatus, type CandidateCitizenship } from "@/lib/candidateCitizenship";
 import { CandidateUpcomingPreview } from "@/components/candidates/CandidateActivity";
 import { CANDIDATE_ACTIVITY_REFRESH_MS, type CandidateActivityItem } from "@/lib/candidateActivity";
 
-interface Candidate {
+interface Candidate extends CandidateCitizenship {
   id: string;
   name: string;
   email: string | null;
@@ -25,7 +27,7 @@ interface Candidate {
   audit_status?: string | null;
   audit_progress?: number | null;
   audit_mock_interviews?: number | null;
-  opt_approval_date?: string | null;
+  opt_trackers?: OptTrackerSummary[] | null;
   application_status_counts?: CandidateApplicationStatusCounts | null;
   upcoming_activities?: CandidateActivityItem[] | null;
 }
@@ -61,10 +63,10 @@ function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
 }
 
-function OptDaysLeftCell({ approvalDate, today }: { approvalDate: string | null; today: string }) {
-  const countdown = approvalDate ? getOptApprovalCountdown(approvalDate, today) : null;
+function OptDaysLeftCell({ tracker, today }: { tracker: OptTrackerSummary; today: string }) {
+  const countdown = tracker.approvalDate ? getOptApprovalCountdown(tracker.approvalDate, today, tracker) : null;
   if (!countdown) {
-    return <span className="muted" title="A full OPT approval date is not recorded">—</span>;
+    return <div><strong>{tracker.country}</strong><span className="muted">Approval date needed</span></div>;
   }
 
   const urgent = countdown.isExpired || (countdown.hasStarted && countdown.daysRemaining <= 14);
@@ -85,6 +87,7 @@ function OptDaysLeftCell({ approvalDate, today }: { approvalDate: string | null;
 
   return (
     <div title={`Approval: ${formatOptCalendarDate(countdown.approvalDate)} · ${deadlineLabel}`} style={{ display: "grid", justifyItems: "start", gap: 4, minWidth: 125 }}>
+      <strong>{tracker.country}</strong>
       <span className="badge" style={{ color, background, border: `1px solid ${borderColor}`, whiteSpace: "nowrap" }}>{label}</span>
       <span className="muted" style={{ fontSize: 11, whiteSpace: "nowrap" }}>{deadlineLabel}</span>
     </div>
@@ -111,6 +114,8 @@ function CandidateProfileCard({
   const progress = candidate.audit_progress != null && Number.isFinite(candidate.audit_progress)
     && candidate.audit_progress >= 0 && candidate.audit_progress <= 100 ? candidate.audit_progress : null;
   const statusLabel = candidate.status ? candidate.status.replaceAll("_", " ") : "Status unknown";
+  const trackOpt = optTrackingEnabled(candidate.is_citizen);
+  const optTrackers = candidate.opt_trackers ?? [];
 
   return (
     <article className={`candidate-profile-card stage-card-${candidate.pipeline_stage}${selected ? " is-selected" : ""}`}>
@@ -141,6 +146,10 @@ function CandidateProfileCard({
         <span className={`candidate-info-tag candidate-contract-status ${candidate.has_contract ? "has-contract" : "no-contract"}`}>
           {candidate.has_contract ? "Contract on file" : "No contract"}
         </span>
+        <span className="candidate-info-tag">{citizenshipLabel(candidate)}</span>
+        {supportsGreenCardStatus(candidate.citizenship_country) && candidate.is_us_green_card_holder === true && (
+          <span className="candidate-info-tag">Green Card Holder</span>
+        )}
         {candidate.email?.includes("example.com") && <span className="badge badge-warning">Test record</span>}
       </div>
 
@@ -177,8 +186,13 @@ function CandidateProfileCard({
           </select>
         </div>
         <div className="candidate-profile-field candidate-profile-opt-field">
-          <span className="candidate-profile-label">OPT days left</span>
-          <OptDaysLeftCell approvalDate={candidate.opt_approval_date ?? null} today={today} />
+          <span className="candidate-profile-label">{trackOpt ? "OPT days left" : "OPT tracking"}</span>
+          {!trackOpt ? <strong className="candidate-opt-inapplicable">Not applicable</strong> : optTrackers.length ? <>
+            {optTrackers.slice(0, 2).map((tracker) => <OptDaysLeftCell key={tracker.id} tracker={tracker} today={today} />)}
+            {optTrackers.length > 2 && <Link href={`/candidates/${candidate.id}?tab=OPT%20Status`}>
+              +{optTrackers.length - 2} more
+            </Link>}
+          </> : <span className="muted">{candidate.opt_trackers === null ? "Could not load trackers" : "No trackers recorded"}</span>}
         </div>
       </div>
 
@@ -505,6 +519,7 @@ function AddCandidateModal({ onClose, onCreated }: { onClose: () => void; onCrea
   const [githubUrl, setGithubUrl] = useState("");
   const [portfolioUrl, setPortfolioUrl] = useState("");
   const [visaStatus, setVisaStatus] = useState("");
+  const [citizenship, setCitizenship] = useState(() => readCitizenship());
   const [currentLocation, setCurrentLocation] = useState("");
   const [timezoneChoice, setTimezoneChoice] = useState("");
   const [locationPreference, setLocationPreference] = useState("");
@@ -565,6 +580,7 @@ function AddCandidateModal({ onClose, onCreated }: { onClose: () => void; onCrea
       github_url: githubUrl || null,
       portfolio_url: portfolioUrl || null,
       visa_status: visaStatus || null,
+      ...citizenship,
       target_industries: targetIndustries.split(",").map((s) => s.trim()).filter(Boolean),
       current_location: currentLocation.trim(),
       timezone_choice: timezoneChoice || undefined,
@@ -664,8 +680,9 @@ function AddCandidateModal({ onClose, onCreated }: { onClose: () => void; onCrea
             </div>
             <div className="field-group">
               <label>Visa Status</label>
-              <input value={visaStatus} onChange={(e) => setVisaStatus(e.target.value)} placeholder="e.g. H-1B, OPT, Citizen..." />
+              <input value={visaStatus} onChange={(e) => setVisaStatus(e.target.value)} placeholder="e.g. H-1B, OPT" />
             </div>
+            <CandidateCitizenshipField value={citizenship} onChange={setCitizenship} />
             <CandidateLocationField value={currentLocation} onChange={setCurrentLocation} timezoneChoice={timezoneChoice} onTimezoneChoice={setTimezoneChoice} required />
             <div className="field-group">
               <label>Location Preference</label>

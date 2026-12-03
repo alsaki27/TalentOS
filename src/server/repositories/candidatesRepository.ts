@@ -2,8 +2,28 @@
 // Data-access abstraction for the candidates table.
 
 import { query, queryOne } from "@/server/db/neon";
+import { CANDIDATE_CITIZENSHIP_FIELDS, type CandidateCitizenship } from "@/lib/candidateCitizenship";
+import { isMissingPostgresColumn } from "@/server/db/schemaCompatibility";
 
-export interface CandidateRow {
+// The optional field reads as NULL until migration 158 is applied.
+export const CANDIDATE_IS_CITIZEN_SQL = "(to_jsonb(c)->>'is_citizen')::boolean";
+export const CANDIDATE_CITIZENSHIP_SQL_COLUMNS = `
+  to_jsonb(c)->>'citizenship_country' AS citizenship_country,
+  ${CANDIDATE_IS_CITIZEN_SQL} AS is_citizen,
+  (to_jsonb(c)->>'is_us_green_card_holder')::boolean AS is_us_green_card_holder`;
+
+export function isMissingCitizenshipColumn(error: unknown): boolean {
+  return CANDIDATE_CITIZENSHIP_FIELDS.some((column) => isMissingPostgresColumn(error, column));
+}
+
+export async function findCandidateOptProfile(candidateId: string) {
+  return queryOne<{ id: string; name: string; is_citizen: boolean | null }>(
+    `SELECT c.id, c.name, ${CANDIDATE_IS_CITIZEN_SQL} AS is_citizen FROM candidates c WHERE c.id = $1`,
+    [candidateId],
+  );
+}
+
+export interface CandidateRow extends CandidateCitizenship {
   id: string;
   name: string | null;
   email: string | null;

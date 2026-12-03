@@ -1,6 +1,9 @@
 import { query } from "@/server/db/neon";
 import { APPLICATION_INTERVIEW_ACCESS_SQL } from "@/lib/applicationInterviewAccess";
 import { activityDate, type CandidateActivityItem } from "@/lib/candidateActivity";
+import { CANDIDATE_IS_CITIZEN_SQL } from "@/server/repositories/candidatesRepository";
+import { OPT_APPROVAL_VALUE_SQL, OPT_END_DATE_SQL, OPT_TRACKER_SQL_COLUMNS } from "@/server/repositories/candidateOptStatusRepository";
+import { OPT_PRESETS } from "@/lib/candidateOptStatus";
 
 /** One batch for the visible candidate cards; no per-card API or AI calls. */
 export const CANDIDATE_UPCOMING_SQL = `WITH upcoming AS (
@@ -23,13 +26,15 @@ export const CANDIDATE_UPCOMING_SQL = `WITH upcoming AS (
     AND a.status IN ('applied','replied','screening','interview','offer')
     AND COALESCE(a.application_stage, '') NOT IN ('closed','on_hold')
   UNION ALL
-  SELECT o.candidate_id, 'opt-window:' || o.id, 'opt', 'OPT 90-day window ends',
-    (o.approval_date + 90)::timestamp AT TIME ZONE 'UTC', true, NULL, 'deadline', NULL, NULL, NULL,
-    NULL, NULL, NULL, 'Based on the recorded OPT approval date: ' || o.approval_date::text, NULL::timestamptz
+  SELECT o.candidate_id, 'opt-window:' || o.id, 'opt',
+    COALESCE(to_jsonb(o)->>'country', '${OPT_PRESETS.us.country}') || ' OPT window ends',
+    deadline.ends_on::timestamp AT TIME ZONE 'UTC', true, NULL, 'deadline', NULL, NULL, NULL,
+    NULL, NULL, NULL, 'Based on the recorded OPT approval: ' || (${OPT_APPROVAL_VALUE_SQL}), NULL::timestamptz
   FROM candidate_opt_status o JOIN candidates c ON c.id = o.candidate_id
-  WHERE o.candidate_id = ANY($1::uuid[]) AND o.approval_date IS NOT NULL
-    AND NOT COALESCE(o.approval_not_provided, false) AND o.approval_date + 90 >= CURRENT_DATE
+  CROSS JOIN LATERAL (SELECT ${OPT_END_DATE_SQL} AS ends_on) deadline
+  WHERE o.candidate_id = ANY($1::uuid[]) AND deadline.ends_on >= CURRENT_DATE
     AND c.pipeline_stage NOT IN ('placed','dropped')
+    AND ${CANDIDATE_IS_CITIZEN_SQL} IS NOT TRUE
   UNION ALL
   SELECT x.candidate_id, 'custom:' || x.id, 'custom', x.title,
     COALESCE(x.starts_at,x.start_date::timestamp AT TIME ZONE 'UTC'), x.schedule_mode <> 'time_range',
@@ -110,10 +115,13 @@ export const ACTIVITY_MOCKS_SQL = `SELECT m.id, m.session_date, m.target_role, m
   FROM student_audit_mock_sessions m JOIN student_audit_links l ON l.audit_student_id=m.student_id WHERE l.candidate_id=$1`;
 export const ACTIVITY_TRAINING_SQL = `SELECT s.progress, s.rating, s.synced_at FROM student_audit_students s
   JOIN student_audit_links l ON l.audit_student_id=s.id WHERE l.candidate_id=$1`;
-export const ACTIVITY_OPT_SQL = `SELECT id, created_at, updated_at, approval_date::text, uscis_current_status,
-  ead_work_authorization_type, notes FROM candidate_opt_status WHERE candidate_id=$1`;
+export const ACTIVITY_OPT_SQL = `SELECT o.id, o.created_at, o.updated_at, ${OPT_APPROVAL_VALUE_SQL} AS approval_date, o.uscis_current_status,
+  o.ead_work_authorization_type, o.notes, ${OPT_TRACKER_SQL_COLUMNS}
+  FROM candidate_opt_status o JOIN candidates c ON c.id=o.candidate_id
+  WHERE o.candidate_id=$1 AND ${CANDIDATE_IS_CITIZEN_SQL} IS NOT TRUE`;
 export const ACTIVITY_LOGS_SQL = `SELECT id,type,description,metadata,actor_name,created_at,entity_type FROM activity_logs
-  WHERE entity_id=$1::text AND (entity_type='candidate_opt_status'
+  WHERE entity_id=$1::text AND (
+    (entity_type='candidate_opt_status' AND EXISTS (SELECT 1 FROM candidates c WHERE c.id::text=$1::text AND ${CANDIDATE_IS_CITIZEN_SQL} IS NOT TRUE))
     OR (entity_type='candidate' AND (metadata->'fields') ?| ARRAY['pipeline_stage','status'])
     OR entity_type='candidate_training')`;
 export const ACTIVITY_CUSTOM_SQL = `SELECT x.*,x.start_date::text,x.end_date::text,p.display_name AS actor_name

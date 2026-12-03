@@ -13,6 +13,8 @@ import { CandidateNotesPanel } from "@/components/candidates/CandidateNotesPanel
 import { AuditPanel } from "@/components/candidates/AuditPanel";
 import { TrainingAuditPanel } from "@/components/candidates/TrainingAuditPanel";
 import { CandidateOptCountdownCard } from "@/components/candidates/CandidateOptCountdownCard";
+import { CandidateCitizenshipField } from "@/components/candidates/CandidateCitizenshipField";
+import { CANDIDATE_CITIZENSHIP_FIELDS, optTrackingEnabled, readCitizenship, type CandidateCitizenship } from "@/lib/candidateCitizenship";
 import { CandidateTimezoneCard } from "@/components/candidates/CandidateTimezoneCard";
 import { CandidateOptStatusPanel } from "@/components/candidates/CandidateOptStatusPanel";
 import { CandidateContractsPanel } from "@/components/candidates/CandidateContractsPanel";
@@ -83,7 +85,7 @@ interface Evidence {
   created_at: string;
 }
 
-interface CandidateDetail {
+interface CandidateDetail extends CandidateCitizenship {
   id: string;
   name: string;
   has_contract: boolean;
@@ -442,6 +444,7 @@ export default function CandidateProfilePage() {
   const [markitdownAvailable, setMarkitdownAvailable] = useState<boolean | null>(null);
   const [me, setMe] = useState<{ profile?: { role?: string; role_key?: string } } | null>(null);
   const isManager = ["admin", "manager"].includes(me?.profile?.role ?? "");
+  const trackOpt = optTrackingEnabled(candidate?.is_citizen);
   const canAccessContractTab = isCandidateContractRoleKey(me?.profile?.role_key);
 
   async function resetCandidatePassword() {
@@ -480,7 +483,8 @@ export default function CandidateProfilePage() {
 
   useEffect(() => {
     if (activeTab === "Contract" && !canAccessContractTab) setActiveTab("Applications");
-  }, [activeTab, canAccessContractTab]);
+    if (activeTab === "OPT Status" && !trackOpt) setActiveTab("Profile Overview");
+  }, [activeTab, canAccessContractTab, trackOpt]);
 
   useEffect(() => {
     fetch("/api/bootstrap").then(r => r.ok ? r.json() : null).then(setMe).catch(() => setMe(null));
@@ -1141,6 +1145,7 @@ export default function CandidateProfilePage() {
       >
         {CANDIDATE_PROFILE_TABS
           .filter((tab) => tab !== "Contract" || canAccessContractTab)
+          .filter((tab) => tab !== "OPT Status" || trackOpt)
           .map((tab) => (
           <button
             key={tab}
@@ -1167,7 +1172,7 @@ export default function CandidateProfilePage() {
             onPhotoUpload={handlePhotoUpload} onEdit={() => setShowEdit(true)} />
           <div className={overviewStyles.timingGrid}>
             <CandidateTimezoneCard compact candidateName={candidate.name} timezone={candidate.timezone} currentLocation={candidate.current_location} />
-            <CandidateOptCountdownCard compact candidateId={candidate.id} candidateName={candidate.name} />
+            {trackOpt && <CandidateOptCountdownCard candidateId={candidate.id} candidateName={candidate.name} />}
           </div>
           <CandidateApplicationTeam key={candidate.id} candidateId={candidate.id} canManage={isManager} />
           <div id="application-readiness" ref={readinessPanel} tabIndex={-1} style={{scrollMarginTop:80}}>
@@ -1262,11 +1267,8 @@ export default function CandidateProfilePage() {
         <TrainingAuditPanel candidateId={candidate.id} />
       )}
 
-      {activeTab === "OPT Status" && (
-        <>
-          <CandidateOptCountdownCard candidateId={candidate.id} candidateName={candidate.name} />
-          <CandidateOptStatusPanel candidateId={candidate.id} canEdit={isManager} />
-        </>
+      {activeTab === "OPT Status" && trackOpt && (
+        <CandidateOptStatusPanel key={candidate.id} candidateId={candidate.id} canEdit={isManager} />
       )}
 
       {activeTab === "Custom Interview" && (
@@ -1579,6 +1581,7 @@ export default function CandidateProfilePage() {
       {showEdit && (
         <EditProfileModal
           candidate={candidate}
+          canEditCitizenship={isManager}
           onClose={() => setShowEdit(false)}
           onSaved={(updates) => {
             setShowEdit(false);
@@ -1788,7 +1791,12 @@ function ApplicationComments({ applicationId, comments, onCommented }: { applica
   );
 }
 
-function EditProfileModal({ candidate, onClose, onSaved }: { candidate: CandidateDetail; onClose: () => void; onSaved: (updates: Partial<CandidateDetail>) => void }) {
+function EditProfileModal({ candidate, canEditCitizenship, onClose, onSaved }: {
+  candidate: CandidateDetail;
+  canEditCitizenship: boolean;
+  onClose: () => void;
+  onSaved: (updates: Partial<CandidateDetail>) => void;
+}) {
   const [name, setName] = useState(candidate.name ?? "");
   const [email, setEmail] = useState(candidate.email ?? "");
   const [phone, setPhone] = useState(candidate.phone ?? "");
@@ -1800,6 +1808,7 @@ function EditProfileModal({ candidate, onClose, onSaved }: { candidate: Candidat
   const [githubUrl, setGithubUrl] = useState(candidate.github_url ?? "");
   const [portfolioUrl, setPortfolioUrl] = useState(candidate.portfolio_url ?? "");
   const [visaStatus, setVisaStatus] = useState(candidate.visa_status ?? "");
+  const [citizenship, setCitizenship] = useState(() => readCitizenship(candidate));
   const [targetIndustries, setTargetIndustries] = useState(candidate.target_industries?.join(", ") ?? "");
   const [verifiedSkills, setVerifiedSkills] = useState(candidate.verified_skills?.join(", ") ?? "");
   const [currentLocation, setCurrentLocation] = useState(candidate.current_location ?? "");
@@ -1833,6 +1842,8 @@ function EditProfileModal({ candidate, onClose, onSaved }: { candidate: Candidat
       github_url: githubUrl.trim() || null,
       portfolio_url: portfolioUrl.trim() || null,
       visa_status: visaStatus.trim() || null,
+      ...(canEditCitizenship && CANDIDATE_CITIZENSHIP_FIELDS.some((field) => citizenship[field] !== (candidate[field] ?? null))
+        ? citizenship : {}),
       target_industries: targetIndustries ? targetIndustries.split(",").map((s) => s.trim()).filter(Boolean) : null,
       verified_skills: verifiedSkills ? verifiedSkills.split(",").map((s) => s.trim()).filter(Boolean) : [],
       ...((currentLocation.trim() || null) !== candidate.current_location || !candidate.timezone || timezoneChoice ? { current_location: currentLocation.trim() || null, timezone_choice: timezoneChoice || undefined } : {}),
@@ -1920,6 +1931,7 @@ function EditProfileModal({ candidate, onClose, onSaved }: { candidate: Candidat
                 <label>Visa status</label>
                 <input value={visaStatus} onChange={(e) => setVisaStatus(e.target.value)} placeholder="e.g. H1B, Green Card" />
               </div>
+              {canEditCitizenship && <CandidateCitizenshipField value={citizenship} onChange={setCitizenship} />}
               <div className="field-group">
                 <label>Work mode preference</label>
                 <input value={workModePreference} onChange={(e) => setWorkModePreference(e.target.value)} placeholder="e.g. Remote, Hybrid, Onsite" />

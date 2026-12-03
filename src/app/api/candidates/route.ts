@@ -13,6 +13,10 @@ import { candidateTimezoneForSave } from "@/server/services/locationTimezoneServ
 import { countApplicationStatusRows, emptyStatusCounts, type ApplicationStatusCountRow } from "@/lib/applicationDisplayStatus";
 import { candidateUpcoming } from "@/server/repositories/candidateActivityRepository";
 import { CANDIDATE_CARD_UPCOMING_LIMIT } from "@/lib/candidateActivity";
+import { optTrackingEnabled, parseCandidateCitizenship } from "@/lib/candidateCitizenship";
+import { CANDIDATE_CITIZENSHIP_SQL_COLUMNS, CANDIDATE_IS_CITIZEN_SQL, isMissingCitizenshipColumn } from "@/server/repositories/candidatesRepository";
+import { OPT_APPROVAL_VALUE_SQL, OPT_END_DATE_SQL, OPT_TRACKER_SQL_COLUMNS } from "@/server/repositories/candidateOptStatusRepository";
+import { optTrackerFromRow, type OptTrackerSummary } from "@/lib/candidateOptStatus";
 
 interface StudentAuditEnrichmentRow {
   candidate_id: string;
@@ -21,7 +25,8 @@ interface StudentAuditEnrichmentRow {
   mock_interviews: number;
 }
 
-interface OptApprovalEnrichmentRow {
+interface OptApprovalEnrichmentRow extends Record<string, unknown> {
+  id: string;
   candidate_id: string;
   approval_date: string | null;
 }
@@ -70,18 +75,29 @@ async function enrichWithStudentAudit(rows: Record<string, any>[]): Promise<Reco
 /** Adds the approval date only for the full candidates list that requests OPT days. */
 async function enrichWithOptApproval(rows: Record<string, any>[]): Promise<Record<string, any>[]> {
   if (rows.length === 0) return rows;
+  const trackedIds = rows.filter((row) => optTrackingEnabled(row.is_citizen)).map((row) => row.id);
+  if (trackedIds.length === 0) return rows.map((row) => ({ ...row, opt_trackers: [] }));
   try {
     const approvals = await query<OptApprovalEnrichmentRow>(
-      `SELECT candidate_id, approval_date::text AS approval_date
-         FROM candidate_opt_status
-        WHERE candidate_id = ANY($1)`,
-      [rows.map((row) => row.id)],
+      `SELECT o.id, o.candidate_id, ${OPT_APPROVAL_VALUE_SQL} AS approval_date, ${OPT_TRACKER_SQL_COLUMNS}
+         FROM candidate_opt_status o JOIN candidates c ON c.id = o.candidate_id
+        CROSS JOIN LATERAL (SELECT ${OPT_END_DATE_SQL} AS ends_on) deadline
+        WHERE o.candidate_id = ANY($1::uuid[]) AND ${CANDIDATE_IS_CITIZEN_SQL} IS NOT TRUE
+        ORDER BY CASE WHEN deadline.ends_on >= CURRENT_DATE THEN 0 WHEN deadline.ends_on IS NOT NULL THEN 1 ELSE 2 END,
+          deadline.ends_on ASC NULLS LAST, o.created_at, o.id`,
+      [trackedIds],
     );
-    const byCandidateId = new Map(approvals.map((row) => [row.candidate_id, row.approval_date]));
-    return rows.map((row) => ({ ...row, opt_approval_date: byCandidateId.get(row.id) ?? null }));
+    const byCandidateId = new Map<string, OptTrackerSummary[]>();
+    for (const row of approvals) {
+      const { country, length, unit } = optTrackerFromRow(row);
+      const trackers = byCandidateId.get(row.candidate_id) ?? [];
+      trackers.push({ id: row.id, country, length, unit, approvalDate: row.approval_date });
+      byCandidateId.set(row.candidate_id, trackers);
+    }
+    return rows.map((row) => ({ ...row, opt_trackers: byCandidateId.get(row.id) ?? [] }));
   } catch (err) {
     console.error("[Candidates list] OPT approval enrichment failed:", err);
-    return rows.map((row) => ({ ...row, opt_approval_date: null }));
+    return rows.map((row) => ({ ...row, opt_trackers: null }));
   }
 }
 
@@ -165,7 +181,7 @@ export async function GET(req: NextRequest) {
   async function loadPage(hasContractColumn: boolean) {
     const columns = compact
       ? "c.id, c.name, c.resume_url, c.resume_filename, EXISTS(SELECT 1 FROM base_resumes br WHERE br.candidate_id = c.id) as has_base_resume"
-      : `c.id, c.name, c.email, c.phone, c.status, c.pipeline_stage, c.target_tier, c.resume_filename, c.avatar_url, c.created_at, ${hasContractColumn ? "c.has_contract" : "TRUE AS has_contract"}`;
+      : `c.id, c.name, c.email, c.phone, c.status, c.pipeline_stage, c.target_tier, c.resume_filename, c.avatar_url, c.created_at, ${hasContractColumn ? "c.has_contract" : "TRUE AS has_contract"}, ${CANDIDATE_CITIZENSHIP_SQL_COLUMNS}`;
     const contractFilter = hasContractColumn ? "AND ($6::boolean IS NULL OR c.has_contract = $6)" : "";
     const offsetParam = hasContractColumn ? 7 : 6;
     const limitParam = hasContractColumn ? 8 : 7;
@@ -253,6 +269,8 @@ export async function POST(req: NextRequest) {
   if (typeof body.has_contract !== "boolean") {
     return NextResponse.json({ error: "Select whether this candidate has a signed Skarion agreement." }, { status: 400 });
   }
+  const citizenship = parseCandidateCitizenship(body);
+  if (!citizenship.ok) return NextResponse.json({ error: citizenship.error }, { status: 400 });
 
   if (!body.email || typeof body.email !== "string" || !body.email.trim()) {
     return NextResponse.json({ error: "email is required" }, { status: 400 });
@@ -275,48 +293,47 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const values = [
-      body.name,
-      body.email.trim(),
-      body.phone ?? null,
-      body.status ?? "active",
-      body.pipeline_stage ?? "not_started",
-      body.target_tier ?? null,
-      body.notes ?? null,
-      body.linkedin_url ?? null,
-      body.github_url ?? null,
-      body.portfolio_url ?? null,
-      body.visa_status ?? null,
-      body.target_industries ?? null,
-      body.location_preference ?? null,
-      body.work_mode_preference ?? null,
-      body.available_start_date ?? null,
-      body.target_roles ?? null,
-      body.has_contract,
-      body.current_location.trim(),
+    const fields = {
+      name: body.name,
+      email: body.email.trim(),
+      phone: body.phone ?? null,
+      status: body.status ?? "active",
+      pipeline_stage: body.pipeline_stage ?? "not_started",
+      target_tier: body.target_tier ?? null,
+      notes: body.notes ?? null,
+      linkedin_url: body.linkedin_url ?? null,
+      github_url: body.github_url ?? null,
+      portfolio_url: body.portfolio_url ?? null,
+      visa_status: body.visa_status ?? null,
+      target_industries: body.target_industries ?? null,
+      location_preference: body.location_preference ?? null,
+      work_mode_preference: body.work_mode_preference ?? null,
+      available_start_date: body.available_start_date ?? null,
+      target_roles: body.target_roles ?? null,
+      current_location: body.current_location.trim(),
       timezone,
-    ];
-    const sql = `
-      INSERT INTO candidates (name, email, phone, status, pipeline_stage, target_tier, notes, linkedin_url, github_url, portfolio_url, visa_status, target_industries, location_preference, work_mode_preference, available_start_date, target_roles, has_contract, current_location, timezone)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
-      RETURNING *
-    `;
+      ...(citizenship.value?.citizenship_country ? citizenship.value : {}),
+    };
+    function insertCandidate(includeContract: boolean) {
+      const insertFields = includeContract ? { ...fields, has_contract: body.has_contract } : fields;
+      const columns = Object.keys(insertFields);
+      return queryOne<Record<string, any>>(
+        `INSERT INTO candidates (${columns.join(", ")})
+         VALUES (${columns.map((_, index) => `$${index + 1}`).join(", ")}) RETURNING *`,
+        Object.values(insertFields),
+      );
+    }
     let hasContractColumn = true;
     let data: Record<string, any> | null;
     try {
-      data = await queryOne<Record<string, any>>(sql, values);
+      data = await insertCandidate(true);
     } catch (error) {
       if (!isMissingPostgresColumn(error, "has_contract")) throw error;
       if (!body.has_contract) {
         return NextResponse.json({ error: "The candidate contract database update is required before creating a candidate marked No. No candidate was created." }, { status: 503 });
       }
       hasContractColumn = false;
-      data = await queryOne<Record<string, any>>(
-        `INSERT INTO candidates (name, email, phone, status, pipeline_stage, target_tier, notes, linkedin_url, github_url, portfolio_url, visa_status, target_industries, location_preference, work_mode_preference, available_start_date, target_roles, current_location, timezone)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $18, $19)
-         RETURNING *`,
-        values,
-      );
+      data = await insertCandidate(false);
     }
     if (!data) throw new Error("Insert failed");
 
@@ -340,6 +357,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(hasContractColumn ? data : { ...data, has_contract: true }, { status: 201 });
   } catch (error: any) {
+    if (isMissingCitizenshipColumn(error)) {
+      return NextResponse.json({ error: "Citizenship settings require database migration 158." }, { status: 503 });
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

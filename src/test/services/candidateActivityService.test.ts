@@ -13,6 +13,28 @@ describe("Candidate activity source accuracy", () => {
     mocks.query.mockResolvedValue([]);
     mocks.upcoming.mockResolvedValue(new Map([[id, []]]));
   });
+
+  it("shows each OPT tracker separately and attaches only the matching tracker to its history", async () => {
+    mocks.query.mockImplementation(async (sql: string) => {
+      if (sql === repo.ACTIVITY_OPT_SQL) return [
+        { id: "us", tracker_type: "us", uscis_current_status: "U.S. approved", created_at: "2026-11-01T10:00:00Z" },
+        { id: "ca", tracker_type: "ca", uscis_current_status: "Canada approved", created_at: "2026-11-02T10:00:00Z" },
+      ];
+      if (sql === repo.ACTIVITY_LOGS_SQL) return [{
+        id: "edit-ca", entity_type: "candidate_opt_status", type: "update", created_at: "2026-11-03T10:00:00Z",
+        metadata: { opt_record_id: "ca", country: "Canada" },
+      }];
+      return [];
+    });
+    const result = await getCandidateActivity(id, { limit: 7, cursor: null });
+    expect(result?.current).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: "United States OPT", value: "U.S. approved" }),
+      expect.objectContaining({ label: "Canada OPT", value: "Canada approved" }),
+    ]));
+    const updated = result?.items.find(({ title }) => title === "OPT status updated");
+    expect(updated?.currentDetails).toContainEqual({ label: "Country", value: "Canada" });
+    expect(updated?.currentDetails).not.toContainEqual({ label: "Country", value: "United States" });
+  });
   it("does not present sync timestamps, future mock report dates, or undated notes as new activity", async () => {
     mocks.query.mockImplementation(async (sql: string) => {
       if (sql === repo.ACTIVITY_TRAINING_SQL) return [{ progress: 42, rating: "good", synced_at: "2099-01-01" }];

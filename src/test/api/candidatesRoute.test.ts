@@ -24,6 +24,31 @@ beforeEach(() => {
 });
 
 describe("GET /api/candidates", () => {
+  it("returns citizenship and retrieves OPT approval dates only for candidates with tracking enabled", async () => {
+    mocks.query.mockResolvedValueOnce([
+      { id: "citizen", is_citizen: true },
+      { id: "non-citizen", is_citizen: false },
+      { id: "unrecorded", is_citizen: null },
+    ]).mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { id: "ca-record", candidate_id: "non-citizen", approval_date: "2026-12", tracker_type: "ca" },
+      { id: "us-record", candidate_id: "non-citizen", approval_date: "2026-12-02", tracker_type: "us" },
+      { id: "legacy", candidate_id: "unrecorded", approval_date: "2026-12-02" },
+    ]);
+    const response = await GET(req("?includeOptDays=1"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).items).toEqual([
+      { id: "citizen", is_citizen: true, opt_trackers: [] },
+      { id: "non-citizen", is_citizen: false, opt_trackers: [
+        { id: "ca-record", country: "Canada", length: 2, unit: "years", approvalDate: "2026-12" },
+        { id: "us-record", country: "United States", length: 90, unit: "days", approvalDate: "2026-12-02" },
+      ] },
+      { id: "unrecorded", is_citizen: null, opt_trackers: [
+        { id: "legacy", country: "United States", length: 90, unit: "days", approvalDate: "2026-12-02" },
+      ] },
+    ]);
+    expect(mocks.query.mock.calls[2][1]).toEqual([["non-citizen", "unrecorded"]]);
+  });
+
   it("hides placed and dropped by default, with no stage filter applied", async () => {
     const res = await GET(req());
     expect(res.status).toBe(200);

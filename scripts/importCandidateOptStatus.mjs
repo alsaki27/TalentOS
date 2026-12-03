@@ -195,7 +195,9 @@ async function main() {
       throw new Error("candidate_opt_status does not exist. Apply its Supabase migration before importing.");
     }
 
-    const { rows: candidates } = await db.query("SELECT id, name FROM candidates");
+    const { rows: candidates } = await db.query(
+      "SELECT c.id, c.name, (to_jsonb(c)->>'is_citizen')::boolean AS is_citizen FROM candidates c",
+    );
     const byName = new Map();
     for (const candidate of candidates) {
       const normalized = normalizeName(candidate.name);
@@ -210,6 +212,7 @@ async function main() {
     let unmatched = 0;
     let ambiguous = 0;
     let duplicateSource = 0;
+    let skippedCitizens = 0;
     for (const sourceRecord of sourceRows) {
       const { row } = sourceRecord;
       const normalized = normalizeName(row["Candidate Name"]);
@@ -232,6 +235,10 @@ async function main() {
         ambiguous += 1;
         continue;
       }
+      if (matches[0].is_citizen === true) {
+        skippedCitizens += 1;
+        continue;
+      }
 
       const data = sourceRecord.databaseEntries;
       prepared.push({ candidateId: matches[0].id, data });
@@ -244,13 +251,14 @@ async function main() {
 
     const candidateIds = prepared.map(({ candidateId }) => candidateId);
     const { rows: existing } = await db.query(
-      "SELECT candidate_id FROM candidate_opt_status WHERE candidate_id = ANY($1::uuid[])",
+      `SELECT DISTINCT o.candidate_id FROM candidate_opt_status o
+       WHERE o.candidate_id = ANY($1::uuid[]) AND COALESCE(to_jsonb(o)->>'tracker_type', 'us') = 'us'`,
       [candidateIds],
     );
     const existingIds = new Set(existing.map(({ candidate_id }) => candidate_id));
     const toInsert = prepared.filter(({ candidateId }) => !existingIds.has(candidateId));
 
-    console.log(`Source rows: ${sourceRows.length}; matched uniquely: ${prepared.length}; already present and left unchanged: ${existing.length}; ready to insert: ${toInsert.length}.`);
+    console.log(`Source rows: ${sourceRows.length}; matched uniquely: ${prepared.length + skippedCitizens}; citizens skipped: ${skippedCitizens}; existing U.S. trackers: ${existing.length}; ready to insert: ${toInsert.length}.`);
     if (!apply) {
       console.log("Dry run only; no database rows were changed. Add --apply after reviewing these counts.");
       return;
@@ -259,10 +267,21 @@ async function main() {
     await db.query("BEGIN");
     try {
       let inserted = 0;
-      for (const { candidateId, data } of toInsert) {
+      for (const { candidateId, data } of toInsert.sort((left, right) => left.candidateId.localeCompare(right.candidateId))) {
+        // Serialize legacy imports for this candidate and recheck the saved state at write time.
+        const candidate = await db.query(
+          "SELECT c.id FROM candidates c WHERE c.id = $1 AND (to_jsonb(c)->>'is_citizen')::boolean IS NOT TRUE FOR UPDATE",
+          [candidateId],
+        );
+        if (!candidate.rowCount) continue;
+        const current = await db.query(
+          `SELECT 1 FROM candidate_opt_status o WHERE o.candidate_id = $1 AND COALESCE(to_jsonb(o)->>'tracker_type', 'us') = 'us' LIMIT 1`,
+          [candidateId],
+        );
+        if (current.rowCount) continue;
         const insertColumns = ["candidate_id", ...data.map(({ column }) => column)];
         const placeholders = insertColumns.map((_, index) => `$${index + 1}`);
-        const statement = `INSERT INTO candidate_opt_status (${insertColumns.join(", ")}) VALUES (${placeholders.join(", ")}) ON CONFLICT (candidate_id) DO NOTHING`;
+        const statement = `INSERT INTO candidate_opt_status (${insertColumns.join(", ")}) VALUES (${placeholders.join(", ")}) ON CONFLICT DO NOTHING`;
         const result = await db.query(statement, [candidateId, ...data.map(({ value }) => value)]);
         inserted += result.rowCount ?? 0;
       }

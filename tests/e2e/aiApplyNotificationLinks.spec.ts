@@ -58,7 +58,6 @@ test("staff notifications open the specified ticket, question and run on desktop
       ...ticket.candidates, status: "active", resumes: [], applications: [ticket], skills: [],
     };
     if (pathname.endsWith("/application-team")) result = { members: [], options: [], version: "" };
-    if (pathname.endsWith("/opt-status")) result = { data: {} };
     if (pathname.endsWith("/application-facts")) result = { facts: [], missingQuestions: [] };
     if (pathname.endsWith("/ai-apply-answer")) {
       expect(pathname).toBe(`/api/applications/${application}/ai-apply-answer`);

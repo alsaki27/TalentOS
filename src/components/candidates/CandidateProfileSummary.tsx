@@ -1,9 +1,10 @@
 "use client";
 
 import { useId, type ChangeEvent } from "react";
+import { citizenshipLabel, supportsGreenCardStatus, type CandidateCitizenship } from "@/lib/candidateCitizenship";
 import styles from "./CandidateProfileOverview.module.css";
 
-interface Profile {
+interface Profile extends CandidateCitizenship {
   name: string;
   avatar_url: string | null;
   email: string | null;
@@ -40,6 +41,10 @@ export function CandidateProfileSummary({ profile, uploadingPhoto, onPhotoUpload
       ["Work mode", profile.work_mode_preference], ["Salary expectation", profile.salary_expectation],
     ] },
     { title: "Work eligibility", fields: [
+      ["Citizenship", citizenshipLabel(profile)],
+      ...(supportsGreenCardStatus(profile.citizenship_country) && profile.is_us_green_card_holder === true
+        ? [["Green Card Holder", "Yes"]]
+        : []),
       ["Work authorization", profile.work_authorization], ["Visa status", profile.visa_status],
       ["Available from", profile.available_start_date ? new Date(`${profile.available_start_date.slice(0, 10)}T12:00:00`).toLocaleDateString() : null],
     ] },

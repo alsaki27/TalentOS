@@ -4,9 +4,45 @@ import {
   candidateOptStatusDbEntries,
   emptyCandidateOptStatusData,
   parseCandidateOptStatusData,
+  getOptApprovalCountdown,
+  formatOptCalendarDate,
+  newOptTracker,
+  optEndDate,
+  parseOptTracker,
 } from "@/lib/candidateOptStatus";
 
 describe("candidate OPT status data", () => {
+  it("counts month-and-year approvals from the first day while preserving the saved precision", () => {
+    expect(getOptApprovalCountdown("2026-06", "2026-06-02", newOptTracker("us"))).toMatchObject({
+      approvalDate: "2026-06", startDate: "2026-06-01", endDate: "2026-08-30", daysRemaining: 89,
+    });
+    expect(getOptApprovalCountdown("2026-06", "2026-06-01", newOptTracker("ca"))).toMatchObject({
+      startDate: "2026-06-01", endDate: "2028-06-01", daysRemaining: 731,
+    });
+    expect(optEndDate("2026-06", { length: 45, unit: "days" })).toBe("2026-07-16");
+    expect(formatOptCalendarDate("2026-06", "en-US")).toBe("June 2026");
+    expect(getOptApprovalCountdown("Not Provided", "2026-06-01")).toBeNull();
+    expect(optEndDate("2026-13", newOptTracker("us"))).toBeNull();
+  });
+  it("retains the U.S. 90-day window and calculates Canada's two calendar years across leap years", () => {
+    expect(optEndDate("2026-12-01", newOptTracker("us"))).toBe("2027-03-01");
+    expect(optEndDate("2024-02-29", newOptTracker("ca"))).toBe("2026-02-28");
+    expect(getOptApprovalCountdown("2027-12-01", "2027-12-01", newOptTracker("ca")))
+      .toMatchObject({ endDate: "2029-12-01", daysRemaining: 731 });
+    expect(getOptApprovalCountdown("2024-02-29", "2026-02-28", newOptTracker("ca")))
+      .toMatchObject({ endsToday: true, daysRemaining: 0 });
+  });
+
+  it("validates custom duration and label/value inputs and keeps preset durations fixed", () => {
+    expect(parseOptTracker({ type: "ca", country: "Changed", length: 2, unit: "days" }))
+      .toEqual({ ok: true, tracker: newOptTracker("ca") });
+    const custom = { type: "custom", country: " Germany ", length: 30, unit: "days", fields: [{ label: " Case status ", value: "Filed" }] };
+    expect(parseOptTracker(custom)).toMatchObject({
+      ok: true, tracker: { country: "Germany", length: 30, unit: "days", fields: [{ label: "Case status", value: "Filed" }] },
+    });
+    expect(parseOptTracker({ ...custom, length: 0 }).ok).toBe(false);
+    expect(parseOptTracker({ ...custom, fields: [{ label: "", value: "x" }] }).ok).toBe(false);
+  });
   it("keeps the exact sixteen CSV headers and omits Candidate Name", () => {
     expect(CANDIDATE_OPT_STATUS_FIELDS.map(({ label }) => label)).toEqual([
       "EAD / Work Authorization Type",
