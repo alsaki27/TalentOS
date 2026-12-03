@@ -96,6 +96,7 @@ function equivalencePattern([short, long]: (typeof equivalents)[number]) {
 
 function matchingTokens(text: string) {
   for (const pair of equivalents) text = text.replace(equivalencePattern(pair), pair[0]);
+  text = text.replace(/\bRESTful\b/gi, "REST").replace(/\bAPIs\b/gi, "API");
   return new Set(significantTokens(text).map(token => token.replace(/(?<=[a-z]{4})s$/, "")));
 }
 
@@ -137,11 +138,17 @@ function applyPostingTerminology(text: string, jobText: string) {
 
 // Move an explicit tool clause while leaving the action, result and numbers together.
 function emphasizeTool(text: string, jobText: string) {
-  const match = text.match(/^([A-Z][a-z]+ed\b[^.!?;\n]+?) using ([^.!?;,\n]+)([.!?]?)$/);
-  if (!match || /\b(?:not|without|only|instead of|rather than)\b/i.test(text) ||
-      /,|\b(?:for|with|while|and|or|who|which|that|through|by)\b/i.test(match[1]) ||
-      !matchesTailoringEvidence(jobText, match[2], true)) return text;
-  return "Using " + match[2] + ", " + match[1][0].toLowerCase() + match[1].slice(1) + match[3];
+  const sentence = text.replace(/\s+/g, " ").trim();
+  const punctuation = sentence.match(/[.!?]$/)?.[0] ?? "";
+  const body = punctuation ? sentence.slice(0, -1) : sentence;
+  const match = body.match(/^([A-Z][a-z]+ed\b[^.!?;,]+?) using ([^!?;,]+)(, (?:including|supporting|contributing|while)\b[^!?;]+)?$/);
+  if (!match || /\b(?:not|without|only|instead of|rather than)\b/i.test(sentence)) return text;
+  const [, action, tool, detail = ""] = match;
+  const object = action.replace(/^[A-Z][a-z]+ed(?: and [a-z]+ed)?\s+/, "");
+  if (/\b(?:for|with|while|or|who|which|that|through|by)\b|\band (?:[a-z]+ed|built|led|ran|wrote|made)\b/i.test(object) ||
+      /\.\s|\b(?:to|for|with|while|that|which|after|before|from|then)\b/i.test(tool) ||
+      /\.\s/.test(detail) || !matchesTailoringEvidence(jobText, tool, true)) return text;
+  return "Using " + tool + ", " + action[0].toLowerCase() + action.slice(1) + detail + punctuation;
 }
 
 function emphasizeSentence(text: string, jobText: string) {

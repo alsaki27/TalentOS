@@ -185,6 +185,25 @@ describe("grounded tailoring through all five resume stages", () => {
     expect(result.draft.experience[0].bullets).toEqual([ambiguous, currency]);
   });
 
+  it.each([
+    {
+      posting: "AutoCAD drawings and utility layouts.",
+      before: "Produced over 150 detailed engineering drawings using AutoCAD, including plan sets and utility layouts, while maintaining drafting standards.",
+      after: "Using AutoCAD, produced over 150 detailed engineering drawings, including plan sets and utility layouts, while maintaining drafting standards.",
+    },
+    {
+      posting: "Must develop REST APIs using NestJS and Node.js.",
+      before: "Developed and maintained 10+ RESTful API endpoints and backend services using NestJS and Node.js, supporting core application functionality.",
+      after: "Using NestJS and Node.js, developed and maintained 10+ RESTful API endpoints and backend services, supporting core application functionality.",
+    },
+  ])("preserves the complete quantified claim when emphasizing the tools", async ({ posting, before, after }) => {
+    const ctx = context(posting, "");
+    (ctx.baseResume.content as any).experience[0].bullets[0] = { text: before };
+    const stage = await prepareEvidenceStage("application_resume_forge", ctx, 6000);
+    const result: any = await stage.finish({ prioritize: [], editIds: ["edit-b0.0"] });
+    expect(result.draft.experience[0].bullets[0]).toBe(after);
+  });
+
   it("restores a flagged claim in Polish and prevents Opportunity and Release from reapplying it", async () => {
     const ctx = context(short);
     const forge = await prepareEvidenceStage("application_resume_forge", ctx, 6000);
