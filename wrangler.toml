@@ -33,6 +33,8 @@ BASE_RESUME_KEYWORD_AGENT_ENABLED = "true"
 CANDIDATE_JOB_MATCHER_ENABLED = "true"
 CANDIDATE_JOB_MATCHER_MODE = "dry_run"
 EASY_APPLY_TAGS_ENABLED = "true"
+EASY_APPLY_RECHECKS_ENABLED = "true"
+EASY_APPLY_RECHECK_ALLOWED_ORIGINS = "https://www.linkedin.com"
 
 # CPU-time budget for this Worker. This is actual JS compute time only -
 # time spent awaiting a fetch() to an upstream API (Gemini/Vertex, Neon,
