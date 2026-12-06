@@ -32,6 +32,7 @@ GMAIL_SHARED_EMAIL = "mail.skarion@gmail.com"
 BASE_RESUME_KEYWORD_AGENT_ENABLED = "true"
 CANDIDATE_JOB_MATCHER_ENABLED = "true"
 CANDIDATE_JOB_MATCHER_MODE = "dry_run"
+EASY_APPLY_TAGS_ENABLED = "true"
 
 # CPU-time budget for this Worker. This is actual JS compute time only -
 # time spent awaiting a fetch() to an upstream API (Gemini/Vertex, Neon,
