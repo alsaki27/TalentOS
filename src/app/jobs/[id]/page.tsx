@@ -6,6 +6,8 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { TailorResumeModal } from "@/components/TailorResumeModal";
 import { openFaloodStudio } from "@/lib/falood/openStudio";
+import { EasyApplyBadge } from "@/components/EasyApplyBadge";
+import type { EasyApplyCheck } from "@/lib/easyApply";
 
 interface Applicant {
   application_id: string;
@@ -17,6 +19,7 @@ interface Applicant {
 
 interface JobDetail {
   id: string;
+  easy_apply?: EasyApplyCheck | null;
   company_id: string | null;
   title: string;
   company: string | null;
@@ -216,7 +219,8 @@ export default function JobDetailPage() {
         <div style={{ display: "flex", width: "100%", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
           <div>
             <h1 style={{ margin: "0 0 8px 0", fontSize: "1.8rem" }}>{job.title}</h1>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, color: "var(--ink-soft)", fontSize: "0.95rem" }}>
+            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12, color: "var(--ink-soft)", fontSize: "0.95rem" }}>
+               <EasyApplyBadge check={job.easy_apply} />
                {job.company && <span style={{ fontWeight: 600, color: "var(--accent)" }}>{job.company}</span>}
                {job.location && <span style={{ display: "flex", alignItems: "center", gap: 4 }}><svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg> {job.location}</span>}
                {job.work_mode && (

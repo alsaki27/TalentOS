@@ -82,4 +82,24 @@ describe("admin extension API key ownership", () => {
     expect((await response.json()).error).toContain("active, available candidate");
     expect(mocks.queryOne).toHaveBeenCalledTimes(2);
   });
+
+  it("issues a dedicated, staff-owned Easy Apply Check key", async () => {
+    const ownerUserId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const scope = "extension:easy-apply:recheck";
+    const issue = (scopes: string[], candidateId: string | null, owner: string | null) =>
+      POST(new NextRequest("https://talentos.test/api/admin/extension-keys", {
+        method: "POST",
+        body: JSON.stringify({ label: "Easy Apply Check", scopes, candidateId, ownerUserId: owner }),
+      }));
+
+    expect((await issue([scope, "extension:resume:read"], null, ownerUserId)).status).toBe(400);
+    expect((await issue([scope], "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", ownerUserId)).status).toBe(400);
+    expect((await issue([scope], null, null)).status).toBe(400);
+    expect(mocks.queryOne).not.toHaveBeenCalled();
+
+    mocks.queryOne.mockResolvedValueOnce({ user_id: ownerUserId }).mockResolvedValueOnce({ id: "key-1" });
+    const response = await issue([scope], null, ownerUserId);
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ scopes: [scope], ownerUserId });
+  });
 });

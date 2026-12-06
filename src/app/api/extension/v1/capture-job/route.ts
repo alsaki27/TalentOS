@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateExtension, checkRequiredHeaders, checkIdempotencyKey, extensionError, EXTENSION_SCOPES, withExtensionCors } from "@/lib/extensionAuth";
 import { createJob } from "@/server/repositories/jobsRepository";
+import { recordCapturedApplyRoute } from "@/server/repositories/jobEasyApplyRepository";
 import { detectJobEligibilityRestrictions } from "@/lib/jobEligibilityRestrictions";
 import { recordExtensionActivity } from "@/server/services/extensionActivityService";
 
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
         // employer from the site it was scraped off, and a real location from a
         // fragment of the job description.
         signals, isRemote, externalId, postedAt, employmentType, sourceUrl, identityUrls,
-        acknowledgeEligibility,
+        acknowledgeEligibility, applyRoute,
       } = body;
 
       if (!title || !applyUrl || !jdText) {
@@ -88,6 +89,7 @@ export async function POST(request: NextRequest) {
       const { job: resolved, jobStatus } = await resolveJobCaptureTarget(captured.id);
       const job = resolved ?? captured;
       const duplicate = outcome.status === "duplicate" || jobStatus.redirected;
+      const applyCheck = await recordCapturedApplyRoute(job.id, auth.key.owner_user_id, applyRoute, [applyUrl, sourceUrl]);
       if (auth.key.owner_user_id) {
         await recordExtensionActivity({
           actorUserId: auth.key.owner_user_id, extensionKeyId: auth.key.id,
@@ -96,7 +98,7 @@ export async function POST(request: NextRequest) {
           metadata: { title, company: employer, eligibilityAcknowledged: eligibility.eligibilityRestricted },
         });
       }
-      return NextResponse.json({ jobId: job.id, duplicate, jobStatus, eligibility,
+      return NextResponse.json({ jobId: job.id, duplicate, jobStatus, eligibility, ...applyCheck,
         existingJob: duplicate ? { title: job.title, company: job.company } : undefined,
       }, { status: duplicate ? 200 : 201 });
     } catch (err) {

@@ -1,0 +1,144 @@
+import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { NextRequest } from "next/server";
+import { Client, Pool } from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const db = vi.hoisted(() => ({ pool: null as Pool | null }));
+vi.mock("@/server/db/neon", () => ({
+  queryOne: async (sql: string, params: unknown[]) => (await db.pool!.query(sql, params)).rows[0] ?? null,
+  execute: async (sql: string, params: unknown[]) => db.pool!.query(sql, params),
+}));
+
+import { POST } from "@/app/api/extension/v1/easy-apply-rechecks/route";
+import { EXTENSION_SCOPES } from "@/lib/extensionAuth";
+import { easyApplyProjectionSql, recordCapturedApplyRoute } from "@/server/repositories/jobEasyApplyRepository";
+
+const url = process.env.AI_APPLY_TICKET_TEST_DB;
+const linkedIn = "https://www.linkedin.com";
+const indeed = "https://www.indeed.com";
+const posting = `${linkedIn}/jobs/view/123456/`;
+const otherPosting = `${indeed}/viewjob?jk=0123456789abcdef`;
+const claim = { action: "claim", origins: [linkedIn] };
+const validToken = "recheck-" + randomUUID();
+const otherToken = "recheck-" + randomUUID();
+const captureToken = "capture-" + randomUUID();
+const boundToken = "bound-" + randomUUID();
+
+describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => {
+  const schema = `easy_apply_recheck_${randomUUID().replaceAll("-", "")}`;
+  const owner = randomUUID();
+  const keyId = randomUUID();
+  const linkedinId = randomUUID();
+  const indeedId = randomUUID();
+  let client: Client | undefined;
+
+  beforeAll(async () => {
+    if (!url || new URL(url).hostname !== "127.0.0.1") throw new Error("Use the disposable loopback PostgreSQL database");
+    client = new Client({ connectionString: url });
+    await client.connect();
+    await client.query(`CREATE SCHEMA ${schema}; SET search_path TO ${schema};
+      CREATE TABLE profiles(user_id uuid PRIMARY KEY, is_active boolean);
+      CREATE TABLE jobs(id uuid PRIMARY KEY, posted_at date, apply_url text, source_url text,
+        is_active boolean DEFAULT true);
+      CREATE TABLE extension_api_keys(id uuid PRIMARY KEY, key_hash text, label text,
+        scopes text[], candidate_id uuid, owner_user_id uuid, revoked_at timestamptz, last_used_at timestamptz);`);
+    for (const migration of ["159_job_easy_apply_checks.sql", "160_easy_apply_original_posting_age.sql", "161_easy_apply_rechecks.sql"]) {
+      const sql = await readFile(`sql/neon_fixes/${migration}`, "utf8");
+      await client.query(sql.replaceAll("public.", `${schema}.`));
+    }
+    await client.query("INSERT INTO profiles VALUES ($1, true)", [owner]);
+    for (const [token, id, scope, candidate] of [
+      [validToken, keyId, EXTENSION_SCOPES.easyApplyRecheck, null],
+      [otherToken, randomUUID(), EXTENSION_SCOPES.easyApplyRecheck, null],
+      [captureToken, randomUUID(), EXTENSION_SCOPES.jobCapture, null],
+      [boundToken, randomUUID(), EXTENSION_SCOPES.easyApplyRecheck, randomUUID()],
+    ]) {
+      await client.query(`INSERT INTO extension_api_keys VALUES ($1,$2,'fixture',ARRAY[$3],$4,$5,NULL,NULL)`,
+        [id, createHash("sha256").update(token!).digest("hex"), scope, candidate, owner]);
+    }
+    await client.query(`INSERT INTO jobs(id,posted_at,apply_url,source_url)
+      VALUES ($1,NULL,$2,NULL), ($3,current_date-100,$4,NULL), ($5,NULL,$6,$2)`,
+    [linkedinId, posting + "?trk=tracking", indeedId, otherPosting, randomUUID(), "https://employer.invalid/apply"]);
+    db.pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` });
+    vi.stubEnv("EASY_APPLY_TAGS_ENABLED", "true");
+    vi.stubEnv("EASY_APPLY_RECHECKS_ENABLED", "true");
+    vi.stubEnv("EASY_APPLY_RECHECK_ALLOWED_ORIGINS", `${linkedIn},${indeed}`);
+  });
+
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await db.pool?.end();
+    if (client) {
+      await client.query("ROLLBACK");
+      await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      await client.end();
+    }
+  });
+
+  function post(body: unknown, token = validToken) {
+    return POST(new NextRequest("https://talentos.test/api/extension/v1/easy-apply-rechecks", {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-TalentOS-Client": "test", authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    }));
+  }
+
+  it("gates reads and writes on explicit configuration and a dedicated key", async () => {
+    vi.stubEnv("EASY_APPLY_RECHECKS_ENABLED", "false");
+    expect((await post(claim)).status).toBe(503);
+    vi.stubEnv("EASY_APPLY_RECHECKS_ENABLED", "true");
+    expect((await post(claim, captureToken)).status).toBe(403);
+    expect((await post(claim, boundToken)).status).toBe(403);
+    expect((await post({ ...claim, origins: [linkedIn + "/"] })).status).toBe(400);
+    expect((await post({ ...claim, origins: ["https://www.glassdoor.com"] })).status).toBe(403);
+    expect((await post({ ...claim, origins: ["https://www.linkedin.com.example.invalid"] })).status).toBe(400);
+  });
+
+  it("leases an undated exact posting once and accepts native evidence only from its owner", async () => {
+    const pair = await Promise.all([post(claim), post(claim, otherToken)]);
+    const responses = await Promise.all(pair.map(response => response.json()));
+    expect(pair.map(response => response.status)).toEqual([200, 200]);
+    const winner = responses.findIndex(response => response.checks.length === 1);
+    expect(winner).toBeGreaterThanOrEqual(0);
+    expect(responses[1 - winner].checks).toEqual([]);
+    const [check] = responses[winner].checks;
+    expect(check).toMatchObject({ jobId: linkedinId, postingKey: "linkedin:123456", postingUrl: posting });
+    const tokens = [validToken, otherToken];
+    const report = { action: "report", jobId: check.jobId, leaseId: check.leaseId,
+      postingKey: check.postingKey, mode: "native", reason: "native_easy_apply_visible" };
+    expect((await post(report, tokens[1 - winner])).status).toBe(409);
+    expect((await post({ ...report, postingKey: "linkedin:999999" }, tokens[winner])).status).toBe(409);
+    expect(await (await post(report, tokens[winner])).json()).toEqual({ accepted: true, tagSaved: true });
+    expect((await post(report, tokens[winner])).status).toBe(409);
+    expect((await (await post(claim)).json()).checks).toEqual([]);
+    const { rows } = await client!.query(`SELECT posted_at, ${easyApplyProjectionSql()} AS badge FROM jobs j WHERE id=$1`, [linkedinId]);
+    expect(rows).toEqual([{ posted_at: null, badge: { platform: "linkedin", mode: "native", checkedAt: expect.any(String) } }]);
+  });
+
+  it("defers unknown results and preserves a staff observation made after the claim", async () => {
+    const indeedClaim = { ...claim, origins: [indeed] };
+    const [first] = (await (await post(indeedClaim)).json()).checks;
+    expect(first).toMatchObject({ jobId: indeedId, postingUrl: otherPosting, postingKey: "indeed:0123456789abcdef" });
+    const report = { action: "report", jobId: first.jobId, leaseId: first.leaseId, postingKey: first.postingKey };
+    expect(await (await post({ ...report, mode: "unknown", reason: "posting_sign_in_required" })).json())
+      .toEqual({ accepted: true, tagSaved: false });
+    expect((await client!.query(`SELECT count(*)::int AS count FROM job_easy_apply_checks WHERE job_id=$1`, [indeedId])).rows[0].count).toBe(0);
+    expect((await (await post(indeedClaim)).json()).checks).toEqual([]);
+    await client!.query("UPDATE job_easy_apply_rechecks SET next_check_at=now() WHERE job_id=$1", [indeedId]);
+    const [retry] = (await (await post(indeedClaim)).json()).checks;
+    await recordCapturedApplyRoute(indeedId, owner, { mode: "external", postingUrl: otherPosting }, [otherPosting]);
+    expect(await (await post({ ...report, leaseId: retry.leaseId, mode: "native" })).json())
+      .toEqual({ accepted: true, tagSaved: false });
+    const { rows } = await client!.query(`SELECT mode, checked_by_user_id FROM job_easy_apply_checks WHERE job_id=$1`, [indeedId]);
+    expect(rows).toEqual([{ mode: "external", checked_by_user_id: owner }]);
+  });
+
+  it("declines an observation after the job's application route changes", async () => {
+    await client!.query("UPDATE job_easy_apply_rechecks SET next_check_at=now() WHERE job_id=$1", [indeedId]);
+    const [before] = (await (await post({ ...claim, origins: [indeed] })).json()).checks;
+    await client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [indeedId, "https://employer.invalid/other"]);
+    expect((await post({ action: "report", jobId: before.jobId, leaseId: before.leaseId,
+      postingKey: before.postingKey, mode: "native" })).status).toBe(409);
+  });
+});

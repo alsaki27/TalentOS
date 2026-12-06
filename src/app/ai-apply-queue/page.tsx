@@ -2,12 +2,19 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
+import { EasyApplyBadge } from "@/components/EasyApplyBadge";
 import { AiApplyDialog, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
 import { aiApplyReason, aiApplyResetUnavailable, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import styles from "./queue.module.css";
 
 const pageSize = 25;
-const views = [["ai_apply", "In progress"], ["ai_apply_attention", "Needs attention"], ["ai_apply_history", "All activity"]] as const;
+const views = [["ai_apply", "In progress"], ["ai_apply_attention", "Needs attention"], ["ai_apply_history", "All activity"], ["ai_apply_easy", "Easy Apply"]] as const;
+const emptyText: Record<typeof views[number][0], string> = {
+  ai_apply: "No tickets are with an AI worker.",
+  ai_apply_attention: "No tickets need staff action.",
+  ai_apply_history: "No AI worker activity recorded.",
+  ai_apply_easy: "No verified Easy Apply tickets have AI activity.",
+};
 
 export default function AiApplyQueuePage() {
   const [view, setView] = useState<typeof views[number][0]>("ai_apply");
@@ -20,6 +27,7 @@ export default function AiApplyQueuePage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [easyApplyTagsEnabled, setEasyApplyTagsEnabled] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
   const [resetMessage, setResetMessage] = useState("");
@@ -66,6 +74,12 @@ export default function AiApplyQueuePage() {
         if (!response.ok) throw new Error(body.error || "Could not load the AI queue.");
         if (controller.signal.aborted) return;
         setEnabled(body.aiApplyEnabled === true);
+        setEasyApplyTagsEnabled(body.easyApplyTagsEnabled === true);
+        if (view === "ai_apply_easy" && body.easyApplyTagsEnabled !== true) {
+          setView("ai_apply");
+          setPage(1);
+          return;
+        }
         setError("");
         if (body.aiApplyEnabled !== true) { poll = false; setTickets([]); setTotal(0); return; }
         const lastPage = Math.max(1, Math.ceil(body.total / pageSize));
@@ -101,7 +115,7 @@ export default function AiApplyQueuePage() {
     {enabled !== false && <section aria-label="Application activity" className={styles.panel}>
       <div className={styles.toolbar}>
         <div className={styles.filters} role="group" aria-label="Queue view">
-          {views.map(([key, label]) =>
+          {views.filter(([key]) => key !== "ai_apply_easy" || easyApplyTagsEnabled).map(([key, label]) =>
             <button type="button" key={key}
               aria-pressed={view === key} onClick={() => { setPage(1); setView(key); }}>{label}</button>)}
         </div>
@@ -112,15 +126,14 @@ export default function AiApplyQueuePage() {
         </form>
       </div>
       {loading ? <p className={styles.empty} role="status">Loading tickets…</p> :
-        tickets.length === 0 ? !error && <p className={styles.empty} role="status">{search ? "No matching tickets." :
-          view === "ai_apply" ? "No tickets are with an AI worker." : view === "ai_apply_attention" ? "No tickets need staff action." : "No AI worker activity recorded."}</p> :
+        tickets.length === 0 ? !error && <p className={styles.empty} role="status">{search ? "No matching tickets." : emptyText[view]}</p> :
         <div className={styles.scroll}><table className={styles.table}>
           <caption className="sr-only">{views.find(([key]) => key === view)?.[1]} tickets</caption>
           <thead><tr><th scope="col">Candidate / ticket</th><th scope="col">Job</th><th scope="col">Run status</th><th scope="col">Worker / last activity</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>{tickets.map(ticket => <tr key={ticket.id}>
             <td data-label="Candidate / ticket">{ticket.candidates && <Link className={styles.name} href={`/candidates/${ticket.candidates.id}`}>{ticket.candidates.name}</Link>}
               <small className={styles.line}>{ticket.app_number ? `A#${ticket.app_number}` : ticket.id}</small></td>
-            <td data-label="Job"><strong>{ticket.jobs?.title || "Job unavailable"}</strong><small className={styles.line}>{ticket.jobs?.company}</small></td>
+            <td data-label="Job"><strong>{ticket.jobs?.title || "Job unavailable"}</strong><small className={styles.line}>{ticket.jobs?.company}</small><EasyApplyBadge check={ticket.jobs?.easy_apply} /></td>
             <td data-label="Run status"><RunBadge status={ticket.ai_apply.status} reason={ticket.ai_apply.reason} />
               {ticket.ai_apply.reason && <small className={styles.line}>{aiApplyReason(ticket.ai_apply.reason)}</small>}</td>
             <td data-label="Worker / last activity">{ticket.ai_apply.workerLabel || ticket.ai_apply.workerId || "Unassigned"}

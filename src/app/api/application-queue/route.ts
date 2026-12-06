@@ -3,6 +3,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { isEasyApplyTagsEnabled } from "@/lib/easyApply";
 import { configuredEmployerPolicies, linkedInBrowserEnabled } from "@/server/services/browserWorkerEmployerPolicy";
 import { isAiApplyEnrolled } from "@/server/services/aiApplyEnrollment";
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
@@ -74,6 +75,7 @@ export async function GET(req: NextRequest) {
       ...item, ai_apply_enrolled: isAiApplyEnrolled(item.candidate_id, item.id),
     })) : result.items;
     return NextResponse.json({ items, total: result.total, page, pageSize, stats: result.stats, aiApplyEnabled,
+      easyApplyTagsEnabled: isEasyApplyTagsEnabled(),
       linkedInBrowserSubmissionEnabled: canRoute && linkedInBrowserEnabled(),
       employerSubmissionOrigins: configuredEmployerPolicies().map(p => p.origin) });
   } catch (error: any) {

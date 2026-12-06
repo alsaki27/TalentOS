@@ -20,6 +20,7 @@ interface KeyRow {
 
 interface TeamMemberRow { user_id: string; display_name: string | null; email: string; role: string }
 
+const EASY_APPLY_CHECK_SCOPE = "extension:easy-apply:recheck";
 const ALL_SCOPES = [
   { value: "extension:job:capture", label: "Job Capture" },
   { value: "extension:queue:read", label: "Queue Read" },
@@ -29,6 +30,7 @@ const ALL_SCOPES = [
   { value: "extension:resume:read", label: "Resume Read" },
   { value: "extension:application:assign", label: "Match & Log Candidates" },
   { value: "extension:submission-records:write", label: "Submission Recorder" },
+  { value: EASY_APPLY_CHECK_SCOPE, label: "Easy Apply Check" },
 ];
 
 export default function ExtensionKeysAdminPage() {
@@ -82,11 +84,14 @@ export default function ExtensionKeysAdminPage() {
 
   useEffect(() => { loadAuth(); loadKeys(); loadTeamMembers(); }, []);
 
-  const needsOwner = selectedScopes.has("extension:job:capture") || selectedScopes.has("extension:application:assign") || selectedScopes.has("extension:submission-records:write");
+  const recheckKey = selectedScopes.has(EASY_APPLY_CHECK_SCOPE);
+  const needsOwner = recheckKey || selectedScopes.has("extension:job:capture") || selectedScopes.has("extension:application:assign") || selectedScopes.has("extension:submission-records:write");
 
   function toggleScope(s: string) {
     setSelectedScopes((prev) => {
+      if (s === EASY_APPLY_CHECK_SCOPE) return prev.has(s) ? new Set() : new Set([s]);
       const n = new Set(prev);
+      n.delete(EASY_APPLY_CHECK_SCOPE);
       if (n.has(s)) n.delete(s); else n.add(s);
       return n;
     });
@@ -108,7 +113,7 @@ export default function ExtensionKeysAdminPage() {
         body: JSON.stringify({
           label: label.trim(),
           scopes: Array.from(selectedScopes),
-          candidateId: candidateId.trim() || null,
+          candidateId: recheckKey ? null : candidateId.trim() || null,
           ownerUserId: ownerUserId || null,
         }),
       });
@@ -205,12 +210,12 @@ export default function ExtensionKeysAdminPage() {
               <option value="">Choose an active team member</option>
               {teamMembers.map((member) => <option key={member.user_id} value={member.user_id}>{member.display_name || member.email} · {member.role.replaceAll("_", " ")}</option>)}
             </select>
-            <small>Captured jobs and candidate actions will be credited to this person.</small>
+            <small>{recheckKey ? "This person owns the job-link verification key." : "Captured jobs and candidate actions will be credited to this person."}</small>
           </label>}
-          <label className={styles.field}>
+          {!recheckKey && <label className={styles.field}>
             <span>Candidate binding <em>Optional</em></span>
             <input value={candidateId} onChange={(e) => setCandidateId(e.target.value)} placeholder="Candidate user ID" className={`input ${styles.input}`} />
-          </label>
+          </label>}
           <button type="submit" disabled={submitting} className={`btn ${styles.createButton}`}>
             <span aria-hidden="true">＋</span>{submitting ? "Creating key…" : "Create team key"}
           </button>

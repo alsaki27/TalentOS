@@ -10,6 +10,7 @@ import { logActivity } from "@/lib/activity";
 import { triggerWebhooks } from "@/lib/webhookEngine";
 import { query, queryOne, execute } from "@/server/db/neon";
 import { findJobById } from "@/server/repositories/jobsRepository";
+import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 import { detectJobEligibilityRestrictions } from "@/lib/jobEligibilityRestrictions";
 
 import { resolveJobCaptureTarget } from "@/server/services/jobCaptureStatusService";
@@ -17,7 +18,7 @@ import { resolveJobCaptureTarget } from "@/server/services/jobCaptureStatusServi
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const jobSql = `
-      SELECT j.*,
+      SELECT j.*, ${easyApplyProjectionSql()} AS easy_apply,
         COALESCE(
           (SELECT jsonb_agg(
             jsonb_build_object(

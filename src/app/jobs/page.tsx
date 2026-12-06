@@ -9,6 +9,8 @@ import { TableSkeleton } from "../Skeleton";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { ShieldAlert } from "lucide-react";
 import { formatEligibilityRestrictionLabel } from "@/lib/jobEligibilityRestrictions";
+import { EasyApplyBadge } from "@/components/EasyApplyBadge";
+import type { EasyApplyCheck } from "@/lib/easyApply";
 
 interface MatchScore {
   job_id: string;
@@ -28,6 +30,8 @@ interface Applicant {
 
 interface Job {
   id: string;
+  easy_apply?: EasyApplyCheck | null;
+  job_number?: number | null;
   company_id: string | null;
   title: string;
   company: string | null;
@@ -830,7 +834,7 @@ export default function JobsPage() {
         <h3 className="jobs-search-title">Search Jobs</h3>
         <input
           className="jobs-search-input"
-          placeholder="Search title, company, location…"
+          placeholder="Search title, company, location or J#…"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
         />
@@ -929,7 +933,7 @@ export default function JobsPage() {
           </select>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-          <span>Created date</span>
+          <span>Posted date</span>
           <DateRangePicker
             dateStart={dateStart}
             dateEnd={dateEnd}
@@ -1027,6 +1031,8 @@ export default function JobsPage() {
                   <td><input type="checkbox" style={{ width: "auto" }} checked={selected.has(job.id)} onChange={() => toggleOne(job.id)} /></td>
                   <td>
                     <Link className="row-link" href={`/jobs/${job.id}`}>{job.title}</Link>
+                    {job.job_number != null && <small className="text-muted"> J#{job.job_number} </small>}
+                    <EasyApplyBadge check={job.easy_apply} />
                     {job.source_url?.includes("example.com") && <span className="badge badge-warning" style={{ marginLeft: 8, fontSize: 10 }}>Test Record</span>}
                     {job.content_duplicate_of && (
                       // The cross-platform duplicate detector marks a match this

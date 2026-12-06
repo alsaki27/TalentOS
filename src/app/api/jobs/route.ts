@@ -9,6 +9,7 @@ import { logActivity } from "@/lib/activity";
 import { triggerWebhooks } from "@/lib/webhookEngine";
 import { query, queryOne } from "@/server/db/neon";
 import { createJob } from "@/server/repositories/jobsRepository";
+import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 import { notifyInteractiveDuplicateBlocked } from "@/lib/jobDuplicateNotify";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ const LIST_COLUMNS = `
 `;
 
 const JOB_COLUMNS = `
-  id, company_id, title, company, location, source, role_tier, salary_range, source_url, notes,
+  id, job_number, company_id, title, company, location, source, role_tier, salary_range, source_url, notes,
   is_active, seniority_level, employment_type, applicants_count, company_employees_count,
   company_website, posted_at, external_job_id, tracking_id, ref_id, apply_url,
   job_function, industries, input_url, company_linkedin_url,
@@ -74,10 +75,16 @@ export async function GET(req: NextRequest) {
   }
 
   const offset = (page - 1) * pageSize;
-  const searchParam = `%${search}%`;
+  const jobNumberMatch = /^J#?(\d+)$/i.exec(search);
+  const jobNumber = jobNumberMatch ? Number(jobNumberMatch[1]) : null;
+  const searchParam = jobNumber === null ? `%${search}%` : Number.isSafeInteger(jobNumber) ? jobNumber : -1;
+  const searchPredicate = jobNumberMatch
+    ? "j.job_number = $1::bigint"
+    : "($1 = '' OR j.title ILIKE $1 OR j.company ILIKE $1 OR j.location ILIKE $1)";
+  const postedDateRange = "(j.posted_at >= NULLIF($8, '')::timestamp OR $8 = '') AND (j.posted_at <= NULLIF($9, '')::timestamp OR $9 = '')";
 
   const dataSql = `
-    SELECT ${JOB_COLUMNS},
+    SELECT ${JOB_COLUMNS}, ${easyApplyProjectionSql()} AS easy_apply,
       COALESCE(
         (SELECT jsonb_agg(
           jsonb_build_object(
@@ -90,15 +97,14 @@ export async function GET(req: NextRequest) {
       ) as applications
     FROM jobs j
     WHERE COALESCE(j.source, '') <> 'custom_interview'
-      AND ($1 = '' OR j.title ILIKE $1 OR j.company ILIKE $1 OR j.location ILIKE $1)
+      AND (${searchPredicate})
       AND ($2 = '' OR j.source = $2)
       AND ($3 = '' OR j.role_tier = $3)
       AND ($4 = '' OR j.is_active = ($4 = 'active'))
       AND ($5 = '' OR j.employment_type = $5)
       AND ($6 = '' OR j.job_category ILIKE '%' || $6 || '%' OR array_to_string(j.category_tags, ',') ILIKE '%' || $6 || '%')
       AND ($7 = '' OR j.work_authorization = $7)
-      AND ($8 = '' OR j.posted_at >= $8::timestamp)
-      AND ($9 = '' OR j.posted_at <= $9::timestamp)
+      AND ${postedDateRange}
       AND ($10 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND a.candidate_id::text = $10))
       AND ($11 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND (a.assigned_by_user_id::text = $11 OR a.assigned_by = $11)))
       AND ($12 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND (a.assigned_to_user_id::text = $12 OR a.assigned_to = $12)))
@@ -115,15 +121,14 @@ export async function GET(req: NextRequest) {
     SELECT COUNT(*)::int as total
     FROM jobs j
     WHERE COALESCE(j.source, '') <> 'custom_interview'
-      AND ($1 = '' OR j.title ILIKE $1 OR j.company ILIKE $1 OR j.location ILIKE $1)
+      AND (${searchPredicate})
       AND ($2 = '' OR j.source = $2)
       AND ($3 = '' OR j.role_tier = $3)
       AND ($4 = '' OR j.is_active = ($4 = 'active'))
       AND ($5 = '' OR j.employment_type = $5)
       AND ($6 = '' OR j.job_category ILIKE '%' || $6 || '%' OR array_to_string(j.category_tags, ',') ILIKE '%' || $6 || '%')
       AND ($7 = '' OR j.work_authorization = $7)
-      AND ($8 = '' OR j.posted_at >= $8::timestamp)
-      AND ($9 = '' OR j.posted_at <= $9::timestamp)
+      AND ${postedDateRange}
       AND ($10 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND a.candidate_id::text = $10))
       AND ($11 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND (a.assigned_by_user_id::text = $11 OR a.assigned_by = $11)))
       AND ($12 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND (a.assigned_to_user_id::text = $12 OR a.assigned_to = $12)))

@@ -9,6 +9,7 @@ vi.mock("@/server/db/neon", () => ({
 
 import { query, queryOne } from "@/server/db/neon";
 import { listApplicationQueue } from "@/server/repositories/applicationsRepository";
+import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 import { parseQueueSort } from "@/lib/applicationQueueFilters";
 
 describe("application queue query", () => {
@@ -102,6 +103,32 @@ describe("application queue query", () => {
     for (const column of referencedColumns) {
       expect(projectedColumns, `workflow alias column ${column} must be selected in its lateral query`)
         .toContain(column);
+    }
+  });
+
+  it("applies the verified native route filter before Easy Apply pagination and counting", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+    vi.stubEnv("EASY_APPLY_TAGS_ENABLED", "true");
+    try {
+      vi.mocked(queryOne).mockResolvedValueOnce({ ai_apply_easy: 26 });
+      const result = await listApplicationQueue({ view: "ai_apply_easy", page: 2, pageSize: 25 });
+      const [rowsSql, rowParams] = vi.mocked(query).mock.calls[0];
+      const [countsSql, countParams] = vi.mocked(queryOne).mock.calls[0];
+      const predicate = `(${easyApplyProjectionSql()}->>'mode') = 'native'`;
+      expect(rowsSql).toContain(`AND (${predicate})`);
+      expect(countsSql).toContain(`FILTER (WHERE ${predicate})::int AS "ai_apply_easy"`);
+      expect(rowsSql.indexOf(predicate)).toBeLessThan(rowsSql.indexOf("OFFSET"));
+      expect(rowParams).toEqual([...(countParams ?? []), 25, 25]);
+      expect(result.total).toBe(26);
+
+      vi.stubEnv("EASY_APPLY_TAGS_ENABLED", "false");
+      await listApplicationQueue({ view: "ai_apply_easy" });
+      for (const [sql] of [vi.mocked(query).mock.lastCall!, vi.mocked(queryOne).mock.lastCall!]) {
+        expect(sql).not.toContain("job_easy_apply_checks");
+      }
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

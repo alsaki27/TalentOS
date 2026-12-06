@@ -1,5 +1,15 @@
 # TalentOS Job Capture Extension — Implementation Plan
 
+## Easy Apply capture in extension 1.4.7
+
+Download and unpack the [Job Capture extension](../outputs/talentos-job-capture-1.4.7-2026-12-06.zip). Load the unpacked folder in Brave or Chrome and use the extension's team-member key. On a supported posting, **Add this job** checks for a native route during ordinary capture. **Add with Easy Apply** saves a verified native route in one step. TalentOS matches the evidence to the exact posting ID, independent of the original posting date.
+
+Apply migrations 159, 160, and 161 in order on a newly provisioned database. Set `EASY_APPLY_TAGS_ENABLED=true` after the schema is present to enable badges on Jobs and the Application Queue, the AI Auto Apply Queue's **Easy Apply** view, and priority for eligible native LinkedIn tickets. The existing queue eligibility and submission settings govern the candidate worker.
+
+For recurring link checks, also set `EASY_APPLY_RECHECKS_ENABLED=true` and `EASY_APPLY_RECHECK_ALLOWED_ORIGINS` to the approved HTTPS board origins. Issue a key with the single **Easy Apply Check** permission and an active staff owner. Run the [standalone verifier](https://github.com/skarion-dev/talent-os-ai/blob/main/docs/DEDICATED_WORKER_ARCHITECTURE.md#scheduled-public-easy-apply-verification) separately from the application worker. The verifier reads postings and records route evidence without starting applications.
+
+## Original capture plan
+
 A Chrome MV3 extension that captures job postings from LinkedIn, Indeed, and any generic job board, sends them into TalentOS, and falls back to the existing crawler when in-page DOM extraction fails.
 
 Modeled on the existing Skarion CRM `LinkedIn Profile Capture v6.0.3` extension (same manifest shape, same side-panel UX, same Bearer-key settings pattern).

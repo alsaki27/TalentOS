@@ -1,3 +1,5 @@
+import type { EasyApplyCheck } from "./easyApply";
+
 export interface AiApplyActivity {
   requestId: string | null;
   routingEventId?: string | null;
@@ -24,7 +26,7 @@ export interface AiApplyQueueTicket {
   id: string;
   app_number: number | null;
   candidates: { id: string; name: string } | null;
-  jobs: { id: string; title: string; company: string | null } | null;
+  jobs: { id: string; title: string; company: string | null; easy_apply?: EasyApplyCheck | null } | null;
   ai_apply: AiApplyActivity;
   effective_application_stage?: string | null;
   applied_at?: string | null;

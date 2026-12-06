@@ -7,6 +7,8 @@ import { LEGACY_PAGE_FIT_BATCH_SIZE, STUDIO_PAGE_FIT_CHANNEL } from "@/lib/faloo
 import { formatPageFitSummary, formatScoreOutOfTen } from "@/lib/scoreScale";
 import { ShieldAlert } from "lucide-react";
 import { formatEligibilityRestrictionLabel } from "@/lib/jobEligibilityRestrictions";
+import { EasyApplyBadge } from "@/components/EasyApplyBadge";
+import type { EasyApplyCheck } from "@/lib/easyApply";
 import { hiringPanelScoreText, missingQualificationFitDisplay, qualificationFitScoreText } from "@/lib/qualificationFitDisplay";
 import { DEFAULT_QUEUE_SORT, QUEUE_ACTIVITY_WINDOWS, parseQueueSort, type QueueSort } from "@/lib/applicationQueueFilters";
 import { ResumeQcDialog } from "./components/ResumeQcDialog";
@@ -70,7 +72,7 @@ interface QueueItem {
   pdf_refresh_state?: string | null;
   pdf_refresh_error?: string | null;
   candidates: { id: string; name: string; status?: string; pipeline_stage?: string; email: string | null; phone: string | null; resume_url: string | null; resume_filename: string | null; candidate_number: number | null; avatar_url: string | null } | null;
-  jobs: { id: string; title: string; company: string | null; location: string | null; is_active?: boolean; source_url: string | null; apply_url?: string | null; job_category: string | null; category_relevance_score: number | null; job_number: number | null; eligibility_restricted?: boolean | null; requires_citizenship?: boolean | null; citizenship_countries?: string[] | null; export_control_restricted?: boolean | null; eligibility_restriction_evidence?: string | null } | null;
+  jobs: { id: string; title: string; company: string | null; location: string | null; is_active?: boolean; source_url: string | null; apply_url?: string | null; job_category: string | null; category_relevance_score: number | null; job_number: number | null; eligibility_restricted?: boolean | null; requires_citizenship?: boolean | null; citizenship_countries?: string[] | null; export_control_restricted?: boolean | null; eligibility_restriction_evidence?: string | null; easy_apply?: EasyApplyCheck | null } | null;
   workflow_status?: string | null;
   workflow_id?: string | null;
   workflow_stage?: number | null;
@@ -1675,6 +1677,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                           {item.jobs.company || "—"} {item.jobs.location ? `• ${item.jobs.location}` : ""}
                         </div>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
+                          <EasyApplyBadge check={item.jobs.easy_apply} />
                           {item.jobs.job_category && <span className="badge badge-info cell-category-badge">{item.jobs.job_category}</span>}
                           {item.jobs.eligibility_restricted && (
                             <span

@@ -88,13 +88,14 @@ export async function GET(request: NextRequest) {
       [days, settings.staleHeartbeatSeconds]
     );
 
-    // Keep opportunistic dispatch independent from the board's selected
-    // display window so an older queued/stalled workflow is still recovered.
+    // Keep dispatch independent from the selected display window. A read-only
+    // preview can show workflow status but cannot claim work.
     const pendingRows = await neonQuery<{ n: number }>(
       `SELECT COUNT(*)::int AS n
        FROM application_ai_workflows
-       WHERE status = 'queued'
-          OR (status = 'running' AND claim_expires_at IS NOT NULL AND claim_expires_at < NOW())`
+       WHERE current_setting('transaction_read_only') = 'off'
+         AND (status = 'queued'
+           OR (status = 'running' AND claim_expires_at IS NOT NULL AND claim_expires_at < NOW()))`
     );
 
     // A queued workflow or an expired running claim needs the dispatcher.

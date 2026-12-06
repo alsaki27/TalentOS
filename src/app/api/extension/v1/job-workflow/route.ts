@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { detectJobEligibilityRestrictions } from "@/lib/jobEligibilityRestrictions";
 import { checkIdempotencyKey, checkRequiredHeaders, authenticateExtension, extensionError, EXTENSION_SCOPES, withExtensionCors } from "@/lib/extensionAuth";
 import { createJob } from "@/server/repositories/jobsRepository";
+import { recordCapturedApplyRoute } from "@/server/repositories/jobEasyApplyRepository";
 import { query, queryOne } from "@/server/db/neon";
 import { getExtensionCandidateResumeOptions, listExtensionCandidates, validateExtensionResumeMatch } from "@/server/services/extensionJobMatchService";
 import { recordExtensionActivity } from "@/server/services/extensionActivityService";
@@ -19,6 +20,7 @@ type CaptureBody = {
   jdText?: string;
   applyUrl?: string;
   sourceUrl?: string | null;
+  applyRoute?: unknown;
   identityUrls?: string[];
   salary?: string | null;
   postedAt?: string | null;
@@ -388,6 +390,7 @@ export const POST = withExtensionCors(async (request) => {
     const { job: resolved, jobStatus } = await resolveJobCaptureTarget(captured.id);
     const job = resolved ?? captured;
     const duplicate = outcome.status === "duplicate" || jobStatus.redirected;
+    const applyCheck = await recordCapturedApplyRoute(job.id, auth.key.owner_user_id, body.applyRoute, [body.applyUrl, body.sourceUrl]);
 
     await recordExtensionActivity({
       actorUserId: auth.key.owner_user_id,
@@ -404,6 +407,7 @@ export const POST = withExtensionCors(async (request) => {
       jobStatus,
       job: { title: job.title, company: job.company },
       eligibility,
+      ...applyCheck,
       candidateMatching: body.matchCandidates
         ? { status: "ready", message: "Choose an active candidate to see scored base resumes and select an owner." }
         : undefined,

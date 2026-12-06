@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService";
 import { claimBrowserQueueJob, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
 import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, resetAiApplyActivity, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { applicationUpdateStatement, updateApplication } from "@/server/repositories/applicationsRepository";
@@ -15,6 +16,11 @@ import { completeAiApplyHandoff, recoverForPollingPc, resumeAnsweredAiRuns } fro
 import { answerEvidenceSql } from '@/server/services/aiApplyRecoveryEvidence';
 import { getAiApplyRun } from "@/server/repositories/aiApplyRun";
 import * as auth from "@/lib/auth";
+import * as extensionAuth from "@/lib/extensionAuth";
+import * as jobRepository from "@/server/repositories/jobsRepository";
+import * as extensionActivity from "@/server/services/extensionActivityService";
+import { POST as captureExtensionJob } from "@/app/api/extension/v1/capture-job/route";
+import { GET as readApplicationQueue } from "@/app/api/application-queue/route";
 import { GET as listNotifications } from "@/app/api/notifications/route";
 import { POST as claimQueueRoute } from "@/app/api/browser-worker/v3/claims/route";
 import { NextRequest } from "next/server";
@@ -77,7 +83,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text,role text,role_variant text,is_active boolean DEFAULT true);
       CREATE TABLE candidates(id uuid PRIMARY KEY,status text,pipeline_stage text,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text);
       CREATE TABLE notifications(id uuid PRIMARY KEY,user_id text,type text,title text,body text,link text,entity_type text,entity_id uuid,created_at timestamptz,read_at timestamptz);
-      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,is_active boolean);
+      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,is_active boolean,posted_at date);
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,application_stage text,ae_stage text,status text,
         applied_at timestamptz,ae_applied_at timestamptz,review_status text,ae_reviewed_at timestamptz,ae_reviewed_by_user_id uuid,reviewed_by_user_id uuid,
         ai_workflow_id uuid,tailored_resume_version_id uuid,source_type text,app_number bigint,assigned_to_user_id uuid,assigned_to text);
@@ -86,9 +92,11 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
         content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,created_at timestamptz,updated_at timestamptz);
       CREATE TABLE target_jobs(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid);`);
-    for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","156_candidate_application_team"]) {
+    for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","156_candidate_application_team","159_job_easy_apply_checks"]) {
       await db.client.query(await readFile("sql/neon_fixes/"+file+".sql","utf8"));
     }
+    const originalAgeMigration = await readFile("sql/neon_fixes/160_easy_apply_original_posting_age.sql", "utf8");
+    await db.client.query(originalAgeMigration.replaceAll("public.job_easy_apply_checks", `${schema}.job_easy_apply_checks`));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -98,9 +106,173 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await db.client.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'fixture.pdf',now(),now())",[pdf,app,resume,"c".repeat(64)]);
     await db.client.query("INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by) VALUES($1,'Test PC',$2,$3)",[worker,createHash("sha256").update(key).digest("hex"),actor]);
   });
+
+  it("shows exact native extension captures of any posting age with AI activity across all four supported platforms", async () => {
+    const client = db.client!;
+    const fixtures = [
+      { name: "LinkedIn", platform: "linkedin", url: "https://www.linkedin.com/jobs/view/81234567/", mode: "native", reason: "staff_reset_waiting_worker" },
+      { name: "Indeed", platform: "indeed", url: "https://www.indeed.com/viewjob?jk=0123456789abcdef", mode: "native", reason: "unsupported_platform" },
+      { name: "Glassdoor", platform: "glassdoor", url: "https://www.glassdoor.com/job-listing/analyst?jl=8123456789", mode: "native", reason: "unsupported_platform" },
+      { name: "SimplyHired", platform: "simplyhired", url: `https://www.simplyhired.com/job/Sh-${"b".repeat(51)}`, mode: "native", reason: "unsupported_platform" },
+      { name: "Legacy capture without a date", platform: "linkedin", url: "https://www.linkedin.com/jobs/view/81234573/",
+        mode: "native", originalAge: "1 day ago", reason: "staff_reset_waiting_worker" },
+      { name: "External", url: "https://www.linkedin.com/jobs/view/81234568/", mode: "external", reason: "unsupported_platform" },
+      { name: "Old listing", platform: "linkedin", url: "https://www.linkedin.com/jobs/view/81234569/", mode: "native", old: true, reason: "staff_reset_waiting_worker" },
+      { name: "Wrong ID", url: "https://www.linkedin.com/jobs/view/81234570/", observedUrl: "https://www.linkedin.com/jobs/view/81234571/", mode: "native", reason: "unsupported_platform" },
+      { name: "No activity", url: "https://www.linkedin.com/jobs/view/81234572/", mode: "native" },
+      { name: "Undated listing", url: "https://www.linkedin.com/jobs/view/81234574/", mode: "native", undated: true },
+    ];
+    vi.stubEnv("EASY_APPLY_TAGS_ENABLED", "true");
+    const extensionLogin = vi.spyOn(extensionAuth, "authenticateExtension").mockResolvedValue({
+      key: { id: randomUUID(), label: "Test extension", scopes: [extensionAuth.EXTENSION_SCOPES.jobCapture], candidate_id: null, owner_user_id: actor },
+    });
+    const applicationLogin = vi.spyOn(auth, "requireCurrentUser").mockResolvedValue({
+      context: { profile: { user_id: actor, role: "manager" } } as NonNullable<Awaited<ReturnType<typeof auth.requireCurrentUser>>["context"]>,
+      response: null,
+    });
+    const activity = vi.spyOn(extensionActivity, "recordExtensionActivity").mockResolvedValue(undefined);
+    // Use the real capture endpoint and tag write. Stub the unrelated job deduplication and enrichment pipeline.
+    const creation = vi.spyOn(jobRepository, "createJob").mockImplementation(async (input) => {
+      const result = await client.query<jobRepository.JobRow>(`INSERT INTO jobs(id,title,company,posted_at,apply_url,source_url,is_active)
+        VALUES($1,$2,$3,$4,$5,$6,true) RETURNING *`, [randomUUID(), input.title, input.company, input.posted_at, input.apply_url, input.source_url]);
+      return { status: "created", job: result.rows[0] };
+    });
+
+    await client.query("BEGIN");
+    try {
+      // Supply only the ordinary queue read columns, taking worker/route tables from migrations.
+      await client.query(`ALTER TABLE candidates ADD COLUMN resume_url text, ADD COLUMN resume_filename text,
+        ADD COLUMN candidate_number bigint, ADD COLUMN avatar_url text;
+        ALTER TABLE jobs ADD COLUMN location text, ADD COLUMN job_number bigint, ADD COLUMN work_mode text,
+        ADD COLUMN job_category text, ADD COLUMN category_relevance_score numeric, ADD COLUMN eligibility_restricted boolean,
+        ADD COLUMN requires_citizenship boolean, ADD COLUMN citizenship_countries text[], ADD COLUMN export_control_restricted boolean,
+        ADD COLUMN eligibility_restriction_evidence jsonb;
+        ALTER TABLE applications ADD COLUMN priority text, ADD COLUMN assigned_by text, ADD COLUMN assigned_by_user_id uuid,
+        ADD COLUMN assignment_note text, ADD COLUMN assignment_due_at date, ADD COLUMN review_note text,
+        ADD COLUMN reviewed_at timestamptz, ADD COLUMN next_action text, ADD COLUMN notes text, ADD COLUMN proof_url text,
+        ADD COLUMN proof_filename text, ADD COLUMN proof_uploaded_at timestamptz, ADD COLUMN ae_stage_updated_at timestamptz,
+        ADD COLUMN ae_stage_updated_by_user_id uuid, ADD COLUMN ae_stage_updated_by_name text, ADD COLUMN ae_reviewed_by_name text,
+        ADD COLUMN ae_applied_by_user_id uuid, ADD COLUMN ae_applied_by_name text, ADD COLUMN application_stage_changed_at timestamptz,
+        ADD COLUMN resume_generation_status text, ADD COLUMN created_at timestamptz DEFAULT now();
+        ALTER TABLE application_ai_workflows ADD COLUMN application_id uuid, ADD COLUMN status text, ADD COLUMN current_stage text,
+        ADD COLUMN updated_at timestamptz, ADD COLUMN created_at timestamptz;
+        ALTER TABLE application_resume_versions ADD COLUMN title text, ADD COLUMN base_resume_id uuid, ADD COLUMN one_page_fit_score numeric,
+        ADD COLUMN page_fit_metrics jsonb, ADD COLUMN updated_at timestamptz;
+        CREATE TABLE application_ai_artifacts(id uuid, workflow_id uuid, automation_id text, created_at timestamptz, data jsonb);
+        CREATE TABLE application_stage_history(application_id uuid, changed_at timestamptz, from_stage text, to_stage text);`);
+      await client.query(await readFile("sql/neon_fixes/137_application_resume_qc.sql", "utf8"));
+      const [dates] = (await client.query("SELECT (current_date-2)::text AS recent, (current_date-90)::text AS old")).rows;
+      const unrelatedBefore = (await client.query("SELECT to_jsonb(a) AS value FROM applications a WHERE id=$1", [app])).rows;
+      const newTicketIds: string[] = [];
+      for (const [index, fixture] of fixtures.entries()) {
+        const request = new NextRequest("http://127.0.0.1/api/extension/v1/capture-job", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-talentos-client": "easy-apply-fixture", "idempotency-key": randomUUID() },
+          body: JSON.stringify({ title: fixture.name, company: "Fixture company", jdText: "Test role description.",
+            applyUrl: fixture.url, sourceUrl: fixture.url,
+            postedAt: fixture.originalAge || fixture.undated ? null : fixture.old ? dates.old : dates.recent,
+            applyRoute: { postingUrl: fixture.observedUrl ?? fixture.url, mode: fixture.mode, originalAge: fixture.originalAge } }),
+        });
+        const response = await captureExtensionJob(request);
+        const captured = await response.json();
+        expect(response.status, JSON.stringify(captured)).toBe(201);
+        expect(captured.applyRouteRecorded).toBe(!fixture.observedUrl);
+        await client.query("UPDATE jobs SET job_number=$2 WHERE id=$1", [captured.jobId, 90000 + index]);
+        if (fixture.originalAge || fixture.undated) {
+          const stored = await client.query("SELECT posted_at FROM jobs WHERE id=$1", [captured.jobId]);
+          expect(stored.rows[0].posted_at).toBeNull();
+        }
+        const ticket = randomUUID();
+        newTicketIds.push(ticket);
+        await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status)
+          VALUES($1,$2,$3,'ready_for_application','ready_for_application','assigned','approved')`, [ticket, candidate, captured.jobId]);
+        if (fixture.reason) await client.query("INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason) VALUES($1,$2,$3)", [ticket, actor, fixture.reason]);
+      }
+
+      const visible = await Promise.all([1, 2, 3].map(async (page) => {
+        const res = await readApplicationQueue(new NextRequest(`http://127.0.0.1/api/application-queue?view=ai_apply_easy&pageSize=2&page=${page}`));
+        const body = await res.json();
+        expect(res.status, JSON.stringify(body)).toBe(200);
+        expect(body).toMatchObject({ total: 6, easyApplyTagsEnabled: true });
+        return body.items;
+      }));
+      expect(visible.flat()).toHaveLength(6);
+      for (const { name, platform, reason } of fixtures.filter(fixture => fixture.platform)) {
+        expect(visible.flat()).toContainEqual(expect.objectContaining({
+          jobs: expect.objectContaining({ title: name, easy_apply: expect.objectContaining({ platform, mode: "native" }) }),
+          ai_apply: expect.objectContaining({ reason, status: reason === "staff_reset_waiting_worker" ? "queued" : "routing_blocked" }),
+        }));
+      }
+      const ordinaryQueue = await readApplicationQueue(new NextRequest("http://127.0.0.1/api/application-queue?search=No+activity"));
+      expect(await ordinaryQueue.json()).toMatchObject({ total: 1, items: [{ jobs: { easy_apply: { mode: "native" } }, ai_apply: null }] });
+      const undatedJobNumber = 90000 + fixtures.findIndex(fixture => fixture.undated);
+      const jobLookup = await readApplicationQueue(new NextRequest(`http://127.0.0.1/api/application-queue?search=J%23${undatedJobNumber}`));
+      expect(await jobLookup.json()).toMatchObject({
+        total: 1,
+        items: [{ jobs: { job_number: undatedJobNumber, easy_apply: { mode: "native", platform: "linkedin" } } }],
+      });
+      expect((await client.query("SELECT to_jsonb(a) AS value FROM applications a WHERE id=$1", [app])).rows).toEqual(unrelatedBefore);
+      expect((await client.query(`SELECT count(*)::int AS count FROM applications a WHERE a.id=ANY($1::uuid[])
+        AND (a.application_stage<>'ready_for_application' OR a.applied_at IS NOT NULL OR a.ae_applied_at IS NOT NULL
+          OR EXISTS (SELECT FROM browser_worker_submission_attempts s WHERE s.application_id=a.id))`, [newTicketIds])).rows[0].count).toBe(0);
+    } finally {
+      await client.query("ROLLBACK");
+      creation.mockRestore();
+      activity.mockRestore();
+      applicationLogin.mockRestore();
+      extensionLogin.mockRestore();
+      vi.stubEnv("EASY_APPLY_TAGS_ENABLED", undefined);
+    }
+  });
   afterAll(async () => {
     try { if (db.client) await db.client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); }
     finally { await db.client?.end(); vi.unstubAllEnvs(); }
+  });
+
+  it.each([
+    { feature: "true", expected: "Old exact posting" },
+    { feature: "false", expected: "Different posting" },
+  ])("picks $expected first when Easy Apply tags are $feature", async ({ feature, expected }) => {
+    const client = db.client!;
+    const owner = randomUUID();
+    const pcKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+    const fixtures = [
+      { title: "Old exact posting", postingId: "12350", observedId: "12350", daysOld: 90, hoursSinceReview: 2 },
+      { title: "Different posting", postingId: "12351", observedId: "12352", daysOld: 1, hoursSinceReview: 3 },
+      { title: "Current exact posting", postingId: "12353", observedId: "12353", daysOld: 1, hoursSinceReview: 1 },
+    ];
+    await client.query("INSERT INTO candidates VALUES($1,'active','applying','Backlog fixture')", [owner]);
+    await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,advertised_candidate_ids,browser_submission_origins)
+      VALUES($1,'Backlog PC',$2,$3,ARRAY[$4::uuid],ARRAY['https://www.linkedin.com'])`,
+    [randomUUID(), createHash("sha256").update(pcKey).digest("hex"), actor, owner]);
+    for (const { title, postingId, observedId, daysOld, hoursSinceReview } of fixtures) {
+      const jobId = randomUUID(), ticket = randomUUID(), version = randomUUID(), targetJob = randomUUID();
+      await client.query(`INSERT INTO jobs VALUES($1,'Test company',$2,$3,null,true,current_date-$4::int)`,
+        [jobId, title, `https://www.linkedin.com/jobs/view/${postingId}/`, daysOld]);
+      await client.query(`INSERT INTO job_easy_apply_checks(job_id,posting_key,mode,checked_by_user_id) VALUES($1,$2,'native',$3)`,
+        [jobId, `linkedin:${observedId}`, actor]);
+      await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
+        ae_reviewed_at,ae_reviewed_by_user_id,tailored_resume_version_id)
+        VALUES($1,$2,$3,'ready_for_application','ready_for_application','assigned','approved',now()-$4::int*interval '1 hour',$5,$6)`,
+      [ticket, owner, jobId, hoursSinceReview, actor, version]);
+      await client.query("INSERT INTO target_jobs VALUES($1,$2,$3)", [targetJob, owner, jobId]);
+      await client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')", [version, owner, ticket, jobId, targetJob]);
+      await client.query(`INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',repeat('c',64),60,'r2',null,'backlog.pdf',now(),now())`,
+        [randomUUID(), ticket, version]);
+    }
+    vi.stubEnv("EASY_APPLY_TAGS_ENABLED", feature);
+    try {
+      const request = new Request("http://127.0.0.1/claims", { headers: { Authorization: `Bearer ${pcKey}` } });
+      expect(await discoverReviewedTicket(request, { profiles: [{ candidateId: owner }] })).toBe(true);
+      expect((await client.query(`SELECT j.title,q.status,a.application_stage,a.applied_at,
+        NOT EXISTS (SELECT FROM browser_worker_submission_attempts s WHERE s.application_id=a.id) AS no_submission
+        FROM browser_worker_queue_jobs q
+        JOIN applications a ON a.id=q.application_id JOIN jobs j ON j.id=a.job_id WHERE a.candidate_id=$1`, [owner])).rows)
+        .toEqual([{ title: expected, status: "queued", application_stage: "ready_for_application", applied_at: null, no_submission: true }]);
+    } finally {
+      vi.stubEnv("EASY_APPLY_TAGS_ENABLED", undefined);
+      await client.query("DELETE FROM applications WHERE candidate_id=$1", [owner]);
+    }
   });
 
   it("counts reviewed ready tickets by public hostname, reports posting-only and unknown links, and limits the ranked response", async () => {

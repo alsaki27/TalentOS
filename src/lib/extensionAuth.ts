@@ -8,6 +8,7 @@ import { execute, queryOne } from "@/server/db/neon";
 
 export const EXTENSION_SCOPES = {
   jobCapture: "extension:job:capture",
+  easyApplyRecheck: "extension:easy-apply:recheck",
   queueRead: "extension:queue:read",
   readinessRead: "extension:readiness:read",
   evidenceWrite: "extension:evidence:write",

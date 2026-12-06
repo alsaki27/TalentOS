@@ -1,5 +1,7 @@
 import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
+import { isEasyApplyTagsEnabled } from "@/lib/easyApply";
 import { queryOne } from "@/server/db/neon";
+import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { dispatchReviewedAiTicket } from "./aiApplyRoutingService";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
@@ -16,6 +18,8 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
   const body = input as { profiles?: { candidateId: string }[] };
   if (!body?.profiles?.length) return false;
   const candidateIds = body.profiles.map(p => p.candidateId);
+  const linkedinEnabled = linkedInBrowserEnabled();
+  const prioritizeLinkedInEasyApply = linkedinEnabled && isEasyApplyTagsEnabled();
   const discovered = await queryOne<{ application_id: string | null; reported_ids: string[] }>(`
     WITH worker AS MATERIALIZED (
       SELECT w.id,w.registered_by,w.advertised_candidate_ids,w.browser_submission_origins FROM browser_worker_queue_workers w
@@ -33,6 +37,9 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
         coalesce(nullif(btrim(j.apply_url),''),nullif(btrim(j.source_url),'')) AS posting_url,
         ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL AS linkedin,site.policy,
         pcs.total AS pc_count,pcs.this_pc
+        ${prioritizeLinkedInEasyApply ? `,CASE WHEN site.policy->>'kind'='linkedin_easy_apply'
+          THEN (${easyApplyProjectionSql()} @> '{"platform":"linkedin","mode":"native"}'::jsonb) IS TRUE
+          ELSE false END AS confirmed_linkedin_easy_apply` : ""}
       FROM worker w JOIN applications a ON a.candidate_id=ANY(w.advertised_candidate_ids) AND a.candidate_id=ANY($2::uuid[])
       JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
       ${browserPolicySiteJoin("$3")}
@@ -63,7 +70,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
         WHEN r.pipeline_stage IS DISTINCT FROM 'applying' THEN 'candidate_not_applying'
         WHEN r.posting_active IS DISTINCT FROM true THEN 'posting_closed'
         WHEN r.posting_url IS NULL THEN 'posting_url_missing'
-        ${linkedInBrowserEnabled() ? "" : "WHEN r.linkedin THEN 'linkedin_browser_submission_unavailable'"}
+        ${linkedinEnabled ? "" : "WHEN r.linkedin THEN 'linkedin_browser_submission_unavailable'"}
         WHEN r.policy IS NULL THEN 'unsupported_platform'
         WHEN r.company IS NULL OR octet_length(btrim(r.company)) NOT BETWEEN 1 AND 160 OR r.company ~ '[[:cntrl:]]'
           THEN 'posting_company_unverified'
@@ -91,7 +98,8 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
     ), picked AS MATERIALIZED (
       SELECT id,user_id,previous_reason='review_handoff_pending' AS pending FROM assessed
       WHERE blocker IS NULL AND this_pc IS TRUE
-      ORDER BY (previous_reason IS NOT DISTINCT FROM 'review_handoff_pending') DESC,ae_reviewed_at NULLS LAST,id LIMIT 1
+      ORDER BY ${prioritizeLinkedInEasyApply ? "confirmed_linkedin_easy_apply DESC," : ""}
+        (previous_reason IS NOT DISTINCT FROM 'review_handoff_pending') DESC,ae_reviewed_at NULLS LAST,id LIMIT 1
     ), locked AS MATERIALIZED (
       SELECT picked.* FROM picked JOIN applications a ON a.id=picked.id FOR UPDATE OF a SKIP LOCKED
     ), created AS (
