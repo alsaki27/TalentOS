@@ -3,6 +3,7 @@ import { queryOne } from "@/server/db/neon";
 import { archiveResumeToSharePoint } from "./resumeSharePointArchiveService";
 import { getStudioApprovalPdf, StudioResumeLayoutError } from "./studioResumePdf";
 import { publishStagedResumePdf, resumePdfJobsAvailable } from "@/server/repositories/approvedResumePdfRepository";
+import { approvedPdfArchiveSql } from "@/server/repositories/applicationResumeExportsRepository";
 import type { ApplicationRow, UpdateApplicationInput } from "@/server/repositories/applicationsRepository";
 import { removeTemporaryResumePdf, saveTemporaryResumePdf, stagedResumePdfWritesEnabled } from "@/server/storage/approvedResumePdfStorage";
 
@@ -57,6 +58,7 @@ export async function evidenceResumeExportIsAllowed(applicationId: string, resum
             AND x.id::text = to_jsonb(v)->'release_receipt'->>'exportId'
             AND x.content_sha256 = to_jsonb(v)->'release_receipt'->>'pdfHash'
             AND x.export_type = 'pdf' AND x.status = 'created'
+            AND ${approvedPdfArchiveSql("x")}
         )
       )) AS allowed
       FROM applications a LEFT JOIN application_ai_workflows w ON w.id = a.ai_workflow_id
@@ -99,6 +101,8 @@ export async function approveEvidenceResumeForApplication(
        AND stored.content_sha256 = to_jsonb(v)->'release_receipt'->>'pdfHash'
        AND stored.application_id = a.id AND stored.resume_version_id = v.id
        AND stored.export_type = 'pdf' AND stored.status = 'created' AND v.status = 'approved'
+       AND ${approvedPdfArchiveSql("stored")}
+       AND v.release_receipt->>'revision' = ${savedResumeRevisionSql}
      LEFT JOIN LATERAL (
        SELECT artifact.data FROM application_ai_stage_runs sr
        JOIN application_ai_artifacts artifact ON artifact.id = sr.output_artifact_id

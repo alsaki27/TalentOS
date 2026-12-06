@@ -3,9 +3,14 @@
 
 import { query, queryOne, execute } from "@/server/db/neon";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
+import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 
 export type ExportType = "docx" | "pdf" | "markdown" | "text";
 export type ExportStatus = "created" | "failed" | "deleted";
+
+export const approvedPdfArchiveSql = (exportAlias: string) =>
+  `((${exportAlias}.storage_provider = 'sharepoint' AND NULLIF(BTRIM(${exportAlias}.storage_url), '') IS NOT NULL)
+     OR (${exportAlias}.storage_provider = '${TEMPORARY_RESUME_PDF_PROVIDER}' AND NULLIF(BTRIM(${exportAlias}.file_path), '') IS NOT NULL))`;
 
 export interface ApplicationResumeExportRow {
   id: string;

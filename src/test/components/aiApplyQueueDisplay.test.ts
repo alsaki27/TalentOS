@@ -119,7 +119,7 @@ describe("AI queue staff details", () => {
   it.each([
     ["linkedin_sign_in_required", "Sign-in completed"], ["employer_sign_in_required", "Sign-in completed"],
     ["chrome_connection_required", "Browser reconnected"], ["chrome_profile_not_active", "Candidate profile reopened"],
-    ["approved_pdf_unavailable", "Approved PDF is ready"], ["candidate_profile_not_registered", "Candidate profile registered"],
+    ["candidate_profile_not_registered", "Candidate profile registered"],
     ["candidate_profile_busy", "Candidate profile is available"], ["employer_worker_unavailable", "Worker is ready"],
   ])("shows a specific staff completion signal for current %s", (reason, label) => {
     const props = { activity: {...run, reason, missingQuestions: []}, candidateId:"candidate", applicationId:"ticket" };
@@ -143,8 +143,11 @@ describe("AI queue staff details", () => {
   it("uses the routing-event identity for an actionable block and attributes a completed takeover to its recorded operator", () => {
     const props = {candidateId:"candidate",applicationId:"ticket"};
     const activity = {...run, status:"routing_blocked", reason:"approved_pdf_unavailable", missingQuestions:[], requestId:null};
-    expect(renderToStaticMarkup(createElement(RunDetails, {...props,activity}))).not.toContain("Approved PDF is ready");
-    expect(renderToStaticMarkup(createElement(RunDetails, {...props,activity:{...activity,routingEventId:"event"}}))).toContain("Approved PDF is ready");
+    expect(renderToStaticMarkup(createElement(RunDetails, {...props,activity}))).not.toContain("Take over manually");
+    const waitingForPdf = renderToStaticMarkup(createElement(RunDetails, {...props,activity:{...activity,routingEventId:"event"}}));
+    expect(waitingForPdf).toContain("TalentOS checks this ticket again automatically");
+    expect(waitingForPdf).toContain("Take over manually");
+    expect(waitingForPdf).not.toContain("Approved PDF is ready");
     const html = renderToStaticMarkup(createElement(RunDetails, {...props,activity:{...activity,reason:"manual_takeover"}}));
     expect(html).toContain("Taken over by");
     expect(html).toContain("Staff One");

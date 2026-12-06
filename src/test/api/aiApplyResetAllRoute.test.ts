@@ -9,11 +9,13 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/server/services/aiApplyRoutingService", () => ({ resetAllAiApplyActivities: reset }));
 
-const cursor = "2026-12-01T10:30:00.123456+00:00/de49f65c-9a17-4fd4-8e95-d6efbe3f3bf4";
-const post = (origin = "http://localhost", continuation?: string) => POST(new Request(
-  "http://localhost/api/ai-apply-queue/reset-all" + (continuation ? `?cursor=${encodeURIComponent(continuation)}` : ""),
-  { method: "POST", headers: { Origin: origin } },
-));
+const cursor = "ai_apply_attention/2026-12-01T10:30:00.123456+00:00/de49f65c-9a17-4fd4-8e95-d6efbe3f3bf4";
+const post = (origin = "http://localhost", continuation?: string, view?: string) => {
+  const url = new URL("http://localhost/api/ai-apply-queue/reset-all");
+  if (continuation) url.searchParams.set("cursor", continuation);
+  if (view) url.searchParams.set("view", view);
+  return POST(new Request(url, { method: "POST", headers: { Origin: origin } }));
+};
 
 beforeEach(() => {
   vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
@@ -32,13 +34,15 @@ it("restricts bulk reset to authenticated same-origin queue operators", async ()
 });
 
 it("returns the recorded counts and passes a snapshot continuation back unchanged", async () => {
-  reset.mockResolvedValueOnce({ resetCount: 23, skippedCount: 1, failedCount: 1, nextCursor: cursor });
-  reset.mockResolvedValueOnce({ resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null });
-  const first = await post();
+  const initial = { resetCount: 23, skippedCount: 1, failedCount: 1, nextCursor: cursor, skippedReasons: { approved_pdf_unavailable: 1 } };
+  const final = { resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {} };
+  reset.mockResolvedValueOnce(initial);
+  reset.mockResolvedValueOnce(final);
+  const first = await post("http://localhost", undefined, "ai_apply_attention");
   expect(first.status).toBe(200);
   expect(first.headers.get("cache-control")).toContain("no-store");
-  expect(await first.json()).toEqual({ resetCount: 23, skippedCount: 1, failedCount: 1, nextCursor: cursor });
-  expect(reset).toHaveBeenNthCalledWith(1, "staff-user", null);
-  expect(await (await post("http://localhost", cursor)).json()).toEqual({ resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null });
-  expect(reset).toHaveBeenNthCalledWith(2, "staff-user", cursor);
+  expect(await first.json()).toEqual(initial);
+  expect(reset).toHaveBeenNthCalledWith(1, "staff-user", null, "ai_apply_attention");
+  expect(await (await post("http://localhost", cursor, "ai_apply_attention")).json()).toEqual(final);
+  expect(reset).toHaveBeenNthCalledWith(2, "staff-user", cursor, "ai_apply_attention");
 });

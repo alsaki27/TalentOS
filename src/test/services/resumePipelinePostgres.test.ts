@@ -347,6 +347,34 @@ describe.skipIf(!process.env.RESUME_PIPELINE_PGLITE_PATH)("resume recovery SQL i
     expect(await getCurrent()).toMatchObject({ status: "draft", pdf_refresh_state: "superseded", release_receipt: null });
   });
 
+  it.each([null, TEMPORARY_RESUME_PDF_PROVIDER])("repairs a PDF with provider %s and no location during Studio approval", async provider => {
+    const db = holder.db!;
+    const app = crypto.randomUUID(), workflow = crypto.randomUUID(), version = crypto.randomUUID();
+    const candidate = crypto.randomUUID(), job = crypto.randomUUID(), actor = crypto.randomUUID(), exportId = crypto.randomUUID();
+    const hash = await sha256Hex(new TextEncoder().encode('%PDF-{"theme":"studio-1"}'));
+    await db.query("INSERT INTO candidates VALUES ($1,'Fixture reviewer')", [candidate]);
+    await db.query("INSERT INTO jobs VALUES ($1,'Fixture role','Fixture employer')", [job]);
+    await db.query(`INSERT INTO applications (id,ai_workflow_id,tailored_resume_version_id,candidate_id,job_id,ae_stage,review_status)
+      VALUES ($1,$2,$3,$4,$5,'ready_for_application','approved')`, [app, workflow, version, candidate, job]);
+    await db.query(`INSERT INTO application_ai_workflows (id,application_id,status,current_stage,config_snapshot)
+      VALUES ($1,$2,'completed',4,'{"pipelineVariant":"resume_evidence_v2"}')`, [workflow, app]);
+    await db.query(`INSERT INTO application_resume_versions(id,workflow_id,application_id,status,content,updated_at,updated_by_user_id,release_receipt)
+      VALUES ($1,$2,$3,'approved','{"theme":"studio-1"}',NOW(),$4,jsonb_build_object('exportId',$5::uuid,'pdfHash',$6::text))`,
+    [version, workflow, app, actor, exportId, hash]);
+    await db.query(`INSERT INTO application_resume_exports (id,application_id,resume_version_id,status,export_type,content_sha256,file_size_bytes,storage_provider)
+      VALUES ($1,$2,$3,'created','pdf',$4,100,$5)`, [exportId, app, version, hash, provider]);
+
+    expect(await evidenceResumeExportIsAllowed(app, version, exportId)).toBe(false);
+    await approveEvidenceResumeForApplication(app, actor, "ready_for_application");
+    const [selected] = (await db.query(`SELECT release_receipt->>'exportId' AS id FROM application_resume_versions WHERE id=$1`, [version])).rows;
+    expect(selected.id).toBe(exportId);
+    const approved = (await findExportById(selected.id))!;
+    expect(await evidenceResumeExportIsAllowed(app, version, approved.id)).toBe(true);
+    expect(await sha256Hex(await readApprovedResumePdf(approved))).toBe(approved.content_sha256);
+    expect((await db.query("SELECT ae_stage,review_status FROM applications WHERE id=$1", [app])).rows[0])
+      .toEqual({ ae_stage: "ready_for_application", review_status: "approved" });
+  });
+
   it("keeps older non-evidence tickets on their normal review and applied path", async () => {
     const db = holder.db!, app = crypto.randomUUID(), version = crypto.randomUUID(), workflow = crypto.randomUUID();
     await db.query("INSERT INTO applications(id,ai_workflow_id,tailored_resume_version_id,ae_stage) VALUES ($1,$2,$3,'ready_for_review')", [app, workflow, version]);

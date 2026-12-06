@@ -6,6 +6,7 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
 import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyOwnsTicket, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
+import { approvedPdfArchiveSql } from "./applicationResumeExportsRepository";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
 import { query, queryOne, execute, sql } from "@/server/db/neon";
 
@@ -341,6 +342,7 @@ export const APPROVED_RESUME_PDF_JOIN = `LEFT JOIN application_resume_exports ap
   AND approved_pdf.content_sha256 = to_jsonb(rv)->'release_receipt'->>'pdfHash'
   AND approved_pdf.application_id = a.id AND approved_pdf.resume_version_id = rv.id
   AND approved_pdf.status = 'created' AND approved_pdf.export_type = 'pdf'
+  AND ${approvedPdfArchiveSql("approved_pdf")}
   AND rv.status = 'approved' AND rv.workflow_id = a.ai_workflow_id`;
 
 export const APPROVED_RESUME_PDF_COLUMNS = `

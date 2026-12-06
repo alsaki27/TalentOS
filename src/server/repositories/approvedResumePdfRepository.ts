@@ -2,6 +2,7 @@ import { queryOne, sql } from "@/server/db/neon";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 import { applicationUpdateStatement, type ApplicationRow, type UpdateApplicationInput } from "./applicationsRepository";
+import { approvedPdfArchiveSql } from "./applicationResumeExportsRepository";
 
 export function resumePdfJobsAvailable() {
   return queryOne<{ installed: boolean }>(
@@ -20,8 +21,7 @@ type PublishPdf = {
 export async function publishStagedResumePdf(input: PublishPdf) {
   const recorded = new Date().toISOString();
   const existingArchive = `application_resume_exports.status = 'created'
-    AND ((application_resume_exports.storage_provider = 'sharepoint' AND application_resume_exports.storage_url IS NOT NULL)
-      OR application_resume_exports.storage_provider = $10)`;
+    AND ${approvedPdfArchiveSql("application_resume_exports")}`;
   const statement = `
     WITH authorized AS MATERIALIZED (
       SELECT a.id FROM applications a JOIN application_resume_versions v

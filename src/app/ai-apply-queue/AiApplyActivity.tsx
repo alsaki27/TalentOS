@@ -101,7 +101,6 @@ type StaffAction = "sign_in_completed" | "prerequisite_completed" | "take_over";
 
 function prerequisiteLabel(reason: string) {
   switch (reason) {
-    case "approved_pdf_unavailable": return "Approved PDF is ready";
     case "candidate_profile_not_registered": return "Candidate profile registered";
     case "chrome_profile_not_active": return "Candidate profile reopened";
     case "candidate_profile_busy": return "Candidate profile is available";
@@ -120,6 +119,7 @@ function StaffHandoffActions({ runId, kind, reason, onRefresh }: {
   const [checking, setChecking] = useState(false);
   const locked = useRef(false);
   const runUrl = `/api/ai-apply-queue/runs/${encodeURIComponent(runId)}`;
+  const waitingForPdf = reason === "approved_pdf_unavailable";
 
   async function refresh() {
     setChecking(true);
@@ -170,9 +170,11 @@ function StaffHandoffActions({ runId, kind, reason, onRefresh }: {
 
   return <section className={styles.staffActions} aria-label="Staff handoff">
     {kind === "sign_in" && <p>Once sign-in is complete in the candidate’s registered browser on the assigned PC, confirm it here to resume the application.</p>}
-    {kind === "prerequisite" && <p>Confirm the update when it is ready. TalentOS will check the ticket before queuing another attempt.</p>}
+    {kind === "prerequisite" && <p>{waitingForPdf
+      ? "TalentOS checks this ticket again automatically when the PDF for the reviewed résumé is available."
+      : "Confirm the update when it is ready. TalentOS will check the ticket before queuing another attempt."}</p>}
     <div className={styles.actions}>
-      {(kind === "sign_in" || kind === "prerequisite") &&
+      {(kind === "sign_in" || (kind === "prerequisite" && !waitingForPdf)) &&
         <button type="button" className="btn-primary btn-sm" disabled={closed || !!pending}
           onClick={() => void record(kind === "sign_in" ? "sign_in_completed" : "prerequisite_completed")}>
           {kind === "sign_in" ? "Sign-in completed" : prerequisiteLabel(reason)}</button>}

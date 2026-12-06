@@ -10,6 +10,7 @@
 .filters button[aria-pressed="true"] { color: var(--ink); background: var(--surface-raised); box-shadow: 0 0 0 1px var(--border); }
 .filters button:hover { color: var(--ink); }
 .actions input { width: min(18rem, 48vw); }
+.resetSummary ul { margin: .35rem 0 0; padding-inline-start: 1.2rem; list-style: disc; }
 .rowActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .scroll { overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; text-align: left; font-size: .9rem; }

@@ -8,7 +8,8 @@ import { answerEvidenceSql, currentAiBlockSql, type AiApplyRecovery } from "./ai
 import { browserPolicySiteJoin, configuredEmployerPolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
-import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection";
+import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention } from "../repositories/aiApplyQueueProjection";
+import { easyApplyProjectionSql } from "../repositories/jobEasyApplyRepository";
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const activityTimestamp = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -33,14 +34,29 @@ export async function listAiApplyCandidateWorkers(applicationId: string) {
 
 type RouteResult = { status: string; requestId: string | null; reason: string | null; resetEventId?: string | null };
 export type AiApplyResetExpected = { runId: string | null; createdAt: string };
-type ResetRouteContext = AiApplyResetExpected & { dispatching?: boolean; bulkCutoff?: string };
+type BulkResetView = "ai_apply" | "ai_apply_history" | "ai_apply_attention" | "ai_apply_easy";
+type ResetRouteContext = AiApplyResetExpected & { dispatching?: boolean; bulk?: { view: BulkResetView; cutoff: string } };
 const BULK_RESET_BATCH_SIZE = 25;
+const bulkViews = new Set<string>(["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy"]);
+const activityId = `(CASE WHEN ai_issue.application_id IS NOT NULL THEN (${aiHandoffEventId}) ELSE ai_job.id END)`;
+const activityCreatedAt = "coalesce(ai_issue.created_at,ai_job.created_at)";
+const bulkResetJobJoin = (view: BulkResetView) => view === "ai_apply_easy" ? "JOIN jobs j ON j.id=a.job_id" : "";
 // Bulk reset never retires a queued or leased request as a side effect.
-const bulkResetActivity = () => `ai_state.status IN ('needs_human','failed') AND ${aiApplyHasAssignedActivity} AND ai_attempt.request_id IS NULL
-  AND ai_job.status IN ('needs_human','failed','prepared')
-  AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application' AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
-  AND a.status IN ('assigned','in_progress','stacked') AND a.source_type IS DISTINCT FROM 'custom_interview'
-  AND ${aiApplyEnrollmentSql("a")}`;
+function bulkResetActivity(view: BulkResetView) {
+  const predicates = {
+    ai_apply: "FALSE",
+    ai_apply_history: aiApplyHasAssignedActivity,
+    ai_apply_attention: aiApplyNeedsAttention,
+    ai_apply_easy: `(${easyApplyProjectionSql()}->>'mode') = 'native'`,
+  };
+  const routingBlock = view === "ai_apply_attention" || view === "ai_apply_easy" ? `OR (ai_state.status='routing_blocked'
+    AND ai_issue.reason NOT IN ('manual_takeover','review_handoff_pending') AND (${aiHandoffEventId}) IS NOT NULL)` : "";
+  return `(${predicates[view]}) AND ((ai_state.status IN ('needs_human','failed') AND ai_job.worker_id IS NOT NULL
+    AND ai_job.status IN ('needs_human','failed','prepared')) ${routingBlock}) AND ai_attempt.request_id IS NULL
+    AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application' AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+    AND a.status IN ('assigned','in_progress','stacked') AND a.source_type IS DISTINCT FROM 'custom_interview'
+    AND NOT (${aiApplyManualTakeoverSql("a")}) AND ${aiApplyEnrollmentSql("a")}`;
+}
 
 export async function resetAiApplyActivity(applicationId: string, actor: string, expected: AiApplyResetExpected, workerId: string | null = null): Promise<RouteResult> {
   checkTicket(applicationId);
@@ -58,47 +74,60 @@ export async function resetAiApplyActivity(applicationId: string, actor: string,
 function resetAiApplyActivityVersion(applicationId: string, actor: string, expected: ResetRouteContext, workerId: string | null) {
   const version = createHash("sha256").update(JSON.stringify([
     applicationId.toLowerCase(), expected.runId?.toLowerCase() ?? null, expected.createdAt, workerId,
-    ...(expected.bulkCutoff ? [expected.bulkCutoff] : []),
+    ...(expected.bulk ? [expected.bulk.cutoff, ...(expected.bulk.view === "ai_apply_history" ? [] : [expected.bulk.view])] : []),
   ])).digest("hex");
   return routeAiApplyTicket(applicationId, actor, "reset:" + version, workerId, false, false, undefined, expected);
 }
 
-export async function resetAllAiApplyActivities(actor: string, cursor: string | null) {
+export async function resetAllAiApplyActivities(actor: string, cursor: string | null, requestedView: string | null = null) {
   if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
   if (!uuid.test(actor)) throw new BrowserWorkerQueueError(400, "Invalid reset requester");
-  const [cutoff = null, after = null, extra] = cursor?.split("/") ?? [];
-  if (cursor !== null && (!after || !uuid.test(after) || !cutoff || !activityTimestamp.test(cutoff) || !Number.isFinite(Date.parse(cutoff)) || extra !== undefined)) {
-    throw new BrowserWorkerQueueError(400, "Invalid bulk reset cursor");
+  const view = (requestedView ?? "ai_apply_history") as BulkResetView;
+  if (!bulkViews.has(view)) throw new BrowserWorkerQueueError(400, "Invalid bulk reset view");
+  const parts = cursor?.split("/") ?? [];
+  // Cursors issued before tab scoping belong to All activity only.
+  const [cursorView, cutoff = null, after = null, extra] = parts.length === 2 ? ["ai_apply_history", ...parts] : parts;
+  if (cursor !== null && (cursorView !== view || !after || !uuid.test(after) || !cutoff ||
+      !activityTimestamp.test(cutoff) || !Number.isFinite(Date.parse(cutoff)) || extra !== undefined)) {
+    throw new BrowserWorkerQueueError(400, "Invalid bulk reset cursor for this view");
   }
+  const skippedReasons: Record<string, number> = {};
+  if (view === "ai_apply") return { resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons };
 
   const activities = await query<{ applicationId: string; runId: string; createdAt: string; cutoff: string }>(`
-    SELECT a.id AS "applicationId", ai_job.id AS "runId", to_jsonb(ai_job.created_at)#>>'{}' AS "createdAt",
+    SELECT a.id AS "applicationId", ${activityId} AS "runId", to_jsonb(${activityCreatedAt})#>>'{}' AS "createdAt",
       to_jsonb(settings.cutoff)#>>'{}' AS cutoff
-    FROM applications a ${aiApplyStateJoins()}
+    FROM applications a ${bulkResetJobJoin(view)} ${aiApplyStateJoins()}
     CROSS JOIN (SELECT LEAST($3::timestamptz, statement_timestamp()) AS cutoff) settings
-    WHERE ${bulkResetActivity()} AND EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active)
-      AND ($4::uuid IS NULL OR a.id > $4::uuid) AND ai_job.created_at <= settings.cutoff
-      AND CASE WHEN ai_job.status = 'prepared' THEN ai_job.lease_expires_at ELSE COALESCE(ai_job.completed_at, ai_job.created_at) END <= settings.cutoff
+    WHERE ${bulkResetActivity(view)} AND EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active)
+      AND ($4::uuid IS NULL OR a.id > $4::uuid) AND ${activityCreatedAt} <= settings.cutoff
+      AND CASE WHEN ai_issue.application_id IS NOT NULL THEN ai_issue.created_at WHEN ai_job.status = 'prepared' THEN ai_job.lease_expires_at
+        ELSE COALESCE(ai_job.completed_at, ai_job.created_at) END <= settings.cutoff
     ORDER BY a.id LIMIT $1`, [BULK_RESET_BATCH_SIZE + 1, actor, cutoff, after]);
   const batch = activities.slice(0, BULK_RESET_BATCH_SIZE);
   const last = batch.at(-1);
-  const nextCursor = activities.length > batch.length && last ? `${last.cutoff}/${last.applicationId}` : null;
+  const nextCursor = activities.length > batch.length && last ? `${view}/${last.cutoff}/${last.applicationId}` : null;
 
   const resetApplications: string[] = [];
   let failedCount = 0;
-  for (const { applicationId, runId, createdAt, cutoff: bulkCutoff } of batch) {
+  const skipped = (reason: string) => { skippedReasons[reason] = (skippedReasons[reason] ?? 0) + 1; };
+  for (const { applicationId, runId, createdAt, cutoff } of batch) {
     try {
-      const result = await resetAiApplyActivityVersion(applicationId, actor, { runId, createdAt, bulkCutoff }, null);
+      const result = await resetAiApplyActivityVersion(applicationId, actor, { runId, createdAt, bulk: { view, cutoff } }, null);
       if (!result.reason && result.resetEventId) resetApplications.push(applicationId);
+      else skipped(result.reason ?? "staff_handoff_changed");
     } catch (error) {
       // The original version may lose eligibility while another request changes this ticket.
-      if (error instanceof BrowserWorkerQueueError && [403, 404, 409].includes(error.status)) continue;
+      if (error instanceof BrowserWorkerQueueError && [403, 404, 409].includes(error.status)) {
+        skipped(error.status === 403 ? "pilot_not_enrolled" : "staff_handoff_changed");
+        continue;
+      }
       failedCount++;
       console.error("[AI Apply] Bulk activity reset failed", (error as { code?: string })?.code ?? "unknown");
     }
   }
   if (resetApplications.length) await deliverAiApplyStaffNotices({ applications: resetApplications });
-  return { resetCount: resetApplications.length, skippedCount: batch.length - resetApplications.length - failedCount, failedCount, nextCursor };
+  return { resetCount: resetApplications.length, skippedCount: batch.length - resetApplications.length - failedCount, failedCount, nextCursor, skippedReasons };
 }
 
 // The first statement takes the same ticket lock used when reserving a submission.
@@ -118,14 +147,13 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   const url = employerEnabled ? `coalesce(${BROWSER_QUEUE_JOB_URL_SQL},${employerJobUrlSql("site.policy")})` : BROWSER_QUEUE_JOB_URL_SQL;
   const params: unknown[] = [applicationId, actor, "ai:" + key, workerId, pendingOnly, ...(employerEnabled ? [JSON.stringify(employerSites)] : [])];
   const poolReset = Boolean(reset && !reset.dispatching && workerId === null);
-  const bulkReset = Boolean(reset?.bulkCutoff);
+  const bulkReset = reset?.bulk;
   const manualReasons = reset ? null : '$' + params.push(AI_APPLY_MANUAL_REASONS);
   const resetSelection = (run: string, created: string) => `SELECT 1 FROM applications a
-    ${aiApplyStateJoins()}
-    WHERE a.id=$1 AND ${reset?.dispatching ? "ai_issue.reason='staff_reset_waiting_worker'" : bulkReset ? bulkResetActivity() : "ai_state.status IN ('needs_human','failed','routing_blocked')"}
-      AND (CASE WHEN ai_issue.application_id IS NOT NULL THEN (${aiHandoffEventId}) ELSE ai_job.id END)
-        IS NOT DISTINCT FROM ${run}::uuid
-      AND coalesce(ai_issue.created_at,ai_job.created_at)=${created}::timestamptz`;
+    ${bulkReset ? bulkResetJobJoin(bulkReset.view) : ""} ${aiApplyStateJoins()}
+    WHERE a.id=$1 AND ${reset?.dispatching ? "ai_issue.reason='staff_reset_waiting_worker'" : bulkReset ? bulkResetActivity(bulkReset.view) : "ai_state.status IN ('needs_human','failed','routing_blocked')"}
+      AND ${activityId} IS NOT DISTINCT FROM ${run}::uuid
+      AND ${activityCreatedAt}=${created}::timestamptz`;
   let selectedReset = "";
   if (reset) {
     const run = "$" + params.push(reset.runId), created = "$" + params.push(reset.createdAt);

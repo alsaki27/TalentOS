@@ -10,6 +10,7 @@ export function POST(request: Request) {
     const { context, response } = await requireCurrentUser(APPLICATION_WORKER_ROLES);
     if (response) return response;
     assertQueueOperatorOrigin(request);
-    return NextResponse.json(await resetAllAiApplyActivities(context.user.id, new URL(request.url).searchParams.get("cursor")));
+    const { searchParams } = new URL(request.url);
+    return NextResponse.json(await resetAllAiApplyActivities(context.user.id, searchParams.get("cursor"), searchParams.get("view")));
   });
 }

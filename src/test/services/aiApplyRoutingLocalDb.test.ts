@@ -725,6 +725,42 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     return body as NonNullable<Awaited<ReturnType<typeof claimBrowserQueueJob>>>;
   }
 
+  it("automatically claims a reviewed PDF-blocked ticket when the selected approved export arrives", async () => {
+    const client = db.client!;
+    const [owner, posting, ticket, pc, version, targetJob, exportId] = Array.from({ length: 7 }, () => randomUUID());
+    const workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+    const digest = "a".repeat(64);
+    await client.query("INSERT INTO candidates VALUES($1,'active','applying','PDF recovery candidate')", [owner]);
+    await client.query("INSERT INTO jobs VALUES($1,'PDF recovery company','Engineer','https://www.linkedin.com/jobs/view/81234595/',null,true)", [posting]);
+    await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
+      ae_reviewed_at,ae_reviewed_by_user_id,reviewed_by_user_id,tailored_resume_version_id)
+      VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',now()-interval '1 hour',$4,$4,$5)`,
+    [ticket, owner, posting, actor, version]);
+    await client.query("INSERT INTO target_jobs VALUES($1,$2,$3)", [targetJob, owner, posting]);
+    await client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')", [version, owner, ticket, posting, targetJob]);
+    await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by)
+      VALUES($1,'PDF recovery PC',$2,$3)`, [pc, createHash("sha256").update(workerKey).digest("hex"), actor]);
+    const snapshot = async () => (await client.query(`SELECT application_stage,ae_stage,status,review_status,ae_reviewed_at,
+      ae_reviewed_by_user_id,reviewed_by_user_id,applied_at,ae_applied_at,tailored_resume_version_id
+      FROM applications WHERE id=$1`, [ticket])).rows[0];
+    const original = await snapshot();
+
+    expect(await pollResetPool(workerKey, owner)).toBeNull();
+    expect((await read(ticket)).details).toMatchObject({ status: "routing_blocked", requestId: null, reason: "approved_pdf_unavailable" });
+    expect(await snapshot()).toEqual(original);
+    await client.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'approved.pdf',now(),now())",
+      [exportId, ticket, version, digest]);
+
+    const claim = await pollResetPool(workerKey, owner);
+    expect(claim).toMatchObject({ manifest: { applicationId: ticket } });
+    expect((await client.query(`SELECT worker_id,requested_by,export_id,resume_version_id,content_sha256,status FROM browser_worker_queue_jobs
+      WHERE application_id=$1`, [ticket])).rows).toEqual([{
+      worker_id: pc, requested_by: actor, export_id: exportId, resume_version_id: version, content_sha256: digest, status: "leased",
+    }]);
+    expect(await snapshot()).toEqual(original);
+    expect((await client.query("SELECT status FROM browser_worker_submission_attempts WHERE application_id=$1", [ticket])).rows).toEqual([]);
+  });
+
   it("bulk resets stopped assigned activity across the original snapshot while leaving blocked or submitted work alone", async () => {
     const client = db.client!;
     const stopped = [];
@@ -755,22 +791,74 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         FROM browser_worker_queue_jobs q WHERE q.id=ANY($1::uuid[]) ORDER BY q.id`, [protectedRuns])).rows;
       const originals = await snapshot();
       const first = await resetAllAiApplyActivities(actor, null);
-      expect(first).toMatchObject({ resetCount: 24, skippedCount: 1, failedCount: 0, nextCursor: expect.any(String) });
+      expect(first).toMatchObject({ resetCount: 24, skippedCount: 1, failedCount: 0, nextCursor: expect.any(String),
+        skippedReasons: { approved_pdf_unavailable: 1 } });
+      await expect(resetAllAiApplyActivities(actor, first.nextCursor, "ai_apply_attention")).rejects.toMatchObject({ status: 400 });
       await later.finish();
       const lateRun = await later.oldRun();
-      expect(await resetAllAiApplyActivities(actor, first.nextCursor)).toEqual({ resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null });
+      expect(await resetAllAiApplyActivities(actor, first.nextCursor)).toEqual({ resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {} });
       expect(await snapshot()).toEqual(originals);
       expect(await later.oldRun()).toEqual(lateRun);
       expect((await client.query(`SELECT application_id AS id FROM browser_worker_queue_routing_events
         WHERE reason='staff_reset_waiting_worker' AND application_id=ANY($1::uuid[])`,
       [[...stopped, active, applied, unassigned, uncertain, outsidePilot].map(row => row.ticket)])).rows.map(row => row.id).sort())
         .toEqual(stopped.slice(1, -1).map(row => row.ticket).sort());
-      expect(await resetAllAiApplyActivities(actor, first.nextCursor)).toEqual({ resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null });
+      expect(await resetAllAiApplyActivities(actor, first.nextCursor)).toEqual({ resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {} });
       await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [stopped[25].ticket]);
-      expect(await resetAllAiApplyActivities(actor, first.nextCursor)).toEqual({ resetCount: 0, skippedCount: 1, failedCount: 0, nextCursor: null });
+      expect(await resetAllAiApplyActivities(actor, first.nextCursor)).toEqual({ resetCount: 0, skippedCount: 1, failedCount: 0, nextCursor: null,
+        skippedReasons: { staff_handoff_changed: 1 } });
       await expect(resetAllAiApplyActivities(actor, "invalid")).rejects.toMatchObject({ status: 400 });
     } finally {
       vi.stubEnv("AI_APPLY_ROLLOUT", "all");
+    }
+  });
+
+  it("scopes bulk resets to the selected tab and rechecks the exact Easy Apply posting", async () => {
+    const client = db.client!;
+    const native = await resetFixture(), mismatched = await resetFixture(), missingPdf = await resetFixture();
+    const manual = await resetFixture(), active = await resetFixture("unused", false), uncertain = await resetFixture();
+    const tickets = [native, mismatched, missingPdf, manual, active, uncertain];
+    const routingBlock = async (id: string, reason: string) => client.query(`WITH held AS (
+      INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at)
+      VALUES($1,$2,$3,clock_timestamp()) RETURNING application_id,requested_by,reason,created_at
+      ) INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason,created_at)
+        SELECT application_id,requested_by,'scope-fixture',reason,created_at FROM held`, [id, actor, reason]);
+
+    for (const row of tickets) await client.query(`INSERT INTO job_easy_apply_checks(job_id,posting_key,mode,checked_by_user_id)
+      VALUES($1,$2,'native',$3)`, [row.posting, row === mismatched ? "linkedin:11111" : "linkedin:12345", actor]);
+    await client.query("UPDATE application_resume_exports SET file_size_bytes=0 WHERE id=$1", [missingPdf.exportId]);
+    await routingBlock(native.ticket, "candidate_profile_not_registered");
+    await routingBlock(mismatched.ticket, "candidate_profile_not_registered");
+    await routingBlock(missingPdf.ticket, "approved_pdf_unavailable");
+    await routingBlock(manual.ticket, "manual_takeover");
+    await client.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,facts_digest,expires_at,status)
+      VALUES($1,$2,'fixture','fixture',repeat('a',64),now()+interval '5 minutes','submission_unknown')`, [uncertain.run, uncertain.ticket]);
+
+    vi.stubEnv("EASY_APPLY_TAGS_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
+    vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", tickets.map(row => row.owner).join(","));
+    vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", tickets.map(row => row.ticket).join(","));
+    try {
+      const empty = { resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {} };
+      expect(await resetAllAiApplyActivities(actor, null, "ai_apply")).toEqual(empty);
+      expect(await resetAllAiApplyActivities(actor, null, "ai_apply_history")).toEqual(empty);
+      expect(await resetAllAiApplyActivities(actor, null, "ai_apply_easy")).toEqual({
+        ...empty, resetCount: 1, skippedCount: 1, skippedReasons: { approved_pdf_unavailable: 1 },
+      });
+      expect((await read(native.ticket)).details).toMatchObject({ reason: "staff_reset_waiting_worker", status: "queued" });
+      expect((await read(mismatched.ticket)).details).toMatchObject({ reason: "candidate_profile_not_registered", status: "routing_blocked" });
+      expect(await resetAllAiApplyActivities(actor, null, "ai_apply_attention")).toEqual({
+        ...empty, resetCount: 1, skippedCount: 1, skippedReasons: { approved_pdf_unavailable: 1 },
+      });
+      expect((await read(mismatched.ticket)).details).toMatchObject({ reason: "staff_reset_waiting_worker", status: "queued" });
+      expect((await read(missingPdf.ticket)).details).toMatchObject({ reason: "approved_pdf_unavailable", status: "routing_blocked" });
+      expect((await read(manual.ticket)).details).toMatchObject({ reason: "manual_takeover", status: "routing_blocked" });
+      expect((await read(active.ticket)).details).toMatchObject({ requestId: active.run, status: "queued" });
+      expect((await read(uncertain.ticket)).details).toMatchObject({ requestId: uncertain.run, status: "submitting" });
+      await expect(resetAllAiApplyActivities(actor, null, "all")).rejects.toMatchObject({ status: 400 });
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT", "all");
+      vi.stubEnv("EASY_APPLY_TAGS_ENABLED", undefined);
     }
   });
 
