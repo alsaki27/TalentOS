@@ -5,7 +5,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService";
 import { claimBrowserQueueJob, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
-import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, resetAiApplyActivity, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
+import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, resetAiApplyActivity, resetAllAiApplyActivities, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { applicationUpdateStatement, updateApplication } from "@/server/repositories/applicationsRepository";
 import { aiApplyDetails, aiApplyDetailsJoins, aiApplyOwnsTicket, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
 import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
@@ -699,17 +699,18 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     [pc,createHash("sha256").update(workerKey).digest("hex"),actor,owner]);
     const first = await routeAiApplyTicket(ticket,actor,"reset-fixture:"+ticket);
     expect(first.status).toBe("queued");
-    if (terminal) {
+    const finish = async () => {
       await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,completed_at=clock_timestamp(),
         result=jsonb_build_object('status','needs_human','reason',$2::text),result_hash=repeat('d',64) WHERE id=$1`,
       [first.requestId,reason]);
-    }
+    };
+    if (terminal) await finish();
     const expected = async () => {
       const {details} = await read(ticket);
       return {runId:details.requestId ?? details.routingEventId ?? null, createdAt:details.createdAt};
     };
     const oldRun = async () => (await client.query("SELECT to_jsonb(q) AS row FROM browser_worker_queue_jobs q WHERE id=$1", [first.requestId])).rows[0].row;
-    return {owner,posting,ticket,pc,version,exportId,lane,workerKey,run:first.requestId!,expected,oldRun};
+    return {owner,posting,ticket,pc,version,exportId,lane,workerKey,run:first.requestId!,expected,oldRun,finish};
   }
 
   async function pollResetPool(workerKey: string, owner: string) {
@@ -723,6 +724,55 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     expect({status:response.status,error:body.error}).toEqual({status:200,error:undefined});
     return body as NonNullable<Awaited<ReturnType<typeof claimBrowserQueueJob>>>;
   }
+
+  it("bulk resets stopped assigned activity across the original snapshot while leaving blocked or submitted work alone", async () => {
+    const client = db.client!;
+    const stopped = [];
+    for (let index = 0; index < 27; index++) stopped.push(await resetFixture("unsupported_open_control", false));
+    stopped.sort((a, b) => a.ticket.localeCompare(b.ticket));
+    const [noPdf] = stopped;
+    const later = stopped[stopped.length - 1];
+    for (const row of stopped.slice(0, -1)) await row.finish();
+    const active = await resetFixture("unused", false);
+    const applied = await resetFixture();
+    const unassigned = await resetFixture();
+    const uncertain = await resetFixture();
+    const outsidePilot = await resetFixture();
+    await client.query("UPDATE application_resume_exports SET file_size_bytes=0 WHERE id=$1", [noPdf.exportId]);
+    await client.query("UPDATE applications SET ae_applied_at=now() WHERE id=$1", [applied.ticket]);
+    await client.query(`INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at)
+      VALUES($1,$2,'unsupported_platform',clock_timestamp()+interval '1 second')`, [unassigned.ticket, actor]);
+    await client.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,facts_digest,expires_at,status)
+      VALUES($1,$2,'fixture','fixture',repeat('a',64),now()+interval '5 minutes','submission_unknown')`, [uncertain.run, uncertain.ticket]);
+
+    const candidates = [...stopped, active, applied, unassigned, uncertain];
+    vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
+    vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", candidates.map(row => row.owner).join(","));
+    vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", candidates.map(row => row.ticket).join(","));
+    try {
+      const protectedRuns = [noPdf, active, applied, unassigned, uncertain, outsidePilot].map(row => row.run);
+      const snapshot = async () => (await client.query(`SELECT to_jsonb(q) AS row
+        FROM browser_worker_queue_jobs q WHERE q.id=ANY($1::uuid[]) ORDER BY q.id`, [protectedRuns])).rows;
+      const originals = await snapshot();
+      const first = await resetAllAiApplyActivities(actor, null);
+      expect(first).toMatchObject({ resetCount: 24, skippedCount: 1, failedCount: 0, nextCursor: expect.any(String) });
+      await later.finish();
+      const lateRun = await later.oldRun();
+      expect(await resetAllAiApplyActivities(actor, first.nextCursor)).toEqual({ resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null });
+      expect(await snapshot()).toEqual(originals);
+      expect(await later.oldRun()).toEqual(lateRun);
+      expect((await client.query(`SELECT application_id AS id FROM browser_worker_queue_routing_events
+        WHERE reason='staff_reset_waiting_worker' AND application_id=ANY($1::uuid[])`,
+      [[...stopped, active, applied, unassigned, uncertain, outsidePilot].map(row => row.ticket)])).rows.map(row => row.id).sort())
+        .toEqual(stopped.slice(1, -1).map(row => row.ticket).sort());
+      expect(await resetAllAiApplyActivities(actor, first.nextCursor)).toEqual({ resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null });
+      await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [stopped[25].ticket]);
+      expect(await resetAllAiApplyActivities(actor, first.nextCursor)).toEqual({ resetCount: 0, skippedCount: 1, failedCount: 0, nextCursor: null });
+      await expect(resetAllAiApplyActivities(actor, "invalid")).rejects.toMatchObject({ status: 400 });
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT", "all");
+    }
+  });
 
   it.each(["unsupported_open_control","external_apply_icims"])(
     "resets %s with a new request, the current PDF and current registered PC", async reason => {

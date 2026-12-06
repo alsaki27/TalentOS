@@ -4,7 +4,7 @@
 import { parseQueueSort, type QueueSort } from "@/lib/applicationQueueFilters";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
-import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyOwnsTicket, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
+import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyOwnsTicket, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
 import { query, queryOne, execute, sql } from "@/server/db/neon";
@@ -790,8 +790,7 @@ export async function listApplicationQueue(
   const defaultActivity = aeStageFilter === "ready_for_review" ? reviewActivity : activity("a.created_at");
   const viewPredicates = {
     ai_apply: aiEnabled ? aiApplyOwnsTicket : "FALSE",
-    // A current routing handoff shows no worker, even if a previous run had one.
-    ai_apply_history: aiEnabled ? "(ai_issue.reason='staff_reset_waiting_worker' OR (ai_state.status <> 'routing_blocked' AND ai_job.worker_id IS NOT NULL))" : "FALSE",
+    ai_apply_history: aiEnabled ? aiApplyHistoryVisible : "FALSE",
     ai_apply_attention: aiEnabled ? aiApplyNeedsAttention : "FALSE",
     ai_apply_easy: aiEnabled && queryParams.view === "ai_apply_easy"
       ? `(${easyApplyCheck}->>'mode') = 'native'`

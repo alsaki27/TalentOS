@@ -8,9 +8,10 @@ import { answerEvidenceSql, currentAiBlockSql, type AiApplyRecovery } from "./ai
 import { browserPolicySiteJoin, configuredEmployerPolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
-import { aiApplyStateJoins, aiHandoffEventId, aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection";
+import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection";
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+const activityTimestamp = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 function checkTicket(id: unknown): asserts id is string {
   if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
   if (typeof id !== "string" || !uuid.test(id)) throw new BrowserWorkerQueueError(400, "Invalid application ID");
@@ -32,7 +33,14 @@ export async function listAiApplyCandidateWorkers(applicationId: string) {
 
 type RouteResult = { status: string; requestId: string | null; reason: string | null; resetEventId?: string | null };
 export type AiApplyResetExpected = { runId: string | null; createdAt: string };
-type ResetRouteContext = AiApplyResetExpected & { dispatching?: boolean };
+type ResetRouteContext = AiApplyResetExpected & { dispatching?: boolean; bulkCutoff?: string };
+const BULK_RESET_BATCH_SIZE = 25;
+// Bulk reset never retires a queued or leased request as a side effect.
+const bulkResetActivity = () => `ai_state.status IN ('needs_human','failed') AND ${aiApplyHasAssignedActivity} AND ai_attempt.request_id IS NULL
+  AND ai_job.status IN ('needs_human','failed','prepared')
+  AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application' AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+  AND a.status IN ('assigned','in_progress','stacked') AND a.source_type IS DISTINCT FROM 'custom_interview'
+  AND ${aiApplyEnrollmentSql("a")}`;
 
 export async function resetAiApplyActivity(applicationId: string, actor: string, expected: AiApplyResetExpected, workerId: string | null = null): Promise<RouteResult> {
   checkTicket(applicationId);
@@ -40,14 +48,57 @@ export async function resetAiApplyActivity(applicationId: string, actor: string,
       Object.keys(expected).some(key => key !== "runId" && key !== "createdAt") ||
       (expected.runId !== null && (typeof expected.runId !== "string" || !uuid.test(expected.runId))) ||
       typeof expected.createdAt !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(expected.createdAt) ||
+      !activityTimestamp.test(expected.createdAt) ||
       !Number.isFinite(Date.parse(expected.createdAt))) {
     throw new BrowserWorkerQueueError(400, "Refresh the activity before resetting it.");
   }
+  return resetAiApplyActivityVersion(applicationId, actor, expected, workerId);
+}
+
+function resetAiApplyActivityVersion(applicationId: string, actor: string, expected: ResetRouteContext, workerId: string | null) {
   const version = createHash("sha256").update(JSON.stringify([
     applicationId.toLowerCase(), expected.runId?.toLowerCase() ?? null, expected.createdAt, workerId,
+    ...(expected.bulkCutoff ? [expected.bulkCutoff] : []),
   ])).digest("hex");
   return routeAiApplyTicket(applicationId, actor, "reset:" + version, workerId, false, false, undefined, expected);
+}
+
+export async function resetAllAiApplyActivities(actor: string, cursor: string | null) {
+  if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
+  if (!uuid.test(actor)) throw new BrowserWorkerQueueError(400, "Invalid reset requester");
+  const [cutoff = null, after = null, extra] = cursor?.split("/") ?? [];
+  if (cursor !== null && (!after || !uuid.test(after) || !cutoff || !activityTimestamp.test(cutoff) || !Number.isFinite(Date.parse(cutoff)) || extra !== undefined)) {
+    throw new BrowserWorkerQueueError(400, "Invalid bulk reset cursor");
+  }
+
+  const activities = await query<{ applicationId: string; runId: string; createdAt: string; cutoff: string }>(`
+    SELECT a.id AS "applicationId", ai_job.id AS "runId", to_jsonb(ai_job.created_at)#>>'{}' AS "createdAt",
+      to_jsonb(settings.cutoff)#>>'{}' AS cutoff
+    FROM applications a ${aiApplyStateJoins()}
+    CROSS JOIN (SELECT LEAST($3::timestamptz, statement_timestamp()) AS cutoff) settings
+    WHERE ${bulkResetActivity()} AND EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active)
+      AND ($4::uuid IS NULL OR a.id > $4::uuid) AND ai_job.created_at <= settings.cutoff
+      AND CASE WHEN ai_job.status = 'prepared' THEN ai_job.lease_expires_at ELSE COALESCE(ai_job.completed_at, ai_job.created_at) END <= settings.cutoff
+    ORDER BY a.id LIMIT $1`, [BULK_RESET_BATCH_SIZE + 1, actor, cutoff, after]);
+  const batch = activities.slice(0, BULK_RESET_BATCH_SIZE);
+  const last = batch.at(-1);
+  const nextCursor = activities.length > batch.length && last ? `${last.cutoff}/${last.applicationId}` : null;
+
+  const resetApplications: string[] = [];
+  let failedCount = 0;
+  for (const { applicationId, runId, createdAt, cutoff: bulkCutoff } of batch) {
+    try {
+      const result = await resetAiApplyActivityVersion(applicationId, actor, { runId, createdAt, bulkCutoff }, null);
+      if (!result.reason && result.resetEventId) resetApplications.push(applicationId);
+    } catch (error) {
+      // The original version may lose eligibility while another request changes this ticket.
+      if (error instanceof BrowserWorkerQueueError && [403, 404, 409].includes(error.status)) continue;
+      failedCount++;
+      console.error("[AI Apply] Bulk activity reset failed", (error as { code?: string })?.code ?? "unknown");
+    }
+  }
+  if (resetApplications.length) await deliverAiApplyStaffNotices({ applications: resetApplications });
+  return { resetCount: resetApplications.length, skippedCount: batch.length - resetApplications.length - failedCount, failedCount, nextCursor };
 }
 
 // The first statement takes the same ticket lock used when reserving a submission.
@@ -67,10 +118,11 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   const url = employerEnabled ? `coalesce(${BROWSER_QUEUE_JOB_URL_SQL},${employerJobUrlSql("site.policy")})` : BROWSER_QUEUE_JOB_URL_SQL;
   const params: unknown[] = [applicationId, actor, "ai:" + key, workerId, pendingOnly, ...(employerEnabled ? [JSON.stringify(employerSites)] : [])];
   const poolReset = Boolean(reset && !reset.dispatching && workerId === null);
+  const bulkReset = Boolean(reset?.bulkCutoff);
   const manualReasons = reset ? null : '$' + params.push(AI_APPLY_MANUAL_REASONS);
   const resetSelection = (run: string, created: string) => `SELECT 1 FROM applications a
     ${aiApplyStateJoins()}
-    WHERE a.id=$1 AND ${reset?.dispatching ? "ai_issue.reason='staff_reset_waiting_worker'" : "ai_state.status IN ('needs_human','failed','routing_blocked')"}
+    WHERE a.id=$1 AND ${reset?.dispatching ? "ai_issue.reason='staff_reset_waiting_worker'" : bulkReset ? bulkResetActivity() : "ai_state.status IN ('needs_human','failed','routing_blocked')"}
       AND (CASE WHEN ai_issue.application_id IS NOT NULL THEN (${aiHandoffEventId}) ELSE ai_job.id END)
         IS NOT DISTINCT FROM ${run}::uuid
       AND coalesce(ai_issue.created_at,ai_job.created_at)=${created}::timestamptz`;
@@ -105,8 +157,8 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     ), existing AS MATERIALIZED (
       SELECT q.* FROM browser_worker_queue_jobs q WHERE q.requested_by=$2 AND q.idempotency_key=$3
     ${poolReset ? `), existing_reset AS MATERIALIZED (
-      SELECT e.id FROM browser_worker_queue_routing_events e JOIN browser_worker_queue_handoffs h
-        ON h.application_id=e.application_id AND h.requested_by=e.requested_by AND h.created_at=e.created_at AND h.reason=e.reason
+      SELECT e.id FROM browser_worker_queue_routing_events e ${bulkReset ? '' : `JOIN browser_worker_queue_handoffs h
+        ON h.application_id=e.application_id AND h.requested_by=e.requested_by AND h.created_at=e.created_at AND h.reason=e.reason`}
       WHERE e.application_id=$1 AND e.requested_by=$2 AND e.idempotency_key=$3 AND e.reason='staff_reset_waiting_worker'` : ''}
     ), source AS MATERIALIZED (
       SELECT a.id, a.candidate_id, a.job_id, ${url} AS url, ${snapshot.dialogHeading} AS heading,
@@ -122,7 +174,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
           WHEN COALESCE(a.application_stage,a.ae_stage,'') <> 'ready_for_application' OR a.applied_at IS NOT NULL
             OR a.ae_applied_at IS NOT NULL OR a.status NOT IN ('assigned','in_progress','stacked')
             OR a.source_type='custom_interview' THEN 'ticket_not_ready'` : ''}
-        ${poolReset ? "WHEN EXISTS (SELECT FROM existing_reset) THEN 'duplicate_reset'" : ''}
+        ${poolReset ? `WHEN EXISTS (SELECT FROM existing_reset) THEN '${bulkReset ? "staff_handoff_changed" : "duplicate_reset"}'` : ''}
         WHEN EXISTS (SELECT 1 FROM existing) THEN CASE WHEN EXISTS
           (SELECT 1 FROM existing WHERE application_id=$1 AND ($4::uuid IS NULL OR worker_id=$4) AND queue_lane='ai_apply'
            ${requireLinkedInSubmission ? "AND browser_policy->>'kind'='linkedin_easy_apply'" : ""})
@@ -178,7 +230,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         ELSE d.reason END AS reason FROM decision d
     ), logged AS (
       INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
-      SELECT id,$2,$3,reason FROM outcome WHERE ${recovery ? 'FALSE' : 'TRUE'} AND reason IS NOT NULL AND reason NOT IN ('duplicate','duplicate_reset','idempotency_conflict','not_pending','pilot_not_enrolled','staff_handoff_changed'${reset ? ",'submission_already_reserved','existing_worker_request','ticket_not_ready'" : ''}${reset && !reset.dispatching ? ",'reviewer_unavailable'" : ''})
+      SELECT id,$2,$3,reason FROM outcome WHERE ${recovery || bulkReset ? 'FALSE' : 'TRUE'} AND reason IS NOT NULL AND reason NOT IN ('duplicate','duplicate_reset','idempotency_conflict','not_pending','pilot_not_enrolled','staff_handoff_changed'${reset ? ",'submission_already_reserved','existing_worker_request','ticket_not_ready'" : ''}${reset && !reset.dispatching ? ",'reviewer_unavailable'" : ''})
       ON CONFLICT(application_id,requested_by,idempotency_key) DO NOTHING
     ), reset_logged AS (
       INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason,created_at)
@@ -196,7 +248,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       ON CONFLICT(application_id,requested_by,idempotency_key) DO NOTHING RETURNING id
     ), returned AS (
       INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason)
-      SELECT id,$2,reason FROM outcome WHERE ${recovery ? 'FALSE' : 'TRUE'} AND reason IS NOT NULL
+      SELECT id,$2,reason FROM outcome WHERE ${recovery || bulkReset ? 'FALSE' : 'TRUE'} AND reason IS NOT NULL
         AND reason NOT IN ('duplicate','duplicate_reset','idempotency_conflict','not_pending','pilot_not_enrolled','submission_already_reserved','existing_worker_request','ticket_not_ready','staff_handoff_changed'${reset && !reset.dispatching ? ",'reviewer_unavailable'" : ''})
       ON CONFLICT(application_id) DO UPDATE SET requested_by=EXCLUDED.requested_by,created_at=now(),reason=EXCLUDED.reason
     ), cleared AS (
@@ -211,7 +263,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   const results = await connection.transaction<RouteResult[]>([
     connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE", [applicationId]),
     ...(recovery?.answerEvidence ? [connection.query("SELECT c.id FROM candidates c JOIN applications a ON a.candidate_id=c.id WHERE a.id=$1 FOR UPDATE OF c", [applicationId])] : []),
-    ...(recovery ? [] : [connection.query(`UPDATE browser_worker_queue_jobs q SET status='failed',completed_at=now(),
+    ...(recovery || bulkReset ? [] : [connection.query(`UPDATE browser_worker_queue_jobs q SET status='failed',completed_at=now(),
       result=jsonb_build_object('status','failed','reason',CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),
       result_hash=encode(sha256(convert_to((CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),'UTF8')),'hex')
       FROM browser_worker_queue_workers w WHERE q.application_id=$1 AND q.queue_lane='ai_apply' AND q.worker_id=w.id
@@ -235,7 +287,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   if (rows[0].reason === 'staff_handoff_changed' && !recovery) {
     throw new BrowserWorkerQueueError(409, reset ? "This activity changed. Refresh before resetting it." : "Open the current handoff to resolve this ticket.");
   }
-  if (!recovery && (rows[0].status === "routing_blocked" || reset && (rows[0].requestId || rows[0].resetEventId))) {
+  if (!recovery && !bulkReset && (rows[0].status === "routing_blocked" || reset && (rows[0].requestId || rows[0].resetEventId))) {
     await deliverAiApplyStaffNotices({applications:[applicationId]});
   }
   return rows[0];

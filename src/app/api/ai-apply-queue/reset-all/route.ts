@@ -1,0 +1,15 @@
+import { NextResponse } from "next/server";
+import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
+import { assertQueueOperatorOrigin, queueResponse } from "@/app/api/browser-worker/v3/_http";
+import { resetAllAiApplyActivities } from "@/server/services/aiApplyRoutingService";
+
+export const dynamic = "force-dynamic";
+
+export function POST(request: Request) {
+  return queueResponse(async () => {
+    const { context, response } = await requireCurrentUser(APPLICATION_WORKER_ROLES);
+    if (response) return response;
+    assertQueueOperatorOrigin(request);
+    return NextResponse.json(await resetAllAiApplyActivities(context.user.id, new URL(request.url).searchParams.get("cursor")));
+  });
+}

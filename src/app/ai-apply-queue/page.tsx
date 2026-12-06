@@ -62,6 +62,45 @@ export default function AiApplyQueuePage() {
     }
   }
 
+  async function resetAllActivity() {
+    if (resetting !== null || !window.confirm(
+      "Reset all eligible tickets in All activity across every page, regardless of the current search? " +
+      "The first available eligible worker PC can pick them up as fresh runs. Workers configured to submit may send applications.",
+    )) return;
+    setResetting("all");
+    setResetMessage("");
+    setResetError("");
+    let cursor: string | null = null;
+    let resetCount = 0;
+    let skippedCount = 0;
+    let failedCount = 0;
+    let checkedBatch = false;
+    try {
+      do {
+        const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+        const response = await fetch(`/api/ai-apply-queue/reset-all${query}`, { method: "POST" });
+        const result: { resetCount: number; skippedCount: number; failedCount: number; nextCursor: string | null; error?: string } = await response.json();
+        if (!response.ok) throw new Error(result.error || "Could not reset AI activity.");
+        resetCount += result.resetCount;
+        skippedCount += result.skippedCount;
+        failedCount += result.failedCount;
+        cursor = result.nextCursor;
+        checkedBatch = true;
+      } while (cursor);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Could not reset AI activity.";
+      setResetError(checkedBatch ? `Reset All stopped before all tickets were checked. ${message}` : message);
+    } finally {
+      if (checkedBatch) {
+        setResetMessage(`${resetCount} ${resetCount === 1 ? "ticket" : "tickets"} reset. ${skippedCount} skipped.` +
+          (failedCount > 0 ? ` ${failedCount} failed.` : "") +
+          (resetCount > 0 ? " Waiting for eligible worker PCs." : ""));
+      }
+      setResetting(null);
+      setVersion(n => n + 1);
+    }
+  }
+
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -123,6 +162,10 @@ export default function AiApplyQueuePage() {
           <input className="input" aria-label="Search AI queue" placeholder="Candidate, company, job or A#" type="search"
             value={query} onChange={e => setQuery(e.target.value)} />
           <button type="submit" className="btn-outline btn-sm">Search</button>
+          {view === "ai_apply_history" && <button type="button" className="btn-outline btn-sm"
+            disabled={enabled !== true || loading || resetting !== null || (!search && total === 0)}
+            title="Reset eligible tickets across all pages of All activity"
+            onClick={() => void resetAllActivity()}>{resetting === "all" ? "Resetting…" : "Reset All"}</button>}
         </form>
       </div>
       {loading ? <p className={styles.empty} role="status">Loading tickets…</p> :
