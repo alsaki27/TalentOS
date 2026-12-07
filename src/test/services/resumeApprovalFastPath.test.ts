@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { uploadToSharePoint } from "@/lib/integrations/sharepoint";
+import { downloadFromSharePoint, openSharePointItem, uploadToSharePoint } from "@/lib/integrations/sharepoint";
 import { getStudioApprovalPdf } from "@/server/services/studioResumePdf";
 import { canonicalContent } from "@/lib/ai/application-agents/resumeReleasePdf";
 import { sha256Hex } from "@/lib/sha256";
@@ -70,6 +70,26 @@ describe("resume approval fast paths", () => {
     await expect(getStudioApprovalPdf("resume-version", { ...content, template: "modern-minimal" }))
       .rejects.toThrow(); // Cache miss follows the live render path (no Worker browser in this fixture).
     expect(match.mock.calls[1][0].url).not.toBe(match.mock.calls[0][0].url);
+  });
+
+  it("keeps one deadline across SharePoint lookups and the redirected download", async () => {
+    const signal = new AbortController().signal;
+    const storageUrl = "https://files.example.test/approved.pdf";
+    fetchGraph.mockImplementation(async (url: string) => {
+      if (url.includes("login.microsoftonline.com")) return Response.json({ access_token: "token", expires_in: 300 });
+      if (url.includes("/shares/")) return Response.json({ "@microsoft.graph.downloadUrl": storageUrl });
+      if (url.includes("/content")) return new Response(null, { status: 302, headers: { location: storageUrl } });
+      return new Response("%PDF-1.4", { headers: { "content-type": "application/pdf" } });
+    });
+
+    await expect((await openSharePointItem("file", { signal })).text()).resolves.toBe("%PDF-1.4");
+    await expect(downloadFromSharePoint("https://staff.example.test/approved.pdf", { signal }))
+      .resolves.toMatchObject({ contentType: "application/pdf" });
+    expect(fetchGraph.mock.calls.every(([, init]) => init.signal === signal)).toBe(true);
+    expect(fetchGraph.mock.calls.filter(([url]) => url === storageUrl)).toHaveLength(2);
+    for (const [, init] of fetchGraph.mock.calls.filter(([url]) => url === storageUrl)) {
+      expect(new Headers(init.headers).has("authorization")).toBe(false);
+    }
   });
 
   it("prepares a Studio PDF once and skips the browser during approval when the cache entry matches", async () => {

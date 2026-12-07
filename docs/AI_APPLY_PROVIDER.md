@@ -32,6 +32,8 @@ During its configured hours, the lab PC advertises its candidate mappings and ap
 
 Automatic dispatch requires an identifiable active staff reviewer, an active candidate in Applying, an open posting and its approved archived PDF. Previous submission reservations and preparation failures remain in the staff review flow. A posting link with its own employer destination takes precedence over the source link. A LinkedIn redirect to another site requires staff to confirm that employer’s URL and qualify the site separately.
 
+TalentOS can supply an approved PDF from temporary storage while SharePoint is copying it. If the stored PDF cannot be read, TalentOS can render the selected, approved Studio version again. The generated file must match the original approval's SHA-256 and byte length. A changed résumé or missing approval still needs staff review. This recovery uses the original export and review, and the worker receives the PDF through its existing artifact download.
+
 Start with one candidate UUID and one application UUID. Omit the optional application setting when all eligible tickets of the pilot candidates may run. Use `AI_APPLY_ROLLOUT=all` only when enrollment can expand to all eligible candidates with configured workers. Worker startup, working hours and status messages are documented in the Windows package's **START-HERE.md**.
 
 ## Employer forms in the candidate’s browser

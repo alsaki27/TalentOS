@@ -10,12 +10,19 @@ const mocks = vi.hoisted(() => ({
   readTemporaryResumePdf: vi.fn(),
   openSharePointItem: vi.fn(),
   downloadFromSharePoint: vi.fn(),
+  studioSnapshot: vi.fn(),
+  recoverStudio: vi.fn(),
 }));
 
 vi.mock("@/server/db/neon", () => ({ query: vi.fn(), queryOne: mocks.queryOne }));
 vi.mock("@/server/repositories/applicationResumeExportsRepository", () => ({ findExportById: mocks.findExportById }));
 vi.mock("@/lib/resumeStorage", () => ({ downloadResumeFile: mocks.downloadResumeFile }));
 vi.mock("@/server/services/candidateApplicationFactsService", () => ({ getApprovedApplicationAnswers: vi.fn() }));
+vi.mock("@/server/services/approvedStudioPdfRecovery", async importOriginal => ({
+  ...await importOriginal<typeof import("@/server/services/approvedStudioPdfRecovery")>(),
+  getApprovedStudioPdfSnapshot: mocks.studioSnapshot,
+  recoverApprovedStudioPdf: mocks.recoverStudio,
+}));
 vi.mock("@/server/storage/approvedResumePdfStorage", () => ({
   TEMPORARY_RESUME_PDF_PROVIDER: "approved_pdf_staging",
   StagedResumePdfMissingError: class StagedResumePdfMissingError extends Error {},
@@ -78,6 +85,7 @@ describe("dedicated worker approved PDF download", () => {
     mocks.findExportById.mockResolvedValue(staged);
     mocks.readTemporaryResumePdf.mockResolvedValue(bytes);
     mocks.openSharePointItem.mockResolvedValue({ arrayBuffer: async () => bytes.slice().buffer });
+    mocks.studioSnapshot.mockResolvedValue(null);
   });
 
   it("reads the approved staged bytes while the SharePoint archive is pending", async () => {
@@ -91,7 +99,7 @@ describe("dedicated worker approved PDF download", () => {
   it("uses the upstream approved PDF reader for the exact SharePoint export", async () => {
     mocks.findExportById.mockResolvedValue(archived);
     await expect(artifact()).resolves.toEqual(bytes);
-    expect(mocks.openSharePointItem).toHaveBeenCalledWith(archived.storage_item_id);
+    expect(mocks.openSharePointItem).toHaveBeenCalledWith(archived.storage_item_id, { signal: expect.any(AbortSignal) });
     expect(mocks.readTemporaryResumePdf).not.toHaveBeenCalled();
     expect(mocks.downloadResumeFile).not.toHaveBeenCalled();
   });
@@ -101,7 +109,7 @@ describe("dedicated worker approved PDF download", () => {
     mocks.findExportById.mockResolvedValueOnce(staged).mockResolvedValueOnce(archived);
     await expect(artifact()).resolves.toEqual(bytes);
     expect(mocks.findExportById.mock.calls).toEqual([[exportId], [exportId]]);
-    expect(mocks.openSharePointItem).toHaveBeenCalledWith(archived.storage_item_id);
+    expect(mocks.openSharePointItem).toHaveBeenCalledWith(archived.storage_item_id, { signal: expect.any(AbortSignal) });
     expect(mocks.queryOne).toHaveBeenCalledTimes(2);
   });
 
@@ -116,6 +124,25 @@ describe("dedicated worker approved PDF download", () => {
   it("accepts a database bigint size represented as a decimal string", async () => {
     mocks.findExportById.mockResolvedValue({ ...staged, file_size_bytes: String(bytes.byteLength) });
     await expect(artifact()).resolves.toEqual(bytes);
+  });
+
+  it("allows the approved Studio reader for a pinned PDF with no archive location", async () => {
+    const exportRecord = { ...staged, storage_provider: null, file_path: null };
+    const snapshot = { revision: "approved revision" };
+    mocks.findExportById.mockResolvedValue(exportRecord);
+    mocks.studioSnapshot.mockResolvedValue(snapshot);
+    mocks.recoverStudio.mockResolvedValue(bytes);
+    await expect(artifact()).resolves.toEqual(bytes);
+    expect(mocks.studioSnapshot).toHaveBeenCalledWith(exportRecord);
+    expect(mocks.recoverStudio).toHaveBeenCalledWith(exportRecord, snapshot, expect.any(AbortSignal));
+    expect(mocks.queryOne).toHaveBeenCalledTimes(2);
+    expect(mocks.openSharePointItem).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when a missing archive has no current Studio approval", async () => {
+    mocks.findExportById.mockResolvedValue({ ...staged, storage_provider: null, file_path: null });
+    await expect(artifact()).rejects.toThrow("approved résumé PDF is unavailable");
+    expect(mocks.recoverStudio).not.toHaveBeenCalled();
   });
 
   it.each([

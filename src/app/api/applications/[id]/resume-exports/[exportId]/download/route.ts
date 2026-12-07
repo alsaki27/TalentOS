@@ -10,11 +10,12 @@ import { exportResumeAsDocx, exportResumeAsPdf, exportResumeAsMarkdown } from "@
 import { evidenceResumeExportIsAllowed } from "@/server/services/resumeEvidenceReleaseService";
 import { sha256Hex } from "@/lib/sha256";
 import { readApprovedResumePdf } from "@/server/services/approvedResumePdfDownload";
+import { canRecoverApprovedStudioPdf } from "@/server/services/approvedStudioPdfRecovery";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: NextRequest, { params }: { params: { id: string; exportId: string } }) {
+export async function GET(request: NextRequest, { params }: { params: { id: string; exportId: string } }) {
   const { context, response } = await requireCurrentUser();
   if (response) return response;
 
@@ -22,7 +23,10 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string;
   if (!exportRecord || exportRecord.application_id !== params.id) {
     return NextResponse.json({ error: "Export not found" }, { status: 404 });
   }
-  if (!await evidenceResumeExportIsAllowed(params.id, exportRecord.resume_version_id, exportRecord.id)) {
+  const canUseApprovedPdf = context && hasRole(context.profile, APPLICATION_WORKER_ROLES);
+  const canUseStudioRecovery = canUseApprovedPdf && exportRecord.export_type === "pdf" && exportRecord.status === "created"
+    && await canRecoverApprovedStudioPdf(exportRecord);
+  if (!canUseStudioRecovery && !await evidenceResumeExportIsAllowed(params.id, exportRecord.resume_version_id, exportRecord.id)) {
     return NextResponse.json({ error: "This is not the current approved resume PDF" }, { status: 409 });
   }
 
@@ -30,16 +34,19 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string;
     return NextResponse.json({ error: "This export failed previously. Please generate a new export." }, { status: 400 });
   }
 
-  if (exportRecord.storage_provider === TEMPORARY_RESUME_PDF_PROVIDER) {
-    if (!context || !hasRole(context.profile, APPLICATION_WORKER_ROLES)) {
+  if (exportRecord.storage_provider === TEMPORARY_RESUME_PDF_PROVIDER || canUseStudioRecovery) {
+    if (!canUseApprovedPdf) {
       return NextResponse.json({ error: "Permission denied." }, { status: 403 });
     }
     try {
-      const bytes = await readApprovedResumePdf(exportRecord);
+      const bytes = await readApprovedResumePdf(exportRecord, {
+        allowStudioRecovery: Boolean(canUseStudioRecovery), signal: request.signal,
+      });
+      const archivedName = exportRecord.storage_provider === "sharepoint" ? exportRecord.file_name : null;
       return new NextResponse(new Blob([new Uint8Array(bytes)]), {
         headers: {
           "Content-Type": "application/pdf",
-          "Content-Disposition": "attachment; filename=\"Approved resume.pdf\"",
+          "Content-Disposition": `attachment; filename="${archivedName || "Approved resume.pdf"}"`,
           "Cache-Control": "private, no-store",
         },
       });

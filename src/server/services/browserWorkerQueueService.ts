@@ -12,6 +12,7 @@ import { query, queryOne, sql } from "@/server/db/neon";
 import { findExportById } from "@/server/repositories/applicationResumeExportsRepository";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 import { readApprovedResumePdf } from "./approvedResumePdfDownload";
+import { recoverableStudioPdfSql } from "./approvedStudioPdfRecovery";
 import { getApprovedApplicationAnswers } from "./candidateApplicationFactsService";
 import { SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
 
@@ -108,7 +109,8 @@ const SOURCE_JOINS = `JOIN candidates c ON c.id = a.candidate_id
         AND archived.content_sha256 = to_jsonb(v)->'release_receipt'->>'pdfHash'
       ))
       AND ((archived.storage_provider = 'sharepoint' AND NULLIF(archived.storage_url, '') IS NOT NULL)
-        OR (archived.storage_provider IN ('r2', '${TEMPORARY_RESUME_PDF_PROVIDER}') AND NULLIF(archived.file_path, '') IS NOT NULL))
+        OR (archived.storage_provider IN ('r2', '${TEMPORARY_RESUME_PDF_PROVIDER}') AND NULLIF(archived.file_path, '') IS NOT NULL)
+        OR ${recoverableStudioPdfSql("archived", "v")})
     ORDER BY COALESCE(archived.updated_at, archived.created_at) DESC NULLS LAST, archived.id DESC LIMIT 1
   ) x ON true`;
 const DIALOG_HEADING = `'Apply to ' || BTRIM(j.company)`;
@@ -473,10 +475,10 @@ export function getBrowserQueueArtifact(request: Request, value: unknown) {
     let buffer: Uint8Array;
     if (record.storage_provider === "r2" && record.file_path) {
       ({ buffer } = await downloadResumeFile(record.storage_provider, record.file_path, record.storage_url));
-    } else if (record.storage_provider === "sharepoint" || record.storage_provider === TEMPORARY_RESUME_PDF_PROVIDER) {
-      buffer = await readApprovedResumePdf(record);
     } else {
-      throw new BrowserWorkerQueueError(409, "Pinned résumé storage is unavailable");
+      // The bound lease already checked the export identity. Recovery checks
+      // the current Studio release again before returning the same pinned bytes.
+      buffer = await readApprovedResumePdf(record, { allowStudioRecovery: true, signal: request.signal });
     }
     if (buffer.byteLength !== job.byte_length || Buffer.from(buffer.subarray(0, 5)).toString("ascii") !== "%PDF-" ||
         sha(buffer) !== job.content_sha256) throw new BrowserWorkerQueueError(409, "Pinned résumé bytes changed");

@@ -4,9 +4,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService";
-import { claimBrowserQueueJob, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
+import { browserQueueSnapshotSql, claimBrowserQueueJob, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
 import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, resetAiApplyActivity, resetAllAiApplyActivities, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
-import { applicationUpdateStatement, updateApplication } from "@/server/repositories/applicationsRepository";
+import { applicationUpdateStatement, APPROVED_RESUME_PDF_JOIN, updateApplication } from "@/server/repositories/applicationsRepository";
 import { aiApplyDetails, aiApplyDetailsJoins, aiApplyOwnsTicket, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
 import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
 import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
@@ -725,6 +725,49 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     expect({status:response.status,error:body.error}).toEqual({status:200,error:undefined});
     return body as NonNullable<Awaited<ReturnType<typeof claimBrowserQueueJob>>>;
   }
+
+  it("exposes only the exact approved current Studio release when the archive location is missing", async () => {
+    const f = await resetFixture("unused", false);
+    const client = db.client!;
+    const workflow = randomUUID();
+    const current = async () => {
+      const { rows: [row] } = await client.query(`SELECT
+        (SELECT x.id FROM applications a ${browserQueueSnapshotSql.sourceJoins}
+          WHERE a.id=$1 AND ${browserQueueSnapshotSql.ready}) AS worker,
+        (SELECT approved_pdf.id FROM applications a LEFT JOIN application_resume_versions rv ON rv.id=a.tailored_resume_version_id
+          ${APPROVED_RESUME_PDF_JOIN} WHERE a.id=$1) AS staff`, [f.ticket]);
+      return [row.worker, row.staff];
+    };
+    await client.query("BEGIN");
+    try {
+      await client.query(`ALTER TABLE application_ai_workflows ADD COLUMN application_id uuid, ADD COLUMN status text;
+        ALTER TABLE application_resume_versions ADD COLUMN content jsonb, ADD COLUMN formatting jsonb,
+          ADD COLUMN generated_text text, ADD COLUMN release_receipt jsonb;`);
+      await client.query("UPDATE application_resume_exports SET storage_provider=NULL,file_path=NULL WHERE id=$1", [f.exportId]);
+      expect(await current()).toEqual([null, null]);
+      await client.query(`INSERT INTO application_ai_workflows(id,config_snapshot,application_id,status)
+        VALUES($1,'{"pipelineVariant":"resume_evidence_v2"}',$2,'completed')`, [workflow, f.ticket]);
+      await client.query("UPDATE applications SET ai_workflow_id=$2 WHERE id=$1", [f.ticket, workflow]);
+      await client.query("UPDATE application_resume_versions SET workflow_id=$2,content='{\"document\":\"approved saved revision\"}' WHERE id=$1",
+        [f.version, workflow]);
+      expect(await current()).toEqual([null, null]);
+      // Use the existing publisher's receipt format, independent of the recovery helper.
+      await client.query(`UPDATE application_resume_versions v SET release_receipt=jsonb_build_object(
+        'exportId',$2::text,'pdfHash',repeat('c',64),'contentHash',repeat('d',64),'approvedBy',$3::text,
+        'approvedAt','2026-12-07T10:00:00.000Z','revision',v.id::text||':'||
+        encode(sha256(convert_to(jsonb_build_array(v.content,v.formatting,v.generated_text)::text,'UTF8')),'hex')) WHERE id=$1`,
+      [f.version, f.exportId, actor]);
+      expect(await current()).toEqual([f.exportId, f.exportId]);
+      await client.query("UPDATE application_ai_workflows SET status='processing' WHERE id=$1", [workflow]);
+      expect(await current()).toEqual([null, null]);
+      await client.query("UPDATE application_ai_workflows SET status='completed' WHERE id=$1", [workflow]);
+      await client.query("UPDATE application_resume_exports SET file_size_bytes=4 WHERE id=$1", [f.exportId]);
+      expect(await current()).toEqual([null, null]);
+      await client.query("UPDATE application_resume_exports SET file_size_bytes=60 WHERE id=$1", [f.exportId]);
+      await client.query("UPDATE application_resume_versions SET content='{\"document\":\"unapproved changed revision\"}' WHERE id=$1", [f.version]);
+      expect(await current()).toEqual([null, null]);
+    } finally { await client.query("ROLLBACK"); }
+  });
 
   it("keeps an employer sign-in blocker held across ordinary polls and consumes an explicit reset once", async () => {
     const origin = "https://careers.example.org";

@@ -11,7 +11,7 @@ function requireEnv(name: string): string {
   return value;
 }
 
-async function getGraphToken(): Promise<string> {
+async function getGraphToken(signal?: AbortSignal): Promise<string> {
   if (cachedToken && cachedToken.expiresAt > Date.now() + 30_000) return cachedToken.token;
 
   const tenantId = requireEnv("MS_TENANT_ID");
@@ -20,6 +20,7 @@ async function getGraphToken(): Promise<string> {
 
   const res = await fetch(`https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       client_id: clientId,
@@ -202,17 +203,18 @@ function driveItemUrl(itemId: string) {
   return `https://graph.microsoft.com/v1.0/sites/${siteId}/drive/items/${encodeURIComponent(itemId)}`;
 }
 
-export async function openSharePointItem(itemId: string, options: { range?: string; asPdf?: boolean } = {}) {
-  const token = await getGraphToken();
+export async function openSharePointItem(itemId: string, options: { range?: string; asPdf?: boolean; signal?: AbortSignal } = {}) {
+  const token = await getGraphToken(options.signal);
   const response = await fetch(`${driveItemUrl(itemId)}/content${options.asPdf ? "?format=pdf" : ""}`, {
     headers: { Authorization: `Bearer ${token}` },
     redirect: "manual",
+    signal: options.signal,
   });
   const redirect = response.status === 302 ? response.headers.get("location") : null;
   // Graph redirects to a short-lived file URL. Fetch separately so the
   // Graph authorization header is never sent to the storage host.
   const download = redirect
-    ? await fetch(redirect, options.range ? { headers: { Range: options.range } } : undefined)
+    ? await fetch(redirect, { headers: options.range ? { Range: options.range } : undefined, signal: options.signal })
     : response;
   if (download.status !== 416 && (!download.ok || !download.body)) {
     throw new SharePointRequestError(download, `SharePoint file download failed (${download.status})`);
@@ -260,12 +262,13 @@ export async function deleteFromSharePoint(webUrl: string): Promise<void> {
 }
 
 /** Resolves a SharePoint webUrl to its drive item via Graph's shares API, then streams the file bytes. */
-export async function downloadFromSharePoint(webUrl: string): Promise<{ buffer: Uint8Array; contentType: string; fileName: string }> {
-  const token = await getGraphToken();
+export async function downloadFromSharePoint(webUrl: string, { signal }: { signal?: AbortSignal } = {}): Promise<{ buffer: Uint8Array; contentType: string; fileName: string }> {
+  const token = await getGraphToken(signal);
   const encodedShareId = "u!" + base64urlEncodeString(webUrl);
 
   const itemRes = await fetch(`https://graph.microsoft.com/v1.0/shares/${encodedShareId}/driveItem`, {
     headers: { Authorization: `Bearer ${token}` },
+    signal,
   });
   if (!itemRes.ok) throw new Error(`Failed to resolve SharePoint item (${itemRes.status})`);
   const item = await itemRes.json();
@@ -273,7 +276,7 @@ export async function downloadFromSharePoint(webUrl: string): Promise<{ buffer: 
   const downloadUrl = item["@microsoft.graph.downloadUrl"] as string | undefined;
   if (!downloadUrl) throw new Error("SharePoint item has no download URL.");
 
-  const fileRes = await fetch(downloadUrl);
+  const fileRes = await fetch(downloadUrl, { signal });
   if (!fileRes.ok) throw new Error(`SharePoint download failed (${fileRes.status})`);
 
   return {
