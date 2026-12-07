@@ -185,4 +185,24 @@ describe("dedicated browser worker queue routes", () => {
       status: "needs_human", reason: "missing_required_answers", missingQuestions: ["  Are you available?  ", "Are you available?"],
     })).toEqual({ status: "needs_human", reason: "missing_required_answers", missingQuestions: ["Are you available?"] });
   });
+
+  it("accepts bounded observed choices only on the matching blocker and reports ambiguous labels separately", () => {
+    const question = "Location (city)";
+    const result = { status: "needs_human", reason: "missing_verified_contact", missingQuestions: [question] };
+    const report = { question, choices: ["City A, Region", "City B, Region"], ambiguousChoices: ["City A, Region"] };
+    expect(validateBrowserQueueResult({ ...result, missingQuestionChoices: [report] }))
+      .toEqual({ ...result, missingQuestionChoices: [report] });
+    for (const invalid of [
+      { ...report, question: "Unreported question" },
+      { ...report, choices: ["City A, Region", "CITY  A, Region"], ambiguousChoices: [] },
+      { ...report, ambiguousChoices: ["City C, Region"] },
+      { ...report, ambiguousChoices: ["City A, Region", "City A, Region"] },
+      { ...report, choices: ["a".repeat(201)], ambiguousChoices: [] },
+      { ...report, choices: Array.from({ length: 21 }, (_, i) => `Place ${i}`), ambiguousChoices: [] },
+    ]) {
+      expect(() => validateBrowserQueueResult({ ...result, missingQuestionChoices: [invalid] })).toThrow("Invalid missing question choices");
+    }
+    expect(() => validateBrowserQueueResult({ status: "prepared", reason: "final_review_ready", missingQuestionChoices: [] }))
+      .toThrow("Invalid missing question choices");
+  });
 });

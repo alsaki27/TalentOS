@@ -10,6 +10,7 @@ import {
   type ApprovedApplicationAnswers,
   type CandidateApplicationFact,
 } from "@/lib/candidateApplicationFacts";
+import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
 import { noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
@@ -35,6 +36,8 @@ interface MissingQuestionRun {
   detectedAt: string | Date;
   questions: unknown;
   requireNewApproval?: boolean;
+  choiceReports?: unknown;
+  currentChoiceRunId?: string;
 }
 
 interface MissingApplicationQuestion {
@@ -42,6 +45,10 @@ interface MissingApplicationQuestion {
   jobTitle?: string;
   detectedAt: string;
   question: string;
+  applicationId?: string;
+  runId?: string;
+  choices?: string[];
+  ambiguousChoices?: string[];
 }
 
 const writeColumns = `candidate_id, job_id, section, question, question_key, value_kind, disposition,
@@ -143,6 +150,12 @@ export async function listMissingApplicationQuestions(
         `SELECT DISTINCT ON (w.application_id) w.application_id AS "applicationId", w.status,
           w.job_id AS "jobId", j.title AS "jobTitle", w.completed_at AS "detectedAt",
           w.result->'missingQuestions' AS questions,
+          w.result->'missingQuestionChoices' AS "choiceReports",
+          CASE WHEN to_jsonb(w)->>'queue_lane' = 'ai_apply' AND w.status = 'needs_human'
+            AND a.ae_applied_at IS NULL AND COALESCE(a.application_stage,a.ae_stage) = 'ready_for_application'
+            AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs newer WHERE newer.application_id = w.application_id
+              AND (newer.created_at,newer.id) > (w.created_at,w.id))
+            THEN w.id END AS "currentChoiceRunId",
           (w.result->>'reason' = 'missing_required_answers') AS "requireNewApproval"
         FROM browser_worker_queue_jobs w
         JOIN applications a ON a.id = w.application_id AND a.candidate_id = w.candidate_id AND a.job_id = w.job_id
@@ -162,53 +175,81 @@ export async function listMissingApplicationQuestions(
 
   const questions = new Map<string, MissingApplicationQuestion>();
   const screeningReportedAt = new Map<string, number>();
+  const visibleChoiceRows: MissingApplicationQuestion[] = [];
+  const currentChoiceKeys = new Set<string>();
   const seenApplications = new Set<string>();
   runs.sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime());
   for (const run of runs) {
     if (seenApplications.has(run.applicationId)) continue;
     seenApplications.add(run.applicationId);
     if (run.status !== "needs_human" || !Array.isArray(run.questions)) continue;
-    for (const raw of run.questions) {
-      if (typeof raw !== "string") continue;
+    const labels = run.questions.filter((raw): raw is string => typeof raw === "string" && !!raw.trim() && raw.length <= 400);
+    const reports = parseReportedQuestionChoices(run.choiceReports, labels);
+    if (!reports || (reports.length && !run.currentChoiceRunId)) continue;
+    const reportsByLabel = new Map(reports.map(report => [report.question, report]));
+    const reportedAt = new Date(run.detectedAt);
+    if (reports.length && run.currentChoiceRunId) {
+      const choicesByKey = new Map(reports.map(report => [applicationQuestionKey(report.question), report]));
+      const choicesReportedAt = new Map([...choicesByKey.keys()].map(key => [key, reportedAt.getTime()]));
+      const pending = pendingReportedQuestions(candidateId, profile, facts, [...reportsByLabel.keys()], choicesReportedAt, choicesByKey);
+      for (const [key, report] of choicesByKey) {
+        currentChoiceKeys.add(key);
+        if (!pending.has(report.question)) continue;
+        visibleChoiceRows.push({
+          applicationId: run.applicationId, runId: run.currentChoiceRunId, jobId: run.jobId,
+          ...(run.jobTitle ? { jobTitle: run.jobTitle } : {}),
+          detectedAt: reportedAt.toISOString(), question: report.question, choices: report.choices,
+          ...(report.ambiguousChoices ? { ambiguousChoices: report.ambiguousChoices } : {}),
+        });
+      }
+    }
+    for (const raw of labels) {
+      if (reportsByLabel.has(raw)) continue;
       const question = raw.trim().replace(/\s+/g, " ");
-      if (!question || question.length > 400) continue;
       const key = applicationQuestionKey(question);
       // The form can reject an existing approved value (for example an option
       // the employer does not offer). That earlier approval cannot clear the report.
       if (run.requireNewApproval && !screeningReportedAt.has(key)) {
-        screeningReportedAt.set(key, new Date(run.detectedAt).getTime());
+        screeningReportedAt.set(key, reportedAt.getTime());
       }
       if (!questions.has(key)) {
         questions.set(key, {
           jobId: run.jobId,
           ...(run.jobTitle ? { jobTitle: run.jobTitle } : {}),
-          detectedAt: new Date(run.detectedAt).toISOString(),
-          question,
+          detectedAt: reportedAt.toISOString(), question,
         });
       }
     }
   }
 
-  const entries = [...questions.values()];
+  const entries = [...questions.entries()].filter(([key]) => !currentChoiceKeys.has(key)).map(([, entry]) => entry);
   const pending = pendingReportedQuestions(candidateId, profile, facts, entries.map(entry => entry.question), screeningReportedAt);
-  return entries.filter(entry => pending.has(entry.question));
+  return [...visibleChoiceRows, ...entries.filter(entry => pending.has(entry.question))]
+    .sort((a, b) => b.detectedAt.localeCompare(a.detectedAt));
 }
 
 /** Shared by Profile Overview and the ticket-scoped staff answer form. */
 export function pendingReportedQuestions(
   candidateId: string, profile: ApplicationFactProfile, facts: CandidateApplicationFact[],
   questions: string[], screeningReportedAt: ReadonlyMap<string, number>,
+  choiceReports: ReadonlyMap<string, ReportedQuestionChoices> = new Map(),
 ): Set<string> {
-  const { blocked, evidence } = resolveApplicationFacts(facts, candidateId, "", profile, questions);
+  const { answers, blocked, evidence } = resolveApplicationFacts(facts, candidateId, "", profile, questions);
   const pending = new Set(blocked.map(block => block.question));
-  if (screeningReportedAt.size === 0) return pending;
+  if (screeningReportedAt.size === 0 && choiceReports.size === 0) return pending;
   const approvals = new Map(facts.filter(fact => fact.candidateId === candidateId)
-    .map(fact => [`${fact.id}:${fact.revision}`, fact.reviewedAt]));
+    .map(fact => [`${fact.id}:${fact.revision}`, fact]));
   for (const [question, source] of Object.entries(evidence)) {
     const key = applicationQuestionKey(question);
+    const fact = approvals.get(`${source.factId}:${source.revision}`);
+    const report = choiceReports.get(key);
+    if (report && (fact?.valueKind !== "option" || !exactReportedOption(report, answers[question]))) {
+      pending.add(question);
+      continue;
+    }
     const reportedAt = screeningReportedAt.get(key);
     if (reportedAt === undefined) continue;
-    const approvedAt = approvals.get(`${source.factId}:${source.revision}`);
+    const approvedAt = fact?.reviewedAt;
     if (!approvedAt || !(Date.parse(approvedAt) > reportedAt)) pending.add(question);
   }
   return pending;

@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import {
   APPLICATION_FACT_DISPOSITIONS,
   APPLICATION_FACT_KINDS,
@@ -20,6 +22,7 @@ import {
 } from "@/lib/candidateApplicationFacts";
 import { CandidateProfileNotes } from "./CandidateProfileNotes";
 import { CandidateSectionPagination } from "./CandidateSectionPagination";
+import { isSelectablePortalChoice, PortalAnswerChoices } from "./PortalAnswerChoices";
 import styles from "./CandidateApplicationFactsPanel.module.css";
 
 interface Props {
@@ -46,6 +49,16 @@ interface MissingQuestion {
   jobId: string;
   jobTitle?: string;
   detectedAt: string;
+  applicationId?: string;
+  runId?: string;
+  choices?: string[];
+  ambiguousChoices?: string[];
+}
+
+function pendingAnswerKey(question: MissingQuestion): string {
+  const key = applicationQuestionKey(question.question);
+  if (!key || !Array.isArray(question.choices)) return key;
+  return [question.applicationId || question.jobId, key].join("\u0000");
 }
 
 const emptyForm: FactForm = {
@@ -72,7 +85,7 @@ export function CandidateApplicationFactsPanel({
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState<FactForm | null>(null);
   const [editing, setEditing] = useState<CandidateApplicationFact | null>(null);
-  const [answeringMissingQuestion, setAnsweringMissingQuestion] = useState(false);
+  const [answeringMissingQuestion, setAnsweringMissingQuestion] = useState<MissingQuestion | null>(null);
   const [search, setSearch] = useState("");
   const [includeRemoved, setIncludeRemoved] = useState(false);
   const [notice, setNotice] = useState("");
@@ -85,6 +98,9 @@ export function CandidateApplicationFactsPanel({
   const hasLoaded = useRef(false);
   const id = useId();
   const isFormOpen = Boolean(form);
+  const portalQuestion = Array.isArray(answeringMissingQuestion?.choices) ? answeringMissingQuestion : null;
+  const portalChoices = portalQuestion && { choices: portalQuestion.choices ?? [], ambiguousChoices: portalQuestion.ambiguousChoices };
+  const portalJob = portalQuestion && jobs.find((job) => job.id === portalQuestion.jobId);
 
   useEffect(() => {
     if (!canManage) return;
@@ -101,7 +117,7 @@ export function CandidateApplicationFactsPanel({
         const observed: MissingQuestion[] = Array.isArray(body.missingQuestions) ? body.missingQuestions : [];
         for (const question of [...observed].sort((left, right) => Date.parse(right.detectedAt) - Date.parse(left.detectedAt))) {
           if (typeof question.question !== "string") continue;
-          const key = applicationQuestionKey(question.question);
+          const key = pendingAnswerKey(question);
           if (key && !pending.has(key)) pending.set(key, question);
         }
         setMissingQuestions([...pending.values()]);
@@ -156,7 +172,7 @@ export function CandidateApplicationFactsPanel({
 
   function edit(fact: CandidateApplicationFact) {
     setEditing(fact);
-    setAnsweringMissingQuestion(false);
+    setAnsweringMissingQuestion(null);
     setForm({
       section: fact.section, question: fact.question,
       disposition: fact.disposition, valueKind: fact.valueKind, value: fact.value === null ? "" : String(fact.value),
@@ -168,7 +184,7 @@ export function CandidateApplicationFactsPanel({
 
   function addDraft(question?: MissingQuestion) {
     setEditing(null);
-    setAnsweringMissingQuestion(Boolean(question));
+    setAnsweringMissingQuestion(question ?? null);
     setForm(question ? { ...emptyForm, question: question.question } : { ...emptyForm });
     setError("");
     setNotice("");
@@ -177,7 +193,7 @@ export function CandidateApplicationFactsPanel({
   function closeDraft() {
     setForm(null);
     setEditing(null);
-    setAnsweringMissingQuestion(false);
+    setAnsweringMissingQuestion(null);
     requestAnimationFrame(() => addAnswerButton.current?.focus());
   }
 
@@ -212,6 +228,28 @@ export function CandidateApplicationFactsPanel({
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form || busy) return;
+    if (portalQuestion && portalChoices) {
+      if (!portalQuestion.runId || !portalQuestion.applicationId || !isSelectablePortalChoice(portalChoices, form.value)) return;
+      setBusy(true);
+      setError("");
+      setNotice("");
+      try {
+        const response = await fetch(`/api/applications/${encodeURIComponent(portalQuestion.applicationId)}/ai-apply-answer`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: portalQuestion.question, valueType: "option", answer: form.value, runId: portalQuestion.runId }),
+        });
+        const result = await response.json();
+        if (!response.ok || result.approved !== true) throw new Error(result.error || "Could not approve the answer.");
+        closeDraft();
+        setNotice("Answer approved.");
+        setRefreshVersion((current) => current + 1);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Could not approve the answer.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const sourceProfile = form.sourceKind === "profile";
     const rawValue = sourceProfile ? profile[form.sourceRef as ApplicationFactProfileField] : form.value;
     let value: unknown = null;
@@ -294,14 +332,15 @@ export function CandidateApplicationFactsPanel({
                 {missingQuestions.length > 0 && (
                   <div className={styles.attention}>
                     <h4>Questions needing an approved answer</h4>
-                    <p className="muted">Approve these answers before retrying the application.</p>
+                    <p className="muted">Resolve these questions so eligible tickets can return to the worker.</p>
                     <ul className={styles.attentionList}>
                       {pageQuestions.map((question) => {
                         const key = applicationQuestionKey(question.question);
+                        const observedChoices = Array.isArray(question.choices);
                         const existingAnswers = answers.filter((fact) => fact.reviewState !== "revoked" && applicationQuestionKey(fact.question) === key);
                         const job = jobs.find((item) => item.id === question.jobId);
                         return (
-                          <li key={key} className={styles.attentionRow}>
+                          <li key={pendingAnswerKey(question)} className={styles.attentionRow}>
                             <div>
                               <strong>{question.question}</strong>
                               <p className={styles.answerMeta}>
@@ -311,6 +350,9 @@ export function CandidateApplicationFactsPanel({
                             </div>
                             {existingAnswers.some(conflict) ? (
                               <p className="muted">Resolve the conflicting answers below.</p>
+                            ) : observedChoices ? (
+                              <button type="button" className="btn-outline btn-sm" disabled={busy}
+                                onClick={() => addDraft(question)}>View job site options</button>
                             ) : existingAnswers[0]?.reviewState === "draft" ? (
                               <button type="button" className="btn-outline btn-sm" disabled={busy}
                                 onClick={() => edit(existingAnswers[0])}>Edit existing draft</button>
@@ -401,13 +443,35 @@ export function CandidateApplicationFactsPanel({
                   onPageSizeChange={(size) => { setAnswerPageSize(size); setAnswerPage(1); }} />
               </>
             )}
-            {!loading && form && (
+            {!loading && form && portalQuestion && portalChoices && (
+              <form className={styles.editor} onSubmit={(event) => void save(event)}>
+                <h4 ref={formHeading} tabIndex={-1}>Job site options</h4>
+                <p>{portalQuestion.question}</p>
+                <p className={styles.editorHelp}>
+                  {portalJob ? `Detected while preparing ${portalJob.title}${portalJob.company ? ` at ${portalJob.company}` : ""}` :
+                    portalQuestion.jobTitle ? `Detected while preparing ${portalQuestion.jobTitle}` : "Detected during application preparation"}
+                  {Number.isFinite(Date.parse(portalQuestion.detectedAt)) && <> · <time dateTime={portalQuestion.detectedAt}>
+                    {new Date(portalQuestion.detectedAt).toLocaleString()}
+                  </time></>}
+                  {portalQuestion.runId && <> · <Link href={aiApplyRunHref(portalQuestion.runId)}>View AI run</Link></>}
+                </p>
+                <PortalAnswerChoices observed={portalChoices} value={form.value} disabled={busy}
+                  onChange={(value) => update("value", value)} />
+                {(!portalQuestion.runId || !portalQuestion.applicationId) && <p className={styles.editorHelp}>Refresh the answers to locate the current AI Apply run.</p>}
+                <div className={styles.editorActions}>
+                  <button type="submit" className="btn-primary" disabled={busy || !portalQuestion.runId || !portalQuestion.applicationId ||
+                    !isSelectablePortalChoice(portalChoices, form.value)}>{busy ? "Saving…" : "Save and approve"}</button>
+                  <button type="button" className="btn-outline btn-sm" disabled={busy} onClick={closeDraft}>Cancel</button>
+                </div>
+              </form>
+            )}
+            {!loading && form && !portalQuestion && (
               <form className={styles.editor} onSubmit={(event) => void save(event)}>
                 <h4 ref={formHeading} tabIndex={-1}>{editing ? "Edit custom answer" : "Add custom answer"}</h4>
                 <p className={styles.editorHelp}>Applies to all job applications for this candidate. TalentOS records who saves and approves it.</p>
                 <div className={styles.mainFields}>
                   <label className={styles.questionField}>Question
-                    <textarea aria-label="Question" required maxLength={400} rows={2} readOnly={!!editing || answeringMissingQuestion}
+                    <textarea aria-label="Question" required maxLength={400} rows={2} readOnly={Boolean(editing || answeringMissingQuestion)}
                       value={form.question} onChange={(event) => update("question", event.target.value)} />
                   </label>
                   <label>Value type

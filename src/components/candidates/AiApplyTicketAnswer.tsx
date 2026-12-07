@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { APPLICATION_FACT_KINDS, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
 import { selectPendingTicketQuestion } from "@/lib/candidateAnswerNavigation";
+import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
+import { isSelectablePortalChoice, PortalAnswerChoices } from "./PortalAnswerChoices";
 
 const kindLabels: Record<ApplicationFactValueKind, string> = {
   text: "Text", boolean: "Yes or No", integer: "Whole number", decimal: "Decimal number", date: "Date", option: "Exact option label",
@@ -11,6 +13,8 @@ const kindLabels: Record<ApplicationFactValueKind, string> = {
 
 export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, requestedQuestion }: { candidateId: string; applicationId: string; appNumber: number | null; requestedQuestion: string | null }) {
   const [questions, setQuestions] = useState<string[]>([]);
+  const [portalOptions, setPortalOptions] = useState<ReportedQuestionChoices[]>([]);
+  const [runId, setRunId] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [valueType, setValueType] = useState<ApplicationFactValueKind>("text");
   const [value, setValue] = useState("");
@@ -20,13 +24,16 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   const [notice, setNotice] = useState("");
   const [version, setVersion] = useState(0);
   const panel = useRef<HTMLElement>(null);
-  const answerField = useRef<HTMLLabelElement>(null);
+  const answerField = useRef<HTMLDivElement>(null);
   const sending = useRef(false);
   const endpoint = `/api/applications/${encodeURIComponent(applicationId)}/ai-apply-answer`;
+  const observed = portalOptions.find((item) => item.question === question);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError("");
+    setQuestions([]); setQuestion("");
+    setPortalOptions([]); setRunId(null);
     async function load() {
       try {
         const res = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
@@ -36,6 +43,8 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
         if (body.candidateId && body.candidateId !== candidateId) throw new Error("The linked ticket belongs to a different candidate.");
         const pending: string[] = body.questions;
         setQuestions(pending);
+        setPortalOptions(Array.isArray(body.missingQuestionChoices) ? body.missingQuestionChoices : []);
+        setRunId(typeof body.runId === "string" ? body.runId : null);
         const selected = selectPendingTicketQuestion(pending,requestedQuestion);
         setQuestion(selected);
         setValue(""); setValueType("text");
@@ -63,15 +72,16 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (sending.current || !questions.includes(question) || !value.trim()) return;
-    const answer = valueType === "boolean" ? value === "true" : valueType === "decimal" || valueType === "integer" ? Number(value) : value.trim();
+    if (sending.current || !questions.includes(question) || !value.trim() ||
+      (observed && (!runId || !isSelectablePortalChoice(observed, value)))) return;
+    const answer = observed ? value : valueType === "boolean" ? value === "true" : valueType === "decimal" || valueType === "integer" ? Number(value) : value.trim();
     if (typeof answer === "number" && (!Number.isFinite(answer) || (valueType === "integer" && !Number.isSafeInteger(answer)))) {
       setError("Enter a valid number for this answer type."); return;
     }
     sending.current = true; setSaving(true); setError(""); setNotice("");
     try {
       const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, valueType, answer }) });
+        body: JSON.stringify(observed ? { question, valueType: "option", answer, runId } : { question, valueType, answer }) });
       const body = await res.json();
       if (!res.ok || body.approved !== true) throw new Error(body.error || "Could not approve the answer.");
       setQuestions(previous => previous.filter(q => q !== question));
@@ -95,17 +105,20 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
         }}><option value="">Select a question</option>{questions.map(q => <option key={q} value={q}>{q}</option>)}</select>
       </label>
       {question && <>
-        <label>Value type <select className="input" aria-label="Value type" value={valueType} disabled={saving} onChange={e => {
+        {!observed && <label>Value type <select className="input" aria-label="Value type" value={valueType} disabled={saving} onChange={e => {
           setValueType(e.target.value as ApplicationFactValueKind); setValue("");
-        }}>{APPLICATION_FACT_KINDS.map(kind => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}</select></label>
-        <label ref={answerField}>Answer {valueType === "boolean" ? <select className="input" aria-label="Answer" required value={value} disabled={saving} onChange={e => setValue(e.target.value)}>
+        }}>{APPLICATION_FACT_KINDS.map(kind => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}</select></label>}
+        <div ref={answerField}>{observed ? <PortalAnswerChoices observed={observed} value={value} disabled={saving} onChange={setValue} /> :
+        <label>Answer {valueType === "boolean" ? <select className="input" aria-label="Answer" required value={value} disabled={saving} onChange={e => setValue(e.target.value)}>
           <option value="">Choose Yes or No</option><option value="true">Yes</option><option value="false">No</option>
         </select> : valueType === "text" ? <textarea className="input" aria-label="Answer" required maxLength={1500} value={value}
           disabled={saving} onChange={e => setValue(e.target.value)} /> :
           <input className="input" aria-label="Answer" required type={valueType === "date" ? "date" : valueType === "option" ? "text" : "number"}
             step={valueType === "integer" ? "1" : valueType === "decimal" ? "any" : undefined} maxLength={1500}
-            value={value} disabled={saving} onChange={e => setValue(e.target.value)} />}</label>
-        <div><button type="submit" className="btn-primary" disabled={saving || !value.trim()}>{saving ? "Saving…" : "Save and approve"}</button></div>
+            value={value} disabled={saving} onChange={e => setValue(e.target.value)} />}</label>}</div>
+        {observed && !runId && <p className="muted">Refresh the questions to locate the current AI Apply run.</p>}
+        <div><button type="submit" className="btn-primary" disabled={saving || !value.trim() ||
+          Boolean(observed && (!runId || !isSelectablePortalChoice(observed, value)))}>{saving ? "Saving…" : "Save and approve"}</button></div>
       </>}
     </form>}
     <div className="action-group" style={{ marginTop: 12 }}>

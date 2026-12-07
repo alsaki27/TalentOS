@@ -12,7 +12,7 @@ import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
 import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
 import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { approveAiTicketAnswer, getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
-import { listMissingApplicationQuestions } from "@/server/services/candidateApplicationFactsService";
+import { getApprovedApplicationAnswers, listCandidateApplicationFacts, listMissingApplicationQuestions } from "@/server/services/candidateApplicationFactsService";
 import { completeAiApplyHandoff, recoverForPollingPc, resumeAnsweredAiRuns } from "@/server/services/aiApplyStaffRecovery";
 import { answerEvidenceSql } from '@/server/services/aiApplyRecoveryEvidence';
 import { getAiApplyRun } from "@/server/repositories/aiApplyRun";
@@ -824,6 +824,50 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [nextQuestion] });
     expect(await profileQuestions()).toEqual([nextQuestion]);
     expect(await f.oldRun()).toEqual(oldRun);
+  });
+
+  it("binds a staff-approved option to the latest offered choices and revises the candidate-wide Location fact", async () => {
+    const f = await resetFixture("missing_verified_contact", false);
+    const client = db.client!;
+    const existing = randomUUID();
+    await client.query(`INSERT INTO candidate_application_facts(id,candidate_id,section,question,question_key,value_kind,
+      disposition,answer_value,source_kind,source_ref,created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
+      VALUES($1,$2,'Contact','Location','location','text','known','"City A, Region"'::jsonb,
+        'document','fixture-existing-location',$3,'approved',$3,now()-interval '1 hour')`, [existing, f.owner, actor]);
+    const question = "Location (city)";
+    const report = { question, choices: ["City A, Region", "City B, Region"], ambiguousChoices: ["City A, Region"] };
+    const claim = (await pollResetPool(f.workerKey, f.owner))!;
+    expect(claim.missingQuestionChoicesVersion).toBe(1);
+    await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+      Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim.leaseToken,
+    } }), claim.requestId, {
+      status: "needs_human", reason: "missing_verified_contact", missingQuestions: [question], missingQuestionChoices: [report],
+    });
+    const readFacts = () => listCandidateApplicationFacts(f.owner);
+    const ticket = () => getAiTicketQuestions(f.ticket);
+    expect(await ticket()).toEqual({ candidateId: f.owner, questions: [question], runId: f.run, missingQuestionChoices: [report] });
+    expect(await listMissingApplicationQuestions(f.owner, {}, await readFacts())).toMatchObject([{
+      applicationId: f.ticket, runId: f.run, jobId: f.posting, question, choices: report.choices, ambiguousChoices: report.ambiguousChoices,
+    }]);
+    const select = (answer: string, runId?: string, valueType = "option") => approveAiTicketAnswer(f.ticket, actor, {
+      question, valueType, answer, ...(runId ? { runId } : {}),
+    });
+    await expect(select("City B, Region")).rejects.toMatchObject({ status: 409 });
+    await expect(select("City B, Region", randomUUID())).rejects.toMatchObject({ status: 409 });
+    await expect(select("City A, Region", f.run)).rejects.toMatchObject({ status: 400 });
+    await expect(select("Unoffered city", f.run)).rejects.toMatchObject({ status: 400 });
+    await expect(select("City B, Region", f.run, "text")).rejects.toMatchObject({ status: 400 });
+    expect(await readFacts()).toMatchObject([{ id: existing, revision: 1, valueKind: "text", value: "City A, Region" }]);
+    expect(await select("  CITY B, Region  ", f.run)).toEqual({ approved: true });
+    expect(await readFacts()).toMatchObject([{ id: existing, revision: 2, question: "Location", valueKind: "option", value: "City B, Region", jobId: null }]);
+    expect(await getApprovedApplicationAnswers(f.owner, randomUUID(), [question])).toMatchObject({
+      answers: { [question]: "City B, Region" }, evidence: { [question]: { factId: existing, revision: 2 } },
+    });
+    expect(await listMissingApplicationQuestions(f.owner, {}, await readFacts())).toEqual([]);
+    const {rows: [state]} = await client.query(`SELECT application_stage,ae_stage,applied_at,ae_applied_at,
+      (SELECT count(*)::int FROM browser_worker_submission_attempts WHERE application_id=a.id) AS submissions
+      FROM applications a WHERE a.id=$1`, [f.ticket]);
+    expect(state).toEqual({ application_stage: "ready_for_application", ae_stage: "ready_for_application", applied_at: null, ae_applied_at: null, submissions: 0 });
   });
 
   it("automatically claims a reviewed PDF-blocked ticket when the selected approved export arrives", async () => {

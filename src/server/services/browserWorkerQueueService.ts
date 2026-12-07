@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
 import { MANUAL_QUEUE_JOB_URL_SQL as JOB_URL } from "@/lib/browserWorkerQueuePosting";
+import { parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection";
@@ -46,7 +47,15 @@ function queueUuid(value: unknown, field: string) {
 
 type ResultStatus = "prepared" | "needs_human" | "failed";
 type SubmissionBlocker = "submission_endpoint_not_configured" | "submission_endpoint_mismatch";
-interface QueueResult { status: ResultStatus; reason: string; missingQuestions?: string[]; submissionReady?: true; browserReview?: true; submissionBlocker?: SubmissionBlocker }
+interface QueueResult {
+  status: ResultStatus;
+  reason: string;
+  missingQuestions?: string[];
+  missingQuestionChoices?: ReportedQuestionChoices[];
+  submissionReady?: true;
+  browserReview?: true;
+  submissionBlocker?: SubmissionBlocker;
+}
 
 interface QueueJob {
   id: string;
@@ -426,6 +435,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
     requestId: job.id, attempt: job.attempt, leaseToken,
     leaseExpiresAt: new Date(job.lease_expires_at).toISOString(), jobUrl: job.job_url,
     expectedDialogHeading: job.expected_dialog_heading,
+    ...(job.queue_lane === "ai_apply" ? { missingQuestionChoicesVersion: 1 as const } : {}),
     ...(job.browser_policy ? { browserPolicy: job.browser_policy } : {}),
     ...(candidateName && jobTitle ? { resumeNaming: { candidateName, jobTitle } } : {}),
     manifest: {
@@ -504,7 +514,7 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
 }
 
 export function validateBrowserQueueResult(input: unknown): QueueResult {
-  const body = queueObject(input, ["status", "reason", "missingQuestions", "submissionReady", "submissionBlocker", "browserReview"]);
+  const body = queueObject(input, ["status", "reason", "missingQuestions", "missingQuestionChoices", "submissionReady", "submissionBlocker", "browserReview"]);
   const { status, reason, missingQuestions } = body;
   if (status !== "prepared" && status !== "needs_human" && status !== "failed") {
     throw new BrowserWorkerQueueError(400, "Only preparation outcomes are accepted");
@@ -522,6 +532,11 @@ export function validateBrowserQueueResult(input: unknown): QueueResult {
   if ((questionBlocker && (status !== "needs_human" || questions.length === 0)) || (!questionBlocker && questions.length)) {
     throw new BrowserWorkerQueueError(400, "Missing questions require a waiting preparation outcome");
   }
+  const labels = [...new Set(questions.map(question => question.trim()))];
+  const choices = parseReportedQuestionChoices(body.missingQuestionChoices, labels);
+  if (!choices || (body.missingQuestionChoices !== undefined && (!questionBlocker || body.missingQuestionChoices === null))) {
+    throw new BrowserWorkerQueueError(400, "Invalid missing question choices");
+  }
   if (body.submissionReady !== undefined && (status !== "prepared" || body.submissionReady !== true)) {
     throw new BrowserWorkerQueueError(400, "Submission readiness requires verified final Review");
   }
@@ -533,7 +548,8 @@ export function validateBrowserQueueResult(input: unknown): QueueResult {
       (blocker !== "submission_endpoint_not_configured" && blocker !== "submission_endpoint_mismatch"))) {
     throw new BrowserWorkerQueueError(400, "Invalid submission setup issue");
   }
-  return { status, reason, ...(questions.length ? { missingQuestions: [...new Set(questions.map(question => question.trim()))] } : {}),
+  return { status, reason, ...(labels.length ? { missingQuestions: labels } : {}),
+    ...(choices.length ? { missingQuestionChoices: choices } : {}),
     ...(body.submissionReady === true ? { submissionReady: true as const } : {}),
     ...(body.browserReview === true ? { browserReview: true as const } : {}),
     ...(blocker === "submission_endpoint_not_configured" || blocker === "submission_endpoint_mismatch" ? { submissionBlocker: blocker } : {}) };
@@ -559,6 +575,7 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
      AND q.id = $1 AND q.status = 'leased' AND q.lease_token_hash = $3 AND q.lease_expires_at > now()
      ${requireReady ? `AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiApplyEnrollmentSql("q")})` : ""}
      ${result.browserReview ? "AND to_jsonb(q)->>'queue_lane'='ai_apply' AND to_jsonb(q)->>'browser_policy' IS NOT NULL" : ""}
+     ${result.missingQuestionChoices?.length ? "AND to_jsonb(q)->>'queue_lane'='ai_apply'" : ""}
      ${requireReady ? `AND EXISTS (SELECT 1 FROM applications a ${SOURCE_JOINS} WHERE a.id = q.application_id AND ${BOUND})` : ""}
      RETURNING q.id, q.application_id, to_jsonb(q)->>'queue_lane' AS lane, q.status`, [requestId, credential, lease, result.status, encoded, resultHash, fallback],
   );

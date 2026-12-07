@@ -58,6 +58,7 @@ const contactQuestionAliases = [
   { label: "Full name", keys: ["full name", "name", "fullname"] },
   { label: "Email address", keys: ["email address", "email", "e-mail", "e-mail address"] },
   { label: "Phone number", keys: ["phone number", "mobile phone number"] },
+  { label: "Location", keys: ["location", "location (city)"] },
 ];
 
 export function applicationQuestionKey(question: string): string {
