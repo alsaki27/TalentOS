@@ -838,6 +838,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     const report = { question, choices: ["City A, Region", "City B, Region"], ambiguousChoices: ["City A, Region"] };
     const claim = (await pollResetPool(f.workerKey, f.owner))!;
     expect(claim.missingQuestionChoicesVersion).toBe(1);
+    await client.query("INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role) VALUES($1,$2,'manager')", [f.owner, actor]);
     await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
       Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim.leaseToken,
     } }), claim.requestId, {
@@ -849,6 +850,9 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     expect(await listMissingApplicationQuestions(f.owner, {}, await readFacts())).toMatchObject([{
       applicationId: f.ticket, runId: f.run, jobId: f.posting, question, choices: report.choices, ambiguousChoices: report.ambiguousChoices,
     }]);
+    const answerLink = aiApplyAnswerHref(f.owner, f.ticket, question);
+    const { rows: [notice] } = await client.query("SELECT id,read_at,body FROM notifications WHERE user_id=$1 AND link=$2", [actor, answerLink]);
+    expect(notice).toMatchObject({ read_at: null, body: expect.stringContaining(question) });
     const select = (answer: string, runId?: string, valueType = "option") => approveAiTicketAnswer(f.ticket, actor, {
       question, valueType, answer, ...(runId ? { runId } : {}),
     });
@@ -857,17 +861,35 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await expect(select("City A, Region", f.run)).rejects.toMatchObject({ status: 400 });
     await expect(select("Unoffered city", f.run)).rejects.toMatchObject({ status: 400 });
     await expect(select("City B, Region", f.run, "text")).rejects.toMatchObject({ status: 400 });
-    expect(await readFacts()).toMatchObject([{ id: existing, revision: 1, valueKind: "text", value: "City A, Region" }]);
+    expect(await readFacts()).toMatchObject([{ id: existing, revision: 1, section: "Contact", valueKind: "text", value: "City A, Region" }]);
+    expect((await client.query("SELECT read_at,link FROM notifications WHERE id=$1", [notice.id])).rows).toEqual([{ read_at: null, link: answerLink }]);
     expect(await select("  CITY B, Region  ", f.run)).toEqual({ approved: true });
-    expect(await readFacts()).toMatchObject([{ id: existing, revision: 2, question: "Location", valueKind: "option", value: "City B, Region", jobId: null }]);
+    expect(await readFacts()).toMatchObject([{ id: existing, revision: 2, section: "Contact", question: "Location", valueKind: "option", value: "City B, Region", jobId: null }]);
     expect(await getApprovedApplicationAnswers(f.owner, randomUUID(), [question])).toMatchObject({
       answers: { [question]: "City B, Region" }, evidence: { [question]: { factId: existing, revision: 2 } },
     });
     expect(await listMissingApplicationQuestions(f.owner, {}, await readFacts())).toEqual([]);
+    expect((await client.query("SELECT read_at FROM notifications WHERE id=$1", [notice.id])).rows[0].read_at).not.toBeNull();
     const {rows: [state]} = await client.query(`SELECT application_stage,ae_stage,applied_at,ae_applied_at,
       (SELECT count(*)::int FROM browser_worker_submission_attempts WHERE application_id=a.id) AS submissions
       FROM applications a WHERE a.id=$1`, [f.ticket]);
     expect(state).toEqual({ application_stage: "ready_for_application", ae_stage: "ready_for_application", applied_at: null, ae_applied_at: null, submissions: 0 });
+  });
+
+  it("stores a first approved location choice in Contact", async () => {
+    const f = await resetFixture("missing_verified_contact", false);
+    const claim = (await pollResetPool(f.workerKey, f.owner))!;
+    const question = "Location (city)";
+    const answer = "City A, Region";
+    await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+      Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim.leaseToken,
+    } }), claim.requestId, {
+      status: "needs_human", reason: "missing_verified_contact", missingQuestions: [question], missingQuestionChoices: [{ question, choices: [answer] }],
+    });
+    expect(await approveAiTicketAnswer(f.ticket, actor, { question, valueType: "option", answer, runId: f.run })).toEqual({ approved: true });
+    expect(await listCandidateApplicationFacts(f.owner)).toMatchObject([{
+      revision: 1, question, section: "Contact", valueKind: "option", value: answer, jobId: null,
+    }]);
   });
 
   it("automatically claims a reviewed PDF-blocked ticket when the selected approved export arrives", async () => {

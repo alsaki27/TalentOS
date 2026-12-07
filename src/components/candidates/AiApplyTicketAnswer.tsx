@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { APPLICATION_FACT_KINDS, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
 import { selectPendingTicketQuestion } from "@/lib/candidateAnswerNavigation";
 import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
@@ -122,6 +123,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       </>}
     </form>}
     <div className="action-group" style={{ marginTop: 12 }}>
+      {runId && <Link href={aiApplyRunHref(runId)} className="btn-outline btn-sm">View AI run</Link>}
       <Link href={`/application-queue?applicationId=${encodeURIComponent(applicationId)}`} className="btn-outline btn-sm">Return to ticket</Link>
       <button type="button" className="btn-outline btn-sm" disabled={saving || loading}
         onClick={() => setVersion(v => v + 1)}>Refresh questions</button>

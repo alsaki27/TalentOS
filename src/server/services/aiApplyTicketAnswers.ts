@@ -13,7 +13,7 @@ import { listCandidateApplicationFacts, loadApplicationFactProfile, pendingRepor
 // Choose the latest attempt before testing its status. An old block must not grant
 // write access after a different PC takes the ticket or the posting changes.
 const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,
-  q.result->'missingQuestionChoices' AS choice_reports,
+  q.result->'missingQuestionChoices' AS choice_reports, q.result->>'reason' AS reason,
   CASE WHEN q.result->>'reason'='missing_required_answers' THEN q.completed_at END AS screening_reported_at
   FROM applications a JOIN jobs j ON j.id = a.job_id
   JOIN LATERAL (SELECT * FROM browser_worker_queue_jobs WHERE application_id = a.id
@@ -29,6 +29,7 @@ async function ticketQuestions(applicationId: string) {
   const run = await queryOne<{
     candidate_id: string; job_id: string; id: string; completed_at: string | Date;
     questions: string[]; choice_reports: unknown; screening_reported_at: string | Date | null;
+    reason: "missing_required_answers" | "missing_verified_contact";
   }>(currentBlock, [applicationId]);
   if (!run || !Array.isArray(run.questions)) return null;
   const [profile, facts] = await Promise.all([loadApplicationFactProfile(run.candidate_id), listCandidateApplicationFacts(run.candidate_id)]);
@@ -80,7 +81,8 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
   if (choiceReport && (body.valueType !== "option" || !selectedOption)) {
     throw new BrowserWorkerQueueError(400, "Choose one of the unambiguous options offered for this question.");
   }
-  const draft = parseApplicationFactDraft({ section: "Screening", question: body.question, disposition: "known",
+  const defaultSection = run.reason === "missing_verified_contact" ? "Contact" : "Screening";
+  const draft = parseApplicationFactDraft({ section: defaultSection, question: body.question, disposition: "known",
     valueKind: body.valueType, value: selectedOption ?? body.answer,
     sourceKind: "document", sourceRef: `staff-entry:${actor}:worker-request:${run.id}` });
   if (!draft) throw new BrowserWorkerQueueError(400, "The answer does not match the selected value type.");
@@ -101,7 +103,7 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
       INSERT INTO candidate_application_facts (id, revision, candidate_id, job_id, section, question, question_key,
         value_kind, disposition, answer_value, source_kind, source_ref, created_by_user_id, review_state, reviewed_by_user_id, reviewed_at)
       SELECT COALESCE($8::uuid,gen_random_uuid()), COALESCE($9::integer,0)+1, ticket.candidate_id, NULL,
-        'Screening',$15,$5,$6,'known',$7::jsonb,'document',$10,$13::uuid,'approved',$13::uuid,now()
+        $16,$15,$5,$6,'known',$7::jsonb,'document',$10,$13::uuid,'approved',$13::uuid,now()
       FROM ticket WHERE ticket.candidate_id=$2 AND ticket.id=$3 AND ticket.questions ? $4
         AND ticket.choice_reports IS NOT DISTINCT FROM $14::jsonb
         AND ((CAST($8 AS uuid) IS NULL AND NOT EXISTS (SELECT FROM active) AND
@@ -112,7 +114,7 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
       [applicationId, run.candidate_id, run.id, draft.question, applicationQuestionKey(draft.question), draft.valueKind,
         JSON.stringify(draft.value), previous?.id ?? null, previous?.revision ?? null, draft.sourceRef, aliases,
         APPLICATION_PROFILE_NOTES_SECTION, actor, run.choice_reports == null ? null : JSON.stringify(run.choice_reports),
-        previous?.question ?? draft.question]),
+        previous?.question ?? draft.question, previous?.section ?? draft.section]),
   ]);
   if (!rows.length) throw new BrowserWorkerQueueError(409, "The ticket or answer changed. Refresh before approving.");
   await deliverAiApplyStaffNotices({candidates:[run.candidate_id], answersChanged:true});
