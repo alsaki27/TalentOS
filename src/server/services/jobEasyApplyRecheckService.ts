@@ -91,11 +91,11 @@ function publicPostingUrl(row: ClaimRow): string {
   return url.href;
 }
 
-export async function claimEasyApplyRecheck(keyId: string, origins: readonly string[], allowedOrigins: readonly string[]) {
+async function claimNextRecheck(keyId: string, origins: readonly string[], allowedOrigins: readonly string[]) {
   await discoverRechecks(allowedOrigins);
   // The ready index starts with origin. Find the earliest eligible row within
   // each allowed origin before comparing their results to choose one lease.
-  const row = await queryOne<ClaimRow>(`WITH ready AS MATERIALIZED (
+  return queryOne<ClaimRow>(`WITH ready AS MATERIALIZED (
     SELECT candidate.* FROM unnest($2::text[]) AS allowed(origin)
     CROSS JOIN LATERAL (
       SELECT q.job_id, q.posting_key, posting.effective_url, q.next_check_at
@@ -122,6 +122,40 @@ export async function claimEasyApplyRecheck(keyId: string, origins: readonly str
   FROM ready WHERE q.job_id=ready.job_id
   RETURNING q.job_id,q.lease_id,q.posting_key,ready.effective_url,to_jsonb(q.lease_expires_at) AS lease_expires_at`,
   [keyId, origins]);
+}
+
+// Seed and claim the selected posting in one statement. The conflict guard uses
+// the current row after taking its lock so simultaneous claims cannot steal its lease.
+async function claimExactRecheck(keyId: string, origins: readonly string[], jobId: string) {
+  const samePosting = "(existing.posting_key,existing.origin)=(EXCLUDED.posting_key,EXCLUDED.origin)";
+  return queryOne<ClaimRow>(`WITH posting AS MATERIALIZED (
+    SELECT j.id, ${postingKey} AS posting_key, ${effectiveUrl} AS effective_url
+    FROM jobs j WHERE j.id=$3 AND j.is_active IS TRUE
+  ), target AS MATERIALIZED (
+    SELECT p.*, ${postingOrigin("p.posting_key", "p.effective_url")} AS origin
+    FROM posting p WHERE p.posting_key IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM job_easy_apply_checks e WHERE e.job_id=p.id AND e.posting_key=p.posting_key AND e.mode='native'
+    )
+  ), claimed AS (
+    INSERT INTO job_easy_apply_rechecks AS existing (job_id,posting_key,origin,lease_id,lease_key_id,lease_started_at,lease_expires_at,next_check_at)
+    SELECT id,posting_key,origin,gen_random_uuid(),$1,now(),now()+interval '2 minutes',now()+interval '10 minutes'
+    FROM target WHERE origin=ANY($2::text[])
+    ON CONFLICT (job_id) DO UPDATE SET
+      posting_key=EXCLUDED.posting_key,origin=EXCLUDED.origin,lease_id=EXCLUDED.lease_id,lease_key_id=EXCLUDED.lease_key_id,
+      lease_started_at=EXCLUDED.lease_started_at,lease_expires_at=EXCLUDED.lease_expires_at,next_check_at=EXCLUDED.next_check_at,
+      attempts=CASE WHEN ${samePosting} THEN existing.attempts ELSE 0 END,
+      last_mode=CASE WHEN ${samePosting} THEN existing.last_mode END,
+      last_reason=CASE WHEN ${samePosting} THEN existing.last_reason END,
+      last_checked_at=CASE WHEN ${samePosting} THEN existing.last_checked_at END,
+      last_checked_by_key_id=CASE WHEN ${samePosting} THEN existing.last_checked_by_key_id END
+    WHERE existing.next_check_at<=now() AND (existing.lease_expires_at IS NULL OR existing.lease_expires_at<=now())
+    RETURNING job_id,lease_id,posting_key,to_jsonb(lease_expires_at) AS lease_expires_at
+  )
+  SELECT claimed.*,target.effective_url FROM claimed JOIN target ON target.id=claimed.job_id`, [keyId, origins, jobId]);
+}
+
+export async function claimEasyApplyRecheck(keyId: string, origins: readonly string[], allowedOrigins: readonly string[], jobId?: string) {
+  const row = jobId ? await claimExactRecheck(keyId, origins, jobId) : await claimNextRecheck(keyId, origins, allowedOrigins);
   if (!row) return null;
   return {
     jobId: row.job_id,

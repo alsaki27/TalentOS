@@ -190,4 +190,63 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
       vi.stubEnv("EASY_APPLY_RECHECK_ALLOWED_ORIGINS", `${linkedIn},${indeed}`);
     }
   });
+
+  it("leases only the selected job outside the regular discovery order and honors contention and cooldown", async () => {
+    const jobId = randomUUID(), olderId = randomUUID();
+    const selectedUrl = `${linkedIn}/jobs/view/123901/`;
+    await client!.query("INSERT INTO jobs(id,apply_url) VALUES ($1,$2),($3,$4)",
+      [jobId, selectedUrl, olderId, `${linkedIn}/jobs/view/123902/`]);
+    await client!.query(`INSERT INTO job_easy_apply_rechecks(job_id,posting_key,origin,next_check_at)
+      VALUES($1,'linkedin:123902',$2,now()-interval '7 days')`, [olderId, linkedIn]);
+    const scanBefore = (await client!.query("SELECT * FROM job_easy_apply_recheck_scan")).rows;
+    const selected = { ...claim, action: "claim_job", jobId };
+    for (const invalid of [undefined, null, "J#123901", "", [jobId]]) expect((await post({ ...selected, jobId: invalid })).status).toBe(400);
+    expect((await post({ ...claim, jobId })).status).toBe(400);
+    expect((await (await post({ ...selected, jobId: randomUUID() })).json()).checks).toEqual([]);
+
+    const pair = await Promise.all([post(selected), post(selected, otherToken)]);
+    expect(pair.map(response => response.status)).toEqual([200, 200]);
+    const claims = await Promise.all(pair.map(response => response.json()));
+    const winner = claims.findIndex(response => response.checks.length === 1);
+    expect(winner).toBeGreaterThanOrEqual(0);
+    expect(claims[1 - winner].checks).toEqual([]);
+    const [lease] = claims[winner].checks;
+    expect(lease).toMatchObject({ jobId, postingUrl: selectedUrl, postingKey: "linkedin:123901" });
+    expect((await client!.query("SELECT lease_id FROM job_easy_apply_rechecks WHERE job_id=$1", [olderId])).rows).toEqual([{ lease_id: null }]);
+    expect((await client!.query("SELECT * FROM job_easy_apply_recheck_scan")).rows).toEqual(scanBefore);
+
+    const tokens = [validToken, otherToken];
+    const report = { action: "report", jobId, leaseId: lease.leaseId, postingKey: lease.postingKey,
+      mode: "unknown", reason: "posting_rate_limited", retryAfterSeconds: 900 };
+    expect((await post(report, tokens[1 - winner])).status).toBe(409);
+    expect(await (await post(report, tokens[winner])).json()).toEqual({ accepted: true, tagSaved: false, retryAfterSeconds: 900 });
+    expect((await (await post(selected)).json()).checks).toEqual([]);
+    expect((await (await post(claim)).json()).checks).toMatchObject([{ jobId: olderId }]);
+  });
+
+  it("keeps exact claims within the current posting and preserves newer verified route evidence", async () => {
+    const jobId = randomUUID(), outsideId = randomUUID();
+    const oldUrl = `${linkedIn}/jobs/view/123903/`, newUrl = `${linkedIn}/jobs/view/123904/`;
+    await client!.query("INSERT INTO jobs(id,apply_url) VALUES ($1,$2),($3,$4)", [jobId, oldUrl, outsideId, otherPosting]);
+    const selected = { ...claim, action: "claim_job", jobId };
+    expect((await (await post({ ...selected, jobId: outsideId })).json()).checks).toEqual([]);
+    const [oldLease] = (await (await post(selected)).json()).checks;
+    await client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [jobId, newUrl]);
+    await client!.query("UPDATE job_easy_apply_rechecks SET next_check_at=now(),attempts=2 WHERE job_id=$1", [jobId]);
+    expect((await (await post(selected)).json()).checks).toEqual([]);
+    const report = { action: "report", jobId, leaseId: oldLease.leaseId, postingKey: oldLease.postingKey, mode: "closed" };
+    expect((await post(report)).status).toBe(409);
+
+    await client!.query("UPDATE job_easy_apply_rechecks SET lease_expires_at=now() WHERE job_id=$1", [jobId]);
+    const [newLease] = (await (await post(selected)).json()).checks;
+    expect(newLease).toMatchObject({ jobId, postingUrl: newUrl, postingKey: "linkedin:123904" });
+    expect((await client!.query("SELECT attempts FROM job_easy_apply_rechecks WHERE job_id=$1", [jobId])).rows).toEqual([{ attempts: 0 }]);
+    await recordCapturedApplyRoute(jobId, owner, { mode: "native", postingUrl: newUrl }, [newUrl]);
+    expect(await (await post({ ...report, leaseId: newLease.leaseId, postingKey: newLease.postingKey })).json())
+      .toEqual({ accepted: true, tagSaved: false });
+    await client!.query("UPDATE job_easy_apply_rechecks SET next_check_at=now() WHERE job_id=$1", [jobId]);
+    expect((await (await post(selected)).json()).checks).toEqual([]);
+    expect((await client!.query("SELECT posting_key,mode,checked_by_user_id FROM job_easy_apply_checks WHERE job_id=$1", [jobId])).rows)
+      .toEqual([{ posting_key: "linkedin:123904", mode: "native", checked_by_user_id: owner }]);
+  });
 });

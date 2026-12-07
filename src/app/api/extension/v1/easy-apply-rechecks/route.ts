@@ -35,17 +35,23 @@ export const POST = withExtensionCors(async (request: NextRequest) => {
     return extensionError("invalid_recheck_key", "Use a dedicated Easy Apply recheck key owned by an active team member.", 403);
   }
 
-  if (body.action === "claim") {
-    const { origins } = body;
+  if (body.action === "claim" || body.action === "claim_job") {
+    const { origins, jobId } = body;
     if (!Array.isArray(origins) || origins.length < 1 || origins.length > 16
       || origins.some(origin => typeof origin !== "string" || !isSupportedRecheckOrigin(origin))) {
       return extensionError("validation_error", "Provide exact HTTPS origins for the supported job boards.", 400);
+    }
+    if (body.action === "claim_job" && (typeof jobId !== "string" || !SUBMISSION_UUID.test(jobId))) {
+      return extensionError("validation_error", "Provide the exact TalentOS job UUID.", 400);
+    }
+    if (body.action === "claim" && jobId !== undefined) {
+      return extensionError("validation_error", "Use claim_job to select an exact TalentOS job.", 400);
     }
     const selectedOrigins = allowedOrigins.filter(origin => origins.includes(origin));
     if (!selectedOrigins.length) {
       return extensionError("origin_not_allowed", "The verifier has no origins approved by TalentOS.", 403);
     }
-    const check = await claimEasyApplyRecheck(key.id, selectedOrigins, allowedOrigins);
+    const check = await claimEasyApplyRecheck(key.id, selectedOrigins, allowedOrigins, body.action === "claim_job" ? jobId : undefined);
     return NextResponse.json({ checks: check ? [check] : [], retryAfterSeconds: RECHECK_POLL_SECONDS });
   }
 
@@ -66,7 +72,7 @@ export const POST = withExtensionCors(async (request: NextRequest) => {
       : extensionError("stale_recheck_lease", "The check lease expired or the posting changed.", 409);
   }
 
-  return extensionError("validation_error", "Use the claim or report action.", 400);
+  return extensionError("validation_error", "Use the claim, claim_job or report action.", 400);
 });
 
 export const OPTIONS = POST;

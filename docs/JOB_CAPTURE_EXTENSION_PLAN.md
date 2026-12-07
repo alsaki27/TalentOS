@@ -8,6 +8,8 @@ Apply migrations 159, 160, and 161 in order on a newly provisioned database. Tal
 
 For recurring link checks, also set `EASY_APPLY_RECHECKS_ENABLED=true` and `EASY_APPLY_RECHECK_ALLOWED_ORIGINS` to the approved HTTPS board origins. Issue a key with the single **Easy Apply Check** permission and an active staff owner. Run the [standalone verifier](https://github.com/skarion-dev/talent-os-ai/blob/main/docs/DEDICATED_WORKER_ARCHITECTURE.md#scheduled-public-easy-apply-verification) separately from the application worker. The verifier reads postings and records route evidence without starting applications.
 
+For a staff-selected check, use the scoped `claim_job` action with the exact TalentOS job UUID as `jobId`. The server verifies the current posting and approved origin, then leases that job when it is due. An empty result means the requested job is unavailable, cooling down, leased or already verified. The regular `claim` action uses the oldest due work.
+
 ## Original capture plan
 
 A Chrome MV3 extension that captures job postings from LinkedIn, Indeed, and any generic job board, sends them into TalentOS, and falls back to the existing crawler when in-page DOM extraction fails.
