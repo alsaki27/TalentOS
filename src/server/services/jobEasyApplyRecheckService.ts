@@ -200,7 +200,9 @@ export async function recordEasyApplyRecheck(keyId: string, result: EasyApplyRec
     SELECT job_id,posting_key,$5,now(),NULL,NULL FROM verified_lease WHERE $5<>'unknown'
     ON CONFLICT (job_id,posting_key) DO UPDATE SET
       mode=EXCLUDED.mode, checked_at=EXCLUDED.checked_at, checked_by_user_id=NULL, original_age_upper_bound_minutes=NULL
-    WHERE existing.checked_at <= (SELECT lease_started_at FROM verified_lease)
+    -- Native postings are not offered for recheck. Keep a tag recorded while
+    -- this lease was being established, even if its transaction began earlier.
+    WHERE existing.mode <> 'native' AND existing.checked_at <= (SELECT lease_started_at FROM verified_lease)
     RETURNING mode
   ), completed AS (
     UPDATE job_easy_apply_rechecks q SET

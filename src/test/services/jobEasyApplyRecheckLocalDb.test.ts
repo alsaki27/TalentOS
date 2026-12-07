@@ -252,6 +252,27 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
       .toEqual([{ posting_key: "linkedin:123904", mode: "native", checked_by_user_id: owner }]);
   });
 
+  it("preserves an exact native tag recorded during a lease even with an earlier transaction timestamp", async () => {
+    const jobId = randomUUID();
+    const postingUrl = `${linkedIn}/jobs/view/123905/`;
+    await client!.query("INSERT INTO jobs(id,apply_url) VALUES ($1,$2)", [jobId, postingUrl]);
+    const selected = { ...claim, action: "claim_job", jobId };
+    const [lease] = (await (await post(selected)).json()).checks;
+    expect(lease).toMatchObject({ jobId, postingKey: "linkedin:123905" });
+
+    expect(await recordCapturedApplyRoute(jobId, owner, { mode: "native", postingUrl }, [postingUrl]))
+      .toMatchObject({ applyRouteRecorded: true, applyRoute: { mode: "native" } });
+    // now() reflects when the capture transaction began, which may precede a
+    // concurrently established recheck lease even though the capture committed later.
+    await client!.query(`UPDATE job_easy_apply_checks e SET checked_at=q.lease_started_at-interval '1 second'
+      FROM job_easy_apply_rechecks q WHERE e.job_id=$1 AND q.job_id=e.job_id`, [jobId]);
+    const report = { action: "report", jobId, leaseId: lease.leaseId, postingKey: lease.postingKey, mode: "closed" };
+    expect(await (await post(report)).json()).toEqual({ accepted: true, tagSaved: false });
+    expect((await client!.query("SELECT mode,checked_by_user_id FROM job_easy_apply_checks WHERE job_id=$1", [jobId])).rows)
+      .toEqual([{ mode: "native", checked_by_user_id: owner }]);
+    expect((await (await post(selected)).json()).checks).toEqual([]);
+  });
+
   it("discovers recent TalentOS additions and older candidate tickets across all stages", async () => {
     const candidate = randomUUID();
     const fixtures = [

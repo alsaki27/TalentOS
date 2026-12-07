@@ -1,8 +1,8 @@
 # TalentOS Job Capture Extension — Implementation Plan
 
-## Easy Apply capture in extension 1.4.7
+## Easy Apply capture in extension 1.4.8
 
-Download and unpack the [Job Capture extension](../outputs/talentos-job-capture-1.4.7-2026-12-06.zip). Load the unpacked folder in Brave or Chrome and use the extension's team-member key. On a supported posting, **Add this job** checks for a native route during ordinary capture. **Add with Easy Apply** saves a verified native route in one step. TalentOS matches the evidence to the exact posting ID, independent of the original posting date.
+Download and unpack the [Job Capture extension](../outputs/talentos-job-capture-1.4.8-2026-12-07.zip). Load the unpacked folder in Brave or Chrome and use the extension's team-member key. On an individual LinkedIn, Indeed, Glassdoor, or SimplyHired posting, clicking **Add with Easy Apply** confirms the tag as the signed-in staff member. The extension binds the tag to the exact selected posting and saves both together. **Add this job** keeps its automatic route check. When TalentOS has a native tag for the current posting, the verifier skips it.
 
 Apply migrations 159, 160, and 161 in order on a newly provisioned database. TalentOS production sets `EASY_APPLY_TAGS_ENABLED=true` in `wrangler.toml`. Set the same flag after preparing the schema in other environments to enable badges on Jobs and the Application Queue, the AI Auto Apply Queue's **Easy Apply** view, and priority for eligible native LinkedIn tickets. The existing queue eligibility and submission settings govern the candidate worker.
 
