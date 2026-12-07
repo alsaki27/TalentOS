@@ -22,4 +22,11 @@ export const answerEvidenceSql = (candidate: string) => `(SELECT md5(to_jsonb(pe
   SELECT string_agg(md5(to_jsonb(f)::text) || ':' || (f.expires_at IS NULL OR f.expires_at>statement_timestamp())::text, ',' ORDER BY f.id,f.revision)
   FROM candidate_application_facts f WHERE f.candidate_id=person.id),'')) FROM candidates person WHERE person.id=${candidate})`;
 
+// A pool reset becomes current before any new worker request exists. Supersede
+// older reports on both reset paths without changing their immutable history.
+export const noLaterStaffResetSql = (report: "q" | "r" | "w") => `NOT EXISTS (
+  SELECT FROM browser_worker_queue_routing_events reset
+  WHERE reset.application_id=a.id AND reset.reason IN ('staff_reset_waiting_worker','staff_reset')
+    AND reset.created_at>${report}.completed_at)`;
+
 export type AiApplyRecovery = { runId: string; reason: string; answerEvidence?: string };

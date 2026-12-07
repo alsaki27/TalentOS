@@ -10,7 +10,9 @@ import {
   type ApprovedApplicationAnswers,
   type CandidateApplicationFact,
 } from "@/lib/candidateApplicationFacts";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
+import { noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 
@@ -104,6 +106,7 @@ export async function listMissingApplicationQuestions(
 ): Promise<MissingApplicationQuestion[]> {
   // Read the latest real screening observation for each application. The
   // enrollment survives revocation so re-enrolling does not lose a blocker.
+  const followStaffResets = isAiApplyQueueEnabled();
   let runs: MissingQuestionRun[];
   try {
     runs = await query<MissingQuestionRun>(
@@ -116,6 +119,7 @@ export async function listMissingApplicationQuestions(
         JOIN jobs j ON j.id = e.job_id
         WHERE e.candidate_id = $1 AND a.applied_at IS NULL AND j.is_active
           AND COALESCE(NULLIF(j.apply_url, ''), j.source_url) = e.job_url
+          ${followStaffResets ? `AND ${noLaterStaffResetSql("r")}` : ""}
           AND r.completed_at IS NOT NULL AND (
             (r.status = 'needs_human' AND r.result->>'reason' IN
               ('missing_required_answers', 'linkedin_missing_required_answers', 'linkedin_missing_verified_contact')) OR
@@ -145,6 +149,7 @@ export async function listMissingApplicationQuestions(
         JOIN jobs j ON j.id = w.job_id
         WHERE w.candidate_id = $1 AND a.applied_at IS NULL AND j.is_active
           AND ${pinnedJobUrlSql("w")} = w.job_url AND w.completed_at IS NOT NULL
+          ${followStaffResets ? `AND ${noLaterStaffResetSql("w")}` : ""}
           AND ((w.status = 'needs_human' AND w.result->>'reason' IN ('missing_required_answers', 'missing_verified_contact'))
             OR (w.status = 'prepared' AND w.result->>'reason' = 'final_review_ready'))
         ORDER BY w.application_id, w.completed_at DESC, w.id DESC`,

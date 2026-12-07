@@ -7,7 +7,8 @@ import type { BrowserType } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { submissionReceiptMessage, verifiedSubmissionReceipt, type SubmissionReceipt } from "@/server/services/browserWorkerSubmissionProvider";
 import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueArtifact, getBrowserQueueFacts, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
-import { routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
+import { resetAiApplyActivity, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
+import { aiHandoffEventId } from "@/server/repositories/aiApplyQueueProjection";
 import { POST as claimFromLab } from "@/app/api/browser-worker/v3/claims/route";
 import { parseEmployerPolicy } from "@/server/services/browserWorkerEmployerPolicy";
 import { BROWSER_QUEUE_JOB_URL_SQL, browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
@@ -217,8 +218,10 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
         const context=await browser.newContext({serviceWorkers:"block"});
         const reference=origin+"/jobs/applications/APP-6815/";
         const notice='<section role="status"><h2>Your application was sent to Example Employer.</h2><a href="'+reference+'">View application</a><a href="'+job.jobUrl+'">View job</a></section>';
-        const header='<main><header><a href="'+job.jobUrl+'">Engineer</a><span>Example Employer</span><p id="badge"></p></header></main><div id="notice"></div>';
-        const pageHtml=html.replace('<dialog data-testid=',header+'<dialog data-testid=')
+        const postingHeader='<main><header><h1><a href="'+job.jobUrl+'">Engineer</a></h1><span>Example Employer</span><p id="badge"></p>';
+        const pageHtml=html
+          .replace('<button type="button" aria-label="Easy Apply',postingHeader+'<button type="button" aria-label="Easy Apply')
+          .replace('<dialog data-testid=','</header></main><div id="notice"></div><dialog data-testid=')
           .replace("filename = file.files[0].name;","filename = file.files[0].name; window.archivedPdf = file.files[0].text();")
           .replace("window.screeningAdvances++; review();","window.confirmedYes=document.getElementById('yes').checked; window.years=screen.querySelector('input[type=text]').value; window.screeningAdvances++; review();")
           .replace("() => window.submissions++",`async () => {
@@ -300,7 +303,7 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
       vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false");
     }
   });
-  it("triages every enrolled destination, routes a qualified direct employer and retries a block once its input changes", async () => {
+  it("recovers a PDF prerequisite and requires a staff reset for a previously unsupported destination", async () => {
     const dbPool = db.pool!;
     const employer = await seedReviewed(binding.resumeSha256,20,"employer");
     const unsupported = await seedReviewed(binding.resumeSha256,20,"employer",employer.candidateId);
@@ -356,9 +359,18 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
       const secondLease=new Request(request.url,{headers:{authorization:"Bearer "+secret,"x-browser-worker-lease":second.leaseToken}});
       await recordBrowserQueueResult(secondLease,second.requestId,{status:"prepared",reason:"final_review_ready"});
       await dbPool.query("UPDATE jobs SET apply_url=$1 WHERE id=$2",[site.origin+"/jobs/new-qualified",unsupported.jobId]);
+      expect((await poll()).status).toBe(204); // The corrected URL alone does not release a manual handoff.
+      const { rows: [selected] } = await dbPool.query(`SELECT (${aiHandoffEventId}) AS "runId",
+        to_jsonb(ai_issue.created_at)#>>'{}' AS "createdAt" FROM browser_worker_queue_handoffs ai_issue
+        WHERE ai_issue.application_id=$1 AND ai_issue.reason='unsupported_platform'`, [unsupported.applicationId]);
+      expect(selected).toMatchObject({ runId: expect.any(String) });
+      expect(await resetAiApplyActivity(unsupported.applicationId,actor,selected)).toMatchObject({ status:"queued", reason:null });
       const fixed=await poll();
       expect(fixed.status).toBe(200);
-      expect((await fixed.json()).manifest.applicationId).toBe(unsupported.applicationId);
+      expect(await fixed.json()).toMatchObject({
+        jobUrl: site.origin+"/jobs/new-qualified",
+        manifest: { applicationId: unsupported.applicationId },
+      });
       expect((await dbPool.query("SELECT source FROM application_stage_history WHERE application_id=$1",[employer.applicationId])).rows).toEqual([{source:"ai_auto_apply"}]);
       expect((await dbPool.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=ANY($1::uuid[])",[[unenrolled.applicationId,missingProfile.applicationId]])).rowCount).toBe(0);
     } finally {

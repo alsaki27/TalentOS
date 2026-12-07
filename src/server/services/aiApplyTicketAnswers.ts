@@ -3,6 +3,7 @@ import {
   parseApplicationFactDraft,
 } from "@/lib/candidateApplicationFacts";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
+import { noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError } from "./browserWorkerQueueService";
@@ -17,6 +18,7 @@ const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.r
     ORDER BY created_at DESC, id DESC LIMIT 1) q ON true
   WHERE a.id = $1 AND q.queue_lane = 'ai_apply' AND q.status = 'needs_human'
     AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
+    AND ${noLaterStaffResetSql("q")}
     AND q.candidate_id = a.candidate_id AND q.job_id = a.job_id AND q.job_url = ${pinnedJobUrlSql()}
     AND j.is_active AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
     AND COALESCE(a.application_stage,a.ae_stage) = 'ready_for_application'`;

@@ -4,7 +4,8 @@ import { SUBMISSION_UUID } from "@/lib/submissionRecords";
 import { queryOne } from "@/server/db/neon";
 import {
   claimEasyApplyRecheck, configuredRecheckOrigins, isSupportedRecheckOrigin,
-  RECHECK_POLL_SECONDS, recordEasyApplyRecheck, type RecheckMode,
+  RECHECK_POLL_SECONDS, RECHECK_RATE_LIMIT_REASON, RECHECK_MIN_RATE_LIMIT_SECONDS, RECHECK_MAX_RATE_LIMIT_SECONDS,
+  recordEasyApplyRecheck, type RecheckMode,
 } from "@/server/services/jobEasyApplyRecheckService";
 
 const scope = EXTENSION_SCOPES.easyApplyRecheck;
@@ -44,20 +45,23 @@ export const POST = withExtensionCors(async (request: NextRequest) => {
     if (!selectedOrigins.length) {
       return extensionError("origin_not_allowed", "The verifier has no origins approved by TalentOS.", 403);
     }
-    const check = await claimEasyApplyRecheck(key.id, selectedOrigins);
+    const check = await claimEasyApplyRecheck(key.id, selectedOrigins, allowedOrigins);
     return NextResponse.json({ checks: check ? [check] : [], retryAfterSeconds: RECHECK_POLL_SECONDS });
   }
 
   if (body.action === "report") {
-    const { jobId, leaseId, postingKey, mode, reason } = body;
+    const { jobId, leaseId, postingKey, mode, reason, retryAfterSeconds } = body;
     if (typeof jobId !== "string" || !SUBMISSION_UUID.test(jobId)
       || typeof leaseId !== "string" || !SUBMISSION_UUID.test(leaseId)
       || typeof postingKey !== "string" || postingKey.length > 80 || !postingKeyPattern.test(postingKey)
       || !modes.has(mode)
+      || (reason === RECHECK_RATE_LIMIT_REASON && mode !== "unknown")
+      || (retryAfterSeconds !== undefined && (reason !== RECHECK_RATE_LIMIT_REASON || !Number.isInteger(retryAfterSeconds)
+        || retryAfterSeconds < RECHECK_MIN_RATE_LIMIT_SECONDS || retryAfterSeconds > RECHECK_MAX_RATE_LIMIT_SECONDS))
       || (reason !== undefined && (typeof reason !== "string" || !/^[a-z][a-z0-9_]{0,79}$/.test(reason)))) {
       return extensionError("validation_error", "Provide a valid lease, exact posting identity and route outcome.", 400);
     }
-    const result = await recordEasyApplyRecheck(key.id, { jobId, leaseId, postingKey, mode: mode as RecheckMode, reason }, allowedOrigins);
+    const result = await recordEasyApplyRecheck(key.id, { jobId, leaseId, postingKey, mode: mode as RecheckMode, reason, retryAfterSeconds }, allowedOrigins);
     return result.accepted ? NextResponse.json(result)
       : extensionError("stale_recheck_lease", "The check lease expired or the posting changed.", 409);
   }

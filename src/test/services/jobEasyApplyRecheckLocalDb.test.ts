@@ -141,4 +141,53 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
     expect((await post({ action: "report", jobId: before.jobId, leaseId: before.leaseId,
       postingKey: before.postingKey, mode: "native" })).status).toBe(409);
   });
+
+  it("defers a rate-limited posting without spending a retry or publishing a classification", async () => {
+    const jobId = randomUUID();
+    const postingKey = "linkedin:123789";
+    await client!.query("INSERT INTO jobs(id,apply_url) VALUES ($1,$2)", [jobId, `${linkedIn}/jobs/view/123789/`]);
+    await client!.query("INSERT INTO job_easy_apply_rechecks(job_id,posting_key,origin,attempts) VALUES($1,$2,$3,2)", [jobId, postingKey, linkedIn]);
+    const state = async () => (await client!.query(`SELECT attempts,lease_id,last_mode,
+      extract(epoch FROM next_check_at - last_checked_at)::int AS delay,
+      (SELECT count(*)::int FROM job_easy_apply_checks WHERE job_id=q.job_id) AS observations
+      FROM job_easy_apply_rechecks q WHERE q.job_id=$1`, [jobId])).rows[0];
+
+    const [check] = (await (await post(claim)).json()).checks;
+    const report = { action: "report", jobId, leaseId: check.leaseId, postingKey, mode: "unknown", reason: "posting_rate_limited" };
+    expect(await state()).toMatchObject({ attempts: 2, lease_id: check.leaseId });
+    for (const invalid of [{ ...report, retryAfterSeconds: -1 }, { ...report, retryAfterSeconds: 86401 },
+      { ...report, retryAfterSeconds: "900" }, { ...report, mode: "native" },
+      { ...report, reason: "posting_sign_in_required", retryAfterSeconds: 900 }]) expect((await post(invalid)).status).toBe(400);
+    expect((await post({ ...report, retryAfterSeconds: 900 }, otherToken)).status).toBe(409);
+    expect(await (await post({ ...report, retryAfterSeconds: 900 })).json()).toEqual({ accepted: true, tagSaved: false, retryAfterSeconds: 900 });
+    expect(await state()).toEqual({ attempts: 2, lease_id: null, last_mode: "unknown", delay: 900, observations: 0 });
+    expect((await (await post(claim)).json()).checks).toEqual([]);
+
+    await client!.query("UPDATE job_easy_apply_rechecks SET next_check_at=now() WHERE job_id=$1", [jobId]);
+    const [retry] = (await (await post(claim)).json()).checks;
+    expect(await (await post({ ...report, leaseId: retry.leaseId })).json()).toEqual({ accepted: true, tagSaved: false, retryAfterSeconds: 300 });
+    expect(await state()).toMatchObject({ attempts: 2, delay: 300 });
+
+    await client!.query("UPDATE job_easy_apply_rechecks SET next_check_at=now() WHERE job_id=$1", [jobId]);
+    const [observation] = (await (await post(claim)).json()).checks;
+    expect(await (await post({ ...report, leaseId: observation.leaseId, reason: "posting_sign_in_required" })).json())
+      .toEqual({ accepted: true, tagSaved: false });
+    expect(await state()).toMatchObject({ attempts: 3, delay: 86400 });
+  });
+
+  it("discovers only origins configured by TalentOS even when a verifier advertises more", async () => {
+    const liJob = randomUUID(), indeedJob = randomUUID();
+    await client!.query("INSERT INTO jobs(id,apply_url) VALUES ($1,$2),($3,$4)",
+      [liJob, `${linkedIn}/jobs/view/123900/`, indeedJob, `${indeed}/viewjob?jk=acd056789abcdef1`]);
+    await client!.query("UPDATE job_easy_apply_recheck_scan SET after_job_id=NULL,next_scan_at=now()");
+    vi.stubEnv("EASY_APPLY_RECHECK_ALLOWED_ORIGINS", linkedIn);
+    try {
+      const [leased] = (await (await post({ ...claim, origins: [indeed, linkedIn] })).json()).checks;
+      expect(leased).toMatchObject({ jobId: liJob, postingKey: "linkedin:123900" });
+      expect((await client!.query("SELECT job_id FROM job_easy_apply_rechecks WHERE job_id=ANY($1::uuid[])", [[liJob, indeedJob]])).rows)
+        .toEqual([{ job_id: liJob }]);
+    } finally {
+      vi.stubEnv("EASY_APPLY_RECHECK_ALLOWED_ORIGINS", `${linkedIn},${indeed}`);
+    }
+  });
 });

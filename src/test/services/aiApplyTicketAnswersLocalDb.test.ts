@@ -38,7 +38,8 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
     await db.client.query(`CREATE TEMP TABLE candidates(id uuid PRIMARY KEY,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text);
       CREATE TEMP TABLE jobs(id uuid PRIMARY KEY,is_active boolean,apply_url text,source_url text,title text);
       CREATE TEMP TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,applied_at timestamptz,ae_applied_at timestamptz,application_stage text,ae_stage text);
-      CREATE TEMP TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY,application_id uuid,candidate_id uuid,job_id uuid,job_url text,queue_lane text,status text,result jsonb,created_at timestamptz,completed_at timestamptz DEFAULT now(),browser_policy jsonb);`);
+      CREATE TEMP TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY,application_id uuid,candidate_id uuid,job_id uuid,job_url text,queue_lane text,status text,result jsonb,created_at timestamptz,completed_at timestamptz DEFAULT now(),browser_policy jsonb);
+      CREATE TEMP TABLE browser_worker_queue_routing_events(id uuid,application_id uuid,reason text,requested_by uuid,created_at timestamptz);`);
     await db.client.query((await readFile("sql/neon_fixes/136_candidate_application_facts.sql", "utf8"))
       .replace("CREATE TABLE IF NOT EXISTS candidate_application_facts", "CREATE TEMP TABLE candidate_application_facts"));
     await db.client.query("INSERT INTO candidates(id) VALUES ($1),($2)", [candidate, otherCandidate]);
@@ -103,8 +104,7 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
         CREATE TEMP TABLE browser_worker_submission_attempts(request_id uuid,status text,expires_at timestamptz,observed_reason text,
           observed_at timestamptz,confirmed_at timestamptz,external_reference text);
         CREATE TEMP TABLE browser_worker_queue_workers(id uuid,label text);
-        CREATE TEMP TABLE profiles(user_id uuid,display_name text);
-        CREATE TEMP TABLE browser_worker_queue_routing_events(id uuid,application_id uuid,reason text,requested_by uuid,created_at timestamptz);`);
+        CREATE TEMP TABLE profiles(user_id uuid,display_name text);`);
       const pc = randomUUID(), foreign = randomUUID(), earlier = randomUUID();
       await db.client!.query("INSERT INTO browser_worker_queue_workers VALUES($1,'Synthetic PC')",[pc]);
       await db.client!.query("UPDATE browser_worker_queue_jobs SET worker_id=$1,attempt=1 WHERE id=$2",[pc,requestId]);

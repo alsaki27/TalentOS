@@ -2,12 +2,16 @@ import { queryOne } from "@/server/db/neon";
 import { effectivePostingKeySql } from "@/server/repositories/jobEasyApplyRepository";
 
 export const RECHECK_POLL_SECONDS = 60;
+export const RECHECK_RATE_LIMIT_REASON = "posting_rate_limited";
+export const RECHECK_DEFAULT_RATE_LIMIT_SECONDS = 300;
+export const RECHECK_MIN_RATE_LIMIT_SECONDS = 30;
+export const RECHECK_MAX_RATE_LIMIT_SECONDS = 86400;
 const SCAN_BATCH = 500;
 const effectiveUrl = "coalesce(nullif(btrim(j.apply_url), ''), nullif(btrim(j.source_url), ''))";
 const postingKey = effectivePostingKeySql("j");
-const postingOrigin = `CASE WHEN split_part(${postingKey}, ':', 1) = 'linkedin'
+const postingOrigin = (key: string, url: string) => `CASE WHEN split_part(${key}, ':', 1) = 'linkedin'
   THEN 'https://www.linkedin.com'
-  ELSE 'https://' || lower(substring(${effectiveUrl} from '(?i)^https://([^:/?#]+)')) END`;
+  ELSE 'https://' || lower(substring(${url} from '(?i)^https://([^:/?#]+)')) END`;
 
 export type RecheckMode = "native" | "external" | "closed" | "unknown";
 
@@ -32,18 +36,18 @@ export function isSupportedRecheckOrigin(value: string): boolean {
 }
 
 export function configuredRecheckOrigins(): string[] {
-  return (process.env.EASY_APPLY_RECHECK_ALLOWED_ORIGINS ?? "")
-    .split(",").map(origin => origin.trim()).filter(isSupportedRecheckOrigin);
+  return [...new Set((process.env.EASY_APPLY_RECHECK_ALLOWED_ORIGINS ?? "")
+    .split(",").map(origin => origin.trim()).filter(isSupportedRecheckOrigin))];
 }
 
 // Advance through the jobs primary key so old rows and every intake path get
 // a turn. A single cursor lets multiple verifiers share a bounded scan.
-async function discoverRechecks() {
+async function discoverRechecks(allowedOrigins: readonly string[]) {
   await queryOne(`WITH cursor AS MATERIALIZED (
     SELECT after_job_id FROM job_easy_apply_recheck_scan
     WHERE singleton AND next_scan_at <= now() FOR UPDATE SKIP LOCKED
   ), batch AS MATERIALIZED (
-    SELECT j.id, j.is_active, ${postingKey} AS posting_key, ${postingOrigin} AS origin
+    SELECT j.id, j.is_active, ${postingKey} AS posting_key, ${effectiveUrl} AS posting_url
     FROM cursor CROSS JOIN LATERAL (
       SELECT id, is_active, apply_url, source_url FROM jobs
       WHERE id > coalesce(cursor.after_job_id, '00000000-0000-0000-0000-000000000000'::uuid)
@@ -51,8 +55,9 @@ async function discoverRechecks() {
     ) j
   ), queued AS (
     INSERT INTO job_easy_apply_rechecks AS existing (job_id, posting_key, origin)
-    SELECT b.id, b.posting_key, b.origin FROM batch b
-    WHERE b.is_active IS TRUE AND b.posting_key IS NOT NULL AND b.origin IS NOT NULL
+    SELECT b.id, b.posting_key, origin.value FROM batch b
+    CROSS JOIN LATERAL (SELECT ${postingOrigin("b.posting_key", "b.posting_url")} AS value) origin
+    WHERE b.is_active IS TRUE AND b.posting_key IS NOT NULL AND origin.value=ANY($1::text[])
       AND NOT EXISTS (
         SELECT 1 FROM job_easy_apply_checks e
         WHERE e.job_id=b.id AND e.posting_key=b.posting_key AND e.mode='native'
@@ -69,7 +74,7 @@ async function discoverRechecks() {
       THEN (SELECT id FROM batch ORDER BY id DESC LIMIT 1) END,
       next_scan_at=now() + interval '30 seconds'
   WHERE s.singleton AND EXISTS (SELECT 1 FROM cursor)
-  RETURNING (SELECT count(*) FROM queued) AS discovered`);
+  RETURNING (SELECT count(*) FROM queued) AS discovered`, [allowedOrigins]);
 }
 
 function publicPostingUrl(row: ClaimRow): string {
@@ -86,24 +91,34 @@ function publicPostingUrl(row: ClaimRow): string {
   return url.href;
 }
 
-export async function claimEasyApplyRecheck(keyId: string, origins: readonly string[]) {
-  await discoverRechecks();
+export async function claimEasyApplyRecheck(keyId: string, origins: readonly string[], allowedOrigins: readonly string[]) {
+  await discoverRechecks(allowedOrigins);
+  // The ready index starts with origin. Find the earliest eligible row within
+  // each allowed origin before comparing their results to choose one lease.
   const row = await queryOne<ClaimRow>(`WITH ready AS MATERIALIZED (
-    SELECT q.job_id, q.posting_key, ${effectiveUrl} AS effective_url
-    FROM job_easy_apply_rechecks q JOIN jobs j ON j.id=q.job_id
-    WHERE j.is_active IS TRUE AND q.posting_key=${postingKey} AND q.origin=${postingOrigin}
-      AND q.origin=ANY($2::text[]) AND q.next_check_at<=now()
-      AND (q.lease_expires_at IS NULL OR q.lease_expires_at<=now())
-      AND NOT EXISTS (
-        SELECT 1 FROM job_easy_apply_checks e WHERE e.job_id=q.job_id
-          AND e.posting_key=q.posting_key AND e.mode='native'
-      )
-    ORDER BY q.next_check_at, q.job_id LIMIT 1 FOR UPDATE OF q SKIP LOCKED
+    SELECT candidate.* FROM unnest($2::text[]) AS allowed(origin)
+    CROSS JOIN LATERAL (
+      SELECT q.job_id, q.posting_key, posting.effective_url, q.next_check_at
+      FROM job_easy_apply_rechecks q
+      JOIN LATERAL (
+        SELECT ${effectiveUrl} AS effective_url FROM jobs j
+        WHERE j.id=q.job_id AND j.is_active IS TRUE
+          AND q.posting_key=${postingKey} AND q.origin=${postingOrigin("q.posting_key", effectiveUrl)}
+          AND NOT EXISTS (
+            SELECT 1 FROM job_easy_apply_checks e WHERE e.job_id=q.job_id
+              AND e.posting_key=q.posting_key AND e.mode='native'
+          )
+        LIMIT 1
+      ) posting ON true
+      WHERE q.origin=allowed.origin AND q.next_check_at<=now()
+        AND (q.lease_expires_at IS NULL OR q.lease_expires_at<=now())
+      ORDER BY q.next_check_at, q.job_id LIMIT 1 FOR UPDATE OF q SKIP LOCKED
+    ) candidate
+    ORDER BY candidate.next_check_at, candidate.job_id LIMIT 1
   )
   UPDATE job_easy_apply_rechecks q SET
     lease_id=gen_random_uuid(), lease_key_id=$1, lease_started_at=now(),
-    lease_expires_at=now()+interval '2 minutes', next_check_at=now()+interval '10 minutes',
-    attempts=least(15, q.attempts+1)
+    lease_expires_at=now()+interval '2 minutes', next_check_at=now()+interval '10 minutes'
   FROM ready WHERE q.job_id=ready.job_id
   RETURNING q.job_id,q.lease_id,q.posting_key,ready.effective_url,to_jsonb(q.lease_expires_at) AS lease_expires_at`,
   [keyId, origins]);
@@ -123,15 +138,18 @@ export interface EasyApplyRecheckResult {
   postingKey: string;
   mode: RecheckMode;
   reason?: string;
+  retryAfterSeconds?: number;
 }
 
 export async function recordEasyApplyRecheck(keyId: string, result: EasyApplyRecheckResult, origins: readonly string[]) {
+  const retryAfterSeconds = result.mode === "unknown" && result.reason === RECHECK_RATE_LIMIT_REASON
+    ? result.retryAfterSeconds ?? RECHECK_DEFAULT_RATE_LIMIT_SECONDS : null;
   const outcome = await queryOne<{ accepted: boolean; tag_saved: boolean }>(`WITH verified_lease AS MATERIALIZED (
     SELECT q.job_id,q.posting_key,q.lease_started_at
     FROM job_easy_apply_rechecks q JOIN jobs j ON j.id=q.job_id
     WHERE q.job_id=$1 AND q.lease_id=$2 AND q.lease_key_id=$3 AND q.posting_key=$4
       AND q.lease_expires_at>now() AND j.is_active IS TRUE
-      AND q.posting_key=${postingKey} AND q.origin=${postingOrigin} AND q.origin=ANY($7::text[])
+      AND q.posting_key=${postingKey} AND q.origin=${postingOrigin("q.posting_key", effectiveUrl)} AND q.origin=ANY($7::text[])
     FOR UPDATE OF q,j
   ), recorded AS (
     INSERT INTO job_easy_apply_checks AS existing
@@ -145,14 +163,17 @@ export async function recordEasyApplyRecheck(keyId: string, result: EasyApplyRec
     UPDATE job_easy_apply_rechecks q SET
       last_mode=$5,last_reason=$6,last_checked_at=now(),last_checked_by_key_id=$3,
       lease_id=NULL,lease_key_id=NULL,lease_started_at=NULL,lease_expires_at=NULL,
+      attempts=CASE WHEN $8::integer IS NULL THEN least(15,q.attempts+1) ELSE q.attempts END,
       next_check_at=now()+CASE
-        WHEN $5 IN ('external','closed','native') OR q.attempts>=3 THEN interval '1 day'
-        WHEN q.attempts=2 THEN interval '2 hours'
+        WHEN $8::integer IS NOT NULL THEN make_interval(secs=>$8)
+        WHEN $5 IN ('external','closed','native') OR q.attempts>=2 THEN interval '1 day'
+        WHEN q.attempts=1 THEN interval '2 hours'
         ELSE interval '30 minutes' END
     FROM verified_lease v WHERE q.job_id=v.job_id RETURNING q.job_id
   )
   SELECT EXISTS(SELECT 1 FROM completed) AS accepted,
     EXISTS(SELECT 1 FROM recorded WHERE mode='native') AS tag_saved`,
-  [result.jobId, result.leaseId, keyId, result.postingKey, result.mode, result.reason ?? null, origins]);
-  return { accepted: outcome?.accepted === true, tagSaved: outcome?.tag_saved === true };
+  [result.jobId, result.leaseId, keyId, result.postingKey, result.mode, result.reason ?? null, origins, retryAfterSeconds]);
+  return { accepted: outcome?.accepted === true, tagSaved: outcome?.tag_saved === true,
+    ...(outcome?.accepted && retryAfterSeconds !== null ? { retryAfterSeconds } : {}) };
 }

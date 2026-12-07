@@ -11,7 +11,8 @@ import { aiApplyDetails, aiApplyDetailsJoins, aiApplyOwnsTicket, aiApplyStateJoi
 import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
 import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
 import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
-import { approveAiTicketAnswer } from "@/server/services/aiApplyTicketAnswers";
+import { approveAiTicketAnswer, getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
+import { listMissingApplicationQuestions } from "@/server/services/candidateApplicationFactsService";
 import { completeAiApplyHandoff, recoverForPollingPc, resumeAnsweredAiRuns } from "@/server/services/aiApplyStaffRecovery";
 import { answerEvidenceSql } from '@/server/services/aiApplyRecoveryEvidence';
 import { getAiApplyRun } from "@/server/repositories/aiApplyRun";
@@ -679,13 +680,13 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }
   });
 
-  async function resetFixture(reason = "unsupported_open_control", terminal = true) {
+  async function resetFixture(reason = "unsupported_open_control", terminal = true, jobUrl = "https://www.linkedin.com/jobs/view/12345/") {
     const client = db.client!;
     const owner = randomUUID(), posting = randomUUID(), ticket = randomUUID(), pc = randomUUID();
     const version = randomUUID(), exportId = randomUUID(), lane = randomUUID();
     const workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
     await client.query("INSERT INTO candidates VALUES($1,'active','applying','Reset candidate')", [owner]);
-    await client.query("INSERT INTO jobs VALUES($1,'Reset employer','Engineer','https://www.linkedin.com/jobs/view/12345/',null,true)", [posting]);
+    await client.query("INSERT INTO jobs VALUES($1,'Reset employer','Engineer',$2,null,true)", [posting,jobUrl]);
     await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
         tailored_resume_version_id,ae_reviewed_at,ae_reviewed_by_user_id)
       VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',$4,now(),$5)`,
@@ -695,8 +696,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await client.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'reset.pdf',now(),now())", [exportId,ticket,version,"c".repeat(64)]);
     await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
         advertised_candidate_ids,browser_submission_origins)
-      VALUES($1,'Reset PC',$2,$3,ARRAY[$4::uuid],ARRAY['https://www.linkedin.com'])`,
-    [pc,createHash("sha256").update(workerKey).digest("hex"),actor,owner]);
+      VALUES($1,'Reset PC',$2,$3,ARRAY[$4::uuid],ARRAY[$5::text])`,
+    [pc,createHash("sha256").update(workerKey).digest("hex"),actor,owner,new URL(jobUrl).origin]);
     const first = await routeAiApplyTicket(ticket,actor,"reset-fixture:"+ticket);
     expect(first.status).toBe("queued");
     const finish = async () => {
@@ -713,17 +714,74 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     return {owner,posting,ticket,pc,version,exportId,lane,workerKey,run:first.requestId!,expected,oldRun,finish};
   }
 
-  async function pollResetPool(workerKey: string, owner: string) {
+  async function pollResetPool(workerKey: string, owner: string, origin = "https://www.linkedin.com", profileVersion = "reset-pool-profile") {
     const response = await claimQueueRoute(new Request("http://127.0.0.1/api/browser-worker/v3/claims", {
       method:"POST",headers:{Authorization:"Bearer "+workerKey,"Content-Type":"application/json"},
-      body:JSON.stringify({profiles:[{candidateId:owner,profileRef:owner,profileVersion:"reset-pool-profile"}],
-        browserSubmissionOrigins:["https://www.linkedin.com"]}),
+      body:JSON.stringify({profiles:[{candidateId:owner,profileRef:owner,profileVersion}],
+        browserSubmissionOrigins:[origin]}),
     }));
     if (response.status === 204) return null;
     const body = await response.json();
     expect({status:response.status,error:body.error}).toEqual({status:200,error:undefined});
     return body as NonNullable<Awaited<ReturnType<typeof claimBrowserQueueJob>>>;
   }
+
+  it("keeps an employer sign-in blocker held across ordinary polls and consumes an explicit reset once", async () => {
+    const origin = "https://careers.example.org";
+    vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES", JSON.stringify([{
+      origin, receiptUrl: origin + "/confirmation", submitLabel: "Submit application",
+      confirmationHeading: "Application received", referenceLabel: "Application ID", postingLinkLabel: "Job posting",
+    }]));
+    try {
+      const f = await resetFixture("employer_sign_in_required", false, origin + "/jobs/42");
+      const first = await pollResetPool(f.workerKey, f.owner, origin);
+      expect(first).toMatchObject({ requestId: f.run, browserPolicy: { origin } });
+      await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": first!.leaseToken,
+      } }), f.run, { status: "needs_human", reason: "employer_sign_in_required" });
+      const oldRun = await f.oldRun();
+
+      expect(await pollResetPool(f.workerKey, f.owner, origin)).toBeNull();
+      expect(await pollResetPool(f.workerKey, f.owner, origin, "updated-profile")).toBeNull();
+      expect((await read(f.ticket)).details).toMatchObject({ requestId: f.run, reason: "employer_sign_in_required" });
+
+      expect(await resetAiApplyActivity(f.ticket, actor, await f.expected())).toMatchObject({ status: "queued", requestId: null, reason: null });
+      expect((await read(f.ticket)).details).toMatchObject({ status: "queued", reason: "staff_reset_waiting_worker", missingQuestions: [] });
+      const next = await pollResetPool(f.workerKey, f.owner, origin);
+      expect(next).toMatchObject({ attempt: 1, manifest: { applicationId: f.ticket } });
+      expect(next!.requestId).not.toBe(f.run);
+      expect(await pollResetPool(f.workerKey, f.owner, origin)).toBeNull();
+      expect(await f.oldRun()).toEqual(oldRun);
+      expect((await db.client!.query("SELECT count(*)::int AS total FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].total).toBe(2);
+    } finally { vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES", undefined); }
+  });
+
+  it("clears a reset ticket’s current questions while retaining old reports and accepting a new report", async () => {
+    const f = await resetFixture("missing_required_answers", false);
+    const oldQuestion = "Can you work weekends?";
+    const nextQuestion = "Can you work holidays?";
+    const reportQuestions = (claim: NonNullable<Awaited<ReturnType<typeof pollResetPool>>>, question: string) =>
+      recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim.leaseToken,
+      } }), claim.requestId, { status: "needs_human", reason: "missing_required_answers", missingQuestions: [question] });
+    await reportQuestions((await pollResetPool(f.workerKey, f.owner))!, oldQuestion);
+    const oldRun = await f.oldRun();
+    const profileQuestions = async () => (await listMissingApplicationQuestions(f.owner, {}, [])).map(q => q.question);
+    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [oldQuestion] });
+    expect(await profileQuestions()).toEqual([oldQuestion]);
+
+    await resetAiApplyActivity(f.ticket, actor, await f.expected());
+    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: null, questions: [] });
+    expect(await profileQuestions()).toEqual([]);
+    await expect(approveAiTicketAnswer(f.ticket, actor, { question: oldQuestion, valueType: "boolean", answer: true })).rejects.toMatchObject({ status: 409 });
+
+    const next = await pollResetPool(f.workerKey, f.owner);
+    expect(next!.requestId).not.toBe(f.run);
+    await reportQuestions(next!, nextQuestion);
+    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [nextQuestion] });
+    expect(await profileQuestions()).toEqual([nextQuestion]);
+    expect(await f.oldRun()).toEqual(oldRun);
+  });
 
   it("automatically claims a reviewed PDF-blocked ticket when the selected approved export arrives", async () => {
     const client = db.client!;
