@@ -1,5 +1,6 @@
 import { queryOne } from "@/server/db/neon";
 import { effectivePostingKeySql } from "@/server/repositories/jobEasyApplyRepository";
+import { APPLICATION_QUEUE_EXCLUDED_STAGES, APPLICATION_QUEUE_LIFECYCLE_SQL, APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "@/server/repositories/applicationQueueScope";
 
 export const RECHECK_POLL_SECONDS = 60;
 export const RECHECK_RATE_LIMIT_REASON = "posting_rate_limited";
@@ -12,6 +13,12 @@ const postingKey = effectivePostingKeySql("j");
 const postingOrigin = (key: string, url: string) => `CASE WHEN split_part(${key}, ':', 1) = 'linkedin'
   THEN 'https://www.linkedin.com'
   ELSE 'https://' || lower(substring(${url} from '(?i)^https://([^:/?#]+)')) END`;
+const excludedApplicationStages = APPLICATION_QUEUE_EXCLUDED_STAGES.map(stage => `'${stage}'`).join(", ");
+const inRecheckScope = `j.is_active IS TRUE AND (
+  j.created_at BETWEEN now() - interval '72 hours' AND now()
+  OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.candidate_id IS NOT NULL
+    AND ${APPLICATION_QUEUE_TICKET_SOURCE_SQL} AND ${APPLICATION_QUEUE_LIFECYCLE_SQL} NOT IN (${excludedApplicationStages}))
+)`;
 
 export type RecheckMode = "native" | "external" | "closed" | "unknown";
 
@@ -47,17 +54,20 @@ async function discoverRechecks(allowedOrigins: readonly string[]) {
     SELECT after_job_id FROM job_easy_apply_recheck_scan
     WHERE singleton AND next_scan_at <= now() FOR UPDATE SKIP LOCKED
   ), batch AS MATERIALIZED (
-    SELECT j.id, j.is_active, ${postingKey} AS posting_key, ${effectiveUrl} AS posting_url
+    SELECT j.*
     FROM cursor CROSS JOIN LATERAL (
-      SELECT id, is_active, apply_url, source_url FROM jobs
+      SELECT id, is_active, apply_url, source_url, created_at FROM jobs
       WHERE id > coalesce(cursor.after_job_id, '00000000-0000-0000-0000-000000000000'::uuid)
       ORDER BY id LIMIT ${SCAN_BATCH}
     ) j
+  ), eligible AS MATERIALIZED (
+    SELECT j.id, ${postingKey} AS posting_key, ${effectiveUrl} AS posting_url
+    FROM batch j WHERE ${inRecheckScope}
   ), queued AS (
     INSERT INTO job_easy_apply_rechecks AS existing (job_id, posting_key, origin)
-    SELECT b.id, b.posting_key, origin.value FROM batch b
+    SELECT b.id, b.posting_key, origin.value FROM eligible b
     CROSS JOIN LATERAL (SELECT ${postingOrigin("b.posting_key", "b.posting_url")} AS value) origin
-    WHERE b.is_active IS TRUE AND b.posting_key IS NOT NULL AND origin.value=ANY($1::text[])
+    WHERE b.posting_key IS NOT NULL AND origin.value=ANY($1::text[])
       AND NOT EXISTS (
         SELECT 1 FROM job_easy_apply_checks e
         WHERE e.job_id=b.id AND e.posting_key=b.posting_key AND e.mode='native'
@@ -102,8 +112,8 @@ async function claimNextRecheck(keyId: string, origins: readonly string[], allow
       FROM job_easy_apply_rechecks q
       JOIN LATERAL (
         SELECT ${effectiveUrl} AS effective_url FROM jobs j
-        WHERE j.id=q.job_id AND j.is_active IS TRUE
-          AND q.posting_key=${postingKey} AND q.origin=${postingOrigin("q.posting_key", effectiveUrl)}
+        WHERE j.id=q.job_id AND CASE WHEN ${inRecheckScope} THEN
+          q.posting_key=${postingKey} AND q.origin=${postingOrigin("q.posting_key", effectiveUrl)} ELSE FALSE END
           AND NOT EXISTS (
             SELECT 1 FROM job_easy_apply_checks e WHERE e.job_id=q.job_id
               AND e.posting_key=q.posting_key AND e.mode='native'
@@ -130,7 +140,7 @@ async function claimExactRecheck(keyId: string, origins: readonly string[], jobI
   const samePosting = "(existing.posting_key,existing.origin)=(EXCLUDED.posting_key,EXCLUDED.origin)";
   return queryOne<ClaimRow>(`WITH posting AS MATERIALIZED (
     SELECT j.id, ${postingKey} AS posting_key, ${effectiveUrl} AS effective_url
-    FROM jobs j WHERE j.id=$3 AND j.is_active IS TRUE
+    FROM jobs j WHERE j.id=$3 AND ${inRecheckScope}
   ), target AS MATERIALIZED (
     SELECT p.*, ${postingOrigin("p.posting_key", "p.effective_url")} AS origin
     FROM posting p WHERE p.posting_key IS NOT NULL AND NOT EXISTS (

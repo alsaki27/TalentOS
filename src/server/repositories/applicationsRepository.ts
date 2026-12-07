@@ -9,8 +9,9 @@ import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
 import { approvedPdfArchiveSql } from "./applicationResumeExportsRepository";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
 import { query, queryOne, execute, sql } from "@/server/db/neon";
+import { APPLICATION_QUEUE_EXCLUDED_STAGES, APPLICATION_QUEUE_LIFECYCLE_SQL, APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "./applicationQueueScope";
 
-export const APPLICATION_QUEUE_TICKET_SOURCE_SQL = "COALESCE(a.source_type, '') <> 'custom_interview'";
+export { APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "./applicationQueueScope";
 
 export type ApplicationSourceType = "base_resume" | "original_resume" | "blank" | "manual" | "email_confirmation" | "custom_interview" | null;
 
@@ -180,7 +181,7 @@ export interface ListApplicationsQuery {
   userEmail?: string | null;
   userDisplayName?: string | null;
   userRole?: string;
-  /** Statuses to hide from the queue. Defaults to DEFAULT_EXCLUDED_STATUSES
+  /** Statuses to hide from the queue. Defaults to APPLICATION_QUEUE_EXCLUDED_STAGES
    *  (the terminal/archived ones). Pass [] to show every status - the
    *  caller does this whenever the AE has already narrowed results with an
    *  explicit Status or Stage selection, so that choice is always honored
@@ -583,18 +584,6 @@ export async function findExistingCandidateIdsForJob(
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 50;
 
-// The Application Queue previously showed a ticket only when `status` was
-// exactly one of assigned/stacked/in_progress (an allowlist) - written
-// before the AI email-triage pipeline started writing interview/offer/
-// replied/rejected directly onto `status` (see applyEmailStageDecision in
-// gmailSyncService.ts). Any ticket the AI moved to one of those newer
-// statuses silently vanished from the queue even though it was still
-// active, unresolved work - confirmed live: 85 tickets sitting at
-// ae_stage='in_ai_pipeline' with status IN ('interview','replied') were
-// invisible regardless of any filter selection. Flipped to a denylist of
-// the genuinely terminal/archived statuses instead, so every other status
-// - old or new - stays visible by default.
-const DEFAULT_EXCLUDED_STATUSES = ["applied", "rejected", "withdrawn"];
 const MAX_PAGE_SIZE = 200;
 
 /**
@@ -718,12 +707,12 @@ export async function listApplicationQueue(
   const activityCutoff = minutes && minutes > 0 && minutes <= 10080
     ? new Date(now.getTime() - minutes * 60_000).toISOString()
     : null;
-  const lifecycleStage = `COALESCE(a.application_stage, CASE WHEN a.status = 'replied' THEN 'screening' ELSE a.status::text END)`;
+  const lifecycleStage = APPLICATION_QUEUE_LIFECYCLE_SQL;
   const aiEnabled = isAiApplyQueueEnabled();
   const aiView = ["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy"].includes(queryParams.view ?? "");
   const easyApplyCheck = easyApplyProjectionSql();
   const excludeStatuses = queryParams.excludeStatuses ?? (
-    aiView || lifecycleStageFilter || aeStageFilter === "applied" ? [] : DEFAULT_EXCLUDED_STATUSES
+    aiView || lifecycleStageFilter || aeStageFilter === "applied" ? [] : APPLICATION_QUEUE_EXCLUDED_STAGES
   );
   const params = [
     excludeStatuses, search, `%${search}%`, queryParams.owner || "", queryParams.priority || "", queryParams.review || "",

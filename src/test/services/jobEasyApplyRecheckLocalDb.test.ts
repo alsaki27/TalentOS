@@ -40,7 +40,9 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
     await client.query(`CREATE SCHEMA ${schema}; SET search_path TO ${schema};
       CREATE TABLE profiles(user_id uuid PRIMARY KEY, is_active boolean);
       CREATE TABLE jobs(id uuid PRIMARY KEY, posted_at date, apply_url text, source_url text,
-        is_active boolean DEFAULT true);
+        is_active boolean DEFAULT true, created_at timestamptz DEFAULT now());
+      CREATE TABLE applications(job_id uuid, candidate_id uuid, status text, application_stage text, source_type text);
+      CREATE INDEX applications_job_idx ON applications(job_id);
       CREATE TABLE extension_api_keys(id uuid PRIMARY KEY, key_hash text, label text,
         scopes text[], candidate_id uuid, owner_user_id uuid, revoked_at timestamptz, last_used_at timestamptz);`);
     for (const migration of ["159_job_easy_apply_checks.sql", "160_easy_apply_original_posting_age.sql", "161_easy_apply_rechecks.sql"]) {
@@ -248,5 +250,60 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
     expect((await (await post(selected)).json()).checks).toEqual([]);
     expect((await client!.query("SELECT posting_key,mode,checked_by_user_id FROM job_easy_apply_checks WHERE job_id=$1", [jobId])).rows)
       .toEqual([{ posting_key: "linkedin:123904", mode: "native", checked_by_user_id: owner }]);
+  });
+
+  it("discovers recent TalentOS additions and older candidate work while skipping ineligible backlog rows", async () => {
+    const candidate = randomUUID();
+    const fixtures = [
+      { id: randomUUID(), posting: "123910", age: 71, active: true, eligible: true },
+      { id: randomUUID(), posting: "123911", age: 360, active: true, stage: "ready_for_application", status: "in_progress", eligible: true },
+      { id: randomUUID(), posting: "123912", age: 360, active: true, status: "replied", eligible: true },
+      { id: randomUUID(), posting: "123913", age: 73, active: true, eligible: false },
+      { id: randomUUID(), posting: "123914", age: 300, active: true, stage: "applied", status: "in_progress", eligible: false },
+      { id: randomUUID(), posting: "123915", age: 300, active: true, status: "rejected", eligible: false },
+      { id: randomUUID(), posting: "123916", age: 300, active: true, stage: "withdrawn", status: "assigned", eligible: false },
+      { id: randomUUID(), posting: "123917", age: 420, active: true, stage: "ready_for_review", status: "in_progress", source: "custom_interview", eligible: false },
+      { id: randomUUID(), posting: "123918", age: 1, active: false, stage: "ready_for_review", status: "in_progress", eligible: false },
+      { id: randomUUID(), posting: "123919", age: -1, active: true, eligible: false },
+    ];
+    for (const row of fixtures) {
+      // The new TalentOS job can have an old posting date and vice versa.
+      await client!.query(`INSERT INTO jobs(id,posted_at,apply_url,is_active,created_at)
+        VALUES($1,CASE WHEN $4 <= 72 THEN current_date-365 ELSE current_date END,$2,$3,now()-make_interval(hours=>$4))`,
+      [row.id, `${linkedIn}/jobs/view/${row.posting}/`, row.active, row.age]);
+      if (row.status) await client!.query("INSERT INTO applications(job_id,candidate_id,status,application_stage,source_type) VALUES($1,$2,$3,$4,$5)",
+        [row.id, candidate, row.status, row.stage ?? null, row.source ?? null]);
+    }
+    const olderUnlogged = fixtures[3];
+    await client!.query(`INSERT INTO job_easy_apply_rechecks(job_id,posting_key,origin,next_check_at)
+      VALUES($1,$2,$3,now()-interval '1 year')`, [olderUnlogged.id, `linkedin:${olderUnlogged.posting}`, linkedIn]);
+    await client!.query("UPDATE job_easy_apply_recheck_scan SET after_job_id=NULL,next_scan_at=now()");
+    const [oldestEligible] = (await (await post(claim)).json()).checks;
+    expect(oldestEligible.jobId).not.toBe(olderUnlogged.id);
+    const stored = (await client!.query("SELECT job_id,lease_id FROM job_easy_apply_rechecks WHERE job_id=ANY($1::uuid[])",
+      [fixtures.map(row => row.id)])).rows;
+    expect(stored.map(row => row.job_id).sort()).toEqual([...fixtures.filter(row => row.eligible).map(row => row.id), olderUnlogged.id].sort());
+    expect(stored.find(row => row.job_id === olderUnlogged.id)).toEqual({ job_id: olderUnlogged.id, lease_id: null });
+    for (const row of fixtures.filter(row => !row.eligible)) {
+      expect((await (await post({ ...claim, action: "claim_job", jobId: row.id })).json()).checks).toEqual([]);
+    }
+    const olderLogged = fixtures[1];
+    await client!.query("UPDATE job_easy_apply_rechecks SET next_check_at=now(),lease_expires_at=NULL WHERE job_id=$1", [olderLogged.id]);
+    expect((await (await post({ ...claim, action: "claim_job", jobId: olderLogged.id })).json()).checks)
+      .toMatchObject([{ jobId: olderLogged.id }]);
+  });
+
+  it("accepts valid evidence from a lease after the posting leaves the eligibility window", async () => {
+    const jobId = randomUUID();
+    await client!.query("INSERT INTO jobs(id,apply_url,created_at) VALUES($1,$2,now()-interval '71 hours')",
+      [jobId, `${linkedIn}/jobs/view/123920/`]);
+    const selected = { ...claim, action: "claim_job", jobId };
+    const [lease] = (await (await post(selected)).json()).checks;
+    await client!.query("UPDATE jobs SET created_at=now()-interval '73 hours' WHERE id=$1", [jobId]);
+    expect(await (await post({ action: "report", jobId, leaseId: lease.leaseId, postingKey: lease.postingKey, mode: "native" })).json())
+      .toEqual({ accepted: true, tagSaved: true });
+    expect((await (await post(selected)).json()).checks).toEqual([]);
+    expect((await client!.query(`SELECT ${easyApplyProjectionSql()} AS badge FROM jobs j WHERE id=$1`, [jobId])).rows)
+      .toEqual([{ badge: { platform: "linkedin", mode: "native", checkedAt: expect.any(String) } }]);
   });
 });

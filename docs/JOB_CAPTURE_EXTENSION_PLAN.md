@@ -10,6 +10,8 @@ For recurring link checks, also set `EASY_APPLY_RECHECKS_ENABLED=true` and `EASY
 
 For a staff-selected check, use the scoped `claim_job` action with the exact TalentOS job UUID as `jobId`. The server verifies the current posting and approved origin, then leases that job when it is due. An empty result means the requested job is unavailable, cooling down, leased or already verified. The regular `claim` action uses the oldest due work.
 
+Both claim modes check active jobs added to TalentOS in the past 72 hours and older jobs with a nonterminal candidate ticket in the Application Queue. Applied, rejected, withdrawn and custom interview tickets do not qualify an older job. The original publication date does not affect eligibility. Saved badges continue to follow the exact posting even after a job ages out of verification.
+
 ## Original capture plan
 
 A Chrome MV3 extension that captures job postings from LinkedIn, Indeed, and any generic job board, sends them into TalentOS, and falls back to the existing crawler when in-page DOM extraction fails.
