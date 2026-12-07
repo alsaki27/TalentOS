@@ -1,6 +1,6 @@
 import { queryOne } from "@/server/db/neon";
 import { effectivePostingKeySql } from "@/server/repositories/jobEasyApplyRepository";
-import { APPLICATION_QUEUE_EXCLUDED_STAGES, APPLICATION_QUEUE_LIFECYCLE_SQL, APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "@/server/repositories/applicationQueueScope";
+import { APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "@/server/repositories/applicationQueueScope";
 
 export const RECHECK_POLL_SECONDS = 60;
 export const RECHECK_RATE_LIMIT_REASON = "posting_rate_limited";
@@ -13,11 +13,10 @@ const postingKey = effectivePostingKeySql("j");
 const postingOrigin = (key: string, url: string) => `CASE WHEN split_part(${key}, ':', 1) = 'linkedin'
   THEN 'https://www.linkedin.com'
   ELSE 'https://' || lower(substring(${url} from '(?i)^https://([^:/?#]+)')) END`;
-const excludedApplicationStages = APPLICATION_QUEUE_EXCLUDED_STAGES.map(stage => `'${stage}'`).join(", ");
 const inRecheckScope = `j.is_active IS TRUE AND (
   j.created_at BETWEEN now() - interval '72 hours' AND now()
   OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.candidate_id IS NOT NULL
-    AND ${APPLICATION_QUEUE_TICKET_SOURCE_SQL} AND ${APPLICATION_QUEUE_LIFECYCLE_SQL} NOT IN (${excludedApplicationStages}))
+    AND ${APPLICATION_QUEUE_TICKET_SOURCE_SQL})
 )`;
 
 export type RecheckMode = "native" | "external" | "closed" | "unknown";

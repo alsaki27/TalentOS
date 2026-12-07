@@ -252,16 +252,16 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
       .toEqual([{ posting_key: "linkedin:123904", mode: "native", checked_by_user_id: owner }]);
   });
 
-  it("discovers recent TalentOS additions and older candidate work while skipping ineligible backlog rows", async () => {
+  it("discovers recent TalentOS additions and older candidate tickets across all stages", async () => {
     const candidate = randomUUID();
     const fixtures = [
       { id: randomUUID(), posting: "123910", age: 71, active: true, eligible: true },
       { id: randomUUID(), posting: "123911", age: 360, active: true, stage: "ready_for_application", status: "in_progress", eligible: true },
       { id: randomUUID(), posting: "123912", age: 360, active: true, status: "replied", eligible: true },
       { id: randomUUID(), posting: "123913", age: 73, active: true, eligible: false },
-      { id: randomUUID(), posting: "123914", age: 300, active: true, stage: "applied", status: "in_progress", eligible: false },
-      { id: randomUUID(), posting: "123915", age: 300, active: true, status: "rejected", eligible: false },
-      { id: randomUUID(), posting: "123916", age: 300, active: true, stage: "withdrawn", status: "assigned", eligible: false },
+      { id: randomUUID(), posting: "123914", age: 300, active: true, stage: "applied", status: "in_progress", eligible: true },
+      { id: randomUUID(), posting: "123915", age: 300, active: true, status: "rejected", eligible: true },
+      { id: randomUUID(), posting: "123916", age: 300, active: true, stage: "withdrawn", status: "assigned", eligible: true },
       { id: randomUUID(), posting: "123917", age: 420, active: true, stage: "ready_for_review", status: "in_progress", source: "custom_interview", eligible: false },
       { id: randomUUID(), posting: "123918", age: 1, active: false, stage: "ready_for_review", status: "in_progress", eligible: false },
       { id: randomUUID(), posting: "123919", age: -1, active: true, eligible: false },
@@ -287,10 +287,11 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
     for (const row of fixtures.filter(row => !row.eligible)) {
       expect((await (await post({ ...claim, action: "claim_job", jobId: row.id })).json()).checks).toEqual([]);
     }
-    const olderLogged = fixtures[1];
-    await client!.query("UPDATE job_easy_apply_rechecks SET next_check_at=now(),lease_expires_at=NULL WHERE job_id=$1", [olderLogged.id]);
-    expect((await (await post({ ...claim, action: "claim_job", jobId: olderLogged.id })).json()).checks)
-      .toMatchObject([{ jobId: olderLogged.id }]);
+    for (const row of fixtures.filter(row => row.eligible && row.age > 72)) {
+      await client!.query("UPDATE job_easy_apply_rechecks SET next_check_at=now(),lease_expires_at=NULL WHERE job_id=$1", [row.id]);
+      expect((await (await post({ ...claim, action: "claim_job", jobId: row.id })).json()).checks)
+        .toMatchObject([{ jobId: row.id }]);
+    }
   });
 
   it("accepts valid evidence from a lease after the posting leaves the eligibility window", async () => {
