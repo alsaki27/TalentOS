@@ -329,6 +329,9 @@
 
 .reason { display: grid; gap: .4rem; }
 .reason p { line-height: 1.5; }
+.proofForm, .proofForm label { display: grid; gap: .45rem; }
+.proofForm { gap: .85rem; }
+.proofForm .proofAttestation { display: flex; align-items: baseline; gap: .5rem; }
 
 .takeoverConfirm {
   display: grid;

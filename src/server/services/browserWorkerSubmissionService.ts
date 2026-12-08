@@ -10,6 +10,7 @@ import { resolveBrowserSubmissionFacts, signSubmissionGrant, SUBMISSION_FACTS_DI
   verifiedSubmissionReceipt, type SubmissionBinding } from "./browserWorkerSubmissionProvider";
 
 import { configuredEmployerPolicies, currentBrowserPolicySql, parseBrowserPolicy, pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
+import { readStaffSubmissionProof } from "./staffSubmissionProof";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const digest = /^[a-f0-9]{64}$/;
@@ -184,10 +185,13 @@ export async function recordSubmissionObservation(request: Request, requestId: s
 
 export async function retryStoredBrowserReceipt(applicationId: string, staffId: string) {
   if (!uuid.test(applicationId)) throw new BrowserWorkerQueueError(400, "Invalid application ID");
-  const saved = await queryOne<{ request_id: string; receipt: unknown; evidence: string }>(
-    `SELECT request_id,receipt,to_jsonb(s)->>'evidence_type' AS evidence FROM browser_worker_submission_attempts s WHERE application_id=$1
+  const saved = await queryOne<{ request_id: string; id: string; receipt: {kind?: string}; evidence: string; status: string }>(
+    `SELECT request_id,id,status,receipt,to_jsonb(s)->>'evidence_type' AS evidence FROM browser_worker_submission_attempts s WHERE application_id=$1
        AND status IN ('receipt_sync_pending','submitted') AND receipt IS NOT NULL`, [applicationId]);
   if (!saved) throw new BrowserWorkerQueueError(409, "This ticket has no verified receipt to synchronize");
+  if (saved.evidence === "worker_browser" && saved.receipt.kind === "staff_verified_worker_submission" && saved.status === "submitted") {
+    return {requestId:saved.request_id,attemptId:saved.id,status:"submitted" as const,duplicate:true};
+  }
   if (saved.evidence === "worker_browser") return recordEmployerProof(null, saved.request_id, saved.receipt, staffId);
   return reconcileBrowserSubmission(saved.request_id, saved.receipt, staffId);
 }
@@ -215,8 +219,10 @@ async function recordEmployerProof(request: Request | null, requestId: string, i
     throw new BrowserWorkerQueueError(400, "Invalid worker browser receipt");
   }
   const receipt = input as Record<string, unknown>;
+  const postingConfirmation = receipt.confirmationKind === "linkedin_posting_applied";
   if (typeof receipt.attemptId !== "string" || !uuid.test(receipt.attemptId) ||
-      typeof receipt.externalReference !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(receipt.externalReference) ||
+      typeof receipt.jobUrl !== "string" || typeof receipt.receiptUrl !== "string" ||
+      (!postingConfirmation && (typeof receipt.externalReference !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(receipt.externalReference))) ||
       typeof receipt.appliedAt !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(receipt.appliedAt)) {
     throw new BrowserWorkerQueueError(400, "Invalid worker browser receipt fields");
   }
@@ -231,26 +237,79 @@ async function recordEmployerProof(request: Request | null, requestId: string, i
   const policy = parseBrowserPolicy(attempt?.policy, attempt?.jobUrl);
   const time = Date.parse(receipt.appliedAt);
   if (!attempt || !policy || receipt.jobUrl !== attempt.jobUrl || receipt.receiptUrl !== policy.receiptUrl ||
+      (postingConfirmation && !("kind" in policy && policy.kind === "linkedin_easy_apply")) ||
       !Number.isFinite(time) || new Date(time).toISOString() !== receipt.appliedAt || time < new Date(attempt.startedAt).getTime() ||
       time > new Date(attempt.expiresAt).getTime() || time > Date.now() + 5000) {
     throw new BrowserWorkerQueueError(409, "Browser receipt does not match the authorized site, posting, worker, or attempt");
   }
-  return finalizeAttempt(requestId, attempt, { appliedAt: receipt.appliedAt, externalReference: receipt.externalReference },
+  // A LinkedIn posting may confirm delivery without issuing an application ID. Keep
+  // the real evidence in receipt JSON and a private, disjoint key for the DB constraint.
+  const referenceKey = postingConfirmation ? "linkedin-posting/" + attempt.attemptId : receipt.externalReference as string;
+  return finalizeAttempt(requestId, attempt, { appliedAt: receipt.appliedAt, externalReference: referenceKey },
     receipt, staffId, true, credentials);
 }
 
-async function finalizeAttempt(requestId: string, attempt: SubmissionBinding,
-  receipt: { appliedAt: string; externalReference: string }, evidence: unknown, staffId: string | null, browser: boolean, credentials: string[] = []) {
+export async function confirmStaffVerifiedWorkerSubmission(requestId: string, input: unknown, staffId: string) {
+  const proof = readStaffSubmissionProof(input);
+  if (!uuid.test(requestId) || !uuid.test(staffId)) throw new BrowserWorkerQueueError(400, "Invalid worker activity or staff account.");
+  const attempt = await queryOne<{attemptId:string; applicationId:string; verifiedAt:string}>(
+    `SELECT s.id AS "attemptId",s.application_id AS "applicationId",statement_timestamp() AS "verifiedAt"
+     FROM browser_worker_submission_attempts s JOIN browser_worker_queue_jobs q ON q.id=s.request_id
+     WHERE s.request_id=$1 AND s.id=$2 AND s.evidence_type='worker_browser' AND q.queue_lane='ai_apply'`,[requestId,proof.attemptId]);
+  if (!attempt) throw new BrowserWorkerQueueError(409, "This run has no matching worker browser submission attempt.");
+  const verifiedAt = new Date(attempt.verifiedAt).toISOString();
+  const appliedAt = proof.timePrecision === "millisecond" || proof.timePrecision === "second" ? proof.start! : verifiedAt;
+  const evidence = {kind:"staff_verified_worker_submission",attemptId:proof.attemptId,requestId,proofId:proof.proofId,
+    reportedSubmissionTime:proof.reportedSubmissionTime,timePrecision:proof.timePrecision,verifiedBy:staffId};
+  return finalizeAttempt(requestId,attempt,{appliedAt,externalReference:"talentos-proof/"+proof.proofId},
+    evidence,staffId,true,[],{...proof,verifiedAt});
+}
+
+async function finalizeAttempt(requestId: string, attempt: Pick<SubmissionBinding, "attemptId" | "applicationId">,
+  receipt: { appliedAt: string; externalReference: string }, evidence: unknown, staffId: string | null, browser: boolean,
+  credentials: string[] = [], staffProof?: ReturnType<typeof readStaffSubmissionProof> & {verifiedAt:string}) {
   const canonical = buildAppliedApplicationUpdates({ applied_at: null, completed_at: null, ae_applied_at: null,
     ae_stage: "ready_for_application", application_stage: "ready_for_application" }, { userId: null, name: stageActor }, receipt.appliedAt);
-  const entries = Object.entries({ ...canonical, ...applicationAutomation({ status: "applied",
+  const entries = Object.entries({ ...canonical,
+    ...(staffProof && {ae_stage_updated_at:staffProof.verifiedAt,application_stage_changed_at:staffProof.verifiedAt}),
+    ...applicationAutomation({ status: "applied",
     explicitFollowUp: false, explicitNextAction: false, explicitAssignmentDue: false }) });
   const parameters: unknown[] = [requestId, JSON.stringify(evidence), receipt.externalReference, receipt.appliedAt, staffId];
+  const postingConfirmation = (evidence as {confirmationKind?:string})?.confirmationKind === "linkedin_posting_applied";
+  const historyReason = staffProof ? "Staff verified ticket proof of the original worker submission." :
+    postingConfirmation ? "The worker verified the employer confirmation and the Applied status on the LinkedIn posting." :
+    browser ? "Registered worker observed the site confirmation and application reference." : "Provider confirmed submission.";
   const set = entries.map(([key, value]) => {
     const slot = "$" + parameters.push(value);
     return key + " = " + (key === "completed_at" ? "coalesce(a.completed_at," + slot + ")" : slot);
   }).join(", ");
   let workerAuthorization = "";
+  let receiptGuard = "(s.receipt IS NULL OR s.receipt=$2::jsonb)";
+  let stageChangedAt = "$4";
+  if (staffProof) {
+    const start = "$" + parameters.push(staffProof.start);
+    const end = "$" + parameters.push(staffProof.end);
+    stageChangedAt = "$" + parameters.push(staffProof.verifiedAt);
+    // Re-check the durable reservation and exact ticket attachment while locking
+    // the attempt. Preserve the first verifier on replay or concurrent clicks.
+    receiptGuard = `s.id=(($2::jsonb)->>'attemptId')::uuid AND s.evidence_type='worker_browser'
+      AND q.queue_lane='ai_apply' AND q.application_id=s.application_id
+      AND EXISTS (SELECT FROM profiles verifier WHERE verifier.user_id=$5 AND verifier.is_active)
+      AND ((s.status='submitted' AND s.receipt->>'kind'='staff_verified_worker_submission'
+        AND s.receipt->>'proofId'=($2::jsonb)->>'proofId'
+        AND (s.receipt->>'reportedSubmissionTime') IS NOT DISTINCT FROM (($2::jsonb)->>'reportedSubmissionTime'))
+      OR (s.status='submission_unknown' AND s.receipt IS NULL AND s.expires_at<=now()
+        AND q.status='prepared' AND q.result @> '{"reason":"final_review_ready","submissionReady":true,"browserReview":true}'
+        AND (${start}::timestamptz IS NULL OR (${start}::timestamptz<=s.expires_at AND ${end}::timestamptz>s.started_at))
+        AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id
+          AND (newer.created_at,newer.id)>(q.created_at,q.id))
+        AND NOT EXISTS (SELECT FROM browser_worker_queue_routing_events e WHERE e.application_id=q.application_id
+          AND e.reason IN ('manual_takeover','staff_reset','staff_reset_waiting_worker') AND e.created_at>=q.created_at)
+        AND EXISTS (SELECT FROM application_proofs proof WHERE proof.id=(($2::jsonb)->>'proofId')::uuid
+          AND proof.application_id=q.application_id AND proof.uploaded_at>=s.started_at
+          AND proof.file_type IN ('image/png','image/jpeg','image/webp','application/pdf') AND length(trim(proof.file_url))>0
+          FOR SHARE OF proof)))`;
+  }
   if (credentials.length) {
     const workerSlot = "$" + parameters.push(credentials[0]);
     const tokenSlot = "$" + parameters.push(credentials[1]);
@@ -266,7 +325,7 @@ async function finalizeAttempt(requestId: string, attempt: SubmissionBinding,
        SELECT s.status,s.application_id,s.confirmed_at,q.candidate_id,q.job_id,q.worker_id,q.requested_by,
          q.resume_version_id,s.id FROM browser_worker_submission_attempts s
        JOIN browser_worker_queue_jobs q ON q.id=s.request_id
-       WHERE s.request_id=$1 AND (s.receipt IS NULL OR s.receipt=$2::jsonb) ${workerAuthorization} FOR UPDATE OF s
+       WHERE s.request_id=$1 AND ${receiptGuard} ${workerAuthorization} FOR UPDATE OF s
      ), eligible_application AS MATERIALIZED (
        SELECT a.id,a.status FROM applications a JOIN locked l ON a.id=l.application_id
        WHERE l.status<>'submitted' AND a.candidate_id=l.candidate_id AND a.job_id=l.job_id
@@ -277,27 +336,32 @@ async function finalizeAttempt(requestId: string, attempt: SubmissionBinding,
        UPDATE applications a SET ${set} FROM eligible_application e WHERE a.id=e.id RETURNING a.id,e.status AS previous_status
      ), event AS (
        INSERT INTO application_events(application_id,from_status,to_status,note)
-       SELECT id,previous_status,'applied','${browser ? "Registered worker verified the application confirmation on the job site." : "AI Auto Apply confirmed by the provider."}' FROM changed
+       SELECT id,previous_status,'applied','${staffProof ? "Staff verified the original worker submission against proof attached to this ticket." : browser ? "Registered worker verified the application confirmation on the job site." : "AI Auto Apply confirmed by the provider."}' FROM changed
      ), history AS (
        INSERT INTO application_stage_history(application_id,from_stage,to_stage,changed_at,changed_by_name,reason,source)
-       SELECT id,'ready_for_application','applied',$4::timestamptz,'AI Auto Apply','${browser ? "Registered worker observed the site confirmation and application reference." : "Provider confirmed submission."}','ai_auto_apply' FROM changed
+       SELECT id,'ready_for_application','applied',${stageChangedAt}::timestamptz,'AI Auto Apply','${historyReason}','ai_auto_apply' FROM changed
      ), audit AS (
        INSERT INTO audit_logs(action,entity_type,entity_id,metadata)
        SELECT 'application.updated','application',c.id,jsonb_build_object('source','ai_auto_apply',
          'workerId',l.worker_id,'requestedBy',l.requested_by,'attemptId',l.id,'requestId',$1::uuid,'stage','applied')
          || jsonb_strip_nulls(jsonb_build_object('reconciledBy',$5::uuid)) ${browser ? "||jsonb_build_object('evidenceType','worker_browser')" : ''}
+         ${postingConfirmation ? "||jsonb_build_object('confirmationKind','linkedin_posting_applied')" : ""}
+         ${staffProof ? "||jsonb_build_object('verificationMethod','ticket_proof','proofId',($2::jsonb)->>'proofId','verifiedAt',"+stageChangedAt+"::timestamptz,'stageAppliedAt',$4::timestamptz,'reportedSubmissionTime',($2::jsonb)->>'reportedSubmissionTime','timePrecision',($2::jsonb)->>'timePrecision')" : ""}
        FROM changed c JOIN locked l ON l.application_id=c.id
      ), saved AS (
        UPDATE browser_worker_submission_attempts s SET confirmed_at=coalesce(s.confirmed_at,now()),
          receipt=$2::jsonb,external_reference=$3,
          status=CASE WHEN EXISTS(SELECT 1 FROM changed) THEN 'submitted' ELSE 'receipt_sync_pending' END
-       FROM locked l WHERE s.id=l.id AND l.status<>'submitted' RETURNING s.status
+       FROM locked l WHERE s.id=l.id AND l.status<>'submitted'
+         ${staffProof ? "AND EXISTS(SELECT 1 FROM changed)" : ""} RETURNING s.status
      ) SELECT status,false AS duplicate FROM saved UNION ALL SELECT status,true AS duplicate FROM locked WHERE status='submitted'`,
     parameters).catch((e: unknown) => {
       if ((e as { code?: string }).code === "23505") throw new BrowserWorkerQueueError(409, "This provider receipt already belongs to another application");
       throw e;
     });
-  if (!outcome) throw new BrowserWorkerQueueError(409, "This attempt has a conflicting provider receipt");
+  if (!outcome) throw new BrowserWorkerQueueError(409, staffProof
+    ? "This run cannot be confirmed. Check the expired attempt, current ticket, attached employer proof and submission time."
+    : "This attempt has a conflicting provider receipt");
   if (outcome.status === "receipt_sync_pending") await deliverAiApplyStaffNotices({applications:[attempt.applicationId]});
   if (outcome.status === "submitted" && !outcome.duplicate) {
     backgroundDispatch(triggerWebhooks("application.updated", { application_id: attempt.applicationId,

@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
+import { SubmissionProofForm } from "@/app/ai-apply-queue/SubmissionProof";
 import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyResetUnavailable, aiApplyState, type AiApplyActivity, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyStaffHandoff } from "@/lib/aiApplyStaffHandoff";
 
@@ -114,6 +115,41 @@ describe("AI queue staff details", () => {
     expect(html).toContain("Submission unconfirmed");
     expect(html).toContain("Automatic retry is on hold");
     expect(html).not.toContain("Take over manually");
+  });
+
+  it("offers proof verification for a current expired worker submission only", () => {
+    const props = {applicationId:"application", candidateId:"candidate", activity:{...run, status:"submission_unknown",
+      attemptId:"attempt", receiptEvidenceType:"worker_browser", submissionStartedAt:run.startedAt,
+      submissionExpiresAt:"2020-01-01T00:00:00Z", missingQuestions:[]}};
+    const html = (overrides: Partial<Parameters<typeof RunDetails>[0]> = {}) =>
+      renderToStaticMarkup(createElement(RunDetails, {...props, ...overrides}));
+    expect(html()).toContain("Verify submission evidence");
+    expect(html()).not.toContain("Take over manually");
+    for (const overrides of [{current:false}, {staffActionsAllowed:false}, {applied:true},
+      {activity:{...props.activity, status:"submitted"}}, {activity:{...props.activity, receiptEvidenceType:"signed_provider"}},
+      {activity:{...props.activity, attemptId:null}}, {activity:{...props.activity, receiptConfirmedAt:run.startedAt}},
+      {activity:{...props.activity, submissionExpiresAt:"2099-01-01T00:00:00Z"}}]) {
+      expect(html(overrides)).not.toContain("Verify submission evidence");
+    }
+    const form = renderToStaticMarkup(createElement(SubmissionProofForm,{applicationId:"application",runId:"run",
+      attemptId:"attempt", startedAt:run.startedAt!, onRecorded:()=>{}}));
+    expect(form).toContain('type="file"'); expect(form).toContain('type="checkbox"');
+    expect(form).toMatch(/<button[^>]*disabled/);
+  });
+
+  it("distinguishes posting confirmation and staff verification from employer receipt numbers", () => {
+    const render = (evidence: Partial<AiApplyActivity>) => renderToStaticMarkup(createElement(RunDetails, {
+      candidateId:"candidate", applicationId:"application", applied:true, activity:{...run, status:"submitted", reason:"submitted",
+        receiptConfirmedAt:run.completedAt, receiptEvidenceType:"worker_browser", ...evidence},
+    }));
+    const staff = render({staffVerifiedReceipt:true, receiptVerifiedByName:"Team Member", receiptProofId:"proof",
+      receiptReference:"talentos-proof/internal"});
+    expect(staff).toContain("Team Member"); expect(staff).toContain("Staff verification time");
+    expect(staff).toContain("View ticket proof"); expect(staff).not.toContain("talentos-proof/internal");
+    const posting = render({receiptPostingUrl:"https://www.linkedin.com/jobs/view/12345", receiptReference:"linkedin-posting/internal"});
+    expect(posting).toContain("LinkedIn confirmed on the posting");
+    expect(posting).toContain('href="https://www.linkedin.com/jobs/view/12345"');
+    expect(posting).not.toContain("linkedin-posting/internal");
   });
 
   it.each([

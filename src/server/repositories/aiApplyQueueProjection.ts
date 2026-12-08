@@ -76,6 +76,11 @@ const aiApplyCompletedAt = `CASE WHEN ai_state.status='submitting' THEN NULL ELS
 export const aiApplyLatestActivityAt = `CASE WHEN ai_issue.application_id IS NOT NULL THEN ai_issue.created_at
   ELSE COALESCE(${aiApplyCompletedAt}, ai_attempt.started_at, ai_job.started_at, ai_job.created_at) END`;
 
+export const staffReceiptSql = "ai_attempt.receipt->>'kind'='staff_verified_worker_submission'";
+export const receiptPostingUrlSql = `CASE WHEN ai_attempt.receipt->>'confirmationKind'='linkedin_posting_applied' THEN ai_attempt.receipt->>'jobUrl' END`;
+export const receiptReferenceSql = `CASE WHEN ${staffReceiptSql} OR ai_attempt.receipt->>'confirmationKind'='linkedin_posting_applied'
+  THEN NULL ELSE ai_attempt.external_reference END`;
+
 export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_worker' THEN jsonb_build_object(
   'status',ai_state.status,'requestId',NULL,'routingEventId',(${aiHandoffEventId}),'attempt',0,
   'workerId',NULL,'workerLabel','First available eligible PC','workerLastSeenAt',NULL,
@@ -92,8 +97,14 @@ export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_wo
   'createdAt',COALESCE(ai_issue.created_at,ai_job.created_at),'startedAt',ai_job.started_at,
   'lastActivityAt',${aiApplyLatestActivityAt},
   'nextPickupAt',CASE WHEN ai_state.status='scheduled' THEN ai_job.pickup_after END,
-  'receiptReference',ai_attempt.external_reference,'receiptEvidenceType',to_jsonb(ai_attempt)->>'evidence_type',
+  'receiptReference',${receiptReferenceSql},'receiptEvidenceType',to_jsonb(ai_attempt)->>'evidence_type',
+  'receiptPostingUrl',${receiptPostingUrlSql},
   'receiptConfirmedAt',ai_attempt.confirmed_at,'submissionStartedAt',ai_attempt.started_at,
+  'attemptId',ai_attempt.id,'submissionExpiresAt',ai_attempt.expires_at,
+  'staffVerifiedReceipt',${staffReceiptSql},
+  'receiptProofId',CASE WHEN ${staffReceiptSql} THEN ai_attempt.receipt->>'proofId' END,
+  'receiptVerifiedByName',CASE WHEN ${staffReceiptSql} THEN coalesce((SELECT p.display_name FROM profiles p
+      WHERE p.user_id=(ai_attempt.receipt->>'verifiedBy')::uuid),ai_attempt.receipt->>'verifiedBy') END,
   'completedAt',${aiApplyCompletedAt},
   'reason',${aiRunReasonSql},
   'missingQuestions',COALESCE(ai_job.result->'missingQuestions','[]'::jsonb)) END`;

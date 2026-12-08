@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { EasyApplyBadge } from "@/components/EasyApplyBadge";
 import { canShowStaffActions, isAppliedTicket, JobPostingLinks, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
-import { aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, aiApplyRunHref, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyActionOptions, aiApplySourceOptions, aiApplyTimelineOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import styles from "./queue.module.css";
 
@@ -344,7 +344,7 @@ function QueueActivity() {
               !activity.receiptReference && ["needs_human", "failed", "routing_blocked"].includes(activity.status);
             const actionHref = hasQuestions
               ? (activity.missingQuestions.length === 1 ? aiApplyAnswerHref(candidateId, ticket.id, firstQuestion) : detailsHref)
-              : activity.status === "receipt_sync_pending" ? detailsHref : staffAction?.href;
+              : activity.status === "receipt_sync_pending" || (runId && staffAction?.href === aiApplyRunHref(runId)) ? detailsHref : staffAction?.href;
             const actionLabel = hasQuestions ? (activity.missingQuestions.length === 1 ? "Answer required question" : `Review ${activity.missingQuestions.length} required questions`)
               : activity.status === "receipt_sync_pending" ? "Update AE stage from receipt" : staffAction?.label;
             const resetUnavailable = aiApplyResetUnavailable(ticket);

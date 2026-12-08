@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { submissionReceiptMessage, SUBMISSION_FACTS_DIGEST_SQL, verifiedSubmissionReceipt, type SubmissionReceipt } from "@/server/services/browserWorkerSubmissionProvider";
 import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueFacts, getBrowserQueueJob, listBrowserQueueWorkers, recordBrowserQueueResult, registerBrowserQueueWorker, revokeBrowserQueueWorker, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
 import { resetAiApplyActivity, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
-import { aiApplyStateJoins, aiHandoffEventId } from "@/server/repositories/aiApplyQueueProjection";
+import { aiApplyStateJoins, aiHandoffEventId, aiApplyNeedsAttention } from "@/server/repositories/aiApplyQueueProjection";
 import { middleware } from "@/middleware";
 import { POST as claimFromLab } from "@/app/api/browser-worker/v3/claims/route";
 import { GET as downloadArtifact } from "@/app/api/browser-worker/v3/jobs/[id]/artifact/route";
@@ -21,6 +21,8 @@ import { parseEmployerPolicy } from "@/server/services/browserWorkerEmployerPoli
 import { BROWSER_QUEUE_JOB_URL_SQL, browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import { reserveEmployerBrowserAttempt, recordEmployerBrowserReceipt } from "@/server/services/browserWorkerSubmissionService";
 import { reconcileBrowserSubmission, recordSubmissionObservation, reserveBrowserSubmission, retryStoredBrowserReceipt } from "@/server/services/browserWorkerSubmissionService";
+import { confirmStaffVerifiedWorkerSubmission } from "@/server/services/browserWorkerSubmissionService";
+import { readStaffSubmissionProof } from "@/server/services/staffSubmissionProof";
 
 const db = vi.hoisted(() => ({ pool: null as Pool | null }));
 const fixtureArchive = vi.hoisted(() => new Map<string,Buffer>());
@@ -101,6 +103,8 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
         follow_up_created_at timestamptz,follow_up_completed_at timestamptz);
       CREATE TABLE application_stage_history(application_id uuid,from_stage text,to_stage text,changed_at timestamptz,changed_by_name text,reason text,source text);
       CREATE TABLE application_events(application_id uuid,from_status text,to_status text,note text);
+      CREATE TABLE application_proofs(id uuid PRIMARY KEY,application_id uuid NOT NULL REFERENCES applications(id),
+        file_url text NOT NULL,file_type text NOT NULL,uploaded_at timestamptz NOT NULL DEFAULT now());
       CREATE TABLE audit_logs(action text,entity_type text,entity_id uuid,metadata jsonb);`);
     await db.pool.query("ALTER TABLE applications ADD COLUMN ae_reviewed_at timestamptz, ADD COLUMN source_type text, ADD COLUMN ae_reviewed_by_user_id uuid, ADD COLUMN reviewed_by_user_id uuid");
     for (const name of ["136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts"]) {
@@ -228,7 +232,7 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
         .toMatchObject({requestId:run.requestId,attemptId:expect.any(String)});
     } finally { vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false"); }
   });
-  it("accepts a registered PC's sessionless browser grant and receipt through middleware and updates both queues once", async () => {
+  it.each(["issued reference", "posting confirmation"] as const)("accepts a registered PC's %s through middleware and updates both queues once", async (kind) => {
     vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
     try {
       const ticket = await seedReviewed(binding.resumeSha256,20,"linkedin");
@@ -245,18 +249,86 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
       const {attemptId} = await grant.json();
       expect((await status()).rows).toEqual([{application_stage:"ready_for_application",ae_stage:"ready_for_application",
         status:"submitting",external_reference:null}]);
-      const receipt = {attemptId,externalReference:"fixture-"+randomUUID(),jobUrl:ticket.jobUrl,
-        receiptUrl:ticket.jobUrl,appliedAt:new Date().toISOString()};
+      const reference = "fixture-" + randomUUID();
+      const receiptBinding = {attemptId,jobUrl:ticket.jobUrl,receiptUrl:ticket.jobUrl,appliedAt:new Date().toISOString()};
+      const receipt = kind === "issued reference" ? {...receiptBinding,externalReference:reference} :
+        {...receiptBinding,confirmationKind:"linkedin_posting_applied"};
+      if (kind === "posting confirmation") {
+        expect((await post("browser-receipt",{...receipt,jobUrl:"https://www.linkedin.com/jobs/view/56789"})).status).toBe(409);
+        expect((await post("browser-receipt",{...receipt,confirmationKind:"submit_clicked"})).status).toBe(400);
+        expect((await post("browser-receipt",{...receipt,externalReference:reference})).status).toBe(400);
+      }
       for (const duplicate of [false,true]) {
         const ack = await post("browser-receipt",receipt);
         expect(ack.status).toBe(200);
         expect(await ack.json()).toMatchObject({requestId:run.requestId,attemptId,status:"submitted",duplicate});
       }
       expect((await status()).rows).toEqual([{application_stage:"applied",ae_stage:"applied",
-        status:"submitted",external_reference:receipt.externalReference}]);
+        status:"submitted",external_reference:kind === "issued reference" ? reference : "linkedin-posting/" + attemptId}]);
       expect((await db.pool!.query("SELECT source FROM application_stage_history WHERE application_id=$1",[ticket.applicationId])).rows)
         .toEqual([{source:"ai_auto_apply"}]);
     } finally { vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false"); }
+  });
+  it("verifies only the matching expired browser attempt using ticket proof and changes both queues exactly once", async () => {
+    vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+    try {
+      const job = await seedReviewed(binding.resumeSha256,20,"linkedin");
+      const other = await seedReviewed(binding.resumeSha256,20,"linkedin");
+      const run = await claimNativeSubmission(job);
+      await recordBrowserQueueResult(run.lease,run.requestId,{...prepared,browserReview:true});
+      const {attemptId} = await reserveEmployerBrowserAttempt(run.lease,run.requestId,run.snapshot);
+      const proofId = randomUUID();
+      const body = {attemptId,proofId,submittedAt:null,confirmWorkerSubmission:true};
+      const verify = (fields = {}) => confirmStaffVerifiedWorkerSubmission(run.requestId,{...body,...fields},actor);
+      const sql = (q:string, p:unknown[]) => db.pool!.query(q,p);
+      const expire = () => sql("UPDATE browser_worker_submission_attempts SET started_at=now()-interval '11 minutes',expires_at=now()-interval '10 minutes' WHERE id=$1",[attemptId]);
+      const status = () => sql(`SELECT a.application_stage,a.ae_stage,a.ae_applied_by_name AS actor,ai_state.status,
+        ${aiApplyNeedsAttention} AS attention,ai_attempt.receipt,ai_attempt.external_reference,ai_attempt.confirmed_at
+        FROM applications a ${aiApplyStateJoins()} WHERE a.id=$1`,[job.applicationId]);
+      await sql("INSERT INTO application_proofs(id,application_id,file_url,file_type) VALUES($1,$2,'/proof/test','application/pdf')",[proofId,job.applicationId]);
+      await expect(verify()).rejects.toMatchObject({status:409}); // Live worker still owns the attempt.
+      await expire();
+      expect((await status()).rows[0]).toMatchObject({attention:true,status:"submission_unknown",application_stage:"ready_for_application"});
+      await expect(verify({attemptId:randomUUID()})).rejects.toMatchObject({status:409});
+      await expect(verify({confirmWorkerSubmission:false})).rejects.toMatchObject({status:400});
+      await expect(verify({submittedAt:"1997-01-01"})).rejects.toMatchObject({status:409});
+      await expect(verify({submittedAt:"2026-02-30"})).rejects.toMatchObject({status:400});
+      await expect(verify({proofId:randomUUID()})).rejects.toMatchObject({status:409});
+      await sql("UPDATE application_proofs SET application_id=$2 WHERE id=$1",[proofId,other.applicationId]);
+      await expect(verify()).rejects.toMatchObject({status:409});
+      await sql("UPDATE application_proofs SET application_id=$2,file_type='text/uri-list' WHERE id=$1",[proofId,job.applicationId]);
+      await expect(verify()).rejects.toMatchObject({status:409});
+      await sql("UPDATE application_proofs SET file_type='application/pdf',uploaded_at=now()-interval '1 day' WHERE id=$1",[proofId]);
+      await expect(verify()).rejects.toMatchObject({status:409});
+      await sql("UPDATE application_proofs SET uploaded_at=now() WHERE id=$1",[proofId]);
+      const takeover = await sql(`INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
+        VALUES($1,$2,'fixture-staff-action','manual_takeover') RETURNING id`,[job.applicationId,actor]);
+      await expect(verify()).rejects.toMatchObject({status:409});
+      await sql("DELETE FROM browser_worker_queue_routing_events WHERE id=$1",[takeover.rows[0].id]);
+      await sql("UPDATE applications SET status='applied',application_stage='applied',ae_stage='applied',ae_applied_by_name='Staff' WHERE id=$1",[job.applicationId]);
+      await expect(verify()).rejects.toMatchObject({status:409});
+      expect((await status()).rows[0]).toMatchObject({actor:"Staff",status:"submission_unknown",receipt:null});
+      await sql("UPDATE applications SET status='assigned',application_stage='ready_for_application',ae_stage='ready_for_application',ae_applied_by_name=NULL WHERE id=$1",[job.applicationId]);
+      const results = await Promise.all([verify(),verify()]);
+      expect(results.map(r=>r.duplicate).sort()).toEqual([false,true]);
+      expect((await status()).rows[0]).toMatchObject({actor:"AI Auto Apply",status:"submitted",attention:false,
+        application_stage:"applied",ae_stage:"applied",external_reference:"talentos-proof/"+proofId,
+        receipt:{kind:"staff_verified_worker_submission",proofId,verifiedBy:actor,reportedSubmissionTime:null,timePrecision:"unknown"}});
+      await expect(retryStoredBrowserReceipt(job.applicationId,actor)).resolves.toMatchObject({duplicate:true,status:"submitted"});
+      await expect(verify({proofId:randomUUID()})).rejects.toMatchObject({status:409});
+      expect((await sql("SELECT source,changed_by_name FROM application_stage_history WHERE application_id=$1",[job.applicationId])).rows)
+        .toEqual([{source:"ai_auto_apply",changed_by_name:"AI Auto Apply"}]);
+      expect((await sql("SELECT metadata FROM audit_logs WHERE entity_id=$1",[job.applicationId])).rows.map(r=>r.metadata))
+        .toEqual([expect.objectContaining({verificationMethod:"ticket_proof",proofId,requestId:run.requestId,
+          attemptId,reconciledBy:actor,verifiedAt:expect.any(String),timePrecision:"unknown"})]);
+    } finally {vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false");}
+  });
+  it("preserves the employer timestamp precision", () => {
+    const base = {attemptId:randomUUID(),proofId:randomUUID(),confirmWorkerSubmission:true};
+    for (const [value,precision] of [[null,"unknown"],["2026-12-08","day"],["2026-12-08T15:07Z","minute"],
+      ["2026-12-08T15:07:18Z","second"],["2026-12-08T15:07:18.137Z","millisecond"]]) {
+      expect(readStaffSubmissionProof({...base,submittedAt:value})).toMatchObject({reportedSubmissionTime:value,timePrecision:precision});
+    }
   });
   it("accepts a current legacy facts digest while native runs cross deployment", async () => {
     vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
