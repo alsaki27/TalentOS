@@ -15,6 +15,7 @@ export interface AiApplyActivity {
   requestedBy: string | null;
   requestedByName: string | null;
   createdAt: string;
+  lastActivityAt?: string | null;
   startedAt: string | null;
   completedAt: string | null;
   attempt: number;
@@ -26,7 +27,8 @@ export interface AiApplyQueueTicket {
   id: string;
   app_number: number | null;
   candidates: { id: string; name: string } | null;
-  jobs: { id: string; title: string; company: string | null; easy_apply?: EasyApplyCheck | null } | null;
+  jobs: { id: string; title: string; company: string | null; easy_apply?: EasyApplyCheck | null;
+    source_url?: string | null; apply_url?: string | null; source?: string | null } | null;
   ai_apply: AiApplyActivity;
   effective_application_stage?: string | null;
   applied_at?: string | null;

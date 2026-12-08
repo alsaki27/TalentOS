@@ -10,10 +10,11 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/server/services/aiApplyRoutingService", () => ({ resetAllAiApplyActivities: reset }));
 
 const cursor = "ai_apply_attention/2026-12-01T10:30:00.123456+00:00/de49f65c-9a17-4fd4-8e95-d6efbe3f3bf4";
-const post = (origin = "http://localhost", continuation?: string, view?: string) => {
+const post = (origin = "http://localhost", continuation?: string, view?: string, filters?: Record<string, string>) => {
   const url = new URL("http://localhost/api/ai-apply-queue/reset-all");
   if (continuation) url.searchParams.set("cursor", continuation);
   if (view) url.searchParams.set("view", view);
+  for (const [name, value] of Object.entries(filters ?? {})) url.searchParams.set(name, value);
   return POST(new Request(url, { method: "POST", headers: { Origin: origin } }));
 };
 
@@ -36,13 +37,20 @@ it("restricts bulk reset to authenticated same-origin queue operators", async ()
 it("returns the recorded counts and passes a snapshot continuation back unchanged", async () => {
   const initial = { resetCount: 23, skippedCount: 1, failedCount: 1, nextCursor: cursor, skippedReasons: { approved_pdf_unavailable: 1 } };
   const final = { resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {} };
+  const filters = { timeline: "7d", action: "needs_attention", source: "linkedin", search: "Electrical" };
   reset.mockResolvedValueOnce(initial);
   reset.mockResolvedValueOnce(final);
-  const first = await post("http://localhost", undefined, "ai_apply_attention");
+  const first = await post("http://localhost", undefined, "ai_apply_attention", filters);
   expect(first.status).toBe(200);
   expect(first.headers.get("cache-control")).toContain("no-store");
   expect(await first.json()).toEqual(initial);
-  expect(reset).toHaveBeenNthCalledWith(1, "staff-user", null, "ai_apply_attention");
-  expect(await (await post("http://localhost", cursor, "ai_apply_attention")).json()).toEqual(final);
-  expect(reset).toHaveBeenNthCalledWith(2, "staff-user", cursor, "ai_apply_attention");
+  expect(reset).toHaveBeenNthCalledWith(1, "staff-user", null, "ai_apply_attention", filters);
+  expect(await (await post("http://localhost", cursor, "ai_apply_attention", filters)).json()).toEqual(final);
+  expect(reset).toHaveBeenNthCalledWith(2, "staff-user", cursor, "ai_apply_attention", filters);
+});
+
+it("rejects malformed filters before selecting any tickets", async () => {
+  expect((await post("http://localhost", undefined, "ai_apply_history", { source: "invalid" })).status).toBe(400);
+  expect((await post("http://localhost", undefined, "ai_apply_history", { search: "a".repeat(201) })).status).toBe(400);
+  expect(reset).not.toHaveBeenCalled();
 });

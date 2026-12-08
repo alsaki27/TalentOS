@@ -5,7 +5,9 @@ import { parseQueueSort, type QueueSort } from "@/lib/applicationQueueFilters";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
 import { recoverableStudioPdfSql } from "@/server/services/approvedStudioPdfRecovery";
-import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyOwnsTicket, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
+import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyLatestActivityAt, aiApplyOwnsTicket, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
+import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { aiApplyJobSourceSql, aiApplyQueueFilterSql } from "./aiApplyQueueFiltersSql";
 import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
 import { approvedPdfArchiveSql } from "./applicationResumeExportsRepository";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
@@ -168,6 +170,7 @@ export interface UpdateApplicationInput {
 
 export interface ListApplicationsQuery {
   applicationId?: string;
+  aiApplyFilters?: AiApplyQueueFilters;
   page?: number;
   pageSize?: number;
   search?: string;
@@ -726,6 +729,8 @@ export async function listApplicationQueue(
   const ticketFilter = queryParams.applicationId
     ? `AND a.id = $${params.push(queryParams.applicationId)}::uuid`
     : "";
+  const aiApplyFilter = aiEnabled && aiView && queryParams.aiApplyFilters
+    ? aiApplyQueueFilterSql(queryParams.aiApplyFilters, params) : "";
   // The selected view determines which event the Activity window measures.
   const fromJoins = `
     FROM applications a
@@ -755,6 +760,7 @@ export async function listApplicationQueue(
   const commonWhere = `
     ${APPLICATION_QUEUE_TICKET_SOURCE_SQL}
     ${ticketFilter}
+    ${aiApplyFilter}
     ${aiEnabled ? aiView ? "AND ai_state.status IS NOT NULL" : `AND NOT (${aiApplyOwnsTicket})` : aiView ? "AND FALSE" : ""}
     AND
     (NOT (${lifecycleStage} = ANY($1))${aiEnabled && !aiView ?
@@ -829,7 +835,7 @@ export async function listApplicationQueue(
       a.ae_reviewed_by_user_id, a.ae_reviewed_by_name, a.ae_reviewed_at,
       a.ae_applied_by_user_id, a.ae_applied_by_name, a.ae_applied_at,
       jsonb_build_object('id', c.id, 'name', c.name, 'status', c.status, 'pipeline_stage', c.pipeline_stage, 'email', c.email, 'phone', c.phone, 'resume_url', c.resume_url, 'resume_filename', c.resume_filename, 'candidate_number', c.candidate_number, 'avatar_url', c.avatar_url) as candidates,
-      jsonb_build_object('id', j.id, 'title', j.title, 'company', j.company, 'location', j.location, 'is_active', j.is_active, 'source_url', j.source_url, 'apply_url', j.apply_url, 'job_category', j.job_category, 'category_relevance_score', j.category_relevance_score, 'job_number', j.job_number, 'eligibility_restricted', j.eligibility_restricted, 'requires_citizenship', j.requires_citizenship, 'citizenship_countries', j.citizenship_countries, 'export_control_restricted', j.export_control_restricted, 'eligibility_restriction_evidence', j.eligibility_restriction_evidence, 'easy_apply', ${easyApplyCheck}) as jobs,
+      jsonb_build_object('id', j.id, 'title', j.title, 'company', j.company, 'location', j.location, 'is_active', j.is_active, 'source_url', j.source_url, 'apply_url', j.apply_url, 'job_category', j.job_category, 'category_relevance_score', j.category_relevance_score, 'job_number', j.job_number, 'eligibility_restricted', j.eligibility_restricted, 'requires_citizenship', j.requires_citizenship, 'citizenship_countries', j.citizenship_countries, 'export_control_restricted', j.export_control_restricted, 'eligibility_restriction_evidence', j.eligibility_restriction_evidence, 'easy_apply', ${easyApplyCheck}${aiView ? `, 'source', ${aiApplyJobSourceSql}` : ""}) as jobs,
       w.status as workflow_status,
       w.id as workflow_id,
       w.current_stage as workflow_stage,
@@ -880,7 +886,7 @@ export async function listApplicationQueue(
     LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
     ${APPROVED_RESUME_PDF_JOIN}
     WHERE ${commonWhere} AND (${viewPredicates[view]})
-    ORDER BY ${orderBy}
+    ORDER BY ${aiEnabled && aiView ? `(${aiApplyLatestActivityAt}) DESC NULLS LAST, a.id ASC` : orderBy}
     OFFSET $${offsetParam} LIMIT $${pageSizeParam}
   `;
   const statsSql = `

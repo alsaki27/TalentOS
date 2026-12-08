@@ -6,7 +6,7 @@ import { Pool } from "pg";
 import type { BrowserType } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { submissionReceiptMessage, verifiedSubmissionReceipt, type SubmissionReceipt } from "@/server/services/browserWorkerSubmissionProvider";
-import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueArtifact, getBrowserQueueFacts, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
+import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueArtifact, getBrowserQueueFacts, getBrowserQueueJob, listBrowserQueueWorkers, recordBrowserQueueResult, registerBrowserQueueWorker, revokeBrowserQueueWorker, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
 import { resetAiApplyActivity, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { aiHandoffEventId } from "@/server/repositories/aiApplyQueueProjection";
 import { POST as claimFromLab } from "@/app/api/browser-worker/v3/claims/route";
@@ -651,5 +651,57 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
     await db.pool!.query("UPDATE applications SET review_status='approved' WHERE id=$1",[second.applicationId]);
     expect((await retryStoredBrowserReceipt(second.applicationId,actor)).status).toBe("submitted");
     expect((await db.pool!.query("SELECT metadata->>'reconciledBy' AS staff FROM audit_logs WHERE entity_id=$1",[second.applicationId])).rows[0].staff).toBe(actor);
+  });
+  it("refuses to retire a worker with queued, leased, or active prepared work", async () => {
+    const pc = await registerBrowserQueueWorker({ label: "Active fixture PC" }, actor);
+    const job = await seedReviewed(binding.resumeSha256, 20);
+    const { job: queued } = await enqueueBrowserQueueJob({ applicationId: job.applicationId, workerId: pc.workerId }, actor,
+      `retirement-${job.applicationId}`);
+    const retire = () => revokeBrowserQueueWorker(pc.workerId, actor);
+    await expect(retire()).rejects.toMatchObject({ status: 409 });
+    const headers = { authorization: `Bearer ${pc.credential}` };
+    const claim = await claimBrowserQueueJob(new Request(request.url, { headers }), {
+      profiles: [{ candidateId: job.candidateId, profileRef: job.candidateId, profileVersion: "v1" }],
+    });
+    expect(claim?.requestId).toBe(queued.requestId);
+    await expect(retire()).rejects.toMatchObject({ status: 409 });
+    const leased = new Request(request.url, { headers: { ...headers, "x-browser-worker-lease": claim!.leaseToken } });
+    await recordBrowserQueueResult(leased, queued.requestId, { status: "prepared", reason: "final_review_ready" });
+    await expect(retire()).rejects.toMatchObject({ status: 409 });
+    expect(await getBrowserQueueJob(job.applicationId)).toMatchObject({ job: { requestId: queued.requestId, status: "prepared" } });
+  });
+  it("retires a settled worker without deleting history and guards unresolved submissions even with AI Apply disabled", async () => {
+    const pc = await registerBrowserQueueWorker({ label: "Retiring fixture PC" }, actor);
+    const job = await seedReviewed(binding.resumeSha256, 20);
+    const { job: queued } = await enqueueBrowserQueueJob({ applicationId: job.applicationId, workerId: pc.workerId }, actor,
+      `retirement-${job.applicationId}`);
+    const headers = { authorization: `Bearer ${pc.credential}` };
+    const profiles = [{ candidateId: job.candidateId, profileRef: job.candidateId, profileVersion: "v1" }];
+    const poll = () => claimBrowserQueueJob(new Request(request.url, { headers }), { profiles });
+    const claim = await poll();
+    expect(claim?.requestId).toBe(queued.requestId);
+    const leased = new Request(request.url, { headers: { ...headers, "x-browser-worker-lease": claim!.leaseToken } });
+    await recordBrowserQueueResult(leased, queued.requestId, { status: "failed", reason: "chrome_connection_required" });
+    const historical = await getBrowserQueueJob(job.applicationId);
+    await db.pool!.query(`INSERT INTO browser_worker_submission_attempts
+      (request_id, application_id, provider, receipt_public_key, facts_digest, expires_at)
+      VALUES ($1, $2, $3, $4, $5, now() + interval '5 minutes')`,
+    [queued.requestId, job.applicationId, binding.provider, publicKey, binding.factsDigest]);
+    const retire = () => revokeBrowserQueueWorker(pc.workerId, actor);
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "false");
+    try {
+      await expect(retire()).rejects.toMatchObject({ status: 409 });
+      await db.pool!.query(`UPDATE browser_worker_submission_attempts SET status='receipt_sync_pending', confirmed_at=now(),
+        external_reference=$2, receipt='{}' WHERE request_id=$1`, [queued.requestId, `fixture-${queued.requestId}`]);
+      await expect(retire()).rejects.toMatchObject({ status: 409 });
+      await db.pool!.query("UPDATE browser_worker_submission_attempts SET status='submitted' WHERE request_id=$1", [queued.requestId]);
+      expect(await retire()).toEqual({ revoked: true });
+      expect(await retire()).toEqual({ revoked: false });
+      await expect(poll()).rejects.toMatchObject({ status: 401 });
+      expect((await listBrowserQueueWorkers()).workers.map(worker => worker.id)).not.toContain(pc.workerId);
+      expect(await getBrowserQueueJob(job.applicationId)).toEqual(historical);
+    } finally {
+      vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+    }
   });
 });

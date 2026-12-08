@@ -64,25 +64,31 @@ export const aiHandoffEventId = `SELECT r.id FROM browser_worker_queue_routing_e
 export const aiApplyDetailsJoins = `
   LEFT JOIN profiles ai_requester ON ai_requester.user_id=COALESCE(ai_issue.requested_by,ai_job.requested_by)`;
 
+const aiApplyCompletedAt = `CASE WHEN ai_state.status='submitting' THEN NULL ELSE COALESCE(ai_attempt.confirmed_at,ai_attempt.observed_at,
+    CASE WHEN ai_attempt.status='submission_unknown' THEN ai_attempt.expires_at END,ai_job.completed_at) END`;
+
+export const aiApplyLatestActivityAt = `CASE WHEN ai_issue.application_id IS NOT NULL THEN ai_issue.created_at
+  ELSE COALESCE(${aiApplyCompletedAt}, ai_attempt.started_at, ai_job.started_at, ai_job.created_at) END`;
+
 export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_worker' THEN jsonb_build_object(
   'status',ai_state.status,'requestId',NULL,'routingEventId',(${aiHandoffEventId}),'attempt',0,
   'workerId',NULL,'workerLabel','First available eligible PC','workerLastSeenAt',NULL,
-  'requestedBy',ai_issue.requested_by,'requestedByName',ai_requester.display_name,'createdAt',ai_issue.created_at,
+  'requestedBy',ai_issue.requested_by,'requestedByName',ai_requester.display_name,'createdAt',ai_issue.created_at,'lastActivityAt',ai_issue.created_at,
   'startedAt',NULL,'completedAt',NULL,'reason',CASE WHEN ai_state.status='pilot_paused' THEN 'pilot_enrollment_paused' ELSE ai_issue.reason END,'missingQuestions','[]'::jsonb)
   WHEN ai_state.status='routing_blocked' THEN jsonb_build_object(
   'status',ai_state.status,'requestId',NULL,'routingEventId',(${aiHandoffEventId}),'attempt',0,'workerId',NULL,'workerLabel',NULL,'workerLastSeenAt',NULL,
-  'requestedBy',ai_issue.requested_by,'requestedByName',ai_requester.display_name,'createdAt',ai_issue.created_at,
+  'requestedBy',ai_issue.requested_by,'requestedByName',ai_requester.display_name,'createdAt',ai_issue.created_at,'lastActivityAt',ai_issue.created_at,
   'startedAt',NULL,'completedAt',NULL,'reason',ai_issue.reason,'missingQuestions','[]'::jsonb)
   WHEN ai_state.status IS NOT NULL THEN jsonb_build_object(
   'status',ai_state.status, 'requestId',ai_job.id,'attempt',COALESCE(ai_job.attempt,0),
   'workerId',ai_job.worker_id,'workerLabel',ai_pc.label,'workerLastSeenAt',ai_pc.last_seen_at,
   'requestedBy',COALESCE(ai_issue.requested_by,ai_job.requested_by),'requestedByName',ai_requester.display_name,
   'createdAt',COALESCE(ai_issue.created_at,ai_job.created_at),'startedAt',ai_job.started_at,
+  'lastActivityAt',${aiApplyLatestActivityAt},
   'nextPickupAt',CASE WHEN ai_state.status='scheduled' THEN ai_job.pickup_after END,
   'receiptReference',ai_attempt.external_reference,'receiptEvidenceType',to_jsonb(ai_attempt)->>'evidence_type',
   'receiptConfirmedAt',ai_attempt.confirmed_at,'submissionStartedAt',ai_attempt.started_at,
-  'completedAt',CASE WHEN ai_state.status='submitting' THEN NULL ELSE COALESCE(ai_attempt.confirmed_at,ai_attempt.observed_at,
-    CASE WHEN ai_attempt.status='submission_unknown' THEN ai_attempt.expires_at END,ai_job.completed_at) END,
+  'completedAt',${aiApplyCompletedAt},
   'reason',${aiRunReasonSql},
   'missingQuestions',COALESCE(ai_job.result->'missingQuestions','[]'::jsonb)) END`;
 

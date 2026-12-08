@@ -39,9 +39,9 @@ const blockerLabels: Record<string, string> = {
   lease_expired: "The worker lost its connection before it could report a result.",
 };
 
-export function LinkedInWorkerSetup({ workers, onRegistered, reveal = false }: {
+export function LinkedInWorkerSetup({ workers, onWorkersChanged, reveal = false }: {
   workers: RegisteredBrowserWorker[];
-  onRegistered: () => void;
+  onWorkersChanged: () => void;
   reveal?: boolean;
 }) {
   const panel = useRef<HTMLDetailsElement>(null);
@@ -51,15 +51,19 @@ export function LinkedInWorkerSetup({ workers, onRegistered, reveal = false }: {
     panel.current.querySelector("summary")?.focus();
   }, [reveal]);
   const [label, setLabel] = useState("");
-  const [credential, setCredential] = useState("");
+  const [key, setKey] = useState<{ workerId: string; credential: string } | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [retireId, setRetireId] = useState("");
+  const retireTarget = workers.find(worker => worker.id === retireId);
 
   async function register(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || retireTarget) return;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       const response = await fetch(workersEndpoint, {
         method: "POST",
@@ -67,10 +71,12 @@ export function LinkedInWorkerSetup({ workers, onRegistered, reveal = false }: {
         body: JSON.stringify({ label: label.trim() }),
       });
       const body = await response.json();
-      if (!response.ok || typeof body.credential !== "string") throw new Error(body.error || "Worker registration failed.");
-      setCredential(body.credential);
+      if (!response.ok || typeof body.workerId !== "string" || typeof body.credential !== "string") {
+        throw new Error(body.error || "Worker registration failed.");
+      }
+      setKey({ workerId: body.workerId, credential: body.credential });
       setLabel("");
-      onRegistered();
+      onWorkersChanged();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Worker registration failed.");
     } finally {
@@ -78,18 +84,58 @@ export function LinkedInWorkerSetup({ workers, onRegistered, reveal = false }: {
     }
   }
 
+  async function retireWorker() {
+    if (busy || !retireTarget) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(`${workersEndpoint}/${encodeURIComponent(retireTarget.id)}`, { method: "DELETE" });
+      const body = await response.json();
+      if (!response.ok || typeof body.revoked !== "boolean") throw new Error(body.error || "Worker retirement failed.");
+      setKey(current => current?.workerId === retireTarget.id ? null : current);
+      setRetireId("");
+      setNotice(body.revoked ? `${retireTarget.label} was retired.` : `${retireTarget.label} was already retired.`);
+      onWorkersChanged();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Worker retirement failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <details ref={panel} id="worker-setup" className="card" style={{ marginBottom: 12, scrollMarginTop: "calc(var(--nav-height) + 1rem)" }}>
     <summary>LinkedIn worker setup</summary>
-    <p className="muted">{workers.length ? workers.map(worker => worker.label).join(", ") : "No worker registered."}</p>
+    {workers.length ? <ul aria-label="Active worker PCs">
+      {workers.map(worker => <li key={worker.id} className="action-group">
+        <span>{worker.label}</span>
+        <button type="button" className="btn-compact btn-sm" aria-label={`Retire ${worker.label}`} disabled={busy}
+          onClick={() => { setRetireId(worker.id); setError(""); setNotice(""); }}>Retire</button>
+      </li>)}
+    </ul> : <p className="muted">No worker registered.</p>}
+    {retireTarget && <div className="card" role="group" aria-label="Confirm worker retirement">
+      <p>Retire <strong>{retireTarget.label}</strong>?</p>
+      <p className="muted">This disables its worker key and keeps its activity history.</p>
+      <p className="muted">Registration ID <code>{retireTarget.id}</code></p>
+      <div className="action-group">
+        <button type="button" className="btn-danger btn-sm" disabled={busy} onClick={() => void retireWorker()}>
+          {busy ? "Retiring…" : `Confirm retirement of ${retireTarget.label}`}
+        </button>
+        <button type="button" className="btn-compact btn-sm" disabled={busy} onClick={() => { setRetireId(""); setError(""); }}>
+          Cancel
+        </button>
+      </div>
+    </div>}
     <form onSubmit={register}>
       <label>Worker PC name <input className="input" required maxLength={80} value={label} onChange={event => setLabel(event.target.value)} /></label>
-      <button type="submit" className="btn-compact" disabled={busy || !label.trim()}>Register worker</button>
+      <button type="submit" className="btn-compact" disabled={busy || !!retireTarget || !label.trim()}>Register worker</button>
     </form>
-    {credential && <div>
+    {key && <div>
       <p>On the worker PC, run <code>&amp; '.\scripts\run-dedicated-worker.ps1' -SaveKey</code> from the worker checkout, then paste this key into the prompt.</p>
-      <input aria-label="New worker key" className="input" readOnly value={credential} />
-      <button type="button" className="btn-compact" onClick={() => setCredential("")}>Hide key</button>
+      <input aria-label="New worker key" className="input" readOnly value={key.credential} />
+      <button type="button" className="btn-compact" onClick={() => setKey(null)}>Hide key</button>
     </div>}
+    {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
   </details>;
 }
@@ -104,8 +150,9 @@ export function LinkedInWorkerActions({ applicationId, candidateId, workers }: {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const nextRequest = useRef<string | null>(null);
+  const nextRequest = useRef<{ workerId: string; key: string } | null>(null);
   const active = job?.status === "queued" || job?.status === "leased";
+  const selectedWorkerId = workers.some(worker => worker.id === workerId) ? workerId : "";
 
   useEffect(() => {
     if (!open || busy) return;
@@ -134,7 +181,7 @@ export function LinkedInWorkerActions({ applicationId, candidateId, workers }: {
 
   async function prepare() {
     if (busy || active || workers.length === 0) return;
-    const target = workers.length === 1 ? workers[0].id : workerId;
+    const target = workers.length === 1 ? workers[0].id : selectedWorkerId;
     if (!target) {
       setOpen(true);
       return;
@@ -142,11 +189,12 @@ export function LinkedInWorkerActions({ applicationId, candidateId, workers }: {
     setBusy(true);
     setOpen(true);
     setError("");
-    nextRequest.current ??= crypto.randomUUID();
+    const pending = nextRequest.current?.workerId === target ? nextRequest.current : { workerId: target, key: crypto.randomUUID() };
+    nextRequest.current = pending;
     try {
       const reply = await fetch(jobsEndpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": nextRequest.current },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": pending.key },
         body: JSON.stringify({ applicationId, workerId: target }),
       });
       if (reply.ok || reply.status < 500) nextRequest.current = null;
@@ -169,12 +217,12 @@ export function LinkedInWorkerActions({ applicationId, candidateId, workers }: {
     </button>
     {open && <div className="muted" style={{ width: "100%" }}>
       {workers.length > 1 && <>
-        <label>Worker PC <select className="input" value={workerId} disabled={busy || active}
+        <label>Worker PC <select className="input" value={selectedWorkerId} disabled={busy || active}
           onChange={event => { setWorkerId(event.target.value); nextRequest.current = null; }}>
           <option value="">Select a worker</option>
           {workers.map(worker => <option key={worker.id} value={worker.id}>{worker.label}</option>)}
         </select></label>
-        <button type="button" className="btn-compact btn-sm" disabled={busy || active || !workerId} onClick={() => void prepare()}>
+        <button type="button" className="btn-compact btn-sm" disabled={busy || active || !selectedWorkerId} onClick={() => void prepare()}>
           Prepare LinkedIn
         </button>
       </>}

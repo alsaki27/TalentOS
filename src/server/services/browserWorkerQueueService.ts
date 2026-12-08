@@ -183,19 +183,29 @@ export async function registerBrowserQueueWorker(input: unknown, actor: string) 
 
 export async function revokeBrowserQueueWorker(value: unknown, actor: string) {
   const workerId = queueUuid(value, "worker ID");
-  const result = expiredResult("worker_revoked");
-  const row = await queryOne<{ id: string }>(
-    `UPDATE browser_worker_queue_workers SET revoked_at = now(), revoked_by = $2
-     WHERE id = $1 AND revoked_at IS NULL RETURNING id`, [workerId, actor],
-  );
-  // Read after revocation commits so an enqueue that held the worker lock is visible.
-  await query(
-    `UPDATE browser_worker_queue_jobs q SET status = 'failed', completed_at = now(),
-       result = $2::jsonb, result_hash = $3
-     FROM browser_worker_queue_workers w WHERE q.worker_id = w.id AND w.id = $1 AND w.revoked_at IS NOT NULL
-       AND q.status IN ('queued','leased')`, [workerId, JSON.stringify(result), sha(JSON.stringify(result))],
-  );
-  return { revoked: Boolean(row) };
+  // Review-only installs can predate the submission ledger. Historical
+  // unresolved attempts still count when the AI Apply feature is disabled.
+  const hasAttempts = isAiApplyQueueEnabled() || (await queryOne<{ present: boolean }>(
+    "SELECT to_regclass('browser_worker_submission_attempts') IS NOT NULL AS present",
+  ))?.present === true;
+  const connection = sql();
+  const [active, revoked] = await connection.transaction<{ id: string }[]>([
+    // Claim, enqueue and reservation coordinate on this worker row. Read the
+    // jobs in a subsequent statement so the guard sees work committed while waiting.
+    connection.query("SELECT id FROM browser_worker_queue_workers WHERE id=$1 AND revoked_at IS NULL FOR UPDATE", [workerId]),
+    connection.query(`UPDATE browser_worker_queue_workers w SET revoked_at=now(), revoked_by=$2
+      WHERE w.id=$1 AND w.revoked_at IS NULL AND NOT EXISTS (
+        SELECT 1 FROM browser_worker_queue_jobs q WHERE q.worker_id=w.id AND (
+          q.status IN ('queued','leased','submission_unknown') OR (q.status='prepared' AND q.lease_expires_at>now())
+          ${hasAttempts ? `OR EXISTS (SELECT 1 FROM browser_worker_submission_attempts s
+            WHERE s.request_id=q.id AND s.status IN ('submission_unknown','receipt_sync_pending'))` : ""}
+        )
+      ) RETURNING w.id`, [workerId, actor]),
+  ]);
+  if (active.length && !revoked.length) {
+    throw new BrowserWorkerQueueError(409, "Finish this PC’s queued or active work and resolve any unconfirmed submission before retiring it.");
+  }
+  return { revoked: revoked.length === 1 };
 }
 
 export async function listBrowserQueueWorkers() {

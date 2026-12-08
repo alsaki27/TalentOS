@@ -3,6 +3,7 @@ import type { LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
 import { APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "./applicationsRepository";
 import { aiApplyEnrollmentSql } from "../services/aiApplyEnrollment";
 import { aiApplyDetails, aiApplyDetailsJoins, aiApplyStateJoins, aiHandoffEventId, aiRunStatusSql } from "./aiApplyQueueProjection";
+import { aiApplyJobSourceSql } from "./aiApplyQueueFiltersSql";
 
 // A notification can outlive its run. Look up that immutable worker request or
 // routing event first, then determine whether the ticket is still at that event.
@@ -15,7 +16,8 @@ export async function getAiApplyRun(runId: string) {
       SELECT application_id, NULL::uuid, id FROM browser_worker_queue_routing_events WHERE id=$1
     )
     SELECT a.id, a.app_number, jsonb_build_object('id',c.id,'name',c.name) AS candidates,
-      jsonb_build_object('id',j.id,'title',j.title,'company',j.company) AS jobs, ${aiApplyDetails} AS ai_apply,
+      jsonb_build_object('id',j.id,'title',j.title,'company',j.company,'source_url',j.source_url,'apply_url',j.apply_url,
+        'source',${aiApplyJobSourceSql}) AS jobs, ${aiApplyDetails} AS ai_apply,
       CASE WHEN latest.status='routing_blocked' OR latest.handoff_reason='staff_reset_waiting_worker'
         THEN latest.routing_event ELSE latest.worker_run END AS "currentRunId",
       CASE WHEN matched.worker_run IS NOT NULL THEN latest.worker_run=matched.worker_run AND latest.status<>'routing_blocked'

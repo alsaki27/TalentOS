@@ -4,8 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, type AiApplyActivity, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, type AiApplyActivity, type AiApplyQueueTicket, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
+import { aiApplySourceOptions } from "@/lib/aiApplyQueueFilters";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock, type AiApplyStaffHandoff } from "@/lib/aiApplyStaffHandoff";
+import { safeActivityUrl } from "@/lib/candidateActivity";
 import styles from "./queue.module.css";
 
 export function RunTime({ value }: { value?: string | null }) {
@@ -21,6 +23,18 @@ export function RunBadge({ status, reason }: { status: string; reason?: string |
   return <span className={`badge ${color}`}>{label}</span>;
 }
 
+export function JobPostingLinks({ job }: { job?: AiApplyQueueTicket["jobs"] }) {
+  const posting = safeActivityUrl(job?.source_url);
+  const apply = safeActivityUrl(job?.apply_url);
+  const postingHref = posting?.startsWith("/") ? null : posting;
+  const applyHref = apply?.startsWith("/") || apply === postingHref ? null : apply;
+  if (!postingHref && !applyHref) return null;
+  return <div className={styles.postingLinks}>
+    {postingHref && <a href={postingHref} target="_blank" rel="noopener noreferrer">Posting<span className="sr-only"> (opens in a new tab)</span></a>}
+    {applyHref && <a href={applyHref} target="_blank" rel="noopener noreferrer">Apply link<span className="sr-only"> (opens in a new tab)</span></a>}
+  </div>;
+}
+
 interface Props {
   candidateId: string;
   applicationId: string;
@@ -28,8 +42,10 @@ interface Props {
   title: string;
   contextLabel?: string;
   jobId?: string;
+  job?: AiApplyQueueTicket["jobs"];
   current?: boolean;
   currentRunId?: string | null;
+  runHref?: (runId: string) => string;
   onNavigate?: () => void;
   onReconciled?: () => void;
   onHandoffChange?: (message?: string) => void;
@@ -42,7 +58,9 @@ type PreviousRun = Pick<AiApplyActivity, "requestId" | "status" | "reason" | "mi
   confirmedAt: string | null;
 };
 
-function PreviousRuns({ applicationId, onOpenAttempt }: { applicationId: string; onOpenAttempt?: () => void }) {
+function PreviousRuns({ applicationId, onOpenAttempt, runHref }: {
+  applicationId: string; onOpenAttempt?: () => void; runHref: (runId: string) => string;
+}) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<PreviousRun[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -80,7 +98,7 @@ function PreviousRuns({ applicationId, onOpenAttempt }: { applicationId: string;
     <summary>Attempt history</summary>
     {open && <>
       {rows.length > 0 && <ol>{rows.map(row => <li key={row.eventId}>
-        <RunBadge status={row.reason === "staff_reset_waiting_worker" ? row.reason : row.status} reason={row.reason} /> <Link href={aiApplyRunHref(row.eventId)} onClick={onOpenAttempt}>View this attempt</Link>
+        <RunBadge status={row.reason === "staff_reset_waiting_worker" ? row.reason : row.status} reason={row.reason} /> <Link href={runHref(row.eventId)} scroll={false} onClick={onOpenAttempt}>View this attempt</Link>
         <p>{row.workerLabel || "Unassigned PC"} · {row.requestedByName || "Requester unavailable"}</p>
         <p>Requested <RunTime value={row.createdAt} />{row.startedAt && <> · Started <RunTime value={row.startedAt} /></>}
           {row.completedAt && <> · Finished <RunTime value={row.completedAt} /></>}</p>
@@ -185,7 +203,8 @@ function StaffHandoffActions({ runId, kind, reason, onRefresh }: {
   </section>;
 }
 
-export function RunDetails({ activity, candidateId, applicationId, jobId, current = true, currentRunId, onNavigate, onReconciled, onHandoffChange }: Omit<Props, "title">) {
+export function RunDetails({ activity, candidateId, applicationId, jobId, job, current = true, currentRunId,
+  runHref = aiApplyRunHref, onNavigate, onReconciled, onHandoffChange }: Omit<Props, "title">) {
   const [syncResult, setSyncResult] = useState("");
   const [syncing, setSyncing] = useState(false);
   const syncBusy = useRef(false);
@@ -204,7 +223,9 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, curren
     finally { syncBusy.current = false; setSyncing(false); }
   }
   if (!activity) return null;
-  const action = current ? aiApplyResolutionLink(activity, candidateId, applicationId, jobId) : null;
+  const linkedJobId = jobId || job?.id;
+  const jobSource = job?.source && aiApplySourceOptions.find(([key]) => key === job.source)?.[1];
+  const action = current ? aiApplyResolutionLink(activity, candidateId, applicationId, linkedJobId) : null;
   const blocked = current && !activity.submissionStartedAt && !activity.receiptConfirmedAt && !activity.receiptReference &&
     ["needs_human", "failed", "routing_blocked"].includes(activity.status);
   const terminalWorkerBlock = activity.requestId && activity.completedAt && canTakeOverAiWorkerBlock(activity.status, activity.reason);
@@ -212,18 +233,28 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, curren
   const runId = activity.requestId || activity.routingEventId || currentRunId;
   const ticketHref = `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
   return <div className={styles.detail}>
+    <div className={styles.recordLinks} aria-label="Linked records">
+      <Link href={ticketHref} onClick={onNavigate}>Application ticket</Link>
+      <Link href={`/candidates/${encodeURIComponent(candidateId)}`} onClick={onNavigate}>Candidate profile</Link>
+      {linkedJobId && <Link href={`/jobs/${encodeURIComponent(linkedJobId)}`} onClick={onNavigate}>Job details</Link>}
+      <JobPostingLinks job={job} />
+    </div>
     <section className={styles.outcome} aria-label="Run outcome">
       <RunBadge status={activity.status} reason={activity.reason} />
       {activity.reason && <div className={styles.reason}><p>{aiApplyReason(activity.reason)}</p>
         <small>Recorded reason <code>{activity.reason}</code></small></div>}
       {!current && <p className={styles.historyNote}>This is an earlier attempt.{" "}
-        {currentRunId ? <Link href={aiApplyRunHref(currentRunId)}>View current activity</Link> :
-          <Link href={`/application-queue?applicationId=${encodeURIComponent(applicationId)}`}>View ticket</Link>}</p>}
+        {currentRunId ? <Link href={runHref(currentRunId)} scroll={false}>View current activity</Link> :
+          <Link href={ticketHref}>View ticket</Link>}</p>}
       {current && activity.status === "submission_unknown" && <p role="status">Check the employer’s record before another attempt. Automatic retry is on hold.</p>}
-      {action && <a className={styles.actionLink} href={action.href} onClick={onNavigate}>{kind === "manual" && action.href === ticketHref ? "Open the manual application ticket" : action.label}<span aria-hidden="true"> →</span></a>}
-      {kind === "manual" && action?.href !== ticketHref && <Link href={ticketHref} onClick={onNavigate}>Open the manual application ticket</Link>}
-      {current && jobId && activity.status === "submission_unknown" && <Link href={`/jobs/${encodeURIComponent(jobId)}`}>View the linked job</Link>}
     </section>
+    {action && <section className={styles.nextAction} aria-label="Staff action">
+      <h3>{activity.status === "manual_takeover" || activity.reason === "manual_takeover" ? "Continue manually" : "What staff should do"}</h3>
+      <Link className={styles.actionLink} href={action.href} onClick={onNavigate}>
+        {kind === "manual" && action.href === ticketHref ? "Open the manual application ticket" : action.label}<span aria-hidden="true"> →</span>
+      </Link>
+      {kind === "manual" && action.href !== ticketHref && <Link href={ticketHref} onClick={onNavigate}>Open the manual application ticket</Link>}
+    </section>}
     {current && activity.status === "receipt_sync_pending" && <div>
       <p>Use the recorded receipt to retry the TalentOS stage update.</p>
       <button type="button" className="btn-outline btn-sm" disabled={syncing} onClick={() => void retryStageUpdate()}>
@@ -231,18 +262,21 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, curren
       </button>
     </div>}
     {syncResult && <p role="status">{syncResult}</p>}
-    {!!activity.missingQuestions?.length && <section>
-      <h3>{current ? "Questions to answer" : "Questions reported in this attempt"}</h3>
+    {!!activity.missingQuestions?.length && <section className={styles.nextAction} aria-label="Required questions">
+      <h3>{blocked ? "Questions to answer" : "Questions reported in this attempt"}</h3>
       {kind === "answers" && <p>Open each question and approve the candidate’s answer. Once all required answers are approved, eligible tickets return to the worker queue automatically.</p>}
       <ul className={styles.questions}>{activity.missingQuestions.map(question => <li key={question}>
-        {current ? <Link href={aiApplyAnswerHref(candidateId, applicationId, question)}>{question}<span aria-hidden="true"> →</span></Link> : question}
+        {blocked ? <Link href={aiApplyAnswerHref(candidateId, applicationId, question)} onClick={onNavigate}>{question}<span aria-hidden="true"> →</span></Link> : question}
       </li>)}</ul>
     </section>}
     {kind && runId && <StaffHandoffActions key={runId} runId={runId} kind={kind} reason={activity.reason!} onRefresh={onHandoffChange} />}
-    <dl className={styles.metadata}>
+    <section className={styles.runInformation} aria-label="Run information">
+      <h3>Run information</h3>
+      <dl className={styles.metadata}>
       <div><dt>Worker PC</dt><dd>{activity.workerLabel || activity.workerId || "Unassigned"}</dd></div>
       {activity.workerId && <div><dt>PC last seen</dt><dd><RunTime value={activity.workerLastSeenAt} /></dd></div>}
       <div><dt>{activity.reason === "manual_takeover" ? "Taken over by" : "Requested by"}</dt><dd>{activity.requestedByName || activity.requestedBy || "Unavailable"}</dd></div>
+      {jobSource && <div><dt>Job source</dt><dd>{jobSource}</dd></div>}
       <div><dt>Requested</dt><dd><RunTime value={activity.createdAt} /></dd></div>
       {activity.nextPickupAt && <div><dt>Next worker opening</dt><dd><RunTime value={activity.nextPickupAt} /></dd></div>}
       <div><dt>Started</dt><dd><RunTime value={activity.startedAt} /></dd></div>
@@ -252,8 +286,9 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, curren
       {activity.receiptReference && <div><dt>{activity.receiptEvidenceType === "worker_browser" ? "Application reference seen by the worker" : "Signed provider receipt"}</dt><dd><code>{activity.receiptReference}</code></dd></div>}
       <div><dt>Worker attempts</dt><dd>{activity.attempt}</dd></div>
       {activity.requestId && <div><dt>Request ID</dt><dd><code>{activity.requestId}</code></dd></div>}
-    </dl>
-    <PreviousRuns applicationId={applicationId} onOpenAttempt={onNavigate} />
+      </dl>
+    </section>
+    <PreviousRuns applicationId={applicationId} onOpenAttempt={onNavigate} runHref={runHref} />
   </div>;
 }
 
@@ -325,7 +360,7 @@ export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused =
   </div>;
 }
 
-export function AiApplyDialog({ title, contextLabel, activity, candidateId, applicationId, jobId, allowHandoff, onQueued, onReconciled, onHandoffChange }: Props & {
+export function AiApplyDialog({ title, contextLabel, activity, candidateId, applicationId, jobId, job, allowHandoff, onQueued, onReconciled, onHandoffChange }: Props & {
   allowHandoff?: boolean; onQueued?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -336,7 +371,7 @@ export function AiApplyDialog({ title, contextLabel, activity, candidateId, appl
     </button></DialogTrigger>
     <DialogContent className={styles.dialog}>
       <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{contextLabel || "AI Auto Apply"}</DialogDescription></DialogHeader>
-      <RunDetails {...{ activity, candidateId, applicationId, jobId, onReconciled, onHandoffChange }} onNavigate={() => setOpen(false)} />
+      <RunDetails {...{ activity, candidateId, applicationId, jobId, job, onReconciled, onHandoffChange }} onNavigate={() => setOpen(false)} />
       {canHandoff && <AiApplyHandoff applicationId={applicationId} onQueued={() => { setOpen(false); onQueued?.(); }} />}
     </DialogContent>
   </Dialog>;
@@ -353,10 +388,17 @@ export function LinkedRunDialog({ onReconciled }: { onReconciled: () => void }) 
     remaining.delete("run");
     router.replace(pathname + (remaining.size ? "?" + remaining : ""), { scroll: false });
   }
-  return <ExactRunDialog key={run} run={run} close={close} onReconciled={onReconciled} />;
+  function runHref(runId: string) {
+    const next = new URLSearchParams(params.toString());
+    next.set("run", runId);
+    return `${pathname}?${next}`;
+  }
+  return <ExactRunDialog key={run} run={run} runHref={runHref} close={close} onReconciled={onReconciled} />;
 }
 
-function ExactRunDialog({ run, close, onReconciled }: { run: string; close: () => void; onReconciled: () => void }) {
+function ExactRunDialog({ run, runHref, close, onReconciled }: {
+  run: string; runHref: (runId: string) => string; close: () => void; onReconciled: () => void;
+}) {
   const [ticket, setTicket] = useState<LinkedAiApplyTicket | null>(null);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
@@ -384,8 +426,8 @@ function ExactRunDialog({ run, close, onReconciled }: { run: string; close: () =
       <DialogHeader><DialogTitle>{ticket?.jobs?.title || "AI run details"}</DialogTitle>
         <DialogDescription>{ticket && [ticket.app_number && `A#${ticket.app_number}`, ticket.candidates?.name, ticket.jobs?.company].filter(Boolean).join(" · ") || "AI Auto Apply"}</DialogDescription></DialogHeader>
       {error ? <p role="alert">{error} <button className="btn-outline btn-sm" onClick={() => setVersion(n => n + 1)}>Try again</button></p>
-        : ticket?.candidates ? <RunDetails activity={ticket.ai_apply} applicationId={ticket.id} jobId={ticket.jobs?.id}
-          candidateId={ticket.candidates.id} current={ticket.current} currentRunId={ticket.currentRunId}
+        : ticket?.candidates ? <RunDetails activity={ticket.ai_apply} applicationId={ticket.id} job={ticket.jobs}
+          candidateId={ticket.candidates.id} current={ticket.current} currentRunId={ticket.currentRunId} runHref={runHref}
           onReconciled={refreshActivity} onHandoffChange={refreshActivity} />
         : <p role="status">Loading run details…</p>}
     </DialogContent>

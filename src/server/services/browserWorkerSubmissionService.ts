@@ -49,7 +49,7 @@ async function reserve(request: Request, requestId: string, input: unknown, brow
          AND q.profile_version=$4 AND ${SUBMISSION_FACTS_DIGEST_SQL}=$5 AND ${BOUND}
          AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id
            AND (newer.created_at,newer.id)>(q.created_at,q.id))
-       FOR UPDATE OF a, q
+       FOR UPDATE OF a, q FOR KEY SHARE OF w
      ), reservation AS (
        INSERT INTO browser_worker_submission_attempts(request_id, application_id, provider,
          receipt_public_key, facts_digest, expires_at${browser ? ",evidence_type" : ""})

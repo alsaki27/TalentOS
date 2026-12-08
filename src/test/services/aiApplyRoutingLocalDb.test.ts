@@ -11,6 +11,7 @@ import { aiApplyDetails, aiApplyDetailsJoins, aiApplyOwnsTicket, aiApplyStateJoi
 import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
 import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
 import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
+import { parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { approveAiTicketAnswer, getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
 import { getApprovedApplicationAnswers, listCandidateApplicationFacts, listMissingApplicationQuestions } from "@/server/services/candidateApplicationFactsService";
 import { completeAiApplyHandoff, recoverForPollingPc, resumeAnsweredAiRuns } from "@/server/services/aiApplyStaffRecovery";
@@ -82,9 +83,9 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     db.client=new Client({connectionString:url}); await db.client.connect();
     await db.client.query(`CREATE SCHEMA ${schema}; SET search_path=${schema};
       CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text,role text,role_variant text,is_active boolean DEFAULT true);
-      CREATE TABLE candidates(id uuid PRIMARY KEY,status text,pipeline_stage text,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text);
+      CREATE TABLE candidates(id uuid PRIMARY KEY,status text,pipeline_stage text,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text,candidate_number bigint);
       CREATE TABLE notifications(id uuid PRIMARY KEY,user_id text,type text,title text,body text,link text,entity_type text,entity_id uuid,created_at timestamptz,read_at timestamptz);
-      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,is_active boolean,posted_at date);
+      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,is_active boolean,posted_at date,location text,job_number bigint);
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,application_stage text,ae_stage text,status text,
         applied_at timestamptz,ae_applied_at timestamptz,review_status text,ae_reviewed_at timestamptz,ae_reviewed_by_user_id uuid,reviewed_by_user_id uuid,
         ai_workflow_id uuid,tailored_resume_version_id uuid,source_type text,app_number bigint,assigned_to_user_id uuid,assigned_to text);
@@ -143,8 +144,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     try {
       // Supply only the ordinary queue read columns, taking worker/route tables from migrations.
       await client.query(`ALTER TABLE candidates ADD COLUMN resume_url text, ADD COLUMN resume_filename text,
-        ADD COLUMN candidate_number bigint, ADD COLUMN avatar_url text;
-        ALTER TABLE jobs ADD COLUMN location text, ADD COLUMN job_number bigint, ADD COLUMN work_mode text,
+        ADD COLUMN avatar_url text;
+        ALTER TABLE jobs ADD COLUMN work_mode text,
         ADD COLUMN job_category text, ADD COLUMN category_relevance_score numeric, ADD COLUMN eligibility_restricted boolean,
         ADD COLUMN requires_citizenship boolean, ADD COLUMN citizenship_countries text[], ADD COLUMN export_control_restricted boolean,
         ADD COLUMN eligibility_restriction_evidence jsonb;
@@ -204,6 +205,13 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
           ai_apply: expect.objectContaining({ reason, status: reason === "staff_reset_waiting_worker" ? "queued" : "routing_blocked" }),
         }));
       }
+      const linkedIn = await readApplicationQueue(new NextRequest(
+        "http://127.0.0.1/api/application-queue?view=ai_apply_easy&timeline=7d&source=linkedin&pageSize=1",
+      ));
+      const linkedInRows = await linkedIn.json();
+      expect(linkedIn.status, JSON.stringify(linkedInRows)).toBe(200);
+      expect(linkedInRows.total).toBe(fixtures.filter(fixture => fixture.platform === "linkedin").length);
+      expect(linkedInRows.items).toMatchObject([{ jobs: { source: "linkedin", source_url: expect.stringContaining("linkedin.com/jobs/view/") } }]);
       const ordinaryQueue = await readApplicationQueue(new NextRequest("http://127.0.0.1/api/application-queue?search=No+activity"));
       expect(await ordinaryQueue.json()).toMatchObject({ total: 1, items: [{ jobs: { easy_apply: { mode: "native" } }, ai_apply: null }] });
       const undatedJobNumber = 90000 + fixtures.findIndex(fixture => fixture.undated);
@@ -957,24 +965,62 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       const snapshot = async () => (await client.query(`SELECT to_jsonb(q) AS row
         FROM browser_worker_queue_jobs q WHERE q.id=ANY($1::uuid[]) ORDER BY q.id`, [protectedRuns])).rows;
       const originals = await snapshot();
-      const first = await resetAllAiApplyActivities(actor, null);
+      const filters = parseAiApplyQueueFilters(new URLSearchParams({
+        source: "linkedin", action: "needs_attention", timeline: "24h", search: "Reset employer",
+      }));
+      const first = await resetAllAiApplyActivities(actor, null, null, filters);
       expect(first).toMatchObject({ resetCount: 24, skippedCount: 1, failedCount: 0, nextCursor: expect.any(String),
         skippedReasons: { approved_pdf_unavailable: 1 } });
-      await expect(resetAllAiApplyActivities(actor, first.nextCursor, "ai_apply_attention")).rejects.toMatchObject({ status: 400 });
+      await expect(resetAllAiApplyActivities(actor, first.nextCursor, "ai_apply_attention", filters)).rejects.toMatchObject({ status: 400 });
+      await expect(resetAllAiApplyActivities(actor, first.nextCursor, null, { ...filters, search: "" })).rejects.toMatchObject({ status: 400 });
+      await expect(resetAllAiApplyActivities(randomUUID(), first.nextCursor, null, filters)).rejects.toMatchObject({ status: 400 });
       await later.finish();
       const lateRun = await later.oldRun();
-      expect(await resetAllAiApplyActivities(actor, first.nextCursor)).toEqual({ resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {} });
+      expect(await resetAllAiApplyActivities(actor, first.nextCursor, null, filters)).toEqual({ resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {} });
       expect(await snapshot()).toEqual(originals);
       expect(await later.oldRun()).toEqual(lateRun);
       expect((await client.query(`SELECT application_id AS id FROM browser_worker_queue_routing_events
         WHERE reason='staff_reset_waiting_worker' AND application_id=ANY($1::uuid[])`,
       [[...stopped, active, applied, unassigned, uncertain, outsidePilot].map(row => row.ticket)])).rows.map(row => row.id).sort())
         .toEqual(stopped.slice(1, -1).map(row => row.ticket).sort());
-      expect(await resetAllAiApplyActivities(actor, first.nextCursor)).toEqual({ resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {} });
+      expect(await resetAllAiApplyActivities(actor, first.nextCursor, null, filters)).toEqual({ resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {} });
       await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [stopped[25].ticket]);
-      expect(await resetAllAiApplyActivities(actor, first.nextCursor)).toEqual({ resetCount: 0, skippedCount: 1, failedCount: 0, nextCursor: null,
+      expect(await resetAllAiApplyActivities(actor, first.nextCursor, null, filters)).toEqual({ resetCount: 0, skippedCount: 1, failedCount: 0, nextCursor: null,
         skippedReasons: { staff_handoff_changed: 1 } });
       await expect(resetAllAiApplyActivities(actor, "invalid")).rejects.toMatchObject({ status: 400 });
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT", "all");
+    }
+  });
+
+  it("bulk resets only tickets matching the current source, timeline, action and search", async () => {
+    const client = db.client!;
+    const tickets = [];
+    for (let index = 0; index < 5; index++) tickets.push(await resetFixture("unsupported_open_control", false));
+    const [match, aged, otherSource, , anotherAction] = tickets;
+    const ids = tickets.map(row => row.ticket);
+    await client.query("UPDATE jobs SET title='Filtered specialist' WHERE id=ANY($1::uuid[])", [tickets.slice(0, 3).map(row => row.posting)]);
+    await client.query("UPDATE jobs SET title='Filtered specialist' WHERE id=$1", [anotherAction.posting]);
+    await client.query("UPDATE jobs SET source_url='https://www.indeed.com/viewjob?jk=1' WHERE id=$1", [otherSource.posting]);
+    await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,
+      completed_at=CASE WHEN id=$2 THEN now()-interval '8 days' ELSE clock_timestamp() END,
+      result=jsonb_build_object('status','needs_human','reason','unsupported_open_control','missingQuestions',
+        CASE WHEN id=$3 THEN '[]'::jsonb ELSE '["Availability"]'::jsonb END),result_hash=repeat('d',64)
+      WHERE id=ANY($1::uuid[])`, [tickets.map(row => row.run), aged.run, anotherAction.run]);
+    vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
+    vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", tickets.map(row => row.owner).join(","));
+    vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", ids.join(","));
+    try {
+      const filters = parseAiApplyQueueFilters(new URLSearchParams({ source: "linkedin", action: "needs_answers", timeline: "7d", search: "Filtered specialist" }));
+      expect(await resetAllAiApplyActivities(actor, null, "ai_apply_attention", filters)).toEqual({
+        resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {},
+      });
+      expect((await client.query(`SELECT application_id FROM browser_worker_queue_handoffs
+        WHERE application_id=ANY($1::uuid[]) AND reason='staff_reset_waiting_worker'`, [ids])).rows)
+        .toEqual([{ application_id: match.ticket }]);
+      expect((await getAiApplyRun(match.run))?.jobs).toMatchObject({
+        source: "linkedin", source_url: null, apply_url: "https://www.linkedin.com/jobs/view/12345/",
+      });
     } finally {
       vi.stubEnv("AI_APPLY_ROLLOUT", "all");
     }

@@ -1355,7 +1355,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       </div>
 
       {registeredWorkers && <LinkedInWorkerSetup workers={registeredWorkers} reveal={setupRequested}
-        onRegistered={() => setWorkerListVersion(version => version + 1)} />}
+        onWorkersChanged={() => setWorkerListVersion(version => version + 1)} />}
       {setupRequested && me && !registeredWorkers && (!workerManager || setupLoaded) && (
         <p id="worker-setup" className="card" role="status">{workerManager
           ? "Worker setup is unavailable. Check that the dedicated worker queue is enabled and reload."

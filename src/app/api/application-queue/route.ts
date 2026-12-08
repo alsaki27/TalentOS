@@ -8,6 +8,7 @@ import { configuredEmployerPolicies, linkedInBrowserEnabled } from "@/server/ser
 import { isAiApplyEnrolled } from "@/server/services/aiApplyEnrollment";
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { QUEUE_ACTIVITY_WINDOWS, parseQueueSort } from "@/lib/applicationQueueFilters";
+import { invalidAiApplyQueueFilters, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { SUBMISSION_UUID } from "@/lib/submissionRecords";
 import { listApplicationQueue, listApplicationQueueCandidates } from "@/server/repositories/applicationsRepository";
 
@@ -34,6 +35,10 @@ export async function GET(req: NextRequest) {
     ? requestedQcStatus
     : "";
   const view = url.searchParams.get("view") || "all";
+  const aiView = ["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy"].includes(view);
+  if (aiView && invalidAiApplyQueueFilters(url.searchParams)) {
+    return NextResponse.json({ error: "Invalid AI Apply Queue filters." }, { status: 400 });
+  }
   const candidateId = url.searchParams.get("candidate_id") || "";
   const workMode = url.searchParams.get("work_mode") || "";
   const fitScoreBand = url.searchParams.get("fit_score") || "";
@@ -50,7 +55,8 @@ export async function GET(req: NextRequest) {
       ...(applicationId && { applicationId }),
       page,
       pageSize,
-      search,
+      search: aiView ? "" : search,
+      ...(aiView && { aiApplyFilters: parseAiApplyQueueFilters(url.searchParams) }),
       candidateId,
       stage,
       owner,

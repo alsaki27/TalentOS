@@ -1,27 +1,55 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { EasyApplyBadge } from "@/components/EasyApplyBadge";
-import { AiApplyDialog, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
-import { aiApplyReason, aiApplyResetUnavailable, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
+import { JobPostingLinks, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
+import { aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyActionOptions, aiApplySourceOptions, aiApplyTimelineOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import styles from "./queue.module.css";
 
 const pageSize = 25;
-const views = [["ai_apply", "In progress"], ["ai_apply_attention", "Needs attention"], ["ai_apply_history", "All activity"], ["ai_apply_easy", "Easy Apply"]] as const;
-const emptyText: Record<typeof views[number][0], string> = {
-  ai_apply: "No tickets are with an AI worker.",
-  ai_apply_attention: "No tickets need staff action.",
-  ai_apply_history: "No AI worker activity recorded.",
-  ai_apply_easy: "No verified Easy Apply tickets have AI activity.",
-};
+const views = [
+  { tab: "in-progress", view: "ai_apply", label: "In progress", empty: "No tickets are with an AI worker." },
+  { tab: "needs-attention", view: "ai_apply_attention", label: "Needs attention", empty: "No tickets need staff action." },
+  { tab: "all-activity", view: "ai_apply_history", label: "All activity", empty: "No AI worker activity recorded." },
+  { tab: "easy-apply", view: "ai_apply_easy", label: "Easy Apply", empty: "No verified Easy Apply tickets have AI activity." },
+] as const;
+
+function queueHref(tab: typeof views[number]["tab"], filters: string, page = 1, runId?: string) {
+  const params = new URLSearchParams(filters);
+  params.set("tab", tab);
+  if (page > 1) params.set("page", String(page));
+  if (runId) params.set("run", runId);
+  return `/ai-apply-queue?${params}`;
+}
+
+function serializeFilters(values: ReturnType<typeof parseAiApplyQueueFilters>) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value) query.set(key, value);
+  }
+  return query.toString();
+}
 
 export default function AiApplyQueuePage() {
-  const [view, setView] = useState<typeof views[number][0]>("ai_apply");
-  const [page, setPage] = useState(1);
+  return <Suspense fallback={<p className={styles.empty} role="status">Loading AI Apply Queue…</p>}><QueueActivity /></Suspense>;
+}
+
+function QueueActivity() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const { tab, view, label: viewLabel, empty } = views.find(item => item.tab === params.get("tab")) ?? views[0];
+  const pageParam = params.get("page");
+  const page = pageParam && /^[1-9]\d{0,5}$/.test(pageParam) ? Number(pageParam) : 1;
+  const filters = parseAiApplyQueueFilters(new URLSearchParams(params.toString()));
+  const filterQuery = serializeFilters(filters);
+  const requestScope = new URLSearchParams(filterQuery);
+  requestScope.set("view", view);
+  const scopeQuery = requestScope.toString();
+  const [loadedScope, setLoadedScope] = useState("");
   const [version, setVersion] = useState(0);
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
   const [tickets, setTickets] = useState<AiApplyQueueTicket[]>([]);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
@@ -33,11 +61,13 @@ export default function AiApplyQueuePage() {
   const [resetMessage, setResetMessage] = useState("");
   const [resetReasons, setResetReasons] = useState<[string, number][]>([]);
   const [resetError, setResetError] = useState<{ message: string; ticketHref?: string } | null>(null);
-  const viewLabel = views.find(([key]) => key === view)?.[1];
-  const resetAllUnavailable = view === "ai_apply" || enabled !== true || loading || resetting !== null || (!search && total === 0);
+  const resetBusy = useRef(false);
+  const isLoading = loading || loadedScope !== `${scopeQuery}&page=${page}`;
+  const resetAllUnavailable = view === "ai_apply" || enabled !== true || isLoading || resetting !== null || total === 0;
 
   async function resetActivity(ticket: AiApplyQueueTicket) {
-    if (resetting || aiApplyResetUnavailable(ticket)) return;
+    if (resetBusy.current || isLoading || aiApplyResetUnavailable(ticket)) return;
+    resetBusy.current = true;
     const label = ticket.app_number ? `A#${ticket.app_number}` : ticket.jobs?.title || "Ticket";
     setResetting(ticket.id);
     setResetMessage("");
@@ -67,16 +97,18 @@ export default function AiApplyQueuePage() {
       const detail = cause instanceof Error ? ` ${cause.message}` : "";
       setResetError({ message: `Could not confirm the reset for ${label}.${detail}` });
     } finally {
+      resetBusy.current = false;
       setResetting(null);
       setVersion(n => n + 1);
     }
   }
 
   async function resetAllActivity() {
-    if (resetAllUnavailable || !window.confirm(
-      `Reset all eligible tickets in ${viewLabel} across every page, regardless of the current search? ` +
+    if (resetBusy.current || resetAllUnavailable || !window.confirm(
+      `Reset all eligible tickets in ${viewLabel} that match the current filters and search across every page? ` +
       "The first available eligible worker PC can pick them up as fresh runs. Workers configured to submit may send applications.",
     )) return;
+    resetBusy.current = true;
     setResetting("all");
     setResetMessage("");
     setResetReasons([]);
@@ -89,7 +121,7 @@ export default function AiApplyQueuePage() {
     const skippedReasons = new Map<string, number>();
     try {
       do {
-        const params = new URLSearchParams({ view });
+        const params = new URLSearchParams(scopeQuery);
         if (cursor) params.set("cursor", cursor);
         const response = await fetch(`/api/ai-apply-queue/reset-all?${params}`, { method: "POST" });
         const result: { resetCount: number; skippedCount: number; failedCount: number; nextCursor: string | null;
@@ -114,6 +146,7 @@ export default function AiApplyQueuePage() {
           (resetCount > 0 ? " Waiting for eligible worker PCs." : ""));
         setResetReasons([...skippedReasons].sort((first, second) => second[1] - first[1]));
       }
+      resetBusy.current = false;
       setResetting(null);
       setVersion(n => n + 1);
     }
@@ -123,7 +156,9 @@ export default function AiApplyQueuePage() {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let poll = true;
-    const params = new URLSearchParams({ view, page: String(page), pageSize: String(pageSize), search });
+    const params = new URLSearchParams(scopeQuery);
+    params.set("page", String(page));
+    params.set("pageSize", String(pageSize));
     async function refresh() {
       try {
         const response = await fetch(`/api/application-queue?${params}`, { signal: controller.signal, cache: "no-store" });
@@ -133,20 +168,25 @@ export default function AiApplyQueuePage() {
         setEnabled(body.aiApplyEnabled === true);
         setEasyApplyTagsEnabled(body.easyApplyTagsEnabled === true);
         if (view === "ai_apply_easy" && body.easyApplyTagsEnabled !== true) {
-          setView("ai_apply");
-          setPage(1);
+          poll = false;
+          router.replace(queueHref("in-progress", filterQuery), { scroll: false });
           return;
         }
         setError("");
         if (body.aiApplyEnabled !== true) { poll = false; setTickets([]); setTotal(0); return; }
         const lastPage = Math.max(1, Math.ceil(body.total / pageSize));
-        if (page > lastPage) { setPage(lastPage); return; }
+        if (page > lastPage) {
+          poll = false;
+          router.replace(queueHref(tab, filterQuery, lastPage), { scroll: false });
+          return;
+        }
         setTickets(body.items); setTotal(body.total);
         setUpdatedAt(new Date().toISOString());
       } catch (cause) {
         if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not load the AI queue.");
       } finally {
         if (!controller.signal.aborted) {
+          setLoadedScope(`${scopeQuery}&page=${page}`);
           setLoading(false);
           if (poll) timer = setTimeout(refresh, 15000);
         }
@@ -155,14 +195,14 @@ export default function AiApplyQueuePage() {
     setLoading(true); setTickets([]); setTotal(0); setError("");
     void refresh();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [view, search, page, version]);
+  }, [view, tab, scopeQuery, filterQuery, page, version, router]);
 
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return <main className={`app-queue-page ${styles.page}`}>
     <header className={styles.header}>
       <div><h1 id="ai-apply-heading" tabIndex={-1}>AI Auto Apply Queue</h1>
         {updatedAt && <small className={styles.updated}>Last updated <RunTime value={updatedAt} /></small>}</div>
-      <button type="button" className="btn-outline btn-sm" disabled={loading} onClick={() => setVersion(n => n + 1)}>Refresh</button>
+      <button type="button" className="btn-outline btn-sm" disabled={isLoading} onClick={() => setVersion(n => n + 1)}>Refresh</button>
     </header>
     {error && <p className="alert alert-error" role="alert">{error}</p>}
     {resetError && <p className="alert alert-error" role="alert">{resetError.message}
@@ -173,58 +213,101 @@ export default function AiApplyQueuePage() {
       </ul>}
     </div>}
     {enabled === false && <p className="card" role="status">AI Auto Apply is disabled in this environment.</p>}
-    <Suspense fallback={null}><LinkedRunDialog onReconciled={() => setVersion(n => n + 1)} /></Suspense>
-    {enabled !== false && <section aria-label="Application activity" className={styles.panel}>
+    <LinkedRunDialog onReconciled={() => setVersion(n => n + 1)} />
+    {enabled !== false && <section aria-label="Application activity" className={styles.panel} aria-busy={isLoading}>
       <div className={styles.toolbar}>
-        <div className={styles.filters} role="group" aria-label="Queue view">
-          {views.filter(([key]) => key !== "ai_apply_easy" || easyApplyTagsEnabled).map(([key, label]) =>
-            <button type="button" key={key}
-              aria-pressed={view === key} onClick={() => { setPage(1); setView(key); }}>{label}</button>)}
-        </div>
-        <div className={styles.actions}>
-          <form className={styles.actions} role="search" onSubmit={e => { e.preventDefault(); setPage(1); setSearch(query.trim()); }}>
-            <input className="input" aria-label="Search AI queue" placeholder="Candidate, company, job or A#" type="search"
-              value={query} onChange={e => setQuery(e.target.value)} />
-            <button type="submit" className="btn-outline btn-sm">Search</button>
-          </form>
-          <button type="button" className="btn-outline btn-sm" disabled={resetAllUnavailable}
-            title={view === "ai_apply" ? "Wait for runs to stop before resetting them" : `Reset eligible tickets across all pages of ${viewLabel}`}
-            onClick={() => void resetAllActivity()}>{resetting === "all" ? "Resetting…" : "Reset All"}</button>
-        </div>
+        <nav className={styles.tabs} aria-label="AI Apply Queue views">
+          {views.filter(item => item.view !== "ai_apply_easy" || easyApplyTagsEnabled).map(item =>
+            <Link key={item.tab} href={queueHref(item.tab, filterQuery)} scroll={false}
+              aria-current={tab === item.tab ? "page" : undefined}>{item.label}</Link>)}
+        </nav>
+        <button type="button" className="btn-outline btn-sm" disabled={resetAllUnavailable}
+          title={view === "ai_apply" ? "Wait for runs to stop before resetting them" : `Reset matching eligible tickets across all pages of ${viewLabel}`}
+          onClick={() => void resetAllActivity()}>{resetting === "all" ? "Resetting…" : "Reset All"}</button>
+        <form className={styles.filterForm} key={`${tab}:${filterQuery}`} aria-label="Filter application activity" onSubmit={event => {
+          event.preventDefault();
+          const input = new FormData(event.currentTarget);
+          const next = new URLSearchParams();
+          for (const key of ["search", "timeline", "action", "source"]) next.set(key, String(input.get(key) ?? ""));
+          router.push(queueHref(tab, serializeFilters(parseAiApplyQueueFilters(next))), { scroll: false });
+        }}>
+          <label className={styles.searchFilter}>Search
+            <input className="input" name="search" placeholder="Candidate, company, job or A#" type="search" defaultValue={filters.search} />
+          </label>
+          {([
+            ["timeline", "Timeline", aiApplyTimelineOptions],
+            ["action", "Action status", aiApplyActionOptions],
+            ["source", "Job source", aiApplySourceOptions],
+          ] as const).map(([key, label, options]) => <label key={key}>{label}
+            <select className="input" name={key} defaultValue={filters[key]}>
+              {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+            </select>
+          </label>)}
+          <div className={styles.actions}>
+            <button type="submit" className="btn-primary btn-sm">Apply filters</button>
+            {filterQuery && <Link className="btn-outline btn-sm" href={queueHref(tab, "")} scroll={false}>Clear filters</Link>}
+          </div>
+        </form>
       </div>
-      {loading ? <p className={styles.empty} role="status">Loading tickets…</p> :
-        tickets.length === 0 ? !error && <p className={styles.empty} role="status">{search ? "No matching tickets." : emptyText[view]}</p> :
+      {isLoading ? <p className={styles.empty} role="status">Loading tickets…</p> :
+        tickets.length === 0 ? !error && <p className={styles.empty} role="status">{filterQuery ? "No tickets match these filters." : empty}</p> :
         <div className={styles.scroll}><table className={styles.table}>
           <caption className="sr-only">{viewLabel} tickets</caption>
           <thead><tr><th scope="col">Candidate / ticket</th><th scope="col">Job</th><th scope="col">Run status</th><th scope="col">Worker / last activity</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
-          <tbody>{tickets.map(ticket => <tr key={ticket.id}>
-            <td data-label="Candidate / ticket">{ticket.candidates && <Link className={styles.name} href={`/candidates/${ticket.candidates.id}`}>{ticket.candidates.name}</Link>}
-              <small className={styles.line}>{ticket.app_number ? `A#${ticket.app_number}` : ticket.id}</small></td>
-            <td data-label="Job"><strong>{ticket.jobs?.title || "Job unavailable"}</strong><small className={styles.line}>{ticket.jobs?.company}</small><EasyApplyBadge check={ticket.jobs?.easy_apply} /></td>
-            <td data-label="Run status"><RunBadge status={ticket.ai_apply.status} reason={ticket.ai_apply.reason} />
-              {ticket.ai_apply.reason && <small className={styles.line}>{aiApplyReason(ticket.ai_apply.reason)}</small>}</td>
-            <td data-label="Worker / last activity">{ticket.ai_apply.workerLabel || ticket.ai_apply.workerId || "Unassigned"}
-              <small className={styles.line}><RunTime value={ticket.ai_apply.completedAt || ticket.ai_apply.startedAt || ticket.ai_apply.createdAt} /></small></td>
-            <td><div className={styles.rowActions}>{ticket.candidates && <AiApplyDialog candidateId={ticket.candidates.id} jobId={ticket.jobs?.id} applicationId={ticket.id}
-              activity={ticket.ai_apply} title={ticket.jobs?.title || "Application activity"}
-              contextLabel={[ticket.app_number && `A#${ticket.app_number}`, ticket.candidates.name, ticket.jobs?.company].filter(Boolean).join(" · ")}
-              onReconciled={() => setVersion(n => n + 1)} onHandoffChange={() => setVersion(n => n + 1)} />}
-              <button type="button" className="btn-outline btn-sm"
-                aria-label={`Reset ${ticket.app_number ? `A#${ticket.app_number}` : "activity"}`}
-                title={aiApplyResetUnavailable(ticket) || "Request a fresh worker check using the current approved résumé and answers"}
-                disabled={resetting !== null || aiApplyResetUnavailable(ticket) !== null}
-                onClick={() => void resetActivity(ticket)}>
-                {resetting === ticket.id ? "Resetting…" : "Reset"}
-              </button>
-            </div></td>
-          </tr>)}</tbody>
+          <tbody>{tickets.map(ticket => {
+            const activity = ticket.ai_apply;
+            const runId = activity.requestId || activity.routingEventId;
+            const candidateId = ticket.candidates?.id;
+            const ticketHref = `/application-queue?applicationId=${encodeURIComponent(ticket.id)}`;
+            const detailsHref = runId ? queueHref(tab, filterQuery, page, runId) : ticketHref;
+            const staffAction = candidateId ? aiApplyResolutionLink(activity, candidateId, ticket.id, ticket.jobs?.id) : null;
+            const [firstQuestion] = activity.missingQuestions ?? [];
+            const hasQuestions = candidateId && firstQuestion && !activity.submissionStartedAt && !activity.receiptConfirmedAt &&
+              !activity.receiptReference && ["needs_human", "failed", "routing_blocked"].includes(activity.status);
+            const actionHref = hasQuestions
+              ? (activity.missingQuestions.length === 1 ? aiApplyAnswerHref(candidateId, ticket.id, firstQuestion) : detailsHref)
+              : activity.status === "receipt_sync_pending" ? detailsHref : staffAction?.href;
+            const actionLabel = hasQuestions ? (activity.missingQuestions.length === 1 ? "Answer required question" : `Review ${activity.missingQuestions.length} required questions`)
+              : activity.status === "receipt_sync_pending" ? "Update AE stage from receipt" : staffAction?.label;
+            const resetUnavailable = aiApplyResetUnavailable(ticket);
+            const jobSource = ticket.jobs?.source && aiApplySourceOptions.find(([key]) => key === ticket.jobs?.source)?.[1];
+            return <tr key={ticket.id}>
+              <td data-label="Candidate / ticket">{candidateId && <Link className={styles.name} href={`/candidates/${encodeURIComponent(candidateId)}`}>{ticket.candidates?.name}</Link>}
+                <small className={styles.line}><Link href={ticketHref}>{ticket.app_number ? `A#${ticket.app_number}` : "Application ticket"}</Link></small>
+              </td>
+              <td data-label="Job">
+                <strong>{ticket.jobs?.title || "Job unavailable"}</strong>
+                <small className={styles.line}>{[ticket.jobs?.company, jobSource].filter(Boolean).join(" · ")}</small>
+                <EasyApplyBadge check={ticket.jobs?.easy_apply} /><JobPostingLinks job={ticket.jobs} />
+              </td>
+              <td data-label="Run status"><RunBadge status={activity.status} reason={activity.reason} />
+                {activity.reason && <small className={styles.line}>{aiApplyReason(activity.reason)}</small>}
+                {actionHref && actionLabel && <Link className={`${styles.actionLink} ${styles.line}`} href={actionHref} scroll={actionHref !== detailsHref}>{actionLabel}</Link>}
+              </td>
+              <td data-label="Worker / last activity">{activity.workerLabel || activity.workerId || "Unassigned"}
+                <small className={styles.line}><RunTime value={activity.lastActivityAt || activity.completedAt || activity.submissionStartedAt || activity.startedAt || activity.createdAt} /></small>
+              </td>
+              <td><div className={styles.rowActions}>
+                {runId && <Link className="btn-compact btn-sm" href={detailsHref} scroll={false}>AI run details</Link>}
+                <button type="button" className="btn-outline btn-sm"
+                  aria-label={`Reset ${ticket.app_number ? `A#${ticket.app_number}` : "activity"}`}
+                  title={resetUnavailable || "Request a fresh worker check using the current approved résumé and answers"}
+                  disabled={resetting !== null || resetUnavailable !== null}
+                  onClick={() => void resetActivity(ticket)}>
+                  {resetting === ticket.id ? "Resetting…" : "Reset"}
+                </button>
+              </div></td>
+            </tr>;
+          })}</tbody>
         </table></div>}
-      {!loading && total > 0 && <div className={styles.footer}>
+      {!isLoading && total > 0 && <div className={styles.footer}>
         <small>{(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total} {total === 1 ? "ticket" : "tickets"}</small>
         {pages > 1 && <div className={styles.actions}>
-          <button type="button" className="btn-outline btn-sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button>
+          {page > 1 ? <Link className="btn-outline btn-sm" href={queueHref(tab, filterQuery, page - 1)} scroll={false}>Previous</Link>
+            : <button type="button" className="btn-outline btn-sm" disabled>Previous</button>}
           <span>Page {page} of {pages}</span>
-          <button type="button" className="btn-outline btn-sm" disabled={page >= pages} onClick={() => setPage(p => p + 1)}>Next</button>
+          {page < pages ? <Link className="btn-outline btn-sm" href={queueHref(tab, filterQuery, page + 1)} scroll={false}>Next</Link>
+            : <button type="button" className="btn-outline btn-sm" disabled>Next</button>}
         </div>}
       </div>}
     </section>}
