@@ -113,7 +113,6 @@ export async function reserveEmployerBrowserAttempt(request: Request, requestId:
   const outcome = outcomes[0];
   if (!outcome?.attempt_id || !outcome.expires_at) {
     const code = outcome?.reason ?? "request_unavailable";
-    console.warn("[AI Apply] Browser submission authorization refused", { requestId, code });
     throw new BrowserWorkerGrantRefusedError(code);
   }
   return { requestId, attemptId: outcome.attempt_id, expiresAt: new Date(outcome.expires_at).toISOString() };

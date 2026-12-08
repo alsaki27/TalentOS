@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { middleware } from "@/middleware";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as list, POST as enqueue } from "@/app/api/browser-worker/v3/jobs/route";
 import { POST as register } from "@/app/api/browser-worker/v3/workers/route";
@@ -7,6 +8,8 @@ import { POST as claim } from "@/app/api/browser-worker/v3/claims/route";
 import { POST as availability } from "@/app/api/browser-worker/v3/availability/route";
 import { POST as record } from "@/app/api/browser-worker/v3/jobs/[id]/result/route";
 import { POST as authorize } from "@/app/api/browser-worker/v3/jobs/[id]/browser-attempt/route";
+import { POST as receipt } from "@/app/api/browser-worker/v3/jobs/[id]/browser-receipt/route";
+import { POST as observe } from "@/app/api/browser-worker/v3/jobs/[id]/submission-observation/route";
 import { browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import { validateBrowserQueueResult } from "@/server/services/browserWorkerQueueService";
 import { readPrepareJson } from "@/server/services/browserWorkerPrepareService";
@@ -66,6 +69,26 @@ describe("dedicated browser worker queue routes", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
+  it.each([
+    ["browser-attempt", authorize], ["browser-receipt", receipt], ["submission-observation", observe],
+  ] as const)("routes the %s POST to worker authentication without a staff cookie", async (action, handler) => {
+    const path = `jobs/${requestId}/${action}`;
+    const req = new NextRequest(post(path, {}, {}));
+    expect((await middleware(req)).headers.get("x-middleware-next")).toBe("1");
+    expect((await handler(req, { params: { id: requestId } })).status).toBe(401);
+    expect((await handler(post(path, {}, { Authorization: workerHeaders.Authorization }), { params: { id: requestId } })).status).toBe(409);
+    expect(mocks.queryOne).not.toHaveBeenCalled();
+  });
+
+  it("keeps staff operations and unrelated paths behind staff authentication", async () => {
+    for (const path of ["workers", `workers/${workerId}`, "jobs", `jobs/${requestId}/reset`,
+      "jobs/bad-id/browser-attempt", `jobs/${requestId}/browser-receipt/extra`]) {
+      expect((await middleware(new NextRequest(post(path, {}, workerHeaders)))).status).toBe(401);
+    }
+    const url = `${origin}/api/browser-worker/v3/jobs/${requestId}/browser-attempt`;
+    expect((await middleware(new NextRequest(url, { headers: workerHeaders }))).status).toBe(401);
+  });
+
   it("strips tracking from a native posting and rejects deceptive or noncanonical URL shapes", () => {
     const posting = "https://www.linkedin.com/jobs/view/123";
     expect(browserQueueJobUrl(` ${posting}/?trackingId=EG%3D&refId=test `)).toBe(posting);
@@ -97,6 +120,21 @@ describe("dedicated browser worker queue routes", () => {
     expect(await response.json()).toEqual({
       error: "TalentOS could not authorize this browser submission", code: "request_unavailable",
     });
+  });
+
+  it("logs an unexpected grant failure with the request ID and keeps its private details out of the response and log", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      mocks.queryOne.mockRejectedValueOnce(new Error("private database details"));
+      const response = await authorize(post("browser-attempt", {
+        profileVersion: "v1", factsDigest: "b".repeat(64),
+      }, workerHeaders), { params: { id: requestId } });
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: "Dedicated browser worker queue operation failed" });
+      expect(logged.mock.calls).toEqual([["[AI Apply] Browser submission authorization failed", { requestId }]]);
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("requires a manager or admin before returning worker labels", async () => {
