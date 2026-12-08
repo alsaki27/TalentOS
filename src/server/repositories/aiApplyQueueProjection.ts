@@ -1,5 +1,10 @@
 import { aiApplyEnrollmentSql } from "../services/aiApplyEnrollment";
 
+export const aiGrantRefusalReasonSql = (job: "ai_job" | "q") => `(SELECT e.reason
+  FROM browser_worker_queue_routing_events e WHERE e.application_id=${job}.application_id
+    AND e.requested_by=${job}.requested_by AND e.idempotency_key='browser-grant:'||${job}.id::text
+    AND starts_with(e.reason,'submission_grant_'))`;
+
 // The application row remains canonical. Only the latest AI handoff determines its
 // work list. A receipt reservation takes precedence over all later routing messages.
 export const aiRunStatusSql = () => `CASE
@@ -15,7 +20,8 @@ export const aiRunReasonSql = `CASE WHEN ai_state.status='submitting' THEN NULL
   WHEN ai_state.status='pilot_paused' THEN 'pilot_enrollment_paused'
   WHEN ai_attempt.status='submission_unknown' THEN COALESCE(ai_attempt.observed_reason,'submission_unknown')
   WHEN ai_attempt.status IS NOT NULL THEN ai_attempt.status
-  WHEN ai_job.status='prepared' AND ai_state.status='needs_human' THEN 'submission_authorization_expired'
+  WHEN ai_job.status='prepared' THEN COALESCE(${aiGrantRefusalReasonSql("ai_job")},
+    CASE WHEN ai_state.status='needs_human' THEN 'submission_authorization_expired' ELSE ai_job.result->>'reason' END)
   WHEN ai_job.status='leased' AND ai_state.status='needs_human' THEN 'worker_lease_expired'
   WHEN ai_job.status='queued' AND ai_state.status='needs_human' THEN 'worker_pickup_timed_out'
   ELSE ai_job.result->>'reason' END`;

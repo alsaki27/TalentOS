@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
-import { MANUAL_QUEUE_JOB_URL_SQL as JOB_URL } from "@/lib/browserWorkerQueuePosting";
+import { BROWSER_QUEUE_JOB_URL_SQL, MANUAL_QUEUE_JOB_URL_SQL as JOB_URL } from "@/lib/browserWorkerQueuePosting";
 import { parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
@@ -15,7 +15,7 @@ import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePd
 import { readApprovedResumePdf } from "./approvedResumePdfDownload";
 import { recoverableStudioPdfSql } from "./approvedStudioPdfRecovery";
 import { getApprovedApplicationAnswers } from "./candidateApplicationFactsService";
-import { SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
+import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -124,6 +124,11 @@ const SOURCE_JOINS = `JOIN candidates c ON c.id = a.candidate_id
   ) x ON true`;
 const DIALOG_HEADING = `'Apply to ' || BTRIM(j.company)`;
 const JOB_VERSION = `encode(sha256(convert_to(to_jsonb(j)::text, 'UTF8')), 'hex')`;
+// Pin the active employer, title and effective destination. Capture metadata
+// and presentation-only tracking changes do not change an AI posting.
+const aiJobVersionSql = (url: string) => `encode(sha256(convert_to(jsonb_build_array(
+  'talentos.ai-posting.v1', j.id, BTRIM(j.company), j.title, j.is_active, ${url}
+)::text, 'UTF8')), 'hex')`;
 // Archive refresh bookkeeping can finish after the approved PDF is published.
 // Keep the saved document, approval receipt, and ownership bound to this run.
 const RESUME_VERSION = `encode(sha256(convert_to(
@@ -139,14 +144,18 @@ export const BOUND_JOINS = `JOIN applications a ON a.id = q.application_id ${SOU
 export const BOUND = `${READY}
   AND a.candidate_id = q.candidate_id AND a.job_id = q.job_id
   AND ${pinnedJobUrlSql()} = q.job_url AND (${DIALOG_HEADING}) = q.expected_dialog_heading
-  AND ${JOB_VERSION} = q.job_version AND ${RESUME_VERSION} = q.resume_revision
+  AND ((to_jsonb(q)->>'queue_lane' = 'ai_apply' AND ${aiJobVersionSql("q.job_url")} = q.job_version)
+    OR ${JOB_VERSION} = q.job_version)
+  AND ${RESUME_VERSION} = q.resume_revision
   AND x.id = q.export_id AND v.id = q.resume_version_id
   AND x.content_sha256 = q.content_sha256 AND x.file_size_bytes = q.byte_length`;
 const expiredResult = (reason: string): QueueResult => ({ status: "failed", reason });
 
-// Both queue lanes pin the same approved document and posting.
+// Both lanes pin the same approved document. New AI tickets use a stable
+// posting version. Previously queued tickets can still match the old hash.
 export const browserQueueSnapshotSql = { sourceJoins: SOURCE_JOINS, ready: READY, dialogHeading: DIALOG_HEADING,
-  jobVersion: JOB_VERSION, resumeVersion: RESUME_VERSION };
+  jobVersion: aiJobVersionSql(`COALESCE(${BROWSER_QUEUE_JOB_URL_SQL}, NULLIF(BTRIM(j.apply_url), ''), BTRIM(j.source_url))`),
+  resumeVersion: RESUME_VERSION };
 
 // A verified Review releases the preparation lease's unique index. Keep this PC
 // on the same candidate until its grant resolves or expires. The ticket's own
@@ -510,7 +519,12 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
   return withQueueLease(request, value, async job => {
     const config = job.queue_lane === "ai_apply" ? submissionProvider() : null;
     const browser = job.queue_lane === "ai_apply" && currentBrowserPolicy(job.browser_policy, job.job_url);
-    if (!browser && (!config || job.browser_policy)) return getApprovedApplicationAnswers(job.candidate_id, job.job_id);
+    if (browser) {
+      const snapshot = await resolveBrowserSubmissionFacts(job.candidate_id, job.job_id);
+      if (!snapshot) throw new BrowserWorkerQueueError(409, "Candidate answers changed while preparing the ticket");
+      return { ...snapshot.facts, browserSubmission: { factsDigest: snapshot.factsDigest } };
+    }
+    if (!config || job.browser_policy) return getApprovedApplicationAnswers(job.candidate_id, job.job_id);
     const readDigest = () => queryOne<{ digest: string }>(
       `SELECT ${SUBMISSION_FACTS_DIGEST_SQL} AS digest FROM candidates c WHERE c.id = $1`, [job.candidate_id]);
     const snapshot = await readDigest();
@@ -518,8 +532,7 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
     if (!snapshot || snapshot.digest !== (await readDigest())?.digest) {
       throw new BrowserWorkerQueueError(409, "Candidate answers changed while preparing the ticket");
     }
-    if (browser) return { ...facts, browserSubmission: { factsDigest: snapshot.digest } };
-    return { ...facts, submission: { factsDigest: snapshot.digest, provider: config!.provider, endpoint: config!.endpoint } };
+    return { ...facts, submission: { factsDigest: snapshot.digest, provider: config.provider, endpoint: config.endpoint } };
   });
 }
 

@@ -29,4 +29,19 @@ export const noLaterStaffResetSql = (report: "q" | "r" | "w") => `NOT EXISTS (
   WHERE reset.application_id=a.id AND reset.reason IN ('staff_reset_waiting_worker','staff_reset')
     AND reset.created_at>${report}.completed_at)`;
 
-export type AiApplyRecovery = { runId: string; reason: string; answerEvidence?: string };
+// A prepared result remains immutable. Only its expired browser lease can be
+// replaced, and only while the exact reviewed request is still current.
+export const browserGrantRetrySql = (run: "q" | "old", reason: string) => `
+  ${run}.queue_lane='ai_apply' AND ${run}.status='prepared' AND ${run}.lease_expires_at<=now()
+  AND ${run}.result @> '{"reason":"final_review_ready","submissionReady":true,"browserReview":true}'::jsonb
+  AND ${reason} IN ('submission_authorization_expired','submission_grant_facts_changed','submission_grant_lease_expired')
+  AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs newer WHERE newer.application_id=${run}.application_id
+    AND (newer.created_at,newer.id)>(${run}.created_at,${run}.id))
+  AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=${run}.application_id)
+  AND NOT EXISTS (SELECT FROM browser_worker_queue_routing_events e WHERE e.application_id=${run}.application_id
+    AND e.reason IN ('manual_takeover','staff_reset_waiting_worker','staff_reset') AND e.created_at>${run}.completed_at)
+  AND (SELECT count(*) FROM browser_worker_queue_jobs retry WHERE retry.application_id=${run}.application_id
+    AND retry.queue_lane='ai_apply' AND starts_with(retry.idempotency_key,'ai:grant-retry:')
+    AND retry.created_at>now()-interval '24 hours')<2`;
+
+export type AiApplyRecovery = { runId: string; reason: string; answerEvidence?: string; grantProfileVersion?: string };

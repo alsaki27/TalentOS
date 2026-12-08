@@ -2,10 +2,11 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaffHandoff";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
-import { answerEvidenceSql, currentAiBlockSql } from "./aiApplyRecoveryEvidence";
+import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql } from "./aiApplyRecoveryEvidence";
 import { routeAiApplyTicket } from "./aiApplyRoutingService";
 import { isAiRunAnswerSetReady } from "./aiApplyTicketAnswers";
-import { BrowserWorkerQueueError, browserQueueSnapshotSql, workerHash } from "./browserWorkerQueueService";
+import { configuredEmployerPolicies, currentBrowserPolicySql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
+import { BrowserWorkerQueueError, browserQueueSnapshotSql, pcCompletingAiSubmissionSql, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
 
 type Block = { application_id: string; candidate_id: string; job_id: string; worker_id: string | null; status: string; reason: string; run_id: string; requester: string };
 type StaffAction = 'take_over' | 'sign_in_completed' | 'prerequisite_completed';
@@ -81,6 +82,36 @@ export async function afterAiAnswerApproval(candidateId: string, actor: string) 
   catch { console.error('[AI Apply] Answer recovery deferred until the registered PC next checks for work.'); }
 }
 
+async function recoverExpiredBrowserGrant(request: Request, input: unknown) {
+  const origins = registeredBrowserOrigins(input);
+  const sites = configuredEmployerPolicies();
+  if (!origins.length || (!sites.length && !linkedInBrowserEnabled())) return false;
+  const profiles = (input as {profiles: {candidateId:string;profileVersion:string}[]}).profiles;
+  const blocks = await query<Block & {profile_version:string}>(`WITH advertised AS (
+      SELECT * FROM jsonb_to_recordset($2::jsonb) AS p("candidateId" uuid,"profileVersion" text))
+    SELECT b.*,q.profile_version FROM browser_worker_queue_workers w JOIN browser_worker_queue_jobs q ON q.worker_id=w.id
+    JOIN advertised p ON p."candidateId"=q.candidate_id AND p."profileVersion"=q.profile_version
+    JOIN profiles actor ON actor.user_id=q.requested_by AND actor.is_active
+    JOIN LATERAL (${currentAiBlockSql()} AND a.id=q.application_id) b ON b.run_id=q.id
+    WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
+      AND NOT ${pcCompletingAiSubmissionSql} AND q.candidate_id=ANY(w.advertised_candidate_ids)
+      AND q.browser_policy->>'origin'=ANY($3::text[]) AND q.browser_policy->>'origin'=ANY(w.browser_submission_origins)
+      AND ${browserGrantRetrySql("q", "b.reason")}
+      AND EXISTS (SELECT FROM applications a ${browserQueueSnapshotSql.sourceJoins} WHERE a.id=q.application_id
+        AND ${browserQueueSnapshotSql.ready} AND ${currentBrowserPolicySql("$4")}
+        AND (${browserQueueSnapshotSql.dialogHeading})=q.expected_dialog_heading
+        AND x.id=q.export_id AND v.id=q.resume_version_id AND ${browserQueueSnapshotSql.resumeVersion}=q.resume_revision
+        AND x.content_sha256=q.content_sha256 AND x.file_size_bytes=q.byte_length)
+    ORDER BY q.lease_expires_at,q.id LIMIT 16`, [workerHash(request),JSON.stringify(profiles),origins,JSON.stringify(sites)]);
+  for (const block of blocks) {
+    // Routing repeats the checks and retry budget under the application lock.
+    const result = await routeAiApplyTicket(block.application_id,block.requester,'grant-retry:'+block.run_id,block.worker_id,
+      false,false,{runId:block.run_id,reason:block.reason,grantProfileVersion:block.profile_version});
+    if (result.status === 'queued') return true;
+  }
+  return false;
+}
+
 export async function recoverForPollingPc(request: Request, input: unknown) {
   if (!isAiApplyQueueEnabled() || aiApplyEnrollmentSql('a') === 'FALSE') return false;
   const workers = await query<{id:string; candidate_id:string}>(`SELECT DISTINCT w.id,q.candidate_id
@@ -108,5 +139,5 @@ export async function recoverForPollingPc(request: Request, input: unknown) {
           WHERE a.id=q.application_id AND ${browserQueueSnapshotSql.ready} AND x.id<>q.export_id)))
     ORDER BY q.completed_at,q.id`,[workerHash(request),JSON.stringify(profiles)]);
   for (const block of changed) if ((await resume(block,block.requester)).status === 'queued') return true;
-  return false;
+  return recoverExpiredBrowserGrant(request,input);
 }

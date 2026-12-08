@@ -28,6 +28,12 @@ Apply migrations 152 through 155 in order. To pilot one reviewed ticket, configu
 
 For a reviewed AI queue ticket, TalentOS strips LinkedIn tracking parameters, pins the posting and selected PDF, and offers the job to a compatible PC. The PC must verify Easy Apply Review before requesting its single-use reservation. The worker reports the site’s application-specific reference with the canonical posting URL after verifying confirmation. TalentOS checks the reservation and records **AE Applied** once. A posting ID, a click, or a generic success message alone does not constitute a receipt. If confirmation is unavailable, the ticket returns for staff to check LinkedIn’s application history. No second application is started automatically. These paths have been exercised with local fixtures.
 
+### When authorization stops after Review
+
+The browser reservation endpoint returns a fixed refusal code and records the reason against the original AI run. The saved Review and its audit history are immutable. A changed answer, posting, profile, or résumé can prevent authorization. Browser grants compare the effective approved answers and their provenance, and AI runs pin the effective posting rather than unrelated job bookkeeping.
+
+If the old lease expires without a submission reservation, a compatible polling PC can retry an interrupted authorization or a transient refusal with a fresh Review. TalentOS checks the current reviewed ticket again and allows at most two automatic retries per application in a rolling 24-hour window. Permanent blockers remain visible to staff. Any recorded reservation, even one without a receipt, requires reconciliation before another submission. The existing Brave worker uses its normal poll and does not need a protocol change.
+
 ### Picking up previously reviewed tickets
 
 During its configured hours, the lab PC advertises its candidate mappings and approved site origins. An idle poll checks older reviewed Ready tickets for enrolled candidates registered on that PC. An eligible LinkedIn posting or configured employer form can enter the AI queue. A missing job URL, unsupported destination, unavailable approved PDF, or missing worker capability appears on the ordinary Application Queue ticket. The worker rechecks these conditions on later polls. An unchanged reason retains its original timestamp and audit entry. Staff can choose a PC if multiple compatible workers advertise the same candidate.

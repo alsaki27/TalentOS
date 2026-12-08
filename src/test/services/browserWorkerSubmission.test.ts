@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { Pool } from "pg";
 import type { BrowserType } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { submissionReceiptMessage, verifiedSubmissionReceipt, type SubmissionReceipt } from "@/server/services/browserWorkerSubmissionProvider";
+import { submissionReceiptMessage, SUBMISSION_FACTS_DIGEST_SQL, verifiedSubmissionReceipt, type SubmissionReceipt } from "@/server/services/browserWorkerSubmissionProvider";
 import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueArtifact, getBrowserQueueFacts, getBrowserQueueJob, listBrowserQueueWorkers, recordBrowserQueueResult, registerBrowserQueueWorker, revokeBrowserQueueWorker, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
 import { resetAiApplyActivity, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { aiHandoffEventId } from "@/server/repositories/aiApplyQueueProjection";
@@ -162,6 +162,82 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
       factsDigest:"submission" in facts ? (facts.submission as { factsDigest:string }).factsDigest : ""};
   }
   const prepared = { status:"prepared", reason:"final_review_ready", submissionReady:true };
+  async function seedAnswer(candidateId: string, question: string, answer: string, review: "approved" | "draft") {
+    await db.pool!.query(`INSERT INTO candidate_application_facts(candidate_id,section,question,question_key,
+      value_kind,disposition,answer_value,source_kind,source_ref,review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
+      VALUES ($1,'Screening',$2,lower($2),'text','known',to_jsonb($3::text),'candidate_attested','fixture',$4,$5,
+        CASE WHEN $4='approved' THEN $5::uuid END,CASE WHEN $4='approved' THEN now() END)`,
+    [candidateId,question,answer,review,actor]);
+  }
+  async function claimNativeSubmission(ticket: Awaited<ReturnType<typeof seedReviewed>>) {
+    const pc = await registerBrowserQueueWorker({ label: "Browser grant fixture" }, actor);
+    const headers = { authorization: "Bearer " + pc.credential };
+    const profiles = [{candidateId:ticket.candidateId, profileRef:ticket.candidateId, profileVersion:"v1"}];
+    const browserSubmissionOrigins = ["https://www.linkedin.com"];
+    const polling = new Request(request.url, {headers});
+    await updateBrowserWorkerAvailability(polling, {profiles,browserSubmissionOrigins,timeZone:"UTC",acceptingClaims:true,nextOpenAt:null});
+    expect(await routeAiApplyTicket(ticket.applicationId,actor,"browser-grant-"+ticket.applicationId,pc.workerId))
+      .toMatchObject({status:"queued"});
+    const claim = await claimBrowserQueueJob(polling, {profiles,browserSubmissionOrigins});
+    expect(claim).toMatchObject({manifest:{applicationId:ticket.applicationId}});
+    const lease = new Request(request.url, {headers:{...headers,"x-browser-worker-lease":claim!.leaseToken}});
+    const readFacts = () => getBrowserQueueFacts(lease,claim!.requestId) as Promise<{browserSubmission:{factsDigest:string}}>;
+    const facts = await readFacts();
+    return {
+      requestId: claim!.requestId, lease, headers, readFacts,
+      snapshot: {profileVersion:"v1",factsDigest:facts.browserSubmission.factsDigest},
+    };
+  }
+  it("keeps the native grant valid across unrelated drafts and tracking edits to the same posting", async () => {
+    vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+    try {
+      const ticket = await seedReviewed(binding.resumeSha256,20,"linkedin");
+      await seedAnswer(ticket.candidateId,"Are you available?","Yes","approved");
+      const run = await claimNativeSubmission(ticket);
+      await seedAnswer(ticket.candidateId,"Unrelated note","later","draft");
+      await db.pool!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [ticket.jobId,ticket.jobUrl+"/?trackingId=new"]);
+      expect((await run.readFacts()).browserSubmission.factsDigest).toBe(run.snapshot.factsDigest);
+      await recordBrowserQueueResult(run.lease,run.requestId,{...prepared,browserReview:true});
+      expect(await reserveEmployerBrowserAttempt(run.lease,run.requestId,run.snapshot))
+        .toMatchObject({requestId:run.requestId,attemptId:expect.any(String)});
+    } finally { vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false"); }
+  });
+  it("accepts a current legacy facts digest while native runs cross deployment", async () => {
+    vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+    try {
+      const ticket = await seedReviewed(binding.resumeSha256,20,"linkedin");
+      const run = await claimNativeSubmission(ticket);
+      const {rows:[legacy]} = await db.pool!.query(`SELECT ${SUBMISSION_FACTS_DIGEST_SQL} AS digest FROM candidates c WHERE c.id=$1`,[ticket.candidateId]);
+      expect(legacy.digest).not.toBe(run.snapshot.factsDigest);
+      await recordBrowserQueueResult(run.lease,run.requestId,{...prepared,browserReview:true});
+      expect(await reserveEmployerBrowserAttempt(run.lease,run.requestId,{...run.snapshot,factsDigest:legacy.digest}))
+        .toMatchObject({requestId:run.requestId,attemptId:expect.any(String)});
+    } finally { vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false"); }
+  });
+  it("rejects revoked answer usability with one immutable refusal event and no attempt", async () => {
+    vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+    try {
+      const ticket = await seedReviewed(binding.resumeSha256,20,"linkedin");
+      await seedAnswer(ticket.candidateId,"Are you available?","Yes","approved");
+      const run = await claimNativeSubmission(ticket);
+      await recordBrowserQueueResult(run.lease,run.requestId,{...prepared,browserReview:true});
+      await seedAnswer(ticket.candidateId,"Are you available?","No","draft");
+      const audit = () => db.pool!.query(`SELECT reason FROM browser_worker_queue_routing_events
+        WHERE application_id=$1 AND idempotency_key=$2`,[ticket.applicationId,"browser-grant:"+run.requestId]);
+      const wrongLease = new Request(request.url,{headers:{...run.headers,"x-browser-worker-lease":"tblq_"+"f".repeat(64)}});
+      await expect(reserveEmployerBrowserAttempt(wrongLease,run.requestId,run.snapshot))
+        .rejects.toMatchObject({status:409,code:"request_unavailable"});
+      expect((await audit()).rows).toEqual([]);
+      for (let attempt=0;attempt<2;attempt++) {
+        await expect(reserveEmployerBrowserAttempt(run.lease,run.requestId,run.snapshot))
+          .rejects.toMatchObject({status:409,code:"facts_changed"});
+      }
+      expect((await audit()).rows).toEqual([{reason:"submission_grant_facts_changed"}]);
+      expect((await db.pool!.query("SELECT status,result FROM browser_worker_queue_jobs WHERE id=$1",[run.requestId])).rows)
+        .toEqual([{status:"prepared",result:{...prepared,browserReview:true}}]);
+      expect((await db.pool!.query("SELECT id FROM browser_worker_submission_attempts WHERE request_id=$1",[run.requestId])).rows).toEqual([]);
+    } finally { vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false"); }
+  });
   it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT || !process.env.BROWSER_EXECUTABLE_PATH)(
     "carries a historical review, archived PDF and approved facts through Brave Submit to exactly one AE Applied transition",async () => {
       const requireWorker=createRequire(join(process.env.AI_APPLY_WORKER_TEST_ROOT!,"package.json"));

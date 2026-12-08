@@ -753,6 +753,85 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     return body as NonNullable<Awaited<ReturnType<typeof claimBrowserQueueJob>>>;
   }
 
+  async function browserGrantFixture() {
+    const f = await resetFixture("unused",false);
+    const client = db.client!;
+    const profileVersion = "grant-test-profile";
+    const pcRequest = new Request("http://127.0.0.1/claims",{headers:{Authorization:"Bearer "+f.workerKey}});
+    const prepare = async (runId: string, { expired = true, refusal }: {expired?:boolean;refusal?:string} = {}) => {
+      await client.query(`UPDATE browser_worker_queue_jobs SET status='prepared',attempt=1,profile_version=$2,
+        completed_at=now()-interval '4 minutes',
+        lease_token_hash=repeat('b',64),lease_expires_at=now()+$3::interval,
+        result='{"status":"prepared","reason":"final_review_ready","submissionReady":true,"browserReview":true}',
+        result_hash=repeat('c',64) WHERE id=$1`,[runId,profileVersion,expired ? '-1 minute' : '4 minutes']);
+      if (refusal) await client.query(`INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
+        VALUES($1,$2,$3,$4)`,[f.ticket,actor,"browser-grant:"+runId,refusal]);
+    };
+    const recover = (version=profileVersion) => recoverForPollingPc(pcRequest,{
+      profiles:[{candidateId:f.owner,profileRef:f.owner,profileVersion:version}],
+      browserSubmissionOrigins:["https://www.linkedin.com"],
+    });
+    return {...f,prepare,recover,profileVersion};
+  }
+
+  it.each([undefined,"submission_grant_facts_changed","submission_grant_lease_expired"])(
+    "requeues an expired browser Review with no attempt for grant outcome %s", async refusal => {
+      const f = await browserGrantFixture();
+      await f.prepare(f.run,{refusal});
+      const original = await f.oldRun();
+      expect(await f.recover("different-profile")).toBe(false);
+      expect(await f.recover()).toBe(true);
+      expect(await f.recover()).toBe(false);
+      const claim = await pollResetPool(f.workerKey,f.owner,"https://www.linkedin.com",f.profileVersion);
+      expect(claim?.requestId).toBeTruthy();
+      expect(claim?.requestId).not.toBe(f.run);
+      const retry = (await db.client!.query(`SELECT idempotency_key,profile_version,export_id
+        FROM browser_worker_queue_jobs WHERE id=$1`,[claim!.requestId])).rows[0];
+      expect(retry).toEqual({idempotency_key:"ai:grant-retry:"+f.run,profile_version:f.profileVersion,export_id:f.exportId});
+      expect(await f.oldRun()).toEqual(original);
+      expect(await getAiApplyRun(f.run)).toMatchObject({current:false,currentRunId:claim!.requestId,
+        ai_apply:{reason:refusal ?? "submission_authorization_expired"}});
+    });
+
+  it("shows a refusal while the lease is live, then retains permanent blockers for staff", async () => {
+    const live = await browserGrantFixture();
+    await live.prepare(live.run,{expired:false,refusal:"submission_grant_facts_changed"});
+    expect(await read(live.ticket)).toMatchObject({owned:true,details:{status:"prepared",reason:"submission_grant_facts_changed"}});
+    expect(await live.recover()).toBe(false);
+    await expect(completeAiApplyHandoff(live.run,actor,"take_over")).rejects.toMatchObject({status:409});
+
+    const denied = await browserGrantFixture();
+    await denied.prepare(denied.run,{refusal:"submission_grant_posting_changed"});
+    expect(await read(denied.ticket)).toMatchObject({owned:false,
+      details:{status:"needs_human",reason:"submission_grant_posting_changed"}});
+    expect(await denied.recover()).toBe(false);
+  });
+
+  it("does not retry an expired browser Review when a durable attempt exists", async () => {
+    const f = await browserGrantFixture();
+    await f.prepare(f.run,{refusal:"submission_grant_facts_changed"});
+    await db.client!.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,
+      receipt_public_key,facts_digest,started_at,expires_at)
+      VALUES($1,$2,'fixture','fixture',repeat('a',64),now()-interval '5 minutes',now()-interval '4 minutes')`,[f.run,f.ticket]);
+    expect(await f.recover()).toBe(false);
+    expect(await read(f.ticket)).toMatchObject({details:{status:"submission_unknown",reason:"submission_unknown"}});
+  });
+
+  it("stops grant recovery after two retries in the rolling window", async () => {
+    const f = await browserGrantFixture();
+    let run = f.run;
+    for (let attempt=0; attempt<2; attempt++) {
+      await f.prepare(run,{refusal:"submission_grant_facts_changed"});
+      expect(await f.recover()).toBe(true);
+      run = (await read(f.ticket)).details.requestId;
+    }
+    await f.prepare(run,{refusal:"submission_grant_facts_changed"});
+    expect(await f.recover()).toBe(false);
+    expect(await read(f.ticket)).toMatchObject({details:{requestId:run,status:"needs_human",reason:"submission_grant_facts_changed"}});
+    expect((await db.client!.query(`SELECT count(*)::int AS total FROM browser_worker_queue_jobs
+      WHERE application_id=$1 AND starts_with(idempotency_key,'ai:grant-retry:')`,[f.ticket])).rows[0].total).toBe(2);
+  });
+
   it("exposes only the exact approved current Studio release when the archive location is missing", async () => {
     const f = await resetFixture("unused", false);
     const client = db.client!;

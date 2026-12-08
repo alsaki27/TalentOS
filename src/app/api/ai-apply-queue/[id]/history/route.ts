@@ -37,7 +37,7 @@ export function GET(request: Request, { params }: { params: { id: string } }) {
         SELECT e.id,NULL::uuid,'routing_blocked',e.reason,'[]'::jsonb,NULL::text,p.display_name,e.created_at,
           NULL::timestamptz,e.created_at,0,NULL::text,NULL::timestamptz
         FROM browser_worker_queue_routing_events e LEFT JOIN profiles p ON p.user_id=e.requested_by
-        WHERE e.application_id=$1
+        WHERE e.application_id=$1 AND NOT starts_with(e.idempotency_key,'browser-grant:')
       )
       SELECT * FROM history h WHERE $2::uuid IS NULL OR (h."createdAt",h."eventId") <
         (SELECT h0."createdAt",h0."eventId" FROM history h0 WHERE h0."eventId"=$2)

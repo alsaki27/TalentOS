@@ -1,13 +1,35 @@
-import { createHmac, createPublicKey, verify } from "node:crypto";
+import { createHash, createHmac, createPublicKey, verify } from "node:crypto";
 import { APPLICATION_FACT_PROFILE_FIELDS } from "@/lib/candidateApplicationFacts";
+import { queryOne } from "@/server/db/neon";
+import { getApprovedApplicationAnswers } from "./candidateApplicationFactsService";
 
-// The response from /facts and the single-use grant must describe the same
-// candidate records. Include the effective expiry state to catch time-only changes.
+// Keep the complete raw snapshot as a consistency check and as the existing
+// signed-provider digest. The expiry state also catches time-only changes.
 export const SUBMISSION_FACTS_DIGEST_SQL = `encode(sha256(convert_to(jsonb_build_array(
   jsonb_build_array(${Object.keys(APPLICATION_FACT_PROFILE_FIELDS).map(key => "to_jsonb(c)->'" + key + "'").join(",")}),
   (SELECT coalesce(jsonb_agg(jsonb_build_array(to_jsonb(f), f.expires_at <= now()) ORDER BY f.id, f.revision), '[]'::jsonb)
    FROM candidate_application_facts f WHERE f.candidate_id = c.id)
 )::text, 'UTF8')), 'hex')`;
+
+export async function resolveBrowserSubmissionFacts(candidateId: string, jobId: string) {
+  const readRawDigest = () => queryOne<{ digest: string }>(
+    `SELECT ${SUBMISSION_FACTS_DIGEST_SQL} AS digest FROM candidates c WHERE c.id=$1`, [candidateId]);
+  const snapshot = await readRawDigest();
+  if (!snapshot) return null;
+  const facts = await getApprovedApplicationAnswers(candidateId, jobId);
+  if (snapshot.digest !== (await readRawDigest())?.digest) return null;
+
+  // The answer resolver already applies the latest revision, conflict,
+  // profile-source and expiry rules. Only pin the facts it permits for use.
+  const factsDigest = createHash("sha256").update(JSON.stringify([
+    "talentos.browser-submission-facts.v1",
+    Object.keys(facts.answers).sort().map(question => {
+      const proof = facts.evidence[question];
+      return [question, facts.answers[question], proof.factId, proof.revision, proof.sourceRef, proof.expiresAt ?? null];
+    }),
+  ])).digest("hex");
+  return { facts, factsDigest, rawDigest: snapshot.digest };
+}
 
 export function submissionProvider() {
   if (process.env.AI_APPLY_QUEUE_ENABLED !== "true" || process.env.AI_APPLY_SUBMISSION_ENABLED !== "true") return null;

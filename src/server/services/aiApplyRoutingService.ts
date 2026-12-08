@@ -5,7 +5,7 @@ import { parseAiApplyQueueFilters, type AiApplyQueueFilters } from "@/lib/aiAppl
 import { AI_APPLY_MANUAL_REASONS } from '@/lib/aiApplyStaffHandoff';
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
-import { answerEvidenceSql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
+import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
 import { browserPolicySiteJoin, configuredEmployerPolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
@@ -177,15 +177,22 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     selectedReset = resetSelection(run, created);
   }
   let recoveryGate = "";
+  let grantProfile = "";
   if (recovery) {
     const run = "$" + params.push(recovery.runId), reason = "$" + params.push(recovery.reason);
     const facts = recovery.answerEvidence ? `AND ${answerEvidenceSql("b.candidate_id")}=$${params.push(recovery.answerEvidence)}` : "";
+    if (recovery.grantProfileVersion) grantProfile = "$" + params.push(recovery.grantProfileVersion);
+    const grant = grantProfile ? `AND ${browserGrantRetrySql("old", "b.reason")}
+          AND old.worker_id=$4 AND old.requested_by=$2 AND old.profile_version=${grantProfile}
+          AND old.browser_policy IS NOT NULL AND old.expected_dialog_heading=s.heading
+          AND old.resume_version_id=s.version_id AND old.resume_revision=s.revision AND old.byte_length=s.file_size_bytes` : "";
     recoveryGate = `WHEN NOT EXISTS (SELECT 1 FROM profiles p WHERE p.user_id=$2 AND p.is_active) THEN 'reviewer_unavailable'
       WHEN NOT EXISTS (SELECT 1 FROM (${currentAiBlockSql()}) b
       WHERE b.application_id=a.id AND b.run_id=${run}::uuid AND b.reason=${reason} AND (b.worker_id IS NULL OR b.worker_id=$4)
-      ${facts} AND (b.worker_id IS NULL OR EXISTS (SELECT 1 FROM browser_worker_queue_jobs old JOIN source s ON s.id=old.application_id
+      ${facts} AND (${grantProfile ? "" : "b.worker_id IS NULL OR "}EXISTS (SELECT 1 FROM browser_worker_queue_jobs old JOIN source s ON s.id=old.application_id
         WHERE old.id=b.run_id AND old.candidate_id=s.candidate_id AND old.job_id=s.job_id AND old.job_url=s.url
           AND old.browser_policy IS NOT DISTINCT FROM ${employerEnabled ? 's.policy' : 'NULL::jsonb'}
+          ${grant}
           AND (${reason}<>'employer_sign_in_required' OR (old.browser_policy IS NOT NULL AND old.browser_policy->>'kind' IS DISTINCT FROM 'linkedin_easy_apply'))
           AND (${reason}<>'linkedin_sign_in_required' OR old.browser_policy IS NULL OR old.browser_policy->>'kind'='linkedin_easy_apply')
           AND CASE WHEN ${reason}='approved_pdf_unavailable' THEN old.export_id<>s.export_id
@@ -265,9 +272,9 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       FROM applications a LEFT JOIN candidates c ON c.id=a.candidate_id LEFT JOIN jobs j ON j.id=a.job_id ${siteJoin} WHERE a.id=$1
     ), enqueued AS (
       INSERT INTO browser_worker_queue_jobs(application_id,candidate_id,job_id,worker_id,requested_by,idempotency_key,queue_lane,
-        job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length${employerEnabled ? ",browser_policy" : ""})
+        job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length${employerEnabled ? ",browser_policy" : ""}${grantProfile ? ",profile_version" : ""})
       SELECT s.id,s.candidate_id,s.job_id,w.id,$2,$3,'ai_apply',s.url,s.heading,s.job_version,s.revision,s.export_id,s.version_id,
-        s.content_sha256,s.file_size_bytes${employerEnabled ? ",s.policy" : ""} FROM source s CROSS JOIN candidate_workers w JOIN decision d ON d.reason IS NULL
+        s.content_sha256,s.file_size_bytes${employerEnabled ? ",s.policy" : ""}${grantProfile ? ` ,${grantProfile}` : ""} FROM source s CROSS JOIN candidate_workers w JOIN decision d ON d.reason IS NULL
       WHERE ${poolReset ? 'FALSE' : 'TRUE'}
       ON CONFLICT DO NOTHING RETURNING id
     ), outcome AS (
