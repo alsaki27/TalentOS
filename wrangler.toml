@@ -34,7 +34,7 @@ CANDIDATE_JOB_MATCHER_ENABLED = "true"
 CANDIDATE_JOB_MATCHER_MODE = "dry_run"
 EASY_APPLY_TAGS_ENABLED = "true"
 EASY_APPLY_RECHECKS_ENABLED = "true"
-EASY_APPLY_RECHECK_ALLOWED_ORIGINS = "https://www.linkedin.com"
+EASY_APPLY_RECHECK_ALLOWED_ORIGINS = "https://www.linkedin.com,https://www.indeed.com,https://indeed.com,https://ca.indeed.com,https://www.glassdoor.com,https://glassdoor.com,https://www.simplyhired.com,https://simplyhired.com"
 
 # CPU-time budget for this Worker. This is actual JS compute time only -
 # time spent awaiting a fetch() to an upstream API (Gemini/Vertex, Neon,

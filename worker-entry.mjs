@@ -1,6 +1,7 @@
 import worker from "./.open-next/worker.js";
 import { getDueTeamActivityReportPeriods } from "./src/lib/teamActivityEmailSchedule.ts";
 import { getDueEmailReminderSlot } from "./src/lib/emailReminderSchedule.ts";
+import { isEasyApplyRecheckTick } from "./src/lib/easyApplyRecheckSchedule.ts";
 
 // TalentOS' Postgres moved from Neon (HTTP) to a self-hosted server, which a
 // Worker can only reach over TCP. A Worker cannot verify that server's
@@ -88,7 +89,7 @@ export default {
   // One stage per minute, awaited inside the Cron event. Cloudflare waits for
   // scheduled() (up to 15 minutes), unlike HTTP waitUntil which is cut off 30s
   // after the response. Claim locking makes UI/GitHub/Cron overlap safe.
-  async scheduled(controller, env) {
+  async scheduled(controller, env, ctx) {
     const cron = controller.cron;
     const isMinuteTick = cron === "* * * * *";
     const isNightlyStart = cron === "0 18 * * *"; // 12:00 AM Asia/Dhaka
@@ -103,6 +104,20 @@ export default {
 
     const baseUrl = env?.TALENTOS_BASE_URL || "https://talent.skarion.com";
     const tasks = [];
+    if (isEasyApplyRecheckTick(cron, controller.scheduledTime) &&
+        env?.EASY_APPLY_TAGS_ENABLED === "true" && env?.EASY_APPLY_RECHECKS_ENABLED === "true") {
+      tasks.push((async () => {
+        const request = new Request(`${baseUrl}/api/cron/easy-apply-recheck`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${secret}` },
+          signal: AbortSignal.timeout(75_000),
+        });
+        const response = await handleFetch(request, env, ctx);
+        if (!response.ok) throw new Error(`Scheduled Easy Apply verification failed with HTTP ${response.status}`);
+        const outcome = await response.json();
+        console.log("[scheduled Easy Apply verification]", outcome);
+      })());
+    }
     if (isMinuteTick || isCandidateLoggingStart) tasks.push((async () => {
       const response = await fetch(`${baseUrl}/api/cron/scheduled-candidate-logging`, {
         method:"POST",signal:AbortSignal.timeout(75_000),headers:{Authorization:`Bearer ${secret}`,

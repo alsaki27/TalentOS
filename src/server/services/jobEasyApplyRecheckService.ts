@@ -13,10 +13,16 @@ const postingKey = effectivePostingKeySql("j");
 const postingOrigin = (key: string, url: string) => `CASE WHEN split_part(${key}, ':', 1) = 'linkedin'
   THEN 'https://www.linkedin.com'
   ELSE 'https://' || lower(substring(${url} from '(?i)^https://([^:/?#]+)')) END`;
+const recentAddition = "j.created_at BETWEEN now() - interval '72 hours' AND now()";
+const loggedTicket = `a.candidate_id IS NOT NULL AND ${APPLICATION_QUEUE_TICKET_SOURCE_SQL}`;
 const inRecheckScope = `j.is_active IS TRUE AND (
-  j.created_at BETWEEN now() - interval '72 hours' AND now()
-  OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.candidate_id IS NOT NULL
-    AND ${APPLICATION_QUEUE_TICKET_SOURCE_SQL})
+  ${recentAddition}
+  OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.id AND ${loggedTicket})
+)`;
+const originOnCooldown = (origin: "allowed.origin" | "target.origin") => `EXISTS (
+  SELECT 1 FROM job_easy_apply_rechecks pause WHERE pause.origin=${origin}
+    AND pause.last_mode='unknown' AND pause.last_reason='${RECHECK_RATE_LIMIT_REASON}'
+    AND pause.lease_id IS NULL AND pause.next_check_at>now()
 )`;
 
 export type RecheckMode = "native" | "external" | "closed" | "unknown";
@@ -46,43 +52,46 @@ export function configuredRecheckOrigins(): string[] {
     .split(",").map(origin => origin.trim()).filter(isSupportedRecheckOrigin))];
 }
 
-// Advance through the jobs primary key so old rows and every intake path get
-// a turn. A single cursor lets multiple verifiers share a bounded scan.
+// Discover from the saved jobs and application tickets shared by every intake
+// path. Older unlogged rows and unchanged verifier entries do not take slots
+// away from newly saved or newly logged postings.
 async function discoverRechecks(allowedOrigins: readonly string[]) {
-  await queryOne(`WITH cursor AS MATERIALIZED (
-    SELECT after_job_id FROM job_easy_apply_recheck_scan
+  await queryOne(`WITH scan AS MATERIALIZED (
+    SELECT singleton FROM job_easy_apply_recheck_scan
     WHERE singleton AND next_scan_at <= now() FOR UPDATE SKIP LOCKED
-  ), batch AS MATERIALIZED (
-    SELECT j.*
-    FROM cursor CROSS JOIN LATERAL (
-      SELECT id, is_active, apply_url, source_url, created_at FROM jobs
-      WHERE id > coalesce(cursor.after_job_id, '00000000-0000-0000-0000-000000000000'::uuid)
-      ORDER BY id LIMIT ${SCAN_BATCH}
-    ) j
+  ), in_scope AS (
+    SELECT j.id FROM scan CROSS JOIN jobs j WHERE j.is_active IS TRUE AND ${recentAddition}
+    UNION
+    SELECT a.job_id FROM scan CROSS JOIN applications a WHERE a.job_id IS NOT NULL AND ${loggedTicket}
   ), eligible AS MATERIALIZED (
-    SELECT j.id, ${postingKey} AS posting_key, ${effectiveUrl} AS posting_url
-    FROM batch j WHERE ${inRecheckScope}
-  ), queued AS (
-    INSERT INTO job_easy_apply_rechecks AS existing (job_id, posting_key, origin)
-    SELECT b.id, b.posting_key, origin.value FROM eligible b
-    CROSS JOIN LATERAL (SELECT ${postingOrigin("b.posting_key", "b.posting_url")} AS value) origin
-    WHERE b.posting_key IS NOT NULL AND origin.value=ANY($1::text[])
+    SELECT j.id, posting.key AS posting_key, origin.value AS origin
+    FROM in_scope s JOIN jobs j ON j.id=s.id
+    CROSS JOIN LATERAL (SELECT ${postingKey} AS key) posting
+    CROSS JOIN LATERAL (SELECT ${postingOrigin("posting.key", effectiveUrl)} AS value) origin
+    WHERE j.is_active IS TRUE AND posting.key IS NOT NULL AND origin.value=ANY($1::text[])
       AND NOT EXISTS (
         SELECT 1 FROM job_easy_apply_checks e
-        WHERE e.job_id=b.id AND e.posting_key=b.posting_key AND e.mode='native'
+        WHERE e.job_id=j.id AND e.posting_key=posting.key AND e.mode='native'
       )
+      AND NOT EXISTS (
+        SELECT 1 FROM job_easy_apply_rechecks q WHERE q.job_id=j.id
+          AND ((q.posting_key,q.origin)=(posting.key,origin.value) OR q.lease_expires_at>now())
+      )
+    ORDER BY j.created_at DESC NULLS LAST,j.id LIMIT ${SCAN_BATCH}
+  ), queued AS (
+    INSERT INTO job_easy_apply_rechecks AS existing (job_id, posting_key, origin)
+    SELECT id, posting_key, origin FROM eligible ORDER BY id
     ON CONFLICT (job_id) DO UPDATE SET
       posting_key=EXCLUDED.posting_key, origin=EXCLUDED.origin, next_check_at=now(), attempts=0,
       lease_id=NULL, lease_key_id=NULL, lease_started_at=NULL, lease_expires_at=NULL,
       last_mode=NULL, last_reason=NULL, last_checked_at=NULL, last_checked_by_key_id=NULL
     WHERE (existing.posting_key, existing.origin) IS DISTINCT FROM (EXCLUDED.posting_key, EXCLUDED.origin)
+      AND (existing.lease_expires_at IS NULL OR existing.lease_expires_at<=now())
     RETURNING job_id
   )
   UPDATE job_easy_apply_recheck_scan s
-    SET after_job_id=CASE WHEN (SELECT count(*) FROM batch)=${SCAN_BATCH}
-      THEN (SELECT id FROM batch ORDER BY id DESC LIMIT 1) END,
-      next_scan_at=now() + interval '30 seconds'
-  WHERE s.singleton AND EXISTS (SELECT 1 FROM cursor)
+    SET after_job_id=NULL,next_scan_at=now() + interval '30 seconds'
+  WHERE s.singleton AND EXISTS (SELECT 1 FROM scan)
   RETURNING (SELECT count(*) FROM queued) AS discovered`, [allowedOrigins]);
 }
 
@@ -102,15 +111,18 @@ function publicPostingUrl(row: ClaimRow): string {
 
 async function claimNextRecheck(keyId: string, origins: readonly string[], allowedOrigins: readonly string[]) {
   await discoverRechecks(allowedOrigins);
-  // The ready index starts with origin. Find the earliest eligible row within
-  // each allowed origin before comparing their results to choose one lease.
-  return queryOne<ClaimRow>(`WITH ready AS MATERIALIZED (
-    SELECT candidate.* FROM unnest($2::text[]) AS allowed(origin)
+  // Honor a recorded Retry-After site-wide across workers and scheduler ticks.
+  return queryOne<ClaimRow>(`WITH available_origins AS MATERIALIZED (
+    SELECT allowed.origin FROM unnest($2::text[]) AS allowed(origin)
+    WHERE NOT ${originOnCooldown("allowed.origin")}
+  ), ready AS MATERIALIZED (
+    SELECT candidate.* FROM available_origins allowed
     CROSS JOIN LATERAL (
-      SELECT q.job_id, q.posting_key, posting.effective_url, q.next_check_at
+      SELECT q.job_id, q.posting_key, posting.effective_url, q.next_check_at,
+        (q.last_checked_at IS NULL AND posting.created_at BETWEEN now() - interval '15 minutes' AND now()) IS TRUE AS fresh
       FROM job_easy_apply_rechecks q
       JOIN LATERAL (
-        SELECT ${effectiveUrl} AS effective_url FROM jobs j
+        SELECT ${effectiveUrl} AS effective_url,j.created_at FROM jobs j
         WHERE j.id=q.job_id AND CASE WHEN ${inRecheckScope} THEN
           q.posting_key=${postingKey} AND q.origin=${postingOrigin("q.posting_key", effectiveUrl)} ELSE FALSE END
           AND NOT EXISTS (
@@ -121,9 +133,9 @@ async function claimNextRecheck(keyId: string, origins: readonly string[], allow
       ) posting ON true
       WHERE q.origin=allowed.origin AND q.next_check_at<=now()
         AND (q.lease_expires_at IS NULL OR q.lease_expires_at<=now())
-      ORDER BY q.next_check_at, q.job_id LIMIT 1 FOR UPDATE OF q SKIP LOCKED
+      ORDER BY fresh DESC,q.next_check_at,q.job_id LIMIT 1 FOR UPDATE OF q SKIP LOCKED
     ) candidate
-    ORDER BY candidate.next_check_at, candidate.job_id LIMIT 1
+    ORDER BY candidate.fresh DESC,candidate.next_check_at,candidate.job_id LIMIT 1
   )
   UPDATE job_easy_apply_rechecks q SET
     lease_id=gen_random_uuid(), lease_key_id=$1, lease_started_at=now(),
@@ -148,7 +160,7 @@ async function claimExactRecheck(keyId: string, origins: readonly string[], jobI
   ), claimed AS (
     INSERT INTO job_easy_apply_rechecks AS existing (job_id,posting_key,origin,lease_id,lease_key_id,lease_started_at,lease_expires_at,next_check_at)
     SELECT id,posting_key,origin,gen_random_uuid(),$1,now(),now()+interval '2 minutes',now()+interval '10 minutes'
-    FROM target WHERE origin=ANY($2::text[])
+    FROM target WHERE origin=ANY($2::text[]) AND NOT ${originOnCooldown("target.origin")}
     ON CONFLICT (job_id) DO UPDATE SET
       posting_key=EXCLUDED.posting_key,origin=EXCLUDED.origin,lease_id=EXCLUDED.lease_id,lease_key_id=EXCLUDED.lease_key_id,
       lease_started_at=EXCLUDED.lease_started_at,lease_expires_at=EXCLUDED.lease_expires_at,next_check_at=EXCLUDED.next_check_at,
@@ -202,7 +214,8 @@ export async function recordEasyApplyRecheck(keyId: string, result: EasyApplyRec
       mode=EXCLUDED.mode, checked_at=EXCLUDED.checked_at, checked_by_user_id=NULL, original_age_upper_bound_minutes=NULL
     -- Native postings are not offered for recheck. Keep a tag recorded while
     -- this lease was being established, even if its transaction began earlier.
-    WHERE existing.mode <> 'native' AND existing.checked_at <= (SELECT lease_started_at FROM verified_lease)
+    WHERE existing.mode <> 'native' AND existing.checked_by_user_id IS NULL
+      AND existing.checked_at <= (SELECT lease_started_at FROM verified_lease)
     RETURNING mode
   ), completed AS (
     UPDATE job_easy_apply_rechecks q SET

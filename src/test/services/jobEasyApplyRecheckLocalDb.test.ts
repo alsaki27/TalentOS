@@ -17,6 +17,7 @@ import { easyApplyProjectionSql, recordCapturedApplyRoute } from "@/server/repos
 const url = process.env.AI_APPLY_TICKET_TEST_DB;
 const linkedIn = "https://www.linkedin.com";
 const indeed = "https://www.indeed.com";
+const glassdoor = "https://www.glassdoor.com";
 const posting = `${linkedIn}/jobs/view/123456/`;
 const otherPosting = `${indeed}/viewjob?jk=0123456789abcdef`;
 const claim = { action: "claim", origins: [linkedIn] };
@@ -48,6 +49,10 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
     for (const migration of ["159_job_easy_apply_checks.sql", "160_easy_apply_original_posting_age.sql", "161_easy_apply_rechecks.sql"]) {
       const sql = await readFile(`sql/neon_fixes/${migration}`, "utf8");
       await client.query(sql.replaceAll("public.", `${schema}.`));
+    }
+    const indexes = await readFile("sql/neon_fixes/162_easy_apply_discovery_indexes.sql", "utf8");
+    for (const statement of indexes.replaceAll("public.", `${schema}.`).split(";").filter(statement=>statement.trim())) {
+      await client.query(statement);
     }
     await client.query("INSERT INTO profiles VALUES ($1, true)", [owner]);
     for (const [token, id, scope, candidate] of [
@@ -130,6 +135,7 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
     await client!.query("UPDATE job_easy_apply_rechecks SET next_check_at=now() WHERE job_id=$1", [indeedId]);
     const [retry] = (await (await post(indeedClaim)).json()).checks;
     await recordCapturedApplyRoute(indeedId, owner, { mode: "external", postingUrl: otherPosting }, [otherPosting]);
+    await client!.query("UPDATE job_easy_apply_checks SET checked_at=now()-interval '1 hour' WHERE job_id=$1",[indeedId]);
     expect(await (await post({ ...report, leaseId: retry.leaseId, mode: "native" })).json())
       .toEqual({ accepted: true, tagSaved: false });
     const { rows } = await client!.query(`SELECT mode, checked_by_user_id FROM job_easy_apply_checks WHERE job_id=$1`, [indeedId]);
@@ -223,6 +229,8 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
     expect((await post(report, tokens[1 - winner])).status).toBe(409);
     expect(await (await post(report, tokens[winner])).json()).toEqual({ accepted: true, tagSaved: false, retryAfterSeconds: 900 });
     expect((await (await post(selected)).json()).checks).toEqual([]);
+    expect((await (await post(claim)).json()).checks).toEqual([]);
+    await client!.query("UPDATE job_easy_apply_rechecks SET next_check_at=now() WHERE job_id=$1",[jobId]);
     expect((await (await post(claim)).json()).checks).toMatchObject([{ jobId: olderId }]);
   });
 
@@ -327,5 +335,83 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
     expect((await (await post(selected)).json()).checks).toEqual([]);
     expect((await client!.query(`SELECT ${easyApplyProjectionSql()} AS badge FROM jobs j WHERE id=$1`, [jobId])).rows)
       .toEqual([{ badge: { platform: "linkedin", mode: "native", checkedAt: expect.any(String) } }]);
+  });
+
+  it("discovers source-only additions immediately and gives first checks priority over old retries", async () => {
+    const newest = "00000000-0000-4000-8000-000000000001";
+    const retryJob = randomUUID();
+    const recentUrl = `${glassdoor}/job-listing/developer?jl=1000000001`;
+    await client!.query(`INSERT INTO jobs(id,posted_at,source_url,created_at) VALUES
+      ($1,current_date-365,$2,now()),($3,current_date-1,$4,now()-interval '5 hours')`,
+      [newest,recentUrl,retryJob,`${glassdoor}/job-listing/developer?jl=1000000002`]);
+    // Simulate an earlier UUID sweep far past the freshly added row and an
+    // existing due retry from another job on the same origin.
+    await client!.query("UPDATE job_easy_apply_recheck_scan SET after_job_id='ffffffff-ffff-ffff-ffff-ffffffffffff',next_scan_at=now()");
+    await client!.query(`INSERT INTO job_easy_apply_rechecks(job_id,posting_key,origin,next_check_at,attempts,last_mode,last_checked_at)
+      VALUES($1,'glassdoor:1000000002',$2,now()-interval '1 day',1,'unknown',now()-interval '2 days')`, [retryJob,glassdoor]);
+    vi.stubEnv("EASY_APPLY_RECHECK_ALLOWED_ORIGINS", `${linkedIn},${indeed},${glassdoor}`);
+    try {
+      const [lease] = (await (await post({ ...claim, origins: [glassdoor] })).json()).checks;
+      expect(lease).toMatchObject({ jobId: newest, postingKey: "glassdoor:1000000001", postingUrl: recentUrl });
+      expect(await (await post({ action: "report", jobId: newest, leaseId: lease.leaseId, postingKey: lease.postingKey,
+        mode: "native", reason: "native_easy_apply_visible" })).json()).toEqual({ accepted: true, tagSaved: true });
+      expect((await (await post({ ...claim, origins: [glassdoor] })).json()).checks).toMatchObject([{ jobId: retryJob }]);
+    } finally {
+      vi.stubEnv("EASY_APPLY_RECHECK_ALLOWED_ORIGINS", `${linkedIn},${indeed}`);
+    }
+  });
+
+  it("shares a site's reported cooldown across automatic verifiers while other sites still claim work", async () => {
+    const secondOrigin = "https://www.indeed.co.uk";
+    const limited = randomUUID(), sameOrigin = randomUUID(), otherOrigin = randomUUID();
+    await client!.query("INSERT INTO jobs(id,apply_url) VALUES($1,$2),($3,$4),($5,$6)", [
+      limited,`${linkedIn}/jobs/view/123931/`,sameOrigin,`${linkedIn}/jobs/view/123932/`,
+      otherOrigin,`${secondOrigin}/viewjob?jk=890156789abcdef1`,
+    ]);
+    vi.stubEnv("EASY_APPLY_RECHECK_ALLOWED_ORIGINS", `${linkedIn},${indeed},${secondOrigin}`);
+    try {
+      const [lease] = (await (await post({ ...claim, action: "claim_job", jobId: limited })).json()).checks;
+      expect((await post({ action:"report",jobId:limited,leaseId:lease.leaseId,postingKey:lease.postingKey,
+        mode:"unknown",reason:"posting_rate_limited",retryAfterSeconds:900 })).status).toBe(200);
+      await client!.query("UPDATE job_easy_apply_recheck_scan SET next_scan_at=now()");
+      const [otherLease] = (await (await post({ ...claim, origins:[linkedIn,secondOrigin] }, otherToken)).json()).checks;
+      expect(otherLease).toMatchObject({ jobId: otherOrigin, postingKey:"indeed:890156789abcdef1" });
+      expect((await (await post(claim,otherToken)).json()).checks).toEqual([]);
+      expect((await (await post({ ...claim, action:"claim_job", jobId:sameOrigin },otherToken)).json()).checks).toEqual([]);
+      expect((await client!.query("SELECT lease_id FROM job_easy_apply_rechecks WHERE job_id=$1",[sameOrigin])).rows).toEqual([{lease_id:null}]);
+
+      await client!.query("UPDATE job_easy_apply_rechecks SET next_check_at=now() WHERE job_id=$1",[limited]);
+      expect((await (await post(claim,otherToken)).json()).checks).toHaveLength(1);
+    } finally {
+      vi.stubEnv("EASY_APPLY_RECHECK_ALLOWED_ORIGINS", `${linkedIn},${indeed}`);
+    }
+  });
+
+  it("rediscovers a changed saved posting once its earlier lease expires", async () => {
+    const simplyHired = "https://www.simplyhired.com";
+    const jobId = randomUUID();
+    const oldKey = "A".repeat(54), newKey = "B".repeat(54);
+    await client!.query("INSERT INTO jobs(id,source_url) VALUES($1,$2)",[jobId,`${simplyHired}/job/${oldKey}`]);
+    vi.stubEnv("EASY_APPLY_RECHECK_ALLOWED_ORIGINS", simplyHired);
+    try {
+      const first = { ...claim, action:"claim_job", jobId, origins:[simplyHired] };
+      const [oldLease] = (await (await post(first)).json()).checks;
+      expect(oldLease).toMatchObject({ jobId, postingKey:`simplyhired:${oldKey}` });
+      await client!.query("UPDATE jobs SET source_url=$2 WHERE id=$1",[jobId,`${simplyHired}/job/${newKey}`]);
+      await client!.query("UPDATE job_easy_apply_recheck_scan SET next_scan_at=now()");
+      const normal = { ...claim, origins:[simplyHired] };
+      expect((await (await post(normal,otherToken)).json()).checks).toEqual([]);
+      expect((await client!.query("SELECT lease_id FROM job_easy_apply_rechecks WHERE job_id=$1",[jobId])).rows)
+        .toEqual([{ lease_id:oldLease.leaseId }]);
+      expect((await post({ action:"report",jobId,leaseId:oldLease.leaseId,postingKey:oldLease.postingKey,mode:"native" })).status).toBe(409);
+      await client!.query("UPDATE job_easy_apply_rechecks SET lease_expires_at=now() WHERE job_id=$1",[jobId]);
+      await client!.query("UPDATE job_easy_apply_recheck_scan SET next_scan_at=now()");
+      const [newLease] = (await (await post(normal,otherToken)).json()).checks;
+      expect(newLease).toMatchObject({ jobId, postingKey:`simplyhired:${newKey}` });
+      expect(await (await post({ action:"report",jobId,leaseId:newLease.leaseId,postingKey:newLease.postingKey,mode:"native" },otherToken)).json())
+        .toEqual({ accepted:true,tagSaved:true });
+    } finally {
+      vi.stubEnv("EASY_APPLY_RECHECK_ALLOWED_ORIGINS", `${linkedIn},${indeed}`);
+    }
   });
 });
