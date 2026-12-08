@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { EasyApplyBadge } from "@/components/EasyApplyBadge";
 import { canShowStaffActions, isAppliedTicket, JobPostingLinks, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
-import { aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, aiApplyRunHref, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, aiApplyRunHref, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyActionOptions, aiApplySourceOptions, aiApplyTimelineOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import styles from "./queue.module.css";
 
@@ -360,7 +360,7 @@ function QueueActivity() {
               </td>
               <td role="cell" data-label="Run status"><RunBadge status={activity.status} reason={activity.reason} applied={applied} />
                 {activity.reason && <small className={styles.line}>
-                  {applied && activity.status !== "submitted" && <>Earlier AI run · </>}{aiApplyReason(activity.reason)}
+                  {applied && activity.status !== "submitted" && <>Earlier AI run · </>}{aiApplyActivityReason(activity)}
                 </small>}
                 {actionHref && actionLabel && <Link className={`${styles.control} ${styles.nextLink}`} href={actionHref}
                   scroll={actionHref !== detailsHref}>{actionLabel}<ArrowRight aria-hidden="true" /></Link>}

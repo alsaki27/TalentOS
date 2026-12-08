@@ -28,8 +28,9 @@ export const aiRunReasonSql = `CASE WHEN ai_state.status='submitting' THEN NULL
 
 export const aiApplyStateJoins = () => `
   LEFT JOIN LATERAL (
-    SELECT id,candidate_id,application_id,status,result,attempt,worker_id,requested_by,created_at,started_at,completed_at,lease_expires_at,pickup_after
-    FROM browser_worker_queue_jobs WHERE application_id=a.id AND queue_lane='ai_apply'
+    SELECT id,candidate_id,application_id,status,result,attempt,worker_id,requested_by,created_at,started_at,completed_at,lease_expires_at,pickup_after,
+      to_jsonb(q)->'browser_policy' AS browser_policy
+    FROM browser_worker_queue_jobs q WHERE application_id=a.id AND queue_lane='ai_apply'
     ORDER BY created_at DESC,id DESC LIMIT 1
   ) ai_job ON true
   LEFT JOIN browser_worker_queue_workers ai_pc ON ai_pc.id=ai_job.worker_id
@@ -77,8 +78,11 @@ export const aiApplyLatestActivityAt = `CASE WHEN ai_issue.application_id IS NOT
   ELSE COALESCE(${aiApplyCompletedAt}, ai_attempt.started_at, ai_job.started_at, ai_job.created_at) END`;
 
 export const staffReceiptSql = "ai_attempt.receipt->>'kind'='staff_verified_worker_submission'";
+export const emailReceiptSql = "ai_attempt.receipt->>'kind'='linkedin_email_confirmation'";
+export const receiptProviderTimeSql = `CASE WHEN ${emailReceiptSql} THEN ai_attempt.receipt->>'confirmedByProviderAt' END`;
+export const nativeLinkedInAttemptSql = "(to_jsonb(ai_job)->'browser_policy'->>'kind'='linkedin_easy_apply' AND ai_attempt.request_id=ai_job.id) IS TRUE";
 export const receiptPostingUrlSql = `CASE WHEN ai_attempt.receipt->>'confirmationKind'='linkedin_posting_applied' THEN ai_attempt.receipt->>'jobUrl' END`;
-export const receiptReferenceSql = `CASE WHEN ${staffReceiptSql} OR ai_attempt.receipt->>'confirmationKind'='linkedin_posting_applied'
+export const receiptReferenceSql = `CASE WHEN ${staffReceiptSql} OR ${emailReceiptSql} OR ai_attempt.receipt->>'confirmationKind'='linkedin_posting_applied'
   THEN NULL ELSE ai_attempt.external_reference END`;
 
 export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_worker' THEN jsonb_build_object(
@@ -101,6 +105,10 @@ export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_wo
   'receiptPostingUrl',${receiptPostingUrlSql},
   'receiptConfirmedAt',ai_attempt.confirmed_at,'submissionStartedAt',ai_attempt.started_at,
   'attemptId',ai_attempt.id,'submissionExpiresAt',ai_attempt.expires_at,
+  'nativeLinkedInAttempt',${nativeLinkedInAttemptSql},
+  'emailVerifiedReceipt',${emailReceiptSql},'receiptProviderSentAt',${receiptProviderTimeSql},
+  'workerConfirmationImage',(jsonb_typeof(ai_attempt.receipt->'confirmationImage')='string'
+      AND ai_attempt.confirmed_at IS NOT NULL AND ai_attempt.request_id=ai_job.id) IS TRUE,
   'staffVerifiedReceipt',${staffReceiptSql},
   'receiptProofId',CASE WHEN ${staffReceiptSql} THEN ai_attempt.receipt->>'proofId' END,
   'receiptVerifiedByName',CASE WHEN ${staffReceiptSql} THEN coalesce((SELECT p.display_name FROM profiles p

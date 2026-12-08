@@ -2,7 +2,7 @@ import { applicationAutomation } from "@/lib/applicationAutomation";
 import { triggerWebhooks } from "@/lib/webhookEngine";
 import { backgroundDispatch } from "@/server/lib/waitUntil";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
-import { queryOne, sql } from "@/server/db/neon";
+import { query, queryOne, sql } from "@/server/db/neon";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { buildAppliedApplicationUpdates } from "./applicationAppliedStage";
 import { BOUND, BOUND_JOINS, BrowserWorkerQueueError, leaseHash, workerHash } from "./browserWorkerQueueService";
@@ -11,6 +11,8 @@ import { resolveBrowserSubmissionFacts, signSubmissionGrant, SUBMISSION_FACTS_DI
 
 import { configuredEmployerPolicies, currentBrowserPolicySql, parseBrowserPolicy, pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
 import { readStaffSubmissionProof } from "./staffSubmissionProof";
+import { linkedInConfirmationImage } from "./linkedinConfirmationImage";
+import { createLinkedInSubmissionEmailFinder } from "./linkedinSubmissionEmailEvidence";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const digest = /^[a-f0-9]{64}$/;
@@ -159,6 +161,13 @@ interface ReceiptAttempt extends SubmissionBinding {
   publicKey: string; startedAt: string; expiresAt: string;
 }
 
+const linkedInMailAttempt = `s.status='submission_unknown'
+  AND s.evidence_type='worker_browser' AND s.receipt IS NULL
+  AND s.observed_at IS NOT NULL AND s.observed_reason IN ('browser_confirmation_mismatch','browser_receipt_unavailable')
+  AND s.expires_at<=statement_timestamp() AND q.queue_lane='ai_apply'
+  AND q.browser_policy->>'kind'='linkedin_easy_apply' AND q.status='prepared'
+  AND q.result @> '{"reason":"final_review_ready","submissionReady":true,"browserReview":true}'`;
+
 const observations = new Set(["partner_timeout", "partner_response_unavailable", "partner_receipt_mismatch",
   "partner_receipt_rejected", "receipt_acknowledgement_unavailable", "browser_submit_unconfirmed", "browser_confirmation_mismatch", "browser_receipt_unavailable"]);
 
@@ -189,7 +198,8 @@ export async function retryStoredBrowserReceipt(applicationId: string, staffId: 
     `SELECT request_id,id,status,receipt,to_jsonb(s)->>'evidence_type' AS evidence FROM browser_worker_submission_attempts s WHERE application_id=$1
        AND status IN ('receipt_sync_pending','submitted') AND receipt IS NOT NULL`, [applicationId]);
   if (!saved) throw new BrowserWorkerQueueError(409, "This ticket has no verified receipt to synchronize");
-  if (saved.evidence === "worker_browser" && saved.receipt.kind === "staff_verified_worker_submission" && saved.status === "submitted") {
+  if (saved.evidence === "worker_browser" && ["staff_verified_worker_submission", "linkedin_email_confirmation"].includes(saved.receipt.kind ?? "") &&
+      saved.status === "submitted") {
     return {requestId:saved.request_id,attemptId:saved.id,status:"submitted" as const,duplicate:true};
   }
   if (saved.evidence === "worker_browser") return recordEmployerProof(null, saved.request_id, saved.receipt, staffId);
@@ -215,17 +225,25 @@ export function recordEmployerBrowserReceipt(request: Request, requestId: string
 
 async function recordEmployerProof(request: Request | null, requestId: string, input: unknown, staffId: string | null) {
   const credentials = request ? [workerHash(request), leaseHash(request)] : [];
-  if (!uuid.test(requestId) || !input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length !== 5) {
+  if (!uuid.test(requestId) || !input || typeof input !== "object" || Array.isArray(input)) {
     throw new BrowserWorkerQueueError(400, "Invalid worker browser receipt");
   }
   const receipt = input as Record<string, unknown>;
   const postingConfirmation = receipt.confirmationKind === "linkedin_posting_applied";
+  const hasImage = Object.hasOwn(receipt, "confirmationImage");
+  const allowedKeys = ["attemptId", "jobUrl", "receiptUrl", "appliedAt",
+    postingConfirmation ? "confirmationKind" : "externalReference", ...(hasImage ? ["confirmationImage"] : [])];
+  if (Object.keys(receipt).length !== allowedKeys.length || allowedKeys.some(key => !Object.hasOwn(receipt, key))) {
+    throw new BrowserWorkerQueueError(400, "Invalid worker browser receipt fields");
+  }
   if (typeof receipt.attemptId !== "string" || !uuid.test(receipt.attemptId) ||
       typeof receipt.jobUrl !== "string" || typeof receipt.receiptUrl !== "string" ||
       (!postingConfirmation && (typeof receipt.externalReference !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(receipt.externalReference))) ||
       typeof receipt.appliedAt !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(receipt.appliedAt)) {
     throw new BrowserWorkerQueueError(400, "Invalid worker browser receipt fields");
   }
+  // A failed snapshot does not discard other verified delivery evidence.
+  if (hasImage && !linkedInConfirmationImage(receipt.confirmationImage)) delete receipt.confirmationImage;
   const attempt = await queryOne<ReceiptAttempt & { policy: unknown }>(`SELECT ${bindingColumns},q.browser_policy AS policy,
     s.started_at AS "startedAt",s.expires_at AS "expiresAt" FROM browser_worker_submission_attempts s
     JOIN browser_worker_queue_jobs q ON q.id=s.request_id
@@ -237,7 +255,7 @@ async function recordEmployerProof(request: Request | null, requestId: string, i
   const policy = parseBrowserPolicy(attempt?.policy, attempt?.jobUrl);
   const time = Date.parse(receipt.appliedAt);
   if (!attempt || !policy || receipt.jobUrl !== attempt.jobUrl || receipt.receiptUrl !== policy.receiptUrl ||
-      (postingConfirmation && !("kind" in policy && policy.kind === "linkedin_easy_apply")) ||
+      ((postingConfirmation || hasImage) && !("kind" in policy && policy.kind === "linkedin_easy_apply")) ||
       !Number.isFinite(time) || new Date(time).toISOString() !== receipt.appliedAt || time < new Date(attempt.startedAt).getTime() ||
       time > new Date(attempt.expiresAt).getTime() || time > Date.now() + 5000) {
     throw new BrowserWorkerQueueError(409, "Browser receipt does not match the authorized site, posting, worker, or attempt");
@@ -265,18 +283,74 @@ export async function confirmStaffVerifiedWorkerSubmission(requestId: string, in
     evidence,staffId,true,[],{...proof,verifiedAt});
 }
 
+interface LinkedInEmailAttempt extends ReceiptAttempt {
+  policy: unknown;
+  candidateEmail: string;
+  jobTitle: string;
+  company: string;
+}
+
+interface LinkedInEmailBinding {
+  candidateId: string;
+  candidateEmail: string;
+  jobUrl: string;
+}
+
+export async function reconcileLinkedInSubmissionEmails() {
+  const attempts = await query<LinkedInEmailAttempt>(`SELECT ${bindingColumns}, q.browser_policy AS policy,
+    s.started_at AS "startedAt",s.expires_at AS "expiresAt", c.email AS "candidateEmail", j.title AS "jobTitle",j.company
+    FROM browser_worker_submission_attempts s JOIN browser_worker_queue_jobs q ON q.id=s.request_id
+    JOIN applications a ON a.id=s.application_id AND a.id=q.application_id AND a.job_id=q.job_id
+      AND a.candidate_id=q.candidate_id AND a.tailored_resume_version_id=q.resume_version_id
+    JOIN candidates c ON c.id=q.candidate_id JOIN jobs j ON j.id=q.job_id
+    WHERE ${linkedInMailAttempt} AND s.started_at > now()-interval '2 days'
+      AND q.job_url=${pinnedJobUrlSql()} AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
+      AND a.applied_at IS NULL AND a.ae_applied_at IS NULL AND a.review_status IN ('approved','not_required')
+      AND a.status IN ('assigned','in_progress','stacked') AND nullif(trim(c.email),'') IS NOT NULL
+    ORDER BY md5(s.id::text || floor(extract(epoch FROM statement_timestamp()) / 300)::text) LIMIT 12`);
+  if (attempts.length === 0) return { checked: 0, reconciled: 0, lookupErrors: 0 };
+  const findEmail = await createLinkedInSubmissionEmailFinder();
+  let reconciled = 0;
+  let lookupErrors = 0;
+  for (let index = 0; index < attempts.length; index += 3) {
+    const results = await Promise.allSettled(attempts.slice(index, index + 3).map(async attempt => {
+      const policy = parseBrowserPolicy(attempt.policy, attempt.jobUrl);
+      if (!policy || !("kind" in policy) || policy.kind !== "linkedin_easy_apply") return;
+      const email = await findEmail({
+        candidateEmail: attempt.candidateEmail, jobUrl: attempt.jobUrl, jobTitle: attempt.jobTitle, company: attempt.company,
+        authorizedAt: new Date(attempt.startedAt).toISOString(), expiresAt: new Date(attempt.expiresAt).toISOString(),
+      });
+      if (!email || !attempt.jobUrl.endsWith("/" + email.jobId)) return;
+      const evidence = { kind: "linkedin_email_confirmation", jobUrl: attempt.jobUrl, providerMessageId: email.gmailMessageId,
+        mailboxAccountId: email.mailboxAccountId, confirmedByProviderAt: email.confirmedAt,
+        messageReceivedAt: email.receivedAt, timeSource: email.timeSource };
+      const result = await finalizeAttempt(attempt.requestId, attempt, {
+        appliedAt: email.confirmedAt, externalReference: "linkedin-email/" + email.mailboxAccountId + "/" + email.gmailMessageId,
+      }, evidence, null, true, [], undefined, attempt);
+      if (!result.duplicate) reconciled++;
+    }));
+    lookupErrors += results.filter(result => result.status === "rejected" &&
+      (!(result.reason instanceof BrowserWorkerQueueError) || result.reason.status !== 409)).length;
+  }
+  return { checked: attempts.length, reconciled, lookupErrors };
+}
+
 async function finalizeAttempt(requestId: string, attempt: Pick<SubmissionBinding, "attemptId" | "applicationId">,
   receipt: { appliedAt: string; externalReference: string }, evidence: unknown, staffId: string | null, browser: boolean,
-  credentials: string[] = [], staffProof?: ReturnType<typeof readStaffSubmissionProof> & {verifiedAt:string}) {
+  credentials: string[] = [], staffProof?: ReturnType<typeof readStaffSubmissionProof> & {verifiedAt:string},
+  linkedinEmail?: LinkedInEmailBinding) {
   const canonical = buildAppliedApplicationUpdates({ applied_at: null, completed_at: null, ae_applied_at: null,
     ae_stage: "ready_for_application", application_stage: "ready_for_application" }, { userId: null, name: stageActor }, receipt.appliedAt);
+  const automaticVerificationTime = linkedinEmail ? new Date().toISOString() : null;
   const entries = Object.entries({ ...canonical,
     ...(staffProof && {ae_stage_updated_at:staffProof.verifiedAt,application_stage_changed_at:staffProof.verifiedAt}),
+    ...(automaticVerificationTime && {ae_stage_updated_at:automaticVerificationTime,application_stage_changed_at:automaticVerificationTime}),
     ...applicationAutomation({ status: "applied",
     explicitFollowUp: false, explicitNextAction: false, explicitAssignmentDue: false }) });
   const parameters: unknown[] = [requestId, JSON.stringify(evidence), receipt.externalReference, receipt.appliedAt, staffId];
   const postingConfirmation = (evidence as {confirmationKind?:string})?.confirmationKind === "linkedin_posting_applied";
-  const historyReason = staffProof ? "Staff verified ticket proof of the original worker submission." :
+  const historyReason = linkedinEmail ? "TalentOS verified LinkedIn’s confirmation email for the original worker submission." :
+    staffProof ? "Staff verified ticket proof of the original worker submission." :
     postingConfirmation ? "The worker verified the employer confirmation and the Applied status on the LinkedIn posting." :
     browser ? "Registered worker observed the site confirmation and application reference." : "Provider confirmed submission.";
   const set = entries.map(([key, value]) => {
@@ -307,8 +381,30 @@ async function finalizeAttempt(requestId: string, attempt: Pick<SubmissionBindin
           AND e.reason IN ('manual_takeover','staff_reset','staff_reset_waiting_worker') AND e.created_at>=q.created_at)
         AND EXISTS (SELECT FROM application_proofs proof WHERE proof.id=(($2::jsonb)->>'proofId')::uuid
           AND proof.application_id=q.application_id AND proof.uploaded_at>=s.started_at
-          AND proof.file_type IN ('image/png','image/jpeg','image/webp','application/pdf') AND length(trim(proof.file_url))>0
+          AND proof.file_type IN ('image/png','image/jpeg','image/webp') AND length(trim(proof.file_url))>0
           FOR SHARE OF proof)))`;
+  }
+  if (linkedinEmail) {
+    const candidateSlot = "$" + parameters.push(linkedinEmail.candidateId);
+    const emailSlot = "$" + parameters.push(linkedinEmail.candidateEmail);
+    const jobSlot = "$" + parameters.push(linkedinEmail.jobUrl);
+    stageChangedAt = "$" + parameters.push(automaticVerificationTime);
+    receiptGuard = `q.candidate_id=${candidateSlot} AND q.job_url=${jobSlot}
+      AND ((s.status='submitted' AND s.receipt=$2::jsonb) OR
+        (${linkedInMailAttempt} AND q.application_id=s.application_id
+        AND $4::timestamptz>=date_trunc('second',s.started_at) AND $4::timestamptz<=s.expires_at
+        AND EXISTS (SELECT 1 FROM candidates c WHERE c.id=q.candidate_id AND lower(trim(c.email))=lower(trim(${emailSlot})))
+        AND EXISTS (SELECT 1 FROM jobs j WHERE j.id=q.job_id AND ${pinnedJobUrlSql()}=q.job_url)
+        AND NOT EXISTS (SELECT 1 FROM browser_worker_submission_attempts other
+          JOIN browser_worker_queue_jobs other_job ON other_job.id=other.request_id
+          JOIN candidates other_candidate ON other_candidate.id=other_job.candidate_id
+          WHERE other.id<>s.id AND other_job.job_url=q.job_url
+            AND lower(trim(other_candidate.email))=lower(trim(${emailSlot}))
+            AND $4::timestamptz BETWEEN date_trunc('second',other.started_at) AND other.expires_at)
+        AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id
+          AND (newer.created_at,newer.id)>(q.created_at,q.id))
+        AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_routing_events routed WHERE routed.application_id=q.application_id
+          AND routed.reason IN ('manual_takeover','staff_reset','staff_reset_waiting_worker') AND routed.created_at>=q.created_at)))`;
   }
   if (credentials.length) {
     const workerSlot = "$" + parameters.push(credentials[0]);
@@ -336,7 +432,7 @@ async function finalizeAttempt(requestId: string, attempt: Pick<SubmissionBindin
        UPDATE applications a SET ${set} FROM eligible_application e WHERE a.id=e.id RETURNING a.id,e.status AS previous_status
      ), event AS (
        INSERT INTO application_events(application_id,from_status,to_status,note)
-       SELECT id,previous_status,'applied','${staffProof ? "Staff verified the original worker submission against proof attached to this ticket." : browser ? "Registered worker verified the application confirmation on the job site." : "AI Auto Apply confirmed by the provider."}' FROM changed
+       SELECT id,previous_status,'applied','${staffProof ? "Staff verified the original worker submission against proof attached to this ticket." : linkedinEmail ? "TalentOS verified LinkedIn confirmation email for the worker attempt." : browser ? "Registered worker verified the application confirmation on the job site." : "AI Auto Apply confirmed by the provider."}' FROM changed
      ), history AS (
        INSERT INTO application_stage_history(application_id,from_stage,to_stage,changed_at,changed_by_name,reason,source)
        SELECT id,'ready_for_application','applied',${stageChangedAt}::timestamptz,'AI Auto Apply','${historyReason}','ai_auto_apply' FROM changed
@@ -346,6 +442,7 @@ async function finalizeAttempt(requestId: string, attempt: Pick<SubmissionBindin
          'workerId',l.worker_id,'requestedBy',l.requested_by,'attemptId',l.id,'requestId',$1::uuid,'stage','applied')
          || jsonb_strip_nulls(jsonb_build_object('reconciledBy',$5::uuid)) ${browser ? "||jsonb_build_object('evidenceType','worker_browser')" : ''}
          ${postingConfirmation ? "||jsonb_build_object('confirmationKind','linkedin_posting_applied')" : ""}
+         ${linkedinEmail ? "||jsonb_build_object('verificationMethod','linkedin_email','confirmedByProviderAt',$4::timestamptz)" : ""}
          ${staffProof ? "||jsonb_build_object('verificationMethod','ticket_proof','proofId',($2::jsonb)->>'proofId','verifiedAt',"+stageChangedAt+"::timestamptz,'stageAppliedAt',$4::timestamptz,'reportedSubmissionTime',($2::jsonb)->>'reportedSubmissionTime','timePrecision',($2::jsonb)->>'timePrecision')" : ""}
        FROM changed c JOIN locked l ON l.application_id=c.id
      ), saved AS (
@@ -353,7 +450,7 @@ async function finalizeAttempt(requestId: string, attempt: Pick<SubmissionBindin
          receipt=$2::jsonb,external_reference=$3,
          status=CASE WHEN EXISTS(SELECT 1 FROM changed) THEN 'submitted' ELSE 'receipt_sync_pending' END
        FROM locked l WHERE s.id=l.id AND l.status<>'submitted'
-         ${staffProof ? "AND EXISTS(SELECT 1 FROM changed)" : ""} RETURNING s.status
+         ${staffProof || linkedinEmail ? "AND EXISTS(SELECT 1 FROM changed)" : ""} RETURNING s.status
      ) SELECT status,false AS duplicate FROM saved UNION ALL SELECT status,true AS duplicate FROM locked WHERE status='submitted'`,
     parameters).catch((e: unknown) => {
       if ((e as { code?: string }).code === "23505") throw new BrowserWorkerQueueError(409, "This provider receipt already belongs to another application");

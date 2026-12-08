@@ -11,7 +11,7 @@ interface TicketProof {
   uploaded_at: string;
 }
 
-const proofTypes = ["image/png", "image/jpeg", "image/webp", "application/pdf"];
+const proofTypes = ["image/png", "image/jpeg", "image/webp"];
 
 async function ticketProofs(applicationId: string, signal?: AbortSignal): Promise<TicketProof[]> {
   const response = await fetch(`/api/applications/${encodeURIComponent(applicationId)}/proof`, {cache:"no-store", signal});
@@ -61,17 +61,12 @@ export function SubmissionProofForm({ applicationId, runId, attemptId, startedAt
   async function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (lock.current || !checked || (!file && !proofId)) return;
-    const evidence = new FormData(event.currentTarget);
-    const date = String(evidence.get("date") || "");
-    const time = String(evidence.get("time") || "");
-    if (time && !date) { setError("Enter the submission date shown on the receipt."); return; }
-    const submittedAt = date && time ? date + "T" + time + "Z" : date || null;
     lock.current = true; setBusy(true); setError("");
     try {
       let selected = proofId;
       if (file) {
         if (!proofTypes.includes(file.type) || file.size > 10 * 1024 * 1024 || file.size === 0) {
-          throw new Error("Choose a PNG, JPEG, WebP or PDF file up to 10 MB.");
+          throw new Error("Choose a PNG, JPEG or WebP image up to 10 MB.");
         }
         const data = new FormData();
         data.append("file", file);
@@ -84,7 +79,7 @@ export function SubmissionProofForm({ applicationId, runId, attemptId, startedAt
       }
       const response = await fetch(`/api/ai-apply-queue/runs/${encodeURIComponent(runId)}/confirm-submission`, {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({attemptId, proofId:selected, submittedAt, confirmWorkerSubmission:true}),
+        body:JSON.stringify({attemptId, proofId:selected, submittedAt:null, confirmWorkerSubmission:true}),
       });
       const result = await response.json();
       if (!response.ok || result.status !== "submitted" || result.requestId !== runId || result.attemptId !== attemptId) {
@@ -105,10 +100,8 @@ export function SubmissionProofForm({ applicationId, runId, attemptId, startedAt
     }}><option value="">Select an attachment</option>{proofs.map(p => <option key={p.id} value={p.id}>
       {new Date(p.uploaded_at).toLocaleString()} · {p.file_type}</option>)}</select></label>}
     {selectedUrl && <a className={styles.textLink} href={selectedUrl} target="_blank" rel="noopener noreferrer">View selected attachment</a>}
-    <label>Upload confirmation (PNG, JPEG, WebP or PDF, up to 10 MB)<input ref={uploadInput} type="file" accept={proofTypes.join(",")} disabled={busy}
+    <label>Upload confirmation image (PNG, JPEG or WebP, up to 10 MB)<input ref={uploadInput} type="file" accept={proofTypes.join(",")} disabled={busy}
       onChange={event => { setFile(event.target.files?.[0] || null); setProofId(""); setChecked(false); }} /></label>
-    <label>Submission date on the receipt (optional, UTC)<input className="input" type="date" name="date" disabled={busy} /></label>
-    <label>Submission time on the receipt (optional, UTC)<input className="input" type="time" name="time" step="1" disabled={busy} /></label>
     <label className={styles.proofAttestation}><input type="checkbox" checked={checked} disabled={busy}
       onChange={event => setChecked(event.target.checked)} />I verified that this evidence confirms the worker’s submission for this candidate and job.</label>
     {error && <p role="alert">{error}</p>}

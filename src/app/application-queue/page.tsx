@@ -21,7 +21,7 @@ import { LegacyPageFitBatch, type LegacyPageFitResult } from "./components/Legac
 import { LinkedInWorkerSetup, type RegisteredBrowserWorker } from "./components/LinkedInWorkerActions";
 import { QueueBrowserActions } from "./components/QueueBrowserActions";
 import { RunBadge, RunDetails, RunTime } from "../ai-apply-queue/AiApplyActivity";
-import { aiApplyReason, aiApplyRunHref, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyActivityReason, aiApplyRunHref, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 
 interface PageFitMetrics {
   pageCount: number;
@@ -1838,7 +1838,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                       {item.ai_apply.reason === "manual_takeover" ? <>
                         <div>Taken over by {item.ai_apply.requestedByName || "a staff member"} on <RunTime value={item.ai_apply.createdAt} /></div>
                         {item.ai_apply.routingEventId && <Link href={aiApplyRunHref(item.ai_apply.routingEventId)}>View takeover record</Link>}
-                      </> : item.ai_apply.reason && <div>{aiApplyReason(item.ai_apply.reason)}</div>}
+                      </> : item.ai_apply.reason && <div>{aiApplyActivityReason(item.ai_apply)}</div>}
                     </div>}
                     {item.ae_applied_by_name && (
                       <div className="queue-stage-meta queue-stage-meta-applied" title={item.ae_applied_at ? new Date(item.ae_applied_at).toLocaleString() : undefined}>

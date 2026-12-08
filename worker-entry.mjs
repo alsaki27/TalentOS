@@ -118,6 +118,16 @@ export default {
         console.log("[scheduled Easy Apply verification]", outcome);
       })());
     }
+    if (isMinuteTick && env?.AI_APPLY_QUEUE_ENABLED === "true") tasks.push((async () => {
+      const response = await handleFetch(new Request(`${baseUrl}/api/cron/linkedin-submission-reconcile`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}` },
+        signal: AbortSignal.timeout(75_000),
+      }), env, ctx);
+      if (!response.ok) throw new Error(`Scheduled LinkedIn submission verification failed with HTTP ${response.status}`);
+      const outcome = await response.json();
+      if (outcome.checked || outcome.lookupErrors) console.log("[scheduled LinkedIn submission verification]", outcome);
+    })());
     if (isMinuteTick || isCandidateLoggingStart) tasks.push((async () => {
       const response = await fetch(`${baseUrl}/api/cron/scheduled-candidate-logging`, {
         method:"POST",signal:AbortSignal.timeout(75_000),headers:{Authorization:`Bearer ${secret}`,

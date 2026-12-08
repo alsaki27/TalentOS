@@ -134,6 +134,8 @@ describe("AI queue staff details", () => {
     const form = renderToStaticMarkup(createElement(SubmissionProofForm,{applicationId:"application",runId:"run",
       attemptId:"attempt", startedAt:run.startedAt!, onRecorded:()=>{}}));
     expect(form).toContain('type="file"'); expect(form).toContain('type="checkbox"');
+    expect(form).toContain('accept="image/png,image/jpeg,image/webp"'); expect(form).toContain("up to 10 MB");
+    expect(form).not.toMatch(/application\/pdf|type="date"|type="time"/);
     expect(form).toMatch(/<button[^>]*disabled/);
   });
 
@@ -150,6 +152,33 @@ describe("AI queue staff details", () => {
     expect(posting).toContain("LinkedIn confirmed on the posting");
     expect(posting).toContain('href="https://www.linkedin.com/jobs/view/12345"');
     expect(posting).not.toContain("linkedin-posting/internal");
+    const email = render({emailVerifiedReceipt:true, receiptProviderSentAt:"2026-12-08T16:36:50Z",
+      receiptReference:"linkedin-email/private-id"});
+    expect(email).toContain("Confirmed by LinkedIn email");
+    expect(email).toContain("2026-12-08T16:36:50Z");
+    expect(email).not.toContain("linkedin-email/private-id");
+    expect(email).not.toContain("View worker confirmation screenshot");
+    const screenshot = render({workerConfirmationImage:true});
+    expect(screenshot).toContain('href="/api/ai-apply-queue/runs/request-1/confirmation-image"');
+    expect(screenshot).toContain("View worker confirmation screenshot");
+    expect(render({workerConfirmationImage:true, receiptConfirmedAt:null})).not.toContain("confirmation-image");
+  });
+
+  it("automatically checks eligible LinkedIn submissions and leaves unsupported or old observations on hold", () => {
+    const recent = new Date(Date.now() - 120_000).toISOString();
+    const base = {...run, nativeLinkedInAttempt:true, receiptEvidenceType:"worker_browser", status:"submission_unknown",
+      reason:"browser_confirmation_mismatch", attemptId:"attempt", submissionStartedAt:recent, submissionExpiresAt:recent, missingQuestions:[]};
+    const render = (activity: AiApplyActivity) => renderToStaticMarkup(createElement(RunDetails, {
+      candidateId:"candidate", applicationId:"application", activity,
+    }));
+    for (const activity of [base, {...base,reason:"browser_receipt_unavailable"}]) {
+      expect(render(activity)).toContain("Awaiting automatic confirmation");
+      expect(aiApplyResolutionLink(activity, "candidate", "application")).toBeNull();
+    }
+    for (const activity of [base, {...base, submissionStartedAt:"2020-12-01T00:00:00Z"}, {...base,reason:"browser_submit_unconfirmed"}]) {
+      expect(render(activity)).not.toMatch(/Verify submission evidence|Upload confirmation image|What staff should do|Take over manually/);
+      if (activity !== base) expect(render(activity)).toContain("remains on hold");
+    }
   });
 
   it.each([

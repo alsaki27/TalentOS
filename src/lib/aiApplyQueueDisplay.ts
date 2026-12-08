@@ -12,6 +12,10 @@ export interface AiApplyActivity {
   receiptEvidenceType?: string | null;
   receiptConfirmedAt?: string | null;
   staffVerifiedReceipt?: boolean;
+  nativeLinkedInAttempt?: boolean;
+  emailVerifiedReceipt?: boolean;
+  receiptProviderSentAt?: string | null;
+  workerConfirmationImage?: boolean;
   receiptPostingUrl?: string | null;
   receiptProofId?: string | null;
   receiptVerifiedByName?: string | null;
@@ -44,7 +48,7 @@ export interface AiApplyQueueTicket {
 export type LinkedAiApplyTicket = AiApplyQueueTicket & { current: boolean; currentRunId: string | null };
 
 export function canVerifyWorkerSubmission(activity: AiApplyActivity, now = Date.now()) {
-  return activity.status === "submission_unknown" && activity.receiptEvidenceType === "worker_browser" &&
+  return !activity.nativeLinkedInAttempt && activity.status === "submission_unknown" && activity.receiptEvidenceType === "worker_browser" &&
     !!activity.requestId && !!activity.attemptId && !!activity.submissionStartedAt &&
     !activity.receiptConfirmedAt && !activity.receiptReference &&
     !!activity.submissionExpiresAt && Date.parse(activity.submissionExpiresAt) <= now;
@@ -217,6 +221,19 @@ export function aiApplyReason(code: string): string {
   return reasons[code] ?? "The worker reported an issue without further details. Check the application ticket and its recorded reason.";
 }
 
+export function aiApplyActivityReason(activity: Pick<AiApplyActivity, "status" | "reason" | "nativeLinkedInAttempt" | "submissionStartedAt" | "emailVerifiedReceipt">, now = Date.now()) {
+  if (activity.emailVerifiedReceipt && activity.status === "submitted") return "LinkedIn confirmed the application by email. TalentOS recorded AE Applied.";
+  if (activity.nativeLinkedInAttempt && activity.status === "submission_unknown") {
+    const started = Date.parse(activity.submissionStartedAt ?? "");
+    const checksMail = ["browser_confirmation_mismatch", "browser_receipt_unavailable"].includes(activity.reason ?? "");
+    if (checksMail && started <= now && now - started < 2 * 24 * 60 * 60_000) {
+      return "Awaiting automatic confirmation. TalentOS checks LinkedIn’s email for this candidate, posting and submission time.";
+    }
+    return "TalentOS has no verified LinkedIn confirmation for this attempt. The application remains on hold.";
+  }
+  return activity.reason ? aiApplyReason(activity.reason) : "";
+}
+
 export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: string, applicationId: string, jobId?: string) {
   const ticket = `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
   if (activity.reason === "manual_takeover" || activity.status === "manual_takeover") {
@@ -225,6 +242,7 @@ export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: st
   if (!["needs_human", "routing_blocked", "failed", "submission_unknown", "receipt_sync_pending"].includes(activity.status) ||
       activity.reason === "review_handoff_pending") return null;
   const reason = activity.reason ?? "";
+  if (activity.status === "submission_unknown" && activity.nativeLinkedInAttempt) return null;
   if (canVerifyWorkerSubmission(activity)) return { label: "Verify submission evidence", href: aiApplyRunHref(activity.requestId!) };
   if (activity.status === "receipt_sync_pending") return null; // The reconciliation button is in the open dialog.
   if (activity.status !== "submission_unknown") {

@@ -8,5 +8,5 @@ export const dynamic = "force-dynamic";
 
 export function POST(request: Request, { params }: { params: { id: string } }) {
   return queueResponse(async () => NextResponse.json(
-    await recordEmployerBrowserReceipt(request, params.id, await readPrepareJson(request))));
+    await recordEmployerBrowserReceipt(request, params.id, await readPrepareJson(request, 352))));
 }
