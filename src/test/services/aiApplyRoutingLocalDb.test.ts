@@ -7,7 +7,7 @@ import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService"
 import { browserQueueSnapshotSql, claimBrowserQueueJob, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
 import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, resetAiApplyActivity, resetAllAiApplyActivities, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { applicationUpdateStatement, APPROVED_RESUME_PDF_JOIN, updateApplication } from "@/server/repositories/applicationsRepository";
-import { aiApplyDetails, aiApplyDetailsJoins, aiApplyOwnsTicket, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
+import { aiApplyDetails, aiApplyDetailsJoins, aiApplyHistoryVisible, aiApplyOwnsTicket, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
 import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
 import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
 import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
@@ -64,7 +64,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   const candidate=randomUUID(),job=randomUUID(),app=randomUUID(),actor=randomUUID(),worker=randomUUID(),resume=randomUUID(),target=randomUUID(),pdf=randomUUID();
   const key="tbwq_"+"b".repeat(64);
   const schema="routing_fixture_"+randomUUID().replaceAll("-","");
-  const read = async (ticket=app) => (await db.client!.query(`SELECT ${aiApplyDetails} AS details,${aiApplyOwnsTicket} AS owned
+  const read = async (ticket=app) => (await db.client!.query(`SELECT ${aiApplyDetails} AS details,${aiApplyOwnsTicket} AS owned,${aiApplyHistoryVisible} AS activity_visible
     FROM applications a ${aiApplyStateJoins()} ${aiApplyDetailsJoins} WHERE a.id=$1`,[ticket])).rows[0];
   const pollRequest = () => new Request("http://127.0.0.1/claims",{headers:{Authorization:"Bearer "+key}});
   const pollBody = (profileVersion='test') => ({profiles:[{candidateId:candidate,profileRef:candidate,profileVersion}],browserSubmissionOrigins:["https://www.linkedin.com"]});
@@ -165,6 +165,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       await client.query(await readFile("sql/neon_fixes/137_application_resume_qc.sql", "utf8"));
       const [dates] = (await client.query("SELECT (current_date-2)::text AS recent, (current_date-90)::text AS old")).rows;
       const unrelatedBefore = (await client.query("SELECT to_jsonb(a) AS value FROM applications a WHERE id=$1", [app])).rows;
+      const anotherCandidate = randomUUID();
+      await client.query("INSERT INTO candidates(id,status,pipeline_stage,name) VALUES($1,'active','applying','Another candidate')", [anotherCandidate]);
       const newTicketIds: string[] = [];
       for (const [index, fixture] of fixtures.entries()) {
         const request = new NextRequest("http://127.0.0.1/api/extension/v1/capture-job", {
@@ -187,7 +189,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         const ticket = randomUUID();
         newTicketIds.push(ticket);
         await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status)
-          VALUES($1,$2,$3,'ready_for_application','ready_for_application','assigned','approved')`, [ticket, candidate, captured.jobId]);
+          VALUES($1,$2,$3,'ready_for_application','ready_for_application','assigned','approved')`,
+        [ticket, fixture.originalAge ? anotherCandidate : candidate, captured.jobId]);
         if (fixture.reason) await client.query("INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason) VALUES($1,$2,$3)", [ticket, actor, fixture.reason]);
       }
 
@@ -212,6 +215,13 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       expect(linkedIn.status, JSON.stringify(linkedInRows)).toBe(200);
       expect(linkedInRows.total).toBe(fixtures.filter(fixture => fixture.platform === "linkedin").length);
       expect(linkedInRows.items).toMatchObject([{ jobs: { source: "linkedin", source_url: expect.stringContaining("linkedin.com/jobs/view/") } }]);
+      const candidateRows = await readApplicationQueue(new NextRequest(
+        `http://127.0.0.1/api/application-queue?view=ai_apply_easy&source=linkedin&candidateId=${anotherCandidate}`,
+      ));
+      expect(await candidateRows.json()).toMatchObject({
+        total: 1,
+        items: [{ candidate_id: anotherCandidate, jobs: { title: "Legacy capture without a date" } }],
+      });
       const ordinaryQueue = await readApplicationQueue(new NextRequest("http://127.0.0.1/api/application-queue?search=No+activity"));
       expect(await ordinaryQueue.json()).toMatchObject({ total: 1, items: [{ jobs: { easy_apply: { mode: "native" } }, ai_apply: null }] });
       const undatedJobNumber = 90000 + fixtures.findIndex(fixture => fixture.undated);
@@ -431,8 +441,17 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     vi.stubEnv('AI_APPLY_ROLLOUT','off');
     await expect(completeAiApplyHandoff(employer!.requestId,manager,'take_over')).rejects.toMatchObject({status:409});
     vi.stubEnv('AI_APPLY_ROLLOUT','all');
+    await db.client!.query("UPDATE profiles SET display_name='Fixture application manager' WHERE user_id=$1",[manager]);
     expect(await completeAiApplyHandoff(employer!.requestId,manager,'take_over')).toEqual({status:'manual_takeover',requestId:null});
-    expect((await read()).details).toMatchObject({reason:'manual_takeover',requestedBy:manager});
+    const takeover = await read();
+    expect(takeover).toMatchObject({owned:false,activity_visible:true,details:{reason:'manual_takeover',
+      requestedBy:manager,requestedByName:"Fixture application manager",createdAt:expect.any(String),routingEventId:expect.any(String)}});
+    const audit = await getAiApplyRun(takeover.details.routingEventId);
+    expect(audit).toMatchObject({current:true,effective_application_stage:"ready_for_application",applied_at:null,ae_applied_at:null,
+      ai_apply:{reason:"manual_takeover",requestedBy:manager,requestedByName:"Fixture application manager",createdAt:takeover.details.createdAt}});
+    await expect(completeAiApplyHandoff(employer!.requestId,manager,'take_over')).rejects.toMatchObject({status:409});
+    expect((await db.client!.query("SELECT requested_by FROM browser_worker_queue_routing_events WHERE application_id=$1 AND reason='manual_takeover'",[app])).rows)
+      .toEqual([{requested_by:manager}]);
     await expect(routeAiApplyTicket(app,actor,'manual-replay')).rejects.toMatchObject({status:409});
     expect((await db.client!.query('SELECT assigned_to_user_id FROM applications WHERE id=$1',[app])).rows[0].assigned_to_user_id).toBe(manager);
     await db.client!.query("INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role) VALUES($1,$2,'grunter')",[candidate,grunter]);
@@ -973,6 +992,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         skippedReasons: { approved_pdf_unavailable: 1 } });
       await expect(resetAllAiApplyActivities(actor, first.nextCursor, "ai_apply_attention", filters)).rejects.toMatchObject({ status: 400 });
       await expect(resetAllAiApplyActivities(actor, first.nextCursor, null, { ...filters, search: "" })).rejects.toMatchObject({ status: 400 });
+      await expect(resetAllAiApplyActivities(actor, first.nextCursor, null, { ...filters, candidateId: later.owner })).rejects.toMatchObject({ status: 400 });
       await expect(resetAllAiApplyActivities(randomUUID(), first.nextCursor, null, filters)).rejects.toMatchObject({ status: 400 });
       await later.finish();
       const lateRun = await later.oldRun();
@@ -1024,6 +1044,21 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally {
       vi.stubEnv("AI_APPLY_ROLLOUT", "all");
     }
+  });
+
+  it("keeps bulk resets inside the selected candidate even when both tickets have the same status and source", async () => {
+    const selected = await resetFixture();
+    const different = await resetFixture();
+    const previousRun = await different.oldRun();
+    const filters = parseAiApplyQueueFilters(new URLSearchParams({
+      candidateId: selected.owner, source: "linkedin",
+    }));
+    expect(await resetAllAiApplyActivities(actor, null, "ai_apply_attention", filters)).toEqual({
+      resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {},
+    });
+    expect((await read(selected.ticket)).details).toMatchObject({ reason: "staff_reset_waiting_worker" });
+    expect((await read(different.ticket)).details).toMatchObject({ requestId: different.run, status: "needs_human" });
+    expect(await different.oldRun()).toEqual(previousRun);
   });
 
   it("scopes bulk resets to the selected tab and rechecks the exact Easy Apply posting", async () => {

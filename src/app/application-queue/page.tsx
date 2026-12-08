@@ -20,8 +20,8 @@ import {
 import { LegacyPageFitBatch, type LegacyPageFitResult } from "./components/LegacyPageFitBatch";
 import { LinkedInWorkerSetup, type RegisteredBrowserWorker } from "./components/LinkedInWorkerActions";
 import { QueueBrowserActions } from "./components/QueueBrowserActions";
-import { RunBadge, RunDetails } from "../ai-apply-queue/AiApplyActivity";
-import { aiApplyReason, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
+import { RunBadge, RunDetails, RunTime } from "../ai-apply-queue/AiApplyActivity";
+import { aiApplyReason, aiApplyRunHref, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 
 interface PageFitMetrics {
   pageCount: number;
@@ -1834,8 +1834,11 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                       </div>
                     )}
                     {item.ai_apply && <div className="queue-stage-meta">
-                      <RunBadge status={item.ai_apply.status} />
-                      {item.ai_apply.reason && <div>{aiApplyReason(item.ai_apply.reason)}</div>}
+                      <RunBadge status={item.ai_apply.status} reason={item.ai_apply.reason} />
+                      {item.ai_apply.reason === "manual_takeover" ? <>
+                        <div>Taken over by {item.ai_apply.requestedByName || "a staff member"} on <RunTime value={item.ai_apply.createdAt} /></div>
+                        {item.ai_apply.routingEventId && <Link href={aiApplyRunHref(item.ai_apply.routingEventId)}>View takeover record</Link>}
+                      </> : item.ai_apply.reason && <div>{aiApplyReason(item.ai_apply.reason)}</div>}
                     </div>}
                     {item.ae_applied_by_name && (
                       <div className="queue-stage-meta queue-stage-meta-applied" title={item.ae_applied_at ? new Date(item.ae_applied_at).toLocaleString() : undefined}>
@@ -1943,6 +1946,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
               {editing.ai_apply && editing.candidates && <details className="card">
                 <summary>AI Auto Apply activity</summary>
                 <RunDetails activity={editing.ai_apply} applicationId={editing.id} jobId={editing.jobs?.id} candidateId={editing.candidates.id}
+                  staffActionsAllowed={(editing.effective_application_stage ?? editing.ae_stage) === "ready_for_application" && !editing.applied_at && !editing.ae_applied_at}
                   onNavigate={() => setEditing(null)}
                   onHandoffChange={message => { setEditing(null); void refreshQueueInPlace(); if (message) setFeedback({kind:"success", text:message}); }}
                   onReconciled={() => { setEditing(null); void refreshQueueInPlace(); setFeedback({ kind: "success", text: "AE Applied recorded from the verified receipt." }); }} />

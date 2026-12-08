@@ -15,7 +15,8 @@ export async function getAiApplyRun(runId: string) {
       UNION ALL
       SELECT application_id, NULL::uuid, id FROM browser_worker_queue_routing_events WHERE id=$1
     )
-    SELECT a.id, a.app_number, jsonb_build_object('id',c.id,'name',c.name) AS candidates,
+    SELECT a.id, a.app_number, coalesce(a.application_stage,a.ae_stage) AS effective_application_stage,
+      a.applied_at, a.ae_applied_at, jsonb_build_object('id',c.id,'name',c.name) AS candidates,
       jsonb_build_object('id',j.id,'title',j.title,'company',j.company,'source_url',j.source_url,'apply_url',j.apply_url,
         'source',${aiApplyJobSourceSql}) AS jobs, ${aiApplyDetails} AS ai_apply,
       CASE WHEN latest.status='routing_blocked' OR latest.handoff_reason='staff_reset_waiting_worker'

@@ -44,7 +44,7 @@ export const aiApplyOwnsTicket = `(ai_state.status IN ('scheduled','queued','lea
 
 // A current routing handoff has no assigned worker, even if an older run had one.
 export const aiApplyHasAssignedActivity = "(ai_state.status <> 'routing_blocked' AND ai_job.worker_id IS NOT NULL)";
-export const aiApplyHistoryVisible = `(ai_issue.reason='staff_reset_waiting_worker' OR ${aiApplyHasAssignedActivity})`;
+export const aiApplyHistoryVisible = `(ai_issue.reason IN ('manual_takeover','staff_reset_waiting_worker') OR ${aiApplyHasAssignedActivity})`;
 
 export function aiApplyManualTakeoverSql(application: "a" | "changed") {
   return `COALESCE((SELECT ownership.reason FROM browser_worker_queue_routing_events ownership

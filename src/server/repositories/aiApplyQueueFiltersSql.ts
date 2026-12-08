@@ -28,8 +28,6 @@ const actionSql: Record<Exclude<AiApplyQueueFilters["action"], "">, string> = {
   taken_over: "(ai_state.status='manual_takeover' OR ai_issue.reason='manual_takeover')",
 };
 
-const timelineInHours = { "24h": 24, "7d": 7 * 24, "30d": 30 * 24 };
-
 function searchSql(search: string, params: unknown[]) {
   if (!search) return "";
   const number = /^([CJA])?#?(\d+)$/i.exec(search);
@@ -52,8 +50,11 @@ function searchSql(search: string, params: unknown[]) {
 // original cutoff so a time window does not drift between pages.
 export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unknown[], asOf = "statement_timestamp()") {
   const where = [searchSql(filters.search, params)];
-  if (filters.timeline) where.push(`${aiApplyLatestActivityAt} >=
-    (${asOf} - $${params.push(timelineInHours[filters.timeline])}::int * interval '1 hour')`);
+  if (filters.candidateId) where.push(`a.candidate_id = $${params.push(filters.candidateId)}::uuid`);
+  if (filters.timeline) {
+    const days = filters.timeline === "24h" ? 1 : Number(filters.timeline.slice(0, -1));
+    where.push(`${aiApplyLatestActivityAt} >= (${asOf} - $${params.push(days)}::int * interval '24 hours')`);
+  }
   if (filters.action) where.push(actionSql[filters.action]);
   if (filters.source) where.push(`(${aiApplyJobSourceSql}) = $${params.push(filters.source)}::text`);
   return where.filter(Boolean).map(condition => ` AND (${condition})`).join("");

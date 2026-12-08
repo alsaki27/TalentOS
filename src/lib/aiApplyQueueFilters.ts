@@ -1,5 +1,9 @@
+import { SUBMISSION_UUID } from "./submissionRecords";
+
 export const aiApplyTimelineOptions = [
-  ["", "Any time"], ["24h", "Last 24 hours"], ["7d", "Last 7 days"], ["30d", "Last 30 days"],
+  ["", "Any time"], ["24h", "Last 1 day"], ["2d", "Last 2 days"], ["3d", "Last 3 days"],
+  ["4d", "Last 4 days"], ["5d", "Last 5 days"], ["6d", "Last 6 days"], ["7d", "Last 7 days"],
+  ["30d", "Last 30 days"],
 ] as const;
 
 export const aiApplyActionOptions = [
@@ -23,7 +27,9 @@ function optionValue<T extends string>(choices: readonly (readonly [T, string])[
 }
 
 export function parseAiApplyQueueFilters(params: URLSearchParams) {
+  const candidateId = params.get("candidateId") ?? "";
   return {
+    candidateId: SUBMISSION_UUID.test(candidateId) ? candidateId.toLowerCase() : "",
     timeline: optionValue(options.timeline, params.get("timeline")),
     action: optionValue(options.action, params.get("action")),
     source: optionValue(options.source, params.get("source")),
@@ -34,6 +40,8 @@ export function parseAiApplyQueueFilters(params: URLSearchParams) {
 export type AiApplyQueueFilters = ReturnType<typeof parseAiApplyQueueFilters>;
 
 export function invalidAiApplyQueueFilters(params: URLSearchParams) {
+  const candidates = params.getAll("candidateId");
+  if (candidates.length > 1 || candidates.some(id => id !== "" && !SUBMISSION_UUID.test(id))) return true;
   return Object.entries(options).some(([name, choices]) => {
     const values = params.getAll(name);
     return values.length > 1 || (values.length === 1 && !choices.some(([allowed]) => allowed === values[0]));

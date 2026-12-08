@@ -79,4 +79,21 @@ describe("application queue filters", () => {
     expect(mocks.list).not.toHaveBeenCalled();
     expect(mocks.candidates).not.toHaveBeenCalled();
   });
+
+  it.each(["ai_apply", "ai_apply_attention", "ai_apply_history", "ai_apply_easy"])(
+    "normalizes the candidate filter in %s without changing ordinary queue filters", async (view) => {
+      const candidateId = "8de187e7-e7a2-45ee-a69d-70a4a474b70e";
+      const url = new URL("https://talentos.test/api/application-queue");
+      url.searchParams.set("view", view);
+      url.searchParams.set("candidateId", candidateId.toUpperCase());
+      url.searchParams.set("source", "linkedin");
+      expect((await GET(new NextRequest(url))).status).toBe(200);
+      expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({
+        view, aiApplyFilters: expect.objectContaining({ candidateId, source: "linkedin" }),
+      }));
+      url.searchParams.append("candidateId", candidateId);
+      expect((await GET(new NextRequest(url))).status).toBe(400);
+      expect(mocks.list).toHaveBeenCalledTimes(1);
+    },
+  );
 });
