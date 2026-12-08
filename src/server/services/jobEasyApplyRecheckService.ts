@@ -111,31 +111,41 @@ function publicPostingUrl(row: ClaimRow): string {
 
 async function claimNextRecheck(keyId: string, origins: readonly string[], allowedOrigins: readonly string[]) {
   await discoverRechecks(allowedOrigins);
+  const due = `q.next_check_at<=now() AND (q.lease_expires_at IS NULL OR q.lease_expires_at<=now())`;
+  const unchangedUntaggedPosting = `q.posting_key=${postingKey} AND q.origin=${postingOrigin("q.posting_key", effectiveUrl)}
+    AND NOT EXISTS (SELECT 1 FROM job_easy_apply_checks e WHERE e.job_id=q.job_id
+      AND e.posting_key=q.posting_key AND e.mode='native')`;
   // Honor a recorded Retry-After site-wide across workers and scheduler ticks.
+  // Try the small set of recent jobs first, then walk the due index by origin.
   return queryOne<ClaimRow>(`WITH available_origins AS MATERIALIZED (
     SELECT allowed.origin FROM unnest($2::text[]) AS allowed(origin)
     WHERE NOT ${originOnCooldown("allowed.origin")}
-  ), ready AS MATERIALIZED (
+  ), recent_jobs AS MATERIALIZED (
+    SELECT j.id FROM jobs j WHERE j.is_active IS TRUE AND j.created_at BETWEEN now() - interval '15 minutes' AND now()
+  ), fresh AS MATERIALIZED (
+    SELECT q.job_id,q.posting_key,${effectiveUrl} AS effective_url
+    FROM recent_jobs r JOIN jobs j ON j.id=r.id JOIN job_easy_apply_rechecks q ON q.job_id=r.id
+    JOIN available_origins allowed ON allowed.origin=q.origin
+    WHERE q.last_checked_at IS NULL AND ${due} AND ${unchangedUntaggedPosting}
+    ORDER BY q.next_check_at,q.job_id LIMIT 1 FOR UPDATE OF q SKIP LOCKED
+  ), regular AS MATERIALIZED (
     SELECT candidate.* FROM available_origins allowed
     CROSS JOIN LATERAL (
-      SELECT q.job_id, q.posting_key, posting.effective_url, q.next_check_at,
-        (q.last_checked_at IS NULL AND posting.created_at BETWEEN now() - interval '15 minutes' AND now()) IS TRUE AS fresh
+      SELECT q.job_id,q.posting_key,posting.effective_url,q.next_check_at
       FROM job_easy_apply_rechecks q
       JOIN LATERAL (
-        SELECT ${effectiveUrl} AS effective_url,j.created_at FROM jobs j
-        WHERE j.id=q.job_id AND CASE WHEN ${inRecheckScope} THEN
-          q.posting_key=${postingKey} AND q.origin=${postingOrigin("q.posting_key", effectiveUrl)} ELSE FALSE END
-          AND NOT EXISTS (
-            SELECT 1 FROM job_easy_apply_checks e WHERE e.job_id=q.job_id
-              AND e.posting_key=q.posting_key AND e.mode='native'
-          )
+        SELECT ${effectiveUrl} AS effective_url FROM jobs j
+        WHERE j.id=q.job_id AND ${inRecheckScope} AND ${unchangedUntaggedPosting}
         LIMIT 1
       ) posting ON true
-      WHERE q.origin=allowed.origin AND q.next_check_at<=now()
-        AND (q.lease_expires_at IS NULL OR q.lease_expires_at<=now())
-      ORDER BY fresh DESC,q.next_check_at,q.job_id LIMIT 1 FOR UPDATE OF q SKIP LOCKED
+      WHERE q.origin=allowed.origin AND ${due} AND NOT EXISTS (SELECT 1 FROM fresh)
+      ORDER BY q.next_check_at,q.job_id LIMIT 1 FOR UPDATE OF q SKIP LOCKED
     ) candidate
-    ORDER BY candidate.fresh DESC,candidate.next_check_at,candidate.job_id LIMIT 1
+    ORDER BY candidate.next_check_at,candidate.job_id LIMIT 1
+  ), ready AS (
+    SELECT job_id,posting_key,effective_url FROM fresh
+    UNION ALL
+    SELECT job_id,posting_key,effective_url FROM regular
   )
   UPDATE job_easy_apply_rechecks q SET
     lease_id=gen_random_uuid(), lease_key_id=$1, lease_started_at=now(),
