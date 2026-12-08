@@ -8,6 +8,19 @@ on:
 jobs:
   web:
     runs-on: ubuntu-latest
+    services:
+      submission-db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: talentos_queue_fixture
+          POSTGRES_DB: postgres
+          POSTGRES_PASSWORD: fixture-${{ github.run_id }}-${{ github.run_attempt }}
+          POSTGRES_INITDB_ARGS: -c cluster_name=ai_queue_fixture
+        ports:
+          - '127.0.0.1:55581:5432'
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U talentos_queue_fixture -d postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,6 +35,11 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - name: Test browser submission lifecycle on PostgreSQL
+        run: npm test -- src/test/services/browserWorkerSubmission.test.ts
+        env:
+          AI_APPLY_TEST_PG_PORT: '55581'
+          AI_APPLY_TEST_PG_PASSWORD: fixture-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test submission recorder extension
         run: node --test extensions/submission-recorder/tests/*.test.mjs
       - run: npm run build

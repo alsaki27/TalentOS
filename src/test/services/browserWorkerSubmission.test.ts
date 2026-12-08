@@ -3,13 +3,20 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { Pool } from "pg";
+import { NextRequest } from "next/server";
 import type { BrowserType } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { submissionReceiptMessage, SUBMISSION_FACTS_DIGEST_SQL, verifiedSubmissionReceipt, type SubmissionReceipt } from "@/server/services/browserWorkerSubmissionProvider";
-import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueArtifact, getBrowserQueueFacts, getBrowserQueueJob, listBrowserQueueWorkers, recordBrowserQueueResult, registerBrowserQueueWorker, revokeBrowserQueueWorker, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
+import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueFacts, getBrowserQueueJob, listBrowserQueueWorkers, recordBrowserQueueResult, registerBrowserQueueWorker, revokeBrowserQueueWorker, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
 import { resetAiApplyActivity, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
-import { aiHandoffEventId } from "@/server/repositories/aiApplyQueueProjection";
+import { aiApplyStateJoins, aiHandoffEventId } from "@/server/repositories/aiApplyQueueProjection";
+import { middleware } from "@/middleware";
 import { POST as claimFromLab } from "@/app/api/browser-worker/v3/claims/route";
+import { GET as downloadArtifact } from "@/app/api/browser-worker/v3/jobs/[id]/artifact/route";
+import { GET as readFacts } from "@/app/api/browser-worker/v3/jobs/[id]/facts/route";
+import { POST as reportResult } from "@/app/api/browser-worker/v3/jobs/[id]/result/route";
+import { POST as requestBrowserGrant } from "@/app/api/browser-worker/v3/jobs/[id]/browser-attempt/route";
+import { POST as submitBrowserReceipt } from "@/app/api/browser-worker/v3/jobs/[id]/browser-receipt/route";
 import { parseEmployerPolicy } from "@/server/services/browserWorkerEmployerPolicy";
 import { BROWSER_QUEUE_JOB_URL_SQL, browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import { reserveEmployerBrowserAttempt, recordEmployerBrowserReceipt } from "@/server/services/browserWorkerSubmissionService";
@@ -162,6 +169,25 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
       factsDigest:"submission" in facts ? (facts.submission as { factsDigest:string }).factsDigest : ""};
   }
   const prepared = { status:"prepared", reason:"final_review_ready", submissionReady:true };
+  async function dispatchLabRequest(request: Request): Promise<Response> {
+    const req = new NextRequest(request);
+    expect(req.headers.has("cookie")).toBe(false);
+    const edge = await middleware(req);
+    if (edge.headers.get("x-middleware-next") !== "1") return edge;
+    const path = req.nextUrl.pathname;
+    if (path === "/api/browser-worker/v3/claims" && req.method === "POST") return claimFromLab(req);
+    const match = /^\/api\/browser-worker\/v3\/jobs\/([\w-]+)\/([\w-]+)$/.exec(path);
+    if (!match) throw Error("Unexpected worker request");
+    const ctx = {params:{id:match[1]}};
+    switch (req.method + " " + match[2]) {
+      case "GET artifact": return downloadArtifact(req,ctx);
+      case "GET facts": return readFacts(req,ctx);
+      case "POST result": return reportResult(req,ctx);
+      case "POST browser-attempt": return requestBrowserGrant(req,ctx);
+      case "POST browser-receipt": return submitBrowserReceipt(req,ctx);
+      default: throw Error("Unexpected worker operation");
+    }
+  }
   async function seedAnswer(candidateId: string, question: string, answer: string, review: "approved" | "draft") {
     await db.pool!.query(`INSERT INTO candidate_application_facts(candidate_id,section,question,question_key,
       value_kind,disposition,answer_value,source_kind,source_ref,review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
@@ -200,6 +226,36 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
       await recordBrowserQueueResult(run.lease,run.requestId,{...prepared,browserReview:true});
       expect(await reserveEmployerBrowserAttempt(run.lease,run.requestId,run.snapshot))
         .toMatchObject({requestId:run.requestId,attemptId:expect.any(String)});
+    } finally { vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false"); }
+  });
+  it("accepts a registered PC's sessionless browser grant and receipt through middleware and updates both queues once", async () => {
+    vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+    try {
+      const ticket = await seedReviewed(binding.resumeSha256,20,"linkedin");
+      const run = await claimNativeSubmission(ticket);
+      const path = "https://example.test/api/browser-worker/v3/jobs/" + run.requestId + "/";
+      const post = (action: string, body: unknown) => dispatchLabRequest(new Request(path + action,{
+        method:"POST",headers:[...run.lease.headers.entries(),["content-type","application/json"]],body:JSON.stringify(body),
+      }));
+      const status = () => db.pool!.query(`SELECT a.application_stage,a.ae_stage,ai_state.status,
+        ai_attempt.external_reference FROM applications a ${aiApplyStateJoins()} WHERE a.id=$1`, [ticket.applicationId]);
+      expect((await post("result",{...prepared,browserReview:true})).status).toBe(200);
+      const grant = await post("browser-attempt",run.snapshot);
+      expect(grant.status).toBe(201);
+      const {attemptId} = await grant.json();
+      expect((await status()).rows).toEqual([{application_stage:"ready_for_application",ae_stage:"ready_for_application",
+        status:"submitting",external_reference:null}]);
+      const receipt = {attemptId,externalReference:"fixture-"+randomUUID(),jobUrl:ticket.jobUrl,
+        receiptUrl:ticket.jobUrl,appliedAt:new Date().toISOString()};
+      for (const duplicate of [false,true]) {
+        const ack = await post("browser-receipt",receipt);
+        expect(ack.status).toBe(200);
+        expect(await ack.json()).toMatchObject({requestId:run.requestId,attemptId,status:"submitted",duplicate});
+      }
+      expect((await status()).rows).toEqual([{application_stage:"applied",ae_stage:"applied",
+        status:"submitted",external_reference:receipt.externalReference}]);
+      expect((await db.pool!.query("SELECT source FROM application_stage_history WHERE application_id=$1",[ticket.applicationId])).rows)
+        .toEqual([{source:"ai_auto_apply"}]);
     } finally { vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false"); }
   });
   it("accepts a current legacy facts digest while native runs cross deployment", async () => {
@@ -266,23 +322,12 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
       const sends:string[]=[], unexpected:string[]=[], receiptAcks:unknown[]=[];
       const transport:typeof fetch=async(url,options) => {
         const req=new Request(url,options);
-        if(req.url.endsWith("/claims")) return claimFromLab(req);
-        const match=new URL(req.url).pathname.match(/\/jobs\/([\w-]+)\/([\w-]+)$/);
-        if (!match) throw Error("Unexpected worker request");
-        const [,id,action]=match;
-        switch(action) {
-          case "artifact": return new Response(Buffer.from(await getBrowserQueueArtifact(req,id)),{headers:{"content-type":"application/pdf"}});
-          case "facts": return Response.json(await getBrowserQueueFacts(req,id));
-          case "result": return Response.json(await recordBrowserQueueResult(req,id,await req.json()));
-          case "browser-attempt": return Response.json(await reserveEmployerBrowserAttempt(req,id,await req.json()),{status:201});
-          case "browser-receipt": {
-            const ack=await recordEmployerBrowserReceipt(req,id,await req.json());
-            receiptAcks.push(ack);
-            if(receiptAcks.length===1) throw Error("Lost acknowledgement after commit");
-            return Response.json(ack);
-          }
-          default: throw Error("Unexpected worker action "+action);
+        const response=await dispatchLabRequest(req);
+        if(response.ok && req.url.endsWith("/browser-receipt")) {
+          receiptAcks.push(await response.clone().json());
+          if(receiptAcks.length===1) throw Error("Lost acknowledgement after commit");
         }
+        return response;
       };
       const pc=createDedicatedBrowserWorker("linkedin",{TALENTOS_DEDICATED_BASE_URL:"https://talent.skarion.com",
         TALENTOS_DEDICATED_WORKER_KEY:bearer,TALENTOS_BROWSER_SUBMIT_ORIGINS:JSON.stringify([origin])},{fetch:transport});
