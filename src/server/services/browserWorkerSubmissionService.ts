@@ -2,14 +2,14 @@ import { applicationAutomation } from "@/lib/applicationAutomation";
 import { triggerWebhooks } from "@/lib/webhookEngine";
 import { backgroundDispatch } from "@/server/lib/waitUntil";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
-import { queryOne } from "@/server/db/neon";
+import { queryOne, sql } from "@/server/db/neon";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { buildAppliedApplicationUpdates } from "./applicationAppliedStage";
 import { BOUND, BOUND_JOINS, BrowserWorkerQueueError, leaseHash, workerHash } from "./browserWorkerQueueService";
-import { signSubmissionGrant, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider,
+import { resolveBrowserSubmissionFacts, signSubmissionGrant, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider,
   verifiedSubmissionReceipt, type SubmissionBinding } from "./browserWorkerSubmissionProvider";
 
-import { configuredEmployerPolicies, currentBrowserPolicySql, linkedInBrowserEnabled, parseBrowserPolicy } from "./browserWorkerEmployerPolicy";
+import { configuredEmployerPolicies, currentBrowserPolicySql, parseBrowserPolicy, pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const digest = /^[a-f0-9]{64}$/;
@@ -23,18 +23,108 @@ function submissionBinding(row: SubmissionBinding): SubmissionBinding {
   return { provider, attemptId, requestId, applicationId, candidateId, jobId, jobUrl, resumeSha256, factsDigest };
 }
 
-async function reserve(request: Request, requestId: string, input: unknown, browser: boolean) {
-  const worker = workerHash(request);
-  const lease = leaseHash(request);
-  const config = submissionProvider();
-  const sites = browser ? configuredEmployerPolicies() : [];
-  if (browser ? !sites.length && !linkedInBrowserEnabled() : !config) throw new BrowserWorkerQueueError(409, "Approved submission route is unavailable");
+function submissionSnapshot(requestId: string, input: unknown) {
   const body = input as Record<string, unknown> | null;
   if (!uuid.test(requestId) || !body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 2 ||
       typeof body.factsDigest !== "string" || !digest.test(body.factsDigest) ||
       typeof body.profileVersion !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(body.profileVersion)) {
     throw new BrowserWorkerQueueError(400, "Invalid submission snapshot");
   }
+  return { factsDigest: body.factsDigest, profileVersion: body.profileVersion };
+}
+
+export class BrowserWorkerGrantRefusedError extends BrowserWorkerQueueError {
+  constructor(readonly code: string) {
+    super(409, "TalentOS could not authorize this browser submission");
+  }
+}
+
+export async function reserveEmployerBrowserAttempt(request: Request, requestId: string, input: unknown) {
+  const worker = workerHash(request);
+  const lease = leaseHash(request);
+  const body = submissionSnapshot(requestId, input);
+  const sites = configuredEmployerPolicies();
+  const authenticated = `q.id=$1 AND q.queue_lane='ai_apply' AND q.lease_token_hash=$3
+    AND w.credential_hash=$2 AND w.revoked_at IS NULL`;
+  const args = [requestId, worker, lease];
+  const ticket = await queryOne<{ candidate_id: string; job_id: string }>(
+    `SELECT q.candidate_id,q.job_id FROM browser_worker_queue_jobs q
+      JOIN browser_worker_queue_workers w ON w.id=q.worker_id WHERE ${authenticated}`, args);
+  if (!ticket) throw new BrowserWorkerGrantRefusedError("request_unavailable");
+
+  const facts = await resolveBrowserSubmissionFacts(ticket.candidate_id, ticket.job_id);
+  // The old raw digest is still accepted for in-flight offers issued by the previous release.
+  // Recheck that exact raw snapshot inside the locked reservation statement.
+  const checkedDigest = facts && (body.factsDigest === facts.factsDigest || body.factsDigest === facts.rawDigest)
+    ? facts.rawDigest : null;
+  const connection = sql();
+  const [, outcomes] = await connection.transaction<{
+    attempt_id: string | null; expires_at: string | null; reason: string | null;
+  }[]>([
+    // Lock in the same order as routing, then read the guards with a fresh snapshot.
+    connection.query(`SELECT a.id FROM applications a JOIN browser_worker_queue_jobs q ON q.application_id=a.id
+      JOIN browser_worker_queue_workers w ON w.id=q.worker_id WHERE ${authenticated} FOR UPDATE OF a`, args),
+    connection.query(`WITH target AS MATERIALIZED (
+      SELECT q.* FROM browser_worker_queue_jobs q JOIN browser_worker_queue_workers w ON w.id=q.worker_id
+      WHERE ${authenticated} FOR UPDATE OF q FOR KEY SHARE OF w
+    ), checked AS MATERIALIZED (
+      SELECT q.*, CASE
+        WHEN EXISTS (SELECT FROM browser_worker_submission_attempts s WHERE s.application_id=q.application_id)
+          THEN 'already_reserved'
+        WHEN EXISTS (SELECT FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id
+            AND (newer.created_at,newer.id)>(q.created_at,q.id)) THEN 'newer_ticket'
+        WHEN q.status<>'prepared' OR (q.result @> '{"reason":"final_review_ready","submissionReady":true,"browserReview":true}') IS NOT TRUE
+          THEN 'review_not_recorded'
+        WHEN NOT (${aiApplyEnrollmentSql("q")}) THEN 'not_enrolled'
+        WHEN q.lease_expires_at IS NULL OR q.lease_expires_at<=statement_timestamp() THEN 'lease_expired'
+        WHEN NOT EXISTS (SELECT FROM profiles staff WHERE staff.user_id=q.requested_by AND staff.is_active) THEN 'requester_inactive'
+        WHEN coalesce(a.application_stage,a.ae_stage) IS DISTINCT FROM 'ready_for_application'
+          OR a.applied_at IS NOT NULL OR a.ae_applied_at IS NOT NULL
+          OR (a.review_status IN ('approved','not_required') AND a.status IN ('assigned','in_progress','stacked')) IS NOT TRUE
+          OR c.status IS DISTINCT FROM 'active' OR c.pipeline_stage IS DISTINCT FROM 'applying' THEN 'application_not_ready'
+        WHEN a.job_id IS DISTINCT FROM q.job_id OR j.is_active IS NOT TRUE
+          OR ${pinnedJobUrlSql()} IS DISTINCT FROM q.job_url THEN 'posting_changed'
+        WHEN (${currentBrowserPolicySql("$6")}) IS NOT TRUE THEN 'route_disabled'
+        WHEN q.profile_version IS DISTINCT FROM $4 OR q.candidate_id IS DISTINCT FROM a.candidate_id THEN 'profile_changed'
+        WHEN NOT EXISTS (SELECT FROM browser_worker_queue_jobs q ${BOUND_JOINS}
+          WHERE q.id=$1 AND ${BOUND}) THEN 'ticket_snapshot_changed'
+        WHEN $7::text IS NULL OR ${SUBMISSION_FACTS_DIGEST_SQL} IS DISTINCT FROM $7 THEN 'facts_changed'
+      END AS reason FROM target q
+      JOIN applications a ON a.id=q.application_id
+      LEFT JOIN candidates c ON c.id=a.candidate_id
+      LEFT JOIN jobs j ON j.id=a.job_id
+    ), reservation AS (
+      INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,facts_digest,expires_at,evidence_type)
+      SELECT id,application_id,'browser:'||(browser_policy->>'origin'),NULL,$5,
+        least(lease_expires_at,statement_timestamp()+interval '1 minute'),'worker_browser'
+      FROM checked WHERE reason IS NULL
+      ON CONFLICT DO NOTHING RETURNING id,request_id,expires_at
+    ), refused AS (
+      INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
+      SELECT application_id,requested_by,'browser-grant:'||id::text,'submission_grant_'||reason
+      FROM checked WHERE reason NOT IN ('already_reserved','newer_ticket','review_not_recorded')
+        AND status='prepared' AND result @> '{"reason":"final_review_ready","submissionReady":true,"browserReview":true}'
+      ON CONFLICT(application_id,requested_by,idempotency_key) DO NOTHING
+    ) SELECT s.id AS attempt_id,s.expires_at,
+      CASE WHEN s.id IS NULL THEN coalesce(q.reason,'already_reserved') END AS reason
+      FROM checked q LEFT JOIN reservation s ON s.request_id=q.id`,
+    [...args, body.profileVersion, body.factsDigest, JSON.stringify(sites), checkedDigest]),
+  ]);
+  const outcome = outcomes[0];
+  if (!outcome?.attempt_id || !outcome.expires_at) {
+    const code = outcome?.reason ?? "request_unavailable";
+    console.warn("[AI Apply] Browser submission authorization refused", { requestId, code });
+    throw new BrowserWorkerGrantRefusedError(code);
+  }
+  return { requestId, attemptId: outcome.attempt_id, expiresAt: new Date(outcome.expires_at).toISOString() };
+}
+
+export async function reserveBrowserSubmission(request: Request, requestId: string, input: unknown) {
+  const config = submissionProvider();
+  if (!config) throw new BrowserWorkerQueueError(409, "Approved submission provider is unavailable");
+  const worker = workerHash(request);
+  const lease = leaseHash(request);
+  const body = submissionSnapshot(requestId, input);
   const reserved = await queryOne<SubmissionBinding & { expiresAt: string }>(
     `WITH eligible AS MATERIALIZED (
        SELECT q.* FROM browser_worker_queue_jobs q
@@ -44,7 +134,7 @@ async function reserve(request: Request, requestId: string, input: unknown, brow
        WHERE q.id=$1 AND q.queue_lane='ai_apply' AND q.status='prepared'
          AND ${aiApplyEnrollmentSql("q")}
          AND q.result @> '{"reason":"final_review_ready","submissionReady":true}'::jsonb
-         ${browser ? `AND q.result @> '{"browserReview":true}'::jsonb AND ${currentBrowserPolicySql("$6")}` : "AND to_jsonb(q)->>'browser_policy' IS NULL"}
+         AND to_jsonb(q)->>'browser_policy' IS NULL
          AND w.credential_hash=$2 AND q.lease_token_hash=$3 AND q.lease_expires_at > now()
          AND q.profile_version=$4 AND ${SUBMISSION_FACTS_DIGEST_SQL}=$5 AND ${BOUND}
          AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id
@@ -52,27 +142,14 @@ async function reserve(request: Request, requestId: string, input: unknown, brow
        FOR UPDATE OF a, q FOR KEY SHARE OF w
      ), reservation AS (
        INSERT INTO browser_worker_submission_attempts(request_id, application_id, provider,
-         receipt_public_key, facts_digest, expires_at${browser ? ",evidence_type" : ""})
-       SELECT id,application_id,${browser ? "'browser:'||(browser_policy->>'origin'),NULL" : "$6,$7"},$5,
-         least(lease_expires_at,now()+interval '1 minute')${browser ? ",'worker_browser'" : ""} FROM eligible
+         receipt_public_key, facts_digest, expires_at)
+       SELECT id,application_id,$6,$7,$5,least(lease_expires_at,now()+interval '1 minute') FROM eligible
        ON CONFLICT DO NOTHING RETURNING *
      ) SELECT ${bindingColumns}, s.expires_at AS "expiresAt" FROM reservation s JOIN eligible q ON q.id=s.request_id`,
-    [requestId, worker, lease, body.profileVersion, body.factsDigest, ...(browser ? [JSON.stringify(sites)] : [config!.provider,config!.publicKey])]);
+    [requestId, worker, lease, body.profileVersion, body.factsDigest, config.provider, config.publicKey]);
   if (!reserved) throw new BrowserWorkerQueueError(409, "Submission already reserved or the approved ticket, answers, profile or lease changed");
   // Never return a grant on duplicate. A lost 201 leaves the durable unknown
   // row in staff reconciliation; another PC cannot issue the irreversible call.
-  return reserved;
-}
-
-export async function reserveEmployerBrowserAttempt(request: Request, requestId: string, input: unknown) {
-  const { attemptId, expiresAt } = await reserve(request, requestId, input, true);
-  return { requestId, attemptId, expiresAt: new Date(expiresAt).toISOString() };
-}
-
-export async function reserveBrowserSubmission(request: Request, requestId: string, input: unknown) {
-  const config = submissionProvider();
-  if (!config) throw new BrowserWorkerQueueError(409, "Approved submission provider is unavailable");
-  const reserved = await reserve(request, requestId, input, false);
   const expiresAt = new Date(reserved.expiresAt).toISOString();
   return { requestId, attemptId: reserved.attemptId, provider: config.provider, endpoint: config.endpoint,
     expiresAt, grant: signSubmissionGrant(submissionBinding(reserved), expiresAt, config.secret) };

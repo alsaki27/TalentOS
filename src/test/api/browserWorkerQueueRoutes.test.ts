@@ -6,6 +6,7 @@ import { POST as register } from "@/app/api/browser-worker/v3/workers/route";
 import { POST as claim } from "@/app/api/browser-worker/v3/claims/route";
 import { POST as availability } from "@/app/api/browser-worker/v3/availability/route";
 import { POST as record } from "@/app/api/browser-worker/v3/jobs/[id]/result/route";
+import { POST as authorize } from "@/app/api/browser-worker/v3/jobs/[id]/browser-attempt/route";
 import { browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import { validateBrowserQueueResult } from "@/server/services/browserWorkerQueueService";
 import { readPrepareJson } from "@/server/services/browserWorkerPrepareService";
@@ -84,6 +85,18 @@ describe("dedicated browser worker queue routes", () => {
     expect((await list(new Request(`${origin}/api/browser-worker/v3/jobs`))).status).toBe(404);
     expect(mocks.requireCurrentUser).not.toHaveBeenCalled();
     expect(mocks.query).not.toHaveBeenCalled();
+  });
+
+  it("returns a fixed grant refusal code without revealing an unrecognized request's state", async () => {
+    mocks.queryOne.mockResolvedValueOnce(null);
+    const response = await authorize(post("browser-attempt", {
+      profileVersion: "v1", factsDigest: "b".repeat(64),
+    }, workerHeaders), { params: { id: requestId } });
+    expect(response.status).toBe(409);
+    expect(response.headers.get("cache-control")).toBe("no-store, private");
+    expect(await response.json()).toEqual({
+      error: "TalentOS could not authorize this browser submission", code: "request_unavailable",
+    });
   });
 
   it("requires a manager or admin before returning worker labels", async () => {
