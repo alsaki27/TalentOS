@@ -5,10 +5,11 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, type AiApplyActivity, type AiApplyQueueTicket, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, canVerifyWorkerSubmission, type AiApplyActivity, type AiApplyQueueTicket, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplySourceOptions } from "@/lib/aiApplyQueueFilters";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock, type AiApplyStaffHandoff } from "@/lib/aiApplyStaffHandoff";
 import { safeActivityUrl } from "@/lib/candidateActivity";
+import { RecordedProof, SubmissionProofForm } from "./SubmissionProof";
 import styles from "./queue.module.css";
 
 export function RunTime({ value }: { value?: string | null }) {
@@ -71,6 +72,8 @@ type PreviousRun = Pick<AiApplyActivity, "requestId" | "status" | "reason" | "mi
   eventId: string;
   externalReference: string | null;
   confirmedAt: string | null;
+  staffVerifiedReceipt?: boolean;
+  receiptPostingUrl?: string | null;
 };
 
 function PreviousRuns({ applicationId, onOpenAttempt, runHref }: {
@@ -120,7 +123,8 @@ function PreviousRuns({ applicationId, onOpenAttempt, runHref }: {
           {row.completedAt && <> · Finished <RunTime value={row.completedAt} /></>}</p>
         {row.reason && <p>{aiApplyReason(row.reason)} <code>{row.reason}</code></p>}
         {!!row.missingQuestions?.length && <ul>{row.missingQuestions.map(q => <li key={q}>{q}</li>)}</ul>}
-        {row.externalReference && <p>Receipt <code>{row.externalReference}</code> · Confirmed <RunTime value={row.confirmedAt} /></p>}
+        {row.confirmedAt && <p>{row.staffVerifiedReceipt ? "Worker submission verified by staff" : row.receiptPostingUrl ? "LinkedIn confirmed on the posting" :
+          <>Receipt <code>{row.externalReference}</code></>} · <RunTime value={row.confirmedAt} /></p>}
       </li>)}</ol>}
       {!loading && !error && !rows.length && <p>No worker attempt has been recorded.</p>}
       {loading && <p role="status">Loading attempts…</p>}
@@ -240,6 +244,7 @@ function StaffHandoffActions({ runId, kind, reason, onRefresh }: {
 export function RunDetails({ activity, candidateId, applicationId, jobId, job, current = true, currentRunId, staffActionsAllowed = true, applied = false,
   runHref = aiApplyRunHref, onNavigate, onReconciled, onHandoffChange }: Omit<Props, "title">) {
   const [syncResult, setSyncResult] = useState("");
+  const [checkingProof, setCheckingProof] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const syncBusy = useRef(false);
   async function retryStageUpdate() {
@@ -259,7 +264,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
   if (!activity) return null;
   const linkedJobId = jobId || job?.id;
   const jobSource = job?.source && aiApplySourceOptions.find(([key]) => key === job.source)?.[1];
-  const action = current && staffActionsAllowed ? aiApplyResolutionLink(activity, candidateId, applicationId, linkedJobId) : null;
+  const action = current && staffActionsAllowed && !applied ? aiApplyResolutionLink(activity, candidateId, applicationId, linkedJobId) : null;
   const blocked = current && staffActionsAllowed && !activity.submissionStartedAt && !activity.receiptConfirmedAt && !activity.receiptReference &&
     ["needs_human", "failed", "routing_blocked"].includes(activity.status);
   const terminalWorkerBlock = activity.requestId && activity.completedAt && canTakeOverAiWorkerBlock(activity.status, activity.reason);
@@ -267,6 +272,8 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
   const runId = activity.requestId || activity.routingEventId || currentRunId;
   const ticketHref = `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
   const takenOver = activity.reason === "manual_takeover" || activity.status === "manual_takeover";
+  const verifyProof = current && staffActionsAllowed && !applied && canVerifyWorkerSubmission(activity);
+  const confirmedPosting = safeActivityUrl(activity.receiptPostingUrl);
   return <div className={styles.detail}>
     <nav className={styles.recordLinks} aria-label="Linked records">
       <Link className={styles.control} href={ticketHref} onClick={onNavigate}><ClipboardList aria-hidden="true" />Application ticket</Link>
@@ -287,7 +294,13 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
           <Link className={styles.textLink} href={ticketHref}>View ticket</Link>}</p>}
       {current && activity.status === "submission_unknown" && <p role="status">Check the employer’s record before another attempt. Automatic retry is on hold.</p>}
     </section>
-    {action && <section className={styles.nextAction} aria-label="Staff action">
+    {verifyProof && activity.requestId && activity.attemptId && activity.submissionStartedAt && <section className={styles.nextAction} aria-label="Worker submission evidence">
+      <button type="button" className={styles.control} aria-expanded={checkingProof} onClick={() => setCheckingProof(open => !open)}>Verify submission evidence</button>
+      {checkingProof && <SubmissionProofForm key={activity.attemptId} applicationId={applicationId} runId={activity.requestId}
+        attemptId={activity.attemptId} startedAt={activity.submissionStartedAt}
+        onRecorded={message => { if (onHandoffChange) onHandoffChange(message); else onReconciled?.(); }} />}
+    </section>}
+    {action && !verifyProof && <section className={styles.nextAction} aria-label="Staff action">
       <h3>{activity.status === "manual_takeover" || activity.reason === "manual_takeover" ? "Continue manually" : "What staff should do"}</h3>
       <Link className={`${styles.control} ${styles.nextLink}`} href={action.href} onClick={onNavigate}>
         {kind === "manual" && action.href === ticketHref ? "Open the manual application ticket" : action.label}<ArrowRight aria-hidden="true" />
@@ -323,8 +336,13 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
       <div><dt>Started</dt><dd><RunTime value={activity.startedAt} /></dd></div>
       <div><dt>Finished</dt><dd><RunTime value={activity.completedAt} /></dd></div>
       {activity.submissionStartedAt && <div><dt>Submission attempt</dt><dd><RunTime value={activity.submissionStartedAt} /></dd></div>}
-      {activity.receiptConfirmedAt && <div><dt>Delivery confirmed</dt><dd><RunTime value={activity.receiptConfirmedAt} /></dd></div>}
-      {activity.receiptReference && <div><dt>{activity.receiptEvidenceType === "worker_browser" ? "Application reference seen by the worker" : "Signed provider receipt"}</dt><dd><code>{activity.receiptReference}</code></dd></div>}
+      {activity.receiptConfirmedAt && <div><dt>{activity.staffVerifiedReceipt ? "Staff verification time" : "Delivery confirmed"}</dt><dd><RunTime value={activity.receiptConfirmedAt} /></dd></div>}
+      {activity.staffVerifiedReceipt && <div><dt>Worker submission verified by</dt><dd>{activity.receiptVerifiedByName || "Staff"}</dd>
+        {activity.receiptProofId && <dd><RecordedProof applicationId={applicationId} proofId={activity.receiptProofId} /></dd>}</div>}
+      {confirmedPosting && <div><dt>Delivery evidence</dt><dd><a href={confirmedPosting} className={styles.textLink} target="_blank"
+        rel="noopener noreferrer">LinkedIn confirmed on the posting</a></dd></div>}
+      {activity.receiptReference && !activity.staffVerifiedReceipt && !activity.receiptPostingUrl &&
+        <div><dt>{activity.receiptEvidenceType === "worker_browser" ? "Application reference seen by the worker" : "Signed provider receipt"}</dt><dd><code>{activity.receiptReference}</code></dd></div>}
       <div><dt>Worker attempts</dt><dd>{activity.attempt}</dd></div>
       {activity.requestId && <div><dt>Request ID</dt><dd><code>{activity.requestId}</code></dd></div>}
       </dl>

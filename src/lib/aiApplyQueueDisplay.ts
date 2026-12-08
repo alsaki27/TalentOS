@@ -11,6 +11,12 @@ export interface AiApplyActivity {
   receiptReference?: string | null;
   receiptEvidenceType?: string | null;
   receiptConfirmedAt?: string | null;
+  staffVerifiedReceipt?: boolean;
+  receiptPostingUrl?: string | null;
+  receiptProofId?: string | null;
+  receiptVerifiedByName?: string | null;
+  attemptId?: string | null;
+  submissionExpiresAt?: string | null;
   submissionStartedAt?: string | null;
   requestedBy: string | null;
   requestedByName: string | null;
@@ -36,6 +42,13 @@ export interface AiApplyQueueTicket {
 }
 
 export type LinkedAiApplyTicket = AiApplyQueueTicket & { current: boolean; currentRunId: string | null };
+
+export function canVerifyWorkerSubmission(activity: AiApplyActivity, now = Date.now()) {
+  return activity.status === "submission_unknown" && activity.receiptEvidenceType === "worker_browser" &&
+    !!activity.requestId && !!activity.attemptId && !!activity.submissionStartedAt &&
+    !activity.receiptConfirmedAt && !activity.receiptReference &&
+    !!activity.submissionExpiresAt && Date.parse(activity.submissionExpiresAt) <= now;
+}
 
 export function aiApplyResetUnavailable(ticket: AiApplyQueueTicket): string | null {
   const activity = ticket.ai_apply;
@@ -166,8 +179,8 @@ const reasons: Record<string, string> = {
   worker_lease_expired: "The worker lease ended before a result was recorded. Check the worker PC.",
   worker_pickup_timed_out: "The PC did not claim the ticket in time. Check the worker and selected candidate profile before retrying.",
   worker_not_polling: "The assigned PC has stopped polling. Start its worker before retrying.",
-  receipt_sync_pending: "The provider confirmed delivery. TalentOS still needs to record the AE stage update.",
-  submitted: "The provider confirmed delivery and TalentOS recorded AE Applied.",
+  receipt_sync_pending: "Delivery is verified. TalentOS still needs to record the AE stage update.",
+  submitted: "Delivery is verified and TalentOS recorded AE Applied.",
   partner_timeout: "The submission provider did not respond in time. Verify delivery before another attempt.",
   partner_response_unavailable: "The submission provider’s response was unavailable. Check the employer’s application record.",
   partner_receipt_mismatch: "The receipt did not match this attempt. Check the candidate, posting and submission record.",
@@ -212,6 +225,7 @@ export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: st
   if (!["needs_human", "routing_blocked", "failed", "submission_unknown", "receipt_sync_pending"].includes(activity.status) ||
       activity.reason === "review_handoff_pending") return null;
   const reason = activity.reason ?? "";
+  if (canVerifyWorkerSubmission(activity)) return { label: "Verify submission evidence", href: aiApplyRunHref(activity.requestId!) };
   if (activity.status === "receipt_sync_pending") return null; // The reconciliation button is in the open dialog.
   if (activity.status !== "submission_unknown") {
     if (activity.missingQuestions?.length) return null; // Each question links to its own editor.
