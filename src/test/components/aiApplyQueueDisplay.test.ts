@@ -164,20 +164,27 @@ describe("AI queue staff details", () => {
     expect(render({workerConfirmationImage:true, receiptConfirmedAt:null})).not.toContain("confirmation-image");
   });
 
-  it("automatically checks eligible LinkedIn submissions and leaves unsupported or old observations on hold", () => {
+  it("offers the audited proof fallback only for expired LinkedIn browser confirmation failures", () => {
     const recent = new Date(Date.now() - 120_000).toISOString();
     const base = {...run, nativeLinkedInAttempt:true, receiptEvidenceType:"worker_browser", status:"submission_unknown",
       reason:"browser_confirmation_mismatch", attemptId:"attempt", submissionStartedAt:recent, submissionExpiresAt:recent, missingQuestions:[]};
     const render = (activity: AiApplyActivity) => renderToStaticMarkup(createElement(RunDetails, {
       candidateId:"candidate", applicationId:"application", activity,
     }));
-    for (const activity of [base, {...base,reason:"browser_receipt_unavailable"}]) {
-      expect(render(activity)).toContain("Awaiting automatic confirmation");
-      expect(aiApplyResolutionLink(activity, "candidate", "application")).toBeNull();
+    const oldMismatch = {...base,submissionStartedAt:"2020-12-01T00:00:00Z",submissionExpiresAt:"2020-12-01T00:01:00Z"};
+    for (const activity of [base, {...base,reason:"browser_receipt_unavailable"}, oldMismatch]) {
+      if (activity === base || activity.reason === "browser_receipt_unavailable") {
+        expect(render(activity)).toContain("Awaiting automatic confirmation");
+      }
+      expect(render(activity)).toContain("Verify submission evidence");
+      expect(aiApplyResolutionLink(activity, "candidate", "application")).toMatchObject({label:"Verify submission evidence"});
     }
-    for (const activity of [base, {...base, submissionStartedAt:"2020-12-01T00:00:00Z"}, {...base,reason:"browser_submit_unconfirmed"}]) {
+    for (const activity of [
+      {...base,reason:"browser_submit_unconfirmed"}, {...base,submissionExpiresAt:new Date(Date.now() + 60_000).toISOString()},
+      {...base,receiptConfirmedAt:recent}, {...base,receiptReference:"already-recorded"}, {...base,receiptEvidenceType:"signed_provider"},
+    ]) {
       expect(render(activity)).not.toMatch(/Verify submission evidence|Upload confirmation image|What staff should do|Take over manually/);
-      if (activity !== base) expect(render(activity)).toContain("remains on hold");
+      expect(aiApplyResolutionLink(activity, "candidate", "application")).toBeNull();
     }
   });
 
