@@ -48,7 +48,9 @@ export interface AiApplyQueueTicket {
 export type LinkedAiApplyTicket = AiApplyQueueTicket & { current: boolean; currentRunId: string | null };
 
 export function canVerifyWorkerSubmission(activity: AiApplyActivity, now = Date.now()) {
-  return !activity.nativeLinkedInAttempt && activity.status === "submission_unknown" && activity.receiptEvidenceType === "worker_browser" &&
+  const nativeLinkedInProofReason = !activity.nativeLinkedInAttempt ||
+    ["browser_confirmation_mismatch", "browser_receipt_unavailable"].includes(activity.reason ?? "");
+  return nativeLinkedInProofReason && activity.status === "submission_unknown" && activity.receiptEvidenceType === "worker_browser" &&
     !!activity.requestId && !!activity.attemptId && !!activity.submissionStartedAt &&
     !activity.receiptConfirmedAt && !activity.receiptReference &&
     !!activity.submissionExpiresAt && Date.parse(activity.submissionExpiresAt) <= now;
@@ -242,7 +244,7 @@ export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: st
   if (!["needs_human", "routing_blocked", "failed", "submission_unknown", "receipt_sync_pending"].includes(activity.status) ||
       activity.reason === "review_handoff_pending") return null;
   const reason = activity.reason ?? "";
-  if (activity.status === "submission_unknown" && activity.nativeLinkedInAttempt) return null;
+  if (activity.status === "submission_unknown" && activity.nativeLinkedInAttempt && !canVerifyWorkerSubmission(activity)) return null;
   if (canVerifyWorkerSubmission(activity)) return { label: "Verify submission evidence", href: aiApplyRunHref(activity.requestId!) };
   if (activity.status === "receipt_sync_pending") return null; // The reconciliation button is in the open dialog.
   if (activity.status !== "submission_unknown") {
