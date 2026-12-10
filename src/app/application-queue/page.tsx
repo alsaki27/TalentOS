@@ -931,7 +931,9 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
         } else {
           setFeedback({ kind: "error", text: error });
         }
-        if (data.code === "application_stage_changed" || data.code === "resume_release_changed" || data.code === "resume_pdf_updating") load(page, false);
+        if (data.code === "application_stage_changed" || data.code === "resume_release_changed" || data.code === "resume_pdf_updating") {
+          void refreshQueueInPlace();
+        }
         return;
       }
       const updated = await res.json().catch(() => null);
@@ -958,7 +960,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       setFeedback({ kind: "success", text: approvalRevision && updated?.resume_release
         ? `Saved résumé approved and application marked applied.${pageNotice}`
         : `Moved to "${AE_STAGE_LABELS[stage] ?? stage}".${pageNotice}` });
-      load(page, false);
+      void refreshQueueInPlace();
     } catch (err: any) { setFeedback({ kind: "error", text: err.message || "Network error." }); }
     finally {
       setPendingStages(prev => {
