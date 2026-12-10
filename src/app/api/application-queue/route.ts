@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { isEasyApplyTagsEnabled } from "@/lib/easyApply";
 import { configuredEmployerPolicies, linkedInBrowserEnabled } from "@/server/services/browserWorkerEmployerPolicy";
-import { isAiApplyEnrolled } from "@/server/services/aiApplyEnrollment";
+import { hasAiApplyEnrollment, isAiApplyEnrolled } from "@/server/services/aiApplyEnrollment";
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { QUEUE_ACTIVITY_WINDOWS, parseQueueSort } from "@/lib/applicationQueueFilters";
 import { invalidAiApplyQueueFilters, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
@@ -82,6 +82,7 @@ export async function GET(req: NextRequest) {
     })) : result.items;
     return NextResponse.json({ items, total: result.total, page, pageSize, stats: result.stats, aiApplyEnabled,
       easyApplyTagsEnabled: isEasyApplyTagsEnabled(),
+      aiApplyResetBlockedReason: !canRoute ? "permission_denied" : !hasAiApplyEnrollment() ? "pilot_not_configured" : null,
       linkedInBrowserSubmissionEnabled: canRoute && linkedInBrowserEnabled(),
       employerSubmissionOrigins: configuredEmployerPolicies().map(p => p.origin) });
   } catch (error: any) {

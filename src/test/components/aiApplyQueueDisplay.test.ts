@@ -30,6 +30,7 @@ it("offers reset only for stopped, unapplied ready tickets and identifies staff 
   expect(aiApplyResetUnavailable({ ...ticket, effective_application_stage: "ready_for_review" })).toContain("Ready for AE Application");
   expect(aiApplyResetUnavailable({ ...ticket, ai_apply: { ...run, submissionStartedAt: "2026-12-01T10:00:00Z" } })).toBeTruthy();
   expect(aiApplyResetUnavailable({ ...ticket, ai_apply: { ...run, reason: "review_handoff_pending" } })).toBeTruthy();
+  expect(aiApplyResetUnavailable({ ...ticket, ai_apply_enrolled: false })).toContain("outside the current AI Apply enrollment");
   expect(aiApplyState("staff_reset")[0]).toBe("Reset by staff");
   expect(aiApplyReason("staff_reset")).toContain("fresh worker check");
 });

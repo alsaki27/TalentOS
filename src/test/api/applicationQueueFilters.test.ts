@@ -44,10 +44,21 @@ describe("application queue filters", () => {
     ], total: 3, stats: {} });
     const body = await (await GET(new NextRequest("https://talentos.test/api/application-queue"))).json();
     expect(body.linkedInBrowserSubmissionEnabled).toBe(true);
+    expect(body.aiApplyResetBlockedReason).toBeNull();
     expect(body.items.map((item: { ai_apply_enrolled: boolean }) => item.ai_apply_enrolled)).toEqual([true,false,false]);
     expect(body).not.toHaveProperty("pilotCandidateIds");
     vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED", "false");
     expect((await (await GET(new NextRequest("https://talentos.test/api/application-queue"))).json()).linkedInBrowserSubmissionEnabled).toBe(false);
+  });
+
+  it("reports an unavailable Reset before staff can send a rejected request", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ROLLOUT", "off");
+    const request = () => new NextRequest("https://talentos.test/api/application-queue?view=ai_apply_history");
+    expect(await (await GET(request())).json()).toMatchObject({ aiApplyResetBlockedReason: "pilot_not_configured" });
+    mocks.requireCurrentUser.mockResolvedValueOnce({ context: { profile: { user_id: "viewer", role: "viewer" } }, response: null });
+    expect(await (await GET(request())).json()).toMatchObject({ aiApplyResetBlockedReason: "permission_denied" });
   });
   it.each([
     ["", "ae_review_pending_newest"],

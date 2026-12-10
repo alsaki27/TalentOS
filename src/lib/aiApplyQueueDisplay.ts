@@ -43,6 +43,7 @@ export interface AiApplyQueueTicket {
   effective_application_stage?: string | null;
   applied_at?: string | null;
   ae_applied_at?: string | null;
+  ai_apply_enrolled?: boolean;
 }
 
 export type LinkedAiApplyTicket = AiApplyQueueTicket & { current: boolean; currentRunId: string | null };
@@ -70,6 +71,9 @@ export function aiApplyResetUnavailable(ticket: AiApplyQueueTicket): string | nu
   }
   if (!["needs_human", "failed", "routing_blocked"].includes(activity.status) || activity.reason === "review_handoff_pending") {
     return "Reset is available after a worker attempt has stopped.";
+  }
+  if (ticket.ai_apply_enrolled === false) {
+    return "This ticket is outside the current AI Apply enrollment.";
   }
   return null;
 }

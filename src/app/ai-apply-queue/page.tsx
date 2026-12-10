@@ -2,10 +2,11 @@
 
 import { ArrowRight, ListChecks, RefreshCw, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { EasyApplyBadge } from "@/components/EasyApplyBadge";
 import { canShowStaffActions, isAppliedTicket, JobPostingLinks, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
+import { pushQueueUrl, QueueLink, replaceQueueUrl } from "./QueueLink";
 import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, aiApplyRunHref, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyActionOptions, aiApplySourceOptions, aiApplyTimelineOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import styles from "./queue.module.css";
@@ -18,6 +19,23 @@ const views = [
   { tab: "all-activity", view: "ai_apply_history", label: "All activity", empty: "No AI worker activity recorded." },
   { tab: "easy-apply", view: "ai_apply_easy", label: "Easy Apply", empty: "No verified Easy Apply tickets have AI activity." },
 ] as const;
+
+const resetBlockedMessages = {
+  permission_denied: "Your role does not have permission to reset tickets.",
+  pilot_not_configured: "Reset is unavailable because no AI Apply enrollment is configured for this environment.",
+};
+
+interface QueueSnapshot {
+  requestKey: string;
+  label: string;
+  page: number;
+  tickets: AiApplyQueueTicket[];
+  total: number;
+  enabled: boolean;
+  easyApplyTagsEnabled: boolean;
+  resetBlocked: keyof typeof resetBlockedMessages | null;
+  updatedAt: string;
+}
 
 function queueHref(tab: typeof views[number]["tab"], filters: string, page = 1, runId?: string) {
   const params = new URLSearchParams(filters);
@@ -45,7 +63,6 @@ export default function AiApplyQueuePage() {
 }
 
 function QueueActivity() {
-  const router = useRouter();
   const params = useSearchParams();
   const { tab, view, label: viewLabel, empty } = views.find(item => item.tab === params.get("tab")) ?? views[0];
   const pageParam = params.get("page");
@@ -55,28 +72,32 @@ function QueueActivity() {
   const requestScope = new URLSearchParams(filterQuery);
   requestScope.set("view", view);
   const scopeQuery = requestScope.toString();
-  const [loadedScope, setLoadedScope] = useState("");
   const [version, setVersion] = useState(0);
-  const [tickets, setTickets] = useState<AiApplyQueueTicket[]>([]);
+  const requestKey = `${scopeQuery}&page=${page}#${version}`;
+  const [snapshot, setSnapshot] = useState<QueueSnapshot | null>(null);
+  const [failure, setFailure] = useState<{ requestKey: string; message: string } | null>(null);
+  const [candidateVersion, setCandidateVersion] = useState(0);
   const [candidates, setCandidates] = useState<{ id: string; name: string }[]>([]);
   const [candidateError, setCandidateError] = useState(false);
-  const [total, setTotal] = useState(0);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [enabled, setEnabled] = useState<boolean | null>(null);
   const [selectedFilters, setSelectedFilters] = useState(filters);
   const [searchInput, setSearchInput] = useState(filters.search);
-  const [easyApplyTagsEnabled, setEasyApplyTagsEnabled] = useState(false);
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
   const [resetMessage, setResetMessage] = useState("");
   const [resetReasons, setResetReasons] = useState<[string, number][]>([]);
   const [resetError, setResetError] = useState<{ message: string; ticketHref?: string } | null>(null);
   const resetBusy = useRef(false);
   const searchTimer = useRef<ReturnType<typeof setTimeout>>();
+  const tickets = snapshot?.tickets ?? [];
+  const total = snapshot?.total ?? 0;
+  const displayedPage = snapshot?.page ?? page;
+  const enabled = snapshot?.enabled;
+  const error = failure?.requestKey === requestKey ? failure.message : "";
+  const hasCurrentData = snapshot?.requestKey === requestKey;
+  const isLoading = !hasCurrentData && !error;
   const pendingFilters = serializeFilters({ ...selectedFilters, search: searchInput.trim() }) !== filterQuery;
-  const isLoading = loading || loadedScope !== `${scopeQuery}&page=${page}`;
-  const resetAllUnavailable = view === "ai_apply" || enabled !== true || isLoading || pendingFilters || resetting !== null || total === 0;
+  const resetBlocked = snapshot?.resetBlocked ? resetBlockedMessages[snapshot.resetBlocked] : null;
+  const actionsUnavailable = !hasCurrentData || !!error || !!resetBlocked || pendingFilters || resetting !== null;
+  const resetAllUnavailable = view === "ai_apply" || enabled !== true || actionsUnavailable || total === 0;
 
   useEffect(() => {
     const committed = parseAiApplyQueueFilters(new URLSearchParams(filterQuery));
@@ -90,7 +111,7 @@ function QueueActivity() {
     const input = readFilters(form);
     setSelectedFilters(input);
     const nextQuery = serializeFilters(input);
-    if (nextQuery !== filterQuery) router.push(queueHref(tab, nextQuery), { scroll: false });
+    if (nextQuery !== filterQuery) pushQueueUrl(queueHref(tab, nextQuery));
   }
 
   function changeSelect(event: ChangeEvent<HTMLSelectElement>) {
@@ -104,8 +125,13 @@ function QueueActivity() {
     if (form) searchTimer.current = setTimeout(() => applyFilters(form), 300);
   }
 
+  function discardUncommittedSearch() {
+    clearTimeout(searchTimer.current);
+    setSearchInput(filters.search);
+  }
+
   async function resetActivity(ticket: AiApplyQueueTicket) {
-    if (resetBusy.current || isLoading || pendingFilters || aiApplyResetUnavailable(ticket)) return;
+    if (resetBusy.current || actionsUnavailable || aiApplyResetUnavailable(ticket)) return;
     resetBusy.current = true;
     const label = ticket.app_number ? `A#${ticket.app_number}` : ticket.jobs?.title || "Ticket";
     setResetting(ticket.id);
@@ -207,7 +233,7 @@ function QueueActivity() {
       }
     })();
     return () => controller.abort();
-  }, [version]);
+  }, [candidateVersion]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -222,44 +248,43 @@ function QueueActivity() {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || "Could not load the AI queue.");
         if (controller.signal.aborted) return;
-        setEnabled(body.aiApplyEnabled === true);
-        setEasyApplyTagsEnabled(body.easyApplyTagsEnabled === true);
+        const aiApplyEnabled = body.aiApplyEnabled === true;
+        const easyApplyTagsEnabled = body.easyApplyTagsEnabled === true;
         if (view === "ai_apply_easy" && body.easyApplyTagsEnabled !== true) {
           poll = false;
-          router.replace(queueHref("in-progress", filterQuery), { scroll: false });
+          replaceQueueUrl(queueHref("in-progress", filterQuery));
           return;
         }
-        setError("");
-        if (body.aiApplyEnabled !== true) { poll = false; setTickets([]); setTotal(0); return; }
+        poll = aiApplyEnabled;
         const lastPage = Math.max(1, Math.ceil(body.total / pageSize));
-        if (page > lastPage) {
+        if (aiApplyEnabled && page > lastPage) {
           poll = false;
-          router.replace(queueHref(tab, filterQuery, lastPage), { scroll: false });
+          replaceQueueUrl(queueHref(tab, filterQuery, lastPage));
           return;
         }
-        setTickets(body.items); setTotal(body.total);
-        setUpdatedAt(new Date().toISOString());
+        setFailure(null);
+        setSnapshot({ requestKey, label: viewLabel, page, enabled: aiApplyEnabled, easyApplyTagsEnabled,
+          resetBlocked: body.aiApplyResetBlockedReason ?? null,
+          tickets: aiApplyEnabled ? body.items : [], total: aiApplyEnabled ? body.total : 0, updatedAt: new Date().toISOString() });
       } catch (cause) {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not load the AI queue.");
+        if (!controller.signal.aborted) setFailure({ requestKey, message: cause instanceof Error ? cause.message : "Could not load the AI queue." });
       } finally {
-        if (!controller.signal.aborted) {
-          setLoadedScope(`${scopeQuery}&page=${page}`);
-          setLoading(false);
-          if (poll) timer = setTimeout(refresh, 15000);
-        }
+        if (!controller.signal.aborted && poll) timer = setTimeout(refresh, 15000);
       }
     }
-    setLoading(true); setTickets([]); setTotal(0); setError("");
     void refresh();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [view, tab, scopeQuery, filterQuery, page, version, router]);
+  }, [view, viewLabel, tab, scopeQuery, filterQuery, page, requestKey]);
 
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return <main className={`app-queue-page ${styles.page}`}>
     <header className={styles.header}>
       <div><h1 id="ai-apply-heading" tabIndex={-1}>AI Apply Queue</h1>
-        {updatedAt && <small className={styles.updated}>Last updated <RunTime value={updatedAt} /></small>}</div>
-      <button type="button" className={styles.control} disabled={isLoading} onClick={() => setVersion(n => n + 1)}>
+        {snapshot && <small className={styles.updated}>{isLoading ? <span role="status">Updating tickets…</span> : <>Last updated <RunTime value={snapshot.updatedAt} /></>}</small>}</div>
+      <button type="button" className={styles.control} disabled={isLoading || resetting !== null} onClick={() => {
+        if (candidateError) setCandidateVersion(n => n + 1);
+        setVersion(n => n + 1);
+      }}>
         <RefreshCw aria-hidden="true" />Refresh
       </button>
     </header>
@@ -277,14 +302,15 @@ function QueueActivity() {
       <div className={styles.toolbar}>
         <div className={styles.viewBar}>
           <nav className={styles.tabs} aria-label="AI Apply Queue views">
-            {views.filter(item => item.view !== "ai_apply_easy" || easyApplyTagsEnabled).map(item =>
-              <Link key={item.tab} href={queueHref(item.tab, filterQuery)} scroll={false}
-                aria-current={tab === item.tab ? "page" : undefined}>{item.label}</Link>)}
+            {views.filter(item => item.view !== "ai_apply_easy" || snapshot?.easyApplyTagsEnabled).map(item =>
+              <QueueLink key={item.tab} href={queueHref(item.tab, filterQuery)} onClick={discardUncommittedSearch}
+                aria-current={tab === item.tab ? "page" : undefined}>{item.label}</QueueLink>)}
           </nav>
           <button type="button" className={styles.control} disabled={resetAllUnavailable}
-            title={view === "ai_apply" ? "Wait for runs to stop before resetting them" : `Reset matching eligible tickets across all pages of ${viewLabel}`}
+            title={resetBlocked ?? (view === "ai_apply" ? "Wait for runs to stop before resetting them" : `Reset matching eligible tickets across all pages of ${viewLabel}`)}
             onClick={() => void resetAllActivity()}><RotateCcw aria-hidden="true" />{resetting === "all" ? "Resetting…" : "Reset all"}</button>
         </div>
+        {resetBlocked && <small className={styles.updated}>{resetBlocked}</small>}
         <form className={styles.filterForm} aria-label="Filter application activity"
           onSubmit={event => {
             event.preventDefault();
@@ -314,15 +340,17 @@ function QueueActivity() {
             </select>
           </label>)}
           {filterQuery && <div className={styles.filterActions}>
-            <Link className={styles.control} href={queueHref(tab, "")} scroll={false}
-              onClick={() => clearTimeout(searchTimer.current)}>Clear filters</Link>
+            <QueueLink className={styles.control} href={queueHref(tab, "")}
+              onClick={discardUncommittedSearch}>Clear filters</QueueLink>
           </div>}
         </form>
       </div>
-      {isLoading ? <p className={styles.empty} role="status">Loading tickets…</p> :
-        tickets.length === 0 ? !error && <p className={styles.empty} role="status">{filterQuery ? "No tickets match these filters." : empty}</p> :
+      {!snapshot && isLoading && <p className={styles.empty} role="status">Loading tickets…</p>}
+      {snapshot && tickets.length === 0 && hasCurrentData && !error &&
+        <p className={styles.empty} role="status">{filterQuery ? "No tickets match these filters." : empty}</p>}
+      {tickets.length > 0 &&
         <div className={styles.scroll}><table className={styles.table} role="table">
-          <caption className="sr-only">{viewLabel} tickets</caption>
+          <caption className="sr-only">{snapshot?.label} tickets</caption>
           <thead role="rowgroup"><tr role="row">
             <th scope="col" role="columnheader">Candidate / ticket</th>
             <th scope="col" role="columnheader">Job</th>
@@ -362,19 +390,19 @@ function QueueActivity() {
                 {activity.reason && <small className={styles.line}>
                   {applied && activity.status !== "submitted" && <>Earlier AI run · </>}{aiApplyActivityReason(activity)}
                 </small>}
-                {actionHref && actionLabel && <Link className={`${styles.control} ${styles.nextLink}`} href={actionHref}
-                  scroll={actionHref !== detailsHref}>{actionLabel}<ArrowRight aria-hidden="true" /></Link>}
+                {actionHref && actionLabel && <QueueLink className={`${styles.control} ${styles.nextLink}`} href={actionHref}>
+                  {actionLabel}<ArrowRight aria-hidden="true" /></QueueLink>}
               </td>
               <td role="cell" data-label="Worker / last activity">{activity.workerLabel || activity.workerId || "Unassigned"}
                 <small className={styles.line}><RunTime value={activity.lastActivityAt || activity.completedAt || activity.submissionStartedAt || activity.startedAt || activity.createdAt} /></small>
               </td>
               <td role="cell"><div className={styles.rowActions}>
-                {runId && <Link className={`${styles.control} ${styles.detailsLink}`} href={detailsHref} scroll={false}>
-                  <ListChecks aria-hidden="true" />AI run details</Link>}
+                {runId && <QueueLink id={`ai-queue-run-link-${runId}`} className={`${styles.control} ${styles.detailsLink}`} href={detailsHref}>
+                  <ListChecks aria-hidden="true" />AI run details</QueueLink>}
                 <button type="button" className={styles.control}
                   aria-label={`Reset ${ticket.app_number ? `A#${ticket.app_number}` : "activity"}`}
-                  title={resetUnavailable || "Request a fresh worker check using the current approved résumé and answers"}
-                  disabled={pendingFilters || resetting !== null || resetUnavailable !== null}
+                  title={resetBlocked ?? resetUnavailable ?? "Request a fresh worker check using the current approved résumé and answers"}
+                  disabled={actionsUnavailable || resetUnavailable !== null}
                   onClick={() => void resetActivity(ticket)}>
                   <RotateCcw aria-hidden="true" />{resetting === ticket.id ? "Resetting…" : "Reset"}
                 </button>
@@ -382,13 +410,13 @@ function QueueActivity() {
             </tr>;
           })}</tbody>
         </table></div>}
-      {!isLoading && total > 0 && <div className={styles.footer}>
-        <small>{(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total} {total === 1 ? "ticket" : "tickets"}</small>
+      {total > 0 && <div className={styles.footer}>
+        <small>{(displayedPage - 1) * pageSize + 1}–{Math.min(displayedPage * pageSize, total)} of {total} {total === 1 ? "ticket" : "tickets"}</small>
         {pages > 1 && <div className={styles.actions}>
-          {page > 1 ? <Link className="btn-outline btn-sm" href={queueHref(tab, filterQuery, page - 1)} scroll={false}>Previous</Link>
+          {hasCurrentData && page > 1 ? <QueueLink className="btn-outline btn-sm" href={queueHref(tab, filterQuery, page - 1)} onClick={discardUncommittedSearch}>Previous</QueueLink>
             : <button type="button" className="btn-outline btn-sm" disabled>Previous</button>}
-          <span>Page {page} of {pages}</span>
-          {page < pages ? <Link className="btn-outline btn-sm" href={queueHref(tab, filterQuery, page + 1)} scroll={false}>Next</Link>
+          <span>Page {displayedPage} of {pages}</span>
+          {hasCurrentData && page < pages ? <QueueLink className="btn-outline btn-sm" href={queueHref(tab, filterQuery, page + 1)} onClick={discardUncommittedSearch}>Next</QueueLink>
             : <button type="button" className="btn-outline btn-sm" disabled>Next</button>}
         </div>}
       </div>}

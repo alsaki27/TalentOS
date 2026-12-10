@@ -2,13 +2,14 @@
 
 import { ArrowRight, ArrowUpRight, BriefcaseBusiness, ClipboardList, Hand, ListChecks, UserRound } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, canVerifyWorkerSubmission, type AiApplyActivity, type AiApplyQueueTicket, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplySourceOptions } from "@/lib/aiApplyQueueFilters";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock, type AiApplyStaffHandoff } from "@/lib/aiApplyStaffHandoff";
 import { safeActivityUrl } from "@/lib/candidateActivity";
+import { QueueLink, replaceQueueUrl } from "./QueueLink";
 import { RecordedProof, SubmissionProofForm } from "./SubmissionProof";
 import styles from "./queue.module.css";
 
@@ -60,6 +61,7 @@ interface Props {
   current?: boolean;
   currentRunId?: string | null;
   staffActionsAllowed?: boolean;
+  refreshing?: boolean;
   applied?: boolean;
   runHref?: (runId: string) => string;
   onNavigate?: () => void;
@@ -121,7 +123,7 @@ function PreviousRuns({ applicationId, onOpenAttempt, runHref }: {
     {open && <>
       {rows.length > 0 && <ol>{rows.map(row => <li key={row.eventId}>
         <div className={styles.actions}><RunBadge status={row.reason === "staff_reset_waiting_worker" ? row.reason : row.status} reason={row.reason} />
-          <Link className={styles.textLink} href={runHref(row.eventId)} scroll={false} onClick={onOpenAttempt}>View this attempt</Link></div>
+          <QueueLink className={styles.textLink} href={runHref(row.eventId)} onClick={onOpenAttempt}>View this attempt</QueueLink></div>
         <p>{row.workerLabel || "Unassigned PC"} · {row.requestedByName || "Requester unavailable"}</p>
         <p>Requested <RunTime value={row.createdAt} />{row.startedAt && <> · Started <RunTime value={row.startedAt} /></>}
           {row.completedAt && <> · Finished <RunTime value={row.completedAt} /></>}</p>
@@ -151,8 +153,8 @@ function prerequisiteLabel(reason: string) {
   }
 }
 
-function StaffHandoffActions({ runId, kind, reason, onRefresh }: {
-  runId: string; kind: AiApplyStaffHandoff; reason: string; onRefresh?: (message?: string) => void;
+function StaffHandoffActions({ runId, kind, reason, disabled, onRefresh }: {
+  runId: string; kind: AiApplyStaffHandoff; reason: string; disabled: boolean; onRefresh?: (message?: string) => void;
 }) {
   const [pending, setPending] = useState<StaffAction | null>(null);
   const [notice, setNotice] = useState("");
@@ -164,8 +166,10 @@ function StaffHandoffActions({ runId, kind, reason, onRefresh }: {
   const locked = useRef(false);
   const runUrl = `/api/ai-apply-queue/runs/${encodeURIComponent(runId)}`;
   const waitingForPdf = reason === "approved_pdf_unavailable";
+  const actionsDisabled = disabled || !!pending || checking;
 
   async function refresh() {
+    if (actionsDisabled) return;
     setChecking(true);
     try {
       const response = await fetch(runUrl, { cache: "no-store" });
@@ -184,7 +188,7 @@ function StaffHandoffActions({ runId, kind, reason, onRefresh }: {
   }
 
   async function record(action: StaffAction) {
-    if (locked.current) return;
+    if (locked.current || actionsDisabled) return;
     locked.current = true; setPending(action); setError(""); setNotice("");
     try {
       const res = await fetch(`${runUrl}/handoff`, {
@@ -224,10 +228,10 @@ function StaffHandoffActions({ runId, kind, reason, onRefresh }: {
       : "Confirm the update when it is ready. TalentOS will check the ticket before queuing another attempt."}</p>}
     <div className={styles.actions}>
       {(kind === "sign_in" || (kind === "prerequisite" && !waitingForPdf)) &&
-        <button type="button" className={`${styles.control} ${styles.primaryControl}`} disabled={closed || !!pending || confirmingTakeover}
+        <button type="button" className={`${styles.control} ${styles.primaryControl}`} disabled={closed || actionsDisabled || confirmingTakeover}
           onClick={() => void record(kind === "sign_in" ? "sign_in_completed" : "prerequisite_completed")}>
           {kind === "sign_in" ? "Sign-in completed" : prerequisiteLabel(reason)}</button>}
-      <button ref={takeoverButton} type="button" className={styles.control} disabled={closed || !!pending}
+      <button ref={takeoverButton} type="button" className={styles.control} disabled={closed || actionsDisabled}
         aria-expanded={confirmingTakeover} onClick={() => setConfirmingTakeover(open => !open)}>
         <Hand aria-hidden="true" />Take over manually
       </button>
@@ -235,24 +239,24 @@ function StaffHandoffActions({ runId, kind, reason, onRefresh }: {
     {confirmingTakeover && !closed && <div className={styles.takeoverConfirm}>
       <p>Take ownership of this application and continue it in the App Queue. The AI worker will stop retrying this ticket.</p>
       <div className={styles.actions}>
-        <button type="button" className={`${styles.control} ${styles.primaryControl}`} disabled={!!pending}
+        <button type="button" className={`${styles.control} ${styles.primaryControl}`} disabled={actionsDisabled}
           onClick={() => void record("take_over")}>Confirm takeover</button>
         <button type="button" className={styles.control} disabled={!!pending} onClick={cancelTakeover}>Cancel</button>
       </div>
     </div>}
     {(pending || notice) && <p role="status">{pending ? "Recording staff action…" : notice}</p>}
-    {error && <p role="alert">{error} <button type="button" className="btn-outline btn-sm" disabled={checking} onClick={() => void refresh()}>Refresh current activity</button></p>}
+    {error && <p role="alert">{error} <button type="button" className="btn-outline btn-sm" disabled={actionsDisabled} onClick={() => void refresh()}>Refresh current activity</button></p>}
   </section>;
 }
 
-export function RunDetails({ activity, candidateId, applicationId, jobId, job, current = true, currentRunId, staffActionsAllowed = true, applied = false,
+export function RunDetails({ activity, candidateId, applicationId, jobId, job, current = true, currentRunId, staffActionsAllowed = true, applied = false, refreshing = false,
   runHref = aiApplyRunHref, onNavigate, onReconciled, onHandoffChange }: Omit<Props, "title">) {
   const [syncResult, setSyncResult] = useState("");
   const [checkingProof, setCheckingProof] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const syncBusy = useRef(false);
   async function retryStageUpdate() {
-    if (!current || !activity || activity.status !== "receipt_sync_pending" || syncBusy.current) return;
+    if (!current || refreshing || !activity || activity.status !== "receipt_sync_pending" || syncBusy.current) return;
     syncBusy.current = true; setSyncing(true); setSyncResult("");
     try {
       const response = await fetch(`/api/applications/${encodeURIComponent(applicationId)}/ai-apply-reconcile`, { method: "POST" });
@@ -294,26 +298,28 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
         <p>{aiApplyActivityReason(activity)}</p>
         <small>Recorded reason <code>{activity.reason}</code></small></div>}
       {!current && <p className={styles.historyNote}>This is an earlier attempt.{" "}
-        {currentRunId ? <Link className={styles.textLink} href={runHref(currentRunId)} scroll={false}>View current activity</Link> :
+        {currentRunId ? <QueueLink className={styles.textLink} href={runHref(currentRunId)}>View current activity</QueueLink> :
           <Link className={styles.textLink} href={ticketHref}>View ticket</Link>}</p>}
       {current && activity.status === "submission_unknown" && !activity.nativeLinkedInAttempt && <p role="status">Check the employer’s record before another attempt. Automatic retry is on hold.</p>}
     </section>
     {verifyProof && activity.requestId && activity.attemptId && activity.submissionStartedAt && <section className={styles.nextAction} aria-label="Worker submission evidence">
-      <button type="button" className={styles.control} aria-expanded={checkingProof} onClick={() => setCheckingProof(open => !open)}>Verify submission evidence</button>
-      {checkingProof && <SubmissionProofForm key={activity.attemptId} applicationId={applicationId} runId={activity.requestId}
-        attemptId={activity.attemptId} startedAt={activity.submissionStartedAt}
-        onRecorded={message => { if (onHandoffChange) onHandoffChange(message); else onReconciled?.(); }} />}
+      <fieldset className={styles.actionFields} disabled={refreshing}>
+        <button type="button" className={styles.control} aria-expanded={checkingProof} onClick={() => setCheckingProof(open => !open)}>Verify submission evidence</button>
+        {checkingProof && <SubmissionProofForm key={activity.attemptId} applicationId={applicationId} runId={activity.requestId}
+          attemptId={activity.attemptId} startedAt={activity.submissionStartedAt}
+          onRecorded={message => { if (onHandoffChange) onHandoffChange(message); else onReconciled?.(); }} />}
+      </fieldset>
     </section>}
     {action && !verifyProof && <section className={styles.nextAction} aria-label="Staff action">
       <h3>{activity.status === "manual_takeover" || activity.reason === "manual_takeover" ? "Continue manually" : "What staff should do"}</h3>
-      <Link className={`${styles.control} ${styles.nextLink}`} href={action.href} onClick={onNavigate}>
+      <QueueLink className={`${styles.control} ${styles.nextLink}`} href={action.href} onClick={onNavigate}>
         {kind === "manual" && action.href === ticketHref ? "Open the manual application ticket" : action.label}<ArrowRight aria-hidden="true" />
-      </Link>
+      </QueueLink>
       {kind === "manual" && action.href !== ticketHref && <Link className={styles.textLink} href={ticketHref} onClick={onNavigate}>Open the manual application ticket</Link>}
     </section>}
     {current && activity.status === "receipt_sync_pending" && <section className={styles.nextAction} aria-label="TalentOS stage update">
       <p>Use the recorded receipt to retry the TalentOS stage update.</p>
-      <button type="button" className={styles.control} disabled={syncing} onClick={() => void retryStageUpdate()}>
+      <button type="button" className={styles.control} disabled={syncing || refreshing} onClick={() => void retryStageUpdate()}>
         {syncing ? "Updating stage…" : "Retry TalentOS stage update"}
       </button>
     </section>}
@@ -327,7 +333,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
         </Link> : question}
       </li>)}</ul>
     </section>}
-    {kind && runId && <StaffHandoffActions key={runId} runId={runId} kind={kind} reason={activity.reason!} onRefresh={onHandoffChange} />}
+    {kind && runId && <StaffHandoffActions key={runId} runId={runId} kind={kind} reason={activity.reason!} disabled={refreshing} onRefresh={onHandoffChange} />}
     <section className={styles.runInformation} aria-label="Run information">
       <h3>Run information</h3>
       <dl className={styles.metadata}>
@@ -451,13 +457,12 @@ export function AiApplyDialog({ title, contextLabel, activity, candidateId, appl
 export function LinkedRunDialog({ onReconciled }: { onReconciled: () => void }) {
   const params = useSearchParams();
   const pathname = usePathname();
-  const router = useRouter();
   const run = params.get("run");
   if (run === null) return null;
   function close() {
-    const remaining = new URLSearchParams(params.toString());
-    remaining.delete("run");
-    router.replace(pathname + (remaining.size ? "?" + remaining : ""), { scroll: false });
+    const url = new URL(window.location.href);
+    url.searchParams.delete("run");
+    replaceQueueUrl(url.pathname + url.search + url.hash);
   }
   function runHref(runId: string) {
     const next = new URLSearchParams(params.toString());
@@ -473,41 +478,53 @@ function ExactRunDialog({ run, runHref, close, onReconciled }: {
   const [ticket, setTicket] = useState<LinkedAiApplyTicket | null>(null);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
+  const [loadedVersion, setLoadedVersion] = useState(-1);
   const [handoffMessage, setHandoffMessage] = useState("");
+  const refreshing = loadedVersion !== version;
   useEffect(() => {
     const controller = new AbortController();
-    setError(""); setTicket(null);
     void (async () => {
       try {
         if (!run) throw new Error("Invalid AI activity link.");
         const res = await fetch(`/api/ai-apply-queue/runs/${encodeURIComponent(run)}`, { signal: controller.signal, cache: "no-store" });
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || "This AI activity is unavailable.");
-        if (!controller.signal.aborted) setTicket(body);
+        if (!controller.signal.aborted) {
+          setTicket(body);
+          setLoadedVersion(version);
+        }
       } catch (err) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not open this run.");
       }
     })();
     return () => controller.abort();
   }, [run, version]);
+  function retryDetails() {
+    setError("");
+    setVersion(n => n + 1);
+  }
   function refreshActivity(message?: string) {
     if (message) setHandoffMessage(message);
-    setVersion(n => n + 1); onReconciled();
+    retryDetails();
+    onReconciled();
   }
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent className={styles.dialog} onCloseAutoFocus={event => {
-      event.preventDefault(); document.getElementById("ai-apply-heading")?.focus();
+      event.preventDefault();
+      if (window.location.pathname !== "/ai-apply-queue" || new URLSearchParams(window.location.search).has("run")) return;
+      const opener = document.getElementById(`ai-queue-run-link-${run}`) ?? document.getElementById("ai-apply-heading");
+      opener?.focus({ preventScroll: true });
     }}>
       <DialogHeader className={styles.dialogHeader}><DialogTitle>{ticket?.jobs?.title || "AI run details"}</DialogTitle>
         <DialogDescription>{ticket && [ticket.app_number && `A#${ticket.app_number}`, ticket.candidates?.name, ticket.jobs?.company].filter(Boolean).join(" · ") || "AI Auto Apply"}</DialogDescription></DialogHeader>
-      <div className={styles.dialogBody}>
+      <div className={styles.dialogBody} aria-busy={refreshing && !error}>
         {handoffMessage && <p className={styles.resetSummary} role="status">{handoffMessage}</p>}
-        {error ? <p role="alert">{error} <button className="btn-outline btn-sm" onClick={() => setVersion(n => n + 1)}>Try again</button></p>
-          : ticket?.candidates ? <RunDetails activity={ticket.ai_apply} applicationId={ticket.id} job={ticket.jobs}
+        {error && <p role="alert">{error} <button type="button" className="btn-outline btn-sm" onClick={retryDetails}>Try again</button></p>}
+        {ticket?.candidates ? <RunDetails activity={ticket.ai_apply} applicationId={ticket.id} job={ticket.jobs}
             candidateId={ticket.candidates.id} current={ticket.current} currentRunId={ticket.currentRunId} runHref={runHref}
-            staffActionsAllowed={canShowStaffActions(ticket)} applied={isAppliedTicket(ticket)}
+            staffActionsAllowed={canShowStaffActions(ticket)} applied={isAppliedTicket(ticket)} refreshing={refreshing}
             onReconciled={refreshActivity} onHandoffChange={refreshActivity} />
-          : <p role="status">Loading run details…</p>}
+          : !error && <p role="status">Loading run details…</p>}
       </div>
     </DialogContent>
   </Dialog>;
