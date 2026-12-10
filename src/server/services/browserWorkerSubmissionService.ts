@@ -1,4 +1,5 @@
 import { applicationAutomation } from "@/lib/applicationAutomation";
+import { GmailHttpError } from "@/lib/integrations/gmailApi";
 import { triggerWebhooks } from "@/lib/webhookEngine";
 import { backgroundDispatch } from "@/server/lib/waitUntil";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
@@ -313,24 +314,36 @@ export async function reconcileLinkedInSubmissionEmails() {
   let reconciled = 0;
   let lookupErrors = 0;
   for (let index = 0; index < attempts.length; index += 3) {
-    const results = await Promise.allSettled(attempts.slice(index, index + 3).map(async attempt => {
-      const policy = parseBrowserPolicy(attempt.policy, attempt.jobUrl);
-      if (!policy || !("kind" in policy) || policy.kind !== "linkedin_easy_apply") return;
-      const email = await findEmail({
-        candidateEmail: attempt.candidateEmail, jobUrl: attempt.jobUrl, jobTitle: attempt.jobTitle, company: attempt.company,
-        authorizedAt: new Date(attempt.startedAt).toISOString(), expiresAt: new Date(attempt.expiresAt).toISOString(),
-      });
-      if (!email || !attempt.jobUrl.endsWith("/" + email.jobId)) return;
-      const evidence = { kind: "linkedin_email_confirmation", jobUrl: attempt.jobUrl, providerMessageId: email.gmailMessageId,
-        mailboxAccountId: email.mailboxAccountId, confirmedByProviderAt: email.confirmedAt,
-        messageReceivedAt: email.receivedAt, timeSource: email.timeSource };
-      const result = await finalizeAttempt(attempt.requestId, attempt, {
-        appliedAt: email.confirmedAt, externalReference: "linkedin-email/" + email.mailboxAccountId + "/" + email.gmailMessageId,
-      }, evidence, null, true, [], undefined, attempt);
-      if (!result.duplicate) reconciled++;
+    await Promise.all(attempts.slice(index, index + 3).map(async attempt => {
+      let phase: "gmail_lookup" | "receipt_recording" = "gmail_lookup";
+      try {
+        const policy = parseBrowserPolicy(attempt.policy, attempt.jobUrl);
+        if (!policy || !("kind" in policy) || policy.kind !== "linkedin_easy_apply") return;
+        const email = await findEmail({
+          candidateEmail: attempt.candidateEmail, jobUrl: attempt.jobUrl, jobTitle: attempt.jobTitle, company: attempt.company,
+          authorizedAt: new Date(attempt.startedAt).toISOString(), expiresAt: new Date(attempt.expiresAt).toISOString(),
+        });
+        if (!email || !attempt.jobUrl.endsWith("/" + email.jobId)) return;
+        phase = "receipt_recording";
+        const evidence = { kind: "linkedin_email_confirmation", jobUrl: attempt.jobUrl, providerMessageId: email.gmailMessageId,
+          mailboxAccountId: email.mailboxAccountId, confirmedByProviderAt: email.confirmedAt,
+          messageReceivedAt: email.receivedAt, timeSource: email.timeSource };
+        const result = await finalizeAttempt(attempt.requestId, attempt, {
+          appliedAt: email.confirmedAt, externalReference: "linkedin-email/" + email.mailboxAccountId + "/" + email.gmailMessageId,
+        }, evidence, null, true, [], undefined, attempt);
+        if (!result.duplicate) reconciled++;
+      } catch (error) {
+        if (error instanceof BrowserWorkerQueueError && error.status === 409) return;
+        lookupErrors++;
+        const gmailStatus = phase === "gmail_lookup" && error instanceof GmailHttpError ? error.status : undefined;
+        const category = gmailStatus !== undefined ? "gmail_http_error" :
+          error instanceof DOMException && error.name === "TimeoutError" ? "timeout" : "unexpected_error";
+        // Provider responses and database errors can contain sensitive data.
+        console.warn("[linkedin-submission-reconcile] Attempt failed.", {
+          requestId: attempt.requestId, phase, category, ...(gmailStatus !== undefined && { gmailStatus }),
+        });
+      }
     }));
-    lookupErrors += results.filter(result => result.status === "rejected" &&
-      (!(result.reason instanceof BrowserWorkerQueueError) || result.reason.status !== 409)).length;
   }
   return { checked: attempts.length, reconciled, lookupErrors };
 }

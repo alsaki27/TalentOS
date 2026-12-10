@@ -3,6 +3,12 @@
 
 const GMAIL_BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
 
+export class GmailHttpError extends Error {
+  constructor(readonly status: number, responseText: string) {
+    super("Gmail API failed (" + status + "): " + responseText.slice(0, 300));
+  }
+}
+
 export async function watchGmailMailbox(accessToken: string, topicName: string): Promise<{ historyId: string; expiration: string }> {
   const res = await gmailFetch("/watch", accessToken, {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -19,7 +25,7 @@ export async function gmailFetch(path: string, accessToken: string, init?: Reque
   const headers = new Headers(init?.headers);
   headers.set("Authorization", "Bearer " + accessToken);
   const res = await fetch(GMAIL_BASE + path, { ...init, headers });
-  if (!res.ok) throw new Error("Gmail API failed (" + res.status + "): " + (await res.text().catch(() => "")).slice(0, 300));
+  if (!res.ok) throw new GmailHttpError(res.status, await res.text().catch(() => ""));
   return res;
 }
 

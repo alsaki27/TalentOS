@@ -6,6 +6,8 @@ import { Pool } from "pg";
 import { NextRequest } from "next/server";
 import type { BrowserType } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { GmailHttpError } from "@/lib/integrations/gmailApi";
+import { query, queryOne } from "@/server/db/neon";
 import { submissionReceiptMessage, SUBMISSION_FACTS_DIGEST_SQL, verifiedSubmissionReceipt, type SubmissionReceipt } from "@/server/services/browserWorkerSubmissionProvider";
 import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueFacts, getBrowserQueueJob, listBrowserQueueWorkers, recordBrowserQueueResult, registerBrowserQueueWorker, revokeBrowserQueueWorker, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
 import { resetAiApplyActivity, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
@@ -53,8 +55,8 @@ vi.mock("@/server/db/neon", () => ({
       finally { client.release(); }
     },
   }),
-  query: async (text: string, values?: unknown[]) => (await db.pool!.query(text, values)).rows,
-  queryOne: async (text: string, values?: unknown[]) => (await db.pool!.query(text, values)).rows[0] ?? null,
+  query: vi.fn(async (text: string, values?: unknown[]) => (await db.pool!.query(text, values)).rows),
+  queryOne: vi.fn(async (text: string, values?: unknown[]) => (await db.pool!.query(text, values)).rows[0] ?? null),
 }));
 const keys = generateKeyPairSync("ed25519");
 const publicKey = keys.publicKey.export({ type: "spki", format: "pem" }).toString();
@@ -73,6 +75,35 @@ it("requires an independently signed acceptance for this exact attempt and permi
     expect(verifiedSubmissionReceipt(input, binding, publicKey, appliedAt, appliedAt)).toBeNull();
   }
   expect(verifiedSubmissionReceipt(envelope, binding, publicKey, appliedAt, "2020-01-01")).toBeNull();
+});
+
+it("logs bounded reconciliation errors by request and phase while ignoring receipt conflicts", async () => {
+  const startedAt = new Date().toISOString();
+  const [lookupAttempt, receiptAttempt, conflictAttempt] = Array.from({ length: 3 }, () => ({
+    ...binding, attemptId: randomUUID(), requestId: randomUUID(), startedAt, expiresAt: startedAt,
+    candidateEmail: "applicant@example.test", jobTitle: "Role", company: "Employer",
+    policy: { kind: "linkedin_easy_apply", origin: "https://www.linkedin.com", receiptUrl: binding.jobUrl, submitLabel: "Submit application" },
+  }));
+  const emailProof = { gmailMessageId: "example-message", mailboxAccountId: randomUUID(), jobId: "12345",
+    confirmedAt: startedAt, receivedAt: startedAt, timeSource: "signed_email_date" };
+  vi.mocked(query).mockResolvedValueOnce([lookupAttempt, receiptAttempt, conflictAttempt]);
+  vi.mocked(queryOne).mockRejectedValueOnce(new Error("private database detail")).mockResolvedValueOnce(null);
+  findSubmissionEmail.mockRejectedValueOnce(new GmailHttpError(403, "private Gmail response"))
+    .mockResolvedValueOnce(emailProof).mockResolvedValueOnce(emailProof);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    expect(await reconcileLinkedInSubmissionEmails()).toEqual({ checked: 3, reconciled: 0, lookupErrors: 2 });
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith("[linkedin-submission-reconcile] Attempt failed.", {
+      requestId: lookupAttempt.requestId, phase: "gmail_lookup", category: "gmail_http_error", gmailStatus: 403,
+    });
+    expect(warn).toHaveBeenCalledWith("[linkedin-submission-reconcile] Attempt failed.", {
+      requestId: receiptAttempt.requestId, phase: "receipt_recording", category: "unexpected_error",
+    });
+  } finally {
+    warn.mockRestore();
+    findSubmissionEmail.mockReset();
+  }
 });
 
 // Explicit loopback-only fixture. Never uses the application database URL.
