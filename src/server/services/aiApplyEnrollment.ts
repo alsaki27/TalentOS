@@ -28,6 +28,10 @@ export function isAiApplyEnrolled(candidateId: string, applicationId: string): b
     (scope.applications === null || scope.applications.includes(applicationId.toLowerCase())));
 }
 
+export function hasAiApplyEnrollment(): boolean {
+  return enrollment() !== "off";
+}
+
 // Only the aliases supplied by our queue queries and validated UUIDs from the
 // deployment configuration enter the SQL. Ticket and candidate request data
 // always comes from the stored row, including during the reservation transaction.

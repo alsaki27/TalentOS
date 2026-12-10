@@ -173,6 +173,13 @@
   list-style: disc;
 }
 
+.actionFields {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
 .actions, .rowActions, .postingLinks, .recordLinks {
   display: flex;
   flex-wrap: wrap;
