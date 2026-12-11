@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { safeActivityUrl } from "@/lib/candidateActivity";
 import { ACCOUNT_REVIEW_STATES, type AccountReviewState } from "@/lib/employerAccountTicketReview";
+import { RecoveryEmailLookup, type RecoveryLookupMailbox } from "./RecoveryEmailLookup";
 import styles from "./queue.module.css";
 
 interface AccountObservation {
@@ -17,6 +18,7 @@ interface Context {
   portal: {origin:string;key:string} | null;
   observations: AccountObservation[];
   reviews: AccountReview[];
+  mailboxes: RecoveryLookupMailbox[];
 }
 interface TicketProof { id:string;file_url:string;file_type:string;uploaded_at:string }
 
@@ -109,6 +111,7 @@ export function EmployerAccountReview({applicationId,readOnly}: {applicationId:s
       {observation && <p>{observation.login_email ?
         observation.identity_matched ? "Login email matches the candidate or an approved alias." : "Login email is not verified for this candidate." :
         "No login email was captured."}</p>}
+      <RecoveryEmailLookup applicationId={applicationId} observation={observation} mailboxes={context.mailboxes ?? []} />
       <label>Staff review outcome
         <select className="input" value={state} disabled={busy} onChange={event => {
           setState(event.target.value as AccountReviewState); changeSelection();

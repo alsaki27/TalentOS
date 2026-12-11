@@ -2,6 +2,7 @@ import { query, queryOne } from "@/server/db/neon";
 import { portalKey } from "@/lib/employerAccountObservation";
 import type { AccountTicketReviewInput } from "@/lib/employerAccountTicketReview";
 import { BrowserWorkerQueueError } from "@/server/services/browserWorkerQueueService";
+import { listRecoveryMailboxChoices } from "@/server/services/employerAccountRecoveryMailboxChoices";
 
 type TicketSource = {
   candidate_id: string; job_url: string; source_candidate_id: string;
@@ -37,13 +38,13 @@ export async function readEmployerAccountTicketReviewContext(applicationId: stri
     `SELECT a.candidate_id,q.job_url FROM applications a JOIN LATERAL (
        SELECT job_url FROM browser_worker_queue_jobs WHERE application_id=a.id AND queue_lane='ai_apply'
        ORDER BY created_at DESC,id DESC LIMIT 1) q ON true WHERE a.id=$1::uuid`, [applicationId]);
-  if (!ticket) return { portal:null, observations:[], reviews:[] };
+  if (!ticket) return { portal:null, observations:[], reviews:[], mailboxes:[] };
   let url: URL;
   try { url = new URL(ticket.job_url); }
-  catch { return { portal:null, observations:[], reviews:[] }; }
+  catch { return { portal:null, observations:[], reviews:[], mailboxes:[] }; }
   const key = portalKey(url);
   if (url.protocol !== "https:" || url.username || url.password || key.endsWith("/unmapped"))
-    return { portal:null, observations:[], reviews:[] };
+    return { portal:null, observations:[], reviews:[], mailboxes:[] };
   const [observations,reviews] = await Promise.all([
     query<{id:string;event_type:string;occurred_at:string;login_email:string;identity_matched:boolean}>(
       `SELECT e.id,e.event_type,e.occurred_at,e.login_email,
@@ -56,7 +57,10 @@ export async function readEmployerAccountTicketReviewContext(applicationId: stri
         WHERE application_id=$1::uuid AND portal_key=$2 AND portal_origin=$3
         ORDER BY reviewed_at DESC,id DESC LIMIT 100`, [applicationId,key,url.origin]),
   ]);
-  return { portal:{origin:url.origin,key}, observations, reviews };
+  const mailboxes = await listRecoveryMailboxChoices(ticket.candidate_id,
+    observations.filter(item => item.identity_matched &&
+      ["signup_submitted","reset_submitted"].includes(item.event_type)).map(item => item.login_email));
+  return { portal:{origin:url.origin,key}, observations, reviews, mailboxes };
 }
 /** Observations establish provenance only. The staff review and a same-ticket image establish an attested outcome. */
 export async function recordEmployerAccountTicketReview(
