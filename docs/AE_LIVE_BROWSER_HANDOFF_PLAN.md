@@ -1,6 +1,17 @@
 # AE live browser handoff for AI Auto Apply
 
-Status: implementation plan for review. This document does not enable a worker, migrate a database, or deploy a service.
+Status: the first attended lab implementation is on the review branch, behind disabled-by-default flags. This document also records later hardening work. No production migration or deployment has run.
+
+## Implementation now available on the branch
+
+- Migration `165_ae_live_browser_handoff.sql` creates handoff tickets, AE ownership, deadlines, and audit events without changing the recruiting stage or final submission receipt tables.
+- TalentOS `/ae-assist` shows live help tickets and the AE's assigned review/application tickets. The AI Apply Queue links to it. AEs can claim, request tab focus, mark a gate done, request verified worker submission at final review, release an unstarted claim, or mark unresolved.
+- The v3 worker API authenticates the registered PC and its live attempt lease for reporting, polling, and acknowledging a handoff. The worker renews its lease while paused, retains the exact Playwright page and mapped profile, and checks portal origin and visible challenge signals before resuming.
+- The Windows Brave lab worker pauses for sign-in and visible challenge gates. With live handoff enabled, its verified final-review callback waits for an AE **Submit via worker** request before the existing final-action grant and receipt flow continues.
+- When the server flag is enabled, both browser and provider submission grants on scoped PCs require a resolved AE final-review ticket. An old worker on a scoped PC cannot silently bypass the AE review by omitting the new callback; stop or upgrade those workers before enabling the flag.
+- Feature flags are `AE_LIVE_HANDOFF_ENABLED=true` in TalentOS and `TALENTOS_AE_LIVE_HANDOFF_ENABLED=true` on the dedicated worker. Both default to off. Set `AE_LIVE_HANDOFF_WORKER_IDS` to the comma-separated registered UUIDs of pilot PCs; with the flag enabled and no IDs, the final-review grant gate applies to all PCs. Apply migration 165 before enabling either flag. Use the new worker build on each scoped lab PC; an older bundle cannot create the required review ticket.
+
+The AE uses Chrome Remote Desktop to see and control a different PC. The desk links to Google's [remote access page](https://remotedesktop.google.com/access), where the AE selects the computer matching the worker PC label and enters its PIN. Google's [documented access flow](https://support.google.com/chrome/answer/1649523) does not specify a supported per-host deep link, so the desk does not guess one or store the PIN. The ticket focuses the tab inside the worker-owned browser. This version is a one-attempt-per-PC pilot and does not recover a live tab after a browser or worker crash. In that case the ticket expires and the application stays in the existing reconciliation workflow. Ten registered candidates are served sequentially; ten simultaneous browser sessions and a durable local step journal are later work.
 
 ## Decision and scope
 

@@ -22,6 +22,20 @@ const bindingColumns = `s.id AS "attemptId", s.request_id AS "requestId", s.appl
   s.provider, s.facts_digest AS "factsDigest", q.candidate_id AS "candidateId",
   q.job_id AS "jobId", q.job_url AS "jobUrl", q.content_sha256 AS "resumeSha256"`;
 
+// Optional pilot scope. With the flag on and no IDs configured, every PC must
+// present a resolved AE review. UUID validation makes this SQL fragment inert
+// to malformed configuration instead of interpolating arbitrary environment text.
+function aeReviewScopeSql(alias: string): string | null {
+  if (process.env.AE_LIVE_HANDOFF_ENABLED !== "true") return null;
+  const raw = process.env.AE_LIVE_HANDOFF_WORKER_IDS?.trim();
+  if (!raw) return "TRUE";
+  const ids = raw.split(",").map(value => value.trim().toLowerCase());
+  if (ids.length > 100 || ids.some(value => !uuid.test(value))) {
+    throw new BrowserWorkerQueueError(500, "Invalid AE live handoff worker scope");
+  }
+  return `${alias}.worker_id IN (${ids.map(value => `'${value}'::uuid`).join(",")})`;
+}
+
 function submissionBinding(row: SubmissionBinding): SubmissionBinding {
   const { provider, attemptId, requestId, applicationId, candidateId, jobId, jobUrl, resumeSha256, factsDigest } = row;
   return { provider, attemptId, requestId, applicationId, candidateId, jobId, jobUrl, resumeSha256, factsDigest };
@@ -61,6 +75,10 @@ export async function reserveEmployerBrowserAttempt(request: Request, requestId:
   // Recheck that exact raw snapshot inside the locked reservation statement.
   const checkedDigest = facts && (body.factsDigest === facts.factsDigest || body.factsDigest === facts.rawDigest)
     ? facts.rawDigest : null;
+  const aeScope = aeReviewScopeSql("q");
+  const aeReviewGate = aeScope
+    ? `WHEN (${aeScope}) AND NOT EXISTS (SELECT 1 FROM browser_handoff_tickets t WHERE t.request_id=q.id
+        AND t.phase='review' AND t.status='resolved') THEN 'ae_review_required'` : "";
   const connection = sql();
   const [, outcomes] = await connection.transaction<{
     attempt_id: string | null; expires_at: string | null; reason: string | null;
@@ -79,6 +97,7 @@ export async function reserveEmployerBrowserAttempt(request: Request, requestId:
             AND (newer.created_at,newer.id)>(q.created_at,q.id)) THEN 'newer_ticket'
         WHEN q.status<>'prepared' OR (q.result @> '{"reason":"final_review_ready","submissionReady":true,"browserReview":true}') IS NOT TRUE
           THEN 'review_not_recorded'
+        ${aeReviewGate}
         WHEN NOT (${aiApplyEnrollmentSql("q")}) THEN 'not_enrolled'
         WHEN q.lease_expires_at IS NULL OR q.lease_expires_at<=statement_timestamp() THEN 'lease_expired'
         WHEN NOT EXISTS (SELECT FROM profiles staff WHERE staff.user_id=q.requested_by AND staff.is_active) THEN 'requester_inactive'
@@ -128,6 +147,10 @@ export async function reserveBrowserSubmission(request: Request, requestId: stri
   const worker = workerHash(request);
   const lease = leaseHash(request);
   const body = submissionSnapshot(requestId, input);
+  const aeScope = aeReviewScopeSql("q");
+  const aeReviewGate = aeScope
+    ? `AND (NOT (${aeScope}) OR EXISTS (SELECT 1 FROM browser_handoff_tickets t WHERE t.request_id=q.id
+        AND t.phase='review' AND t.status='resolved'))` : "";
   const reserved = await queryOne<SubmissionBinding & { expiresAt: string }>(
     `WITH eligible AS MATERIALIZED (
        SELECT q.* FROM browser_worker_queue_jobs q
@@ -137,6 +160,7 @@ export async function reserveBrowserSubmission(request: Request, requestId: stri
        WHERE q.id=$1 AND q.queue_lane='ai_apply' AND q.status='prepared'
          AND ${aiApplyEnrollmentSql("q")}
          AND q.result @> '{"reason":"final_review_ready","submissionReady":true}'::jsonb
+         ${aeReviewGate}
          AND to_jsonb(q)->>'browser_policy' IS NULL
          AND w.credential_hash=$2 AND q.lease_token_hash=$3 AND q.lease_expires_at > now()
          AND q.profile_version=$4 AND ${SUBMISSION_FACTS_DIGEST_SQL}=$5 AND ${BOUND}
