@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyTicketAnswerRequest } from "@/lib/aiApplyTicketAnswerRequest";
 import { APPLICATION_FACT_KINDS, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
+import { isGlobalApplicationAnswerQuestion } from "@/lib/globalApplicationAnswers";
 import { selectPendingTicketQuestion } from "@/lib/candidateAnswerNavigation";
 import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { isSelectablePortalChoice, PortalAnswerChoices } from "./PortalAnswerChoices";
@@ -19,6 +21,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   const [question, setQuestion] = useState("");
   const [valueType, setValueType] = useState<ApplicationFactValueKind>("text");
   const [value, setValue] = useState("");
+  const [reuseGlobally, setReuseGlobally] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -29,6 +32,9 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   const sending = useRef(false);
   const endpoint = `/api/applications/${encodeURIComponent(applicationId)}/ai-apply-answer`;
   const observed = portalOptions.find((item) => item.question === question);
+  const globalReuseBlock = question && !isGlobalApplicationAnswerQuestion(question)
+    ? "This looks like a candidate-specific question, so TalentOS will only save it for this candidate."
+    : null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,7 +54,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
         setRunId(typeof body.runId === "string" ? body.runId : null);
         const selected = selectPendingTicketQuestion(pending,requestedQuestion);
         setQuestion(selected);
-        setValue(""); setValueType("text");
+        setValue(""); setValueType("text"); setReuseGlobally(false);
         setNotice(requestedQuestion && !selected ? "The linked question is no longer awaiting an answer." : "");
       } catch (cause) {
         if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not read this ticket’s questions.");
@@ -81,13 +87,20 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
     }
     sending.current = true; setSaving(true); setError(""); setNotice("");
     try {
+      const requestBody = aiApplyTicketAnswerRequest({ question, valueType: observed ? "option" : valueType, answer,
+        ...(observed && runId ? { runId } : {}), applyGlobally: reuseGlobally }, !!observed);
       const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(observed ? { question, valueType: "option", answer, runId } : { question, valueType, answer }) });
+        body: JSON.stringify(requestBody) });
       const body = await res.json();
       if (!res.ok || body.approved !== true) throw new Error(body.error || "Could not approve the answer.");
       setQuestions(previous => previous.filter(q => q !== question));
       setQuestion(""); setValue(""); setValueType("text");
-      setNotice("Answer approved for this candidate. Once all required answers are approved, eligible tickets return to the worker queue automatically.");
+      setReuseGlobally(false);
+      setNotice(body.globalConflict === true
+        ? "Answer learned for this candidate but not shared globally because an organization-wide answer already conflicts. An admin must resolve that shared answer."
+        : body.globalApplied === true
+          ? "Answer learned for this candidate and saved for reuse across candidates. Eligible tickets return to the worker queue automatically."
+          : "Answer learned for this candidate. Future tickets reuse it automatically; eligible tickets return to the worker queue automatically.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not approve the answer."); }
     finally { sending.current = false; setSaving(false); }
   }
@@ -99,10 +112,10 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
     {notice && <p role="status">{notice}</p>}
     {!loading && !error && questions.length === 0 && !notice && <p>No answers are pending for this ticket.</p>}
     {!loading && questions.length > 0 && <form onSubmit={save} style={{ display: "grid", gap: 10, maxWidth: 650 }}>
-      <p className="muted">Save a verified answer for reuse across this candidate’s applications.</p>
+      <p className="muted">Answers are learned for this candidate and reused on future applications.</p>
       <label>Pending question
         <select className="input" aria-label="Pending question" value={question} required disabled={saving} onChange={e => {
-          setQuestion(e.target.value); setValue(""); setValueType("text"); setError(""); setNotice("");
+          setQuestion(e.target.value); setValue(""); setValueType("text"); setReuseGlobally(false); setError(""); setNotice("");
         }}><option value="">Select a question</option>{questions.map(q => <option key={q} value={q}>{q}</option>)}</select>
       </label>
       {question && <>
@@ -118,6 +131,15 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
             step={valueType === "integer" ? "1" : valueType === "decimal" ? "any" : undefined} maxLength={1500}
             value={value} disabled={saving} onChange={e => setValue(e.target.value)} />}</label>}</div>
         {observed && !runId && <p className="muted">Refresh the questions to locate the current AI Apply run.</p>}
+        <div style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
+          <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+            <input type="checkbox" aria-label="Reuse this answer for all candidates" checked={reuseGlobally}
+              disabled={saving || !!globalReuseBlock} onChange={e => setReuseGlobally(e.target.checked)} />
+            <span><strong>Reuse this answer for all candidates</strong><br />
+              <span className="muted">Only select this when the same answer is valid for every candidate. Otherwise it stays candidate-specific.</span></span>
+          </label>
+          {globalReuseBlock && question && <p className="muted" role="note" style={{ margin: "8px 0 0 24px" }}>{globalReuseBlock}</p>}
+        </div>
         <div><button type="submit" className="btn-primary" disabled={saving || !value.trim() ||
           Boolean(observed && (!runId || !isSelectablePortalChoice(observed, value)))}>{saving ? "Saving…" : "Save and approve"}</button></div>
       </>}
