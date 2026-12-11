@@ -153,6 +153,8 @@ function prerequisiteLabel(reason: string) {
     case "existing_chrome_required": return "Candidate browser opened";
     case "captcha_required": return "Challenge completed";
     case "review_artifact_capacity_reached": return "Expired Reviews cleared";
+    case "challenge_tab_closed_retry_required": return "Start a fresh ticket check";
+    case "challenge_handoff_reset_retry_required": return "Start a fresh ticket check";
     default: return "Worker is ready";
   }
 }
@@ -230,6 +232,8 @@ function StaffHandoffActions({ runId, kind, reason, disabled, onRefresh }: {
     {kind === "prerequisite" && <p>{waitingForPdf
       ? "TalentOS checks this ticket again automatically when the PDF for the reviewed résumé is available."
       : reason === "captcha_required" ? "Complete the site challenge in the candidate’s registered browser first. Confirm it here to resume the same ticket."
+      : ["challenge_tab_closed_retry_required", "challenge_handoff_reset_retry_required"].includes(reason)
+        ? "The saved challenge tab cannot be reused. Confirm a new check; the worker will open the pinned posting in the candidate’s registered browser."
       : "Confirm the update when it is ready. TalentOS will check the ticket before queuing another attempt."}</p>}
     <div className={styles.actions}>
       {(kind === "sign_in" || (kind === "prerequisite" && !waitingForPdf)) &&

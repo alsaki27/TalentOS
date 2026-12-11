@@ -23,6 +23,20 @@ it("excludes reference-required roles and offers manual CAPTCHA completion", () 
   expect(challenge).toContain("Challenge completed");
 });
 
+it.each(["challenge_tab_closed_retry_required", "challenge_handoff_reset_retry_required"])(
+  "requires an explicit fresh attempt after %s", (reason) => {
+    expect(aiApplyStaffHandoff(reason)).toBe("prerequisite");
+    expect(aiApplyReason(reason)).toContain("fresh preparation attempt");
+    expect(aiApplyResolutionLink({ ...run, reason, missingQuestions: [] }, "candidate", "ticket", "job")?.href)
+      .toBe("/application-queue?applicationId=ticket#worker-setup");
+    const html = renderToStaticMarkup(createElement(RunDetails, {
+      activity: { ...run, reason, missingQuestions: [] }, candidateId: "candidate", applicationId: "ticket",
+    }));
+    expect(html).toContain("Confirm a new check");
+    expect(html).toContain("Start a fresh ticket check");
+  },
+);
+
 const run: AiApplyActivity = {
   requestId: "request-1", status: "needs_human", workerId: "pc-1", workerLabel: "Recruiting PC",
   workerLastSeenAt: "2026-11-24T12:03:00Z", requestedBy: "staff-id", requestedByName: "Staff One",

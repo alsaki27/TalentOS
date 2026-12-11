@@ -217,6 +217,8 @@ const reasons: Record<string, string> = {
   captcha_required: "Complete the site's challenge yourself in the candidate's registered browser, then resume this ticket. The worker does not solve CAPTCHA.",
   references_required: "This role requests references during application. Exclude this ticket from auto-apply under the current policy; do not enter reference details or submit it.",
   review_artifact_capacity_reached: "The worker's retained Review PDF area is full. Clear expired holds on the assigned PC, then retry this ticket.",
+  challenge_tab_closed_retry_required: "The original sign-in or CAPTCHA tab was closed. The worker cleared that tab binding. Confirm a fresh preparation attempt for this ticket.",
+  challenge_handoff_reset_retry_required: "The saved challenge handoff expired or the ticket, profile, or approved PDF changed. The worker cleared the old binding. Confirm a fresh preparation attempt.",
   ats_form_unverified: "The worker could not identify one safe application form for this ATS posting. Inspect the form and add a portal fixture before retrying.",
   unsupported_portal_step: "This ATS step is not yet supported. Inspect the posting and add a portal fixture before retrying.",
   ats_entry_navigation_required: "This ATS posting leads to a separate Apply page. Inspect that destination and pin the exact application URL before preparation.",
@@ -281,7 +283,8 @@ export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: st
     if (/^(chrome_|worker_|submission_endpoint_|submission_worker_|linkedin_submit_worker_|employer_worker_)/.test(reason) ||
         ["candidate_profile_not_registered", "multiple_candidate_workers", "lease_expired", "linkedin_sign_in_required",
           "employer_sign_in_required", "candidate_identity_not_verified", "candidate_email_not_verified", "claude_timeout", "claude_unavailable",
-          "existing_chrome_required", "captcha_required", "review_artifact_capacity_reached"].includes(reason)) {
+          "existing_chrome_required", "captcha_required", "review_artifact_capacity_reached",
+          "challenge_tab_closed_retry_required", "challenge_handoff_reset_retry_required"].includes(reason)) {
       return { label: "Check worker setup", href: ticket + "#worker-setup" };
     }
     if (jobId && (/^(posting_|external_apply_|apply_controls?_)/.test(reason) ||
