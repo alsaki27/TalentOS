@@ -59,6 +59,16 @@ it.skipIf(!explicitlyLocal)("claims, focuses, resumes, and audits a real Postgre
     expect((await workerHandoffAction(request, created.ticketId, { action: "resolved" })).status).toBe("resolved");
     const events = await client.query("SELECT action FROM browser_handoff_events WHERE ticket_id=$1 ORDER BY id", [created.ticketId]);
     expect(events.rows.map(row => row.action)).toEqual(["detected", "claim", "focus", "focused", "submit", "resolved"]);
+    const next = await reportBrowserHandoff(request, requestId,
+      { gateKey: randomUUID(), phase: "review", reason: "final_review_ready", origin: "https://www.linkedin.com", profileVersion: "v1" });
+    await aeHandoffAction(next.ticketId, aeId, false, { action: "claim" });
+    await aeHandoffAction(next.ticketId, aeId, false, { action: "focus" });
+    await workerHandoffAction(request, next.ticketId, { action: "focused" });
+    await client.query("UPDATE browser_handoff_tickets SET ae_lease_expires_at=now()-interval '1 second' WHERE id=$1", [next.ticketId]);
+    const reclaimedDesk = await listAeAssist(otherAeId, true);
+    expect(reclaimedDesk.handoffs.find((ticket: { id: string }) => ticket.id === next.ticketId)?.status).toBe("queued");
+    await expect(aeHandoffAction(next.ticketId, aeId, false, { action: "submit" })).rejects.toMatchObject({ status: 409 });
+    expect((await aeHandoffAction(next.ticketId, otherAeId, true, { action: "claim" })).status).toBe("claimed");
   } finally {
     await client.end();
   }
