@@ -65,6 +65,7 @@ interface SyncOutcome {
   /** True when another sync request currently owns the account lease. */
   busy?: boolean;
   error?: string;
+  retryable?: boolean;
 }
 
 // Exported for the "Unassigned" manual-assign route (new
@@ -91,6 +92,7 @@ type MessageFetchResult = {
   nextBackfillPageToken: string | null;
   backfillComplete: boolean;
   fromHistory: boolean;
+  historyId: string | null;
 };
 
 async function fetchNewMessageIds(accessToken: string, account: GmailAccountRow): Promise<MessageFetchResult> {
@@ -98,7 +100,7 @@ async function fetchNewMessageIds(accessToken: string, account: GmailAccountRow)
   // fresh" state used after an administrative inbox purge. Establish a new
   // cursor from Gmail's profile below without replaying every old message.
   if (!account.gmail_history_id && account.gmail_backfill_complete) {
-    return { ids: [], nextBackfillPageToken: null, backfillComplete: true, fromHistory: false };
+    return { ids: [], nextBackfillPageToken: null, backfillComplete: true, fromHistory: false, historyId: null };
   }
   if (account.gmail_history_id) {
     try {
@@ -113,10 +115,11 @@ async function fetchNewMessageIds(accessToken: string, account: GmailAccountRow)
         latestHistoryId = page.historyId || latestHistoryId;
         pageToken = page.nextPageToken;
       } while (pageToken);
-      await updateGmailHistoryId(account.id, latestHistoryId);
-      return { ids: Array.from(ids), nextBackfillPageToken: null, backfillComplete: true, fromHistory: true };
-    } catch {
-      // historyId likely expired (Gmail retains ~1 week) — fall through to backfill.
+      return { ids: Array.from(ids), nextBackfillPageToken: null, backfillComplete: true, fromHistory: true, historyId: latestHistoryId };
+    } catch (error) {
+      // Only an expired cursor requires a bounded backfill. Provider failures
+      // leave the committed cursor in place for a later retry.
+      if (!/Gmail history\.list failed \(404\)/.test(String(error))) throw error;
     }
   }
 
@@ -133,6 +136,7 @@ async function fetchNewMessageIds(accessToken: string, account: GmailAccountRow)
     nextBackfillPageToken: page.nextPageToken ?? null,
     backfillComplete: !page.nextPageToken,
     fromHistory: false,
+    historyId: null,
   };
 }
 
@@ -855,9 +859,9 @@ export async function runGmailSync(options: { retryErrored?: boolean } = {}): Pr
             // The outer handler expires the cached token and lets the next
             // scheduled run refresh it silently.
             if (classifyGmailSyncFailure(error).kind === "refresh_access_token") throw error;
-            // Gmail can return FAILED_PRECONDITION for an individual message
-            // (deleted/invalidated message, attachment state, or a transient
-            // provider inconsistency). Do not abort the entire mailbox batch.
+            // Deleted messages no longer need importing. Transient failures
+            // must keep the cursor unchanged so a later push can retry.
+            if (error?.status !== 404 && error?.status !== 410) throw error;
             console.warn(`[Gmail sync] Skipping message ${messageId}: ${error?.message || error}`);
             return null;
           }
@@ -906,9 +910,9 @@ export async function runGmailSync(options: { retryErrored?: boolean } = {}): Pr
             storedId = await storeRawMessage(resolvedCandidateId, account.id, msg, matchMethod);
             outcome.fetched++;
           } catch (replicationError: any) {
-            // A single malformed row/enrichment write must not prevent the
-            // page cursor from advancing or the rest of the mailbox importing.
-            console.warn(`[Gmail sync] Message replication skipped for ${msg.id}; cursor will continue: ${replicationError?.message || replicationError}`);
+            // A failed persistence must not advance the history cursor.
+            console.warn(`[Gmail sync] Message replication failed for ${msg.id}; cursor remains unchanged: ${replicationError?.message || replicationError}`);
+            throw replicationError;
           }
         // Mailbox replication is the critical path.  AI triage is deliberately
         // capped so a large historical page cannot hold the Gmail cursor open
@@ -939,9 +943,12 @@ export async function runGmailSync(options: { retryErrored?: boolean } = {}): Pr
           nextBackfillPageToken: nextPage.nextPageToken ?? null,
           backfillComplete: !nextPage.nextPageToken,
           fromHistory: false,
+          historyId: null,
         };
       }
-      if (fetchResult.fromHistory || fetchResult.backfillComplete) {
+      if (fetchResult.fromHistory) {
+        await updateGmailHistoryId(accountRow.id, fetchResult.historyId || account.gmail_history_id!);
+      } else if (fetchResult.backfillComplete) {
         const profile = await getProfile(accessToken);
         if (profile.historyId) await updateGmailHistoryId(accountRow.id, profile.historyId);
       }
@@ -955,6 +962,7 @@ export async function runGmailSync(options: { retryErrored?: boolean } = {}): Pr
     } catch (err: any) {
       const failure = classifyGmailSyncFailure(err);
       outcome.error = failure.userMessage;
+      outcome.retryable = failure.kind !== "reauthorize";
       if (failure.kind === "reauthorize") {
         await markGmailAccountError(accountRow.id, failure.storedCode);
       } else if (failure.kind === "refresh_access_token") {

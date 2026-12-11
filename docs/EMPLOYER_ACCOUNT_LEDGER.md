@@ -18,12 +18,20 @@ The extension keeps account observations in its own IndexedDB queue until the AP
 
 1. Apply migration 163 to the **approved** TalentOS database.
 2. Deploy the matching TalentOS app release with the accounts API.
-3. Install or update Submission Recorder version 2.2.0 from `public/downloads/talentos-submission-recorder.zip` in each candidate browser profile.
+3. Install or update Submission Recorder version 2.2.1 from `public/downloads/talentos-submission-recorder.zip` in each candidate browser profile.
 4. Start recording for the intended candidate; Chrome controls any password-save prompt. Review the popup's Employer accounts section and clear any sync error.
 
 Deploy the API before updating the extension. Existing extension installs continue to record form answers. The new extension queues account observations offline until the matching API is available; do not clear extension data while its queue is nonzero.
 
 The extension cannot automatically verify a completed signup, solve a CAPTCHA, create an employer account by itself, or prove that Chrome saved a password. It records operator/browser activity for review. Unknown employer portal formats may be grouped by origin until a safe tenant key is added.
+
+## Login gates and mail latency
+
+Treat a CAPTCHA or MFA prompt as an operator handoff in the same candidate browser profile. Resume the job only after the employer site confirms the human step succeeded. A login page alone does not prove the account exists or that a reset is appropriate; the ledger should first show a matching portal and login email, and the operator must follow the site's ordinary recovery flow.
+
+TalentOS stores candidate email addresses, but an address is not permission to read that inbox. The active Gmail sync reads one connected shared mailbox and only mail forwarded to it. Its main inbox intentionally suppresses account-verification and password-reset messages before storage. A separate, narrowly scoped recovery-mail workflow would be required before any reset link could be associated with a candidate and reviewed; never put codes or reset links into the general candidate answer log.
+
+Gmail push watches and the Pub/Sub webhook are the low-latency path; the five-minute scheduled sync is recovery. One-second polling is unnecessary and cannot guarantee one-second delivery. The webhook retries when another sync owns the mailbox lock or a provider error occurs. History cursors advance only after the fetched messages are handled, and watch renewal preserves the last committed cursor.
 
 ## Checks
 

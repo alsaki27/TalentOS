@@ -68,11 +68,12 @@
       .map(el=>el.textContent||el.value||'').join(' ');
     const label=[document.title,heading,location.pathname,form?.getAttribute?.('aria-label')||'',actions].join(' ').toLowerCase();
     let kind;
-    if(/forgot password|reset password|recover (your )?(account|password)/.test(label))kind='reset';
+    if(document.querySelector?.('iframe[title*="captcha" i],iframe[src*="/recaptcha/" i],iframe[src*="/hcaptcha/" i]')||
+       /verify (that )?you are human|captcha|security challenge/.test(label))kind='challenge';
+    else if(/forgot password|reset password|recover (your )?(account|password)/.test(label))kind='reset';
     else if(/verify (your )?(email|account)|confirm (your )?email/.test(label))kind='verification';
     else if(/create (an? )?account|sign up|signup|register/.test(label))kind='signup';
     else if(/sign in|log in|login/.test(label))kind='signin';
-    else if(document.querySelector?.('iframe[title*="captcha" i],iframe[src*="/recaptcha/" i],iframe[src*="/hcaptcha/" i]'))kind='challenge';
     if(!kind)return null;
     if(kind==='verification'||kind==='challenge')return kind+'_page';
     return kind+(submitted?'_submitted':'_page');

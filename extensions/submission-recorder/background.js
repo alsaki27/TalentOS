@@ -38,7 +38,7 @@ function safeServer(value) {
 }
 async function api(c,path,options={}) {
   const response = await fetch(c.server+'/api/extension/v1/submission-records'+path, {
-    ...options, headers:{Authorization:`Bearer ${c.apiKey}`,'Content-Type':'application/json','X-TalentOS-Client':'submission-recorder/2.2.0'}, signal:AbortSignal.timeout(20000)
+    ...options, headers:{Authorization:`Bearer ${c.apiKey}`,'Content-Type':'application/json','X-TalentOS-Client':'submission-recorder/2.2.1'}, signal:AbortSignal.timeout(20000)
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) { const error = new Error(data.error?.message || `TalentOS returned ${response.status}.`); error.status=response.status; throw error; }

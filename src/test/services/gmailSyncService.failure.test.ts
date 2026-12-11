@@ -57,6 +57,7 @@ import {
 import {
   getMessage,
   getProfile,
+  listHistory,
   listMessageIds,
   refreshGmailAccessToken,
 } from "@/lib/integrations/gmailApi";
@@ -145,5 +146,37 @@ describe("runGmailSync failure handling", () => {
       accessToken: "fresh-access-token",
     }));
     expect(updateGmailHistoryId).toHaveBeenCalledWith(accountRow.id, "history-2");
+  });
+
+  it("commits a history cursor only after the returned messages are handled", async () => {
+    const historyAccount = { ...accountRow, gmail_history_id: "history-1", gmail_backfill_complete: true };
+    vi.mocked(listActiveSharedGmailAccount).mockResolvedValue(historyAccount);
+    vi.mocked(getDecryptedGmailAccount).mockResolvedValue(historyAccount);
+    vi.mocked(listHistory).mockResolvedValue({ historyId: "history-2", history: [
+      { messagesAdded: [{ message: { id: "message-1", threadId: "thread-1" } }] },
+    ] });
+    vi.mocked(getMessage).mockResolvedValue({ id: "message-1", threadId: "thread-1" } as never);
+
+    await runGmailSync();
+
+    expect(updateGmailHistoryId).toHaveBeenCalledWith(accountRow.id, "history-2");
+    expect(vi.mocked(updateGmailHistoryId).mock.invocationCallOrder[0])
+      .toBeGreaterThan(vi.mocked(getMessage).mock.invocationCallOrder[0]);
+    expect(getProfile).not.toHaveBeenCalled();
+  });
+
+  it("leaves the history cursor unchanged after a transient message fetch failure", async () => {
+    const historyAccount = { ...accountRow, gmail_history_id: "history-1", gmail_backfill_complete: true };
+    vi.mocked(listActiveSharedGmailAccount).mockResolvedValue(historyAccount);
+    vi.mocked(getDecryptedGmailAccount).mockResolvedValue(historyAccount);
+    vi.mocked(listHistory).mockResolvedValue({ historyId: "history-2", history: [
+      { messagesAdded: [{ message: { id: "message-1", threadId: "thread-1" } }] },
+    ] });
+    vi.mocked(getMessage).mockRejectedValue(Object.assign(new Error("Gmail API failed (429): rate limited"), { status: 429 }));
+
+    const result = await runGmailSync();
+
+    expect(result.accounts[0]?.error).toMatch(/retry automatically/i);
+    expect(updateGmailHistoryId).not.toHaveBeenCalled();
   });
 });

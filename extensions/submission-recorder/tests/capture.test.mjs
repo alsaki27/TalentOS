@@ -40,4 +40,8 @@ test('capture filters secrets, preserves blank answers, deduplicates blur and dr
   assert.equal(account.event.event_type,'signup_page');
   assert.equal(account.event.password_field_seen,true);
   assert.equal(JSON.stringify(account).includes('Password value was read'),false);
+  context.document.title='Sign in';
+  context.document.querySelector=selector=>selector.startsWith('iframe')?{}:null;
+  handlers.DOMContentLoaded();
+  assert.equal(messages.at(-1).event.event_type,'challenge_page');
 });
