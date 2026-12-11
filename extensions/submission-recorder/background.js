@@ -15,15 +15,18 @@ function handle(message,sender) {
 }
 function database() {
   return databasePromise ||= new Promise((resolve,reject) => {
-    const request = indexedDB.open('talentos-submission-recorder',1);
-    request.onupgradeneeded = () => request.result.createObjectStore('records',{keyPath:'id'});
+    const request = indexedDB.open('talentos-submission-recorder',2);
+    request.onupgradeneeded = () => {
+      if(!request.result.objectStoreNames.contains('records'))request.result.createObjectStore('records',{keyPath:'id'});
+      if(!request.result.objectStoreNames.contains('accountEvents'))request.result.createObjectStore('accountEvents',{keyPath:'id'});
+    };
     request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
   });
 }
-async function store(mode,action) {
+async function store(mode,action,name='records') {
   const db = await database();
   return new Promise((resolve,reject) => {
-    const tx = db.transaction('records',mode), request = action(tx.objectStore('records'));
+    const tx = db.transaction(name,mode), request = action(tx.objectStore(name));
     tx.oncomplete = () => resolve(request?.result); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
   });
 }
@@ -35,7 +38,7 @@ function safeServer(value) {
 }
 async function api(c,path,options={}) {
   const response = await fetch(c.server+'/api/extension/v1/submission-records'+path, {
-    ...options, headers:{Authorization:`Bearer ${c.apiKey}`,'Content-Type':'application/json','X-TalentOS-Client':'submission-recorder/2.1.0'}, signal:AbortSignal.timeout(20000)
+    ...options, headers:{Authorization:`Bearer ${c.apiKey}`,'Content-Type':'application/json','X-TalentOS-Client':'submission-recorder/2.2.0'}, signal:AbortSignal.timeout(20000)
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) { const error = new Error(data.error?.message || `TalentOS returned ${response.status}.`); error.status=response.status; throw error; }
@@ -95,6 +98,14 @@ async function sync() {
         await chrome.storage.local.set({lastSync:new Date().toISOString()});
         if (data.conflicts?.length) throw new Error('Some records were not accepted. They remain queued; check candidate access or contact your administrator.');
       }
+      const pendingAccounts = await store('readonly',s=>s.getAll(null,25),'accountEvents');
+      for(const item of pendingAccounts){
+        if(item.server!==c.server||item.ownerId!==c.ownerId)throw new Error('Queued account observations belong to another TalentOS connection.');
+        const data=await api(c,'/accounts',{method:'POST',body:JSON.stringify(item.event)});
+        if(data.accepted!==item.id)throw new Error('TalentOS did not acknowledge the account observation.');
+        await store('readwrite',s=>s.delete(item.id),'accountEvents');
+      }
+      if(pendingAccounts.length)await chrome.storage.local.set({lastSync:new Date().toISOString()});
       await chrome.storage.local.set({syncError:null});
     } catch(error) {
       await chrome.storage.local.set({syncError:error.message});
@@ -122,9 +133,23 @@ async function processMessage(message,sender) {
   if (!isControlPage) {
     if (!sender.tab || !/^https?:\/\//.test(sender.url||'')) throw new Error('Unsupported sender.');
     if (message.type==='CONTEXT') return context();
-    if (message.type!=='CAPTURE') throw new Error('Unsupported page request.');
+    if (!['CAPTURE','ACCOUNT_OBSERVATION'].includes(message.type)) throw new Error('Unsupported page request.');
     const e=message.event;
     if (!c.enabled || !c.candidateId || e.profile_id!==c.candidateId || !allowed(sender.url,c)) return {skipped:true};
+    if(message.type==='ACCOUNT_OBSERVATION'){
+      const eventTypes=new Set(['signup_page','signup_submitted','signin_page','signin_submitted','reset_page','reset_submitted','verification_page','challenge_page']);
+      if(!eventTypes.has(e.event_type)||typeof e.password_field_seen!=='boolean'||typeof e.login_email!=='string'||e.login_email.length>320)
+        throw new Error('Invalid account observation.');
+      const u=new URL(sender.url),path=u.pathname;
+      const paycom=path.match(/\/portal\/([a-f0-9]{16,})/i);
+      const company=['jobs.ashbyhq.com','job-boards.greenhouse.io'].includes(u.hostname)?path.split('/').filter(Boolean)[0]:null;
+      const pageUrl=paycom&&(u.hostname==='paycomonline.net'||u.hostname.endsWith('.paycomonline.net'))?u.origin+'/portal/'+paycom[1].toLowerCase():
+        company?u.origin+'/'+company.toLowerCase():u.origin+'/';
+      const event={id:e.id,candidate_id:c.candidateId,instance_id:c.instanceId,page_url:pageUrl,
+        login_email:e.login_email,event_type:e.event_type,password_field_seen:e.password_field_seen,occurred_at:e.recorded_at};
+      await store('readwrite',s=>s.put({id:e.id,server:c.server,ownerId:c.ownerId,event}),'accountEvents');
+      await sync();return {saved:true};
+    }
     if (typeof e.value!=='string' || e.value.length>100000) throw new Error('Answer exceeds 100,000 characters; it was not recorded.');
     const u=new URL(sender.url);
     const record={id:e.id,candidate_id:e.profile_id,instance_id:c.instanceId,instance_name:c.instanceName,recorded_at:e.recorded_at,
@@ -133,14 +158,22 @@ async function processMessage(message,sender) {
     await sync(); return {saved:true};
   }
   switch(message.type) {
-    case 'STATUS': return {config:{...c,apiKey:undefined},queued:await store('readonly',s=>s.count()),...await chrome.storage.local.get(['syncError','lastSync'])};
+    case 'STATUS': return {config:{...c,apiKey:undefined},queued:await store('readonly',s=>s.count()),
+      accountQueued:await store('readonly',s=>s.count(),'accountEvents'),...await chrome.storage.local.get(['syncError','lastSync'])};
+    case 'ACCOUNTS': {
+      if(!c.candidateId)return [];
+      const data=await api(c,'/accounts?candidate_id='+encodeURIComponent(c.candidateId));
+      return Array.isArray(data.accounts)?data.accounts:[];
+    }
     case 'CONNECT': {
       if (c.enabled) throw new Error('Stop recording before changing the connection.');
       const server=safeServer(message.server), apiKey=String(message.apiKey||'').trim(), instanceName=String(message.instanceName||'').trim();
       if (!apiKey.startsWith('tos_') || apiKey.length>200) throw new Error('Paste a TalentOS extension API key beginning with tos_.');
       if (!instanceName || instanceName.length>120) throw new Error('Name this browser / computer (up to 120 characters).');
       const data=await candidates({server,apiKey});
-      if ((c.server && c.server!==server || c.ownerId && c.ownerId!==data.ownerUserId) && await store('readonly',s=>s.count())) throw new Error('Sync the queued records before connecting a different server or team member.');
+      if ((c.server && c.server!==server || c.ownerId && c.ownerId!==data.ownerUserId) &&
+          (await store('readonly',s=>s.count())||await store('readonly',s=>s.count(),'accountEvents')))
+        throw new Error('Sync the queued records and account observations before changing the connection.');
       const sameConnection=c.server===server && c.ownerId===data.ownerUserId;
       const selected=sameConnection?data.candidates.find(person=>person.id===c.candidateId):null;
       await chrome.storage.local.set({config:{server,apiKey,ownerId:data.ownerUserId,instanceId:c.instanceId||crypto.randomUUID(),instanceName,
@@ -166,7 +199,7 @@ async function processMessage(message,sender) {
 }
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   handle(message,sender).then(data=>respond({data})).catch(async error=>{
-    if (sender.tab && message.type==='CAPTURE') { await chrome.storage.local.set({syncError:error.message}); await badge(); }
+    if (sender.tab && ['CAPTURE','ACCOUNT_OBSERVATION'].includes(message.type)) { await chrome.storage.local.set({syncError:error.message}); await badge(); }
     respond({error:error.message});
   }); return true;
 });

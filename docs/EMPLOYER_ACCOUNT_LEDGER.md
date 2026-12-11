@@ -1,0 +1,30 @@
+# Employer account ledger
+
+## What it records
+
+The Submission Recorder extension observes employer portal signup, sign-in, password-reset, email-verification, and challenge pages while a candidate is selected. It records the portal, visible login email, whether a password field was present, the step observed, time, browser instance, and team member. A submitted step means a form submission was observed; it does **not** prove the employer created an account, sent a reset email, or accepted a sign-in.
+
+Passwords, reset links, one-time codes, and verification tokens are never read by this feature or sent to TalentOS. The extension popup asks operators to save passwords in the candidate's Chrome profile when Chrome offers to do so. `credential_location` stays `unknown` until a separate verification workflow confirms it. An operator should not infer a saved password or successful login from `password_field_seen`.
+
+## Data and access
+
+Migration `sql/neon_fixes/163_candidate_employer_account_ledger.sql` adds `candidate_employer_account_events` and the current-state `candidate_employer_accounts` table. Each candidate and portal has one current row; the event table retains the observed sequence. The portal key keeps a Paycom tenant or Ashby/Greenhouse company slug where known. Other paths collapse to the origin to avoid storing URL tokens. Query strings and fragments are rejected at the API.
+
+`POST /api/extension/v1/submission-records/accounts` accepts one observation. `GET` with `candidate_id` lists the candidate's latest 50 portal rows. Both require an active team-owned extension key with `extension:submission-records:write`, and both enforce its candidate binding. The insert rechecks active candidate, owner, key, and scope in SQL. Replaying an identical `(instance_id,event_id)` is idempotent; a changed event with the same identity is rejected.
+
+The extension keeps account observations in its own IndexedDB queue until the API acknowledges each one. Connection changes to a different server or owner are blocked while either form answers or account observations remain queued. The popup shows the account queue count and the observed portal states. The same browser profile and candidate selection rules as Submission Recorder apply.
+
+## Rollout
+
+1. Apply migration 163 to the **approved** TalentOS database.
+2. Deploy the matching TalentOS app release with the accounts API.
+3. Install or update Submission Recorder version 2.2.0 from `public/downloads/talentos-submission-recorder.zip` in each candidate browser profile.
+4. Start recording for the intended candidate; Chrome controls any password-save prompt. Review the popup's Employer accounts section and clear any sync error.
+
+Deploy the API before updating the extension. Existing extension installs continue to record form answers. The new extension queues account observations offline until the matching API is available; do not clear extension data while its queue is nonzero.
+
+The extension cannot automatically verify a completed signup, solve a CAPTCHA, create an employer account by itself, or prove that Chrome saved a password. It records operator/browser activity for review. Unknown employer portal formats may be grouped by origin until a safe tenant key is added.
+
+## Checks
+
+Run `npm run typecheck`, `npx vitest run src/test/api/employerAccounts.test.ts`, `node --test extensions/submission-recorder/tests/*.test.mjs`, and `python scripts/package-submission-recorder.py`.

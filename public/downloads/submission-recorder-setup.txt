@@ -25,6 +25,10 @@ Offline entries remain in that browser's local queue and retry while the browser
 is running. Do not uninstall the extension or clear its data until the queue is empty.
 The extension cannot run while the browser/PC is closed or on restricted browser pages.
 Passwords, hidden/file fields, payment credentials and security codes are excluded.
+Version 2.2.0 also observes employer signup, sign-in, reset and verification steps.
+The Employer accounts section shows observed status; it does not prove account creation.
+When Chrome offers to save an employer-site password, save it in the candidate's Chrome profile.
+TalentOS does not receive or store that password, reset links, or verification codes.
 TalentOS pages are excluded to avoid recording API keys and internal profile edits.
 URL query strings and fragments are not stored. All HTTPS sites are enabled by default; browser-controlled access restrictions still apply.
 

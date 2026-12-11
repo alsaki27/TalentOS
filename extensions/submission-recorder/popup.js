@@ -9,10 +9,17 @@ async function refresh(loadCandidates=true) {
   $('candidateName').textContent=c.candidateName||'Selected candidate';
   $('candidates').disabled=!!c.enabled; $('select').disabled=!!c.enabled;
   $('settings').hidden=!!c.enabled; $('edit').disabled=!!c.enabled;
-  $('syncState').textContent=s.syncError|| (s.queued?`${s.queued} ${s.queued===1?'entry':'entries'} waiting to sync. Your answers are kept on this browser.`:s.lastSync?'All caught up · 0 entries queued':'Ready to record · 0 entries queued');
+  const waiting=(s.queued||0)+(s.accountQueued||0);
+  $('syncState').textContent=s.syncError|| (waiting?`${waiting} ${waiting===1?'entry':'entries'} waiting to sync. Your answers and account steps are kept on this browser.`:s.lastSync?'All caught up · 0 entries queued':'Ready to record · 0 entries queued');
   $('lastSync').textContent=s.lastSync?'Last saved '+new Date(s.lastSync).toLocaleString():'Syncs automatically as you fill out forms.';
   $('candidateLink').hidden=!c.candidateId;
   if(c.candidateId)$('candidateLink').href=c.server+'/candidates/'+encodeURIComponent(c.candidateId)+'?tab=Submission%20Records';
+  if(c.candidateId&&!s.accountQueued){
+    try{const accounts=await call('ACCOUNTS');$('accounts').replaceChildren();
+      for(const account of accounts){const row=document.createElement('li');row.textContent=`${account.portal_key} · ${account.login_email||'email unknown'} · ${account.state.replaceAll('_',' ')}`;$('accounts').append(row);}
+      if(!accounts.length){const row=document.createElement('li');row.textContent='No account steps recorded yet.';$('accounts').append(row);}
+    }catch(e){$('accounts').replaceChildren();}
+  }else $('accounts').replaceChildren();
   if(loadCandidates&&!c.enabled){
     try { const people=await call('CANDIDATES');$('candidates').replaceChildren(new Option('Choose a candidate',''));
       for(const person of people)$('candidates').add(new Option(`${person.name} · ${person.id.slice(0,8)}`,person.id));$('candidates').value=c.candidateId||'';
@@ -27,6 +34,7 @@ action('connect',async()=>{
 });
 action('select',()=>call('SELECT',{id:$('candidates').value}));
 action('stop',()=>call('STOP'));action('refresh',async()=>{});action('sync',()=>call('SYNC'));
+action('refreshAccounts',async()=>{});
 action('edit',async()=>{const {config:c}=await call('STATUS');if(c.enabled)throw new Error('Stop recording before changing the connection.');editing=true;$('server').value=c.server;$('instanceName').value=c.instanceName;$('apiKey').value='';});
 action('cancel',async()=>{editing=false;$('apiKey').value='';});
 chrome.storage.onChanged.addListener((changes,area)=>{

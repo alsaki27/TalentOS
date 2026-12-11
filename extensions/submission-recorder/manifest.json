@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "TalentOS Submission Recorder",
-  "version": "2.1.0",
-  "description": "Record form questions and answers for the candidate you select in TalentOS.",
+  "version": "2.2.0",
+  "description": "Record form answers and employer account steps for the candidate you select in TalentOS.",
   "minimum_chrome_version": "120",
   "permissions": [
     "storage",

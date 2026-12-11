@@ -1,5 +1,7 @@
 # Candidate submission records
 
+Employer signup/sign-in/reset observations are documented in [EMPLOYER_ACCOUNT_LEDGER.md](EMPLOYER_ACCOUNT_LEDGER.md).
+
 The standalone Chromium extension in `extensions/submission-recorder` records form
 questions and answers into TalentOS. It uses the existing extension API-key system,
 not a separate Worker, D1 database, Excel workbook, or Microsoft app connection.
