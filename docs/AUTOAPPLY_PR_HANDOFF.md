@@ -17,7 +17,7 @@
 ## Local verification
 
 - `npm run typecheck` passed; `npm run lint` passed with existing warnings.
-- Full `npm test`: **2,266 passed**, 153 skipped across 269 files.
+- Full `npm test` after merging the advanced base: **2,278 passed**, 154 skipped across 274 files.
 - Disposable loopback PostgreSQL ATS routing and claim suite: 55/55; submission lifecycle: 24 passed, 2 skipped; account-review migration/identity/proof tests: 10 targeted cases. No production database write.
 - Paired worker [draft PR #6](https://github.com/skarion-dev/talent-os-ai/pull/6): build passed; focused ATS/Paylocity/challenge tests 16/16; synthetic browser regression 150/150. Legacy final-action fixtures run only in isolated local browsers; the new runtime never calls them.
 
