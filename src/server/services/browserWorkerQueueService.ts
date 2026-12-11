@@ -10,6 +10,7 @@ import { configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, confi
   LINKEDIN_ORIGIN, pinnedJobUrlSql, type BrowserSubmissionPolicy } from "./browserWorkerEmployerPolicy";
 import { downloadResumeFile } from "@/lib/resumeStorage";
 import { query, queryOne, sql } from "@/server/db/neon";
+import { decryptSecret, encryptSecret, isEncryptionAvailable } from "@/server/security/secretCrypto";
 import { findExportById } from "@/server/repositories/applicationResumeExportsRepository";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 import { readApprovedResumePdf } from "./approvedResumePdfDownload";
@@ -507,7 +508,7 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
   return job;
 }
 
-async function withQueueLease<T>(request: Request, value: unknown, read: (job: JobClaim) => Promise<T>) {
+export async function withQueueLease<T>(request: Request, value: unknown, read: (job: JobClaim) => Promise<T>) {
   const requestId = queueUuid(value, "request ID");
   const worker = workerHash(request);
   const lease = leaseHash(request);
@@ -515,6 +516,107 @@ async function withQueueLease<T>(request: Request, value: unknown, read: (job: J
   const data = await read(job);
   await getQueueLease(requestId, worker, lease);
   return data;
+}
+
+function normalizeCredentialOrigin(value: unknown): string {
+  if (typeof value !== "string" || value.length > 253) throw new BrowserWorkerQueueError(400, "Invalid credential site");
+  let url: URL;
+  try { url = new URL(value); } catch { throw new BrowserWorkerQueueError(400, "Invalid credential site"); }
+  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash || value !== url.origin) {
+    throw new BrowserWorkerQueueError(400, "Credential site must be an HTTPS origin");
+  }
+  return url.origin;
+}
+
+function credentialEmail(value: unknown): string {
+  if (typeof value !== "string" || value.length > 320) throw new BrowserWorkerQueueError(400, "Invalid credential email");
+  const email = value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BrowserWorkerQueueError(400, "Invalid credential email");
+  return email;
+}
+
+export async function saveBrowserWorkerCredential(request: Request, requestId: unknown, raw: unknown) {
+  if (!isEncryptionAvailable()) throw new BrowserWorkerQueueError(503, "Credential encryption is unavailable");
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new BrowserWorkerQueueError(400, "Invalid credential payload");
+  const body = raw as Record<string, unknown>;
+  if (Object.keys(body).some(key => !["portalOrigin", "loginEmail", "password", "signupConfirmed"].includes(key)) ||
+      typeof body.password !== "string" || !body.password.length || body.password.length > 2048 ||
+      typeof body.signupConfirmed !== "boolean") throw new BrowserWorkerQueueError(400, "Invalid credential payload");
+  const portalOrigin = normalizeCredentialOrigin(body.portalOrigin);
+  const loginEmail = credentialEmail(body.loginEmail);
+  const encrypted = await encryptSecret(body.password);
+  return withQueueLease(request, requestId, async job => {
+    if (job.queue_lane !== "ai_apply") throw new BrowserWorkerQueueError(403, "Credentials are limited to AI Apply tickets");
+    const row = await queryOne<{ state: "pending" | "confirmed" }>(
+      `WITH saved AS (
+         INSERT INTO candidate_employer_credentials
+           (candidate_id,portal_origin,login_email,encrypted_password,state,confirmed_at,created_by_worker_id,updated_at)
+         VALUES ($1::uuid,$2,$3,$4,CASE WHEN $5 THEN 'confirmed' ELSE 'pending' END,CASE WHEN $5 THEN now() ELSE NULL END,$6::uuid,now())
+         ON CONFLICT (candidate_id,portal_origin) DO UPDATE SET
+           login_email=EXCLUDED.login_email,
+           encrypted_password=EXCLUDED.encrypted_password,
+           state=CASE WHEN $5 THEN 'confirmed' ELSE candidate_employer_credentials.state END,
+           confirmed_at=CASE WHEN $5 THEN COALESCE(candidate_employer_credentials.confirmed_at,now())
+                             ELSE candidate_employer_credentials.confirmed_at END,
+           created_by_worker_id=EXCLUDED.created_by_worker_id,
+           updated_at=now()
+         RETURNING candidate_id,portal_origin,login_email,state,confirmed_at
+       ), audited AS (
+         INSERT INTO candidate_employer_credential_events
+           (candidate_id,portal_origin,worker_id,request_id,action,login_email)
+         SELECT candidate_id,portal_origin,$6::uuid,$7::uuid,
+                CASE WHEN $5 THEN 'signup_confirmed' ELSE 'credential_pending' END,login_email FROM saved
+       ), ledger_event AS (
+         INSERT INTO candidate_employer_account_events
+           (event_id,candidate_id,instance_id,recorded_by,extension_key_id,portal_key,portal_origin,page_url,
+            login_email,event_type,password_field_seen,occurred_at,content_hash)
+         SELECT gen_random_uuid(),saved.candidate_id,$6::uuid,NULL,NULL,$2,$2,$2||'/',saved.login_email,
+                'signup_confirmed',true,now(),repeat(md5(saved.candidate_id::text||$2||saved.login_email||$7::text),2)
+           FROM saved WHERE $5 AND NOT EXISTS (
+             SELECT 1 FROM candidate_employer_account_events prior
+              WHERE prior.candidate_id=saved.candidate_id AND prior.instance_id=$6::uuid
+                AND prior.portal_key=$2 AND prior.event_type='signup_confirmed'
+           )
+         ON CONFLICT (instance_id,event_id) DO NOTHING
+         RETURNING candidate_id,portal_key,portal_origin,page_url,login_email,event_type,password_field_seen,occurred_at,event_id
+       ), ledger AS (
+         INSERT INTO candidate_employer_accounts
+           (candidate_id,portal_key,portal_origin,login_email,state,password_field_seen,last_event_id,last_event_at,last_page_url)
+         SELECT candidate_id,portal_key,portal_origin,login_email,event_type,password_field_seen,event_id,occurred_at,page_url
+           FROM ledger_event
+         ON CONFLICT (candidate_id,portal_key) DO UPDATE SET
+           login_email=EXCLUDED.login_email,state='signup_confirmed',password_field_seen=true,
+           last_event_id=EXCLUDED.last_event_id,last_event_at=EXCLUDED.last_event_at,
+           last_page_url=EXCLUDED.last_page_url,updated_at=now()
+         RETURNING candidate_id
+       ) SELECT state FROM saved`,
+      [job.candidate_id,portalOrigin,loginEmail,encrypted,body.signupConfirmed,job.worker_id,job.id],
+    );
+    if (!row) throw new BrowserWorkerQueueError(409, "Credential could not be associated with this ticket");
+    return { saved: true, state: row.state, accountCreated: row.state === "confirmed" };
+  });
+}
+
+export async function getBrowserWorkerCredential(request: Request, requestId: unknown, rawOrigin: unknown) {
+  if (!isEncryptionAvailable()) throw new BrowserWorkerQueueError(503, "Credential encryption is unavailable");
+  const portalOrigin = normalizeCredentialOrigin(rawOrigin);
+  return withQueueLease(request, requestId, async job => {
+    if (job.queue_lane !== "ai_apply") throw new BrowserWorkerQueueError(403, "Credentials are limited to AI Apply tickets");
+    const record = await queryOne<{ login_email: string; encrypted_password: string; state: "pending" | "confirmed" }>(
+      `SELECT login_email,encrypted_password,state
+         FROM candidate_employer_credentials WHERE candidate_id=$1::uuid AND portal_origin=$2`,
+      [job.candidate_id,portalOrigin],
+    );
+    if (!record) return { credential: null };
+    if (!record.encrypted_password.startsWith("enc:")) throw new BrowserWorkerQueueError(503, "Stored credential is not encrypted");
+    await query(`INSERT INTO candidate_employer_credential_events
+      (candidate_id,portal_origin,worker_id,request_id,action,login_email)
+      VALUES ($1::uuid,$2,$3::uuid,$4::uuid,'credential_retrieved',$5)`,
+      [job.candidate_id,portalOrigin,job.worker_id,job.id,record.login_email]);
+    const password = await decryptSecret(record.encrypted_password);
+    return { credential: { portalOrigin, loginEmail: record.login_email, password, state: record.state,
+      accountCreated: record.state === "confirmed" } };
+  });
 }
 
 export function getBrowserQueueArtifact(request: Request, value: unknown) {
