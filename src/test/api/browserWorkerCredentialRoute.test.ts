@@ -25,12 +25,19 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("worker credential route", () => {
   it("returns a no-store credential response through the worker lease service", async () => {
-    service.getBrowserWorkerCredential.mockResolvedValue({ credential: { state: "pending" } });
+    service.getBrowserWorkerCredential.mockResolvedValue({ credential: { state: "pending" }, accountState: null });
     const response = await GET(new Request(`${origin}/credential?portalOrigin=https%3A%2F%2Fjobs.example.test`, { headers: workerHeaders }), params);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toContain("no-store");
-    expect(await response.json()).toEqual({ credential: { state: "pending" } });
+    expect(await response.json()).toEqual({ credential: { state: "pending" }, accountState: null });
     expect(service.getBrowserWorkerCredential).toHaveBeenCalledWith(expect.any(Request), params.params.id, "https://jobs.example.test");
+  });
+
+  it("preserves prior account state when no password has been saved", async () => {
+    service.getBrowserWorkerCredential.mockResolvedValue({ credential: null, accountState: "signup_submitted" });
+    const response = await GET(new Request(`${origin}/credential?portalOrigin=https%3A%2F%2Fjobs.example.test`, { headers: workerHeaders }), params);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ credential: null, accountState: "signup_submitted" });
   });
 
   it("saves a pre-signup credential without marking the account created", async () => {

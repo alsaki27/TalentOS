@@ -25,6 +25,7 @@ describe("browser worker employer credentials", () => {
     crypto.decryptSecret.mockResolvedValue("synthetic-password");
     db.queryOne.mockImplementation(async (sql: string) => {
       if (sql.includes("candidate_employer_credentials")) return { state: "pending", login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
+      if (sql.includes("candidate_employer_accounts")) return null;
       if (sql.includes("browser_worker_queue_jobs")) return leasedJob;
       return { state: "pending" };
     });
@@ -60,11 +61,12 @@ describe("browser worker employer credentials", () => {
   it("retrieves only the candidate/site credential under the active ticket lease", async () => {
     db.queryOne.mockImplementation(async (sql: string) => {
       if (sql.includes("candidate_employer_credentials")) return { state: "confirmed", login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
+      if (sql.includes("candidate_employer_accounts")) return { state: "signup_confirmed" };
       return leasedJob;
     });
     const result = await getBrowserWorkerCredential(workerRequest, requestId, "https://jobs.example.test");
     expect(result).toEqual({ credential: { portalOrigin: "https://jobs.example.test", loginEmail: "candidate@example.test",
-      password: "synthetic-password", state: "confirmed", accountCreated: true } });
+      password: "synthetic-password", state: "confirmed", accountCreated: true }, accountState: "signup_confirmed" });
     expect(crypto.decryptSecret).toHaveBeenCalledWith("enc:ciphertext-only");
     expect(db.queryOne.mock.calls.some(call => call[1]?.[0] === candidateId && call[1]?.[1] === "https://jobs.example.test")).toBe(true);
   });
@@ -77,5 +79,15 @@ describe("browser worker employer credentials", () => {
     await expect(saveBrowserWorkerCredential(workerRequest, requestId, {
       portalOrigin: "https://jobs.example.test", loginEmail: "candidate@example.test", password: "secret", signupConfirmed: false,
     })).rejects.toThrow(/AI Apply tickets/);
+  });
+
+  it("returns prior account state even when its credential is missing", async () => {
+    db.queryOne.mockImplementation(async (sql: string) => {
+      if (sql.includes("candidate_employer_accounts")) return { state: "signin_submitted" };
+      if (sql.includes("candidate_employer_credentials")) return null;
+      return leasedJob;
+    });
+    await expect(getBrowserWorkerCredential(workerRequest, requestId, "https://jobs.example.test"))
+      .resolves.toEqual({ credential: null, accountState: "signin_submitted" });
   });
 });

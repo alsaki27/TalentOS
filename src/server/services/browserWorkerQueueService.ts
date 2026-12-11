@@ -602,12 +602,16 @@ export async function getBrowserWorkerCredential(request: Request, requestId: un
   const portalOrigin = normalizeCredentialOrigin(rawOrigin);
   return withQueueLease(request, requestId, async job => {
     if (job.queue_lane !== "ai_apply") throw new BrowserWorkerQueueError(403, "Credentials are limited to AI Apply tickets");
+    const account = await queryOne<{ state: string }>(
+      `SELECT state FROM candidate_employer_accounts WHERE candidate_id=$1::uuid AND portal_origin=$2`,
+      [job.candidate_id,portalOrigin],
+    );
     const record = await queryOne<{ login_email: string; encrypted_password: string; state: "pending" | "confirmed" }>(
       `SELECT login_email,encrypted_password,state
          FROM candidate_employer_credentials WHERE candidate_id=$1::uuid AND portal_origin=$2`,
       [job.candidate_id,portalOrigin],
     );
-    if (!record) return { credential: null };
+    if (!record) return { credential: null, accountState: account?.state ?? null };
     if (!record.encrypted_password.startsWith("enc:")) throw new BrowserWorkerQueueError(503, "Stored credential is not encrypted");
     await query(`INSERT INTO candidate_employer_credential_events
       (candidate_id,portal_origin,worker_id,request_id,action,login_email)
@@ -615,7 +619,7 @@ export async function getBrowserWorkerCredential(request: Request, requestId: un
       [job.candidate_id,portalOrigin,job.worker_id,job.id,record.login_email]);
     const password = await decryptSecret(record.encrypted_password);
     return { credential: { portalOrigin, loginEmail: record.login_email, password, state: record.state,
-      accountCreated: record.state === "confirmed" } };
+      accountCreated: record.state === "confirmed" }, accountState: account?.state ?? null };
   });
 }
 
