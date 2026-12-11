@@ -30,10 +30,14 @@ vi.mock("@/lib/integrations/gmailApi", () => ({
 }));
 
 vi.mock("@/server/services/candidateEmailMatcher", () => ({ matchCandidateForMessage: vi.fn() }));
+vi.mock("@/server/repositories/accountMailRepository", () => ({
+  saveAccountMailMetadata: vi.fn(), getAccountMailBackfill: vi.fn(), saveAccountMailBackfill: vi.fn(),
+}));
 vi.mock("@/lib/ai/emailTriage", () => ({ triageEmail: vi.fn(), INTERVIEW_EXTRACTION_CONFIDENCE: 0.8 }));
 vi.mock("@/lib/ai/emailInterviewExtraction", () => ({ extractInterviewDetails: vi.fn() }));
 vi.mock("@/lib/integrations/gmailSuppression", () => ({
   classifyGmailMessage: vi.fn(() => ({ suppress: true, storeButHide: false })),
+  isPersonalTransactionalSender: vi.fn(() => false),
 }));
 vi.mock("@/server/services/applicationStatusService", () => ({
   changeApplicationStatus: vi.fn(),
@@ -62,6 +66,9 @@ import {
   refreshGmailAccessToken,
 } from "@/lib/integrations/gmailApi";
 import { runGmailSync } from "@/server/services/gmailSyncService";
+import { classifyGmailMessage } from "@/lib/integrations/gmailSuppression";
+import { matchCandidateForMessage } from "@/server/services/candidateEmailMatcher";
+import { getAccountMailBackfill, saveAccountMailBackfill, saveAccountMailMetadata } from "@/server/repositories/accountMailRepository";
 
 const accountRow = {
   id: "shared-gmail-1",
@@ -178,5 +185,40 @@ describe("runGmailSync failure handling", () => {
 
     expect(result.accounts[0]?.error).toMatch(/retry automatically/i);
     expect(updateGmailHistoryId).not.toHaveBeenCalled();
+  });
+
+  it("indexes a matched reset email in the separate account-mail category", async () => {
+    vi.mocked(listMessageIds).mockResolvedValue({ messages: [{ id: "reset-1", threadId: "thread-1" }] });
+    vi.mocked(getMessage).mockResolvedValue({ id: "reset-1", threadId: "thread-1", direction: "inbound",
+      from: "accounts@employer.example", to: ["candidate@example.com"], subject: "Reset your password",
+      bodyText: "Use code 123456", sentAt: "2026-12-10T12:00:00Z" } as never);
+    vi.mocked(classifyGmailMessage).mockReturnValue({ suppress: true, storeButHide: false,
+      reason: "non_actionable_account", senderClass: "no_reply", forceNeedsReplyFalse: true, rule: "account:verification_or_housekeeping" });
+    vi.mocked(matchCandidateForMessage).mockResolvedValue({ candidateId: "candidate-1", method: "candidate_email" });
+
+    const result = await runGmailSync();
+
+    expect(result.accounts[0]?.accountMail).toBe(1);
+    expect(saveAccountMailMetadata).toHaveBeenCalledWith(expect.objectContaining({
+      accountId: accountRow.id, candidateId: "candidate-1", category: "password_reset",
+    }));
+  });
+
+  it("automatically backfills recent account mail in bounded scheduled batches", async () => {
+    vi.mocked(getAccountMailBackfill).mockResolvedValue(null);
+    vi.mocked(listMessageIds)
+      .mockResolvedValueOnce({ messages: [] })
+      .mockResolvedValueOnce({ messages: [{ id: "verify-1", threadId: "thread-2" }], nextPageToken: "next-page" });
+    vi.mocked(getMessage).mockResolvedValue({ id: "verify-1", threadId: "thread-2", direction: "inbound",
+      from: "accounts@employer.example", to: ["candidate@example.com"], subject: "Verify your email",
+      bodyText: "Use code 654321", sentAt: "2026-12-10T12:00:00Z" } as never);
+    vi.mocked(matchCandidateForMessage).mockResolvedValue({ candidateId: "candidate-1", method: "candidate_email" });
+
+    const result = await runGmailSync({ backfillAccountMail: true });
+
+    expect(result.accounts[0]?.accountMail).toBe(1);
+    expect(listMessageIds).toHaveBeenNthCalledWith(2, expect.any(String),
+      "newer_than:30d in:anywhere -in:spam -in:trash", undefined, 100);
+    expect(saveAccountMailBackfill).toHaveBeenCalledWith(accountRow.id, "next-page");
   });
 });

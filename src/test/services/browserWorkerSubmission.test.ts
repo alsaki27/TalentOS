@@ -156,7 +156,7 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
         file_url text NOT NULL,file_type text NOT NULL,uploaded_at timestamptz NOT NULL DEFAULT now());
       CREATE TABLE audit_logs(action text,entity_type text,entity_id uuid,metadata jsonb);`);
     await db.pool.query("ALTER TABLE applications ADD COLUMN ae_reviewed_at timestamptz, ADD COLUMN source_type text, ADD COLUMN ae_reviewed_by_user_id uuid, ADD COLUMN reviewed_by_user_id uuid");
-    for (const name of ["136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","164_ats_preparation_worker_origins"]) {
+    for (const name of ["136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","167_ats_preparation_worker_origins"]) {
       await db.pool.query(await readFile("sql/neon_fixes/" + name + ".sql","utf8"));
     }
     await db.pool.query("INSERT INTO profiles VALUES($1,true)",[actor]);

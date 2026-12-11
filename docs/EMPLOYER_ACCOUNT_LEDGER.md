@@ -29,9 +29,11 @@ The extension cannot automatically verify a completed signup, solve a CAPTCHA, c
 
 Treat a CAPTCHA or MFA prompt as an operator handoff in the same candidate browser profile. Resume the job only after the employer site confirms the human step succeeded. A login page alone does not prove the account exists or that a reset is appropriate; the ledger should first show a matching portal and login email, and the operator must follow the site's ordinary recovery flow.
 
-TalentOS stores candidate email addresses, but an address is not permission to read that inbox. The active Gmail sync reads one connected shared mailbox and only mail forwarded to it. Its main inbox intentionally suppresses account-verification and password-reset messages before storage. A separate, narrowly scoped recovery-mail workflow would be required before any reset link could be associated with a candidate and reviewed; never put codes or reset links into the general candidate answer log.
+TalentOS stores candidate email addresses, but an address is not permission to read that inbox. The active Gmail sync reads one connected shared mailbox and only mail forwarded to it. Its main inbox intentionally suppresses account-verification and password-reset messages. Migration 164 adds a separate **Account mail** category containing sender, candidate match, type, and time only. Codes, reset links, subjects, snippets, and bodies stay in Gmail. The staff panel provides a search link to the shared mailbox. New mail is indexed on push; the scheduled sync automatically backfills recent mail in bounded batches over subsequent runs. An unmatched message is shown as unmatched rather than attributed to a guessed candidate.
 
 Gmail push watches and the Pub/Sub webhook are the low-latency path; the five-minute scheduled sync is recovery. One-second polling is unnecessary and cannot guarantee one-second delivery. The webhook retries when another sync owns the mailbox lock or a provider error occurs. History cursors advance only after the fetched messages are handled, and watch renewal preserves the last committed cursor.
+
+Apply `sql/neon_fixes/164_candidate_account_mail_events.sql` to the approved database before deploying the matching app release. It creates a metadata table and a one-time backfill cursor table. The deployment workflow has a targeted `apply_candidate_account_mail` input. No account recovery link is opened automatically, and no employer password is reset by this category.
 
 ## Checks
 

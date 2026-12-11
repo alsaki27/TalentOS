@@ -1,0 +1,75 @@
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { Client } from "pg";
+import { it, expect } from "vitest";
+import { aeHandoffAction, listAeAssist, pollBrowserHandoff, reportBrowserHandoff, workerHandoffAction } from
+  "@/server/services/browserHandoffService";
+
+const localUrl = process.env.DATABASE_URL || "";
+const explicitlyLocal = process.env.RUN_LOCAL_HANDOFF_DB_TESTS === "true" && (() => {
+  try { return ["127.0.0.1", "localhost"].includes(new URL(localUrl).hostname); }
+  catch { return false; }
+})();
+
+it.skipIf(!explicitlyLocal)("claims, focuses, resumes, and audits a real PostgreSQL handoff transaction", async () => {
+  const client = new Client({ connectionString: localUrl });
+  await client.connect();
+  try {
+    await client.query(`CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text);
+      CREATE TABLE candidates(id uuid PRIMARY KEY,name text);
+      CREATE TABLE jobs(id uuid PRIMARY KEY,title text,company text);
+      CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,assigned_to_user_id uuid,
+        ae_stage text,application_stage text,applied_at timestamptz,ae_applied_at timestamptz,app_number integer,updated_at timestamptz DEFAULT now());
+      CREATE TABLE browser_worker_queue_workers(id uuid PRIMARY KEY,credential_hash text,revoked_at timestamptz,label text);
+      CREATE TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY,worker_id uuid,application_id uuid,candidate_id uuid,job_id uuid,
+        status text,lease_token_hash text,lease_expires_at timestamptz,profile_version text,queue_lane text,
+        job_url text,browser_policy jsonb,attempt integer);`);
+    await client.query(readFileSync("sql/neon_fixes/165_ae_live_browser_handoff.sql", "utf8"));
+    const [aeId, otherAeId, candidateId, jobId, applicationId, workerId, requestId, gateKey] =
+      Array.from({ length: 8 }, () => randomUUID());
+    const credential = `tbwq_${"a".repeat(64)}`;
+    const lease = `tblq_${"b".repeat(64)}`;
+    const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+    await client.query("INSERT INTO profiles(user_id,display_name) VALUES($1,'AE One'),($2,'AE Two')", [aeId, otherAeId]);
+    await client.query("INSERT INTO candidates(id,name) VALUES($1,'Test Candidate')", [candidateId]);
+    await client.query("INSERT INTO jobs(id,title,company) VALUES($1,'Test Role','Test Employer')", [jobId]);
+    await client.query("INSERT INTO applications(id,candidate_id,job_id,assigned_to_user_id,ae_stage,app_number) VALUES($1,$2,$3,$4,'ready_for_application',40001)",
+      [applicationId, candidateId, jobId, aeId]);
+    await client.query("INSERT INTO browser_worker_queue_workers(id,credential_hash,label) VALUES($1,$2,'Lab PC')", [workerId, hash(credential)]);
+    await client.query(`INSERT INTO browser_worker_queue_jobs(id,worker_id,application_id,candidate_id,job_id,status,
+        lease_token_hash,lease_expires_at,profile_version,queue_lane,job_url,browser_policy,attempt)
+      VALUES($1,$2,$3,$4,$5,'leased',$6,now()+interval '5 minutes','v1','ai_apply',
+        'https://www.linkedin.com/jobs/view/123/', '{"kind":"linkedin_easy_apply"}',1)`,
+      [requestId, workerId, applicationId, candidateId, jobId, hash(lease)]);
+    process.env.AE_LIVE_HANDOFF_ENABLED = "true";
+    const request = new Request("http://localhost", { headers: { Authorization: `Bearer ${credential}`,
+      "X-Browser-Worker-Lease": lease } });
+    const created = await reportBrowserHandoff(request, requestId,
+      { gateKey, phase: "review", reason: "final_review_ready", origin: "https://www.linkedin.com", profileVersion: "v1" });
+    expect(created.status).toBe("queued");
+    const desk = await listAeAssist(aeId, false);
+    expect(desk.handoffs).toHaveLength(1);
+    expect(desk.reviewTickets).toHaveLength(1);
+    expect((await aeHandoffAction(created.ticketId, aeId, false, { action: "claim" })).status).toBe("claimed");
+    await expect(aeHandoffAction(created.ticketId, otherAeId, false, { action: "claim" })).rejects.toMatchObject({ status: 409 });
+    expect((await aeHandoffAction(created.ticketId, aeId, false, { action: "focus" })).status).toBe("focus_requested");
+    expect((await pollBrowserHandoff(request, created.ticketId)).status).toBe("focus_requested");
+    expect((await workerHandoffAction(request, created.ticketId, { action: "focused" })).status).toBe("focused");
+    expect((await aeHandoffAction(created.ticketId, aeId, false, { action: "submit" })).status).toBe("submit_requested");
+    expect((await workerHandoffAction(request, created.ticketId, { action: "resolved" })).status).toBe("resolved");
+    const events = await client.query("SELECT action FROM browser_handoff_events WHERE ticket_id=$1 ORDER BY id", [created.ticketId]);
+    expect(events.rows.map(row => row.action)).toEqual(["detected", "claim", "focus", "focused", "submit", "resolved"]);
+    const next = await reportBrowserHandoff(request, requestId,
+      { gateKey: randomUUID(), phase: "review", reason: "final_review_ready", origin: "https://www.linkedin.com", profileVersion: "v1" });
+    await aeHandoffAction(next.ticketId, aeId, false, { action: "claim" });
+    await aeHandoffAction(next.ticketId, aeId, false, { action: "focus" });
+    await workerHandoffAction(request, next.ticketId, { action: "focused" });
+    await client.query("UPDATE browser_handoff_tickets SET ae_lease_expires_at=now()-interval '1 second' WHERE id=$1", [next.ticketId]);
+    const reclaimedDesk = await listAeAssist(otherAeId, true);
+    expect(reclaimedDesk.handoffs.find((ticket: { id: string }) => ticket.id === next.ticketId)?.status).toBe("queued");
+    await expect(aeHandoffAction(next.ticketId, aeId, false, { action: "submit" })).rejects.toMatchObject({ status: 409 });
+    expect((await aeHandoffAction(next.ticketId, otherAeId, true, { action: "claim" })).status).toBe("claimed");
+  } finally {
+    await client.end();
+  }
+});

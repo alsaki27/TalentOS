@@ -48,7 +48,7 @@ Start with one candidate UUID and one application UUID. Omit the optional applic
 
 ### Preparation-only ATS portals
 
-Apply migration `164_ats_preparation_worker_origins.sql` after migration 155 and
+Apply migration `167_ats_preparation_worker_origins.sql` after migration 166 and
 before deploying the app code that reads the new worker column. Enable
 `BROWSER_WORKER_QUEUE_ENABLED`, `AI_APPLY_QUEUE_ENABLED`, and
 `AI_APPLY_ATS_PREPARATION_ENABLED`; set `AI_APPLY_ATS_PREPARATION_SITES` to a JSON

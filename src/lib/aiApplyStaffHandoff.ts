@@ -2,6 +2,9 @@ export type AiApplyStaffHandoff = "answers" | "sign_in" | "prerequisite" | "manu
 
 export const AI_APPLY_MANUAL_REASONS: readonly string[] = [
   "manual_final_review_ready",
+  "human_verification_required", "account_creation_required",
+  "email_verification_required", "mfa_required", "password_reset_required",
+  "ae_live_review_unresolved",
   "unsupported_platform", "browser_portal_not_qualified", "employer_form_unverified",
   "unsupported_open_control", "unsupported_question_control", "unsupported_application_step",
   "unsupported_advance_control", "unsupported_resume_step", "unsupported_portal_step", "ats_form_unverified",
