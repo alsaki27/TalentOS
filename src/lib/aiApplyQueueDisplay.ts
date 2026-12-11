@@ -111,7 +111,7 @@ const reasons: Record<string, string> = {
   employer_worker_unavailable: "Start the assigned worker with this candidate’s registered profile and the employer site enabled.",
   employer_form_unverified: "The worker could not match one application form to the employer on this ticket. Check the posting and employer.",
   employer_unverified_prefill: "The employer form already contained an answer the worker could not verify. Review that answer in the candidate’s profile.",
-  employer_sign_in_required: "The employer site asked for sign-in. Open it in this candidate’s registered browser profile on the assigned PC.",
+  employer_sign_in_required: "The employer site requires sign-in or account creation. Complete that step in this candidate’s registered browser profile, then resume the same ticket.",
   employer_preparation_failed: "The employer form could not be completed. Inspect the posting in the registered browser before retrying.",
   browser_portal_not_qualified: "This site’s submission and confirmation steps have not been qualified.",
   browser_review_not_verified: "The worker could not verify the posting, résumé or final Submit control on Review. Check the draft before retrying.",
@@ -219,6 +219,8 @@ const reasons: Record<string, string> = {
   review_artifact_capacity_reached: "The worker's retained Review PDF area is full. Clear expired holds on the assigned PC, then retry this ticket.",
   ats_form_unverified: "The worker could not identify one safe application form for this ATS posting. Inspect the form and add a portal fixture before retrying.",
   unsupported_portal_step: "This ATS step is not yet supported. Inspect the posting and add a portal fixture before retrying.",
+  ats_entry_navigation_required: "This ATS posting leads to a separate Apply page. Inspect that destination and pin the exact application URL before preparation.",
+  paylocity_multistep_unverified: "The Paylocity application has scripted steps the worker cannot verify yet. Review the form and add sanitized step fixtures before enabling preparation.",
   final_review_not_verified: "The worker could not verify the final Review, selected PDF, and answers. Check the draft in the candidate's browser.",
 };
 

@@ -225,7 +225,7 @@ function StaffHandoffActions({ runId, kind, reason, disabled, onRefresh }: {
   }
 
   return <section className={styles.staffActions} aria-label="Staff handoff">
-    {kind === "sign_in" && <p>Once sign-in is complete in the candidate’s registered browser on the assigned PC, confirm it here to resume the application.</p>}
+    {kind === "sign_in" && <p>Sign in, create, or reset the employer account in the candidate’s registered browser on the assigned PC. Confirm only after the account step is complete to resume this ticket.</p>}
     {kind === "prerequisite" && <p>{waitingForPdf
       ? "TalentOS checks this ticket again automatically when the PDF for the reviewed résumé is available."
       : reason === "captcha_required" ? "Complete the site challenge in the candidate’s registered browser first. Confirm it here to resume the same ticket."
