@@ -17,7 +17,7 @@ interface LinkedInPolicy {
   receiptUrl: string;
   submitLabel: "Submit application";
 }
-export type AtsPortal = "greenhouse" | "lever" | "ashby" | "workday";
+export type AtsPortal = "greenhouse" | "lever" | "ashby" | "workday" | "paycom" | "paylocity";
 export interface AtsPreparationPolicy {
   kind: "ats_preparation";
   origin: string;
@@ -63,6 +63,8 @@ function atsPortalMatchesOrigin(portal: AtsPortal, hostname: string): boolean {
     case "lever": return ["jobs.lever.co", "jobs.eu.lever.co"].includes(hostname);
     case "ashby": return hostname === "jobs.ashbyhq.com";
     case "workday": return /^(?:[a-z0-9-]+\.)+(?:myworkdayjobs|myworkdaysite)\.com$/.test(hostname);
+    case "paycom": return hostname === "www.paycomonline.net";
+    case "paylocity": return hostname === "recruiting.paylocity.com";
   }
 }
 
@@ -70,7 +72,7 @@ function parseAtsPreparationSite(value: unknown): AtsPreparationSite | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const p = value as Record<string, unknown>;
   const origin = employerBrowserOrigin(p.origin);
-  if (p.kind !== "ats_preparation" || !origin || !["greenhouse","lever","ashby","workday"].includes(p.portal as string) ||
+  if (p.kind !== "ats_preparation" || !origin || !["greenhouse","lever","ashby","workday","paycom","paylocity"].includes(p.portal as string) ||
       Object.keys(p).some(key => !["kind","origin","portal"].includes(key)) ||
       !atsPortalMatchesOrigin(p.portal as AtsPortal, new URL(origin).hostname)) return null;
   return { kind:"ats_preparation", origin, portal:p.portal as AtsPortal };

@@ -27,7 +27,8 @@ export function portalKey(url: URL): string {
     const tenant = path.match(/\/portal\/([a-f0-9]{16,})/i)?.[1];
     if (tenant) return `${url.origin}/portal/${tenant.toLowerCase()}`;
   }
-  if (["jobs.ashbyhq.com", "job-boards.greenhouse.io"].includes(url.hostname)) {
+  if (["jobs.ashbyhq.com", "job-boards.greenhouse.io", "boards.greenhouse.io",
+    "boards.eu.greenhouse.io", "jobs.lever.co", "jobs.eu.lever.co"].includes(url.hostname)) {
     const company = path.split("/").filter(Boolean)[0];
     if (company) return `${url.origin}/${company.toLowerCase()}`;
   }

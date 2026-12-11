@@ -59,7 +59,9 @@ array of exact portal origins, for example:
   {"portal":"greenhouse","origin":"https://job-boards.greenhouse.io"},
   {"portal":"lever","origin":"https://jobs.lever.co"},
   {"portal":"ashby","origin":"https://jobs.ashbyhq.com"},
-  {"portal":"workday","origin":"https://example.wd5.myworkdayjobs.com"}
+  {"portal":"workday","origin":"https://example.wd5.myworkdayjobs.com"},
+  {"portal":"paycom","origin":"https://www.paycomonline.net"},
+  {"portal":"paylocity","origin":"https://recruiting.paylocity.com"}
 ]
 ```
 
@@ -71,6 +73,8 @@ browser submission. A prepared ATS ticket stops at final review for a person to
 check the approved résumé and answers and use the employer's final Apply button.
 The ordinary employer-browser receipt/grant path cannot accept an
 `ats_preparation` policy. Set both site lists to `[]` to disable new routing.
+Paycom and Paylocity are diagnostic preparation routes: account gates and
+unverified multi-step forms require staff handoff; neither has final-action permission.
 
 ### LinkedIn
 

@@ -9,6 +9,8 @@ const greenhouse = "https://job-boards.greenhouse.io";
 const lever = "https://jobs.lever.co";
 const ashby = "https://jobs.ashbyhq.com";
 const workday = "https://acme.wd5.myworkdayjobs.com";
+const paycom = "https://www.paycomonline.net";
+const paylocity = "https://recruiting.paylocity.com";
 
 function enable(sites: unknown) {
   vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
@@ -45,6 +47,19 @@ describe("preparation-only ATS policy", () => {
     expect(registeredAtsPreparationOrigins({atsPreparationOrigins:[greenhouse]})).toEqual([greenhouse]);
     expect(() => registeredAtsPreparationOrigins({atsPreparationOrigins:[lever]}))
       .toThrowError("Invalid ATS preparation origins");
+  });
+
+  it("pins Paycom and Paylocity as preparation-only diagnostic origins", () => {
+    enable([{portal:"paycom",origin:paycom},{portal:"paylocity",origin:paylocity}]);
+    for (const [portal,origin] of [["paycom",paycom],["paylocity",paylocity]]) {
+      const jobUrl = `${origin}/jobs/example`;
+      const policy = {kind:"ats_preparation",portal,origin,jobUrl};
+      expect(currentBrowserPolicy(policy,jobUrl)).toEqual(policy);
+      expect(parseBrowserPolicy({...policy,receiptUrl:`${origin}/receipt`},jobUrl)).toBeNull();
+      expect(parseBrowserPolicy(policy,`${origin}.evil.example/jobs/example`)).toBeNull();
+    }
+    enable([{portal:"paycom",origin:"https://paycomonline.net"}]);
+    expect(configuredAtsPreparationPolicies()).toEqual([]);
   });
 
   it("lets a preparation-only site override an old submit-site config", () => {
