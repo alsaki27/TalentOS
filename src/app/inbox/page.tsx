@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GmailConnectionHeader } from "./components/GmailConnectionHeader";
 import { UnassignedPanel } from "./components/UnassignedPanel";
+import { AccountMailPanel } from "./components/AccountMailPanel";
 import { PriorityBadge } from "./components/PriorityBadge";
 import EmailActionModal from "./components/EmailActionModal";
 
 type Direction = "inbox" | "sent" | "all";
-type PageTab = "inbox" | "unassigned" | "handovers";
+type PageTab = "inbox" | "account_mail" | "unassigned" | "handovers";
 
 interface MailThread {
   id: string;
@@ -449,6 +450,11 @@ export default function InboxPage() {
           Unassigned {counts?.unassigned?.total ? `(${counts.unassigned.total})` : ""}
         </button>
         <button
+          className={`btn text ${activeTab === "account_mail" ? "active" : ""}`}
+          style={{ borderBottom: activeTab === "account_mail" ? "2px solid var(--accent)" : "2px solid transparent", borderRadius: 0, paddingBottom: 12 }}
+          onClick={() => setActiveTab("account_mail")}
+        >Account mail</button>
+        <button
           className={`btn text ${activeTab === "handovers" ? "active" : ""}`}
           style={{ borderBottom: activeTab === "handovers" ? "2px solid var(--accent)" : "2px solid transparent", borderRadius: 0, paddingBottom: 12 }}
           onClick={() => setActiveTab("handovers")}
@@ -669,6 +675,9 @@ export default function InboxPage() {
           )}
         </>
       )}
+
+      {/* ACCOUNT MAIL TAB */}
+      {activeTab === "account_mail" && <AccountMailPanel candidates={candidates} />}
 
       {/* UNASSIGNED TAB */}
       {activeTab === "unassigned" && (

@@ -19,7 +19,7 @@ import { GET as readFacts } from "@/app/api/browser-worker/v3/jobs/[id]/facts/ro
 import { POST as reportResult } from "@/app/api/browser-worker/v3/jobs/[id]/result/route";
 import { POST as requestBrowserGrant } from "@/app/api/browser-worker/v3/jobs/[id]/browser-attempt/route";
 import { POST as submitBrowserReceipt } from "@/app/api/browser-worker/v3/jobs/[id]/browser-receipt/route";
-import { parseEmployerPolicy } from "@/server/services/browserWorkerEmployerPolicy";
+import { automatedFinalActionEnabled, parseEmployerPolicy } from "@/server/services/browserWorkerEmployerPolicy";
 import { BROWSER_QUEUE_JOB_URL_SQL, browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import { reserveEmployerBrowserAttempt, recordEmployerBrowserReceipt } from "@/server/services/browserWorkerSubmissionService";
 import { reconcileBrowserSubmission, reconcileLinkedInSubmissionEmails, recordSubmissionObservation, reserveBrowserSubmission, retryStoredBrowserReceipt } from "@/server/services/browserWorkerSubmissionService";
@@ -63,6 +63,20 @@ const publicKey = keys.publicKey.export({ type: "spki", format: "pem" }).toStrin
 const binding = { provider: "test-partner", attemptId: randomUUID(), requestId: randomUUID(), applicationId: randomUUID(),
   candidateId: randomUUID(), jobId: randomUUID(), jobUrl: "https://www.linkedin.com/jobs/view/12345",
   resumeSha256: "a".repeat(64), factsDigest: "b".repeat(64) };
+it("defaults final submission grants to disabled", async () => {
+  const prior = process.env.AI_APPLY_AUTOMATED_FINAL_ACTION_ENABLED;
+  delete process.env.AI_APPLY_AUTOMATED_FINAL_ACTION_ENABLED;
+  try {
+    expect(automatedFinalActionEnabled()).toBe(false);
+    await expect(reserveEmployerBrowserAttempt(new Request("https://example.test"), randomUUID(), {}))
+      .rejects.toMatchObject({ code: "manual_final_action_required" });
+    await expect(reserveBrowserSubmission(new Request("https://example.test"), randomUUID(), {}))
+      .rejects.toMatchObject({ code: "manual_final_action_required" });
+  } finally {
+    if (prior === undefined) delete process.env.AI_APPLY_AUTOMATED_FINAL_ACTION_ENABLED;
+    else process.env.AI_APPLY_AUTOMATED_FINAL_ACTION_ENABLED = prior;
+  }
+});
 function signed(receipt: SubmissionReceipt) {
   return { receipt, signature: sign(null, Buffer.from(submissionReceiptMessage(receipt)), keys.privateKey).toString("base64url") };
 }
@@ -142,12 +156,12 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
         file_url text NOT NULL,file_type text NOT NULL,uploaded_at timestamptz NOT NULL DEFAULT now());
       CREATE TABLE audit_logs(action text,entity_type text,entity_id uuid,metadata jsonb);`);
     await db.pool.query("ALTER TABLE applications ADD COLUMN ae_reviewed_at timestamptz, ADD COLUMN source_type text, ADD COLUMN ae_reviewed_by_user_id uuid, ADD COLUMN reviewed_by_user_id uuid");
-    for (const name of ["136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts"]) {
+    for (const name of ["136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","167_ats_preparation_worker_origins"]) {
       await db.pool.query(await readFile("sql/neon_fixes/" + name + ".sql","utf8"));
     }
     await db.pool.query("INSERT INTO profiles VALUES($1,true)",[actor]);
     await db.pool.query("INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by) VALUES($1,'Test PC',$2,$3)",[worker,hash(bearer),actor]);
-    for (const [key,value] of Object.entries({BROWSER_WORKER_QUEUE_ENABLED:"true",AI_APPLY_QUEUE_ENABLED:"true",AI_APPLY_ROLLOUT:"all",AI_APPLY_SUBMISSION_ENABLED:"true",AI_APPLY_PROVIDER_ID:binding.provider,
+    for (const [key,value] of Object.entries({BROWSER_WORKER_QUEUE_ENABLED:"true",AI_APPLY_QUEUE_ENABLED:"true",AI_APPLY_ROLLOUT:"all",AI_APPLY_SUBMISSION_ENABLED:"true",AI_APPLY_AUTOMATED_FINAL_ACTION_ENABLED:"true",AI_APPLY_LINKEDIN_PLATFORM_AUTHORIZED:"true",AI_APPLY_PROVIDER_ID:binding.provider,
       AI_APPLY_GRANT_KEY:"f".repeat(64),AI_APPLY_PROVIDER_ENDPOINT:"https://partner.example.test/submit",AI_APPLY_RECEIPT_PUBLIC_KEY:publicKey})) vi.stubEnv(key,value);
   });
   afterAll(async () => {

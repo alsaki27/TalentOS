@@ -1,0 +1,186 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import styles from "./page.module.css";
+import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
+import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
+
+type Handoff = {
+  id: string; phase: "gate"; reason: string; origin: string;
+  status: string; ae_user_id: string | null; ae_name: string | null;
+  ae_lease_expires_at: string | null; deadline_at: string; created_at: string;
+  verification_note: string | null; application_id: string; candidate_id: string;
+  candidate_name: string; job_title: string; company_name: string;
+  worker_label: string; app_number: number | null;
+};
+type ReviewTicket = {
+  application_id: string; app_number: number | null; ae_stage: string;
+  candidate_id: string; candidate_name: string; job_title: string; company_name: string;
+};
+type AnswerTicket = {
+  application_id: string; app_number: number | null; candidate_id: string;
+  candidate_name: string; job_title: string; company_name: string;
+  assigned_to_user_id: string | null; assignee_name?: string | null; questions?: string[];
+  runId?: string; missingQuestionChoices?: ReportedQuestionChoices[];
+};
+type Desk = { enabled: boolean; viewerId: string; canManageAssignments: boolean;
+  handoffs: Handoff[]; reviewTickets: ReviewTicket[]; answerTickets: AnswerTicket[] };
+const active = new Set(["claimed", "focus_requested", "focused"]);
+
+function readable(reason: string) {
+  return reason.replaceAll("_", " ");
+}
+function time(value: string) {
+  return new Date(value).toLocaleString();
+}
+
+export default function AeAssistPage() {
+  const [desk, setDesk] = useState<Desk | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [pending, setPending] = useState<string | null>(null);
+  const busy = useRef(false);
+  const deskRef = useRef<Desk | null>(null);
+  const load = useCallback(async () => {
+    const response = await fetch("/api/ae-assist", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load AE tickets.");
+    deskRef.current = data as Desk;
+    setDesk(data as Desk);
+    setError("");
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = async () => {
+      if (cancelled || busy.current) return;
+      try { await load(); } catch (cause) { if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load tickets."); }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [load]);
+
+  // A claimed ticket stays owned only while its AE is present. Losing the browser
+  // window stops this heartbeat; the worker still does not resume automatically.
+  useEffect(() => {
+    const heartbeat = () => {
+      const current = deskRef.current;
+      if (!current) return;
+      const mine = current.handoffs.filter(ticket => ticket.ae_user_id === current.viewerId && active.has(ticket.status));
+      for (const ticket of mine) {
+        void fetch(`/api/ae-assist/${ticket.id}`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "heartbeat" }) }).catch(() => undefined);
+      }
+    };
+    const timer = setInterval(heartbeat, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  async function action(ticket: Handoff, next: "claim" | "focus" | "resume" | "release" | "unresolved") {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(ticket.id); setError(""); setNotice("");
+    try {
+      const send = async (step: string) => {
+        const response = await fetch(`/api/ae-assist/${ticket.id}`, { method: "POST",
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: step }) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Ticket changed. Refresh the desk.");
+      };
+      if (next === "claim") { await send("claim"); await send("focus"); }
+      else await send(next);
+      setNotice(next === "claim" || next === "focus"
+        ? `Focus requested on ${ticket.worker_label}. Open that PC in your approved remote desktop session.`
+        : next === "resume" ? "The worker is verifying the live tab before continuing." : "Ticket updated.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update ticket.");
+      await load().catch(() => undefined);
+    } finally { busy.current = false; setPending(null); }
+  }
+
+  async function claimAnswerTicket(ticket: AnswerTicket) {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(ticket.application_id); setError(""); setNotice("");
+    try {
+      const response = await fetch(`/api/ae-assist/answer-tickets/${ticket.application_id}/claim`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Ticket was claimed by someone else. Refresh the desk.");
+      setNotice("Answer ticket assigned to you. Review the question and enter the candidate-provided answer.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not claim this answer ticket.");
+      await load().catch(() => undefined);
+    } finally { busy.current = false; setPending(null); }
+  }
+
+  return <main className={styles.page}>
+    <header className={styles.header}>
+      <div><p className={styles.eyebrow}>AI Apply Queue</p><h1>AE assist desk</h1>
+        <p>Handle a live browser gate in the mapped profile. The worker verifies the gate and resumes preparation; final Apply stays with the user.</p></div>
+      <div className={styles.links}><Link href="/ai-apply-queue">AI activity</Link><Link href="/application-queue">Application Queue</Link></div>
+    </header>
+    {error && <p className={styles.error} role="alert">{error}</p>}
+    {notice && <p className={styles.notice} role="status">{notice}</p>}
+    {desk && !desk.enabled && <p className={styles.notice} role="status">Live browser assistance is disabled here. Assigned AE review and application tickets remain available below.</p>}
+    <section className={styles.section} aria-label="Answer-needed tickets">
+      <div className={styles.heading}><h2>Answer needed</h2><span>{desk?.answerTickets.length ?? 0} open</span></div>
+      <p className={styles.help}>Answer from candidate-provided facts. Claim an unassigned ticket before answering; only managers and admins can save eligible global answers.</p>
+      {desk && !desk.answerTickets.length && <p>No candidate answers are waiting.</p>}
+      {desk?.answerTickets.map(ticket => <article className={styles.ticket} key={ticket.application_id}>
+        <strong>{ticket.candidate_name}</strong>
+        <p>{ticket.app_number ? `A#${ticket.app_number} · ` : ""}{ticket.job_title} · {ticket.company_name}</p>
+        {ticket.assigned_to_user_id === null && !desk.canManageAssignments
+          ? <div className={styles.actions}><button disabled={pending === ticket.application_id}
+              onClick={() => void claimAnswerTicket(ticket)}>{pending === ticket.application_id ? "Claiming…" : "Claim to answer"}</button></div>
+          : <AiApplyTicketAnswer candidateId={ticket.candidate_id} applicationId={ticket.application_id}
+              appNumber={ticket.app_number} requestedQuestion={null}
+              initialCandidateId={ticket.candidate_id} initialQuestions={ticket.questions ?? []}
+              initialRunId={ticket.runId ?? null} initialMissingQuestionChoices={ticket.missingQuestionChoices ?? []}
+              initialCanApplyGlobally={desk.canManageAssignments} />}
+      </article>)}
+    </section>
+    <section className={styles.section} aria-label="Live help tickets">
+      <div className={styles.heading}><h2>Live help</h2><span>{desk?.handoffs.length ?? 0} open</span></div>
+      <p className={styles.help}>Live tickets require an AE at the assigned lab PC. Use your team’s remote-access setup if one is available; otherwise handle the ticket on-site. Claiming a ticket focuses its exact tab. Only the user performs final Apply.</p>
+      {!desk && !error && <p role="status">Loading live tickets…</p>}
+      {desk && !desk.handoffs.length && <p>No live browser help is waiting.</p>}
+      {desk?.handoffs.map(ticket => {
+        const mine = ticket.ae_user_id === desk.viewerId;
+        const held = ticket.ae_user_id && !mine;
+        const busyRow = pending === ticket.id;
+        return <article className={styles.ticket} key={ticket.id}>
+          <div className={styles.ticketHead}><div><strong>{ticket.candidate_name}</strong><span>{ticket.app_number ? `A#${ticket.app_number}` : "Application ticket"}</span></div>
+            <span className={styles.status}>{readable(ticket.reason)} · {readable(ticket.status)}</span></div>
+          <p>{ticket.job_title} · {ticket.company_name}</p>
+          <p className={styles.meta}>PC: {ticket.worker_label} · {ticket.origin} · Waiting since {time(ticket.created_at)} · Expires {time(ticket.deadline_at)}</p>
+          {ticket.verification_note && <p className={styles.error}>{ticket.verification_note}</p>}
+          {held && <p className={styles.meta}>Claimed by {ticket.ae_name || "another AE"}.</p>}
+          <div className={styles.actions}>
+            <Link href={`/application-queue?applicationId=${encodeURIComponent(ticket.application_id)}`}>Review application</Link>
+            {!ticket.ae_user_id && ticket.status === "queued" && <button disabled={busyRow} onClick={() => void action(ticket,"claim")}>Claim & open live tab</button>}
+            {mine && ticket.status === "claimed" && <button disabled={busyRow} onClick={() => void action(ticket,"focus")}>Open live tab</button>}
+            {mine && ticket.status === "focused" && ticket.phase === "gate" && <button disabled={busyRow} onClick={() => void action(ticket,"resume")}>Done, verify & resume</button>}
+            {mine && ticket.status === "claimed" && <button className={styles.secondary} disabled={busyRow} onClick={() => void action(ticket,"release")}>Release</button>}
+            {mine && active.has(ticket.status) && <button className={styles.secondary} disabled={busyRow} onClick={() => void action(ticket,"unresolved")}>Cannot resolve</button>}
+          </div>
+        </article>;
+      })}
+    </section>
+    <section className={styles.section} aria-label="Application review tickets">
+      <div className={styles.heading}><h2>Review & application tickets</h2><span>{desk?.reviewTickets.length ?? 0} open</span></div>
+      <p className={styles.help}>These are your assigned AE tickets ready for review or application. The Application Queue holds the approved résumé, answer evidence, and submission proof controls.</p>
+      {desk && !desk.reviewTickets.length && <p>No assigned tickets are waiting for review or application.</p>}
+      <div className={styles.reviewList}>{desk?.reviewTickets.map(ticket => <article className={styles.review} key={ticket.application_id}>
+        <div><strong>{ticket.candidate_name}</strong><span>{ticket.app_number ? `A#${ticket.app_number}` : "Application"} · {ticket.job_title} · {ticket.company_name}</span></div>
+        <Link href={`/application-queue?applicationId=${encodeURIComponent(ticket.application_id)}`}>
+          {ticket.ae_stage === "ready_for_review" ? "Review application" : "Open to apply"}</Link>
+      </article>)}</div>
+    </section>
+  </main>;
+}

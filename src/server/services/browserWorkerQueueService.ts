@@ -6,10 +6,11 @@ import { parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/li
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection";
-import { configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
+import { configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
   LINKEDIN_ORIGIN, pinnedJobUrlSql, type BrowserSubmissionPolicy } from "./browserWorkerEmployerPolicy";
 import { downloadResumeFile } from "@/lib/resumeStorage";
 import { query, queryOne, sql } from "@/server/db/neon";
+import { decryptSecret, encryptSecret, isEncryptionAvailable } from "@/server/security/secretCrypto";
 import { findExportById } from "@/server/repositories/applicationResumeExportsRepository";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 import { readApprovedResumePdf } from "./approvedResumePdfDownload";
@@ -54,6 +55,7 @@ interface QueueResult {
   missingQuestionChoices?: ReportedQuestionChoices[];
   submissionReady?: true;
   browserReview?: true;
+  manualReview?: true;
   submissionBlocker?: SubmissionBlocker;
 }
 
@@ -304,7 +306,7 @@ export function leaseHash(request: Request) {
 }
 
 function registeredProfiles(input: unknown) {
-  const { profiles } = queueObject(input, ["profiles", "browserSubmissionOrigins"]);
+  const { profiles } = queueObject(input, ["profiles", "browserSubmissionOrigins", "atsPreparationOrigins"]);
   if (!Array.isArray(profiles) || profiles.length === 0 || profiles.length > 100) {
     throw new BrowserWorkerQueueError(400, "Supply between 1 and 100 registered candidate profiles");
   }
@@ -325,10 +327,12 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
   if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
   const credential = workerHash(request);
   const { profiles, timeZone, acceptingClaims, nextOpenAt } = queueObject(input,
-    ["profiles", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins"]);
+    ["profiles", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins", "atsPreparationOrigins"]);
   const candidateIds = registeredProfiles({ profiles }).map(profile => profile.candidateId).sort();
   const origins = registeredBrowserOrigins(input);
+  const atsOrigins = registeredAtsPreparationOrigins(input);
   const browserEnabled = configuredEmployerPolicies().length > 0 || linkedInBrowserEnabled();
+  const atsEnabled = configuredAtsPreparationPolicies().length > 0;
   if (typeof timeZone !== "string" || !timeZone.length || timeZone.length > 100 || typeof acceptingClaims !== "boolean") {
     throw new BrowserWorkerQueueError(400, "Invalid worker availability");
   }
@@ -345,7 +349,9 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
     connection.query(`UPDATE browser_worker_queue_workers SET last_seen_at=now(),
       advertised_candidate_ids=$2::uuid[], schedule_time_zone=$3, next_claim_at=$4::timestamptz
       ${browserEnabled ? ",browser_submission_origins=$5::text[]" : ""}
-      WHERE credential_hash=$1 AND revoked_at IS NULL RETURNING id`, [credential,candidateIds,timeZone,nextOpenAt,...(browserEnabled ? [origins] : [])]),
+      ${atsEnabled ? `,ats_preparation_origins=$${browserEnabled ? 6 : 5}::text[]` : ""}
+      WHERE credential_hash=$1 AND revoked_at IS NULL RETURNING id`, [credential,candidateIds,timeZone,nextOpenAt,
+        ...(browserEnabled ? [origins] : []),...(atsEnabled ? [atsOrigins] : [])]),
     // New enqueues lock this same worker. A second statement sees any enqueue
     // committed before the worker lock was acquired, including on concurrent handoff.
     connection.query(`UPDATE browser_worker_queue_jobs q SET pickup_after=COALESCE($3::timestamptz,now())
@@ -365,13 +371,26 @@ export function registeredBrowserOrigins(input: unknown): string[] {
   return origins as string[];
 }
 
+export function registeredAtsPreparationOrigins(input: unknown): string[] {
+  const origins = (input as { atsPreparationOrigins?: unknown }).atsPreparationOrigins ?? [];
+  const allowed = new Set(configuredAtsPreparationPolicies().map(site => site.origin));
+  if (!Array.isArray(origins) || origins.length > 64 || origins.some(o => typeof o !== "string" || !allowed.has(o)) ||
+      new Set(origins).size !== origins.length) {
+    throw new BrowserWorkerQueueError(400, "Invalid ATS preparation origins");
+  }
+  return origins as string[];
+}
+
 export async function claimBrowserQueueJob(request: Request, input: unknown) {
   const credential = workerHash(request);
   const profiles = registeredProfiles(input);
   const origins = registeredBrowserOrigins(input);
-  const sites = configuredEmployerPolicies();
+  const atsOrigins = registeredAtsPreparationOrigins(input);
+  const sites = configuredBrowserRoutePolicies();
   const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
-  const browserOrigins = browserEnabled ? origins : [];
+  const submitEnabled = configuredEmployerPolicies().length > 0 || linkedInBrowserEnabled();
+  const atsEnabled = configuredAtsPreparationPolicies().length > 0;
+  const browserOrigins = submitEnabled ? origins : [];
   const leaseToken = `tblq_${randomBytes(32).toString("hex")}`;
   const stale = expiredResult("application_no_longer_ready");
   const exhausted = expiredResult("worker_lease_exhausted");
@@ -386,9 +405,13 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
        SELECT * FROM jsonb_to_recordset($2::jsonb) AS p("candidateId" uuid, "profileVersion" text)
      )${aiQueue ? `, advertised AS (
        UPDATE browser_worker_queue_workers w
-       SET ${browserEnabled ? "browser_submission_origins=$10::text[]," : ""} advertised_candidate_ids = ARRAY(SELECT "candidateId" FROM profiles ORDER BY "candidateId"), last_seen_at=now()
+       SET ${submitEnabled ? "browser_submission_origins=$10::text[]," : ""}
+         ${atsEnabled ? "ats_preparation_origins=$12::text[]," : ""}
+         advertised_candidate_ids = ARRAY(SELECT "candidateId" FROM profiles ORDER BY "candidateId"), last_seen_at=now()
        FROM worker WHERE w.id = worker.id AND (w.advertised_candidate_ids IS DISTINCT FROM
-         ARRAY(SELECT "candidateId" FROM profiles ORDER BY "candidateId") ${browserEnabled ? 'OR w.browser_submission_origins IS DISTINCT FROM $10::text[]' : ''} OR w.last_seen_at IS NULL OR w.last_seen_at<now()-interval '1 minute')
+         ARRAY(SELECT "candidateId" FROM profiles ORDER BY "candidateId") ${submitEnabled ? 'OR w.browser_submission_origins IS DISTINCT FROM $10::text[]' : ''}
+         ${atsEnabled ? 'OR w.ats_preparation_origins IS DISTINCT FROM $12::text[]' : ''}
+         OR w.last_seen_at IS NULL OR w.last_seen_at<now()-interval '1 minute')
      )` : ""}, eligible AS MATERIALIZED (
        SELECT q.id, p."profileVersion", c.name AS candidate_name, j.title AS job_title
        FROM browser_worker_queue_jobs q JOIN worker w ON w.id = q.worker_id
@@ -403,7 +426,9 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
        LEFT JOIN eligible e ON e.id = q.id
        WHERE (q.status = 'leased' AND q.lease_expires_at <= now())
           OR (q.status = 'queued' AND p."profileVersion" IS NOT NULL
-            AND (to_jsonb(q)->>'browser_policy' IS NULL ${browserEnabled ? `OR q.browser_policy->>'origin'=ANY($10::text[])` : ""})
+            AND (to_jsonb(q)->>'browser_policy' IS NULL ${browserEnabled ? `OR (q.browser_policy->>'kind'='ats_preparation'
+              AND q.browser_policy->>'origin'=ANY($12::text[])) OR (q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'
+              AND q.browser_policy->>'origin'=ANY($10::text[]))` : ""})
             ${aiQueue ? "AND (q.pickup_after IS NULL OR q.pickup_after<=now())" : ""} AND NOT EXISTS (
             SELECT 1 FROM browser_worker_queue_jobs leased WHERE leased.worker_id = w.id AND leased.status = 'leased'
           ) ${aiQueue ? `AND NOT ${pcCompletingAiSubmissionSql}` : ""})
@@ -437,7 +462,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
         FROM changed JOIN eligible e ON e.id = changed.id WHERE changed.status = 'leased') AS job`,
     [credential, JSON.stringify(profiles), sha(leaseToken), JSON.stringify(stale), sha(JSON.stringify(stale)),
       JSON.stringify(exhausted), sha(JSON.stringify(exhausted)), JSON.stringify(missingProfile), sha(JSON.stringify(missingProfile)),
-      ...(browserEnabled ? [browserOrigins,JSON.stringify(sites)] : [])],
+      ...(browserEnabled ? [browserOrigins,JSON.stringify(sites),atsOrigins] : [])],
   ).catch((error: unknown) => {
     const failure = error as { code?: string; constraint?: string };
     if (failure.code === "23505" && failure.constraint === "browser_worker_queue_worker_lease") {
@@ -483,7 +508,7 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
   return job;
 }
 
-async function withQueueLease<T>(request: Request, value: unknown, read: (job: JobClaim) => Promise<T>) {
+export async function withQueueLease<T>(request: Request, value: unknown, read: (job: JobClaim) => Promise<T>) {
   const requestId = queueUuid(value, "request ID");
   const worker = workerHash(request);
   const lease = leaseHash(request);
@@ -491,6 +516,111 @@ async function withQueueLease<T>(request: Request, value: unknown, read: (job: J
   const data = await read(job);
   await getQueueLease(requestId, worker, lease);
   return data;
+}
+
+function normalizeCredentialOrigin(value: unknown): string {
+  if (typeof value !== "string" || value.length > 253) throw new BrowserWorkerQueueError(400, "Invalid credential site");
+  let url: URL;
+  try { url = new URL(value); } catch { throw new BrowserWorkerQueueError(400, "Invalid credential site"); }
+  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash || value !== url.origin) {
+    throw new BrowserWorkerQueueError(400, "Credential site must be an HTTPS origin");
+  }
+  return url.origin;
+}
+
+function credentialEmail(value: unknown): string {
+  if (typeof value !== "string" || value.length > 320) throw new BrowserWorkerQueueError(400, "Invalid credential email");
+  const email = value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BrowserWorkerQueueError(400, "Invalid credential email");
+  return email;
+}
+
+export async function saveBrowserWorkerCredential(request: Request, requestId: unknown, raw: unknown) {
+  if (!isEncryptionAvailable()) throw new BrowserWorkerQueueError(503, "Credential encryption is unavailable");
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new BrowserWorkerQueueError(400, "Invalid credential payload");
+  const body = raw as Record<string, unknown>;
+  if (Object.keys(body).some(key => !["portalOrigin", "loginEmail", "password", "signupConfirmed"].includes(key)) ||
+      typeof body.password !== "string" || !body.password.length || body.password.length > 2048 ||
+      typeof body.signupConfirmed !== "boolean") throw new BrowserWorkerQueueError(400, "Invalid credential payload");
+  const portalOrigin = normalizeCredentialOrigin(body.portalOrigin);
+  const loginEmail = credentialEmail(body.loginEmail);
+  const encrypted = await encryptSecret(body.password);
+  return withQueueLease(request, requestId, async job => {
+    if (job.queue_lane !== "ai_apply") throw new BrowserWorkerQueueError(403, "Credentials are limited to AI Apply tickets");
+    const row = await queryOne<{ state: "pending" | "confirmed" }>(
+      `WITH saved AS (
+         INSERT INTO candidate_employer_credentials
+           (candidate_id,portal_origin,login_email,encrypted_password,state,confirmed_at,created_by_worker_id,updated_at)
+         VALUES ($1::uuid,$2,$3,$4,CASE WHEN $5 THEN 'confirmed' ELSE 'pending' END,CASE WHEN $5 THEN now() ELSE NULL END,$6::uuid,now())
+         ON CONFLICT (candidate_id,portal_origin) DO UPDATE SET
+           login_email=EXCLUDED.login_email,
+           encrypted_password=EXCLUDED.encrypted_password,
+           state=CASE WHEN $5 THEN 'confirmed' ELSE candidate_employer_credentials.state END,
+           confirmed_at=CASE WHEN $5 THEN COALESCE(candidate_employer_credentials.confirmed_at,now())
+                             ELSE candidate_employer_credentials.confirmed_at END,
+           created_by_worker_id=EXCLUDED.created_by_worker_id,
+           updated_at=now()
+         RETURNING candidate_id,portal_origin,login_email,state,confirmed_at
+       ), audited AS (
+         INSERT INTO candidate_employer_credential_events
+           (candidate_id,portal_origin,worker_id,request_id,action,login_email)
+         SELECT candidate_id,portal_origin,$6::uuid,$7::uuid,
+                CASE WHEN $5 THEN 'signup_confirmed' ELSE 'credential_pending' END,login_email FROM saved
+       ), ledger_event AS (
+         INSERT INTO candidate_employer_account_events
+           (event_id,candidate_id,instance_id,recorded_by,extension_key_id,portal_key,portal_origin,page_url,
+            login_email,event_type,password_field_seen,occurred_at,content_hash)
+         SELECT gen_random_uuid(),saved.candidate_id,$6::uuid,NULL,NULL,$2,$2,$2||'/',saved.login_email,
+                'signup_confirmed',true,now(),repeat(md5(saved.candidate_id::text||$2||saved.login_email||$7::text),2)
+           FROM saved WHERE $5 AND NOT EXISTS (
+             SELECT 1 FROM candidate_employer_account_events prior
+              WHERE prior.candidate_id=saved.candidate_id AND prior.instance_id=$6::uuid
+                AND prior.portal_key=$2 AND prior.event_type='signup_confirmed'
+           )
+         ON CONFLICT (instance_id,event_id) DO NOTHING
+         RETURNING candidate_id,portal_key,portal_origin,page_url,login_email,event_type,password_field_seen,occurred_at,event_id
+       ), ledger AS (
+         INSERT INTO candidate_employer_accounts
+           (candidate_id,portal_key,portal_origin,login_email,state,password_field_seen,last_event_id,last_event_at,last_page_url)
+         SELECT candidate_id,portal_key,portal_origin,login_email,event_type,password_field_seen,event_id,occurred_at,page_url
+           FROM ledger_event
+         ON CONFLICT (candidate_id,portal_key) DO UPDATE SET
+           login_email=EXCLUDED.login_email,state='signup_confirmed',password_field_seen=true,
+           last_event_id=EXCLUDED.last_event_id,last_event_at=EXCLUDED.last_event_at,
+           last_page_url=EXCLUDED.last_page_url,updated_at=now()
+         RETURNING candidate_id
+       ) SELECT state FROM saved`,
+      [job.candidate_id,portalOrigin,loginEmail,encrypted,body.signupConfirmed,job.worker_id,job.id],
+    );
+    if (!row) throw new BrowserWorkerQueueError(409, "Credential could not be associated with this ticket");
+    return { saved: true, state: row.state, accountCreated: row.state === "confirmed" };
+  });
+}
+
+export async function getBrowserWorkerCredential(request: Request, requestId: unknown, rawOrigin: unknown) {
+  if (!isEncryptionAvailable()) throw new BrowserWorkerQueueError(503, "Credential encryption is unavailable");
+  const portalOrigin = normalizeCredentialOrigin(rawOrigin);
+  return withQueueLease(request, requestId, async job => {
+    if (job.queue_lane !== "ai_apply") throw new BrowserWorkerQueueError(403, "Credentials are limited to AI Apply tickets");
+    const account = await queryOne<{ state: string }>(
+      `SELECT state FROM candidate_employer_accounts WHERE candidate_id=$1::uuid AND portal_origin=$2`,
+      [job.candidate_id,portalOrigin],
+    );
+    const record = await queryOne<{ login_email: string; encrypted_password: string; state: "pending" | "confirmed" }>(
+      `SELECT login_email,encrypted_password,state
+         FROM candidate_employer_credentials WHERE candidate_id=$1::uuid AND portal_origin=$2`,
+      [job.candidate_id,portalOrigin],
+    );
+    if (!record) return { credential: null, accountState: account?.state ?? null };
+    if (!record.encrypted_password.startsWith("enc:")) throw new BrowserWorkerQueueError(503, "Stored credential is not encrypted");
+    await query(`INSERT INTO candidate_employer_credential_events
+      (candidate_id,portal_origin,worker_id,request_id,action,login_email)
+      VALUES ($1::uuid,$2,$3::uuid,$4::uuid,'credential_retrieved',$5)`,
+      [job.candidate_id,portalOrigin,job.worker_id,job.id,record.login_email]);
+    const password = await decryptSecret(record.encrypted_password);
+    return { credential: { portalOrigin, loginEmail: record.login_email, password, state: record.state,
+      accountCreated: record.state === "confirmed" }, accountState: account?.state ?? null };
+  });
 }
 
 export function getBrowserQueueArtifact(request: Request, value: unknown) {
@@ -519,7 +649,7 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
   return withQueueLease(request, value, async job => {
     const config = job.queue_lane === "ai_apply" ? submissionProvider() : null;
     const browser = job.queue_lane === "ai_apply" && currentBrowserPolicy(job.browser_policy, job.job_url);
-    if (browser) {
+    if (browser && (!("kind" in browser) || browser.kind !== "ats_preparation")) {
       const snapshot = await resolveBrowserSubmissionFacts(job.candidate_id, job.job_id);
       if (!snapshot) throw new BrowserWorkerQueueError(409, "Candidate answers changed while preparing the ticket");
       return { ...snapshot.facts, browserSubmission: { factsDigest: snapshot.factsDigest } };
@@ -537,7 +667,7 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
 }
 
 export function validateBrowserQueueResult(input: unknown): QueueResult {
-  const body = queueObject(input, ["status", "reason", "missingQuestions", "missingQuestionChoices", "submissionReady", "submissionBlocker", "browserReview"]);
+  const body = queueObject(input, ["status", "reason", "missingQuestions", "missingQuestionChoices", "submissionReady", "submissionBlocker", "browserReview", "manualReview"]);
   const { status, reason, missingQuestions } = body;
   if (status !== "prepared" && status !== "needs_human" && status !== "failed") {
     throw new BrowserWorkerQueueError(400, "Only preparation outcomes are accepted");
@@ -566,6 +696,10 @@ export function validateBrowserQueueResult(input: unknown): QueueResult {
   if (body.browserReview !== undefined && (body.browserReview !== true || body.submissionReady !== true)) {
     throw new BrowserWorkerQueueError(400, "Browser submission requires a verified final Review");
   }
+  if (body.manualReview !== undefined && (body.manualReview !== true || status !== "prepared" ||
+      body.submissionReady !== undefined || body.browserReview !== undefined)) {
+    throw new BrowserWorkerQueueError(400, "Manual review cannot request an automatic submission");
+  }
   const blocker = body.submissionBlocker;
   if (blocker !== undefined && (status !== "prepared" || body.submissionReady ||
       (blocker !== "submission_endpoint_not_configured" && blocker !== "submission_endpoint_mismatch"))) {
@@ -575,6 +709,7 @@ export function validateBrowserQueueResult(input: unknown): QueueResult {
     ...(choices.length ? { missingQuestionChoices: choices } : {}),
     ...(body.submissionReady === true ? { submissionReady: true as const } : {}),
     ...(body.browserReview === true ? { browserReview: true as const } : {}),
+    ...(body.manualReview === true ? { manualReview: true as const } : {}),
     ...(blocker === "submission_endpoint_not_configured" || blocker === "submission_endpoint_mismatch" ? { submissionBlocker: blocker } : {}) };
 }
 
@@ -587,9 +722,10 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
   const resultHash = sha(encoded);
   const requireReady = result.status === "prepared" || result.reason === "missing_required_answers" ||
     result.reason === "missing_verified_contact";
-  const fallback = result.browserReview ? null : !submissionProvider() ? "submission_provider_unavailable" :
+  const fallback = result.manualReview || result.browserReview ? null : !submissionProvider() ? "submission_provider_unavailable" :
     !result.submissionReady ? result.submissionBlocker ?? "submission_worker_update_required" : null;
-  const returnAtReview = `to_jsonb(q)->>'queue_lane' = 'ai_apply' AND $4 = 'prepared' AND $7::text IS NOT NULL`;
+  const returnAtReview = `to_jsonb(q)->>'queue_lane' = 'ai_apply' AND $4 = 'prepared' AND $7::text IS NOT NULL
+    AND q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'`;
   const updated = await queryOne(
     `UPDATE browser_worker_queue_jobs q SET status = CASE WHEN ${returnAtReview} THEN 'needs_human' ELSE $4 END,
        result = CASE WHEN ${returnAtReview} THEN jsonb_build_object('status','needs_human','reason',$7::text)
@@ -597,7 +733,7 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
      FROM browser_worker_queue_workers w WHERE w.id = q.worker_id AND w.credential_hash = $2 AND w.revoked_at IS NULL
      AND q.id = $1 AND q.status = 'leased' AND q.lease_token_hash = $3 AND q.lease_expires_at > now()
      ${requireReady ? `AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiApplyEnrollmentSql("q")})` : ""}
-     ${result.browserReview ? "AND to_jsonb(q)->>'queue_lane'='ai_apply' AND to_jsonb(q)->>'browser_policy' IS NOT NULL" : ""}
+     ${result.browserReview ? "AND to_jsonb(q)->>'queue_lane'='ai_apply' AND to_jsonb(q)->>'browser_policy' IS NOT NULL AND q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'" : ""}
      ${result.missingQuestionChoices?.length ? "AND to_jsonb(q)->>'queue_lane'='ai_apply'" : ""}
      ${requireReady ? `AND EXISTS (SELECT 1 FROM applications a ${SOURCE_JOINS} WHERE a.id = q.application_id AND ${BOUND})` : ""}
      RETURNING q.id, q.application_id, to_jsonb(q)->>'queue_lane' AS lane, q.status`, [requestId, credential, lease, result.status, encoded, resultHash, fallback],

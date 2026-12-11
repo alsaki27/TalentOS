@@ -5,7 +5,7 @@ import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyReposi
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { dispatchReviewedAiTicket } from "./aiApplyRoutingService";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
-import { browserPolicySiteJoin, configuredEmployerPolicies, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
+import { browserPolicySiteJoin, configuredBrowserRoutePolicies, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, workerHash } from "./browserWorkerQueueService";
 
 // Only pre-claim routing problems may be revisited without a new staff decision.
@@ -22,14 +22,17 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
   const prioritizeLinkedInEasyApply = linkedinEnabled && isEasyApplyTagsEnabled();
   const discovered = await queryOne<{ application_id: string | null; reported_ids: string[] }>(`
     WITH worker AS MATERIALIZED (
-      SELECT w.id,w.registered_by,w.advertised_candidate_ids,w.browser_submission_origins FROM browser_worker_queue_workers w
+      SELECT w.id,w.registered_by,w.advertised_candidate_ids,w.browser_submission_origins,w.ats_preparation_origins FROM browser_worker_queue_workers w
       WHERE w.credential_hash=$1 AND w.revoked_at IS NULL
         AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
         AND NOT ${pcCompletingAiSubmissionSql}
         AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs busy
           WHERE busy.worker_id=w.id AND (busy.status='leased' OR (busy.status='queued'
             AND busy.candidate_id=ANY($2::uuid[]) AND (busy.pickup_after IS NULL OR busy.pickup_after<=now())
-            AND (busy.browser_policy IS NULL OR (busy.browser_policy->>'origin')=ANY(w.browser_submission_origins)))))
+            AND (busy.browser_policy IS NULL OR
+              (busy.browser_policy->>'kind'='ats_preparation' AND (busy.browser_policy->>'origin')=ANY(w.ats_preparation_origins)) OR
+              (busy.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND
+                (busy.browser_policy->>'origin')=ANY(w.browser_submission_origins))))))
       FOR NO KEY UPDATE OF w SKIP LOCKED
     ), reviewed AS MATERIALIZED (
       SELECT a.id,a.ae_reviewed_at,reviewer.user_id,coalesce(reviewer.user_id,w.registered_by) AS diagnostic_actor,h.reason AS previous_reason,
@@ -50,7 +53,8 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       CROSS JOIN LATERAL (
         SELECT count(*) AS total,bool_or(pc.id=w.id) AS this_pc FROM browser_worker_queue_workers pc
         WHERE pc.revoked_at IS NULL AND a.candidate_id=ANY(pc.advertised_candidate_ids)
-          AND site.policy->>'origin'=ANY(pc.browser_submission_origins)
+          AND ((site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY(pc.ats_preparation_origins)) OR
+            (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(pc.browser_submission_origins)))
       ) pcs
       WHERE ${enrollment} AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
         AND NOT EXISTS (SELECT FROM browser_worker_queue_routing_events m WHERE m.application_id=a.id AND m.reason='manual_takeover')
@@ -110,7 +114,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       RETURNING application_id
     ) SELECT (SELECT application_id FROM created UNION ALL SELECT id FROM locked WHERE pending IS TRUE LIMIT 1) AS application_id,
       ARRAY(SELECT application_id FROM reported) AS reported_ids`,
-    [workerHash(request),candidateIds,JSON.stringify(configuredEmployerPolicies())]);
+    [workerHash(request),candidateIds,JSON.stringify(configuredBrowserRoutePolicies())]);
   if (discovered?.reported_ids?.length) await deliverAiApplyStaffNotices({applications:discovered.reported_ids});
   if (!discovered?.application_id) return false;
   // Recheck the staff decision, current policy, candidate, PDF and PC under the canonical ticket lock.

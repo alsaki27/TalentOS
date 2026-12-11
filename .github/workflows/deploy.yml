@@ -57,6 +57,41 @@ on:
         required: false
         default: false
         type: boolean
+      apply_employer_account_ledger:
+        description: "Apply only migration 163 for employer account observations"
+        required: false
+        default: false
+        type: boolean
+      apply_candidate_account_mail:
+        description: "Apply only migration 164 for account-mail metadata"
+        required: false
+        default: false
+        type: boolean
+      apply_ae_live_handoff:
+        description: "Apply only migration 165 for AE live browser handoff"
+        required: false
+        default: false
+        type: boolean
+      apply_employer_account_ticket_reviews:
+        description: "Apply only migration 166 for ticket-scoped employer account reviews"
+        required: false
+        default: false
+        type: boolean
+      apply_ats_preparation_origins:
+        description: "Apply only migration 167 for approved ATS preparation origins"
+        required: false
+        default: false
+        type: boolean
+      apply_employer_credentials:
+        description: "Apply only migration 168 for encrypted employer credentials"
+        required: false
+        default: false
+        type: boolean
+      apply_global_application_answers:
+        description: "Apply only migration 169 for audited global application answers"
+        required: false
+        default: false
+        type: boolean
       apply_candidate_agreement_terms:
         description: "Apply only migration 150 for candidate-specific agreement terms"
         required: false
@@ -157,7 +192,7 @@ jobs:
         # sslmode=require as "encrypt, do not verify", unlike node-postgres which
         # treats it as verify-full (see src/server/db/neon.ts).
         # Only an intentional manual dispatch may run SQL against TalentOS.
-        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.skip_schema_fixes != true || inputs.apply_resume_forge_qwen37_plus == true || inputs.apply_resume_pipeline_opencode_model_routes == true || inputs.apply_resume_forge_fallback_order == true || inputs.apply_team_member_permanent_delete == true || inputs.apply_approved_resume_pdf_archive_jobs == true || inputs.apply_candidate_submission_records == true || inputs.apply_candidate_signed_contracts == true || inputs.apply_candidate_agreement_terms == true) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.skip_schema_fixes != true || inputs.apply_resume_forge_qwen37_plus == true || inputs.apply_resume_pipeline_opencode_model_routes == true || inputs.apply_candidate_account_mail == true || inputs.apply_ae_live_handoff == true || inputs.apply_employer_account_ticket_reviews == true || inputs.apply_ats_preparation_origins == true || inputs.apply_employer_credentials == true || inputs.apply_global_application_answers == true || inputs.apply_resume_forge_fallback_order == true || inputs.apply_team_member_permanent_delete == true || inputs.apply_approved_resume_pdf_archive_jobs == true || inputs.apply_candidate_submission_records == true || inputs.apply_employer_account_ledger == true || inputs.apply_candidate_signed_contracts == true || inputs.apply_candidate_agreement_terms == true) }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
           # Fail loudly and specifically if the database is simply unreachable.
@@ -170,7 +205,7 @@ jobs:
           fi
           FAILED_FILES=""
           SELECTED_MIGRATIONS=0
-          for selected in "$APPLY_RESUME_FORGE_QWEN37_PLUS" "$APPLY_RESUME_PIPELINE_OPENCODE_MODEL_ROUTES" "$APPLY_RESUME_FORGE_FALLBACK_ORDER" "$APPLY_TEAM_MEMBER_PERMANENT_DELETE" "$APPLY_APPROVED_RESUME_PDF_ARCHIVE_JOBS" "$APPLY_CANDIDATE_SUBMISSION_RECORDS" "$APPLY_CANDIDATE_SIGNED_CONTRACTS" "$APPLY_CANDIDATE_AGREEMENT_TERMS"; do
+          for selected in "$APPLY_RESUME_FORGE_QWEN37_PLUS" "$APPLY_RESUME_PIPELINE_OPENCODE_MODEL_ROUTES" "$APPLY_RESUME_FORGE_FALLBACK_ORDER" "$APPLY_TEAM_MEMBER_PERMANENT_DELETE" "$APPLY_APPROVED_RESUME_PDF_ARCHIVE_JOBS" "$APPLY_CANDIDATE_SUBMISSION_RECORDS" "$APPLY_EMPLOYER_ACCOUNT_LEDGER" "$APPLY_CANDIDATE_ACCOUNT_MAIL" "$APPLY_AE_LIVE_HANDOFF" "$APPLY_EMPLOYER_ACCOUNT_TICKET_REVIEWS" "$APPLY_ATS_PREPARATION_ORIGINS" "$APPLY_EMPLOYER_CREDENTIALS" "$APPLY_GLOBAL_APPLICATION_ANSWERS" "$APPLY_CANDIDATE_SIGNED_CONTRACTS" "$APPLY_CANDIDATE_AGREEMENT_TERMS"; do
             if [ "$selected" = "true" ]; then SELECTED_MIGRATIONS=$((SELECTED_MIGRATIONS + 1)); fi
           done
           if [ "$SELECTED_MIGRATIONS" -gt 1 ]; then
@@ -188,6 +223,20 @@ jobs:
             FILES="sql/neon_fixes/144_approved_resume_pdf_archive_jobs.sql"
           elif [ "$APPLY_CANDIDATE_SUBMISSION_RECORDS" = "true" ]; then
             FILES="sql/neon_fixes/148_candidate_submission_records.sql"
+          elif [ "$APPLY_EMPLOYER_ACCOUNT_LEDGER" = "true" ]; then
+            FILES="sql/neon_fixes/163_candidate_employer_account_ledger.sql"
+          elif [ "$APPLY_CANDIDATE_ACCOUNT_MAIL" = "true" ]; then
+            FILES="sql/neon_fixes/164_candidate_account_mail_events.sql"
+          elif [ "$APPLY_AE_LIVE_HANDOFF" = "true" ]; then
+            FILES="sql/neon_fixes/165_ae_live_browser_handoff.sql"
+          elif [ "$APPLY_EMPLOYER_ACCOUNT_TICKET_REVIEWS" = "true" ]; then
+            FILES="sql/neon_fixes/166_candidate_employer_account_ticket_reviews.sql"
+          elif [ "$APPLY_ATS_PREPARATION_ORIGINS" = "true" ]; then
+            FILES="sql/neon_fixes/167_ats_preparation_worker_origins.sql"
+          elif [ "$APPLY_EMPLOYER_CREDENTIALS" = "true" ]; then
+            FILES="sql/neon_fixes/168_candidate_employer_credentials.sql"
+          elif [ "$APPLY_GLOBAL_APPLICATION_ANSWERS" = "true" ]; then
+            FILES="sql/neon_fixes/169_global_application_answers.sql"
           elif [ "$APPLY_CANDIDATE_AGREEMENT_TERMS" = "true" ]; then
             FILES="sql/neon_fixes/150_candidate_agreement_terms.sql"
           elif [ "$APPLY_CANDIDATE_SIGNED_CONTRACTS" = "true" ]; then
@@ -220,6 +269,13 @@ jobs:
           APPLY_TEAM_MEMBER_PERMANENT_DELETE: ${{ inputs.apply_team_member_permanent_delete }}
           APPLY_APPROVED_RESUME_PDF_ARCHIVE_JOBS: ${{ inputs.apply_approved_resume_pdf_archive_jobs }}
           APPLY_CANDIDATE_SUBMISSION_RECORDS: ${{ inputs.apply_candidate_submission_records }}
+          APPLY_EMPLOYER_ACCOUNT_LEDGER: ${{ inputs.apply_employer_account_ledger }}
+          APPLY_CANDIDATE_ACCOUNT_MAIL: ${{ inputs.apply_candidate_account_mail }}
+          APPLY_AE_LIVE_HANDOFF: ${{ inputs.apply_ae_live_handoff }}
+          APPLY_EMPLOYER_ACCOUNT_TICKET_REVIEWS: ${{ inputs.apply_employer_account_ticket_reviews }}
+          APPLY_ATS_PREPARATION_ORIGINS: ${{ inputs.apply_ats_preparation_origins }}
+          APPLY_EMPLOYER_CREDENTIALS: ${{ inputs.apply_employer_credentials }}
+          APPLY_GLOBAL_APPLICATION_ANSWERS: ${{ inputs.apply_global_application_answers }}
           APPLY_CANDIDATE_AGREEMENT_TERMS: ${{ inputs.apply_candidate_agreement_terms }}
           APPLY_CANDIDATE_SIGNED_CONTRACTS: ${{ inputs.apply_candidate_signed_contracts }}
 

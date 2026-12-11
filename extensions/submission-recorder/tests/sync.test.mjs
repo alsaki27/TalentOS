@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 
 async function fixture() {
   const data={config:{server:'https://talentos.test',apiKey:'tos_test',ownerId:'owner',instanceId:'browser',instanceName:'Work',candidateId:'candidate-a',candidateName:'A',enabled:true,sites:['https://forms.test/*']}};
-  const records=new Map(),requests=[]; let reply=()=>{throw new Error('Offline');};
+  const records=new Map(),accountEvents=new Map(),requests=[]; let reply=()=>{throw new Error('Offline');};
   const listener={addListener:()=>{}};
   const chrome={runtime:{id:'extension',getURL:path=>'chrome-extension://extension/'+path,onMessage:listener,onInstalled:listener,onStartup:listener},storage:{local:{
     get:async keys=>Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(key=>[key,data[key]])),set:async updates=>Object.assign(data,updates)}},
@@ -14,9 +14,9 @@ async function fixture() {
     scripting:{getRegisteredContentScripts:async()=>[],registerContentScripts:async()=>{},unregisterContentScripts:async()=>{}}};
   const context=vm.createContext({chrome,URL,TextEncoder,AbortSignal,crypto,Map,Set,Date,fetch:async(url,options)=>{requests.push({url,options});return reply(url,options);}});
   vm.runInContext(await readFile(new URL('../background.js',import.meta.url),'utf8'),context);
-  context.fakeStore=async(mode,action)=>{const request=action({put:item=>{records.set(item.id,item);return {result:item.id};},getAll:(_,limit)=>({result:[...records.values()].slice(0,limit)}),count:()=>({result:records.size}),delete:id=>records.delete(id)});return request?.result;};
+  context.fakeStore=async(mode,action,name='records')=>{const map=name==='accountEvents'?accountEvents:records;const request=action({put:item=>{map.set(item.id,item);return {result:item.id};},getAll:(_,limit)=>({result:[...map.values()].slice(0,limit)}),count:()=>({result:map.size}),delete:id=>map.delete(id)});return request?.result;};
   vm.runInContext('store = fakeStore',context);
-  return {data,records,requests,context,setReply:fn=>reply=fn,handle:(message,sender={id:'extension',url:'chrome-extension://extension/popup.html'})=>context.handle(message,sender),sync:()=>context.sync()};
+  return {data,records,accountEvents,requests,context,setReply:fn=>reply=fn,handle:(message,sender={id:'extension',url:'chrome-extension://extension/popup.html'})=>context.handle(message,sender),sync:()=>context.sync()};
 }
 const page={id:'extension',tab:{id:1},url:'https://forms.test/application?private=token'};
 const event={id:'event-a',profile_id:'candidate-a',value:'Answer A',label:'Question',field_key:'q',field_type:'text',event_type:'change',page_title:'Application',recorded_at:'2026-01-01T00:00:00Z'};
@@ -110,4 +110,19 @@ test('late messages cannot be attributed to the newly selected candidate',async(
   await f.handle({type:'CAPTURE',event},page);assert.equal(f.records.size,0);
   f.data.config.candidateId='candidate-a';
   await f.handle({type:'CAPTURE',event},{...page,url:'https://talentos.test/admin/extension-keys'});assert.equal(f.records.size,0);
+});
+test('account observations queue offline without password text and sync to the account endpoint',async()=>{
+  const f=await fixture();
+  f.data.config.sites=['https://*/*'];
+  const account={id:'account-a',profile_id:'candidate-a',recorded_at:'2026-12-10T12:00:00Z',
+    event_type:'signup_submitted',login_email:'a@example.com',password_field_seen:true};
+  await f.handle({type:'ACCOUNT_OBSERVATION',event:account},{...page,url:'https://jobs.ashbyhq.com/acme/reset?token=private'});
+  assert.equal(f.accountEvents.size,1);
+  assert.equal(f.accountEvents.get('account-a').event.page_url,'https://jobs.ashbyhq.com/acme');
+  assert.equal(JSON.stringify(f.accountEvents.get('account-a')).includes('private'),false);
+  assert.equal((await f.handle({type:'STATUS'})).accountQueued,1);
+  f.setReply(async(url)=>({ok:true,json:async()=>url.endsWith('/accounts')?{accepted:'account-a'}:{accounts:[]}}));
+  await f.sync();
+  assert.equal(f.accountEvents.size,0);
+  assert.ok(f.requests.some(r=>r.url.endsWith('/accounts')));
 });

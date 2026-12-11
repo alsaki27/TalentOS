@@ -80,6 +80,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     vi.stubEnv("AI_APPLY_ROLLOUT","all");
     vi.stubEnv("AI_APPLY_SUBMISSION_ENABLED","true");
     vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+    vi.stubEnv("AI_APPLY_LINKEDIN_PLATFORM_AUTHORIZED","true");
     db.client=new Client({connectionString:url}); await db.client.connect();
     await db.client.query(`CREATE SCHEMA ${schema}; SET search_path=${schema};
       CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text,role text,role_variant text,is_active boolean DEFAULT true);
@@ -94,7 +95,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
         content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,created_at timestamptz,updated_at timestamptz);
       CREATE TABLE target_jobs(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid);`);
-    for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","156_candidate_application_team","159_job_easy_apply_checks"]) {
+    for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","167_ats_preparation_worker_origins","156_candidate_application_team","159_job_easy_apply_checks"]) {
       await db.client.query(await readFile("sql/neon_fixes/"+file+".sql","utf8"));
     }
     const originalAgeMigration = await readFile("sql/neon_fixes/160_easy_apply_original_posting_age.sql", "utf8");
@@ -707,7 +708,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }
   });
 
-  async function resetFixture(reason = "unsupported_open_control", terminal = true, jobUrl = "https://www.linkedin.com/jobs/view/12345/") {
+  async function resetFixture(reason = "unsupported_open_control", terminal = true, jobUrl = "https://www.linkedin.com/jobs/view/12345/", ats = false) {
     const client = db.client!;
     const owner = randomUUID(), posting = randomUUID(), ticket = randomUUID(), pc = randomUUID();
     const version = randomUUID(), exportId = randomUUID(), lane = randomUUID();
@@ -722,9 +723,10 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')", [version,owner,ticket,posting,lane]);
     await client.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'reset.pdf',now(),now())", [exportId,ticket,version,"c".repeat(64)]);
     await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
-        advertised_candidate_ids,browser_submission_origins)
-      VALUES($1,'Reset PC',$2,$3,ARRAY[$4::uuid],ARRAY[$5::text])`,
-    [pc,createHash("sha256").update(workerKey).digest("hex"),actor,owner,new URL(jobUrl).origin]);
+        advertised_candidate_ids,browser_submission_origins,ats_preparation_origins)
+      VALUES($1,'Reset PC',$2,$3,ARRAY[$4::uuid],$5::text[],$6::text[])`,
+    [pc,createHash("sha256").update(workerKey).digest("hex"),actor,owner,
+      ats ? [] : [new URL(jobUrl).origin],ats ? [new URL(jobUrl).origin] : []]);
     const first = await routeAiApplyTicket(ticket,actor,"reset-fixture:"+ticket);
     expect(first.status).toBe("queued");
     const finish = async () => {
@@ -741,11 +743,11 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     return {owner,posting,ticket,pc,version,exportId,lane,workerKey,run:first.requestId!,expected,oldRun,finish};
   }
 
-  async function pollResetPool(workerKey: string, owner: string, origin = "https://www.linkedin.com", profileVersion = "reset-pool-profile") {
+  async function pollResetPool(workerKey: string, owner: string, origin = "https://www.linkedin.com", profileVersion = "reset-pool-profile", ats = false) {
     const response = await claimQueueRoute(new Request("http://127.0.0.1/api/browser-worker/v3/claims", {
       method:"POST",headers:{Authorization:"Bearer "+workerKey,"Content-Type":"application/json"},
       body:JSON.stringify({profiles:[{candidateId:owner,profileRef:owner,profileVersion}],
-        browserSubmissionOrigins:[origin]}),
+        browserSubmissionOrigins:ats ? [] : [origin],...(ats ? {atsPreparationOrigins:[origin]} : {})}),
     }));
     if (response.status === 204) return null;
     const body = await response.json();
@@ -903,6 +905,30 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       expect(await f.oldRun()).toEqual(oldRun);
       expect((await db.client!.query("SELECT count(*)::int AS total FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].total).toBe(2);
     } finally { vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES", undefined); }
+  });
+
+  it("routes a pinned ATS ticket only to a preparation-capable PC and retains final review without a submission attempt", async () => {
+    const origin = "https://job-boards.greenhouse.io";
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal:"greenhouse", origin }]));
+    try {
+      const f = await resetFixture("unused", false, origin + "/acme/jobs/42", true);
+      expect(await pollResetPool(f.workerKey, f.owner, origin, "ats-profile", false)).toBeNull();
+      const claim = await pollResetPool(f.workerKey, f.owner, origin, "ats-profile", true);
+      expect(claim).toMatchObject({requestId:f.run,jobUrl:origin+"/acme/jobs/42",
+        browserPolicy:{kind:"ats_preparation",origin,portal:"greenhouse",jobUrl:origin+"/acme/jobs/42"}});
+      const recorded = await recordBrowserQueueResult(new Request("http://127.0.0.1/result", {headers:{
+        Authorization:"Bearer "+f.workerKey,"x-browser-worker-lease":claim!.leaseToken,
+      }}), f.run, {status:"prepared",reason:"final_review_ready"});
+      expect(recorded).toMatchObject({status:"prepared"});
+      expect((await db.client!.query("SELECT status,result->>'reason' AS reason FROM browser_worker_queue_jobs WHERE id=$1",[f.run])).rows[0])
+        .toEqual({status:"prepared",reason:"final_review_ready"});
+      expect((await db.client!.query("SELECT count(*)::int AS count FROM browser_worker_submission_attempts WHERE application_id=$1",[f.ticket])).rows[0].count)
+        .toBe(0);
+    } finally {
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED",undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",undefined);
+    }
   });
 
   it("clears a reset ticket’s current questions while retaining old reports and accepting a new report", async () => {

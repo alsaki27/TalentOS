@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
+import { APPLICATION_WORKER_ROLES, DESTRUCTIVE_MANAGER_ROLES, hasRole, requireCurrentUser, type UserProfile } from "@/lib/auth";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { isApplicationFactUuid } from "@/lib/candidateApplicationFacts";
 import { assertQueueOperatorOrigin, queueResponse } from "@/app/api/browser-worker/v3/_http";
+import { queryOne } from "@/server/db/neon";
 import { BrowserWorkerQueueError } from "@/server/services/browserWorkerQueueService";
 import { readPrepareJson } from "@/server/services/browserWorkerPrepareService";
 import { approveAiTicketAnswer, getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
@@ -15,12 +16,24 @@ function checkTicket(id: string) {
   if (!isApplicationFactUuid(id)) throw new BrowserWorkerQueueError(400, "Invalid application ID.");
 }
 
+async function assertAnswerAccess(id: string, userId: string, profile: UserProfile) {
+  const ticket = await queryOne<{ assigned_to_user_id: string | null }>(
+    `SELECT assigned_to_user_id FROM applications WHERE id=$1`, [id]);
+  if (!ticket) throw new BrowserWorkerQueueError(404, "Application ticket was not found.");
+  const canApplyGlobally = hasRole(profile, DESTRUCTIVE_MANAGER_ROLES);
+  if (!canApplyGlobally && ticket.assigned_to_user_id !== userId) {
+    throw new BrowserWorkerQueueError(403, "Only the assigned application engineer or a manager can answer this ticket.");
+  }
+  return canApplyGlobally;
+}
+
 export function GET(_request: Request, { params }: Params) {
   return queueResponse(async () => {
-    const { response } = await requireCurrentUser(APPLICATION_WORKER_ROLES);
+    const { context, response } = await requireCurrentUser(APPLICATION_WORKER_ROLES);
     if (response) return response;
     checkTicket(params.id);
-    return NextResponse.json(await getAiTicketQuestions(params.id));
+    const canApplyGlobally = await assertAnswerAccess(params.id, context.user.id, context.profile);
+    return NextResponse.json({ ...await getAiTicketQuestions(params.id), canApplyGlobally });
   });
 }
 
@@ -30,6 +43,12 @@ export function POST(request: Request, { params }: Params) {
     if (response) return response;
     assertQueueOperatorOrigin(request);
     checkTicket(params.id);
-    return NextResponse.json(await approveAiTicketAnswer(params.id, context.user.id, await readPrepareJson(request)));
+    const canApplyGlobally = await assertAnswerAccess(params.id, context.user.id, context.profile);
+    const input = await readPrepareJson(request);
+    if (input && typeof input === "object" && !Array.isArray(input) &&
+        (input as Record<string, unknown>).applyGlobally === true && !canApplyGlobally) {
+      throw new BrowserWorkerQueueError(403, "Only managers and admins can save an answer for global reuse.");
+    }
+    return NextResponse.json(await approveAiTicketAnswer(params.id, context.user.id, input));
   });
 }

@@ -6,9 +6,9 @@ import { AI_APPLY_MANUAL_REASONS } from '@/lib/aiApplyStaffHandoff';
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
-import { browserPolicySiteJoin, configuredEmployerPolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
+import { browserPolicySiteJoin, configuredBrowserRoutePolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { query, queryOne, sql } from "@/server/db/neon";
-import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
+import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, registeredAtsPreparationOrigins, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
 import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention } from "../repositories/aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "../repositories/jobEasyApplyRepository";
 import { aiApplyQueueFilterSql } from "../repositories/aiApplyQueueFiltersSql";
@@ -22,15 +22,16 @@ function checkTicket(id: unknown): asserts id is string {
 
 export async function listAiApplyCandidateWorkers(applicationId: string) {
   checkTicket(applicationId);
-  const sites = configuredEmployerPolicies();
+  const sites = configuredBrowserRoutePolicies();
   const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
   return { workers: await query<{ id: string; label: string }>(
     `SELECT w.id, w.label FROM applications a JOIN browser_worker_queue_workers w
        ON w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
      JOIN jobs j ON j.id=a.job_id
      ${browserEnabled ? browserPolicySiteJoin("$2") : ""}
-     WHERE a.id = $1 AND ${aiApplyEnrollmentSql("a")} ${browserEnabled ? `AND ((site.policy IS NULL AND ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL)
-       OR site.policy->>'origin'=ANY(w.browser_submission_origins))` : ""}
+     WHERE a.id = $1 AND ${aiApplyEnrollmentSql("a")} ${browserEnabled ? `AND ((${linkedInBrowserEnabled() ? `site.policy IS NULL AND ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL` : "FALSE"})
+       OR (site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY(w.ats_preparation_origins))
+       OR (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(w.browser_submission_origins)))` : ""}
      ORDER BY w.label,w.id`, [applicationId,...(browserEnabled ? [JSON.stringify(sites)] : [])]) };
 }
 
@@ -153,10 +154,11 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     throw new BrowserWorkerQueueError(400, "Invalid worker or handoff request ID");
   }
   const connection = sql();
-  const employerSites = configuredEmployerPolicies();
+  const employerSites = configuredBrowserRoutePolicies();
   const employerEnabled = employerSites.length > 0 || linkedInBrowserEnabled();
   const siteJoin = employerEnabled ? browserPolicySiteJoin("$6") : "";
-  const url = employerEnabled ? `coalesce(${BROWSER_QUEUE_JOB_URL_SQL},${employerJobUrlSql("site.policy")})` : BROWSER_QUEUE_JOB_URL_SQL;
+  const url = employerEnabled ? `(CASE WHEN site.policy->>'kind'='linkedin_easy_apply' THEN ${BROWSER_QUEUE_JOB_URL_SQL}
+    ELSE ${employerJobUrlSql("site.policy")} END)` : BROWSER_QUEUE_JOB_URL_SQL;
   const params: unknown[] = [applicationId, actor, "ai:" + key, workerId, pendingOnly, ...(employerEnabled ? [JSON.stringify(employerSites)] : [])];
   const poolReset = Boolean(reset && !reset.dispatching && workerId === null);
   const bulkReset = reset?.bulk;
@@ -204,7 +206,9 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
       JOIN jobs j ON j.id=a.job_id ${siteJoin}
       WHERE a.id = $1 AND ${aiApplyEnrollmentSql("a")} AND ($4::uuid IS NULL OR w.id = $4)
-        ${employerEnabled ? "AND (site.policy IS NULL OR site.policy->>'origin'=ANY(w.browser_submission_origins))" : ""}
+        ${employerEnabled ? `AND (site.policy IS NULL OR
+          (site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY(w.ats_preparation_origins)) OR
+          (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(w.browser_submission_origins)))` : ""}
       ORDER BY w.id LIMIT 2 FOR SHARE OF w
     ), existing AS MATERIALIZED (
       SELECT q.* FROM browser_worker_queue_jobs q WHERE q.requested_by=$2 AND q.idempotency_key=$3
@@ -360,6 +364,7 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
   const profiles = (input as { profiles?: { candidateId: string }[] } | null)?.profiles;
   if (!Array.isArray(profiles) || !profiles.length || profiles.some(profile => !uuid.test(profile.candidateId))) return false;
   const origins = registeredBrowserOrigins(input);
+  const atsOrigins = registeredAtsPreparationOrigins(input);
   const pending = await queryOne<{ applicationId: string; actor: string; workerId: string; runId: string; createdAt: string }>(`
     SELECT a.id AS "applicationId", h.requested_by AS actor, w.id AS "workerId", e.id AS "runId",
       h.created_at::text AS "createdAt"
@@ -373,11 +378,15 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
         AND r.reason=h.reason AND r.created_at=h.created_at ORDER BY r.id DESC LIMIT 1) e ON true
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND ${aiApplyEnrollmentSql("a")}
       AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
-      AND (site.policy IS NULL OR (site.policy->>'origin'=ANY($3::text[]) AND site.policy->>'origin'=ANY(w.browser_submission_origins)))
+      AND (site.policy IS NULL OR
+        (site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY($5::text[]) AND
+          site.policy->>'origin'=ANY(w.ats_preparation_origins)) OR
+        (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY($3::text[]) AND
+          site.policy->>'origin'=ANY(w.browser_submission_origins)))
       AND NOT ${pcCompletingAiSubmissionSql}
       AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs busy WHERE busy.worker_id=w.id AND busy.status='leased')
     ORDER BY h.created_at,h.application_id LIMIT 1`,
-  [workerHash(request),profiles.map(profile => profile.candidateId),origins,JSON.stringify(configuredEmployerPolicies())]);
+  [workerHash(request),profiles.map(profile => profile.candidateId),origins,JSON.stringify(configuredBrowserRoutePolicies()),atsOrigins]);
   if (!pending) return false;
   try {
     const result = await routeAiApplyTicket(pending.applicationId, pending.actor, "reset-pickup:" + pending.runId,

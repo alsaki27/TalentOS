@@ -1,0 +1,81 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { GET, POST } from "@/app/api/applications/[id]/ai-apply-answer/route";
+
+const mocks = vi.hoisted(() => ({
+  requireCurrentUser: vi.fn(), queryOne: vi.fn(), getQuestions: vi.fn(), approve: vi.fn(),
+}));
+vi.mock("@/lib/auth", () => ({
+  APPLICATION_WORKER_ROLES: ["admin", "manager", "application_engineer"],
+  DESTRUCTIVE_MANAGER_ROLES: ["admin", "manager"],
+  hasRole: (profile: { role: string }, roles: string[]) => roles.includes(profile.role),
+  requireCurrentUser: mocks.requireCurrentUser,
+}));
+vi.mock("@/server/db/neon", () => ({ queryOne: mocks.queryOne }));
+vi.mock("@/server/services/aiApplyTicketAnswers", () => ({
+  getAiTicketQuestions: mocks.getQuestions, approveAiTicketAnswer: mocks.approve,
+}));
+
+const applicationId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const assignedAe = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const otherAe = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const manager = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const params = { params: { id: applicationId } };
+const userContext = (id: string, role: string) => ({
+  context: { user: { id }, profile: { user_id: id, role, role_variant: null, is_active: true } }, response: null,
+});
+const get = () => GET(new Request(`http://localhost/api/applications/${applicationId}/ai-apply-answer`), params);
+const post = (body: object) => POST(new Request(
+  `http://localhost/api/applications/${applicationId}/ai-apply-answer`, {
+    method: "POST", headers: { Origin: "http://localhost", "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }), params);
+
+beforeEach(() => {
+  vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+  vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
+  mocks.requireCurrentUser.mockResolvedValue(userContext(assignedAe, "application_engineer"));
+  mocks.queryOne.mockResolvedValue({ assigned_to_user_id: assignedAe });
+  mocks.getQuestions.mockResolvedValue({ candidateId: "candidate", questions: ["Can work onsite?"] });
+  mocks.approve.mockResolvedValue({ approved: true });
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
+
+it("limits question reads to the assigned AE or a manager and exposes global permission", async () => {
+  const assigned = await get();
+  expect(assigned.status).toBe(200);
+  expect(await assigned.json()).toMatchObject({ questions: ["Can work onsite?"], canApplyGlobally: false });
+
+  mocks.requireCurrentUser.mockResolvedValueOnce(userContext(otherAe, "application_engineer"));
+  expect((await get()).status).toBe(403);
+  expect(mocks.getQuestions).toHaveBeenCalledTimes(1);
+
+  mocks.requireCurrentUser.mockResolvedValueOnce(userContext(manager, "manager"));
+  mocks.queryOne.mockResolvedValueOnce({ assigned_to_user_id: null });
+  expect(await (await get()).json()).toMatchObject({ canApplyGlobally: true });
+});
+
+it("blocks an unassigned or other AE's write before saving an answer", async () => {
+  mocks.requireCurrentUser.mockResolvedValueOnce(userContext(otherAe, "application_engineer"));
+  expect((await post({ question: "Can work onsite?", valueType: "boolean", answer: true })).status).toBe(403);
+  expect(mocks.approve).not.toHaveBeenCalled();
+
+  mocks.requireCurrentUser.mockResolvedValueOnce(userContext(assignedAe, "application_engineer"));
+  mocks.queryOne.mockResolvedValueOnce({ assigned_to_user_id: null });
+  expect((await post({ question: "Can work onsite?", valueType: "boolean", answer: true })).status).toBe(403);
+  expect(mocks.approve).not.toHaveBeenCalled();
+});
+
+it("allows candidate-scoped answers for the assigned AE and reserves global reuse for managers", async () => {
+  const local = await post({ question: "Can work onsite?", valueType: "boolean", answer: true, applyGlobally: false });
+  expect(local.status).toBe(200);
+  expect(mocks.approve).toHaveBeenCalledWith(applicationId, assignedAe,
+    { question: "Can work onsite?", valueType: "boolean", answer: true, applyGlobally: false });
+
+  mocks.requireCurrentUser.mockResolvedValueOnce(userContext(assignedAe, "application_engineer"));
+  expect((await post({ question: "Can work onsite?", valueType: "boolean", answer: true, applyGlobally: true })).status).toBe(403);
+  expect(mocks.approve).toHaveBeenCalledTimes(1);
+
+  mocks.requireCurrentUser.mockResolvedValueOnce(userContext(manager, "manager"));
+  mocks.queryOne.mockResolvedValueOnce({ assigned_to_user_id: assignedAe });
+  expect((await post({ question: "Can work onsite?", valueType: "boolean", answer: true, applyGlobally: true })).status).toBe(200);
+  expect(mocks.approve).toHaveBeenCalledTimes(2);
+});
