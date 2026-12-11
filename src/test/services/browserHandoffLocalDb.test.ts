@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import { aeHandoffAction, listAeAssist, pollBrowserHandoff, reportBrowserHandoff, workerHandoffAction } from
   "@/server/services/browserHandoffService";
 
@@ -10,12 +10,18 @@ const explicitlyLocal = process.env.RUN_LOCAL_HANDOFF_DB_TESTS === "true" && (()
   try { return ["127.0.0.1", "localhost"].includes(new URL(localUrl).hostname); }
   catch { return false; }
 })();
+const schema = `browser_handoff_${randomUUID().replaceAll("-", "")}`;
 
 it.skipIf(!explicitlyLocal)("claims, focuses, resumes a gate, and audits a real PostgreSQL handoff transaction", async () => {
   const client = new Client({ connectionString: localUrl });
   await client.connect();
   try {
-    await client.query(`CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text);
+    const serviceUrl = new URL(localUrl);
+    serviceUrl.searchParams.set("options", `-c search_path=${schema}`);
+    vi.stubEnv("DATABASE_URL", serviceUrl.toString());
+    vi.stubEnv("AE_LIVE_HANDOFF_ENABLED", "true");
+    await client.query(`CREATE SCHEMA ${schema}; SET search_path=${schema};
+      CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text);
       CREATE TABLE candidates(id uuid PRIMARY KEY,name text);
       CREATE TABLE jobs(id uuid PRIMARY KEY,title text,company text);
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,assigned_to_user_id uuid,
@@ -41,7 +47,6 @@ it.skipIf(!explicitlyLocal)("claims, focuses, resumes a gate, and audits a real 
       VALUES($1,$2,$3,$4,$5,'leased',$6,now()+interval '5 minutes','v1','ai_apply',
         'https://www.linkedin.com/jobs/view/123/', '{"kind":"linkedin_easy_apply"}',1)`,
       [requestId, workerId, applicationId, candidateId, jobId, hash(lease)]);
-    process.env.AE_LIVE_HANDOFF_ENABLED = "true";
     const request = new Request("http://localhost", { headers: { Authorization: `Bearer ${credential}`,
       "X-Browser-Worker-Lease": lease } });
     const created = await reportBrowserHandoff(request, requestId,
@@ -71,6 +76,8 @@ it.skipIf(!explicitlyLocal)("claims, focuses, resumes a gate, and audits a real 
     await expect(aeHandoffAction(next.ticketId, aeId, false, { action: "submit" })).rejects.toMatchObject({ status: 400 });
     expect((await aeHandoffAction(next.ticketId, otherAeId, true, { action: "claim" })).status).toBe("claimed");
   } finally {
+    await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
     await client.end();
+    vi.unstubAllEnvs();
   }
 });
