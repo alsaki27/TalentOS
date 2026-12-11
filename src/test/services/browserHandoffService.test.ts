@@ -59,11 +59,16 @@ it("renews only a live worker lease and allows a duplicate completion acknowledg
 
 it("shows assigned review work but rejects AE-triggered worker submission", async () => {
   mocks.query.mockImplementation(async (statement: string) => statement.includes("SELECT t.id,t.phase")
-    ? [{ id: ticketId }] : statement.includes("SELECT a.id AS application_id")
+    ? [{ id: ticketId }] : statement.includes("SELECT a.id AS application_id,a.app_number,a.candidate_id")
+      ? [] : statement.includes("SELECT a.id AS application_id")
       ? [{ application_id: requestId }] : []);
   const desk = await listAeAssist(aeId, false);
   expect(desk).toMatchObject({ viewerId: aeId, handoffs: [{ id: ticketId }], reviewTickets: [{ application_id: requestId }] });
   expect(mocks.query.mock.calls.find(call => call[0].includes("SELECT t.id,t.phase"))?.[1]).toEqual([aeId, false]);
+  const answerQuery = mocks.query.mock.calls.find(call => call[0].includes("a.candidate_id,c.name AS candidate_name"));
+  expect(answerQuery?.[0]).toContain("COALESCE(a.application_stage,a.ae_stage)='ready_for_application'");
+  expect(answerQuery?.[0]).toContain("a.assigned_to_user_id=$1");
+  expect(answerQuery?.[1]).toEqual([aeId, false]);
   await expect(aeHandoffAction(ticketId, aeId, false, { action: "submit" }))
     .rejects.toMatchObject({ status: 400 });
   await expect(reportBrowserHandoff(worker(`jobs/${requestId}/handoff`), requestId,
@@ -74,8 +79,24 @@ it("shows assigned review work but rejects AE-triggered worker submission", asyn
 
 it("keeps assigned review tickets visible before the live handoff flag or migration is enabled", async () => {
   vi.stubEnv("AE_LIVE_HANDOFF_ENABLED", "false");
-  mocks.query.mockResolvedValue([{ application_id: requestId }]);
+  mocks.query.mockImplementation(async (statement: string) => statement.includes("a.app_number,a.candidate_id")
+    ? [] : [{ application_id: requestId }]);
   const desk = await listAeAssist(aeId, false);
   expect(desk).toMatchObject({ enabled: false, handoffs: [], reviewTickets: [{ application_id: requestId }] });
-  expect(mocks.query).toHaveBeenCalledTimes(1);
+  expect(mocks.query).toHaveBeenCalledTimes(2);
+});
+
+it("omits stale or empty answer tickets and scopes candidate lookups to the AE", async () => {
+  mocks.query.mockImplementation(async (statement: string) => statement.includes("a.app_number,a.candidate_id")
+    ? [{ application_id: requestId, candidate_id: gateKey }]
+    : statement.includes("SELECT a.id AS application_id") ? [] : []);
+  mocks.queryOne.mockResolvedValue(null);
+
+  const desk = await listAeAssist(aeId, false);
+
+  expect(desk.answerTickets).toEqual([]);
+  const candidateQuery = mocks.query.mock.calls.find(call => call[0].includes("a.app_number,a.candidate_id"));
+  expect(candidateQuery?.[0]).toContain("a.assigned_to_user_id=$1");
+  expect(candidateQuery?.[1]).toEqual([aeId, false]);
+  expect(mocks.queryOne).toHaveBeenCalledTimes(1);
 });

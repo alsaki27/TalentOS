@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { aiApplyTicketAnswerNotice } from "@/lib/aiApplyTicketAnswerNotice";
 import { aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyTicketAnswerRequest } from "@/lib/aiApplyTicketAnswerRequest";
@@ -16,6 +16,7 @@ const kindLabels: Record<ApplicationFactValueKind, string> = {
 };
 
 export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, requestedQuestion }: { candidateId: string; applicationId: string; appNumber: number | null; requestedQuestion: string | null }) {
+  const headingId = useId();
   const [questions, setQuestions] = useState<string[]>([]);
   const [portalOptions, setPortalOptions] = useState<ReportedQuestionChoices[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
@@ -102,8 +103,8 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
     finally { sending.current = false; setSaving(false); }
   }
 
-  return <section ref={panel} tabIndex={-1} className="card" style={{ marginBottom: 16, scrollMarginTop: 80 }} aria-labelledby="ai-apply-answer-heading">
-    <h3 id="ai-apply-answer-heading">AI Auto Apply questions{appNumber ? ` · A#${appNumber}` : ""}</h3>
+  return <section ref={panel} tabIndex={-1} className="card" style={{ marginBottom: 16, scrollMarginTop: 80 }} aria-labelledby={headingId}>
+    <h3 id={headingId}>AI Auto Apply questions{appNumber ? ` · A#${appNumber}` : ""}</h3>
     {loading && <p role="status">Loading questions…</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}

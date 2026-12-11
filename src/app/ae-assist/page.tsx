@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./page.module.css";
+import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
 
 type Handoff = {
   id: string; phase: "gate"; reason: string; origin: string;
@@ -16,7 +17,11 @@ type ReviewTicket = {
   application_id: string; app_number: number | null; ae_stage: string;
   candidate_id: string; candidate_name: string; job_title: string; company_name: string;
 };
-type Desk = { enabled: boolean; viewerId: string; handoffs: Handoff[]; reviewTickets: ReviewTicket[] };
+type AnswerTicket = {
+  application_id: string; app_number: number | null; candidate_id: string;
+  candidate_name: string; job_title: string; company_name: string; questions: string[];
+};
+type Desk = { enabled: boolean; viewerId: string; handoffs: Handoff[]; reviewTickets: ReviewTicket[]; answerTickets: AnswerTicket[] };
 const active = new Set(["claimed", "focus_requested", "focused"]);
 
 function readable(reason: string) {
@@ -101,9 +106,20 @@ export default function AeAssistPage() {
     {error && <p className={styles.error} role="alert">{error}</p>}
     {notice && <p className={styles.notice} role="status">{notice}</p>}
     {desk && !desk.enabled && <p className={styles.notice} role="status">Live browser assistance is disabled here. Assigned AE review and application tickets remain available below.</p>}
+    <section className={styles.section} aria-label="Answer-needed tickets">
+      <div className={styles.heading}><h2>Answer needed</h2><span>{desk?.answerTickets.length ?? 0} open</span></div>
+      <p className={styles.help}>Answer from candidate-provided facts. Answers apply to this candidate unless you explicitly choose eligible global reuse.</p>
+      {desk && !desk.answerTickets.length && <p>No candidate answers are waiting.</p>}
+      {desk?.answerTickets.map(ticket => <article className={styles.ticket} key={ticket.application_id}>
+        <strong>{ticket.candidate_name}</strong>
+        <p>{ticket.app_number ? `A#${ticket.app_number} · ` : ""}{ticket.job_title} · {ticket.company_name}</p>
+        <AiApplyTicketAnswer candidateId={ticket.candidate_id} applicationId={ticket.application_id}
+          appNumber={ticket.app_number} requestedQuestion={null} />
+      </article>)}
+    </section>
     <section className={styles.section} aria-label="Live help tickets">
       <div className={styles.heading}><h2>Live help</h2><span>{desk?.handoffs.length ?? 0} open</span></div>
-      <p className={styles.help}>Claim a ticket to focus its exact tab on the mapped PC. Connect to that PC through Chrome Remote Desktop and select the computer named below. AEs may clear the reported gate; only the user performs final Apply.</p>
+      <p className={styles.help}>Open the assigned lab PC in the organization’s configured remote-access session, then claim the ticket and focus its exact tab. AEs may clear the reported gate; only the user performs final Apply.</p>
       {!desk && !error && <p role="status">Loading live tickets…</p>}
       {desk && !desk.handoffs.length && <p>No live browser help is waiting.</p>}
       {desk?.handoffs.map(ticket => {
@@ -119,7 +135,6 @@ export default function AeAssistPage() {
           {held && <p className={styles.meta}>Claimed by {ticket.ae_name || "another AE"}.</p>}
           <div className={styles.actions}>
             <Link href={`/application-queue?applicationId=${encodeURIComponent(ticket.application_id)}`}>Review application</Link>
-            <a href="https://remotedesktop.google.com/access" target="_blank" rel="noopener noreferrer">Connect to PC</a>
             {!ticket.ae_user_id && ticket.status === "queued" && <button disabled={busyRow} onClick={() => void action(ticket,"claim")}>Claim & open live tab</button>}
             {mine && ticket.status === "claimed" && <button disabled={busyRow} onClick={() => void action(ticket,"focus")}>Open live tab</button>}
             {mine && ticket.status === "focused" && ticket.phase === "gate" && <button disabled={busyRow} onClick={() => void action(ticket,"resume")}>Done, verify & resume</button>}
