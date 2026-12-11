@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./page.module.css";
 import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
+import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 
 type Handoff = {
   id: string; phase: "gate"; reason: string; origin: string;
@@ -19,9 +20,12 @@ type ReviewTicket = {
 };
 type AnswerTicket = {
   application_id: string; app_number: number | null; candidate_id: string;
-  candidate_name: string; job_title: string; company_name: string; questions: string[];
+  candidate_name: string; job_title: string; company_name: string;
+  assigned_to_user_id: string | null; assignee_name?: string | null; questions?: string[];
+  runId?: string; missingQuestionChoices?: ReportedQuestionChoices[];
 };
-type Desk = { enabled: boolean; viewerId: string; handoffs: Handoff[]; reviewTickets: ReviewTicket[]; answerTickets: AnswerTicket[] };
+type Desk = { enabled: boolean; viewerId: string; canManageAssignments: boolean;
+  handoffs: Handoff[]; reviewTickets: ReviewTicket[]; answerTickets: AnswerTicket[] };
 const active = new Set(["claimed", "focus_requested", "focused"]);
 
 function readable(reason: string) {
@@ -97,6 +101,24 @@ export default function AeAssistPage() {
     } finally { busy.current = false; setPending(null); }
   }
 
+  async function claimAnswerTicket(ticket: AnswerTicket) {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(ticket.application_id); setError(""); setNotice("");
+    try {
+      const response = await fetch(`/api/ae-assist/answer-tickets/${ticket.application_id}/claim`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Ticket was claimed by someone else. Refresh the desk.");
+      setNotice("Answer ticket assigned to you. Review the question and enter the candidate-provided answer.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not claim this answer ticket.");
+      await load().catch(() => undefined);
+    } finally { busy.current = false; setPending(null); }
+  }
+
   return <main className={styles.page}>
     <header className={styles.header}>
       <div><p className={styles.eyebrow}>AI Apply Queue</p><h1>AE assist desk</h1>
@@ -108,18 +130,24 @@ export default function AeAssistPage() {
     {desk && !desk.enabled && <p className={styles.notice} role="status">Live browser assistance is disabled here. Assigned AE review and application tickets remain available below.</p>}
     <section className={styles.section} aria-label="Answer-needed tickets">
       <div className={styles.heading}><h2>Answer needed</h2><span>{desk?.answerTickets.length ?? 0} open</span></div>
-      <p className={styles.help}>Answer from candidate-provided facts. Answers apply to this candidate unless you explicitly choose eligible global reuse.</p>
+      <p className={styles.help}>Answer from candidate-provided facts. Claim an unassigned ticket before answering; only managers and admins can save eligible global answers.</p>
       {desk && !desk.answerTickets.length && <p>No candidate answers are waiting.</p>}
       {desk?.answerTickets.map(ticket => <article className={styles.ticket} key={ticket.application_id}>
         <strong>{ticket.candidate_name}</strong>
         <p>{ticket.app_number ? `A#${ticket.app_number} · ` : ""}{ticket.job_title} · {ticket.company_name}</p>
-        <AiApplyTicketAnswer candidateId={ticket.candidate_id} applicationId={ticket.application_id}
-          appNumber={ticket.app_number} requestedQuestion={null} />
+        {ticket.assigned_to_user_id === null && !desk.canManageAssignments
+          ? <div className={styles.actions}><button disabled={pending === ticket.application_id}
+              onClick={() => void claimAnswerTicket(ticket)}>{pending === ticket.application_id ? "Claiming…" : "Claim to answer"}</button></div>
+          : <AiApplyTicketAnswer candidateId={ticket.candidate_id} applicationId={ticket.application_id}
+              appNumber={ticket.app_number} requestedQuestion={null}
+              initialCandidateId={ticket.candidate_id} initialQuestions={ticket.questions ?? []}
+              initialRunId={ticket.runId ?? null} initialMissingQuestionChoices={ticket.missingQuestionChoices ?? []}
+              initialCanApplyGlobally={desk.canManageAssignments} />}
       </article>)}
     </section>
     <section className={styles.section} aria-label="Live help tickets">
       <div className={styles.heading}><h2>Live help</h2><span>{desk?.handoffs.length ?? 0} open</span></div>
-      <p className={styles.help}>Open the assigned lab PC in the organization’s configured remote-access session, then claim the ticket and focus its exact tab. AEs may clear the reported gate; only the user performs final Apply.</p>
+      <p className={styles.help}>Live tickets require an AE at the assigned lab PC. Use your team’s remote-access setup if one is available; otherwise handle the ticket on-site. Claiming a ticket focuses its exact tab. Only the user performs final Apply.</p>
       {!desk && !error && <p role="status">Loading live tickets…</p>}
       {desk && !desk.handoffs.length && <p>No live browser help is waiting.</p>}
       {desk?.handoffs.map(ticket => {

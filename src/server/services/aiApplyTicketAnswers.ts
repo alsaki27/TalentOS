@@ -7,9 +7,12 @@ import { exactReportedOption, parseReportedQuestionChoices } from "@/lib/applica
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
 import { noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
-import { queryOne, sql } from "@/server/db/neon";
+import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError } from "./browserWorkerQueueService";
-import { listCandidateApplicationFacts, loadApplicationFactProfile, pendingReportedQuestions } from "./candidateApplicationFactsService";
+import {
+  listCandidateApplicationFacts, listCandidateApplicationFactsForCandidates, listGlobalApplicationAnswers,
+  loadApplicationFactProfile, loadApplicationFactProfiles, pendingReportedQuestions,
+} from "./candidateApplicationFactsService";
 
 // Choose the latest attempt before testing its status. An old block must not grant
 // write access after a different PC takes the ticket or the posting changes.
@@ -35,6 +38,18 @@ async function ticketQuestions(applicationId: string) {
   if (!run || !Array.isArray(run.questions)) return null;
   const [profile, facts] = await Promise.all([loadApplicationFactProfile(run.candidate_id), listCandidateApplicationFacts(run.candidate_id)]);
   if (!profile) return null;
+  const questionData = await deriveTicketQuestions(run, profile, facts);
+  if (!questionData) return null;
+  return { run, facts, ...questionData };
+}
+
+async function deriveTicketQuestions(
+  run: { candidate_id: string; completed_at: string | Date; questions: string[]; choice_reports: unknown;
+    screening_reported_at: string | Date | null },
+  profile: NonNullable<Awaited<ReturnType<typeof loadApplicationFactProfile>>>,
+  facts: Awaited<ReturnType<typeof listCandidateApplicationFacts>>,
+  globalAnswerSnapshot?: Awaited<ReturnType<typeof listGlobalApplicationAnswers>>,
+) {
   const reported = [...new Set(run.questions.filter(q => typeof q === "string" && q.trim() && q.length <= 400))];
   const choiceReports = parseReportedQuestionChoices(run.choice_reports, reported);
   if (!choiceReports) return null;
@@ -43,8 +58,9 @@ async function ticketQuestions(applicationId: string) {
   const screeningReportedAt = new Map<string, number>();
   if (observed !== null) for (const question of reported) screeningReportedAt.set(applicationQuestionKey(question), observed);
   for (const key of choicesByKey.keys()) screeningReportedAt.set(key, new Date(run.completed_at).getTime());
-  const pending = await pendingReportedQuestions(run.candidate_id, profile, facts, reported, screeningReportedAt, choicesByKey);
-  return { run, facts, reported, choiceReports, pending: reported.filter(q => pending.has(q)) };
+  const pending = await pendingReportedQuestions(run.candidate_id, profile, facts, reported, screeningReportedAt, choicesByKey,
+    globalAnswerSnapshot);
+  return { reported, choiceReports, pending: reported.filter(q => pending.has(q)) };
 }
 
 export async function getAiTicketQuestions(applicationId: string) {
@@ -53,6 +69,42 @@ export async function getAiTicketQuestions(applicationId: string) {
   return { candidateId: data?.run.candidate_id ?? null, questions: data?.pending ?? [],
     ...(data && choices.length ? { runId: data.run.id, missingQuestionChoices: choices } : {}),
   };
+}
+
+/** Return current answer-needed questions for many applications with bounded batch DB reads. */
+export async function getAiTicketQuestionsForApplications(applicationIds: readonly string[]) {
+  const ids = [...new Set(applicationIds.filter(id => typeof id === "string" && id.trim()))];
+  if (!ids.length) return new Map<string, Awaited<ReturnType<typeof getAiTicketQuestions>>>();
+  const batchCurrentBlock = currentBlock.replace("WHERE a.id = $1", "WHERE a.id = ANY($1::uuid[])");
+  const runs = await query<{
+    application_id: string; candidate_id: string; job_id: string; id: string; completed_at: string | Date;
+    questions: string[]; choice_reports: unknown; screening_reported_at: string | Date | null;
+    reason: "missing_required_answers" | "missing_verified_contact";
+  }>(`${batchCurrentBlock.replace("SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,",
+    "SELECT a.id AS application_id, a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,")}`,
+  [ids]);
+  const results = new Map<string, Awaited<ReturnType<typeof getAiTicketQuestions>>>();
+  if (!runs.length) return results;
+
+  const candidateIds = [...new Set(runs.map(run => run.candidate_id))];
+  const [profiles, factsByCandidate, globalAnswers] = await Promise.all([
+    loadApplicationFactProfiles(candidateIds),
+    listCandidateApplicationFactsForCandidates(candidateIds),
+    listGlobalApplicationAnswers(),
+  ]);
+  for (const run of runs) {
+    const profile = profiles.get(run.candidate_id);
+    const candidateFacts = factsByCandidate.get(run.candidate_id) ?? [];
+    if (!profile || !Array.isArray(run.questions)) continue;
+    const questionData = await deriveTicketQuestions(run, profile, candidateFacts, globalAnswers);
+    if (!questionData) continue;
+    const choices = questionData.choiceReports.filter(report => questionData.pending.includes(report.question));
+    if (!questionData.pending.length) continue;
+    results.set(run.application_id, { candidateId: run.candidate_id, questions: questionData.pending,
+      ...(choices.length ? { runId: run.id, missingQuestionChoices: choices } : {}),
+    });
+  }
+  return results;
 }
 
 export async function isAiRunAnswerSetReady(applicationId: string, runId: string) {

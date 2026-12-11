@@ -1,6 +1,6 @@
 import { query, queryOne } from "@/server/db/neon";
 import { BrowserWorkerQueueError, leaseHash, workerHash } from "./browserWorkerQueueService";
-import { getAiTicketQuestions } from "./aiApplyTicketAnswers";
+import { getAiTicketQuestionsForApplications } from "./aiApplyTicketAnswers";
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const REASON = /^[a-z0-9_]{1,100}$/;
@@ -183,30 +183,35 @@ export async function listAeAssist(actor: string, manager: boolean) {
         AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
         AND ($2::boolean OR a.assigned_to_user_id=$1)
       ORDER BY a.updated_at ASC,a.id LIMIT 100`, [actor, manager]),
-    query(`SELECT a.id AS application_id,a.app_number,a.candidate_id,c.name AS candidate_name,
-        j.title AS job_title,j.company AS company_name
+    query(`SELECT a.id AS application_id,a.app_number,a.candidate_id,a.assigned_to_user_id,
+        c.name AS candidate_name,j.title AS job_title,j.company AS company_name,p.display_name AS assignee_name
       FROM applications a JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
       JOIN LATERAL (
         SELECT * FROM browser_worker_queue_jobs
         WHERE application_id=a.id
         ORDER BY created_at DESC,id DESC LIMIT 1
       ) q ON true
+      LEFT JOIN profiles p ON p.user_id=a.assigned_to_user_id
       WHERE COALESCE(a.application_stage,a.ae_stage)='ready_for_application'
         AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
         AND j.is_active
         AND q.queue_lane='ai_apply' AND q.status='needs_human'
         AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
-        AND jsonb_typeof(q.result->'missingQuestions')='array'
-        AND jsonb_array_length(q.result->'missingQuestions')>0
+        AND CASE WHEN jsonb_typeof(q.result->'missingQuestions')='array' THEN jsonb_array_length(q.result->'missingQuestions')>0 ELSE false END
         AND q.candidate_id=a.candidate_id AND q.job_id=a.job_id
-        AND ($2::boolean OR a.assigned_to_user_id=$1)
+        AND ($2::boolean OR a.assigned_to_user_id=$1 OR a.assigned_to_user_id IS NULL)
       ORDER BY a.updated_at ASC,a.id LIMIT 100`, [actor, manager]),
   ]);
-  const answerTickets = (await Promise.all(answerCandidates.map(async (ticket) => {
-    const answers = await getAiTicketQuestions(ticket.application_id);
-    return answers.questions.length ? { ...ticket, questions: answers.questions } : null;
-  }))).filter((ticket) => ticket !== null);
-  return { enabled: liveEnabled, viewerId: actor, handoffs, reviewTickets, answerTickets };
+  const answerableIds = answerCandidates.filter(ticket => manager || ticket.assigned_to_user_id === actor)
+    .map(ticket => ticket.application_id);
+  const answerData = await getAiTicketQuestionsForApplications(answerableIds);
+  const answerTickets = answerCandidates.flatMap(ticket => {
+    const canReadQuestions = manager || ticket.assigned_to_user_id === actor;
+    const answers = canReadQuestions ? answerData.get(ticket.application_id) : undefined;
+    if (canReadQuestions && (!answers || !answers.questions.length)) return [];
+    return [{ ...ticket, ...(answers ?? {}) }];
+  });
+  return { enabled: liveEnabled, viewerId: actor, canManageAssignments: manager, handoffs, reviewTickets, answerTickets };
 }
 
 export async function aeHandoffAction(ticketId: string, actor: string, manager: boolean, input: unknown) {

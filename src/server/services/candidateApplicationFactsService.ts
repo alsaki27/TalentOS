@@ -53,7 +53,7 @@ interface MissingApplicationQuestion {
   ambiguousChoices?: string[];
 }
 
-interface GlobalApplicationAnswer {
+export interface GlobalApplicationAnswer {
   id: string;
   question: string;
   questionKey: string;
@@ -92,6 +92,17 @@ export async function loadApplicationFactProfile(candidateId: string): Promise<A
   );
 }
 
+/** Load profiles for a ticket batch in one query; the map omits missing candidates. */
+export async function loadApplicationFactProfiles(candidateIds: readonly string[]): Promise<Map<string, ApplicationFactProfile>> {
+  const ids = [...new Set(candidateIds.filter(Boolean))];
+  if (!ids.length) return new Map();
+  const rows = await query<ApplicationFactProfile & { id: string }>(
+    `SELECT id, ${Object.keys(APPLICATION_FACT_PROFILE_FIELDS).join(", ")} FROM candidates WHERE id = ANY($1::uuid[])`,
+    [ids],
+  );
+  return new Map(rows.map(({ id, ...profile }) => [id, profile]));
+}
+
 export async function listCandidateApplicationFacts(
   candidateId: string,
   _jobId?: string,
@@ -109,7 +120,35 @@ export async function listCandidateApplicationFacts(
   return facts.map(asFact);
 }
 
-async function listGlobalApplicationAnswers(): Promise<GlobalApplicationAnswer[]> {
+/** Load latest facts for several candidates in one query while enforcing the existing per-candidate cap. */
+export async function listCandidateApplicationFactsForCandidates(
+  candidateIds: readonly string[],
+): Promise<Map<string, CandidateApplicationFact[]>> {
+  const ids = [...new Set(candidateIds.filter(Boolean))];
+  if (!ids.length) return new Map();
+  const facts = await query<FactRow & { candidateIndex: number }>(
+    `WITH current_facts AS (
+      SELECT DISTINCT ON (id) ${columns}
+      FROM candidate_application_facts WHERE candidate_id = ANY($1::uuid[])
+      ORDER BY id, revision DESC
+    ), bounded AS (
+      SELECT current_facts.*, row_number() OVER (PARTITION BY "candidateId" ORDER BY section, question, id) AS "candidateIndex"
+      FROM current_facts
+    ) SELECT * FROM bounded WHERE "candidateIndex" <= ${maxFacts + 1}
+      ORDER BY "candidateId", section, question, id`,
+    [ids],
+  );
+  const grouped = new Map<string, CandidateApplicationFact[]>();
+  for (const row of facts) {
+    if (row.candidateIndex > maxFacts) throw new Error("Application answer bank exceeds its fact limit.");
+    const candidateFacts = grouped.get(row.candidateId) ?? [];
+    candidateFacts.push(asFact(row));
+    grouped.set(row.candidateId, candidateFacts);
+  }
+  return grouped;
+}
+
+export async function listGlobalApplicationAnswers(): Promise<GlobalApplicationAnswer[]> {
   try {
     const rows = await query<GlobalApplicationAnswer>(
       `SELECT id, question, question_key AS "questionKey", value_kind AS "valueKind",
@@ -129,7 +168,7 @@ async function listGlobalApplicationAnswers(): Promise<GlobalApplicationAnswer[]
 function mergeGlobalApplicationAnswers(
   resolved: ApprovedApplicationAnswers,
   facts: CandidateApplicationFact[],
-  globalAnswers: GlobalApplicationAnswer[],
+  globalAnswers: readonly GlobalApplicationAnswer[],
   candidateId: string,
   questions: readonly string[],
 ): ApprovedApplicationAnswers {
@@ -317,8 +356,9 @@ export async function pendingReportedQuestions(
   candidateId: string, profile: ApplicationFactProfile, facts: CandidateApplicationFact[],
   questions: string[], screeningReportedAt: ReadonlyMap<string, number>,
   choiceReports: ReadonlyMap<string, ReportedQuestionChoices> = new Map(),
+  globalAnswerSnapshot?: readonly GlobalApplicationAnswer[],
 ): Promise<Set<string>> {
-  const globalAnswers = await listGlobalApplicationAnswers();
+  const globalAnswers = globalAnswerSnapshot ?? await listGlobalApplicationAnswers();
   const resolved = mergeGlobalApplicationAnswers(
     resolveApplicationFacts(facts, candidateId, "", profile, questions), facts, globalAnswers, candidateId, questions,
   );
