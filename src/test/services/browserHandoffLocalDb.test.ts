@@ -11,7 +11,7 @@ const explicitlyLocal = process.env.RUN_LOCAL_HANDOFF_DB_TESTS === "true" && (()
   catch { return false; }
 })();
 
-it.skipIf(!explicitlyLocal)("claims, focuses, resumes, and audits a real PostgreSQL handoff transaction", async () => {
+it.skipIf(!explicitlyLocal)("claims, focuses, resumes a gate, and audits a real PostgreSQL handoff transaction", async () => {
   const client = new Client({ connectionString: localUrl });
   await client.connect();
   try {
@@ -45,7 +45,7 @@ it.skipIf(!explicitlyLocal)("claims, focuses, resumes, and audits a real Postgre
     const request = new Request("http://localhost", { headers: { Authorization: `Bearer ${credential}`,
       "X-Browser-Worker-Lease": lease } });
     const created = await reportBrowserHandoff(request, requestId,
-      { gateKey, phase: "review", reason: "final_review_ready", origin: "https://www.linkedin.com", profileVersion: "v1" });
+      { gateKey, phase: "gate", reason: "captcha_required", origin: "https://www.linkedin.com", profileVersion: "v1" });
     expect(created.status).toBe("queued");
     const desk = await listAeAssist(aeId, false);
     expect(desk.handoffs).toHaveLength(1);
@@ -55,19 +55,20 @@ it.skipIf(!explicitlyLocal)("claims, focuses, resumes, and audits a real Postgre
     expect((await aeHandoffAction(created.ticketId, aeId, false, { action: "focus" })).status).toBe("focus_requested");
     expect((await pollBrowserHandoff(request, created.ticketId)).status).toBe("focus_requested");
     expect((await workerHandoffAction(request, created.ticketId, { action: "focused" })).status).toBe("focused");
-    expect((await aeHandoffAction(created.ticketId, aeId, false, { action: "submit" })).status).toBe("submit_requested");
+    await expect(aeHandoffAction(created.ticketId, aeId, false, { action: "submit" })).rejects.toMatchObject({ status: 400 });
+    expect((await aeHandoffAction(created.ticketId, aeId, false, { action: "resume" })).status).toBe("resume_requested");
     expect((await workerHandoffAction(request, created.ticketId, { action: "resolved" })).status).toBe("resolved");
     const events = await client.query("SELECT action FROM browser_handoff_events WHERE ticket_id=$1 ORDER BY id", [created.ticketId]);
-    expect(events.rows.map(row => row.action)).toEqual(["detected", "claim", "focus", "focused", "submit", "resolved"]);
+    expect(events.rows.map(row => row.action)).toEqual(["detected", "claim", "focus", "focused", "resume", "resolved"]);
     const next = await reportBrowserHandoff(request, requestId,
-      { gateKey: randomUUID(), phase: "review", reason: "final_review_ready", origin: "https://www.linkedin.com", profileVersion: "v1" });
+      { gateKey: randomUUID(), phase: "gate", reason: "captcha_required", origin: "https://www.linkedin.com", profileVersion: "v1" });
     await aeHandoffAction(next.ticketId, aeId, false, { action: "claim" });
     await aeHandoffAction(next.ticketId, aeId, false, { action: "focus" });
     await workerHandoffAction(request, next.ticketId, { action: "focused" });
     await client.query("UPDATE browser_handoff_tickets SET ae_lease_expires_at=now()-interval '1 second' WHERE id=$1", [next.ticketId]);
     const reclaimedDesk = await listAeAssist(otherAeId, true);
     expect(reclaimedDesk.handoffs.find((ticket: { id: string }) => ticket.id === next.ticketId)?.status).toBe("queued");
-    await expect(aeHandoffAction(next.ticketId, aeId, false, { action: "submit" })).rejects.toMatchObject({ status: 409 });
+    await expect(aeHandoffAction(next.ticketId, aeId, false, { action: "submit" })).rejects.toMatchObject({ status: 400 });
     expect((await aeHandoffAction(next.ticketId, otherAeId, true, { action: "claim" })).status).toBe("claimed");
   } finally {
     await client.end();

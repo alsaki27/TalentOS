@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./page.module.css";
 
 type Handoff = {
-  id: string; phase: "gate" | "review"; reason: string; origin: string;
+  id: string; phase: "gate"; reason: string; origin: string;
   status: string; ae_user_id: string | null; ae_name: string | null;
   ae_lease_expires_at: string | null; deadline_at: string; created_at: string;
   verification_note: string | null; application_id: string; candidate_id: string;
@@ -69,10 +69,8 @@ export default function AeAssistPage() {
     return () => clearInterval(timer);
   }, []);
 
-  async function action(ticket: Handoff, next: "claim" | "focus" | "resume" | "submit" | "release" | "unresolved") {
+  async function action(ticket: Handoff, next: "claim" | "focus" | "resume" | "release" | "unresolved") {
     if (busy.current) return;
-    if (next === "submit" && !window.confirm(
-      `Submit ${ticket.candidate_name}'s application for ${ticket.job_title} through the worker? Review the live form and approved résumé first.`)) return;
     busy.current = true;
     setPending(ticket.id); setError(""); setNotice("");
     try {
@@ -86,7 +84,7 @@ export default function AeAssistPage() {
       else await send(next);
       setNotice(next === "claim" || next === "focus"
         ? `Focus requested on ${ticket.worker_label}. Open that PC in your approved remote desktop session.`
-        : next === "resume" || next === "submit" ? "The worker is verifying the live tab before continuing." : "Ticket updated.");
+        : next === "resume" ? "The worker is verifying the live tab before continuing." : "Ticket updated.");
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update ticket.");
@@ -97,7 +95,7 @@ export default function AeAssistPage() {
   return <main className={styles.page}>
     <header className={styles.header}>
       <div><p className={styles.eyebrow}>AI Apply Queue</p><h1>AE assist desk</h1>
-        <p>Handle a live browser gate, then review and submit through the verified worker flow.</p></div>
+        <p>Handle a live browser gate in the mapped profile. The worker verifies the gate and resumes preparation; final Apply stays with the user.</p></div>
       <div className={styles.links}><Link href="/ai-apply-queue">AI activity</Link><Link href="/application-queue">Application Queue</Link></div>
     </header>
     {error && <p className={styles.error} role="alert">{error}</p>}
@@ -105,7 +103,7 @@ export default function AeAssistPage() {
     {desk && !desk.enabled && <p className={styles.notice} role="status">Live browser assistance is disabled here. Assigned AE review and application tickets remain available below.</p>}
     <section className={styles.section} aria-label="Live help tickets">
       <div className={styles.heading}><h2>Live help</h2><span>{desk?.handoffs.length ?? 0} open</span></div>
-      <p className={styles.help}>Claim a ticket to focus its exact tab on the mapped PC. Connect to that PC through Chrome Remote Desktop and select the computer named below. Leave the browser’s final Apply button to the worker.</p>
+      <p className={styles.help}>Claim a ticket to focus its exact tab on the mapped PC. Connect to that PC through Chrome Remote Desktop and select the computer named below. AEs may clear the reported gate; only the user performs final Apply.</p>
       {!desk && !error && <p role="status">Loading live tickets…</p>}
       {desk && !desk.handoffs.length && <p>No live browser help is waiting.</p>}
       {desk?.handoffs.map(ticket => {
@@ -114,7 +112,7 @@ export default function AeAssistPage() {
         const busyRow = pending === ticket.id;
         return <article className={styles.ticket} key={ticket.id}>
           <div className={styles.ticketHead}><div><strong>{ticket.candidate_name}</strong><span>{ticket.app_number ? `A#${ticket.app_number}` : "Application ticket"}</span></div>
-            <span className={styles.status}>{ticket.phase === "review" ? "Final review" : readable(ticket.reason)} · {readable(ticket.status)}</span></div>
+            <span className={styles.status}>{readable(ticket.reason)} · {readable(ticket.status)}</span></div>
           <p>{ticket.job_title} · {ticket.company_name}</p>
           <p className={styles.meta}>PC: {ticket.worker_label} · {ticket.origin} · Waiting since {time(ticket.created_at)} · Expires {time(ticket.deadline_at)}</p>
           {ticket.verification_note && <p className={styles.error}>{ticket.verification_note}</p>}
@@ -125,7 +123,6 @@ export default function AeAssistPage() {
             {!ticket.ae_user_id && ticket.status === "queued" && <button disabled={busyRow} onClick={() => void action(ticket,"claim")}>Claim & open live tab</button>}
             {mine && ticket.status === "claimed" && <button disabled={busyRow} onClick={() => void action(ticket,"focus")}>Open live tab</button>}
             {mine && ticket.status === "focused" && ticket.phase === "gate" && <button disabled={busyRow} onClick={() => void action(ticket,"resume")}>Done, verify & resume</button>}
-            {mine && ticket.status === "focused" && ticket.phase === "review" && <button disabled={busyRow} onClick={() => void action(ticket,"submit")}>Submit via worker</button>}
             {mine && ticket.status === "claimed" && <button className={styles.secondary} disabled={busyRow} onClick={() => void action(ticket,"release")}>Release</button>}
             {mine && active.has(ticket.status) && <button className={styles.secondary} disabled={busyRow} onClick={() => void action(ticket,"unresolved")}>Cannot resolve</button>}
           </div>

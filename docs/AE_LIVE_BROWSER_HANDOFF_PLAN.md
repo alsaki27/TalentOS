@@ -5,11 +5,10 @@ Status: the first attended lab implementation is on the review branch, behind di
 ## Implementation now available on the branch
 
 - Migration `165_ae_live_browser_handoff.sql` creates handoff tickets, AE ownership, deadlines, and audit events without changing the recruiting stage or final submission receipt tables.
-- TalentOS `/ae-assist` shows live help tickets and the AE's assigned review/application tickets. The AI Apply Queue links to it. AEs can claim, request tab focus, mark a gate done, request verified worker submission at final review, release an unstarted claim, or mark unresolved.
+- TalentOS `/ae-assist` shows live help tickets and the AE's assigned review/application tickets. The AI Apply Queue links to it. AEs can claim, request tab focus, mark a gate done, release an unstarted claim, or mark unresolved. An AE cannot request worker submission.
 - The v3 worker API authenticates the registered PC and its live attempt lease for reporting, polling, and acknowledging a handoff. The worker renews its lease while paused, retains the exact Playwright page and mapped profile, and checks portal origin and visible challenge signals before resuming.
-- The Windows Brave lab worker pauses for sign-in and visible challenge gates. With live handoff enabled, its verified final-review callback waits for an AE **Submit via worker** request before the existing final-action grant and receipt flow continues.
-- When the server flag is enabled, both browser and provider submission grants on scoped PCs require a resolved AE final-review ticket. An old worker on a scoped PC cannot silently bypass the AE review by omitting the new callback; stop or upgrade those workers before enabling the flag.
-- Feature flags are `AE_LIVE_HANDOFF_ENABLED=true` in TalentOS and `TALENTOS_AE_LIVE_HANDOFF_ENABLED=true` on the dedicated worker. Both default to off. Set `AE_LIVE_HANDOFF_WORKER_IDS` to the comma-separated registered UUIDs of pilot PCs; with the flag enabled and no IDs, the final-review grant gate applies to all PCs. Apply migration 165 before enabling either flag. Use the new worker build on each scoped lab PC; an older bundle cannot create the required review ticket.
+- The Windows Brave lab worker pauses for sign-in and visible challenge gates. After the AE completes a gate, the worker verifies and resumes the same tab. At final Review, the worker stops; only the user clicks Apply.
+- The live handoff API has no AE action that grants final submission. Keep all automated final-action flags disabled for this pilot. Apply migration 165 before enabling live handoff, and use the matching worker build on each scoped lab PC.
 
 The AE uses Chrome Remote Desktop to see and control a different PC. The desk links to Google's [remote access page](https://remotedesktop.google.com/access), where the AE selects the computer matching the worker PC label and enters its PIN. Google's [documented access flow](https://support.google.com/chrome/answer/1649523) does not specify a supported per-host deep link, so the desk does not guess one or store the PIN. The ticket focuses the tab inside the worker-owned browser. This version is a one-attempt-per-PC pilot and does not recover a live tab after a browser or worker crash. In that case the ticket expires and the application stays in the existing reconciliation workflow. Ten registered candidates are served sequentially; ten simultaneous browser sessions and a durable local step journal are later work.
 
@@ -21,7 +20,7 @@ The lab PC may register up to ten candidate profiles. Start with one worker proc
 
 The AE's **Open live tab** action has two parts: TalentOS claims a ticket and instructs the authenticated helper on the mapped PC to foreground the verified window/tab; the AE views and controls that Windows desktop through the organization's approved remote access session (or is physically at the PC). A web dashboard alone cannot provide remote control of a desktop browser. Never expose Chrome DevTools, a debugging port, browser cookies, or the remote desktop service to the public network.
 
-The worker's existing final-action grant and receipt checks remain authoritative. A handoff cannot create submission authority. The AE's **Done** button is only a request for verification, never proof of submission or proof that a challenge is solved.
+The handoff service does not create submission authority. The AE's **Done** button is only a request for verification, never proof that a challenge is solved. Final Apply remains with the user, and an application is marked applied only through the verified receipt/reconciliation path.
 
 ## Existing implementation and gaps
 
@@ -79,7 +78,7 @@ Gate detection starts with deterministic page and navigation signals: recognized
 
 On **Done**, require all of: helper confirms the AE session released; browser/profile/tab bindings still match; portal origin is allowed; the visible challenge is absent across multiple observations; expected application form or authenticated continuation is present; and no prior submission receipt/unknown attempt exists that would make a repeat unsafe. Reconcile the DOM against a durable step journal: field/answer provenance, approved résumé export hash, last confirmed page, actions completed, and any final-action attempt ID. Recheck current form values instead of blindly replaying clicks. If the browser navigated during human work, inspect the new page and decide whether it is the application continuation, a submitted confirmation, a new gate, or an unknown state. Unknown state goes back to AE.
 
-Only the worker can transition to `worker_resuming`. A ticket's `resolved` state means the gate was cleared, not that the application was sent. Final Apply requires the existing policy grant, exactly-once attempt reservation, and verified receipt. A page that may already have submitted is `reconciliation_required`; never automatically retry the final action.
+Only the worker can transition to `worker_resuming`. A ticket's `resolved` state means the gate was cleared, not that the application was sent. At final Review the worker waits for the user to click Apply. A page that may already have submitted is `reconciliation_required`; never automatically retry the final action.
 
 ## Queue, capacity, and AE experience
 

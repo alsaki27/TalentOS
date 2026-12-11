@@ -7,12 +7,12 @@ CREATE TABLE IF NOT EXISTS browser_handoff_tickets (
   worker_id uuid NOT NULL REFERENCES browser_worker_queue_workers(id),
   attempt integer NOT NULL CHECK (attempt BETWEEN 1 AND 2),
   gate_key uuid NOT NULL,
-  phase text NOT NULL CHECK (phase IN ('gate','review')),
+  phase text NOT NULL CHECK (phase = 'gate'),
   reason text NOT NULL CHECK (reason ~ '^[a-z0-9_]{1,100}$'),
   origin text NOT NULL,
   profile_version text NOT NULL,
   status text NOT NULL DEFAULT 'queued' CHECK (status IN
-    ('queued','claimed','focus_requested','focused','resume_requested','submit_requested','resolved','unresolved','expired')),
+    ('queued','claimed','focus_requested','focused','resume_requested','resolved','unresolved','expired')),
   ae_user_id uuid REFERENCES profiles(user_id),
   ae_lease_expires_at timestamptz,
   deadline_at timestamptz NOT NULL DEFAULT (now() + interval '20 minutes'),
@@ -26,15 +26,15 @@ CREATE TABLE IF NOT EXISTS browser_handoff_tickets (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS browser_handoff_one_active_per_request
   ON browser_handoff_tickets(request_id) WHERE status IN
-    ('queued','claimed','focus_requested','focused','resume_requested','submit_requested');
+    ('queued','claimed','focus_requested','focused','resume_requested');
 CREATE UNIQUE INDEX IF NOT EXISTS browser_handoff_one_interactive_per_worker
   ON browser_handoff_tickets(worker_id) WHERE status IN
-    ('claimed','focus_requested','focused','resume_requested','submit_requested');
+    ('claimed','focus_requested','focused','resume_requested');
 CREATE INDEX IF NOT EXISTS browser_handoff_queue_order
   ON browser_handoff_tickets(status, created_at, id);
 CREATE INDEX IF NOT EXISTS browser_handoff_active_deadline
   ON browser_handoff_tickets(deadline_at) WHERE status IN
-    ('queued','claimed','focus_requested','focused','resume_requested','submit_requested');
+    ('queued','claimed','focus_requested','focused','resume_requested');
 CREATE INDEX IF NOT EXISTS browser_handoff_ae_active
   ON browser_handoff_tickets(ae_user_id, status, updated_at DESC);
 

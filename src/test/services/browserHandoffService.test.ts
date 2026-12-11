@@ -57,16 +57,19 @@ it("renews only a live worker lease and allows a duplicate completion acknowledg
     .toMatchObject({ status: "resolved", duplicate: true });
 });
 
-it("shows the AE their live and review work and restricts submit to a final-review ticket", async () => {
+it("shows assigned review work but rejects AE-triggered worker submission", async () => {
   mocks.query.mockImplementation(async (statement: string) => statement.includes("SELECT t.id,t.phase")
     ? [{ id: ticketId }] : statement.includes("SELECT a.id AS application_id")
       ? [{ application_id: requestId }] : []);
   const desk = await listAeAssist(aeId, false);
   expect(desk).toMatchObject({ viewerId: aeId, handoffs: [{ id: ticketId }], reviewTickets: [{ application_id: requestId }] });
   expect(mocks.query.mock.calls.find(call => call[0].includes("SELECT t.id,t.phase"))?.[1]).toEqual([aeId, false]);
-  mocks.queryOne.mockResolvedValueOnce({ id: ticketId, status: "submit_requested" });
-  expect((await aeHandoffAction(ticketId, aeId, false, { action: "submit" })).status).toBe("submit_requested");
-  expect(mocks.queryOne.mock.calls.at(-1)?.[0]).toContain("t.phase='review'");
+  await expect(aeHandoffAction(ticketId, aeId, false, { action: "submit" }))
+    .rejects.toMatchObject({ status: 400 });
+  await expect(reportBrowserHandoff(worker(`jobs/${requestId}/handoff`), requestId,
+    { gateKey, phase: "review", reason: "final_review_ready", origin: "https://www.linkedin.com", profileVersion: "v1" }))
+    .rejects.toMatchObject({ status: 400 });
+  expect(mocks.queryOne).not.toHaveBeenCalled();
 });
 
 it("keeps assigned review tickets visible before the live handoff flag or migration is enabled", async () => {

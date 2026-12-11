@@ -3,9 +3,9 @@ import { BrowserWorkerQueueError, leaseHash, workerHash } from "./browserWorkerQ
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const REASON = /^[a-z0-9_]{1,100}$/;
-const ACTIVE = "('queued','claimed','focus_requested','focused','resume_requested','submit_requested')";
-type Phase = "gate" | "review";
-type AeAction = "claim" | "focus" | "resume" | "submit" | "unresolved" | "release" | "heartbeat";
+const ACTIVE = "('queued','claimed','focus_requested','focused','resume_requested')";
+type Phase = "gate";
+type AeAction = "claim" | "focus" | "resume" | "unresolved" | "release" | "heartbeat";
 type WorkerAction = "focused" | "resolved" | "verification_failed" | "closed";
 
 function enabled() {
@@ -59,7 +59,7 @@ export async function reportBrowserHandoff(request: Request, requestId: string, 
   const body = bodyObject(input, ["gateKey", "phase", "reason", "origin", "profileVersion"]);
   const gateKey = uuid(body.gateKey, "gate key");
   const phase = body.phase;
-  if (phase !== "gate" && phase !== "review") throw new BrowserWorkerQueueError(400, "Invalid handoff phase");
+  if (phase !== "gate") throw new BrowserWorkerQueueError(400, "Only human-required gates can create AE handoffs");
   const reason = body.reason;
   if (typeof reason !== "string" || !REASON.test(reason)) throw new BrowserWorkerQueueError(400, "Invalid handoff reason");
   const origin = safeOrigin(body.origin);
@@ -131,7 +131,7 @@ export async function workerHandoffAction(request: Request, ticketId: string, in
          AND w.credential_hash=$2 AND w.revoked_at IS NULL AND q.lease_token_hash=$3
          AND q.status='leased' AND q.lease_expires_at>now() AND t.deadline_at>now()
          AND (($5='focused' AND t.status='focus_requested')
-           OR ($5='resolved' AND t.status IN ('resume_requested','submit_requested'))
+           OR ($5='resolved' AND t.status='resume_requested')
            OR ($5='verification_failed' AND t.status='resume_requested')
            OR ($5='closed' AND t.status IN ${ACTIVE}))
        RETURNING t.id,t.status
@@ -191,11 +191,11 @@ export async function aeHandoffAction(ticketId: string, actor: string, manager: 
   await expireHandoffs();
   const body = bodyObject(input, ["action"]);
   const action = body.action as AeAction;
-  if (!["claim","focus","resume","submit","unresolved","release","heartbeat"].includes(action)) {
+  if (!["claim","focus","resume","unresolved","release","heartbeat"].includes(action)) {
     throw new BrowserWorkerQueueError(400, "Invalid AE action");
   }
   const target = action === "claim" ? "claimed" : action === "focus" ? "focus_requested" :
-    action === "resume" ? "resume_requested" : action === "submit" ? "submit_requested" :
+    action === "resume" ? "resume_requested" :
     action === "unresolved" ? "unresolved" : action === "release" ? "queued" : null;
   const row = await queryOne<{ id: string; status: string }>(
     `WITH changed AS (
@@ -213,7 +213,6 @@ export async function aeHandoffAction(ticketId: string, actor: string, manager: 
          AND (($5='claim' AND t.status='queued')
            OR ($5='focus' AND t.status='claimed' AND t.ae_user_id=$2 AND t.ae_lease_expires_at>now())
            OR ($5='resume' AND t.phase='gate' AND t.status='focused' AND t.ae_user_id=$2)
-           OR ($5='submit' AND t.phase='review' AND t.status='focused' AND t.ae_user_id=$2)
            OR ($5='unresolved' AND t.status IN ('claimed','focus_requested','focused') AND t.ae_user_id=$2)
            OR ($5='release' AND t.status='claimed' AND t.ae_user_id=$2)
            OR ($5='heartbeat' AND t.status IN ('claimed','focus_requested','focused') AND t.ae_user_id=$2))
