@@ -4,7 +4,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { isEasyApplyTagsEnabled } from "@/lib/easyApply";
-import { configuredEmployerPolicies, linkedInBrowserEnabled } from "@/server/services/browserWorkerEmployerPolicy";
+import { configuredBrowserPolicies, configuredEmployerPolicies, linkedInBrowserEnabled } from "@/server/services/browserWorkerEmployerPolicy";
 import { hasAiApplyEnrollment, isAiApplyEnrolled } from "@/server/services/aiApplyEnrollment";
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { QUEUE_ACTIVITY_WINDOWS, parseQueueSort } from "@/lib/applicationQueueFilters";
@@ -84,7 +84,8 @@ export async function GET(req: NextRequest) {
       easyApplyTagsEnabled: isEasyApplyTagsEnabled(),
       aiApplyResetBlockedReason: !canRoute ? "permission_denied" : !hasAiApplyEnrollment() ? "pilot_not_configured" : null,
       linkedInBrowserSubmissionEnabled: canRoute && linkedInBrowserEnabled(),
-      employerSubmissionOrigins: configuredEmployerPolicies().map(p => p.origin) });
+      employerSubmissionOrigins: configuredEmployerPolicies().map(p => p.origin),
+      employerPreparationOrigins: configuredBrowserPolicies().map(p => p.origin) });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

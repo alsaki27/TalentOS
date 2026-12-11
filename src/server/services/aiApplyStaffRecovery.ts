@@ -5,7 +5,7 @@ import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql } from "./aiApplyRecoveryEvidence";
 import { routeAiApplyTicket } from "./aiApplyRoutingService";
 import { isAiRunAnswerSetReady } from "./aiApplyTicketAnswers";
-import { configuredEmployerPolicies, currentBrowserPolicySql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
+import { configuredBrowserPolicies, currentBrowserPolicySql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { BrowserWorkerQueueError, browserQueueSnapshotSql, pcCompletingAiSubmissionSql, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
 
 type Block = { application_id: string; candidate_id: string; job_id: string; worker_id: string | null; status: string; reason: string; run_id: string; requester: string };
@@ -84,7 +84,7 @@ export async function afterAiAnswerApproval(candidateId: string, actor: string) 
 
 async function recoverExpiredBrowserGrant(request: Request, input: unknown) {
   const origins = registeredBrowserOrigins(input);
-  const sites = configuredEmployerPolicies();
+  const sites = configuredBrowserPolicies();
   if (!origins.length || (!sites.length && !linkedInBrowserEnabled())) return false;
   const profiles = (input as {profiles: {candidateId:string;profileVersion:string}[]}).profiles;
   const blocks = await query<Block & {profile_version:string}>(`WITH advertised AS (

@@ -14,7 +14,7 @@ export const AI_APPLY_MANUAL_REASONS: readonly string[] = [
 // A new pre-submission blocker may be returned to staff without becoming eligible for another worker attempt.
 export function canTakeOverAiWorkerBlock(status: string | null | undefined, reason: string | null | undefined): boolean {
   if ((status !== "needs_human" && status !== "failed") || !reason) return false;
-  if (["final_review_ready", "manual_takeover", "worker_pickup_timed_out", "review_handoff_pending"].includes(reason)) return false;
+  if (["final_review_ready", "manual_takeover", "worker_pickup_timed_out", "review_handoff_pending", "references_requested"].includes(reason)) return false;
   return !/(?:^|_)(?:lease|receipt|submit|submitted|submission|delivery|reservation|reserved|grant|confirmation|partner)(?:_|$)/.test(reason);
 }
 
@@ -28,6 +28,7 @@ export function aiApplyStaffHandoff(reason: string | null | undefined): AiApplyS
     case "employer_sign_in_required":
       return "sign_in";
     case "chrome_connection_required":
+    case "manual_review_requires_existing_chrome":
     case "chrome_profile_not_active":
     case "candidate_profile_busy":
     case "candidate_profile_not_registered":

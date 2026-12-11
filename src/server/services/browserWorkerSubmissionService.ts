@@ -257,7 +257,8 @@ async function recordEmployerProof(request: Request | null, requestId: string, i
     [requestId,receipt.attemptId,...(request ? credentials : [JSON.stringify(receipt)])]);
   const policy = parseBrowserPolicy(attempt?.policy, attempt?.jobUrl);
   const time = Date.parse(receipt.appliedAt);
-  if (!attempt || !policy || receipt.jobUrl !== attempt.jobUrl || receipt.receiptUrl !== policy.receiptUrl ||
+  if (!attempt || !policy || ("kind" in policy && policy.kind === "employer_prepare_only") ||
+      receipt.jobUrl !== attempt.jobUrl || receipt.receiptUrl !== policy.receiptUrl ||
       ((postingConfirmation || hasImage) && !("kind" in policy && policy.kind === "linkedin_easy_apply")) ||
       !Number.isFinite(time) || new Date(time).toISOString() !== receipt.appliedAt || time < new Date(attempt.startedAt).getTime() ||
       time > new Date(attempt.expiresAt).getTime() || time > Date.now() + 5000) {

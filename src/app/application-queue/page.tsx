@@ -501,7 +501,8 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       if (requestId !== loadRequestRef.current || currentQuery !== currentQueryRef.current) return;
       setAiApplyEnabled(data.aiApplyEnabled === true);
       setLinkedInSubmitEnabled(data.linkedInBrowserSubmissionEnabled === true);
-      setEmployerOrigins(Array.isArray(data.employerSubmissionOrigins) ? data.employerSubmissionOrigins : []);
+      setEmployerOrigins(Array.isArray(data.employerPreparationOrigins) ? data.employerPreparationOrigins :
+        Array.isArray(data.employerSubmissionOrigins) ? data.employerSubmissionOrigins : []);
       const newTotal = data.total ?? 0;
       const tp = Math.max(1, Math.ceil(newTotal / pageSize));
       if (pn > tp && pn > 1) return load(tp, clearFeedback, isBackgroundPoll);

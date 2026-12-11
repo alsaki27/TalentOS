@@ -6,7 +6,7 @@ import { parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/li
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection";
-import { configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
+import { configuredBrowserPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
   LINKEDIN_ORIGIN, pinnedJobUrlSql, type BrowserSubmissionPolicy } from "./browserWorkerEmployerPolicy";
 import { downloadResumeFile } from "@/lib/resumeStorage";
 import { query, queryOne, sql } from "@/server/db/neon";
@@ -329,7 +329,7 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
     ["profiles", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins"]);
   const candidateIds = registeredProfiles({ profiles }).map(profile => profile.candidateId).sort();
   const origins = registeredBrowserOrigins(input);
-  const browserEnabled = configuredEmployerPolicies().length > 0 || linkedInBrowserEnabled();
+  const browserEnabled = configuredBrowserPolicies().length > 0 || linkedInBrowserEnabled();
   if (typeof timeZone !== "string" || !timeZone.length || timeZone.length > 100 || typeof acceptingClaims !== "boolean") {
     throw new BrowserWorkerQueueError(400, "Invalid worker availability");
   }
@@ -370,7 +370,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
   const credential = workerHash(request);
   const profiles = registeredProfiles(input);
   const origins = registeredBrowserOrigins(input);
-  const sites = configuredEmployerPolicies();
+  const sites = configuredBrowserPolicies();
   const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
   const browserOrigins = browserEnabled ? origins : [];
   const leaseToken = `tblq_${randomBytes(32).toString("hex")}`;
@@ -519,7 +519,8 @@ export function getBrowserQueueArtifact(request: Request, value: unknown) {
 export function getBrowserQueueFacts(request: Request, value: unknown) {
   return withQueueLease(request, value, async job => {
     const config = job.queue_lane === "ai_apply" ? submissionProvider() : null;
-    const browser = job.queue_lane === "ai_apply" && currentBrowserPolicy(job.browser_policy, job.job_url);
+    const policy = job.queue_lane === "ai_apply" && currentBrowserPolicy(job.browser_policy, job.job_url);
+    const browser = policy && !("kind" in policy && policy.kind === "employer_prepare_only");
     if (browser) {
       const snapshot = await resolveBrowserSubmissionFacts(job.candidate_id, job.job_id);
       if (!snapshot) throw new BrowserWorkerQueueError(409, "Candidate answers changed while preparing the ticket");

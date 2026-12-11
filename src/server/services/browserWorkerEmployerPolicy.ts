@@ -17,7 +17,11 @@ interface LinkedInPolicy {
   receiptUrl: string;
   submitLabel: "Submit application";
 }
-export type BrowserSubmissionPolicy = EmployerBrowserPolicy | LinkedInPolicy;
+export interface EmployerPreparationPolicy {
+  kind: "employer_prepare_only";
+  origin: string;
+}
+export type BrowserSubmissionPolicy = EmployerBrowserPolicy | LinkedInPolicy | EmployerPreparationPolicy;
 
 // Preparation may be enabled independently of final submission. Older worker
 // versions still request browser grants, so the server must default-deny them.
@@ -33,6 +37,16 @@ export function linkedInBrowserEnabled() {
 export function parseBrowserPolicy(value: unknown, jobUrl: string | undefined): BrowserSubmissionPolicy | null {
   if (value && typeof value === "object" && "kind" in value) {
     const p = value as Record<string, unknown>;
+    if (p.kind === "employer_prepare_only") {
+      const origin = employerBrowserOrigin(p.origin);
+      if (!origin || !jobUrl || Object.keys(p).length !== 2) return null;
+      try {
+        const posting = new URL(jobUrl);
+        if (posting.protocol !== "https:" || posting.origin !== origin || posting.pathname === "/" ||
+            posting.username || posting.password || posting.hash || posting.href !== jobUrl) return null;
+      } catch { return null; }
+      return { kind: "employer_prepare_only", origin };
+    }
     if (p.kind !== "linkedin_easy_apply" || p.origin !== LINKEDIN_ORIGIN || p.submitLabel !== "Submit application" ||
         !jobUrl || browserQueueJobUrl(jobUrl) !== jobUrl || p.receiptUrl !== jobUrl || Object.keys(p).length !== 4) return null;
     return { kind:"linkedin_easy_apply", origin:LINKEDIN_ORIGIN, receiptUrl:jobUrl, submitLabel:"Submit application" };
@@ -88,9 +102,31 @@ export function configuredEmployerPolicies(): EmployerBrowserPolicy[] {
   } catch { return []; }
 }
 
+export function configuredPreparationPolicies(): EmployerPreparationPolicy[] {
+  if (process.env.AI_APPLY_QUEUE_ENABLED !== "true") return [];
+  try {
+    const list: unknown = JSON.parse(process.env.AI_APPLY_BROWSER_PREPARE_ORIGINS ?? "[]");
+    if (!Array.isArray(list) || list.length > 64) return [];
+    const origins = list.map(employerBrowserOrigin);
+    if (origins.some(origin => !origin) || new Set(origins).size !== origins.length) return [];
+    return origins.map(origin => ({ kind: "employer_prepare_only", origin: origin! }));
+  } catch { return []; }
+}
+
+export function configuredBrowserPolicies(): (EmployerBrowserPolicy | EmployerPreparationPolicy)[] {
+  const submitting = configuredEmployerPolicies();
+  const preparing = configuredPreparationPolicies();
+  // A site has one route policy. Duplicate configuration stops routing.
+  if (new Set([...submitting, ...preparing].map(policy => policy.origin)).size !== submitting.length + preparing.length) return [];
+  return [...submitting, ...preparing];
+}
+
 export function currentBrowserPolicy(value: unknown, jobUrl: string) {
   const pinned = parseBrowserPolicy(value, jobUrl);
-  if (pinned && "kind" in pinned) return linkedInBrowserEnabled() ? pinned : null;
+  if (pinned && "kind" in pinned) {
+    if (pinned.kind === "linkedin_easy_apply") return linkedInBrowserEnabled() ? pinned : null;
+    return configuredPreparationPolicies().find(policy => policy.origin === pinned.origin) ?? null;
+  }
   return pinned && configuredEmployerPolicies().find(p => JSON.stringify(p) === JSON.stringify(pinned));
 }
 
@@ -101,7 +137,7 @@ export function employerJobUrlSql(policy: string) {
   return `(CASE WHEN left(${source},length(${policy}->>'origin')+1)=(${policy}->>'origin')||'/'
      AND octet_length(${source}) BETWEEN 1 AND 2048 AND ${source} !~ '[[:space:][:cntrl:]#]' AND strpos(${source},chr(92))=0
      AND split_part(substr(${source},length(${policy}->>'origin')+2),'?',1) <> ''
-     AND ${source} <> (${policy}->>'receiptUrl')
+     AND (NOT (${policy} ? 'receiptUrl') OR ${source} <> (${policy}->>'receiptUrl'))
      THEN ${source} END)`;
 }
 

@@ -5,7 +5,7 @@ import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyReposi
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { dispatchReviewedAiTicket } from "./aiApplyRoutingService";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
-import { browserPolicySiteJoin, configuredEmployerPolicies, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
+import { browserPolicySiteJoin, configuredBrowserPolicies, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, workerHash } from "./browserWorkerQueueService";
 
 // Only pre-claim routing problems may be revisited without a new staff decision.
@@ -110,7 +110,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       RETURNING application_id
     ) SELECT (SELECT application_id FROM created UNION ALL SELECT id FROM locked WHERE pending IS TRUE LIMIT 1) AS application_id,
       ARRAY(SELECT application_id FROM reported) AS reported_ids`,
-    [workerHash(request),candidateIds,JSON.stringify(configuredEmployerPolicies())]);
+    [workerHash(request),candidateIds,JSON.stringify(configuredBrowserPolicies())]);
   if (discovered?.reported_ids?.length) await deliverAiApplyStaffNotices({applications:discovered.reported_ids});
   if (!discovered?.application_id) return false;
   // Recheck the staff decision, current policy, candidate, PDF and PC under the canonical ticket lock.

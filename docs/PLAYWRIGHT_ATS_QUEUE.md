@@ -1,0 +1,7 @@
+# Preparation-only ATS queue policy
+
+The paired Windows worker PR adds a Playwright employer preparer that leaves final Submit to the user. Set `AI_APPLY_BROWSER_PREPARE_ORIGINS` to a JSON array of exact HTTPS employer origins after a supervised pilot, for example `["https://jobs.lever.co"]`. It requires the existing AI Apply queue enablement and candidate enrollment, but does **not** require `AI_APPLY_SUBMISSION_ENABLED`. The candidate PC must advertise the same origin through `TALENTOS_BROWSER_PREPARE_ORIGINS` and have the candidate's registered existing Chrome profile.
+
+TalentOS writes an `employer_prepare_only` policy into the ticket's existing `browser_policy` snapshot. The worker verifies the same exact origin and posting URL before any form edits. Preparation-only tickets receive the approved PDF and facts, without a browser submission offer. Browser and provider submission grants remain default-deny under `AI_APPLY_AUTOMATED_FINAL_ACTION_ENABLED`; keep it unset for this workflow. The UI displays the prepared run as awaiting a manual final click. A click is not a confirmed application: use the existing evidence/reconciliation flow before marking AE Applied.
+
+This policy does not assert that every form at an origin is supported. Pilot per employer form, record the blocker, and add a sanitized fixture before expanding. Greenhouse, Lever and Ashby are the first common adapter hosts. Workday, Paycom and Paylocity remain separate adapter work.

@@ -6,7 +6,7 @@ import { AI_APPLY_MANUAL_REASONS } from '@/lib/aiApplyStaffHandoff';
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
-import { browserPolicySiteJoin, configuredEmployerPolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
+import { browserPolicySiteJoin, configuredBrowserPolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
 import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention } from "../repositories/aiApplyQueueProjection";
@@ -22,7 +22,7 @@ function checkTicket(id: unknown): asserts id is string {
 
 export async function listAiApplyCandidateWorkers(applicationId: string) {
   checkTicket(applicationId);
-  const sites = configuredEmployerPolicies();
+  const sites = configuredBrowserPolicies();
   const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
   return { workers: await query<{ id: string; label: string }>(
     `SELECT w.id, w.label FROM applications a JOIN browser_worker_queue_workers w
@@ -153,7 +153,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     throw new BrowserWorkerQueueError(400, "Invalid worker or handoff request ID");
   }
   const connection = sql();
-  const employerSites = configuredEmployerPolicies();
+  const employerSites = configuredBrowserPolicies();
   const employerEnabled = employerSites.length > 0 || linkedInBrowserEnabled();
   const siteJoin = employerEnabled ? browserPolicySiteJoin("$6") : "";
   const url = employerEnabled ? `coalesce(${BROWSER_QUEUE_JOB_URL_SQL},${employerJobUrlSql("site.policy")})` : BROWSER_QUEUE_JOB_URL_SQL;
@@ -377,7 +377,7 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
       AND NOT ${pcCompletingAiSubmissionSql}
       AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs busy WHERE busy.worker_id=w.id AND busy.status='leased')
     ORDER BY h.created_at,h.application_id LIMIT 1`,
-  [workerHash(request),profiles.map(profile => profile.candidateId),origins,JSON.stringify(configuredEmployerPolicies())]);
+  [workerHash(request),profiles.map(profile => profile.candidateId),origins,JSON.stringify(configuredBrowserPolicies())]);
   if (!pending) return false;
   try {
     const result = await routeAiApplyTicket(pending.applicationId, pending.actor, "reset-pickup:" + pending.runId,
