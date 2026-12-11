@@ -54,6 +54,7 @@ interface QueueResult {
   missingQuestionChoices?: ReportedQuestionChoices[];
   submissionReady?: true;
   browserReview?: true;
+  manualReview?: true;
   submissionBlocker?: SubmissionBlocker;
 }
 
@@ -537,7 +538,7 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
 }
 
 export function validateBrowserQueueResult(input: unknown): QueueResult {
-  const body = queueObject(input, ["status", "reason", "missingQuestions", "missingQuestionChoices", "submissionReady", "submissionBlocker", "browserReview"]);
+  const body = queueObject(input, ["status", "reason", "missingQuestions", "missingQuestionChoices", "submissionReady", "submissionBlocker", "browserReview", "manualReview"]);
   const { status, reason, missingQuestions } = body;
   if (status !== "prepared" && status !== "needs_human" && status !== "failed") {
     throw new BrowserWorkerQueueError(400, "Only preparation outcomes are accepted");
@@ -566,6 +567,10 @@ export function validateBrowserQueueResult(input: unknown): QueueResult {
   if (body.browserReview !== undefined && (body.browserReview !== true || body.submissionReady !== true)) {
     throw new BrowserWorkerQueueError(400, "Browser submission requires a verified final Review");
   }
+  if (body.manualReview !== undefined && (body.manualReview !== true || status !== "prepared" ||
+      body.submissionReady !== undefined || body.browserReview !== undefined)) {
+    throw new BrowserWorkerQueueError(400, "Manual review cannot request an automatic submission");
+  }
   const blocker = body.submissionBlocker;
   if (blocker !== undefined && (status !== "prepared" || body.submissionReady ||
       (blocker !== "submission_endpoint_not_configured" && blocker !== "submission_endpoint_mismatch"))) {
@@ -575,6 +580,7 @@ export function validateBrowserQueueResult(input: unknown): QueueResult {
     ...(choices.length ? { missingQuestionChoices: choices } : {}),
     ...(body.submissionReady === true ? { submissionReady: true as const } : {}),
     ...(body.browserReview === true ? { browserReview: true as const } : {}),
+    ...(body.manualReview === true ? { manualReview: true as const } : {}),
     ...(blocker === "submission_endpoint_not_configured" || blocker === "submission_endpoint_mismatch" ? { submissionBlocker: blocker } : {}) };
 }
 
@@ -587,7 +593,7 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
   const resultHash = sha(encoded);
   const requireReady = result.status === "prepared" || result.reason === "missing_required_answers" ||
     result.reason === "missing_verified_contact";
-  const fallback = result.browserReview ? null : !submissionProvider() ? "submission_provider_unavailable" :
+  const fallback = result.manualReview || result.browserReview ? null : !submissionProvider() ? "submission_provider_unavailable" :
     !result.submissionReady ? result.submissionBlocker ?? "submission_worker_update_required" : null;
   const returnAtReview = `to_jsonb(q)->>'queue_lane' = 'ai_apply' AND $4 = 'prepared' AND $7::text IS NOT NULL`;
   const updated = await queryOne(

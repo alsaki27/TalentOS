@@ -213,6 +213,7 @@ const reasons: Record<string, string> = {
   submission_grant_ticket_snapshot_changed: "The approved résumé or ticket details changed after preparation. Check the current ticket.",
   submit_unconfirmed: "Check the employer’s application record before taking another action.",
   final_review_ready: "The worker verified the draft at the final Review screen.",
+  manual_final_review_ready: "The worker reached final Review. The final apply button is waiting for you in the candidate's browser; confirm the exact résumé and answers before clicking.",
 };
 
 const externalDestinations: Record<string,string> = { indeed:"Indeed", workday:"Workday", actalent:"Actalent", hiringcafe:"HiringCafe",
@@ -242,6 +243,9 @@ export function aiApplyActivityReason(activity: Pick<AiApplyActivity, "status" |
 
 export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: string, applicationId: string, jobId?: string) {
   const ticket = `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
+  if (activity.reason === "manual_final_review_ready") {
+    return { label: "Open ticket and finish the reviewed application", href: ticket };
+  }
   if (activity.reason === "manual_takeover" || activity.status === "manual_takeover") {
     return { label: "Open the manual application ticket", href: ticket };
   }

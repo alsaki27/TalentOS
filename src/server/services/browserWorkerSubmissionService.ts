@@ -10,7 +10,7 @@ import { BOUND, BOUND_JOINS, BrowserWorkerQueueError, leaseHash, workerHash } fr
 import { resolveBrowserSubmissionFacts, signSubmissionGrant, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider,
   verifiedSubmissionReceipt, type SubmissionBinding } from "./browserWorkerSubmissionProvider";
 
-import { configuredEmployerPolicies, currentBrowserPolicySql, parseBrowserPolicy, pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
+import { automatedFinalActionEnabled, configuredEmployerPolicies, currentBrowserPolicySql, parseBrowserPolicy, pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
 import { readStaffSubmissionProof } from "./staffSubmissionProof";
 import { linkedInConfirmationImage } from "./linkedinConfirmationImage";
 import { createLinkedInSubmissionEmailFinder } from "./linkedinSubmissionEmailEvidence";
@@ -44,6 +44,7 @@ export class BrowserWorkerGrantRefusedError extends BrowserWorkerQueueError {
 }
 
 export async function reserveEmployerBrowserAttempt(request: Request, requestId: string, input: unknown) {
+  if (!automatedFinalActionEnabled()) throw new BrowserWorkerGrantRefusedError("manual_final_action_required");
   const worker = workerHash(request);
   const lease = leaseHash(request);
   const body = submissionSnapshot(requestId, input);
@@ -123,6 +124,7 @@ export async function reserveEmployerBrowserAttempt(request: Request, requestId:
 }
 
 export async function reserveBrowserSubmission(request: Request, requestId: string, input: unknown) {
+  if (!automatedFinalActionEnabled()) throw new BrowserWorkerGrantRefusedError("manual_final_action_required");
   const config = submissionProvider();
   if (!config) throw new BrowserWorkerQueueError(409, "Approved submission provider is unavailable");
   const worker = workerHash(request);
