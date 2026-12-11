@@ -111,13 +111,14 @@ export async function listCandidateApplicationFacts(
 
 async function listGlobalApplicationAnswers(): Promise<GlobalApplicationAnswer[]> {
   try {
-    return await query<GlobalApplicationAnswer>(
+    const rows = await query<GlobalApplicationAnswer>(
       `SELECT id, question, question_key AS "questionKey", value_kind AS "valueKind",
         answer_value AS value, source_ref AS "sourceRef", revision, state, updated_at AS "updatedAt"
        FROM global_application_answers WHERE state = 'active'
        ORDER BY question_key, id LIMIT ${maxFacts + 1}`,
       [],
     );
+    return Array.isArray(rows) ? rows : [];
   } catch (cause) {
     // The global answer library migration is a separate, default-off rollout.
     if ((cause as { code?: string } | null)?.code === "42P01") return [];
