@@ -5,7 +5,7 @@ import { parseAccountTicketReview } from "@/lib/employerAccountTicketReview";
 import { readPrepareJson } from "@/server/services/browserWorkerPrepareService";
 import { BrowserWorkerQueueError } from "@/server/services/browserWorkerQueueService";
 import {
-  listEmployerAccountTicketReviews, recordEmployerAccountTicketReview,
+  readEmployerAccountTicketReviewContext, recordEmployerAccountTicketReview,
 } from "@/server/services/employerAccountTicketReviewService";
 import { assertQueueOperatorOrigin, queueResponse } from "@/app/api/browser-worker/v3/_http";
 
@@ -16,8 +16,7 @@ export function GET(_request: Request, { params }: { params: { id: string } }) {
     const { response } = await requireCurrentUser(APPLICATION_WORKER_ROLES);
     if (response) return response;
     if (!isApplicationFactUuid(params.id)) throw new BrowserWorkerQueueError(400, "Invalid application ID.");
-    const reviews = await listEmployerAccountTicketReviews(params.id);
-    return NextResponse.json({ reviews });
+    return NextResponse.json(await readEmployerAccountTicketReviewContext(params.id));
   });
 }
 
