@@ -213,7 +213,8 @@ const reasons: Record<string, string> = {
   submission_grant_ticket_snapshot_changed: "The approved résumé or ticket details changed after preparation. Check the current ticket.",
   submit_unconfirmed: "Check the employer’s application record before taking another action.",
   final_review_ready: "The worker verified the draft at the final Review screen.",
-  manual_final_review_ready: "The worker reached final Review. The final apply button is waiting for you in the candidate's browser; confirm the exact résumé and answers before clicking.",
+  manual_final_review_ready: "The worker reached final Review. Open the candidate's browser and confirm the posting, selected résumé, and answers before you click Apply. If the browser or upload state has changed, prepare the ticket again.",
+  existing_chrome_required: "Open this candidate's registered Chrome profile on the worker PC. Final Review must stay in that browser for your click.",
 };
 
 const externalDestinations: Record<string,string> = { indeed:"Indeed", workday:"Workday", actalent:"Actalent", hiringcafe:"HiringCafe",
