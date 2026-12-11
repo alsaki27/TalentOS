@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { aiApplyTicketAnswerNotice } from "@/lib/aiApplyTicketAnswerNotice";
 import { aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyTicketAnswerRequest } from "@/lib/aiApplyTicketAnswerRequest";
 import { APPLICATION_FACT_KINDS, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
@@ -96,11 +97,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       setQuestions(previous => previous.filter(q => q !== question));
       setQuestion(""); setValue(""); setValueType("text");
       setReuseGlobally(false);
-      setNotice(body.globalConflict === true
-        ? "Answer learned for this candidate but not shared globally because an organization-wide answer already conflicts. An admin must resolve that shared answer."
-        : body.globalApplied === true
-          ? "Answer learned for this candidate and saved for reuse across candidates. Eligible tickets return to the worker queue automatically."
-          : "Answer learned for this candidate. Future tickets reuse it automatically; eligible tickets return to the worker queue automatically.");
+      setNotice(aiApplyTicketAnswerNotice(body, reuseGlobally));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not approve the answer."); }
     finally { sending.current = false; setSaving(false); }
   }
