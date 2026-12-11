@@ -3,6 +3,7 @@ import {
   APPLICATION_PROFILE_NOTES_SECTION,
   applicationQuestionAliases,
   applicationQuestionKey,
+  formatApplicationFactValue,
   profileMatchesApplicationFact,
   resolveApplicationFacts,
   type ApplicationFactDraft,
@@ -10,6 +11,7 @@ import {
   type ApprovedApplicationAnswers,
   type CandidateApplicationFact,
 } from "@/lib/candidateApplicationFacts";
+import { isGlobalApplicationAnswerQuestion } from "@/lib/globalApplicationAnswers";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
@@ -49,6 +51,18 @@ interface MissingApplicationQuestion {
   runId?: string;
   choices?: string[];
   ambiguousChoices?: string[];
+}
+
+interface GlobalApplicationAnswer {
+  id: string;
+  question: string;
+  questionKey: string;
+  valueKind: CandidateApplicationFact["valueKind"];
+  value: CandidateApplicationFact["value"];
+  sourceRef: string;
+  revision: number;
+  state: "active" | "revoked";
+  updatedAt: string | Date;
 }
 
 const writeColumns = `candidate_id, job_id, section, question, question_key, value_kind, disposition,
@@ -95,17 +109,86 @@ export async function listCandidateApplicationFacts(
   return facts.map(asFact);
 }
 
+async function listGlobalApplicationAnswers(): Promise<GlobalApplicationAnswer[]> {
+  try {
+    return await query<GlobalApplicationAnswer>(
+      `SELECT id, question, question_key AS "questionKey", value_kind AS "valueKind",
+        answer_value AS value, source_ref AS "sourceRef", revision, state, updated_at AS "updatedAt"
+       FROM global_application_answers WHERE state = 'active'
+       ORDER BY question_key, id LIMIT ${maxFacts + 1}`,
+      [],
+    );
+  } catch (cause) {
+    // The global answer library migration is a separate, default-off rollout.
+    if ((cause as { code?: string } | null)?.code === "42P01") return [];
+    throw cause;
+  }
+}
+
+function mergeGlobalApplicationAnswers(
+  resolved: ApprovedApplicationAnswers,
+  facts: CandidateApplicationFact[],
+  globalAnswers: GlobalApplicationAnswer[],
+  candidateId: string,
+  questions: readonly string[],
+): ApprovedApplicationAnswers {
+  const localKeys = new Set(facts.filter(fact => fact.candidateId === candidateId &&
+    fact.section !== APPLICATION_PROFILE_NOTES_SECTION).map(fact => applicationQuestionKey(fact.question)));
+  const answers = { ...resolved.answers };
+  const evidence = { ...resolved.evidence };
+  const blocked = [...resolved.blocked];
+  const rowsByKey = new Map<string, GlobalApplicationAnswer[]>();
+  for (const row of globalAnswers) {
+    if (row.state !== "active" || !isGlobalApplicationAnswerQuestion(row.question)) continue;
+    const key = applicationQuestionKey(row.question);
+    const rows = rowsByKey.get(key) ?? [];
+    rows.push(row);
+    rowsByKey.set(key, rows);
+  }
+
+  for (const question of questions) {
+    const key = applicationQuestionKey(question);
+    // Any current candidate-owned record is authoritative, including an
+    // explicit unknown/declined answer, an expired fact, a draft, or conflict.
+    if (localKeys.has(key)) continue;
+    const matches = rowsByKey.get(key) ?? [];
+    if (!matches.length) continue;
+    const [first] = matches;
+    if (matches.some(row => row.valueKind !== first.valueKind || JSON.stringify(row.value) !== JSON.stringify(first.value))) {
+      blocked.push({ question, reason: "conflict" });
+      delete answers[question];
+      delete evidence[question];
+      continue;
+    }
+    if (first.value === null) {
+      blocked.push({ question, reason: "unknown" });
+      continue;
+    }
+    answers[question] = formatApplicationFactValue(first.value);
+    evidence[question] = { factId: first.id, revision: first.revision, sourceRef: "global_application_answer" };
+    const blockedIndex = blocked.findIndex(item => applicationQuestionKey(item.question) === key);
+    if (blockedIndex >= 0 && blocked[blockedIndex].reason === "unknown") blocked.splice(blockedIndex, 1);
+  }
+  return { answers, evidence, blocked };
+}
+
 export async function getApprovedApplicationAnswers(
   candidateId: string,
   jobId: string,
   questions?: readonly string[],
 ): Promise<ApprovedApplicationAnswers> {
-  const [profile, facts] = await Promise.all([
+  const [profile, facts, globalAnswers] = await Promise.all([
     loadApplicationFactProfile(candidateId),
     listCandidateApplicationFacts(candidateId),
+    listGlobalApplicationAnswers(),
   ]);
   if (!profile) throw new Error("Candidate no longer exists.");
-  return resolveApplicationFacts(facts, candidateId, jobId, profile, questions);
+  const requested = questions ?? [...new Set([
+    ...facts.filter(fact => fact.section !== APPLICATION_PROFILE_NOTES_SECTION).map(fact => fact.question),
+    ...globalAnswers.map(answer => answer.question),
+  ])];
+  const resolved = resolveApplicationFacts(facts, candidateId, jobId, profile, questions);
+  return mergeGlobalApplicationAnswers(resolved, facts, globalAnswers, candidateId, requested);
 }
 
 export async function listMissingApplicationQuestions(
@@ -191,7 +274,7 @@ export async function listMissingApplicationQuestions(
     if (reports.length && run.currentChoiceRunId) {
       const choicesByKey = new Map(reports.map(report => [applicationQuestionKey(report.question), report]));
       const choicesReportedAt = new Map([...choicesByKey.keys()].map(key => [key, reportedAt.getTime()]));
-      const pending = pendingReportedQuestions(candidateId, profile, facts, [...reportsByLabel.keys()], choicesReportedAt, choicesByKey);
+      const pending = await pendingReportedQuestions(candidateId, profile, facts, [...reportsByLabel.keys()], choicesReportedAt, choicesByKey);
       for (const [key, report] of choicesByKey) {
         currentChoiceKeys.add(key);
         if (!pending.has(report.question)) continue;
@@ -223,24 +306,40 @@ export async function listMissingApplicationQuestions(
   }
 
   const entries = [...questions.entries()].filter(([key]) => !currentChoiceKeys.has(key)).map(([, entry]) => entry);
-  const pending = pendingReportedQuestions(candidateId, profile, facts, entries.map(entry => entry.question), screeningReportedAt);
+  const pending = await pendingReportedQuestions(candidateId, profile, facts, entries.map(entry => entry.question), screeningReportedAt);
   return [...visibleChoiceRows, ...entries.filter(entry => pending.has(entry.question))]
     .sort((a, b) => b.detectedAt.localeCompare(a.detectedAt));
 }
 
 /** Shared by Profile Overview and the ticket-scoped staff answer form. */
-export function pendingReportedQuestions(
+export async function pendingReportedQuestions(
   candidateId: string, profile: ApplicationFactProfile, facts: CandidateApplicationFact[],
   questions: string[], screeningReportedAt: ReadonlyMap<string, number>,
   choiceReports: ReadonlyMap<string, ReportedQuestionChoices> = new Map(),
-): Set<string> {
-  const { answers, blocked, evidence } = resolveApplicationFacts(facts, candidateId, "", profile, questions);
+): Promise<Set<string>> {
+  const globalAnswers = await listGlobalApplicationAnswers();
+  const resolved = mergeGlobalApplicationAnswers(
+    resolveApplicationFacts(facts, candidateId, "", profile, questions), facts, globalAnswers, candidateId, questions,
+  );
+  const { answers, blocked, evidence } = resolved;
   const pending = new Set(blocked.map(block => block.question));
   if (screeningReportedAt.size === 0 && choiceReports.size === 0) return pending;
   const approvals = new Map(facts.filter(fact => fact.candidateId === candidateId)
     .map(fact => [`${fact.id}:${fact.revision}`, fact]));
+  const globals = new Map(globalAnswers.map(answer => [`${answer.id}:${answer.revision}`, answer]));
   for (const [question, source] of Object.entries(evidence)) {
     const key = applicationQuestionKey(question);
+    if (source.sourceRef === "global_application_answer") {
+      const global = globals.get(`${source.factId}:${source.revision}`);
+      const report = choiceReports.get(key);
+      if (report && (!global || global.valueKind !== "option" || !exactReportedOption(report, answers[question]))) {
+        pending.add(question);
+        continue;
+      }
+      const reportedAt = screeningReportedAt.get(key);
+      if (global && reportedAt !== undefined && !(Date.parse(new Date(global.updatedAt).toISOString()) > reportedAt)) pending.add(question);
+      continue;
+    }
     const fact = approvals.get(`${source.factId}:${source.revision}`);
     const report = choiceReports.get(key);
     if (report && (fact?.valueKind !== "option" || !exactReportedOption(report, answers[question]))) {
