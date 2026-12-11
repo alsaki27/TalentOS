@@ -18,14 +18,16 @@ This branch is an isolated review build. It has not been deployed, has not chang
 3. The adapter verifies the portal, posting, approved answers, exact uploaded PDF, and field readback. Unknown controls, missing facts, account or CAPTCHA gates, and references requested during application return named blockers. No fabricated data is entered.
 4. Verified Review is handed to the user. Final Submit is default-denied by the server and is absent from the new worker path. A browser click alone cannot set the application to AE Applied; existing receipt-backed reconciliation remains separate.
 5. The read-only submission-history audit groups the historical extension events by candidate, portal, question, and latest field state. It flags contradictions and reference requests. It does not write approved facts, applications, or stage history.
+6. The account review panel binds each staff attestation to one candidate, A# ticket, portal, source observation, and recent same-ticket image proof. A verified state requires the observed login email to match a candidate address or current approved candidate-attested alias. The account observation itself does not prove access.
+7. A staff-only recovery-email lookup accepts an exact ticket, account observation, and Gmail account ID. It returns only authenticated message metadata when the candidate address, portal, sender, delivery window, and message type match. It does not read or return the message body, reset link, or code; a person completes recovery in the registered browser.
 
 ## Local verification and rollout gates
 
 Run the web app typecheck and focused ATS policy, queue, submission, audit, and UI tests. Run the worker build plus dedicated transport, ATS synthetic browser, and final-action tests. The synthetic forms must record **zero final POST requests** and no application-stage changes. Exercise candidate isolation, stale facts, wrong PDF bytes/hash, changed posting, missing questions, references, CAPTCHA, account gates, and an abandoned Review.
 
-Before any deployment, verify migration `164_ats_preparation_worker_origins.sql` against a local database copy, compare both branches' packet contract, confirm the installed worker is updated, and keep automated final action disabled. Enable only explicit ATS origins in a supervised pilot. Inspect the effective production flags; local source alone does not prove production behavior.
+Before any deployment, verify migrations `163_candidate_employer_account_ledger.sql`, `164_ats_preparation_worker_origins.sql`, and `166_candidate_employer_account_ticket_reviews.sql` in order on a local database copy. Migration 166 depends on 163; migration 165 is owned by a separate branch and must be reconciled in the release plan. Compare both branches' packet contract, confirm the installed worker is updated, and keep automated final action disabled. Enable only explicit ATS origins in a supervised pilot. Inspect the effective production flags; local source alone does not prove production behavior.
 
-Real employer portals vary. Greenhouse, Lever, and Ashby have fixture coverage; Workday is experimental. Paycom and Paylocity still need adapters based on representative sanitized forms. Password reset, verification email correlation, and CAPTCHA remain human handoffs. The prior employer-account ledger records observations, not proven account creation or sign-in. LinkedIn's on-site third-party automation is disabled by default; use the off-site TalentOS packet and human on-site flow unless a platform-authorized integration is obtained.
+Real employer portals vary. Greenhouse, Lever, and Ashby have fixture coverage; Workday is experimental. Paycom and Paylocity currently report specific account, entry-navigation, or unverified multistep blockers from read-only public-page evidence; they do not prepare a full application. Password reset and CAPTCHA remain human handoffs; the new Gmail lookup provides metadata correlation only. The employer-account ledger records observations, not proven account creation or sign-in. LinkedIn's on-site third-party automation is disabled by default; use the off-site TalentOS packet and human on-site flow unless a platform-authorized integration is obtained.
 
 ## Review owner checklist
 
@@ -33,5 +35,7 @@ Real employer portals vary. Greenhouse, Lever, and Ashby have fixture coverage; 
 - Confirm final Apply is never clicked by the worker and no old provider path auto-sends.
 - Confirm references during application block the ticket.
 - Confirm Review remains available in the candidate's existing Chrome profile and retained PDF cleanup is bounded.
+- Confirm a completed sign-in or CAPTCHA resumes only the original ticket and Chrome tab; a closed or stale tab must require an explicit fresh attempt.
+- Confirm account reviews and recovery-email metadata cannot cross candidate, ticket, portal, or approved login identity boundaries.
 - Test a supervised pilot with real, eligible postings, stopping before Submit; capture site-specific blockers and add fixtures before expanding origin allowlists.
 - Merge and deploy only after both repositories and the migration pass the team's ordinary release gates.
