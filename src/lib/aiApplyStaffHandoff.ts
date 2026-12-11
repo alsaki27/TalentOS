@@ -4,7 +4,7 @@ export const AI_APPLY_MANUAL_REASONS: readonly string[] = [
   "manual_final_review_ready",
   "unsupported_platform", "browser_portal_not_qualified", "employer_form_unverified",
   "unsupported_open_control", "unsupported_question_control", "unsupported_application_step",
-  "unsupported_advance_control", "unsupported_resume_step", "posting_scope_unverified",
+  "unsupported_advance_control", "unsupported_resume_step", "unsupported_portal_step", "ats_form_unverified", "posting_scope_unverified",
   "apply_control_missing", "apply_control_disabled", "apply_controls_ambiguous",
   "apply_control_unverified", "apply_control_unstable", "apply_open_failed",
   "step_did_not_advance", "step_validation_blocked",
@@ -14,11 +14,13 @@ export const AI_APPLY_MANUAL_REASONS: readonly string[] = [
 // A new pre-submission blocker may be returned to staff without becoming eligible for another worker attempt.
 export function canTakeOverAiWorkerBlock(status: string | null | undefined, reason: string | null | undefined): boolean {
   if ((status !== "needs_human" && status !== "failed") || !reason) return false;
+  if (reason === "references_required") return false;
   if (["final_review_ready", "manual_takeover", "worker_pickup_timed_out", "review_handoff_pending"].includes(reason)) return false;
   return !/(?:^|_)(?:lease|receipt|submit|submitted|submission|delivery|reservation|reserved|grant|confirmation|partner)(?:_|$)/.test(reason);
 }
 
 export function aiApplyStaffHandoff(reason: string | null | undefined): AiApplyStaffHandoff | null {
+  if (reason === "references_required") return null;
   if (reason && (reason.startsWith("external_apply_") || AI_APPLY_MANUAL_REASONS.includes(reason))) return "manual";
   switch (reason) {
     case "missing_required_answers":
@@ -28,6 +30,9 @@ export function aiApplyStaffHandoff(reason: string | null | undefined): AiApplyS
     case "employer_sign_in_required":
       return "sign_in";
     case "chrome_connection_required":
+    case "existing_chrome_required":
+    case "captcha_required":
+    case "review_artifact_capacity_reached":
     case "chrome_profile_not_active":
     case "candidate_profile_busy":
     case "candidate_profile_not_registered":

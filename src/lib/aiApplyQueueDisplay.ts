@@ -177,7 +177,6 @@ const reasons: Record<string, string> = {
   step_controls_changed: "The site changed the fields while the worker was filling the form. Inspect the current draft before retrying.",
   step_validation_blocked: "The site marked a field as invalid. Check the validation message on the application form.",
   approved_answers_changed: "Approved answers changed or expired during this attempt. Review the candidate’s current answers before retrying.",
-  final_review_not_verified: "The worker could not verify that the final draft still matched the reviewed answers and résumé.",
   unexpected_navigation: "The browser left the expected posting or opened an unexpected page. Compare the draft with the saved job link.",
   unexpected_dialog: "An unexpected dialog prevented the worker from verifying the application form. Inspect the candidate’s browser.",
   apply_dialog_not_visible: "The application dialog did not appear after the worker activated Apply. Check the posting on the registered PC.",
@@ -215,6 +214,12 @@ const reasons: Record<string, string> = {
   final_review_ready: "The worker verified the draft at the final Review screen.",
   manual_final_review_ready: "The worker reached final Review. Open the candidate's browser and confirm the posting, selected résumé, and answers before you click Apply. If the browser or upload state has changed, prepare the ticket again.",
   existing_chrome_required: "Open this candidate's registered Chrome profile on the worker PC. Final Review must stay in that browser for your click.",
+  captcha_required: "Complete the site's challenge yourself in the candidate's registered browser, then resume this ticket. The worker does not solve CAPTCHA.",
+  references_required: "This role requests references during application. Exclude this ticket from auto-apply under the current policy; do not enter reference details or submit it.",
+  review_artifact_capacity_reached: "The worker's retained Review PDF area is full. Clear expired holds on the assigned PC, then retry this ticket.",
+  ats_form_unverified: "The worker could not identify one safe application form for this ATS posting. Inspect the form and add a portal fixture before retrying.",
+  unsupported_portal_step: "This ATS step is not yet supported. Inspect the posting and add a portal fixture before retrying.",
+  final_review_not_verified: "The worker could not verify the final Review, selected PDF, and answers. Check the draft in the candidate's browser.",
 };
 
 const externalDestinations: Record<string,string> = { indeed:"Indeed", workday:"Workday", actalent:"Actalent", hiringcafe:"HiringCafe",
@@ -244,6 +249,9 @@ export function aiApplyActivityReason(activity: Pick<AiApplyActivity, "status" |
 
 export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: string, applicationId: string, jobId?: string) {
   const ticket = `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
+  if (activity.reason === "references_required") {
+    return { label: "Open ticket and exclude this role", href: ticket };
+  }
   if (activity.reason === "manual_final_review_ready") {
     return { label: "Open ticket and finish the reviewed application", href: ticket };
   }
@@ -270,7 +278,8 @@ export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: st
     }
     if (/^(chrome_|worker_|submission_endpoint_|submission_worker_|linkedin_submit_worker_|employer_worker_)/.test(reason) ||
         ["candidate_profile_not_registered", "multiple_candidate_workers", "lease_expired", "linkedin_sign_in_required",
-          "employer_sign_in_required", "candidate_identity_not_verified", "candidate_email_not_verified", "claude_timeout", "claude_unavailable"].includes(reason)) {
+          "employer_sign_in_required", "candidate_identity_not_verified", "candidate_email_not_verified", "claude_timeout", "claude_unavailable",
+          "existing_chrome_required", "captcha_required", "review_artifact_capacity_reached"].includes(reason)) {
       return { label: "Check worker setup", href: ticket + "#worker-setup" };
     }
     if (jobId && (/^(posting_|external_apply_|apply_controls?_)/.test(reason) ||

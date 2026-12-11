@@ -4,7 +4,24 @@ import { describe, expect, it } from "vitest";
 import { RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
 import { SubmissionProofForm } from "@/app/ai-apply-queue/SubmissionProof";
 import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyResetUnavailable, aiApplyState, type AiApplyActivity, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
-import { aiApplyStaffHandoff } from "@/lib/aiApplyStaffHandoff";
+import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaffHandoff";
+
+it("excludes reference-required roles and offers manual CAPTCHA completion", () => {
+  const props = { candidateId:"candidate", applicationId:"ticket" };
+  const reference = { ...run, reason:"references_required", missingQuestions:[] };
+  const referenceHtml = renderToStaticMarkup(createElement(RunDetails, { ...props, activity:reference }));
+  expect(aiApplyReason("references_required")).toContain("Exclude this ticket");
+  expect(aiApplyStaffHandoff("references_required")).toBeNull();
+  expect(canTakeOverAiWorkerBlock("needs_human", "references_required")).toBe(false);
+  expect(referenceHtml).toContain("Open ticket and exclude this role");
+  expect(referenceHtml).not.toContain("Take over manually");
+  const challenge = renderToStaticMarkup(createElement(RunDetails, {
+    ...props, activity:{ ...run, reason:"captcha_required", missingQuestions:[] },
+  }));
+  expect(aiApplyStaffHandoff("captcha_required")).toBe("prerequisite");
+  expect(challenge).toContain("Complete the site challenge");
+  expect(challenge).toContain("Challenge completed");
+});
 
 const run: AiApplyActivity = {
   requestId: "request-1", status: "needs_human", workerId: "pc-1", workerLabel: "Recruiting PC",
