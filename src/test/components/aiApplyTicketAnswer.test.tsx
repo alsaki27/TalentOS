@@ -19,3 +19,17 @@ it("gives each answer panel a unique accessible heading id", () => {
   expect(new Set(headingIds).size).toBe(2);
   expect(labelledByIds).toEqual(headingIds);
 });
+
+it("renders batched ticket questions without the initial loading state", () => {
+  const props = {
+    candidateId: "candidate-1", applicationId: "application-1", appNumber: 1, requestedQuestion: null,
+    initialCandidateId: "candidate-1", initialQuestions: ["Are you authorized to work in the US?"],
+    initialRunId: "run-1", initialMissingQuestionChoices: [],
+  };
+  const html = renderToStaticMarkup(createElement(AiApplyTicketAnswer, {
+    ...props, initialCanApplyGlobally: true,
+  }));
+
+  expect(html).toContain("Are you authorized to work in the US?");
+  expect(html).not.toContain("Loading questions…");
+});
