@@ -80,6 +80,7 @@ export async function reserveEmployerBrowserAttempt(request: Request, requestId:
             AND (newer.created_at,newer.id)>(q.created_at,q.id)) THEN 'newer_ticket'
         WHEN q.status<>'prepared' OR (q.result @> '{"reason":"final_review_ready","submissionReady":true,"browserReview":true}') IS NOT TRUE
           THEN 'review_not_recorded'
+        WHEN q.browser_policy->>'kind'='ats_preparation' THEN 'preparation_only'
         WHEN NOT (${aiApplyEnrollmentSql("q")}) THEN 'not_enrolled'
         WHEN q.lease_expires_at IS NULL OR q.lease_expires_at<=statement_timestamp() THEN 'lease_expired'
         WHEN NOT EXISTS (SELECT FROM profiles staff WHERE staff.user_id=q.requested_by AND staff.is_active) THEN 'requester_inactive'
