@@ -19,6 +19,12 @@ interface LinkedInPolicy {
 }
 export type BrowserSubmissionPolicy = EmployerBrowserPolicy | LinkedInPolicy;
 
+// Preparation may be enabled independently of final submission. Older worker
+// versions still request browser grants, so the server must default-deny them.
+export function automatedFinalActionEnabled() {
+  return process.env.AI_APPLY_AUTOMATED_FINAL_ACTION_ENABLED === "true";
+}
+
 export function linkedInBrowserEnabled() {
   return process.env.BROWSER_WORKER_QUEUE_ENABLED === "true" && process.env.AI_APPLY_QUEUE_ENABLED === "true" &&
     process.env.AI_APPLY_SUBMISSION_ENABLED === "true" && process.env.AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED === "true";
