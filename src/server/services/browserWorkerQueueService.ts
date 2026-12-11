@@ -305,7 +305,7 @@ export function leaseHash(request: Request) {
 }
 
 function registeredProfiles(input: unknown) {
-  const { profiles } = queueObject(input, ["profiles", "browserSubmissionOrigins"]);
+  const { profiles } = queueObject(input, ["profiles", "browserSubmissionOrigins", "atsPreparationOrigins"]);
   if (!Array.isArray(profiles) || profiles.length === 0 || profiles.length > 100) {
     throw new BrowserWorkerQueueError(400, "Supply between 1 and 100 registered candidate profiles");
   }
