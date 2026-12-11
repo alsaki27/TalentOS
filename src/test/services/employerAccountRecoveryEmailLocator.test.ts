@@ -1,0 +1,140 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { matchRecoveryEmail, locateEmployerAccountRecoveryEmail, type MetadataMessage, type RecoveryEmailScope } from "@/server/services/employerAccountRecoveryEmailLocator";
+import { queryOne } from "@/server/db/neon";
+import { getDecryptedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
+import { ensureFreshAccessToken } from "@/server/services/gmailSyncService";
+import { gmailFetch } from "@/lib/integrations/gmailApi";
+
+vi.mock("@/server/db/neon", () => ({ queryOne: vi.fn() }));
+vi.mock("@/server/repositories/gmailIntegrationRepository", () => ({ getDecryptedGmailAccount: vi.fn(), listActiveSharedGmailAccount: vi.fn() }));
+vi.mock("@/server/services/gmailSyncService", () => ({ ensureFreshAccessToken: vi.fn() }));
+vi.mock("@/lib/integrations/gmailApi", () => ({ gmailFetch: vi.fn() }));
+
+const ticketId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const sourceObservationId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const mailboxAccountId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const candidateId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const requestedAt = "2026-12-10T15:00:00.000Z";
+const scope: RecoveryEmailScope = { ticketId, sourceObservationId, mailboxAccountId, candidateId,
+  recipient: "one@jobs.example.test", portalDomain: "jobs.example.test", requestedAt, kind: "password_reset" };
+const mail = "one@jobs.example.test";
+
+function message(): MetadataMessage {
+  return { id: "a1b2c3", internalDate: String(Date.parse(requestedAt) + 60_000), labelIds: ["INBOX"], payload: { headers: [
+    { name: "Delivered-To", value: mail },
+    { name: "Received", value: "from sender.jobs.example.test by mx.google.com with SMTPS id sample" },
+    { name: "Authentication-Results", value: "mx.google.com; dmarc=pass header.from=jobs.example.test; dkim=pass header.i=@jobs.example.test header.s=mail header.b=AbcDef12" },
+    { name: "DKIM-Signature", value: "v=1; d=jobs.example.test; s=mail; b=AbcDef12more; h=From:To:Subject:Date" },
+    { name: "From", value: "Accounts <no-reply@jobs.example.test>" },
+    { name: "To", value: mail },
+    { name: "Subject", value: "Password reset" },
+    { name: "Date", value: "Thu, 10 Dec 2026 15:00:30 GMT" },
+  ] } };
+}
+function setHeader(m: MetadataMessage, name: string, value: string) {
+  const headers = m.payload!.headers as { name: string; value: string }[];
+  const header = headers.find(h => h.name === name)!;
+  header.value = value;
+}
+
+describe("recovery email metadata matching", () => {
+  it("returns only ticket-bound, safe metadata for one authenticated direct message", () => {
+    const result = matchRecoveryEmail(scope, message(), mail);
+    expect(result).toEqual({ gmailMessageId: "a1b2c3", mailboxAccountId, ticketId, sourceObservationId,
+      portalDomain: "jobs.example.test", recipient: mail, sender: "no-reply@jobs.example.test",
+      subject: "password_reset", receivedAt: "2026-12-10T15:01:00.000Z" });
+    expect(JSON.stringify(result)).not.toMatch(/AbcDef|token|code|body|snippet/i);
+  });
+
+  it.each([
+    ["candidate mismatch", (m: MetadataMessage) => setHeader(m, "To", "other@jobs.example.test")],
+    ["forwarded delivery", (m: MetadataMessage) => setHeader(m, "Delivered-To", "shared@example.test")],
+    ["sender lookalike", (m: MetadataMessage) => setHeader(m, "From", "no-reply@jobs.example.test.evil.test")],
+    ["unsigned recipient", (m: MetadataMessage) => setHeader(m, "DKIM-Signature", "v=1; d=jobs.example.test; s=mail; b=AbcDef12more; h=From:Subject:Date")],
+    ["failed authentication", (m: MetadataMessage) => setHeader(m, "Authentication-Results", "mx.google.com; dmarc=fail header.from=jobs.example.test; dkim=pass header.i=@jobs.example.test header.s=mail header.b=AbcDef12")],
+    ["OTP in subject", (m: MetadataMessage) => setHeader(m, "Subject", "Password reset code 123456")],
+    ["reset link in subject", (m: MetadataMessage) => setHeader(m, "Subject", "Password reset https://jobs.example.test/reset?token=secret")],
+    ["too late", (m: MetadataMessage) => { m.internalDate = String(Date.parse(requestedAt) + 31 * 60_000); }],
+    ["forwarded marker", (m: MetadataMessage) => (m.payload!.headers as { name: string; value: string }[]).push({ name: "X-Forwarded-To", value: mail })],
+  ] as const)("rejects %s", (_name, alter) => {
+    const m = message(); alter(m);
+    expect(matchRecoveryEmail(scope, m, mail)).toBeNull();
+  });
+});
+
+describe("ticket-scoped Gmail lookup", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(queryOne).mockResolvedValue({ candidate_id: candidateId,
+      job_url: "https://jobs.example.test/openings/123", portal_origin: "https://jobs.example.test",
+      portal_key: "https://jobs.example.test/unmapped", login_email: mail,
+      event_type: "reset_submitted", occurred_at: requestedAt, identity_matched: true });
+    vi.mocked(getDecryptedGmailAccount).mockResolvedValue({ id: mailboxAccountId, candidate_id: candidateId,
+      email: mail, status: "active", access_token: "fixture", refresh_token: null, token_expires_at: null,
+      scopes: [], gmail_history_id: null, gmail_backfill_page_token: null, gmail_backfill_complete: false });
+    vi.mocked(ensureFreshAccessToken).mockResolvedValue("fixture");
+  });
+
+  it("does not search an unmapped portal or mismatched account observation", async () => {
+    expect(await locateEmployerAccountRecoveryEmail({ ticketId, sourceObservationId, mailboxAccountId })).toEqual({ status: "unverified" });
+    expect(gmailFetch).not.toHaveBeenCalled();
+  });
+
+  it("uses Gmail metadata only and abstains on ambiguous results", async () => {
+    vi.mocked(queryOne).mockResolvedValue({ candidate_id: candidateId,
+      job_url: "https://acme.myworkdayjobs.com/en-US/job/123", portal_origin: "https://acme.myworkdayjobs.com",
+      portal_key: "https://acme.myworkdayjobs.com", login_email: "one@acme.myworkdayjobs.com",
+      event_type: "reset_submitted", occurred_at: requestedAt, identity_matched: true });
+    vi.mocked(getDecryptedGmailAccount).mockResolvedValue({ id: mailboxAccountId, candidate_id: candidateId,
+      email: "one@acme.myworkdayjobs.com", status: "active", access_token: "fixture", refresh_token: null,
+      token_expires_at: null, scopes: [], gmail_history_id: null, gmail_backfill_page_token: null, gmail_backfill_complete: false });
+    vi.mocked(gmailFetch).mockImplementation(async path => {
+      if (path.startsWith("/messages?")) return Response.json({ messages: [{ id: "a1b2c3" }, { id: "a1b2c4" }] });
+      const url = new URL(path, "https://gmail.test");
+      expect(url.searchParams.get("format")).toBe("metadata");
+      expect(url.searchParams.getAll("metadataHeaders")).not.toContain("Body");
+      const m = message(); m.id = url.pathname.split("/").at(-1);
+      setHeader(m, "Delivered-To", "one@acme.myworkdayjobs.com");
+      setHeader(m, "To", "one@acme.myworkdayjobs.com");
+      setHeader(m, "From", "no-reply@acme.myworkdayjobs.com");
+      setHeader(m, "Authentication-Results", "mx.google.com; dmarc=pass header.from=acme.myworkdayjobs.com; dkim=pass header.i=@acme.myworkdayjobs.com header.s=mail header.b=AbcDef12");
+      setHeader(m, "DKIM-Signature", "v=1; d=acme.myworkdayjobs.com; s=mail; b=AbcDef12more; h=From:To:Subject:Date");
+      return Response.json(m);
+    });
+    expect(await locateEmployerAccountRecoveryEmail({ ticketId, sourceObservationId, mailboxAccountId })).toEqual({ status: "unverified" });
+    expect(gmailFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("returns one unique match and refuses an incomplete Gmail page", async () => {
+    vi.mocked(queryOne).mockResolvedValue({ candidate_id: candidateId,
+      job_url: "https://jobs.ashbyhq.com/acme/role-1", portal_origin: "https://jobs.ashbyhq.com",
+      portal_key: "https://jobs.ashbyhq.com/acme", login_email: "one@jobs.ashbyhq.com",
+      event_type: "reset_submitted", occurred_at: requestedAt, identity_matched: true });
+    vi.mocked(getDecryptedGmailAccount).mockResolvedValue({ id: mailboxAccountId, candidate_id: candidateId,
+      email: "one@jobs.ashbyhq.com", status: "active", access_token: "fixture", refresh_token: null,
+      token_expires_at: null, scopes: [], gmail_history_id: null, gmail_backfill_page_token: null, gmail_backfill_complete: false });
+    vi.mocked(gmailFetch).mockImplementation(async path => {
+      if (path.startsWith("/messages?")) {
+        const q = new URL(path, "https://gmail.test").searchParams.get("q")!;
+        expect(q).toContain("to:one@jobs.ashbyhq.com from:jobs.ashbyhq.com after:");
+        return Response.json({ messages: [{ id: "a1b2c3" }] });
+      }
+      expect(path).toContain("format=metadata");
+      const m = message();
+      setHeader(m, "Delivered-To", "one@jobs.ashbyhq.com");
+      setHeader(m, "To", "one@jobs.ashbyhq.com");
+      setHeader(m, "From", "no-reply@jobs.ashbyhq.com");
+      setHeader(m, "Authentication-Results", "mx.google.com; dmarc=pass header.from=jobs.ashbyhq.com; dkim=pass header.i=@jobs.ashbyhq.com header.s=mail header.b=AbcDef12");
+      setHeader(m, "DKIM-Signature", "v=1; d=jobs.ashbyhq.com; s=mail; b=AbcDef12more; h=From:To:Subject:Date");
+      return Response.json(m);
+    });
+    const target = { ticketId, sourceObservationId, mailboxAccountId };
+    expect(await locateEmployerAccountRecoveryEmail(target)).toEqual({ status: "verified", evidence: {
+      gmailMessageId: "a1b2c3", mailboxAccountId, ticketId, sourceObservationId,
+      portalDomain: "jobs.ashbyhq.com", recipient: "one@jobs.ashbyhq.com",
+      sender: "no-reply@jobs.ashbyhq.com", subject: "password_reset", receivedAt: "2026-12-10T15:01:00.000Z",
+    } });
+    vi.mocked(gmailFetch).mockResolvedValue(Response.json({ messages: [{ id: "a1b2c3" }], nextPageToken: "more" }));
+    expect(await locateEmployerAccountRecoveryEmail(target)).toEqual({ status: "unverified" });
+  });
+});
