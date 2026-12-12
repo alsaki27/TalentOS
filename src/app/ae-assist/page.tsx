@@ -6,6 +6,8 @@ import styles from "./page.module.css";
 import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
 import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import type { AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
+import { aiApplyAnswerMatcherRequest, findAiApplyAnswerMatchForSuggestion } from "@/lib/aiApplyAnswerMatcher";
+import { parseAiApplyAnswerDraftPrefill, type AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
 
 type Handoff = {
   id: string; phase: "gate"; reason: string; origin: string;
@@ -51,6 +53,7 @@ export default function AeAssistPage() {
   const [suggestionError, setSuggestionError] = useState("");
   const [editingSuggestion, setEditingSuggestion] = useState<string | null>(null);
   const [suggestionDraft, setSuggestionDraft] = useState("");
+  const [draftPrefills, setDraftPrefills] = useState<Record<string, AiApplyAnswerDraftPrefill>>({});
   const busy = useRef(false);
   const deskRef = useRef<Desk | null>(null);
   const load = useCallback(async () => {
@@ -103,11 +106,40 @@ export default function AeAssistPage() {
     }
     busy.current = true; setPending(suggestion.id); setSuggestionError("");
     try {
+      let answerDraft: AiApplyAnswerDraftPrefill | null = null;
+      if (decision === "accepted" && suggestion.automation_id === "ai_apply_answer_matcher") {
+        const ticket = desk?.answerTickets.find(item => item.application_id === suggestion.application_id);
+        const match = findAiApplyAnswerMatchForSuggestion(desk?.answerTickets ?? [], suggestion.application_id, suggestion.id);
+        if (!ticket || !match) throw new Error("This answer match is no longer current. Refresh the ticket and review it again.");
+        const response = await fetch(`/api/applications/${encodeURIComponent(ticket.application_id)}/ai-apply-answer`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(aiApplyAnswerMatcherRequest(match)),
+        });
+        const data = await response.json();
+        if (!response.ok || data.approved !== true) throw new Error(data.error || "Could not approve this matched answer.");
+        if (editingSuggestion === suggestion.id) setEditingSuggestion(null);
+        setNotice("Matched answer saved to the candidate profile. The ticket is being checked again; final Apply remains manual.");
+        await Promise.all([load(), loadSuggestions()]);
+        return;
+      }
+      if (decision === "accepted" && suggestion.automation_id === "ai_apply_answer_drafter") {
+        const ticket = desk?.answerTickets.find(item => item.application_id === suggestion.application_id);
+        answerDraft = ticket ? parseAiApplyAnswerDraftPrefill(suggestion.id, suggestion.payload, ticket.questions ?? []) : null;
+        if (!ticket || !answerDraft) {
+          throw new Error("This draft is incomplete or its question is no longer waiting. Refresh the ticket.");
+        }
+      }
       const response = await fetch("/api/ae-assist/suggestions", { method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ suggestionId: suggestion.id, decision, ...(payload ? { payload } : {}) }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not save suggestion decision.");
+      if (answerDraft) {
+        setDraftPrefills(current => ({ ...current, [suggestion.application_id]: answerDraft! }));
+        setNotice(answerDraft.needsCandidate
+          ? "Draft opened below. Confirm the candidate provided the value before saving it."
+          : "Draft opened below. Review its cited sources and save it if correct.");
+      }
       if (editingSuggestion === suggestion.id) setEditingSuggestion(null);
       await loadSuggestions();
     } catch (cause) {
@@ -184,7 +216,7 @@ export default function AeAssistPage() {
     {desk && !desk.enabled && <p className={styles.notice} role="status">Live browser assistance is disabled here. Assigned AE review and application tickets remain available below.</p>}
     <section className={styles.section} aria-label="AI Apply agent suggestions">
       <div className={styles.heading}><h2>Agent suggestions</h2><span>{suggestions.length} waiting</span></div>
-      <p className={styles.help}>Review AI suggestions for tickets assigned to you. Accept records that you reviewed it; it does not fill a form, change a candidate fact, or submit an application.</p>
+      <p className={styles.help}>Accepting an answer match saves that candidate-scoped answer and rechecks its ticket. Accepting a draft opens the existing answer form with its sources for review. Final Apply remains manual.</p>
       {!suggestions.length && <p>No agent suggestions are waiting.</p>}
       {suggestions.map(suggestion => <article className={styles.ticket} key={suggestion.id}>
         <strong>{suggestion.candidate_name}</strong>
@@ -197,7 +229,10 @@ export default function AeAssistPage() {
           {editingSuggestion === suggestion.id
             ? <><button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "edited")}>Save edited review</button>
                 <button disabled={pending === suggestion.id} onClick={() => setEditingSuggestion(null)}>Cancel</button></>
-            : <><button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "accepted")}>Accept as reviewed</button>
+            : <><button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "accepted")}>
+                  {suggestion.automation_id === "ai_apply_answer_matcher" ? "Accept matched answer"
+                    : suggestion.automation_id === "ai_apply_answer_drafter" ? "Open draft in answer form" : "Accept as reviewed"}
+                </button>
                 <button disabled={pending === suggestion.id} onClick={() => { setSuggestionDraft(JSON.stringify(suggestion.payload, null, 2)); setEditingSuggestion(suggestion.id); }}>Edit</button>
                 <button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "rejected")}>Reject</button></>}
         </div>
@@ -217,7 +252,8 @@ export default function AeAssistPage() {
               appNumber={ticket.app_number} requestedQuestion={null}
               initialCandidateId={ticket.candidate_id} initialQuestions={ticket.questions ?? []}
               initialRunId={ticket.runId ?? null} initialMissingQuestionChoices={ticket.missingQuestionChoices ?? []}
-              initialCanApplyGlobally={desk.canManageAssignments} initialAnswerMatches={ticket.answerMatches ?? []} />}
+              initialCanApplyGlobally={desk.canManageAssignments} initialAnswerMatches={ticket.answerMatches ?? []}
+              draftPrefill={draftPrefills[ticket.application_id] ?? null} />}
       </article>)}
     </section>
     <section className={styles.section} aria-label="Live help tickets">

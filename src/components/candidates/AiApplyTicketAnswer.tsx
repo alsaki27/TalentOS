@@ -10,6 +10,7 @@ import { isGlobalApplicationAnswerQuestion } from "@/lib/globalApplicationAnswer
 import { selectPendingTicketQuestion } from "@/lib/candidateAnswerNavigation";
 import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { aiApplyAnswerMatcherRequest, type AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
+import { canSaveAiApplyAnswerDraft, type AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
 import { isSelectablePortalChoice, PortalAnswerChoices } from "./PortalAnswerChoices";
 
 const kindLabels: Record<ApplicationFactValueKind, string> = {
@@ -36,11 +37,12 @@ type AiApplyTicketAnswerProps = {
   initialMissingQuestionChoices?: ReportedQuestionChoices[];
   initialCanApplyGlobally?: boolean;
   initialAnswerMatches?: AiApplyAnswerMatchSuggestion[];
+  draftPrefill?: AiApplyAnswerDraftPrefill | null;
 };
 
 export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, requestedQuestion,
   initialCandidateId, initialQuestions, initialRunId, initialMissingQuestionChoices, initialCanApplyGlobally,
-  initialAnswerMatches,
+  initialAnswerMatches, draftPrefill,
 }: AiApplyTicketAnswerProps) {
   const headingId = useId();
   const initialAnswerData = useRef<InitialAnswerData | null>(initialCandidateId !== undefined && initialQuestions !== undefined
@@ -58,6 +60,8 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   const [valueType, setValueType] = useState<ApplicationFactValueKind>("text");
   const [value, setValue] = useState("");
   const [reuseGlobally, setReuseGlobally] = useState(false);
+  const [requiresCandidateConfirmation, setRequiresCandidateConfirmation] = useState(false);
+  const [candidateConfirmed, setCandidateConfirmed] = useState(false);
   const [canApplyGlobally, setCanApplyGlobally] = useState(() => initialAnswerData.current?.canApplyGlobally === true);
   const [answerMatches, setAnswerMatches] = useState<AiApplyAnswerMatchSuggestion[]>(() => initialAnswerData.current?.answerMatches ?? []);
   const [loading, setLoading] = useState(() => !hasInitialAnswerData);
@@ -68,6 +72,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   const panel = useRef<HTMLElement>(null);
   const answerField = useRef<HTMLDivElement>(null);
   const sending = useRef(false);
+  const appliedDraftId = useRef<string | null>(null);
   const endpoint = `/api/applications/${encodeURIComponent(applicationId)}/ai-apply-answer`;
   const observed = portalOptions.find((item) => item.question === question);
   const globalReuseBlock = question && !isGlobalApplicationAnswerQuestion(question)
@@ -131,6 +136,27 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   }, [candidateId, endpoint, version, requestedQuestion]);
 
   useEffect(() => {
+    if (!draftPrefill || appliedDraftId.current === draftPrefill.id) return;
+    if (!questions.includes(draftPrefill.question)) {
+      setNotice("This draft's question is no longer waiting for an answer. Refresh the ticket.");
+      return;
+    }
+    appliedDraftId.current = draftPrefill.id;
+    setQuestion(draftPrefill.question);
+    setValue(draftPrefill.proposedValue);
+    setValueType(draftPrefill.valueKind);
+    setReuseGlobally(false);
+    setRequiresCandidateConfirmation(draftPrefill.needsCandidate);
+    setCandidateConfirmed(false);
+    setError("");
+    setNotice(draftPrefill.needsCandidate
+      ? "Draft opened from approved evidence. Confirm the candidate provided this answer before saving."
+      : "Draft opened from approved evidence. Review the sources and answer before saving.");
+    panel.current?.scrollIntoView?.({ block: "start" });
+    panel.current?.focus({ preventScroll: true });
+  }, [draftPrefill, questions]);
+
+  useEffect(() => {
     panel.current?.scrollIntoView?.({ block: "start" });
     panel.current?.focus({ preventScroll: true });
   }, [applicationId, requestedQuestion]);
@@ -144,6 +170,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (sending.current || !questions.includes(question) || !value.trim() ||
+      !canSaveAiApplyAnswerDraft(requiresCandidateConfirmation, candidateConfirmed) ||
       (observed && (!runId || !isSelectablePortalChoice(observed, value)))) return;
     const answer = observed ? value : valueType === "boolean" ? value === "true" : valueType === "decimal" || valueType === "integer" ? Number(value) : value.trim();
     if (typeof answer === "number" && (!Number.isFinite(answer) || (valueType === "integer" && !Number.isSafeInteger(answer)))) {
@@ -159,6 +186,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       if (!res.ok || body.approved !== true) throw new Error(body.error || "Could not approve the answer.");
       setQuestions(previous => previous.filter(q => q !== question));
       setQuestion(""); setValue(""); setValueType("text");
+      setRequiresCandidateConfirmation(false); setCandidateConfirmed(false);
       setReuseGlobally(false);
       setNotice(aiApplyTicketAnswerNotice(body, reuseGlobally));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not approve the answer."); }
@@ -194,7 +222,8 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       <p className="muted">Answers are learned for this candidate and reused on future applications.</p>
       <label>Pending question
         <select className="input" aria-label="Pending question" value={question} required disabled={saving} onChange={e => {
-          setQuestion(e.target.value); setValue(""); setValueType("text"); setReuseGlobally(false); setError(""); setNotice("");
+          setQuestion(e.target.value); setValue(""); setValueType("text"); setReuseGlobally(false);
+          setRequiresCandidateConfirmation(false); setCandidateConfirmed(false); setError(""); setNotice("");
         }}><option value="">Select a question</option>{questions.map(q => <option key={q} value={q}>{q}</option>)}</select>
       </label>
       {answerMatches.filter(match => match.question === question).map(match => <div key={`${match.question}:${match.sourceType}:${match.sourceQuestion}`}
@@ -205,6 +234,17 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
           onClick={() => void reuseApprovedMatch(match)}>Reuse approved answer</button>
       </div>)}
       {question && <>
+        {draftPrefill?.question === question && <div style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
+          <strong>AI draft sources</strong>
+          <ul>{draftPrefill.sources.map((source, index) => <li key={`${source.type}:${source.ref}:${index}`}>
+            {source.type}: {source.quote}
+          </li>)}</ul>
+          {requiresCandidateConfirmation && <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+            <input type="checkbox" aria-label="Candidate confirmed this draft answer" checked={candidateConfirmed} disabled={saving}
+              onChange={event => setCandidateConfirmed(event.target.checked)} />
+            <span>The candidate confirmed this answer.</span>
+          </label>}
+        </div>}
         {!observed && <label>Value type <select className="input" aria-label="Value type" value={valueType} disabled={saving} onChange={e => {
           setValueType(e.target.value as ApplicationFactValueKind); setValue("");
         }}>{APPLICATION_FACT_KINDS.map(kind => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}</select></label>}
@@ -227,6 +267,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
           {globalReuseBlock && question && <p className="muted" role="note" style={{ margin: "8px 0 0 24px" }}>{globalReuseBlock}</p>}
         </div>}
         <div><button type="submit" className="btn-primary" disabled={saving || !value.trim() ||
+          !canSaveAiApplyAnswerDraft(requiresCandidateConfirmation, candidateConfirmed) ||
           Boolean(observed && (!runId || !isSelectablePortalChoice(observed, value)))}>{saving ? "Saving…" : "Save and approve"}</button></div>
       </>}
     </form>}
