@@ -28,6 +28,11 @@ describe("posting screener guards", () => {
     expect(result).toMatchObject({ verdict: "hold", reasons: [{ code: "location_conflict", factId: "fact-location-1" }] });
   });
 
+  it("rejects a pass verdict that still carries a hold reason and evidence", () => {
+    expect(guardPostingScreen(output({ verdict: "pass" }), input))
+      .toEqual({ reject: "pass_contains_hold_reasons" });
+  });
+
   it("converts an unsupported hold to pass with an unverified-hold marker", () => {
     const result = guardPostingScreen(output({ reasons: [{ code: "location_conflict", quote: "Remote work is not allowed.", factId: "fact-location-1" }] }), input);
     expect(result).toMatchObject({ verdict: "pass", reasons: [], unverifiedHold: true });

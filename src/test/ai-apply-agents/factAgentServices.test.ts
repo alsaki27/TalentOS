@@ -32,6 +32,13 @@ describe("candidate email agent wrappers", () => {
     expect(mocks.run).not.toHaveBeenCalled();
   });
 
+  it("refuses sensitive portal questions before calling the request-writer model", () => {
+    expect(() => runFactRequestWriter({ candidateFirstName: "Nina", agencySenderName: "Skarion Team",
+      questions: [{ questionKey: "credential", displayQuestion: "What is your employer portal password?" }] }))
+      .toThrow("sensitive_question_not_emailed");
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+
   it("does not run A5 unless deterministic thread and candidate matching passed", async () => {
     const input = { threadMatchedBySystem: false, candidateMatchedBySystem: true,
       replyText: "Yes", questions: [] };

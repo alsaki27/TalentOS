@@ -16,6 +16,9 @@ export async function runFactReplyParser(input: FactReplyInput, context: {
   candidateId?: string | null;
   applicationId?: string | null;
   userId?: string;
+  requestId?: string | null;
+  emailCommunicationId?: string | null;
+  questionIndices?: number[];
 } = {}): Promise<RunAiApplyAgentResult<FactReplyOutput>> {
   if (!input.threadMatchedBySystem) return { mode: "off", output: null, outcome: "skipped", rejected: "unmatched_thread" };
   if (!input.candidateMatchedBySystem) return { mode: "off", output: null, outcome: "skipped", rejected: "candidate_mismatch" };
@@ -50,7 +53,12 @@ export async function runFactReplyParser(input: FactReplyInput, context: {
       label: "From candidate email",
       answers: output.answers.map((answer) => ({ ...answer })),
       unanswered: output.unanswered,
+      sourceRequestId: context.requestId ?? null,
+      sourceEmailCommunicationId: context.emailCommunicationId ?? null,
+      questionIndices: [...new Set(context.questionIndices ?? [])].filter(index => Number.isSafeInteger(index) && index >= 0).slice(0, 20),
     }),
+    suggestionSource: { requestId: context.requestId, emailCommunicationId: context.emailCommunicationId,
+      questionIndex: context.questionIndices?.length === 1 ? context.questionIndices[0] : null },
     evidence: (output) => ({ quotes: output.answers.map(({ questionKey, quote }) => ({ questionKey, quote })) }),
     // Actual fact approval must be wired through approveAiTicketAnswer after the
     // A4 thread binding is integrated. This core module never auto-approves.

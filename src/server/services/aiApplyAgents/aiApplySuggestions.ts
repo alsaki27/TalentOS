@@ -40,16 +40,21 @@ export async function recordAiApplyAgentSuggestion(input: {
   automationId: AiApplyAgentId;
   applicationId?: string | null;
   candidateId?: string | null;
+  sourceRequestId?: string | null;
+  sourceEmailCommunicationId?: string | null;
+  sourceQuestionIndex?: number | null;
   kind: string;
   payload: Record<string, unknown>;
   evidence?: Record<string, unknown>;
 }): Promise<string> {
   const row = await queryOne<{ id: string }>(
     `INSERT INTO ai_apply_agent_suggestions
-       (run_id, automation_id, application_id, candidate_id, kind, payload, evidence)
-     VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)
+       (run_id, automation_id, application_id, candidate_id, source_request_id,
+        source_email_communication_id, source_question_index, kind, payload, evidence)
+     VALUES ($1,$2,$3,$4,$5::uuid,$6::uuid,$7::smallint,$8,$9::jsonb,$10::jsonb)
      RETURNING id`,
     [input.runId, input.automationId, input.applicationId ?? null, input.candidateId ?? null,
+      input.sourceRequestId ?? null, input.sourceEmailCommunicationId ?? null, input.sourceQuestionIndex ?? null,
       input.kind, JSON.stringify(input.payload), JSON.stringify(input.evidence ?? {})],
   );
   if (!row?.id) throw new Error("AI Apply agent suggestion was not recorded.");

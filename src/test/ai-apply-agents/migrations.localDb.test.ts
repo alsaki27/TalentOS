@@ -13,14 +13,14 @@ const migrationFiles = ["173_ai_apply_agents_catalog.sql", "174_ai_apply_agent_r
   "175_ai_apply_ticket_timeline_outbox.sql", "176_ai_apply_agent_hourly_caps.sql",
   "177_employer_account_recovery.sql", "178_ai_apply_destination_resolver.sql",
   "179_ai_apply_candidate_question_threads.sql", "180_ai_apply_ticket_event_idempotency.sql",
-  "181_ai_apply_answer_match_decisions.sql"];
+  "181_ai_apply_answer_match_decisions.sql", "182_ai_apply_candidate_question_loop.sql"];
 
 suite("AI Apply catalog migrations (loopback PostgreSQL)", () => {
   it.skipIf(!enabled)("refuses any non-loopback database URL before connecting", () => {
     expect(hostAllowed).toBe(true);
   });
 
-  it.skipIf(!enabled || !hostAllowed)("applies migrations 173–181 twice and preserves owner configuration", async () => {
+  it.skipIf(!enabled || !hostAllowed)("applies migrations 173–182 twice and preserves owner configuration", async () => {
     const schema = `ai_apply_test_${randomUUID().replace(/-/g, "")}`;
     const client = await pool!.connect();
     try {
@@ -114,6 +114,33 @@ suite("AI Apply catalog migrations (loopback PostgreSQL)", () => {
         ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`, eventIdentity);
       const idempotentEvents = await client.query(`SELECT count(*)::int AS count FROM ai_apply_ticket_events WHERE idempotency_key='candidate_question:request:0'`);
       expect(idempotentEvents.rows[0].count).toBe(1);
+
+      const questionRequestId = "10000000-0000-4000-8000-000000000003";
+      await client.query("INSERT INTO candidates(id) VALUES ($1::uuid)", [eventIdentity[1]]);
+      await client.query("INSERT INTO applications(id,candidate_id) VALUES ($1::uuid,$2::uuid)", eventIdentity);
+      await client.query("INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id) VALUES ($1::uuid,$2::uuid,$3::uuid)",
+        [questionRequestId,eventIdentity[0],eventIdentity[1]]);
+      const bindReply = async (emailId: string) => {
+        const concurrent = await pool!.connect();
+        try {
+          await concurrent.query(`SET search_path TO ${schema}, public`);
+          return await concurrent.query(`INSERT INTO ai_apply_candidate_question_threads
+            (application_id,candidate_id,request_id,gmail_thread_id,email_communication_id,question_index,created_by)
+            VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5::uuid,0,$6::uuid)`,
+          [eventIdentity[0],eventIdentity[1],questionRequestId,`thread-${emailId}`,emailId,"10000000-0000-4000-8000-000000000004"]);
+        } finally { concurrent.release(); }
+      };
+      const competingReplies = await Promise.allSettled([
+        bindReply("10000000-0000-4000-8000-000000000005"),
+        bindReply("10000000-0000-4000-8000-000000000006"),
+      ]);
+      expect(competingReplies.filter(result => result.status === "fulfilled")).toHaveLength(1);
+      const rejectedBind = competingReplies.find(result => result.status === "rejected") as PromiseRejectedResult;
+      expect((rejectedBind.reason as { code?: string }).code).toBe("23505");
+      const activeBindings = await client.query(`SELECT count(*)::int AS count FROM ai_apply_candidate_question_threads
+        WHERE application_id=$1::uuid AND candidate_id=$2::uuid AND request_id=$3::uuid AND active=true`,
+      [eventIdentity[0],eventIdentity[1],questionRequestId]);
+      expect(activeBindings.rows[0].count).toBe(1);
     } finally {
       await client.query("RESET search_path").catch(() => undefined);
       await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => undefined);

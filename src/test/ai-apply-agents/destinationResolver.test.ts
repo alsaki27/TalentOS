@@ -4,11 +4,37 @@ import {
   destinationResolverInputForModel,
   fetchDestinationSnapshot,
   guardDestinationResolverOutput,
+  isDestinationResolverAggregatorSource,
   parseDestinationResolverOutput,
   resolveDestinationSnapshot,
 } from "@/lib/ai/ai-apply-agents/destinationResolver";
 
 describe("AI Apply destination resolver", () => {
+  it("allows HiringCafe's official root and subdomains while rejecting suffix lookalikes", async () => {
+    expect(isDestinationResolverAggregatorSource("https://hiringcafe.com/jobs/role")).toBe(true);
+    expect(isDestinationResolverAggregatorSource("https://careers.hiringcafe.com/jobs/role")).toBe(true);
+    expect(isDestinationResolverAggregatorSource("https://hiringcafe.com.attacker.example/jobs/role")).toBe(false);
+    let fetched = "";
+    const result = await fetchDestinationSnapshot("https://careers.hiringcafe.com/jobs/role", [], async (url, init) => {
+      fetched = url;
+      expect(init.redirect).toBe("manual");
+      return new Response('<a href="https://boards.greenhouse.io/mistral/example">Apply on employer site</a>', {
+        headers: { "content-type": "text/html" },
+      });
+    });
+    expect(fetched).toBe("https://careers.hiringcafe.com/jobs/role");
+    expect(result).toMatchObject({ status: "resolved", method: "anchor", selected: {
+      url: "https://boards.greenhouse.io/mistral/example", atsFamily: "greenhouse",
+    } });
+    const calls: string[] = [];
+    const lookalike = await fetchDestinationSnapshot("https://hiringcafe.com.attacker.example/job", [], async url => {
+      calls.push(url);
+      return new Response("<html></html>", { headers: { "content-type": "text/html" } });
+    });
+    expect(lookalike.status).toBe("unresolved");
+    expect(calls).toEqual([]);
+  });
+
   it("fetches an allowlisted aggregator and resolves its employer ATS anchor without model-visible URLs", async () => {
     const fetcher = async (_url: string, init: RequestInit) => {
       expect(init.redirect).toBe("manual");

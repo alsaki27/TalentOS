@@ -111,9 +111,22 @@ export function guardRecoveryLinkSelector(
   const receivedAt = Date.parse(selected.receivedAt);
   const hrefHost = parseHttpsHost(selected.url);
   const allowedHosts = new Set(input.allowedLinkHosts.map(normalizeHost));
-  if (!selected.approvedHostBinding || !hrefHost || ![...allowedHosts].some((allowed) => hrefHost === allowed || hrefHost.endsWith(`.${allowed}`)) ||
+  if (!selected.approvedHostBinding || /\b(?:help(?:\s+center)?|unsubscribe|manage preferences|privacy policy|support center)\b/i.test(selected.anchorText ?? "") ||
+      !hrefHost || ![...allowedHosts].some((allowed) => hrefHost === allowed || hrefHost.endsWith(`.${allowed}`)) ||
       !Number.isFinite(now) || !Number.isFinite(expiresAt) || !Number.isFinite(receivedAt) ||
       expiresAt <= now || receivedAt > now) return { reject: "candidate_not_eligible" };
+  const newestEligible = input.candidates.reduce((latest, candidate) => {
+    const time = Date.parse(candidate.receivedAt);
+    const hrefHost = parseHttpsHost(candidate.url);
+    const allowed = input.allowedLinkHosts.some((host) => {
+      const normalized = normalizeHost(host);
+      return Boolean(normalized && hrefHost && (hrefHost === normalized || hrefHost.endsWith(`.${normalized}`)));
+    });
+    const eligible = candidate.approvedHostBinding && allowed && Number.isFinite(time) && time <= now &&
+      Date.parse(candidate.expiresAt) > now && !/\b(?:help(?:\s+center)?|unsubscribe|manage preferences|privacy policy|support center)\b/i.test(candidate.anchorText ?? "");
+    return eligible && time > latest.time ? { key: candidate.candidateKey, time } : latest;
+  }, { key: "", time: Number.NEGATIVE_INFINITY });
+  if (newestEligible.key && newestEligible.key !== selected.candidateKey) return { reject: "older_eligible_candidate" };
   return output;
 }
 

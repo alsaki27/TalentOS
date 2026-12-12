@@ -695,20 +695,14 @@ async function emitBoundCandidateReplyEvents(id: string, row: {
        JOIN candidates c ON c.id=t.candidate_id
       WHERE t.active=true AND t.candidate_id=$1::uuid AND t.gmail_thread_id=$2
         AND lower(c.email)=lower($3)`, [row.candidate_id, row.gmail_thread_id, row.from_email]);
-  const grouped = new Map<string, { applicationId: string; indexes: number[] }>();
-  for (const binding of bindings) {
-    const entry = grouped.get(binding.requestId) ?? { applicationId: binding.applicationId, indexes: [] };
-    entry.indexes.push(binding.questionIndex);
-    grouped.set(binding.requestId, entry);
-  }
   if (!isBoundCandidateReply({ direction: row.direction, candidateIdMatches: true,
     threadMatches: bindings.length > 0, senderMatchesApprovedCandidate: bindings.length > 0 })) return;
 
-  const events: TicketEventInput[] = [...grouped].map(([questionRequestId, binding]) => ({
+  const events: TicketEventInput[] = bindings.map((binding) => ({
     applicationId: binding.applicationId, candidateId: row.candidate_id!, requestId: id,
     stage: "candidate_reply", eventType: "candidate_reply_ingested", actorType: "candidate",
-    idempotencyKey: `candidate_reply_ingested:${id}:${questionRequestId}`,
-    payload: { questionRequestId, questionIndices: [...new Set(binding.indexes)].sort((a, b) => a - b),
+    idempotencyKey: `candidate_reply_ingested:${id}:${binding.requestId}:${binding.questionIndex}`,
+    payload: { questionRequestId: binding.requestId, questionIndices: [binding.questionIndex],
       threadMatchedBySystem: true, candidateMatchedBySystem: true },
   }));
   if (events.length) {

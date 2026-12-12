@@ -34,6 +34,16 @@ describe("lab digest", () => {
       .toEqual({ reject: "attention_inventory_mismatch" });
   });
 
+  it("treats parked CAPTCHA tabs as AE attention and reports the aggregate parked count", () => {
+    const parkedOnly: LabDigestInput = { ...input, workstations: [
+      { workstationId: "lab-parked", online: true, activeCount: 2, capacity: 3, waitingBrowserHelp: 0,
+        waitingForAnswer: 0, readyForAeReview: 0, parkedCaptcha: 1, unknownStops: 0, oldestWaitMinutes: 3 },
+    ] };
+    expect(guardLabDigest(output("summary", ["lab-parked"]), parkedOnly)).toMatchObject({
+      priorityOrder: ["lab-parked"], summary: expect.stringContaining("parked CAPTCHA 1"),
+    });
+  });
+
   it("rejects PII and URLs in model-generated summary prose", () => {
     expect(guardLabDigest(output("Contact a@b.invalid for help.", ["lab-01", "lab-02", "lab-03"]), input))
       .toEqual({ reject: "invalid_or_sensitive_digest" });

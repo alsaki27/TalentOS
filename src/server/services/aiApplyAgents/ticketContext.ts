@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { query } from "@/server/db/neon";
+import { query, queryOne } from "@/server/db/neon";
 
 export type TicketContextNeed =
   | "candidateFacts"
@@ -124,6 +124,39 @@ export async function getCurrentWorkerResultQuestionEntries(input: {
     const question = cleanText(row.question, 240);
     return question ? [{ question, rawIndex: row.rawIndex }] : [];
   });
+}
+
+/** Current question plus the exact portal options, pinned to its original worker-result index. */
+export async function getCurrentWorkerResultQuestionDetails(input: {
+  requestId: string | null; applicationId: string; candidateId: string; questionIndex: number;
+}): Promise<{ question: string; rawIndex: number; options: string[]; valueKind: "text" | "boolean" | "option" } | null> {
+  if (!input.requestId || !isUuid(input.requestId) || !isUuid(input.applicationId) || !isUuid(input.candidateId) ||
+      !Number.isSafeInteger(input.questionIndex) || input.questionIndex < 0 || input.questionIndex > 49) return null;
+  const row = await queryOne<{ result: unknown }>(
+    `SELECT q.result
+       FROM applications a
+       JOIN LATERAL (SELECT q.* FROM browser_worker_queue_jobs q
+         WHERE q.application_id=a.id ORDER BY q.created_at DESC,q.id DESC LIMIT 1) q ON true
+      WHERE a.id=$2::uuid AND a.candidate_id=$3::uuid AND q.id=$1::uuid AND q.candidate_id=a.candidate_id
+        AND q.job_id=a.job_id AND q.queue_lane='ai_apply' AND q.status='needs_human'
+        AND q.result->>'status'='needs_human'
+        AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact') LIMIT 1`,
+    [input.requestId,input.applicationId,input.candidateId]);
+  const result = row?.result && typeof row.result === "object" && !Array.isArray(row.result)
+    ? row.result as Record<string, unknown> : null;
+  const missing = result?.missingQuestions;
+  const raw = Array.isArray(missing) ? missing[input.questionIndex] : null;
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const question = cleanText(raw,240);
+  if (!question) return null;
+  const reports = Array.isArray(result?.missingQuestionChoices) ? result.missingQuestionChoices : [];
+  const report = reports.find(value => value && typeof value === "object" && !Array.isArray(value) &&
+    (value as Record<string, unknown>).question === raw) as Record<string, unknown> | undefined;
+  const options = Array.isArray(report?.choices) ? report.choices.filter((value): value is string =>
+    typeof value === "string" && value.trim().length > 0 && value.length <= 240).slice(0,20) : [];
+  const startsWithYesNoVerb = /^(?:are|is|was|were|do|does|did|can|could|will|would|have|has|had|must|may|should)\b/i.test(question.trim());
+  return { question,rawIndex:input.questionIndex,options,
+    valueKind: options.length ? "option" : startsWithYesNoVerb ? "boolean" : "text" };
 }
 
 /** Tests and write paths can invalidate stale ticket snapshots explicitly. */

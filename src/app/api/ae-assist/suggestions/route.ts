@@ -3,6 +3,7 @@ import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { recordAuditEvent } from "@/server/repositories/aiAdminAuditRepository";
 import { applyAiApplyDestinationSuggestionForViewer, decideAiApplySuggestionForViewer, listAiApplySuggestionDesk } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
 import { routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
+import { approveCandidateReplySuggestion, sendCandidateQuestionSuggestion } from "@/server/services/aiApplyAgents/candidateQuestionLoop";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,6 +42,20 @@ export async function PATCH(request: NextRequest) {
   }
   try {
     const canManage = context!.profile.role === "admin" || context!.profile.role === "manager";
+    if (body.decision === "accepted" && body.kind === "candidate_fact_request") {
+      const sent = await sendCandidateQuestionSuggestion({ suggestionId: body.suggestionId,
+        viewerId: context!.profile.user_id,canManage });
+      await recordAuditEvent({ actorUserId: context!.profile.user_id,actorEmail: context!.profile.email,
+        action: "ai_apply_candidate_question_sent",metadata: { suggestionId: body.suggestionId,duplicate: sent.duplicate } });
+      return NextResponse.json({ status: "sent",duplicate: sent.duplicate }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (body.decision === "accepted" && body.kind === "candidate_email_answer") {
+      const approved = await approveCandidateReplySuggestion({ suggestionId: body.suggestionId,
+        viewerId: context!.profile.user_id,canManage });
+      await recordAuditEvent({ actorUserId: context!.profile.user_id,actorEmail: context!.profile.email,
+        action: "ai_apply_candidate_answer_approved",metadata: { suggestionId: body.suggestionId,idempotent: approved.idempotent } });
+      return NextResponse.json({ status: "accepted",...approved }, { headers: { "Cache-Control": "no-store" } });
+    }
     if (body.decision === "accepted" && body.kind === "destination_resolution") {
       const applied = await applyAiApplyDestinationSuggestionForViewer({
         suggestionId: body.suggestionId, viewerId: context!.profile.user_id, canManage,

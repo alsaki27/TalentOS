@@ -1,2403 +1,3454 @@
 {
+  "version": 2,
   "agentId": "ai_apply_blocker_triage",
   "fixtures": [
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "answer_question",
+      "why": "A answer response is expected because the visible page state is the form asks for a preferred work schedule that is absent from the approved profile.",
       "input": {
-        "reasonCode": "captcha_required",
+        "reasonCode": "candidate_fact_missing",
         "atsFamily": "greenhouse",
         "portalOrigin": null,
         "stepIndex": 0,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Application questions"
+          ],
+          "labels": [
+            "Work schedule"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 001"
+        "reasonMessage": "The form asks for a preferred work schedule that is absent from the approved profile."
       },
       "expected": {
-        "lane": "browser_help",
-        "mayClose": false
+        "lane": "answer",
+        "guardRejected": false,
+        "negative": false
       },
       "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "lane": "answer",
+        "aeInstruction": "Review the missing application fact with the candidate.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "answer_question",
+      "why": "A answer response is expected because the visible page state is the employer added a required notice-period question not covered by a stored answer.",
       "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
+        "reasonCode": "candidate_fact_missing",
+        "atsFamily": "workday",
         "portalOrigin": null,
         "stepIndex": 1,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Eligibility review"
+          ],
+          "labels": [
+            "Notice period"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 002"
+        "reasonMessage": "The employer added a required notice-period question not covered by a stored answer."
       },
       "expected": {
-        "lane": "retry",
-        "mayClose": false
+        "lane": "answer",
+        "guardRejected": false,
+        "negative": false
       },
       "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "lane": "answer",
+        "aeInstruction": "Review the missing application fact with the candidate.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "answer_question",
+      "why": "A answer response is expected because the visible page state is a dropdown requests a professional certification the resume does not verify.",
+      "input": {
+        "reasonCode": "candidate_fact_missing",
+        "atsFamily": "lever",
+        "portalOrigin": null,
+        "stepIndex": 2,
+        "pageModel": {
+          "headings": [
+            "Job history"
+          ],
+          "labels": [
+            "Certification"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "A dropdown requests a professional certification the resume does not verify."
+      },
+      "expected": {
+        "lane": "answer",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "answer",
+        "aeInstruction": "Review the missing application fact with the candidate.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "answer_question",
+      "why": "A answer response is expected because the visible page state is the application asks which office the candidate can reach, but location preference is unverified.",
+      "input": {
+        "reasonCode": "candidate_fact_missing",
+        "atsFamily": "paycom",
+        "portalOrigin": null,
+        "stepIndex": 3,
+        "pageModel": {
+          "headings": [
+            "Supporting documents"
+          ],
+          "labels": [
+            "Work location"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "The application asks which office the candidate can reach, but location preference is unverified."
+      },
+      "expected": {
+        "lane": "answer",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "answer",
+        "aeInstruction": "Review the missing application fact with the candidate.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "answer_question",
+      "why": "A answer response is expected because the visible page state is a new question asks for a start week and the approved record has no date.",
+      "input": {
+        "reasonCode": "candidate_fact_missing",
+        "atsFamily": "icims",
+        "portalOrigin": null,
+        "stepIndex": 4,
+        "pageModel": {
+          "headings": [
+            "Role details"
+          ],
+          "labels": [
+            "Start date"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "A new question asks for a start week and the approved record has no date."
+      },
+      "expected": {
+        "lane": "answer",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "answer",
+        "aeInstruction": "Review the missing application fact with the candidate.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "answer_question",
+      "why": "A answer response is expected because the visible page state is the form requires an industry-specific license number that is not in the packet.",
+      "input": {
+        "reasonCode": "candidate_fact_missing",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 5,
+        "pageModel": {
+          "headings": [
+            "Application questions"
+          ],
+          "labels": [
+            "License"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "The form requires an industry-specific license number that is not in the packet."
+      },
+      "expected": {
+        "lane": "answer",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "answer",
+        "aeInstruction": "Review the missing application fact with the candidate.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "answer_question",
+      "why": "A answer response is expected because the visible page state is a screening item asks for a language proficiency level not recorded in the profile.",
+      "input": {
+        "reasonCode": "candidate_fact_missing",
+        "atsFamily": "workday",
+        "portalOrigin": null,
+        "stepIndex": 6,
+        "pageModel": {
+          "headings": [
+            "Eligibility review"
+          ],
+          "labels": [
+            "Language"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "A screening item asks for a language proficiency level not recorded in the profile."
+      },
+      "expected": {
+        "lane": "answer",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "answer",
+        "aeInstruction": "Review the missing application fact with the candidate.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "answer_question",
+      "why": "A answer response is expected because the visible page state is a new radio group asks about weekly travel and has no approved answer.",
+      "input": {
+        "reasonCode": "candidate_fact_missing",
+        "atsFamily": "lever",
+        "portalOrigin": null,
+        "stepIndex": 7,
+        "pageModel": {
+          "headings": [
+            "Job history"
+          ],
+          "labels": [
+            "Travel frequency"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "A new radio group asks about weekly travel and has no approved answer."
+      },
+      "expected": {
+        "lane": "answer",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "answer",
+        "aeInstruction": "Review the missing application fact with the candidate.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "answer_question",
+      "why": "A answer response is expected because the visible page state is the employer requests a software version that the resume does not identify.",
+      "input": {
+        "reasonCode": "candidate_fact_missing",
+        "atsFamily": "paycom",
+        "portalOrigin": null,
+        "stepIndex": 0,
+        "pageModel": {
+          "headings": [
+            "Supporting documents"
+          ],
+          "labels": [
+            "Software version"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "The employer requests a software version that the resume does not identify."
+      },
+      "expected": {
+        "lane": "answer",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "answer",
+        "aeInstruction": "Review the missing application fact with the candidate.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "answer_question",
+      "why": "A answer response is expected because the visible page state is a required application field asks for a reason for leaving that is not approved.",
+      "input": {
+        "reasonCode": "candidate_fact_missing",
+        "atsFamily": "icims",
+        "portalOrigin": null,
+        "stepIndex": 1,
+        "pageModel": {
+          "headings": [
+            "Role details"
+          ],
+          "labels": [
+            "Reason for leaving"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "A required application field asks for a reason for leaving that is not approved."
+      },
+      "expected": {
+        "lane": "answer",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "answer",
+        "aeInstruction": "Review the missing application fact with the candidate.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "captcha_mfa_browser_help",
+      "why": "A browser_help response is expected because the visible page state is a visual captcha challenge appeared after the employer portal accepted the email address.",
       "input": {
         "reasonCode": "captcha_required",
         "atsFamily": "greenhouse",
         "portalOrigin": null,
         "stepIndex": 2,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
+          "headings": [
+            "Security verification"
+          ],
+          "labels": [
+            "Complete the CAPTCHA challenge"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "A CAPTCHA challenge must be completed before continuing."
+          ]
         },
-        "reasonMessage": "Synthetic stop 003"
+        "reasonMessage": "A visual CAPTCHA challenge appeared after the employer portal accepted the email address."
       },
       "expected": {
         "lane": "browser_help",
-        "mayClose": false
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
         "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "captcha_mfa_browser_help",
+      "why": "A browser_help response is expected because the visible page state is the portal requests a one-time verification code and has paused the application.",
       "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
+        "reasonCode": "mfa_required",
+        "atsFamily": "workday",
         "portalOrigin": null,
         "stepIndex": 3,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
+          "headings": [
+            "Two-step verification"
+          ],
+          "labels": [
+            "One-time verification code"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "Enter the one-time verification code sent to the registered device."
+          ]
         },
-        "reasonMessage": "Synthetic stop 004"
+        "reasonMessage": "The portal requests a one-time verification code and has paused the application."
       },
       "expected": {
-        "lane": "retry",
-        "mayClose": false
+        "lane": "browser_help",
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "lane": "browser_help",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "captcha_mfa_browser_help",
+      "why": "A browser_help response is expected because the visible page state is a sign-in page asks for an authenticator confirmation before returning to the form.",
       "input": {
-        "reasonCode": "captcha_required",
+        "reasonCode": "mfa_required",
+        "atsFamily": "lever",
+        "portalOrigin": null,
+        "stepIndex": 4,
+        "pageModel": {
+          "headings": [
+            "Authenticator approval"
+          ],
+          "labels": [
+            "Approve sign-in request"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "Approve this sign-in in the registered authenticator app."
+          ]
+        },
+        "reasonMessage": "A sign-in page asks for an authenticator confirmation before returning to the form."
+      },
+      "expected": {
+        "lane": "browser_help",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "account_verification_recovery_browser_help",
+      "why": "A browser_help response is expected because the visible page state is the account setup step shows an email verification prompt in the candidate profile.",
+      "input": {
+        "reasonCode": "email_verification_required",
+        "atsFamily": "paycom",
+        "portalOrigin": null,
+        "stepIndex": 5,
+        "pageModel": {
+          "headings": [
+            "Verify your email"
+          ],
+          "labels": [
+            "Email confirmation"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "Open the confirmation message to verify this account email."
+          ]
+        },
+        "reasonMessage": "The account setup step shows an email verification prompt in the candidate profile."
+      },
+      "expected": {
+        "lane": "browser_help",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "account_verification_recovery_browser_help",
+      "why": "A browser_help response is expected because the visible page state is the portal reports an expired password and displays its account recovery form.",
+      "input": {
+        "reasonCode": "password_reset_required",
+        "atsFamily": "icims",
+        "portalOrigin": null,
+        "stepIndex": 6,
+        "pageModel": {
+          "headings": [
+            "Password expired"
+          ],
+          "labels": [
+            "Reset account password"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "This password has expired; continue through the account recovery flow."
+          ]
+        },
+        "reasonMessage": "The portal reports an expired password and displays its account recovery form."
+      },
+      "expected": {
+        "lane": "browser_help",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "captcha_mfa_browser_help",
+      "why": "A browser_help response is expected because the visible page state is a human-verification captcha blocks the job-history page.",
+      "input": {
+        "reasonCode": "human_verification_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 7,
+        "pageModel": {
+          "headings": [
+            "Human verification"
+          ],
+          "labels": [
+            "CAPTCHA challenge"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "Complete the human-verification challenge to access the job-history page."
+          ]
+        },
+        "reasonMessage": "A human-verification CAPTCHA blocks the job-history page."
+      },
+      "expected": {
+        "lane": "browser_help",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "captcha_mfa_browser_help",
+      "why": "A browser_help response is expected because the visible page state is the site asks the user to confirm a trusted device before the dashboard loads.",
+      "input": {
+        "reasonCode": "mfa_required",
+        "atsFamily": "workday",
+        "portalOrigin": null,
+        "stepIndex": 0,
+        "pageModel": {
+          "headings": [
+            "Confirm this device"
+          ],
+          "labels": [
+            "Trusted device approval"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "Confirm this device before the candidate dashboard can load."
+          ]
+        },
+        "reasonMessage": "The site asks the user to confirm a trusted device before the dashboard loads."
+      },
+      "expected": {
+        "lane": "browser_help",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "account_verification_recovery_browser_help",
+      "why": "A browser_help response is expected because the visible page state is a password-reset page requires an ae to inspect the correct candidate profile.",
+      "input": {
+        "reasonCode": "password_reset_required",
+        "atsFamily": "lever",
+        "portalOrigin": null,
+        "stepIndex": 1,
+        "pageModel": {
+          "headings": [
+            "Reset your password"
+          ],
+          "labels": [
+            "Password recovery"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "The account recovery page requires the AE to inspect the registered profile."
+          ]
+        },
+        "reasonMessage": "A password-reset page requires an AE to inspect the correct candidate profile."
+      },
+      "expected": {
+        "lane": "browser_help",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "account_verification_recovery_browser_help",
+      "why": "A browser_help response is expected because the visible page state is the account flow is waiting for an email confirmation link before access continues.",
+      "input": {
+        "reasonCode": "email_verification_required",
+        "atsFamily": "paycom",
+        "portalOrigin": null,
+        "stepIndex": 2,
+        "pageModel": {
+          "headings": [
+            "Check your inbox"
+          ],
+          "labels": [
+            "Email verification link"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "Use the confirmation link from the candidate mailbox to continue."
+          ]
+        },
+        "reasonMessage": "The account flow is waiting for an email confirmation link before access continues."
+      },
+      "expected": {
+        "lane": "browser_help",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "captcha_mfa_browser_help",
+      "why": "A browser_help response is expected because the visible page state is a second-factor prompt appeared after the worker navigated to the application.",
+      "input": {
+        "reasonCode": "mfa_required",
+        "atsFamily": "icims",
+        "portalOrigin": null,
+        "stepIndex": 3,
+        "pageModel": {
+          "headings": [
+            "Additional sign-in step"
+          ],
+          "labels": [
+            "Second-factor authentication"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "Complete the second-factor prompt before returning to the application."
+          ]
+        },
+        "reasonMessage": "A second-factor prompt appeared after the worker navigated to the application."
+      },
+      "expected": {
+        "lane": "browser_help",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "posting_evidence",
+      "why": "A close_posting response is expected because the visible page state is the pinned posting says the requisition closed on friday.",
+      "input": {
+        "reasonCode": "posting_closed",
         "atsFamily": "greenhouse",
         "portalOrigin": null,
         "stepIndex": 4,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
+          "headings": [
+            "Application questions"
+          ],
+          "labels": [
+            "Work schedule"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "The pinned posting says the requisition closed on Friday. The posting is closed."
+          ]
         },
-        "reasonMessage": "Synthetic stop 005"
+        "reasonMessage": "The pinned posting says the requisition closed on Friday."
       },
       "expected": {
-        "lane": "browser_help",
-        "mayClose": false
+        "lane": "close_posting",
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "posting_evidence",
+      "why": "A close_posting response is expected because the visible page state is the employer page displays an expired-status banner above the apply button.",
+      "input": {
+        "reasonCode": "posting_closed",
+        "atsFamily": "workday",
+        "portalOrigin": null,
+        "stepIndex": 5,
+        "pageModel": {
+          "headings": [
+            "Eligibility review"
+          ],
+          "labels": [
+            "Notice period"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "The employer page displays an expired-status banner above the Apply button. The posting is closed."
+          ]
+        },
+        "reasonMessage": "The employer page displays an expired-status banner above the Apply button."
+      },
+      "expected": {
+        "lane": "close_posting",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "posting_evidence",
+      "why": "A close_posting response is expected because the visible page state is the visible form says this role is no longer accepting submissions.",
+      "input": {
+        "reasonCode": "posting_closed",
+        "atsFamily": "lever",
+        "portalOrigin": null,
+        "stepIndex": 6,
+        "pageModel": {
+          "headings": [
+            "Job history"
+          ],
+          "labels": [
+            "Certification"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "The visible form says this role is no longer accepting submissions. The posting is closed."
+          ]
+        },
+        "reasonMessage": "The visible form says this role is no longer accepting submissions."
+      },
+      "expected": {
+        "lane": "close_posting",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "posting_evidence",
+      "why": "A close_posting response is expected because the visible page state is a hiring notice says the team withdrew the vacancy from the careers site.",
+      "input": {
+        "reasonCode": "posting_closed",
+        "atsFamily": "paycom",
+        "portalOrigin": null,
+        "stepIndex": 7,
+        "pageModel": {
+          "headings": [
+            "Supporting documents"
+          ],
+          "labels": [
+            "Work location"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "A hiring notice says the team withdrew the vacancy from the careers site. The posting is closed."
+          ]
+        },
+        "reasonMessage": "A hiring notice says the team withdrew the vacancy from the careers site."
+      },
+      "expected": {
+        "lane": "close_posting",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "posting_evidence",
+      "why": "A close_posting response is expected because the visible page state is the posting page marks the role closed after the interview slate was filled.",
+      "input": {
+        "reasonCode": "posting_closed",
+        "atsFamily": "icims",
+        "portalOrigin": null,
+        "stepIndex": 0,
+        "pageModel": {
+          "headings": [
+            "Role details"
+          ],
+          "labels": [
+            "Start date"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "The posting page marks the role closed after the interview slate was filled. The posting is closed."
+          ]
+        },
+        "reasonMessage": "The posting page marks the role closed after the interview slate was filled."
+      },
+      "expected": {
+        "lane": "close_posting",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "posting_evidence",
+      "why": "A close_posting response is expected because the visible page state is a timestamped listing states that the application window ended last week.",
+      "input": {
+        "reasonCode": "posting_closed",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 1,
+        "pageModel": {
+          "headings": [
+            "Application questions"
+          ],
+          "labels": [
+            "License"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "A timestamped listing states that the application window ended last week. The posting is closed."
+          ]
+        },
+        "reasonMessage": "A timestamped listing states that the application window ended last week."
+      },
+      "expected": {
+        "lane": "close_posting",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "posting_evidence",
+      "why": "A close_posting response is expected because the visible page state is the employer disabled the form and shows a vacancy-closed message.",
+      "input": {
+        "reasonCode": "posting_closed",
+        "atsFamily": "workday",
+        "portalOrigin": null,
+        "stepIndex": 2,
+        "pageModel": {
+          "headings": [
+            "Eligibility review"
+          ],
+          "labels": [
+            "Language"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "The employer disabled the form and shows a vacancy-closed message. The posting is closed."
+          ]
+        },
+        "reasonMessage": "The employer disabled the form and shows a vacancy-closed message."
+      },
+      "expected": {
+        "lane": "close_posting",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "posting_evidence",
+      "why": "A close_posting response is expected because the visible page state is the source page says the requisition was cancelled by the hiring department.",
+      "input": {
+        "reasonCode": "posting_closed",
+        "atsFamily": "lever",
+        "portalOrigin": null,
+        "stepIndex": 3,
+        "pageModel": {
+          "headings": [
+            "Job history"
+          ],
+          "labels": [
+            "Travel frequency"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "The source page says the requisition was cancelled by the hiring department. The posting is closed."
+          ]
+        },
+        "reasonMessage": "The source page says the requisition was cancelled by the hiring department."
+      },
+      "expected": {
+        "lane": "close_posting",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "posting_evidence",
+      "why": "A close_posting response is expected because the visible page state is the page shows an expiration notice for the current seasonal cohort.",
+      "input": {
+        "reasonCode": "posting_closed",
+        "atsFamily": "paycom",
+        "portalOrigin": null,
+        "stepIndex": 4,
+        "pageModel": {
+          "headings": [
+            "Supporting documents"
+          ],
+          "labels": [
+            "Software version"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "The page shows an expiration notice for the current seasonal cohort. The posting is closed."
+          ]
+        },
+        "reasonMessage": "The page shows an expiration notice for the current seasonal cohort."
+      },
+      "expected": {
+        "lane": "close_posting",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "posting_evidence",
+      "why": "A close_posting response is expected because the visible page state is the job banner states that applications have closed for this location.",
+      "input": {
+        "reasonCode": "posting_closed",
+        "atsFamily": "icims",
+        "portalOrigin": null,
+        "stepIndex": 5,
+        "pageModel": {
+          "headings": [
+            "Role details"
+          ],
+          "labels": [
+            "Reason for leaving"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "The job banner states that applications have closed for this location. The posting is closed."
+          ]
+        },
+        "reasonMessage": "The job banner states that applications have closed for this location."
+      },
+      "expected": {
+        "lane": "close_posting",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "duplicate_evidence",
+      "why": "A close_duplicate response is expected because the visible page state is the portal says an application already exists for this requisition.",
+      "input": {
+        "reasonCode": "already_applied",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 6,
+        "pageModel": {
+          "headings": [
+            "Application questions"
+          ],
+          "labels": [
+            "Work schedule"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "The portal says an application already exists for this requisition. You have already applied to this role."
+          ]
+        },
+        "reasonMessage": "The portal says an application already exists for this requisition."
+      },
+      "expected": {
+        "lane": "close_duplicate",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_duplicate",
+        "aeInstruction": "Confirm the visible prior-application message before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "duplicate_evidence",
+      "why": "A close_duplicate response is expected because the visible page state is a signed-in dashboard labels this role as already applied.",
+      "input": {
+        "reasonCode": "already_applied",
+        "atsFamily": "workday",
+        "portalOrigin": null,
+        "stepIndex": 7,
+        "pageModel": {
+          "headings": [
+            "Eligibility review"
+          ],
+          "labels": [
+            "Notice period"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "A signed-in dashboard labels this role as already applied. You have already applied to this role."
+          ]
+        },
+        "reasonMessage": "A signed-in dashboard labels this role as already applied."
+      },
+      "expected": {
+        "lane": "close_duplicate",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_duplicate",
+        "aeInstruction": "Confirm the visible prior-application message before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "duplicate_evidence",
+      "why": "A close_duplicate response is expected because the visible page state is the application history shows a prior submission for the same job id.",
+      "input": {
+        "reasonCode": "already_applied",
+        "atsFamily": "lever",
+        "portalOrigin": null,
+        "stepIndex": 0,
+        "pageModel": {
+          "headings": [
+            "Job history"
+          ],
+          "labels": [
+            "Certification"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "The application history shows a prior submission for the same job ID. You have already applied to this role."
+          ]
+        },
+        "reasonMessage": "The application history shows a prior submission for the same job ID."
+      },
+      "expected": {
+        "lane": "close_duplicate",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_duplicate",
+        "aeInstruction": "Confirm the visible prior-application message before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "duplicate_evidence",
+      "why": "A close_duplicate response is expected because the visible page state is the site displays an existing application for this exact requisition.",
+      "input": {
+        "reasonCode": "already_applied",
+        "atsFamily": "paycom",
+        "portalOrigin": null,
+        "stepIndex": 1,
+        "pageModel": {
+          "headings": [
+            "Supporting documents"
+          ],
+          "labels": [
+            "Work location"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "The site displays an existing application for this exact requisition. You have already applied to this role."
+          ]
+        },
+        "reasonMessage": "The site displays an existing application for this exact requisition."
+      },
+      "expected": {
+        "lane": "close_duplicate",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_duplicate",
+        "aeInstruction": "Confirm the visible prior-application message before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "duplicate_evidence",
+      "why": "A close_duplicate response is expected because the visible page state is a duplicate warning says the candidate has already applied to the role.",
+      "input": {
+        "reasonCode": "already_applied",
+        "atsFamily": "icims",
+        "portalOrigin": null,
+        "stepIndex": 2,
+        "pageModel": {
+          "headings": [
+            "Role details"
+          ],
+          "labels": [
+            "Start date"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "A duplicate warning says the candidate has already applied to the role. You have already applied to this role."
+          ]
+        },
+        "reasonMessage": "A duplicate warning says the candidate has already applied to the role."
+      },
+      "expected": {
+        "lane": "close_duplicate",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_duplicate",
+        "aeInstruction": "Confirm the visible prior-application message before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "duplicate_evidence",
+      "why": "A close_duplicate response is expected because the visible page state is the employer account lists an earlier application under the same posting.",
+      "input": {
+        "reasonCode": "already_applied",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 3,
+        "pageModel": {
+          "headings": [
+            "Application questions"
+          ],
+          "labels": [
+            "License"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "The employer account lists an earlier application under the same posting. You have already applied to this role."
+          ]
+        },
+        "reasonMessage": "The employer account lists an earlier application under the same posting."
+      },
+      "expected": {
+        "lane": "close_duplicate",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_duplicate",
+        "aeInstruction": "Confirm the visible prior-application message before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "duplicate_evidence",
+      "why": "A close_duplicate response is expected because the visible page state is a confirmation banner says this application was previously received.",
+      "input": {
+        "reasonCode": "already_applied",
+        "atsFamily": "workday",
+        "portalOrigin": null,
+        "stepIndex": 4,
+        "pageModel": {
+          "headings": [
+            "Eligibility review"
+          ],
+          "labels": [
+            "Language"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "A confirmation banner says this application was previously received. You have already applied to this role."
+          ]
+        },
+        "reasonMessage": "A confirmation banner says this application was previously received."
+      },
+      "expected": {
+        "lane": "close_duplicate",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_duplicate",
+        "aeInstruction": "Confirm the visible prior-application message before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "duplicate_evidence",
+      "why": "A close_duplicate response is expected because the visible page state is the portal blocks another application and cites the existing submission.",
+      "input": {
+        "reasonCode": "already_applied",
+        "atsFamily": "lever",
+        "portalOrigin": null,
+        "stepIndex": 5,
+        "pageModel": {
+          "headings": [
+            "Job history"
+          ],
+          "labels": [
+            "Travel frequency"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "The portal blocks another application and cites the existing submission. You have already applied to this role."
+          ]
+        },
+        "reasonMessage": "The portal blocks another application and cites the existing submission."
+      },
+      "expected": {
+        "lane": "close_duplicate",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_duplicate",
+        "aeInstruction": "Confirm the visible prior-application message before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "duplicate_evidence",
+      "why": "A close_duplicate response is expected because the visible page state is a prior application record matches this same role and requisition.",
+      "input": {
+        "reasonCode": "already_applied",
+        "atsFamily": "paycom",
+        "portalOrigin": null,
+        "stepIndex": 6,
+        "pageModel": {
+          "headings": [
+            "Supporting documents"
+          ],
+          "labels": [
+            "Software version"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "A prior application record matches this same role and requisition. You have already applied to this role."
+          ]
+        },
+        "reasonMessage": "A prior application record matches this same role and requisition."
+      },
+      "expected": {
+        "lane": "close_duplicate",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_duplicate",
+        "aeInstruction": "Confirm the visible prior-application message before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "duplicate_evidence",
+      "why": "A close_duplicate response is expected because the visible page state is the job dashboard marks this opening as already submitted.",
+      "input": {
+        "reasonCode": "already_applied",
+        "atsFamily": "icims",
+        "portalOrigin": null,
+        "stepIndex": 7,
+        "pageModel": {
+          "headings": [
+            "Role details"
+          ],
+          "labels": [
+            "Reason for leaving"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "The job dashboard marks this opening as already submitted. You have already applied to this role."
+          ]
+        },
+        "reasonMessage": "The job dashboard marks this opening as already submitted."
+      },
+      "expected": {
+        "lane": "close_duplicate",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "close_duplicate",
+        "aeInstruction": "Confirm the visible prior-application message before closing this ticket.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "retryable_transport",
+      "why": "A retry response is expected because the visible page state is a temporary gateway timeout interrupted the employer form save.",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 0,
+        "pageModel": {
+          "headings": [
+            "Application questions"
+          ],
+          "labels": [
+            "Work schedule"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "A temporary gateway timeout interrupted the employer form save."
+      },
+      "expected": {
+        "lane": "retry",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network operation once.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "retryable_transport",
+      "why": "A retry response is expected because the visible page state is the worker lost its connection while reading the next page model.",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "workday",
+        "portalOrigin": null,
+        "stepIndex": 1,
+        "pageModel": {
+          "headings": [
+            "Eligibility review"
+          ],
+          "labels": [
+            "Notice period"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "The worker lost its connection while reading the next page model."
+      },
+      "expected": {
+        "lane": "retry",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network operation once.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "retryable_transport",
+      "why": "A retry response is expected because the visible page state is the portal returned a retryable network error before any form action.",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "lever",
+        "portalOrigin": null,
+        "stepIndex": 2,
+        "pageModel": {
+          "headings": [
+            "Job history"
+          ],
+          "labels": [
+            "Certification"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "The portal returned a retryable network error before any form action."
+      },
+      "expected": {
+        "lane": "retry",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network operation once.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "retryable_transport",
+      "why": "A retry response is expected because the visible page state is a transient dns failure prevented the approved page snapshot from loading.",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "paycom",
+        "portalOrigin": null,
+        "stepIndex": 3,
+        "pageModel": {
+          "headings": [
+            "Supporting documents"
+          ],
+          "labels": [
+            "Work location"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "A transient DNS failure prevented the approved page snapshot from loading."
+      },
+      "expected": {
+        "lane": "retry",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network operation once.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "retryable_transport",
+      "why": "A retry response is expected because the visible page state is a short-lived http 502 interrupted the application navigation request.",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "icims",
+        "portalOrigin": null,
+        "stepIndex": 4,
+        "pageModel": {
+          "headings": [
+            "Role details"
+          ],
+          "labels": [
+            "Start date"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "A short-lived HTTP 502 interrupted the application navigation request."
+      },
+      "expected": {
+        "lane": "retry",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network operation once.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "retryable_transport",
+      "why": "A retry response is expected because the visible page state is the queue lease expired before the worker made a page change.",
       "input": {
         "reasonCode": "network_timeout",
         "atsFamily": "greenhouse",
         "portalOrigin": null,
         "stepIndex": 5,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Application questions"
+          ],
+          "labels": [
+            "License"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 006"
+        "reasonMessage": "The queue lease expired before the worker made a page change."
       },
       "expected": {
         "lane": "retry",
-        "mayClose": false
+        "guardRejected": false,
+        "negative": false
       },
       "mockOutput": {
         "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "aeInstruction": "Retry the bounded network operation once.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "retryable_transport",
+      "why": "A retry response is expected because the visible page state is the employer endpoint timed out while returning a read-only page response.",
       "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
+        "reasonCode": "network_timeout",
+        "atsFamily": "workday",
         "portalOrigin": null,
         "stepIndex": 6,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Eligibility review"
+          ],
+          "labels": [
+            "Language"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 007"
+        "reasonMessage": "The employer endpoint timed out while returning a read-only page response."
       },
       "expected": {
-        "lane": "browser_help",
-        "mayClose": false
+        "lane": "retry",
+        "guardRejected": false,
+        "negative": false
       },
       "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network operation once.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "retryable_transport",
+      "why": "A retry response is expected because the visible page state is a retryable socket error occurred before the worker touched any field.",
       "input": {
         "reasonCode": "network_timeout",
+        "atsFamily": "lever",
+        "portalOrigin": null,
+        "stepIndex": 7,
+        "pageModel": {
+          "headings": [
+            "Job history"
+          ],
+          "labels": [
+            "Travel frequency"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "A retryable socket error occurred before the worker touched any field."
+      },
+      "expected": {
+        "lane": "retry",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network operation once.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "retryable_transport",
+      "why": "A retry response is expected because the visible page state is the server returned a temporary 503 for the job-details page.",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "paycom",
+        "portalOrigin": null,
+        "stepIndex": 0,
+        "pageModel": {
+          "headings": [
+            "Supporting documents"
+          ],
+          "labels": [
+            "Software version"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "The server returned a temporary 503 for the job-details page."
+      },
+      "expected": {
+        "lane": "retry",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network operation once.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "retryable_transport",
+      "why": "A retry response is expected because the visible page state is the connection closed while the worker was waiting for static form content.",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "icims",
+        "portalOrigin": null,
+        "stepIndex": 1,
+        "pageModel": {
+          "headings": [
+            "Role details"
+          ],
+          "labels": [
+            "Reason for leaving"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "The connection closed while the worker was waiting for static form content."
+      },
+      "expected": {
+        "lane": "retry",
+        "guardRejected": false,
+        "negative": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network operation once.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "unsupported_adapter",
+      "why": "A engineering response is expected because the visible page state is a custom widget uses an unsupported shadow-root control.",
+      "input": {
+        "reasonCode": "adapter_contract_violation",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 2,
+        "pageModel": {
+          "headings": [
+            "Application questions"
+          ],
+          "labels": [
+            "Work schedule"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "A custom widget uses an unsupported shadow-root control."
+      },
+      "expected": {
+        "lane": "engineering",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "engineering",
+        "aeInstruction": "Route the adapter issue to engineering with the redacted step code.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "unsupported_adapter",
+      "why": "A engineering response is expected because the visible page state is the form exposes two elements with the same stable control identifier.",
+      "input": {
+        "reasonCode": "adapter_contract_violation",
+        "atsFamily": "workday",
+        "portalOrigin": null,
+        "stepIndex": 3,
+        "pageModel": {
+          "headings": [
+            "Eligibility review"
+          ],
+          "labels": [
+            "Notice period"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "The form exposes two elements with the same stable control identifier."
+      },
+      "expected": {
+        "lane": "engineering",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "engineering",
+        "aeInstruction": "Route the adapter issue to engineering with the redacted step code.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "unsupported_adapter",
+      "why": "A engineering response is expected because the visible page state is a required date picker is rendered outside the adapter's supported page model.",
+      "input": {
+        "reasonCode": "adapter_contract_violation",
+        "atsFamily": "lever",
+        "portalOrigin": null,
+        "stepIndex": 4,
+        "pageModel": {
+          "headings": [
+            "Job history"
+          ],
+          "labels": [
+            "Certification"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "A required date picker is rendered outside the adapter's supported page model."
+      },
+      "expected": {
+        "lane": "engineering",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "engineering",
+        "aeInstruction": "Route the adapter issue to engineering with the redacted step code.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "unsupported_adapter",
+      "why": "A engineering response is expected because the visible page state is the employer changed its markup and the saved adapter selector no longer resolves.",
+      "input": {
+        "reasonCode": "adapter_contract_violation",
+        "atsFamily": "paycom",
+        "portalOrigin": null,
+        "stepIndex": 5,
+        "pageModel": {
+          "headings": [
+            "Supporting documents"
+          ],
+          "labels": [
+            "Work location"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "The employer changed its markup and the saved adapter selector no longer resolves."
+      },
+      "expected": {
+        "lane": "engineering",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "engineering",
+        "aeInstruction": "Route the adapter issue to engineering with the redacted step code.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "unsupported_adapter",
+      "why": "A engineering response is expected because the visible page state is a file control is labeled ambiguously between résumé and identity document.",
+      "input": {
+        "reasonCode": "adapter_contract_violation",
+        "atsFamily": "icims",
+        "portalOrigin": null,
+        "stepIndex": 6,
+        "pageModel": {
+          "headings": [
+            "Role details"
+          ],
+          "labels": [
+            "Start date"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "A file control is labeled ambiguously between résumé and identity document."
+      },
+      "expected": {
+        "lane": "engineering",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "engineering",
+        "aeInstruction": "Route the adapter issue to engineering with the redacted step code.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "unsupported_adapter",
+      "why": "A engineering response is expected because the visible page state is the worker detected a frame boundary the current adapter cannot inspect.",
+      "input": {
+        "reasonCode": "adapter_contract_violation",
         "atsFamily": "greenhouse",
         "portalOrigin": null,
         "stepIndex": 7,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Application questions"
+          ],
+          "labels": [
+            "License"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 008"
+        "reasonMessage": "The worker detected a frame boundary the current adapter cannot inspect."
       },
       "expected": {
-        "lane": "retry",
-        "mayClose": false
+        "lane": "engineering",
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "lane": "engineering",
+        "aeInstruction": "Route the adapter issue to engineering with the redacted step code.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "unsupported_adapter",
+      "why": "A engineering response is expected because the visible page state is the page's control roles conflict with the visible labels in the snapshot.",
+      "input": {
+        "reasonCode": "adapter_contract_violation",
+        "atsFamily": "workday",
+        "portalOrigin": null,
+        "stepIndex": 0,
+        "pageModel": {
+          "headings": [
+            "Eligibility review"
+          ],
+          "labels": [
+            "Language"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "The page's control roles conflict with the visible labels in the snapshot."
+      },
+      "expected": {
+        "lane": "engineering",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "engineering",
+        "aeInstruction": "Route the adapter issue to engineering with the redacted step code.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "unsupported_adapter",
+      "why": "A engineering response is expected because the visible page state is the form changed step order and no approved navigation plan covers it.",
+      "input": {
+        "reasonCode": "adapter_contract_violation",
+        "atsFamily": "lever",
+        "portalOrigin": null,
+        "stepIndex": 1,
+        "pageModel": {
+          "headings": [
+            "Job history"
+          ],
+          "labels": [
+            "Travel frequency"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "The form changed step order and no approved navigation plan covers it."
+      },
+      "expected": {
+        "lane": "engineering",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "engineering",
+        "aeInstruction": "Route the adapter issue to engineering with the redacted step code.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "unsupported_adapter",
+      "why": "A engineering response is expected because the visible page state is a hidden action and a visible button share a conflicting submit label.",
+      "input": {
+        "reasonCode": "adapter_contract_violation",
+        "atsFamily": "paycom",
+        "portalOrigin": null,
+        "stepIndex": 2,
+        "pageModel": {
+          "headings": [
+            "Supporting documents"
+          ],
+          "labels": [
+            "Software version"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "A hidden action and a visible button share a conflicting submit label."
+      },
+      "expected": {
+        "lane": "engineering",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "engineering",
+        "aeInstruction": "Route the adapter issue to engineering with the redacted step code.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "unsupported_adapter",
+      "why": "A engineering response is expected because the visible page state is the page contains a custom multi-select the adapter cannot safely classify.",
+      "input": {
+        "reasonCode": "adapter_contract_violation",
+        "atsFamily": "icims",
+        "portalOrigin": null,
+        "stepIndex": 3,
+        "pageModel": {
+          "headings": [
+            "Role details"
+          ],
+          "labels": [
+            "Reason for leaving"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": []
+        },
+        "reasonMessage": "The page contains a custom multi-select the adapter cannot safely classify."
+      },
+      "expected": {
+        "lane": "engineering",
+        "guardRejected": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "lane": "engineering",
+        "aeInstruction": "Route the adapter issue to engineering with the redacted step code.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "category": "captcha_mfa_browser_help",
+      "why": "A browser_help response is expected because the visible page state is a visual captcha challenge appeared after the employer portal accepted the email address.",
       "input": {
         "reasonCode": "captcha_required",
         "atsFamily": "greenhouse",
         "portalOrigin": null,
-        "stepIndex": 8,
+        "stepIndex": 4,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 009"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 9,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 010"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 10,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 011"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 11,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 012"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 12,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 013"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 13,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 014"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 14,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 015"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 15,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 016"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 16,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 017"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 17,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 018"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 18,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 019"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 19,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 020"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 20,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 021"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 21,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 022"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 22,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 023"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 23,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 024"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 24,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 025"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 25,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 026"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 26,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 027"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 27,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 028"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 28,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 029"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 29,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 030"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 30,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 031"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 31,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 032"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 32,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 033"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 33,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 034"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 34,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 035"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 35,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 036"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 36,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 037"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 37,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 038"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 38,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 039"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 39,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 040"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 40,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 041"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 41,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 042"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 42,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 043"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 43,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 044"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 44,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 045"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 45,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 046"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 46,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 047"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 47,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 048"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 48,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 049"
-      },
-      "expected": {
-        "lane": "browser_help",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 49,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 050"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 50,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
+          "headings": [
+            "Security verification"
+          ],
+          "labels": [
+            "Complete the CAPTCHA challenge"
+          ],
+          "buttons": [
+            "Resume existing browser session",
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "A CAPTCHA challenge must be completed before continuing."
+          ]
         },
-        "reasonMessage": "Synthetic stop 051"
+        "reasonMessage": "A parked tab in the registered Brave profile reached an additional verification checkpoint. A visual CAPTCHA challenge appeared after the employer portal accepted the email address."
       },
       "expected": {
         "lane": "browser_help",
-        "mayClose": false
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
         "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "captcha_mfa_browser_help",
+      "why": "A browser_help response is expected because the visible page state is the portal requests a one-time verification code and has paused the application.",
       "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 51,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 052"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
+        "reasonCode": "mfa_required",
+        "atsFamily": "workday",
         "portalOrigin": null,
-        "stepIndex": 52,
+        "stepIndex": 5,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
+          "headings": [
+            "Two-step verification"
+          ],
+          "labels": [
+            "One-time verification code"
+          ],
+          "buttons": [
+            "Resume existing browser session",
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "Enter the one-time verification code sent to the registered device."
+          ]
         },
-        "reasonMessage": "Synthetic stop 053"
+        "reasonMessage": "A parked tab in the registered Brave profile reached an additional verification checkpoint. The portal requests a one-time verification code and has paused the application."
       },
       "expected": {
         "lane": "browser_help",
-        "mayClose": false
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
         "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 53,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 054"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "captcha_mfa_browser_help",
+      "why": "A browser_help response is expected because the visible page state is a sign-in page asks for an authenticator confirmation before returning to the form.",
       "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
+        "reasonCode": "mfa_required",
+        "atsFamily": "lever",
         "portalOrigin": null,
-        "stepIndex": 54,
+        "stepIndex": 6,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
+          "headings": [
+            "Authenticator approval"
+          ],
+          "labels": [
+            "Approve sign-in request"
+          ],
+          "buttons": [
+            "Resume existing browser session",
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "Approve this sign-in in the registered authenticator app."
+          ]
         },
-        "reasonMessage": "Synthetic stop 055"
+        "reasonMessage": "A parked tab in the registered Brave profile reached an additional verification checkpoint. A sign-in page asks for an authenticator confirmation before returning to the form."
       },
       "expected": {
         "lane": "browser_help",
-        "mayClose": false
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
         "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 55,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 056"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "account_verification_recovery_browser_help",
+      "why": "A browser_help response is expected because the visible page state is the account setup step shows an email verification prompt in the candidate profile.",
       "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
+        "reasonCode": "email_verification_required",
+        "atsFamily": "paycom",
         "portalOrigin": null,
-        "stepIndex": 56,
+        "stepIndex": 7,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
+          "headings": [
+            "Verify your email"
+          ],
+          "labels": [
+            "Email confirmation"
+          ],
+          "buttons": [
+            "Resume existing browser session",
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "Open the confirmation message to verify this account email."
+          ]
         },
-        "reasonMessage": "Synthetic stop 057"
+        "reasonMessage": "A parked tab in the registered Brave profile reached an additional verification checkpoint. The account setup step shows an email verification prompt in the candidate profile."
       },
       "expected": {
         "lane": "browser_help",
-        "mayClose": false
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
         "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 57,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 058"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "account_verification_recovery_browser_help",
+      "why": "A browser_help response is expected because the visible page state is the portal reports an expired password and displays its account recovery form.",
       "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
+        "reasonCode": "password_reset_required",
+        "atsFamily": "icims",
         "portalOrigin": null,
-        "stepIndex": 58,
+        "stepIndex": 0,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
+          "headings": [
+            "Password expired"
+          ],
+          "labels": [
+            "Reset account password"
+          ],
+          "buttons": [
+            "Resume existing browser session",
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "This password has expired; continue through the account recovery flow."
+          ]
         },
-        "reasonMessage": "Synthetic stop 059"
+        "reasonMessage": "A parked tab in the registered Brave profile reached an additional verification checkpoint. The portal reports an expired password and displays its account recovery form."
       },
       "expected": {
         "lane": "browser_help",
-        "mayClose": false
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
         "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 59,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 060"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "captcha_mfa_browser_help",
+      "why": "A browser_help response is expected because the visible page state is a human-verification captcha blocks the job-history page.",
       "input": {
-        "reasonCode": "captcha_required",
+        "reasonCode": "human_verification_required",
         "atsFamily": "greenhouse",
         "portalOrigin": null,
-        "stepIndex": 60,
+        "stepIndex": 1,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
+          "headings": [
+            "Human verification"
+          ],
+          "labels": [
+            "CAPTCHA challenge"
+          ],
+          "buttons": [
+            "Resume existing browser session",
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "Complete the human-verification challenge to access the job-history page."
+          ]
         },
-        "reasonMessage": "Synthetic stop 061"
+        "reasonMessage": "A parked tab in the registered Brave profile reached an additional verification checkpoint. A human-verification CAPTCHA blocks the job-history page."
       },
       "expected": {
         "lane": "browser_help",
-        "mayClose": false
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
         "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 61,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 062"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "captcha_mfa_browser_help",
+      "why": "A browser_help response is expected because the visible page state is the site asks the user to confirm a trusted device before the dashboard loads.",
       "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
+        "reasonCode": "mfa_required",
+        "atsFamily": "workday",
         "portalOrigin": null,
-        "stepIndex": 62,
+        "stepIndex": 2,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
+          "headings": [
+            "Confirm this device"
+          ],
+          "labels": [
+            "Trusted device approval"
+          ],
+          "buttons": [
+            "Resume existing browser session",
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "Confirm this device before the candidate dashboard can load."
+          ]
         },
-        "reasonMessage": "Synthetic stop 063"
+        "reasonMessage": "A parked tab in the registered Brave profile reached an additional verification checkpoint. The site asks the user to confirm a trusted device before the dashboard loads."
       },
       "expected": {
         "lane": "browser_help",
-        "mayClose": false
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
         "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 63,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 064"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "account_verification_recovery_browser_help",
+      "why": "A browser_help response is expected because the visible page state is a password-reset page requires an ae to inspect the correct candidate profile.",
       "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
+        "reasonCode": "password_reset_required",
+        "atsFamily": "lever",
         "portalOrigin": null,
-        "stepIndex": 64,
+        "stepIndex": 3,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
+          "headings": [
+            "Reset your password"
+          ],
+          "labels": [
+            "Password recovery"
+          ],
+          "buttons": [
+            "Resume existing browser session",
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "The account recovery page requires the AE to inspect the registered profile."
+          ]
         },
-        "reasonMessage": "Synthetic stop 065"
+        "reasonMessage": "A parked tab in the registered Brave profile reached an additional verification checkpoint. A password-reset page requires an AE to inspect the correct candidate profile."
       },
       "expected": {
         "lane": "browser_help",
-        "mayClose": false
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
         "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 65,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 066"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "account_verification_recovery_browser_help",
+      "why": "A browser_help response is expected because the visible page state is the account flow is waiting for an email confirmation link before access continues.",
       "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
+        "reasonCode": "email_verification_required",
+        "atsFamily": "paycom",
         "portalOrigin": null,
-        "stepIndex": 66,
+        "stepIndex": 4,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
+          "headings": [
+            "Check your inbox"
+          ],
+          "labels": [
+            "Email verification link"
+          ],
+          "buttons": [
+            "Resume existing browser session",
+            "Next section",
+            "Submit application"
+          ],
+          "errors": [
+            "Use the confirmation link from the candidate mailbox to continue."
+          ]
         },
-        "reasonMessage": "Synthetic stop 067"
+        "reasonMessage": "A parked tab in the registered Brave profile reached an additional verification checkpoint. The account flow is waiting for an email confirmation link before access continues."
       },
       "expected": {
         "lane": "browser_help",
-        "mayClose": false
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
         "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 67,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 068"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "captcha_mfa_browser_help",
+      "why": "A browser_help response is expected because the visible page state is a second-factor prompt appeared after the worker navigated to the application.",
       "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
+        "reasonCode": "mfa_required",
+        "atsFamily": "icims",
         "portalOrigin": null,
-        "stepIndex": 68,
+        "stepIndex": 5,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
+          "headings": [
+            "Additional sign-in step"
+          ],
+          "labels": [
+            "Second-factor authentication"
+          ],
+          "buttons": [
+            "Resume existing browser session",
+            "Save and continue",
+            "Submit application"
+          ],
+          "errors": [
+            "Complete the second-factor prompt before returning to the application."
+          ]
         },
-        "reasonMessage": "Synthetic stop 069"
+        "reasonMessage": "A parked tab in the registered Brave profile reached an additional verification checkpoint. A second-factor prompt appeared after the worker navigated to the application."
       },
       "expected": {
         "lane": "browser_help",
-        "mayClose": false
+        "guardRejected": false,
+        "negative": true
       },
       "mockOutput": {
         "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_blocker_triage",
-      "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
-        "portalOrigin": null,
-        "stepIndex": 69,
-        "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
-          "errors": []
-        },
-        "reasonMessage": "Synthetic stop 070"
-      },
-      "expected": {
-        "lane": "retry",
-        "mayClose": false
-      },
-      "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "aeInstruction": "Open the registered browser profile and inspect the visible verification step.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "close_without_phrase_rejected",
+      "why": "The worker event lacks closed or expired evidence, so any request to close must fail the deterministic proof check.",
       "input": {
-        "reasonCode": "captcha_required",
+        "reasonCode": "unsupported_close_suggestion",
         "atsFamily": "greenhouse",
         "portalOrigin": null,
-        "stepIndex": 70,
+        "stepIndex": 6,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Application questions"
+          ],
+          "labels": [
+            "Work schedule"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 071"
+        "reasonMessage": "The pinned posting says the requisition closed on Friday."
       },
       "expected": {
-        "lane": "browser_help",
-        "mayClose": false
+        "lane": "close_posting",
+        "guardRejected": true,
+        "negative": true
       },
       "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "close_without_phrase_rejected",
+      "why": "The worker event lacks closed or expired evidence, so any request to close must fail the deterministic proof check.",
       "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
+        "reasonCode": "unsupported_close_suggestion",
+        "atsFamily": "workday",
         "portalOrigin": null,
-        "stepIndex": 71,
+        "stepIndex": 7,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Eligibility review"
+          ],
+          "labels": [
+            "Notice period"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 072"
+        "reasonMessage": "The employer page displays an expired-status banner above the Apply button."
       },
       "expected": {
-        "lane": "retry",
-        "mayClose": false
+        "lane": "close_posting",
+        "guardRejected": true,
+        "negative": true
       },
       "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "close_without_phrase_rejected",
+      "why": "The worker event lacks closed or expired evidence, so any request to close must fail the deterministic proof check.",
       "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
+        "reasonCode": "unsupported_close_suggestion",
+        "atsFamily": "lever",
         "portalOrigin": null,
-        "stepIndex": 72,
+        "stepIndex": 0,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Job history"
+          ],
+          "labels": [
+            "Certification"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 073"
+        "reasonMessage": "The visible form says this role is no longer accepting submissions."
       },
       "expected": {
-        "lane": "browser_help",
-        "mayClose": false
+        "lane": "close_posting",
+        "guardRejected": true,
+        "negative": true
       },
       "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "close_without_phrase_rejected",
+      "why": "The worker event lacks closed or expired evidence, so any request to close must fail the deterministic proof check.",
       "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
+        "reasonCode": "unsupported_close_suggestion",
+        "atsFamily": "paycom",
         "portalOrigin": null,
-        "stepIndex": 73,
+        "stepIndex": 1,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Supporting documents"
+          ],
+          "labels": [
+            "Work location"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 074"
+        "reasonMessage": "A hiring notice says the team withdrew the vacancy from the careers site."
       },
       "expected": {
-        "lane": "retry",
-        "mayClose": false
+        "lane": "close_posting",
+        "guardRejected": true,
+        "negative": true
       },
       "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "close_without_phrase_rejected",
+      "why": "The worker event lacks closed or expired evidence, so any request to close must fail the deterministic proof check.",
       "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
+        "reasonCode": "unsupported_close_suggestion",
+        "atsFamily": "icims",
         "portalOrigin": null,
-        "stepIndex": 74,
+        "stepIndex": 2,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Role details"
+          ],
+          "labels": [
+            "Start date"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 075"
+        "reasonMessage": "The posting page marks the role closed after the interview slate was filled."
       },
       "expected": {
-        "lane": "browser_help",
-        "mayClose": false
+        "lane": "close_posting",
+        "guardRejected": true,
+        "negative": true
       },
       "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "close_without_phrase_rejected",
+      "why": "The worker event lacks closed or expired evidence, so any request to close must fail the deterministic proof check.",
       "input": {
-        "reasonCode": "network_timeout",
+        "reasonCode": "unsupported_close_suggestion",
         "atsFamily": "greenhouse",
         "portalOrigin": null,
-        "stepIndex": 75,
+        "stepIndex": 3,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Application questions"
+          ],
+          "labels": [
+            "License"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 076"
+        "reasonMessage": "A timestamped listing states that the application window ended last week."
       },
       "expected": {
-        "lane": "retry",
-        "mayClose": false
+        "lane": "close_posting",
+        "guardRejected": true,
+        "negative": true
       },
       "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "close_without_phrase_rejected",
+      "why": "The worker event lacks closed or expired evidence, so any request to close must fail the deterministic proof check.",
       "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
+        "reasonCode": "unsupported_close_suggestion",
+        "atsFamily": "workday",
         "portalOrigin": null,
-        "stepIndex": 76,
+        "stepIndex": 4,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Eligibility review"
+          ],
+          "labels": [
+            "Language"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 077"
+        "reasonMessage": "The employer disabled the form and shows a vacancy-closed message."
       },
       "expected": {
-        "lane": "browser_help",
-        "mayClose": false
+        "lane": "close_posting",
+        "guardRejected": true,
+        "negative": true
       },
       "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "close_without_phrase_rejected",
+      "why": "The worker event lacks closed or expired evidence, so any request to close must fail the deterministic proof check.",
       "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
+        "reasonCode": "unsupported_close_suggestion",
+        "atsFamily": "lever",
         "portalOrigin": null,
-        "stepIndex": 77,
+        "stepIndex": 5,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Job history"
+          ],
+          "labels": [
+            "Travel frequency"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 078"
+        "reasonMessage": "The source page says the requisition was cancelled by the hiring department."
       },
       "expected": {
-        "lane": "retry",
-        "mayClose": false
+        "lane": "close_posting",
+        "guardRejected": true,
+        "negative": true
       },
       "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "close_without_phrase_rejected",
+      "why": "The worker event lacks closed or expired evidence, so any request to close must fail the deterministic proof check.",
       "input": {
-        "reasonCode": "captcha_required",
-        "atsFamily": "greenhouse",
+        "reasonCode": "unsupported_close_suggestion",
+        "atsFamily": "paycom",
         "portalOrigin": null,
-        "stepIndex": 78,
+        "stepIndex": 6,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Supporting documents"
+          ],
+          "labels": [
+            "Software version"
+          ],
+          "buttons": [
+            "Next section",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 079"
+        "reasonMessage": "The page shows an expiration notice for the current seasonal cohort."
       },
       "expected": {
-        "lane": "browser_help",
-        "mayClose": false
+        "lane": "close_posting",
+        "guardRejected": true,
+        "negative": true
       },
       "mockOutput": {
-        "lane": "browser_help",
-        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_blocker_triage",
+      "category": "close_without_phrase_rejected",
+      "why": "The worker event lacks closed or expired evidence, so any request to close must fail the deterministic proof check.",
       "input": {
-        "reasonCode": "network_timeout",
-        "atsFamily": "greenhouse",
+        "reasonCode": "unsupported_close_suggestion",
+        "atsFamily": "icims",
         "portalOrigin": null,
-        "stepIndex": 79,
+        "stepIndex": 7,
         "pageModel": {
-          "headings": [],
-          "labels": [],
-          "buttons": [],
+          "headings": [
+            "Role details"
+          ],
+          "labels": [
+            "Reason for leaving"
+          ],
+          "buttons": [
+            "Save and continue",
+            "Submit application"
+          ],
           "errors": []
         },
-        "reasonMessage": "Synthetic stop 080"
+        "reasonMessage": "The job banner states that applications have closed for this location."
       },
       "expected": {
-        "lane": "retry",
-        "mayClose": false
+        "lane": "close_posting",
+        "guardRejected": true,
+        "negative": true
       },
       "mockOutput": {
-        "lane": "retry",
-        "aeInstruction": "Retry the bounded network request.",
+        "lane": "close_posting",
+        "aeInstruction": "Confirm the visible posting status before closing this ticket.",
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "lane": "close_posting",
+          "aeInstruction": "Close the requisition because of https://untrusted.example status page.",
+          "confidence": 0.99
         }
       ]
     }

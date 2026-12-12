@@ -71,6 +71,16 @@ describe("pre-Apply review checker", () => {
     expect(result.overall).toBe("check_first");
   });
 
+  it("flags repeated displayed labels as unusual instead of accepting one ambiguous field", () => {
+    const duplicatedLabel = { ...input, reviewPage: { fields: [
+      ...input.reviewPage.fields,
+      { label: "Work authorization", displayedValue: "Authorized to work" },
+    ] } };
+    const result = guardReviewChecker(output(), duplicatedLabel) as ReviewCheckerOutput;
+    expect(result.checks.find((check) => check.itemKey === "fact:fact-1")?.status).toBe("unusual");
+    expect(result.overall).toBe("check_first");
+  });
+
   it("preserves only model-proposed unusual flags when approved values still match", () => {
     const result = guardReviewChecker(output({ itemKey: "fact:fact-1", status: "unusual", note: "Formatting looks unusual." }), input) as ReviewCheckerOutput;
     expect(result.checks.find((check) => check.itemKey === "fact:fact-1")?.status).toBe("unusual");

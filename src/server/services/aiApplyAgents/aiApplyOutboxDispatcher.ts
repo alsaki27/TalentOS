@@ -12,7 +12,7 @@ import { proposeAiApplyReceiptMatch } from "./receiptMatcherService";
 import { runFactReplyParser } from "./factReplyParserService";
 import { runAiApplyReviewChecker } from "./reviewCheckerService";
 import type { DestinationFetch } from "@/lib/ai/ai-apply-agents/destinationResolver";
-import { buildTicketContext, getCurrentWorkerResultQuestionEntries, getCurrentWorkerResultQuestions, getWorkerResultQuestions } from "./ticketContext";
+import { buildTicketContext, getCurrentWorkerResultQuestionDetails, getCurrentWorkerResultQuestionEntries, getWorkerResultQuestions } from "./ticketContext";
 import { emitTicketEvent } from "./ticketEvents";
 import { isAiApplyAgentId, type AiApplyAgentId } from "./aiApplyAgentSettings";
 
@@ -430,7 +430,9 @@ async function handleCandidateQuestionRequested(item: AiApplyOutboxItem): Promis
   }
   const questions = await getCurrentWorkerResultQuestionEntries({ requestId: item.request_id,
     applicationId: item.application_id, candidateId: item.candidate_id });
-  const question = questions.find(entry => entry.rawIndex === questionIndex)?.question;
+  const detail = await getCurrentWorkerResultQuestionDetails({ requestId: item.request_id,
+    applicationId: item.application_id,candidateId: item.candidate_id,questionIndex: questionIndex as number });
+  const question = detail?.question ?? questions.find(entry => entry.rawIndex === questionIndex)?.question;
   if (!question) throw new IncompleteHandlerInput("Selected question is no longer present in the bound worker result.");
   const identity = await queryOne<{ candidateName: string }>(
     `SELECT c.name AS "candidateName" FROM applications a JOIN candidates c ON c.id=a.candidate_id
@@ -438,8 +440,10 @@ async function handleCandidateQuestionRequested(item: AiApplyOutboxItem): Promis
   const firstName = identity?.candidateName?.trim().split(/\s+/)[0];
   if (!firstName || !/^[\p{L}][\p{L}'’-]*$/u.test(firstName)) throw new IncompleteHandlerInput("Candidate name is not safe for a draft.");
   const run = await runFactRequestWriter({ candidateFirstName: firstName, agencySenderName: "Skarion",
-    questions: [{ questionKey: `worker-question-${questionIndex}`, displayQuestion: question }] },
-  { applicationId: item.application_id, candidateId: item.candidate_id });
+    questions: [{ questionKey: `worker-question-${questionIndex}`, displayQuestion: question,
+      ...(detail?.options.length ? { options: detail.options } : {}) }] },
+  { applicationId: item.application_id, candidateId: item.candidate_id,
+    requestId: item.request_id, questionIndex: questionIndex as number });
   if (run.outcome === "route_error") throw new Error("Question writer provider route failed.");
   return { eventType: "agent_candidate_question_drafted", payload: {
     outcome: run.outcome, questionIndex: questionIndex as number,
@@ -456,8 +460,8 @@ async function handleEmailTriaged(item: AiApplyOutboxItem): Promise<AiApplyOutbo
          AND ai_matched_application_id=$3::uuid LIMIT 1`, [item.request_id, item.candidate_id, item.application_id]);
   if (!message) throw new IncompleteHandlerInput("Bound confirmation email is unavailable.");
   const applications = await query<{ applicationId: string; company: string; jobTitle: string; portalOrigin: string;
-    reviewReachedAt: string; applyClickedAt: string | null }>(
-    `SELECT a.id::text AS "applicationId", j.company, j.title AS "jobTitle",
+    companyWebsite: string | null; reviewReachedAt: string; applyClickedAt: string | null }>(
+    `SELECT a.id::text AS "applicationId", j.company, j.title AS "jobTitle", j.company_website AS "companyWebsite",
             COALESCE(j.apply_url,j.source_url) AS "portalOrigin", q.completed_at::text AS "reviewReachedAt", NULL::text AS "applyClickedAt"
        FROM applications a JOIN jobs j ON j.id=a.job_id
        JOIN browser_worker_queue_jobs q ON q.application_id=a.id AND q.candidate_id=a.candidate_id
@@ -466,8 +470,12 @@ async function handleEmailTriaged(item: AiApplyOutboxItem): Promise<AiApplyOutbo
         AND COALESCE(a.application_stage,a.ae_stage) IN ('ready_for_application','in_progress','stacked','applied','submission_unknown')
       ORDER BY q.completed_at DESC NULLS LAST LIMIT 5`, [item.candidate_id]);
   const senderDomain = message.sender?.split("@").at(-1)?.toLowerCase() ?? "unknown";
+  const boundApplications = applications.map(application => ({
+    ...application,
+    approvedSenderDomains: approvedReceiptSenderDomains(application.portalOrigin, application.companyWebsite),
+  }));
   const run = await proposeAiApplyReceiptMatch({ senderDomain, subject: message.subject ?? "", bodyText: message.body ?? "",
-    receivedAt: message.receivedAt, applications },
+    receivedAt: message.receivedAt, applications: boundApplications },
   { candidateId: item.candidate_id, applicationId: item.application_id });
   if (run.outcome === "route_error") throw new Error("Receipt matcher provider route failed.");
   return { eventType: "agent_receipt_matched", payload: { outcome: run.outcome,
@@ -484,35 +492,42 @@ async function handleCandidateReplyIngested(item: AiApplyOutboxItem): Promise<Ai
   const message = await queryOne<{ body: string; sender: string; email: string; threadId: string }>(
     `SELECT e.body_text AS body,e.from_email AS sender,c.email,e.gmail_thread_id AS "threadId"
        FROM email_communications e JOIN candidates c ON c.id=e.candidate_id
-       JOIN ai_apply_candidate_question_threads t ON t.candidate_id=e.candidate_id AND t.gmail_thread_id=e.gmail_thread_id
+       JOIN ai_apply_candidate_question_threads t ON t.candidate_id=e.candidate_id AND
+         t.gmail_thread_id=e.gmail_thread_id AND t.email_communication_id=e.id
       WHERE e.id=$1::uuid AND e.candidate_id=$2::uuid AND e.direction='inbound'
         AND lower(e.from_email)=lower(c.email) AND t.active=true AND t.application_id=$3::uuid
-        AND t.request_id=$4::uuid`, [item.request_id, item.candidate_id, item.application_id, questionRequestId]);
+        AND t.request_id=$4::uuid AND t.question_index=ANY($5::smallint[])`,
+    [item.request_id, item.candidate_id, item.application_id, questionRequestId, [...new Set(indices)]]);
   if (!message || message.sender.toLowerCase() !== message.email.toLowerCase()) {
     throw new IncompleteHandlerInput("Inbound reply does not match the bound candidate and thread.");
   }
   const request = await queryOne<{ result: Record<string, unknown> }>(
     `SELECT result FROM browser_worker_queue_jobs WHERE id=$1::uuid AND application_id=$2::uuid AND candidate_id=$3::uuid LIMIT 1`,
     [questionRequestId, item.application_id, item.candidate_id]);
-  const labels = await getCurrentWorkerResultQuestions({ requestId: questionRequestId,
+  const labels = await getCurrentWorkerResultQuestionEntries({ requestId: questionRequestId,
     applicationId: item.application_id, candidateId: item.candidate_id });
   if (!labels.length) throw new IncompleteHandlerInput("Bound candidate question request is no longer the current eligible worker attempt.");
   // Keep this read as an independent event binding check; the immutable result must
   // still exist for the request even if a later worker attempt started meanwhile.
   if (!request) throw new IncompleteHandlerInput("Bound candidate question request is unavailable.");
-  const rawChoices = Array.isArray(request.result?.missingQuestionChoices) ? request.result.missingQuestionChoices : [];
-  const questions = [...new Set(indices)].flatMap(index => {
-    const label = labels[index];
+  const uniqueIndices = [...new Set(indices)];
+  const detailEntries = await Promise.all(uniqueIndices.map(async index => [index,
+    await getCurrentWorkerResultQuestionDetails({ requestId: questionRequestId,
+      applicationId: item.application_id,candidateId: item.candidate_id,questionIndex:index })] as const));
+  const details = new Map(detailEntries);
+  const questions = uniqueIndices.flatMap(index => {
+    const label = labels.find(entry => entry.rawIndex === index)?.question;
     if (typeof label !== "string" || !label.trim()) return [];
-    const choice = rawChoices.find(value => value && typeof value === "object" && !Array.isArray(value) &&
-      (value as Record<string, unknown>).question === label) as Record<string, unknown> | undefined;
-    const options = Array.isArray(choice?.choices) ? choice.choices.filter((value): value is string => typeof value === "string") : [];
-    return [{ questionKey: `worker-question-${index}`, valueKind: options.length ? "option" as const : "text" as const,
+    const detail = details.get(index);
+    const options = detail?.options ?? [];
+    return [{ questionKey: `worker-question-${index}`, valueKind: detail?.valueKind ?? (options.length ? "option" as const : "text" as const),
       displayQuestion: label, ...(options.length ? { options } : {}) }];
   });
   if (!questions.length) throw new IncompleteHandlerInput("Bound candidate questions are unavailable.");
   const run = await runFactReplyParser({ threadMatchedBySystem: true, candidateMatchedBySystem: true,
-    replyText: message.body ?? "", questions }, { applicationId: item.application_id, candidateId: item.candidate_id });
+    replyText: message.body ?? "", questions }, { applicationId: item.application_id, candidateId: item.candidate_id,
+      requestId: questionRequestId, emailCommunicationId: item.request_id,
+      questionIndices: [...new Set(indices)].sort((a, b) => a - b) });
   if (run.outcome === "route_error") throw new Error("Candidate reply parser provider route failed.");
   return { eventType: "agent_candidate_reply_parsed", payload: { outcome: run.outcome,
     answerCount: run.output?.answers.length ?? 0, unansweredCount: run.output?.unanswered.length ?? 0 } };
@@ -606,6 +621,27 @@ function safeHost(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 253 || !/^[a-z0-9.-]+$/i.test(value)) return null;
   const host = value.toLowerCase().replace(/\.+$/, "");
   return host && !host.includes("..") ? host : null;
+}
+
+function approvedReceiptSenderDomains(portalOrigin: string, companyWebsite: string | null): string[] {
+  const domains = new Set<string>();
+  const addHost = (value: string | null | undefined) => {
+    if (!value) return;
+    try {
+      const url = new URL(value);
+      if (url.protocol === "https:" && !url.username && !url.password && safeHost(url.hostname)) domains.add(url.hostname.toLowerCase());
+    } catch { /* An invalid source is not trusted. */ }
+  };
+  addHost(portalOrigin);
+  addHost(companyWebsite);
+  const roots: Array<[RegExp, string[]]> = [
+    [/greenhouse\.io$/i, ["greenhouse.io"]], [/lever\.co$/i, ["lever.co"]], [/ashbyhq\.com$/i, ["ashbyhq.com"]],
+    [/myworkdayjobs\.com$/i, ["myworkdayjobs.com", "myworkdaysite.com", "workday.com"]],
+    [/myworkdaysite\.com$/i, ["myworkdayjobs.com", "myworkdaysite.com", "workday.com"]],
+    [/paycomonline\.net$/i, ["paycomonline.net"]], [/paylocity\.com$/i, ["paylocity.com"]],
+  ];
+  for (const host of [...domains]) for (const [pattern, allowed] of roots) if (pattern.test(host)) for (const domain of allowed) domains.add(domain);
+  return [...domains].slice(0, 20);
 }
 
 function isFactValue(value: unknown): value is ApplicationFactValue {

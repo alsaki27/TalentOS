@@ -46,10 +46,10 @@ export const answerDrafterResponseSchema: Record<string, unknown> = {
   required: ["question", "proposedValue", "valueKind", "sources", "needsCandidate", "confidence"],
   properties: {
     question: { type: "string", minLength: 1, maxLength: 500 },
-    proposedValue: { type: "string", minLength: 1, maxLength: 1200 },
+    proposedValue: { type: "string", maxLength: 1200 },
     valueKind: { type: "string", enum: ["text", "boolean", "date", "option"] },
     sources: {
-      type: "array", minItems: 1, maxItems: 5,
+      type: "array", maxItems: 5,
       items: {
         type: "object", additionalProperties: false,
         required: ["type", "ref", "quote"],
@@ -75,10 +75,11 @@ export function parseAnswerDraft(raw: string): AgentParseResult<AnswerDrafterOut
   const allowed = ["question", "proposedValue", "valueKind", "sources", "needsCandidate", "confidence"];
   if (Object.keys(value).some((key) => !allowed.includes(key)) || allowed.some((key) => !(key in value))) return { error: "invalid_shape" };
   if (typeof value.question !== "string" || value.question.length < 1 || value.question.length > 500 || disallowedControl.test(value.question) ||
-      typeof value.proposedValue !== "string" || value.proposedValue.trim() === "" || value.proposedValue.length > 1200 || disallowedControl.test(value.proposedValue) ||
+      typeof value.proposedValue !== "string" || value.proposedValue.length > 1200 || disallowedControl.test(value.proposedValue) ||
       !["text", "boolean", "date", "option"].includes(String(value.valueKind)) ||
       typeof value.needsCandidate !== "boolean" || typeof value.confidence !== "number" || !Number.isFinite(value.confidence) || value.confidence < 0 || value.confidence > 1 ||
-      !Array.isArray(value.sources) || value.sources.length < 1 || value.sources.length > 5) return { error: "invalid_shape" };
+      !Array.isArray(value.sources) || value.sources.length > 5 ||
+      (!value.needsCandidate && (!value.proposedValue.trim() || value.sources.length < 1))) return { error: "invalid_shape" };
   const sources: AnswerDrafterSource[] = [];
   for (const rawSource of value.sources) {
     if (!rawSource || typeof rawSource !== "object" || Array.isArray(rawSource)) return { error: "invalid_shape" };
@@ -101,6 +102,9 @@ export function parseAnswerDraft(raw: string): AgentParseResult<AnswerDrafterOut
 
 export function guardAnswerDraft(output: AnswerDrafterOutput, input: AnswerDrafterInput): AgentGuardResult<AnswerDrafterOutput> {
   if (output.question !== input.question) return { reject: "question_mismatch" };
+  if (output.needsCandidate || personalQuestionPattern.test(input.question)) {
+    return { ...output, proposedValue: "", sources: [], needsCandidate: true };
+  }
   if (output.sources.length === 0 || output.sources.length > 5) return { reject: "missing_sources" };
   const sourceTexts = new Map<string, string>();
   for (const fact of input.approvedFacts) sourceTexts.set(`fact:${fact.id}`, `Question: ${fact.question}\nValue: ${fact.value}`);
@@ -156,7 +160,8 @@ export function toAnswerFormPrefill(draft: AnswerDrafterOutput): {
   needsCandidate: boolean;
   sources: AnswerDrafterSource[];
 } {
-  return { answer: draft.proposedValue, needsCandidate: draft.needsCandidate, sources: draft.sources };
+  return { answer: draft.needsCandidate ? "" : draft.proposedValue, needsCandidate: draft.needsCandidate,
+    sources: draft.needsCandidate ? [] : draft.sources };
 }
 
 export async function runAnswerDrafterAgent(input: AnswerDrafterInput, context: {

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { queryOne, sql } from "@/server/db/neon";
 import { encryptSecret, decryptSecret, isEncryptionAvailable } from "@/server/security/secretCrypto";
 import { listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
+import { localFakeGmailRequested, localFakeSharedMailboxAccount } from "@/server/services/localFakeGmailMailbox";
 import { locateEmployerAccountRecoveryEmail, readVerifiedEmployerAccountRecoveryMessage } from "@/server/services/employerAccountRecoveryEmailLocator";
 import { extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
 import { readEmployerEmailVerificationCode } from "@/server/services/emailCodeReader";
@@ -18,6 +19,11 @@ type RecoveryKind = "password_reset" | "email_verification";
 type RecoveryRequest = { id: string; candidate_id: string; application_id: string; request_id: string; worker_id: string;
   portal_origin: string; login_email: string; kind: RecoveryKind; state: string; lease_token_hash: string;
   source_observation_id: string | null; credential_version_id: string | null; requested_at: string };
+
+async function activeRecoveryMailbox() {
+  if (localFakeGmailRequested()) return localFakeSharedMailboxAccount();
+  return listActiveSharedGmailAccount();
+}
 
 function normalizedOrigin(value: unknown): string {
   let url: URL;
@@ -65,7 +71,7 @@ export async function requestEmployerAccountRecovery(request: Request, requestId
       !["password_reset", "email_verification"].includes(String(body.kind))) throw new BrowserWorkerQueueError(400, "Invalid recovery request");
   const origin = normalizedOrigin(body.origin);
   assertRecoveryEnabled(origin);
-  const mailbox = await listActiveSharedGmailAccount();
+  const mailbox = await activeRecoveryMailbox();
   if (!mailbox || mailbox.status !== "active") throw new BrowserWorkerQueueError(503, "Shared recovery mailbox is unavailable");
   return withQueueLease(request, requestId, async job => {
     // Recheck after acquiring the lease in case the kill switch or allowlist changed.
@@ -196,7 +202,7 @@ export async function reportEmployerRecoveryRequested(request: Request, requestI
     const row = await getBoundRecovery(job,recoveryId,request);
     if (row.state === "secret_ready") return { status: "ready" as const };
     if (row.state !== "requested") throw new BrowserWorkerQueueError(409,"Recovery request is no longer waiting for email");
-    const mailbox = await listActiveSharedGmailAccount();
+    const mailbox = await activeRecoveryMailbox();
     if (!mailbox || mailbox.status !== "active") throw new BrowserWorkerQueueError(503,"Shared recovery mailbox is unavailable");
     const sourceObservationId = row.source_observation_id ?? await createSourceObservation(row);
     const target = { ticketId: row.application_id, sourceObservationId, mailboxAccountId: mailbox.id };

@@ -18,6 +18,11 @@ export interface FactRequestOutput {
   questions: FactRequestQuestion[];
 }
 
+/** Authentication, identity, and financial secrets must never be requested over candidate email. */
+export function isSensitiveFactRequestQuestion(question: string): boolean {
+  return /\b(?:password|passcode|one[- ]time code|verification code|security code|otp|mfa|authenticator|social security|\bssn\b|credit card|routing number|bank account|access token|api key|secret)\b/i.test(question);
+}
+
 export const FACT_REQUEST_RESPONSE_SCHEMA: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
@@ -72,12 +77,16 @@ export function guardFactRequestDraft(output: FactRequestOutput, input: FactRequ
   if (!input || !Array.isArray(input.questions) || input.questions.length < 1 || input.questions.length > 10) {
     return { reject: "invalid_input" };
   }
+  if (input.questions.some((question) => isSensitiveFactRequestQuestion(question.displayQuestion))) {
+    return { reject: "sensitive_question_not_emailed" };
+  }
   if (output.bodyText.length > 1200) return { reject: "message_too_long" };
   if (/https?:\/\/|www\./i.test(output.subject + "\n" + output.bodyText)) return { reject: "link_not_allowed" };
   if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(output.subject + "\n" + output.bodyText) ||
       /\b(?:\+?\d[\d ().-]{7,}\d)\b/.test(output.subject + "\n" + output.bodyText)) {
     return { reject: "contact_data_not_allowed" };
   }
+  if (isSensitiveFactRequestQuestion(output.bodyText)) return { reject: "sensitive_content_not_emailed" };
   if (output.subject.toLowerCase() !== "a few quick application questions") return { reject: "subject_not_approved" };
   const expected = new Map(input.questions.map((question) => [question.questionKey, question]));
   const seen = new Set<string>();

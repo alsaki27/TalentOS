@@ -63,6 +63,17 @@ describe("recovery link selector", () => {
       .toMatchObject({ candidateKey: null, reason: "ambiguous" });
   });
 
+  it("rejects an older eligible recovery message when a newer one exists", () => {
+    const older: RecoveryLinkSelectorInput = { ...input, candidates: [
+      { candidateKey: "older-key-00001", url: "https://auth.example.test/reset/older",
+        anchorText: "Reset password", receivedAt: "2026-12-12T11:30:00.000Z", expiresAt: "2026-12-12T13:00:00.000Z", approvedHostBinding: true },
+      { candidateKey: "newest-key-00001", url: "https://auth.example.test/reset/newer",
+        anchorText: "Reset password", receivedAt: "2026-12-12T11:45:00.000Z", expiresAt: "2026-12-12T13:00:00.000Z", approvedHostBinding: true },
+    ] };
+    expect(guardRecoveryLinkSelector({ candidateKey: "older-key-00001", confidence: 0.99, reason: "best_reset_link" }, older))
+      .toEqual({ reject: "older_eligible_candidate" });
+  });
+
   it("rejects a portal excluded after the prefilter stage", () => {
     const raw = { ...input, portalOrigin: "https://linkedin.com" };
     expect(buildRecoveryLinkSelectorInput(raw)).toBeNull();

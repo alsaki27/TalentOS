@@ -30,9 +30,14 @@ type AnswerTicket = {
   answerMatches?: AiApplyAnswerMatchSuggestion[];
 };
 type AgentSuggestion = {
-  id: string; automation_id: string; agent_label: string; kind: string;
+  id: string; automation_id: string; agent_label: string; kind: string; status: string;
   payload: Record<string, unknown>; evidence: Record<string, unknown>; created_at: string;
   application_id: string; app_number: number | null; candidate_id: string; candidate_name: string; job_title: string; company_name: string;
+};
+type CandidateQuestionFollowup = {
+  applicationId: string; candidateId: string; candidateName: string; jobTitle: string; companyName: string;
+  requestId: string; questionIndex: number; question: string; sentAt: string;
+  replyEmailCommunicationId: string | null; replyReceivedAt: string | null;
 };
 type Desk = { enabled: boolean; viewerId: string; canManageAssignments: boolean;
   handoffs: Handoff[]; reviewTickets: ReviewTicket[]; answerTickets: AnswerTicket[] };
@@ -51,6 +56,7 @@ export default function AeAssistPage() {
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<AgentSuggestion[]>([]);
+  const [questionFollowups, setQuestionFollowups] = useState<CandidateQuestionFollowup[]>([]);
   const [suggestionError, setSuggestionError] = useState("");
   const [editingSuggestion, setEditingSuggestion] = useState<string | null>(null);
   const [suggestionDraft, setSuggestionDraft] = useState("");
@@ -78,6 +84,17 @@ export default function AeAssistPage() {
     }
   }, []);
 
+  const loadQuestionFollowups = useCallback(async () => {
+    try {
+      const response = await fetch("/api/ae-assist/candidate-questions", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load candidate replies.");
+      setQuestionFollowups(data.followups ?? []);
+    } catch (cause) {
+      setSuggestionError(cause instanceof Error ? cause.message : "Could not load candidate replies.");
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const refresh = async () => {
@@ -94,6 +111,12 @@ export default function AeAssistPage() {
     const timer = setInterval(() => void loadSuggestions(), 30000);
     return () => clearInterval(timer);
   }, [loadSuggestions]);
+
+  useEffect(() => {
+    void loadQuestionFollowups();
+    const timer = setInterval(() => void loadQuestionFollowups(), 30000);
+    return () => clearInterval(timer);
+  }, [loadQuestionFollowups]);
 
   async function decideSuggestion(suggestion: AgentSuggestion, decision: "accepted" | "edited" | "rejected") {
     if (busy.current) return;
@@ -135,6 +158,11 @@ export default function AeAssistPage() {
         body: JSON.stringify({ suggestionId: suggestion.id, decision, kind: suggestion.kind, ...(payload ? { payload } : {}) }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not save suggestion decision.");
+      if (decision === "accepted" && suggestion.kind === "candidate_fact_request") {
+        setNotice("Candidate question sent through the configured email service. The reply must be bound by an AE before parsing.");
+      } else if (decision === "accepted" && suggestion.kind === "candidate_email_answer") {
+        setNotice("Candidate answer was approved and saved to this candidate’s profile. The worker will recheck the ticket; final Apply remains manual.");
+      }
       if (answerDraft) {
         setDraftPrefills(current => ({ ...current, [suggestion.application_id]: answerDraft! }));
         setNotice(answerDraft.needsCandidate
@@ -148,9 +176,27 @@ export default function AeAssistPage() {
           : `Employer destination approved. Routing needs attention${route?.reason ? `: ${route.reason}` : "."} Final Apply remains manual.`);
       }
       if (editingSuggestion === suggestion.id) setEditingSuggestion(null);
-      await loadSuggestions();
+      await Promise.all([loadSuggestions(), loadQuestionFollowups(), load()]);
     } catch (cause) {
       setSuggestionError(cause instanceof Error ? cause.message : "Could not save suggestion decision.");
+    } finally { busy.current = false; setPending(null); }
+  }
+
+  async function bindQuestionReply(followup: CandidateQuestionFollowup) {
+    if (busy.current || !followup.replyEmailCommunicationId) return;
+    busy.current = true; setPending(`${followup.requestId}:${followup.questionIndex}`); setSuggestionError("");
+    try {
+      const response = await fetch(`/api/applications/${encodeURIComponent(followup.applicationId)}/ai-apply-question-thread`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId: followup.requestId, questionIndex: followup.questionIndex,
+          emailCommunicationId: followup.replyEmailCommunicationId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not bind this candidate reply.");
+      setNotice("Candidate email bound to the selected worker question. The reply parser is queued for AE review.");
+      await Promise.all([loadQuestionFollowups(), loadSuggestions()]);
+    } catch (cause) {
+      setSuggestionError(cause instanceof Error ? cause.message : "Could not bind this candidate reply.");
     } finally { busy.current = false; setPending(null); }
   }
 
@@ -236,15 +282,40 @@ export default function AeAssistPage() {
           {editingSuggestion === suggestion.id
             ? <><button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "edited")}>Save edited review</button>
                 <button disabled={pending === suggestion.id} onClick={() => setEditingSuggestion(null)}>Cancel</button></>
-            : <><button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "accepted")}>
+            : <><button disabled={pending === suggestion.id || suggestion.status !== "proposed"} onClick={() => void decideSuggestion(suggestion, "accepted")}>
                   {suggestion.automation_id === "ai_apply_answer_matcher" ? "Accept matched answer"
                     : suggestion.automation_id === "ai_apply_answer_drafter" ? "Open draft in answer form"
-                      : suggestion.kind === "destination_resolution" ? "Approve destination & route ticket" : "Accept as reviewed"}
+                      : suggestion.kind === "destination_resolution" ? "Approve destination & route ticket"
+                        : suggestion.kind === "candidate_fact_request" ? "Send candidate question"
+                          : suggestion.kind === "candidate_email_answer" ? "Approve candidate answer" : "Accept as reviewed"}
                 </button>
-                <button disabled={pending === suggestion.id} onClick={() => { setSuggestionDraft(JSON.stringify(suggestion.payload, null, 2)); setEditingSuggestion(suggestion.id); }}>Edit</button>
-                <button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "rejected")}>Reject</button></>}
+                {!['candidate_fact_request','candidate_email_answer'].includes(suggestion.kind) &&
+                  <button disabled={pending === suggestion.id || suggestion.status !== "proposed"} onClick={() => { setSuggestionDraft(JSON.stringify(suggestion.payload, null, 2)); setEditingSuggestion(suggestion.id); }}>Edit</button>}
+                <button disabled={pending === suggestion.id || suggestion.status !== "proposed"} onClick={() => void decideSuggestion(suggestion, "rejected")}>Reject</button></>}
         </div>
       </article>)}
+    </section>
+    <section className={styles.section} aria-label="Candidate question replies">
+      <div className={styles.heading}><h2>Candidate replies</h2><span>{questionFollowups.length} awaiting binding</span></div>
+      <p className={styles.help}>Choose the candidate’s inbound email for the exact question. The parser only reads the AE-bound message and its one worker question.</p>
+      {!questionFollowups.length && <p>No candidate question replies need binding.</p>}
+      {questionFollowups.map(followup => {
+        const key = `${followup.requestId}:${followup.questionIndex}`;
+        return <article className={styles.ticket} key={key}>
+          <strong>{followup.candidateName}</strong>
+          <p>{followup.jobTitle} · {followup.companyName}</p>
+          <p>{followup.question}</p>
+          <p className={styles.meta}>Question sent {time(followup.sentAt)}</p>
+          {followup.replyEmailCommunicationId
+            ? <div className={styles.actions}>
+                <span>Candidate email received {followup.replyReceivedAt ? time(followup.replyReceivedAt) : "recently"}</span>
+                <button disabled={pending === key} onClick={() => void bindQuestionReply(followup)}>
+                  {pending === key ? "Binding…" : "Bind this reply for parsing"}
+                </button>
+              </div>
+            : <p className={styles.meta}>Waiting for a new inbound email from this candidate.</p>}
+        </article>;
+      })}
     </section>
     <section className={styles.section} aria-label="Answer-needed tickets">
       <div className={styles.heading}><h2>Answer needed</h2><span>{desk?.answerTickets.length ?? 0} open</span></div>

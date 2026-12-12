@@ -4,6 +4,7 @@ import {
   buildFactRequestUserText,
   FACT_REQUEST_RESPONSE_SCHEMA,
   guardFactRequestDraft,
+  isSensitiveFactRequestQuestion,
   parseFactRequestDraft,
   type FactRequestInput,
   type FactRequestOutput,
@@ -13,9 +14,14 @@ export function runFactRequestWriter(input: FactRequestInput, context: {
   candidateId?: string | null;
   applicationId?: string | null;
   userId?: string;
+  requestId?: string | null;
+  questionIndex?: number | null;
 } = {}) {
   if (!isSafeCandidateName(input.candidateFirstName) || !isSafeAgencyName(input.agencySenderName)) {
     throw new Error("Candidate first name or agency sender name is invalid.");
+  }
+  if (input.questions.some((question) => isSensitiveFactRequestQuestion(question.displayQuestion))) {
+    throw new Error("sensitive_question_not_emailed");
   }
   const safeInput: FactRequestInput = {
     candidateFirstName: input.candidateFirstName.slice(0, 80),
@@ -40,6 +46,7 @@ export function runFactRequestWriter(input: FactRequestInput, context: {
     summarize: (output) => ({ questionCount: output.questions.length }),
     suggestionKind: "candidate_fact_request",
     suggestionPayload: (output) => ({ subject: output.subject, bodyText: output.bodyText, questions: output.questions }),
+    suggestionSource: { requestId: context.requestId, questionIndex: context.questionIndex },
     autoAllowed: false,
     maxTokens: 1000,
     timeoutMs: 30000,

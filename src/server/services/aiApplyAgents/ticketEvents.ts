@@ -214,13 +214,15 @@ export function sanitizeTicketEventPayload(value: Record<string, unknown>): Reco
   for (const [rawKey, rawValue] of Object.entries(value).slice(0, 24)) {
     if (!/^[a-zA-Z][a-zA-Z0-9_]{0,47}$/.test(rawKey) || SENSITIVE_KEY.test(rawKey)) continue;
     if (typeof rawValue === "string") {
-      const safe = redactText(rawValue).slice(0, 300);
+      // UUIDs are opaque routing keys, not phone numbers. Keep exact IDs intact
+      // so downstream outbox handlers can resolve the bound worker request.
+      const safe = (UUID.test(rawValue) ? rawValue : redactText(rawValue)).slice(0, 300);
       if (safe) output[rawKey] = safe;
     } else if (typeof rawValue === "number" && Number.isFinite(rawValue)) output[rawKey] = rawValue;
     else if (typeof rawValue === "boolean" || rawValue === null) output[rawKey] = rawValue;
     else if (Array.isArray(rawValue)) {
       const entries = rawValue.slice(0, 20).flatMap((entry) => {
-        if (typeof entry === "string") return [redactText(entry).slice(0, 120)];
+        if (typeof entry === "string") return [(UUID.test(entry) ? entry : redactText(entry)).slice(0, 120)];
         if (typeof entry === "number" && Number.isFinite(entry)) return [entry];
         if (typeof entry === "boolean" || entry === null) return [entry];
         return [];
