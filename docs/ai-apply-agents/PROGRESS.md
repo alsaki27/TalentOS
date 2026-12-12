@@ -194,4 +194,11 @@ Migrations 163–181 must be applied and verified before deploying the web code 
 - Focused verification passed: **17/17** suggestion, destination-resolver, and AE API tests; TypeScript typecheck passed. The goal verifier's T9 now includes the new API route test.
 - S19 now also passes as an end-to-end loopback PostgreSQL scenario in `aiApplyRoutingLocalDb.test.ts`: a synthetic aggregator proposal is accepted, the canonical Greenhouse URL is routed to a preparation-capable worker, and the worker's `final_review_ready` result leaves the ticket at Review with **zero submission attempts**. The new scenario ran successfully on the disposable database.
 - The previously logged visible K1–K5 run on `DESKTOP-P6QQ682` remains valid for the unchanged worker code: headed Brave, tab status colors, exact-profile focus, preparation-only behavior, and zero final actions. The destination proposal itself was tested with synthetic local data and no employer portal was opened.
-- Remaining proof: rerun the full goal verifier and GitHub CI on the updated commit. All changes are local test/code changes; production data is untouched.
+
+### Final goal verification — 2026-12-12
+
+- The M1/M2 verifier passed **T1–T14** on TalentOS commit `c6ec467a653641100961313a56fba0b0f08661d1`. The full Vitest suite reported **2,684 passed / 46 optional skips**; the configured disposable PostgreSQL suites reported **133/133 passed across 29 suites with zero skips**. The detailed verifier log is `docs/ai-apply-agents/goal-runs/20261212T120115Z.txt` (local, gitignored).
+- The new S19 loopback PostgreSQL scenario passed: accept a synthetic aggregator destination, retain source provenance, route to the supported ATS worker, and stop at Review with zero submission attempts.
+- PR #168 CI is green on `c6ec467a`; worker PR #8 CI is green on `56a73dd07f2781df6bab51ea2d99b9e52ca76bec`.
+- The visible `DESKTOP-P6QQ682` Brave scenarios K1–K5 remain verified as recorded above; no worker code changed after that headed run. The browser tests used local fixtures, and the exact-profile focus and preparation-only checks recorded zero page requests and zero final actions.
+- No production writes, live model calls, real portal actions, password resets, or application submissions were performed. Authenticated dynamic aggregator pages and the bounded ATS-family counts remain later follow-up items.
