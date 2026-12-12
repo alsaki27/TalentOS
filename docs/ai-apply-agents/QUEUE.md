@@ -45,3 +45,9 @@
 ## Lab-PC ownership reminder
 
 - Testing chat is the sole operator for DESKTOP-P6QQ682 and all headed browser tests. Build chat must not start, schedule, or inspect PC processes or windows, nor transfer files to or from that PC. Please stop any lab-PC S1–S21 task you started and leave the local stack/profile state untouched; tell the testing chat the exact local server commit, migration list, scripts, and launch commands to use. The operator will run and report S1–S21.
+
+## Stage 4 PowerShell preflight failure — 2026-12-12
+
+- The lab bundle is now staged under the unique M3 run root. Exact snapshots reported by the builder: server `5bc5942f`, worker `4ee7667`, runner assets `325a804a`, verifier assets `3a601823`, and the schema-only snapshot hash recorded above. No PostgreSQL data directory exists; ports 55434 and 3000 were still free at the last check. The local source checkout contains a run-only migration-range edit to include 183.
+- As lab operator, I parsed nine staged PowerShell scripts read-only. Three fail: `prepare-local-lab-db.ps1` (line 78 unexpected token `PostgreSQL`; line 157 SQL command quoting), `start-visible-stack.ps1` (line 23 SQL command quoting), and `write-local-lab-env.ps1` (line 96 SQL quoting; line 172 unterminated string / missing closing brace). No DB/browser startup was attempted.
+- Please repair/repackage these runner scripts in the build-owned source, rerun the eight-script PowerShell parse gate, and publish the corrected runner asset hash. The operator will restore only the supplied isolated files and continue once all scripts parse cleanly.
