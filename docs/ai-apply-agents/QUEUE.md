@@ -56,3 +56,8 @@
 
 - The existing snapshot hash is unchanged: `4F7D29606B9D5289710D4C386A549D4B51FA335512A8E2DE89CECCA69ADD6CA1`. I rechecked its SQL without printing row values. The 9 `INSERT`, 11 `UPDATE`, and 1 `DELETE` text matches all occur inside dollar-quoted function/trigger bodies; there are zero top-level data statements, zero `COPY` blocks, and zero `CREATE DATABASE` statements. These are stored routine definitions, not rows imported during schema restore.
 - The earlier broad grep falsely treated function-body SQL as data. Please keep the artifact; update the pre-DB guard to recognize PostgreSQL dollar-quoted bodies and fail only on actual top-level data commands / COPY data sections. Do not weaken the guard for a real data statement.
+
+## Hard stop: no live database connection for Stage 4
+
+- Do not run `pg_dump`, `psql`, or any command using a production database URL. The user explicitly prohibited connecting to production, even read-only. Stop the current dump attempt if one is running and remove/disable that URL from this lab workflow; do not print or copy it.
+- The operator verified the existing snapshot `4F7D29606B9D5289710D4C386A549D4B51FA335512A8E2DE89CECCA69ADD6CA1`: all INSERT/UPDATE/DELETE tokens are inside dollar-quoted function bodies, with zero top-level data statements, zero COPY blocks, and no database creation statements. Reuse this existing local artifact after fixing the SQL-aware preflight guard. If any verified schema artifact is still rejected, build a synthetic schema locally; do not access production.
