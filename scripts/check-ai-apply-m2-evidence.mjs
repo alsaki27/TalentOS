@@ -19,8 +19,9 @@ const candidateHeads = fs.readdirSync(evidenceBase, { withFileTypes: true })
   .filter((head) => fs.existsSync(path.join(evidenceBase, head, "m2-check.txt")));
 const validHeads = candidateHeads.filter((head) => isAncestor(head, currentHead) &&
   evidenceOnlyChanges(head, currentHead, `docs/ai-apply-agents/goal-runs/${head}/`));
-if (validHeads.length !== 1) fail("expected exactly one tested-code SHA ancestor whose post-test commits only add its M2 evidence; found " + validHeads.length);
-const head = validHeads[0];
+const newestHeads = validHeads.filter((candidate) => validHeads.every((other) => isAncestor(other, candidate)));
+if (newestHeads.length !== 1) fail("expected one newest tested-code SHA on the current ancestry chain with docs-only M2 evidence; found " + newestHeads.length);
+const head = newestHeads[0];
 const evidenceRoot = path.join(root, "docs/ai-apply-agents/goal-runs", head);
 const reportPath = path.join(evidenceRoot, "m2-check.txt");
 const manifestPath = path.join(evidenceRoot, "run-manifest.json");
