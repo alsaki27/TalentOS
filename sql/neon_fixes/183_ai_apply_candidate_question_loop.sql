@@ -68,7 +68,7 @@ BEGIN
      GROUP BY application_id,candidate_id,request_id,question_index
     HAVING count(*) > 1
   ) THEN
-    RAISE EXCEPTION 'Migration 182 found multiple active inbound-message bindings for one application question; reconcile those rows before retrying.';
+    RAISE EXCEPTION 'Migration 183 found multiple active inbound-message bindings for one application question; reconcile those rows before retrying.';
   END IF;
 END
 $active_question_binding_preflight$;

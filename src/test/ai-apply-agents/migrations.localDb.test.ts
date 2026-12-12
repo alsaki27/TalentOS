@@ -13,14 +13,14 @@ const migrationFiles = ["173_ai_apply_agents_catalog.sql", "174_ai_apply_agent_r
   "175_ai_apply_ticket_timeline_outbox.sql", "176_ai_apply_agent_hourly_caps.sql",
   "177_employer_account_recovery.sql", "178_ai_apply_destination_resolver.sql",
   "179_ai_apply_candidate_question_threads.sql", "180_ai_apply_ticket_event_idempotency.sql",
-  "181_ai_apply_answer_match_decisions.sql", "182_ai_apply_candidate_question_loop.sql"];
+  "181_ai_apply_answer_match_decisions.sql", "183_ai_apply_candidate_question_loop.sql"];
 
 suite("AI Apply catalog migrations (loopback PostgreSQL)", () => {
   it.skipIf(!enabled)("refuses any non-loopback database URL before connecting", () => {
     expect(hostAllowed).toBe(true);
   });
 
-  it.skipIf(!enabled || !hostAllowed)("applies migrations 173–182 twice and preserves owner configuration", async () => {
+  it.skipIf(!enabled || !hostAllowed)("applies M3 server migrations 173–181 plus 183 twice and preserves owner configuration", async () => {
     const schema = `ai_apply_test_${randomUUID().replace(/-/g, "")}`;
     const client = await pool!.connect();
     try {
@@ -60,6 +60,8 @@ suite("AI Apply catalog migrations (loopback PostgreSQL)", () => {
         await client.query(sql);
         await client.query(sql);
       }
+      const controlMigration = await client.query("SELECT to_regclass('automation_controls') AS table_name");
+      expect(controlMigration.rows[0].table_name).toBeNull();
       const catalog = await client.query(
         "SELECT count(*)::int AS count FROM ai_automations WHERE group_label = 'AI Apply Agents'",
       );
