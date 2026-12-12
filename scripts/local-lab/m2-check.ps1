@@ -70,6 +70,12 @@ if (@($manifest.Keys | Where-Object { $_ -notin @('headSha','synthetic','runStar
 try { $runStartedAt = [datetimeoffset]::Parse($manifest.runStartedAt).ToUniversalTime() }
 catch { Stop-M2 'manifest runStartedAt must be an ISO timestamp' }
 if (Test-SecretText (Get-Content -LiteralPath $manifestSource -Raw)) { Stop-M2 'possible secret in run manifest' }
+$expectedScenarioKeys = @(1..21 | ForEach-Object { "S$_" } | Sort-Object)
+$actualScenarioKeys = @($manifest.scenarios.Keys | Sort-Object)
+if ($actualScenarioKeys.Count -ne $expectedScenarioKeys.Count -or
+    (Compare-Object -ReferenceObject $expectedScenarioKeys -DifferenceObject $actualScenarioKeys).Count -gt 0) {
+  Stop-M2 'manifest scenarios must contain exactly S1 through S21'
+}
 
 $records = [System.Collections.Generic.List[object]]::new()
 for ($i = 1; $i -le 21; $i++) {
@@ -106,6 +112,10 @@ $allApplicationIds = @($mainIds + $subcaseIds | Sort-Object -Unique)
 $allCandidateIds = @($records | ForEach-Object { $_.CandidateId }) + @($candidateReply.candidateId)
 $allCandidateIds = @($allCandidateIds | Sort-Object -Unique)
 $records.Add([pscustomobject]@{ Id = 'S3_candidate_reply'; ApplicationId = $candidateReply.applicationId; TicketId = $candidateReply.ticketId; CandidateId = $candidateReply.candidateId; JobId = $candidateReply.jobId })
+foreach ($field in @('ApplicationId','TicketId','JobId')) {
+  $values = @($records | ForEach-Object { [string]$_.$field })
+  if (@($values | Sort-Object -Unique).Count -ne $values.Count) { Stop-M2 "manifest reuses $field across scenario bindings" }
+}
 
 $simulatorRows = Read-JsonLines $simulatorSource 'portal simulator'
 $allowedSimulatorKeys = @('at', 'method', 'portal', 'host', 'path', 'scenario', 'result')

@@ -41,9 +41,17 @@ if (manifest.headSha !== head || manifest.synthetic !== true) fail("manifest mus
 if (Object.keys(manifest).some((key) => !["headSha", "synthetic", "runStartedAt", "scenarios"].includes(key))) fail("manifest contains unapproved top-level fields");
 if (typeof manifest.runStartedAt !== "string" || Number.isNaN(Date.parse(manifest.runStartedAt))) fail("manifest runStartedAt must be an ISO timestamp");
 const scenarios = manifest.scenarios || {};
+const expectedScenarioKeys = Array.from({ length: 21 }, (_, index) => "S" + (index + 1)).sort();
+const actualScenarioKeys = Object.keys(scenarios).sort();
+if (actualScenarioKeys.length !== expectedScenarioKeys.length ||
+    actualScenarioKeys.some((key, index) => key !== expectedScenarioKeys[index])) {
+  fail("manifest scenarios must contain exactly S1 through S21");
+}
+const uniqueBindings = { applicationId: new Set(), ticketId: new Set(), jobId: new Set() };
 for (let i = 1; i <= 21; i += 1) {
   const scenario = scenarios["S" + i];
   if (!isUuidObject(scenario)) fail("manifest S" + i + " must bind application, ticket, candidate, and job UUIDs");
+  assertUniqueBindings(uniqueBindings, scenario, "S" + i);
   for (const key of Object.keys(scenario)) {
     if (!["applicationId", "ticketId", "candidateId", "jobId", "subcases", "status"].includes(key)) fail("manifest S" + i + " has an unapproved field");
   }
@@ -59,6 +67,7 @@ for (let i = 1; i <= 21; i += 1) {
   }
 }
 if (!isUuidObject(scenarios.S3?.subcases?.candidateQuestion)) fail("manifest is missing UUID-bound S3 candidateQuestion subcase");
+assertUniqueBindings(uniqueBindings, scenarios.S3.subcases.candidateQuestion, "S3_candidate_reply");
 for (const portal of ["linkedin", "indeed"]) {
   if (!isUuidObject(scenarios.S18?.subcases?.[portal])) fail("manifest is missing UUID-bound S18 " + portal + " refusal subcase");
 }
@@ -161,6 +170,12 @@ function isUuidObject(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   return ["applicationId", "ticketId", "candidateId", "jobId"].every((key) =>
     typeof value[key] === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value[key]));
+}
+function assertUniqueBindings(sets, value, label) {
+  for (const field of Object.keys(sets)) {
+    if (sets[field].has(value[field])) fail("manifest " + label + " reuses " + field + " from another scenario");
+    sets[field].add(value[field]);
+  }
 }
 function isAncestor(ancestor, descendant) {
   try {
