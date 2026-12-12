@@ -216,12 +216,13 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   }
 
   async function requestCandidateQuestion() {
-    if (!runId || !question || askingCandidate || askedRequests.includes(candidateQuestionRequestKey)) return;
+    const questionIndex = questions.findIndex(item => item === question);
+    if (!runId || questionIndex < 0 || askingCandidate || askedRequests.includes(candidateQuestionRequestKey)) return;
     setAskingCandidate(true); setError(""); setNotice("");
     try {
       const res = await fetch(`/api/applications/${encodeURIComponent(applicationId)}/ai-apply-question`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId: runId, question }),
+        body: JSON.stringify({ requestId: runId, questionIndex }),
       });
       const body = await res.json();
       if (!res.ok || body.requested !== true) throw new Error(body.error || "Could not request a candidate question draft.");
