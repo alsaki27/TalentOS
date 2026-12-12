@@ -23,7 +23,7 @@ real candidate data, mailboxes, browser portals, or password resets are used by 
 
 ## WP0 Harness, baseline and invariants — done
 
-- Commit(s): `83e8d0f9` (`ai-agents: WP0 harness and final-action invariant`); the remaining package work is uncommitted.
+- Commit(s): `83e8d0f9` (`ai-agents: WP0 harness and final-action invariant`), `3625d48b` (`ai-agents: implement shadow-first GLM agent workflows`).
 - Files: `scripts/verify-ai-agents.sh`, `scripts/secret-scan-ai-agents.sh`, `scripts/eval-ai-apply-agents.ts`, `src/lib/ai/ai-apply-agents/navigationGuard.ts`, `src/test/ai-apply-agents/finalApplyInvariant.test.ts`.
 - Commands run: `npx vitest run src/test/ai-apply-agents/finalApplyInvariant.test.ts` → 1 file, 2 tests passed; `bash -n scripts/verify-ai-agents.sh scripts/secret-scan-ai-agents.sh` → passed; `bash scripts/verify-ai-agents.sh` (with a Bash `node` shim for this Windows-hosted shell) → exit 0; typecheck passed, lint passed with existing warnings, 1 test file/2 tests passed, cron fixture passed, offline evaluation passed with 0 fixtures, secret scan passed.
 - Eval: no AI fixtures yet; no provider calls made.
@@ -58,6 +58,6 @@ The requested agent packages are implemented on the two feature branches. All ag
 
 ### Branch and rollout state
 
-- TalentOS: `codex/ai-agents-glm-20261212`, based on PR #168; WP0 is committed and the feature packages are uncommitted.
-- Worker: `codex/ai-agents-worker-20261212`, based on worker PR #8; the navigator package is uncommitted.
-- Neither branch has been pushed or opened as a new PR. Production still needs migrations 173/174, web deployment, and worker installation in that order. The real forwarded-mail test, lab-PC focus check, real-portal pilot, and end-to-end reset execution remain outstanding.
+- TalentOS: `codex/ai-agents-glm-20261212`, based on PR #168; implementation commit `3625d48b` was fast-forwarded to PR #168's `codex/captcha-lease-20261211` head.
+- Worker: `codex/ai-agents-worker-20261212`, based on worker PR #8; navigator commit `fe59f40` was fast-forwarded to PR #8's `codex/captcha-worker-20261211` head.
+- Both existing PRs now contain these commits. They are not merged or deployed. Production still needs migrations 173/174, web deployment, and worker installation in that order. The real forwarded-mail test, lab-PC focus check, real-portal pilot, and end-to-end reset execution remain outstanding.
