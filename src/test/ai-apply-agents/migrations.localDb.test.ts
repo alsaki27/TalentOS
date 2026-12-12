@@ -13,14 +13,14 @@ const migrationFiles = ["173_ai_apply_agents_catalog.sql", "174_ai_apply_agent_r
   "175_ai_apply_ticket_timeline_outbox.sql", "176_ai_apply_agent_hourly_caps.sql",
   "177_employer_account_recovery.sql", "178_ai_apply_destination_resolver.sql",
   "179_ai_apply_candidate_question_threads.sql", "180_ai_apply_ticket_event_idempotency.sql",
-  "181_ai_apply_answer_match_decisions.sql"];
+  "181_ai_apply_answer_match_decisions.sql", "182_ai_apply_candidate_question_loop.sql"];
 
 suite("AI Apply catalog migrations (loopback PostgreSQL)", () => {
   it.skipIf(!enabled)("refuses any non-loopback database URL before connecting", () => {
     expect(hostAllowed).toBe(true);
   });
 
-  it.skipIf(!enabled || !hostAllowed)("applies migrations 173–181 twice and preserves owner configuration", async () => {
+  it.skipIf(!enabled || !hostAllowed)("applies migrations 173–182 twice and preserves owner configuration", async () => {
     const schema = `ai_apply_test_${randomUUID().replace(/-/g, "")}`;
     const client = await pool!.connect();
     try {
@@ -114,6 +114,41 @@ suite("AI Apply catalog migrations (loopback PostgreSQL)", () => {
         ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`, eventIdentity);
       const idempotentEvents = await client.query(`SELECT count(*)::int AS count FROM ai_apply_ticket_events WHERE idempotency_key='candidate_question:request:0'`);
       expect(idempotentEvents.rows[0].count).toBe(1);
+
+      const questionSendColumns = await client.query(`
+        SELECT column_name FROM information_schema.columns
+        WHERE table_schema=$1 AND table_name='ai_apply_agent_suggestions'
+          AND column_name IN ('source_request_id','source_email_communication_id','source_question_index')
+        ORDER BY column_name`, [schema]);
+      expect(questionSendColumns.rows.map((row) => row.column_name)).toEqual([
+        "source_email_communication_id", "source_question_index", "source_request_id",
+      ]);
+      const suggestionStatusCheck = await client.query(`
+        SELECT pg_get_constraintdef(c.oid) AS definition
+        FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
+        WHERE n.nspname=$1 AND t.relname='ai_apply_agent_suggestions'
+          AND c.conname='ai_apply_agent_suggestions_status_check'`, [schema]);
+      expect(suggestionStatusCheck.rows).toHaveLength(1);
+      expect(suggestionStatusCheck.rows[0].definition).toContain("'sending'");
+      expect(suggestionStatusCheck.rows[0].definition).toContain("'accepting'");
+      const questionSends = await client.query(`
+        SELECT column_name FROM information_schema.columns
+        WHERE table_schema=$1 AND table_name='ai_apply_candidate_question_sends'
+        ORDER BY ordinal_position`, [schema]);
+      expect(questionSends.rows.map((row) => row.column_name)).toEqual([
+        "id", "suggestion_id", "application_id", "candidate_id", "request_id", "question_index",
+        "state", "email_log_id", "body_sha256", "sent_by", "failure_code", "created_at", "updated_at",
+      ]);
+      const threadBinding = await client.query(`
+        SELECT column_name FROM information_schema.columns
+        WHERE table_schema=$1 AND table_name='ai_apply_candidate_question_threads'
+          AND column_name='email_communication_id'`, [schema]);
+      expect(threadBinding.rows).toHaveLength(1);
+      const sendConstraint = await client.query(`
+        SELECT count(*)::int AS count FROM pg_constraint c
+        JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
+        WHERE n.nspname=$1 AND t.relname='ai_apply_candidate_question_sends' AND c.contype='u'`, [schema]);
+      expect(sendConstraint.rows[0].count).toBe(2);
     } finally {
       await client.query("RESET search_path").catch(() => undefined);
       await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => undefined);
