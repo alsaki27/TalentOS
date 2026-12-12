@@ -1,11 +1,13 @@
 import styles from "./page.module.css";
 import type { AutomationControlState, AutomationPilotCandidate } from "@/lib/automationTypes";
+import type { PilotReadiness } from "@/lib/automationReadinessTypes";
+import { ReadinessPanel } from "./ReadinessPanel";
 import { ReasonPrompt } from "./ReasonPrompt";
 import { formatTime, type PromptProps } from "./shared";
 
 export interface PilotFormState { candidateId: string; note: string }
 
-export function ControlsTab({ controls, canEdit, prompt, pilot, pilotError, pilotForm, onPilotForm }: {
+export function ControlsTab({ controls, canEdit, prompt, pilot, pilotError, pilotForm, onPilotForm, readiness = null, readinessError }: {
   controls: AutomationControlState[];
   canEdit: boolean;
   prompt: PromptProps;
@@ -13,9 +15,12 @@ export function ControlsTab({ controls, canEdit, prompt, pilot, pilotError, pilo
   pilotError?: string;
   pilotForm: PilotFormState;
   onPilotForm: (next: PilotFormState) => void;
+  readiness?: PilotReadiness | null;
+  readinessError?: string;
 }) {
   if (!canEdit) return <p className={styles.notice} role="status">Only admins and managers can change controls.</p>;
   return <div>
+    <ReadinessPanel readiness={readiness} error={readinessError} />
     <section className={styles.section} aria-label="Automation controls">
       <div className={styles.heading}><h2>Controls</h2></div>
       <p className={styles.help}>The environment is the ceiling; this page is the dial. A control is on only when both allow it and AI Apply is not paused.</p>
