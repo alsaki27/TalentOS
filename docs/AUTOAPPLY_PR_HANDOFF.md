@@ -1,5 +1,7 @@
 # TalentOS auto-apply rebuild (draft review)
 
+For the verified work and current open tasks, see [AI Apply work orders v3](AUTOAPPLY_WORK_ORDERS_V3.md).
+
 ## Source reuse
 
 - The paired Windows worker adapts **MIT Formwright** exact ATS host detection, option matching, and Lever value checks. It also adapts the **MIT HarshadLambate Workday** non-submit step-navigation idea. Exact commits and licenses are in its `THIRD_PARTY_NOTICES.md` and `third_party/` directory.
