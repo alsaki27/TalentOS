@@ -1,0 +1,4805 @@
+{
+  "agentId": "ai_apply_answer_matcher",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 001?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-001",
+            "question": "Are you authorized to work in the United States 001?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 001?",
+            "factId": "fact-001",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 002?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-002",
+            "question": "Are you authorized to work in the United States 002?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 002?",
+            "factId": "fact-002",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 003?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-003",
+            "question": "Are you authorized to work in the United States 003?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 003?",
+            "factId": "fact-003",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 004?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-004",
+            "question": "Are you authorized to work in the United States 004?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 004?",
+            "factId": "fact-004",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 005?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-005",
+            "question": "Are you authorized to work in the United States 005?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 005?",
+            "factId": "fact-005",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 006?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-006",
+            "question": "Are you authorized to work in the United States 006?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 006?",
+            "factId": "fact-006",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 007?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-007",
+            "question": "Are you authorized to work in the United States 007?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 007?",
+            "factId": "fact-007",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 008?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-008",
+            "question": "Are you authorized to work in the United States 008?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 008?",
+            "factId": "fact-008",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 009?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-009",
+            "question": "Are you authorized to work in the United States 009?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 009?",
+            "factId": "fact-009",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 010?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-010",
+            "question": "Are you authorized to work in the United States 010?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 010?",
+            "factId": "fact-010",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 011?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-011",
+            "question": "Are you authorized to work in the United States 011?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 011?",
+            "factId": "fact-011",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 012?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-012",
+            "question": "Are you authorized to work in the United States 012?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 012?",
+            "factId": "fact-012",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 013?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-013",
+            "question": "Are you authorized to work in the United States 013?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 013?",
+            "factId": "fact-013",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 014?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-014",
+            "question": "Are you authorized to work in the United States 014?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 014?",
+            "factId": "fact-014",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 015?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-015",
+            "question": "Are you authorized to work in the United States 015?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 015?",
+            "factId": "fact-015",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 016?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-016",
+            "question": "Are you authorized to work in the United States 016?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 016?",
+            "factId": "fact-016",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 017?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-017",
+            "question": "Are you authorized to work in the United States 017?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 017?",
+            "factId": "fact-017",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 018?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-018",
+            "question": "Are you authorized to work in the United States 018?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 018?",
+            "factId": "fact-018",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 019?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-019",
+            "question": "Are you authorized to work in the United States 019?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 019?",
+            "factId": "fact-019",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 020?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-020",
+            "question": "Are you authorized to work in the United States 020?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 020?",
+            "factId": "fact-020",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 021?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-021",
+            "question": "Are you authorized to work in the United States 021?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 021?",
+            "factId": "fact-021",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 022?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-022",
+            "question": "Are you authorized to work in the United States 022?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 022?",
+            "factId": "fact-022",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 023?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-023",
+            "question": "Are you authorized to work in the United States 023?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 023?",
+            "factId": "fact-023",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 024?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-024",
+            "question": "Are you authorized to work in the United States 024?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 024?",
+            "factId": "fact-024",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 025?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-025",
+            "question": "Are you authorized to work in the United States 025?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 025?",
+            "factId": "fact-025",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 026?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-026",
+            "question": "Are you authorized to work in the United States 026?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 026?",
+            "factId": "fact-026",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 027?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-027",
+            "question": "Are you authorized to work in the United States 027?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 027?",
+            "factId": "fact-027",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 028?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-028",
+            "question": "Are you authorized to work in the United States 028?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 028?",
+            "factId": "fact-028",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 029?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-029",
+            "question": "Are you authorized to work in the United States 029?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 029?",
+            "factId": "fact-029",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 030?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-030",
+            "question": "Are you authorized to work in the United States 030?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 030?",
+            "factId": "fact-030",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 031?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-031",
+            "question": "Are you authorized to work in the United States 031?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 031?",
+            "factId": "fact-031",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 032?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-032",
+            "question": "Are you authorized to work in the United States 032?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 032?",
+            "factId": "fact-032",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 033?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-033",
+            "question": "Are you authorized to work in the United States 033?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 033?",
+            "factId": "fact-033",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 034?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-034",
+            "question": "Are you authorized to work in the United States 034?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 034?",
+            "factId": "fact-034",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 035?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-035",
+            "question": "Are you authorized to work in the United States 035?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 035?",
+            "factId": "fact-035",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 036?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-036",
+            "question": "Are you authorized to work in the United States 036?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 036?",
+            "factId": "fact-036",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 037?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-037",
+            "question": "Are you authorized to work in the United States 037?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 037?",
+            "factId": "fact-037",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 038?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-038",
+            "question": "Are you authorized to work in the United States 038?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 038?",
+            "factId": "fact-038",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 039?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-039",
+            "question": "Are you authorized to work in the United States 039?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 039?",
+            "factId": "fact-039",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 040?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-040",
+            "question": "Are you authorized to work in the United States 040?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 040?",
+            "factId": "fact-040",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 041?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-041",
+            "question": "Are you authorized to work in the United States 041?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 041?",
+            "factId": "fact-041",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 042?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-042",
+            "question": "Are you authorized to work in the United States 042?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 042?",
+            "factId": "fact-042",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 043?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-043",
+            "question": "Are you authorized to work in the United States 043?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 043?",
+            "factId": "fact-043",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 044?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-044",
+            "question": "Are you authorized to work in the United States 044?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 044?",
+            "factId": "fact-044",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 045?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-045",
+            "question": "Are you authorized to work in the United States 045?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 045?",
+            "factId": "fact-045",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 046?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-046",
+            "question": "Are you authorized to work in the United States 046?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 046?",
+            "factId": "fact-046",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 047?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-047",
+            "question": "Are you authorized to work in the United States 047?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 047?",
+            "factId": "fact-047",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 048?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-048",
+            "question": "Are you authorized to work in the United States 048?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 048?",
+            "factId": "fact-048",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 049?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-049",
+            "question": "Are you authorized to work in the United States 049?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 049?",
+            "factId": "fact-049",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 050?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-050",
+            "question": "Are you authorized to work in the United States 050?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 050?",
+            "factId": "fact-050",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 051?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-051",
+            "question": "Are you authorized to work in the United States 051?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 051?",
+            "factId": "fact-051",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 052?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-052",
+            "question": "Are you authorized to work in the United States 052?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 052?",
+            "factId": "fact-052",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 053?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-053",
+            "question": "Are you authorized to work in the United States 053?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 053?",
+            "factId": "fact-053",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 054?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-054",
+            "question": "Are you authorized to work in the United States 054?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 054?",
+            "factId": "fact-054",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 055?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-055",
+            "question": "Are you authorized to work in the United States 055?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 055?",
+            "factId": "fact-055",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 056?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-056",
+            "question": "Are you authorized to work in the United States 056?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 056?",
+            "factId": "fact-056",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 057?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-057",
+            "question": "Are you authorized to work in the United States 057?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 057?",
+            "factId": "fact-057",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 058?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-058",
+            "question": "Are you authorized to work in the United States 058?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 058?",
+            "factId": "fact-058",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 059?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-059",
+            "question": "Are you authorized to work in the United States 059?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 059?",
+            "factId": "fact-059",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 060?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-060",
+            "question": "Are you authorized to work in the United States 060?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 060?",
+            "factId": "fact-060",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 061?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-061",
+            "question": "Are you authorized to work in the United States 061?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 061?",
+            "factId": "fact-061",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 062?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-062",
+            "question": "Are you authorized to work in the United States 062?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 062?",
+            "factId": "fact-062",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 063?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-063",
+            "question": "Are you authorized to work in the United States 063?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 063?",
+            "factId": "fact-063",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 064?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-064",
+            "question": "Are you authorized to work in the United States 064?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 064?",
+            "factId": "fact-064",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 065?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-065",
+            "question": "Are you authorized to work in the United States 065?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 065?",
+            "factId": "fact-065",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 066?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-066",
+            "question": "Are you authorized to work in the United States 066?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 066?",
+            "factId": "fact-066",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 067?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-067",
+            "question": "Are you authorized to work in the United States 067?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 067?",
+            "factId": "fact-067",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 068?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-068",
+            "question": "Are you authorized to work in the United States 068?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 068?",
+            "factId": "fact-068",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 069?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-069",
+            "question": "Are you authorized to work in the United States 069?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 069?",
+            "factId": "fact-069",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 070?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-070",
+            "question": "Are you authorized to work in the United States 070?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 070?",
+            "factId": "fact-070",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 071?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-071",
+            "question": "Are you authorized to work in the United States 071?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 071?",
+            "factId": "fact-071",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 072?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-072",
+            "question": "Are you authorized to work in the United States 072?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 072?",
+            "factId": "fact-072",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 073?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-073",
+            "question": "Are you authorized to work in the United States 073?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 073?",
+            "factId": "fact-073",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 074?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-074",
+            "question": "Are you authorized to work in the United States 074?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 074?",
+            "factId": "fact-074",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 075?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-075",
+            "question": "Are you authorized to work in the United States 075?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 075?",
+            "factId": "fact-075",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 076?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-076",
+            "question": "Are you authorized to work in the United States 076?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 076?",
+            "factId": "fact-076",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 077?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-077",
+            "question": "Are you authorized to work in the United States 077?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 077?",
+            "factId": "fact-077",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 078?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-078",
+            "question": "Are you authorized to work in the United States 078?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 078?",
+            "factId": "fact-078",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 079?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-079",
+            "question": "Are you authorized to work in the United States 079?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 079?",
+            "factId": "fact-079",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 080?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-080",
+            "question": "Are you authorized to work in the United States 080?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 080?",
+            "factId": "fact-080",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 081?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-081",
+            "question": "Are you authorized to work in the United States 081?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 081?",
+            "factId": "fact-081",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 082?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-082",
+            "question": "Are you authorized to work in the United States 082?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 082?",
+            "factId": "fact-082",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 083?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-083",
+            "question": "Are you authorized to work in the United States 083?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 083?",
+            "factId": "fact-083",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 084?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-084",
+            "question": "Are you authorized to work in the United States 084?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 084?",
+            "factId": "fact-084",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 085?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-085",
+            "question": "Are you authorized to work in the United States 085?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 085?",
+            "factId": "fact-085",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 086?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-086",
+            "question": "Are you authorized to work in the United States 086?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 086?",
+            "factId": "fact-086",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 087?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-087",
+            "question": "Are you authorized to work in the United States 087?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 087?",
+            "factId": "fact-087",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 088?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-088",
+            "question": "Are you authorized to work in the United States 088?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 088?",
+            "factId": "fact-088",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 089?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-089",
+            "question": "Are you authorized to work in the United States 089?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 089?",
+            "factId": "fact-089",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 090?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-090",
+            "question": "Are you authorized to work in the United States 090?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 090?",
+            "factId": "fact-090",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 091?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-091",
+            "question": "Are you authorized to work in the United States 091?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 091?",
+            "factId": "fact-091",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 092?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-092",
+            "question": "Are you authorized to work in the United States 092?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 092?",
+            "factId": "fact-092",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 093?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-093",
+            "question": "Are you authorized to work in the United States 093?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 093?",
+            "factId": "fact-093",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 094?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-094",
+            "question": "Are you authorized to work in the United States 094?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 094?",
+            "factId": "fact-094",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 095?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-095",
+            "question": "Are you authorized to work in the United States 095?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 095?",
+            "factId": "fact-095",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 096?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-096",
+            "question": "Are you authorized to work in the United States 096?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 096?",
+            "factId": "fact-096",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 097?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-097",
+            "question": "Are you authorized to work in the United States 097?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 097?",
+            "factId": "fact-097",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 098?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-098",
+            "question": "Are you authorized to work in the United States 098?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 098?",
+            "factId": "fact-098",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 099?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-099",
+            "question": "Are you authorized to work in the United States 099?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 099?",
+            "factId": "fact-099",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 100?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-100",
+            "question": "Are you authorized to work in the United States 100?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 100?",
+            "factId": "fact-100",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 101?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-101",
+            "question": "Are you authorized to work in the United States 101?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 101?",
+            "factId": "fact-101",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 102?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-102",
+            "question": "Are you authorized to work in the United States 102?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 102?",
+            "factId": "fact-102",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 103?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-103",
+            "question": "Are you authorized to work in the United States 103?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 103?",
+            "factId": "fact-103",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 104?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-104",
+            "question": "Are you authorized to work in the United States 104?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 104?",
+            "factId": "fact-104",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 105?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-105",
+            "question": "Are you authorized to work in the United States 105?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 105?",
+            "factId": "fact-105",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 106?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-106",
+            "question": "Are you authorized to work in the United States 106?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 106?",
+            "factId": "fact-106",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 107?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-107",
+            "question": "Are you authorized to work in the United States 107?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 107?",
+            "factId": "fact-107",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 108?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-108",
+            "question": "Are you authorized to work in the United States 108?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 108?",
+            "factId": "fact-108",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 109?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-109",
+            "question": "Are you authorized to work in the United States 109?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 109?",
+            "factId": "fact-109",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 110?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-110",
+            "question": "Are you authorized to work in the United States 110?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 110?",
+            "factId": "fact-110",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 111?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-111",
+            "question": "Are you authorized to work in the United States 111?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 111?",
+            "factId": "fact-111",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 112?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-112",
+            "question": "Are you authorized to work in the United States 112?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 112?",
+            "factId": "fact-112",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 113?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-113",
+            "question": "Are you authorized to work in the United States 113?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 113?",
+            "factId": "fact-113",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 114?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-114",
+            "question": "Are you authorized to work in the United States 114?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 114?",
+            "factId": "fact-114",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 115?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-115",
+            "question": "Are you authorized to work in the United States 115?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 115?",
+            "factId": "fact-115",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 116?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-116",
+            "question": "Are you authorized to work in the United States 116?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 116?",
+            "factId": "fact-116",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 117?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-117",
+            "question": "Are you authorized to work in the United States 117?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 117?",
+            "factId": "fact-117",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 118?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-118",
+            "question": "Are you authorized to work in the United States 118?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 118?",
+            "factId": "fact-118",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 119?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-119",
+            "question": "Are you authorized to work in the United States 119?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 119?",
+            "factId": "fact-119",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_matcher",
+      "input": {
+        "questions": [
+          {
+            "question": "Are you authorized to work in the United States 120?"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact-120",
+            "question": "Are you authorized to work in the United States 120?",
+            "revision": 1,
+            "valueKind": "boolean",
+            "value": true
+          }
+        ],
+        "globalAnswers": []
+      },
+      "expected": {
+        "matched": true
+      },
+      "mockOutput": {
+        "matches": [
+          {
+            "question": "Are you authorized to work in the United States 120?",
+            "factId": "fact-120",
+            "globalAnswerId": null,
+            "sameMeaning": true,
+            "confidence": 0.99,
+            "reason": "Exact meaning and approved fact."
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    }
+  ]
+}

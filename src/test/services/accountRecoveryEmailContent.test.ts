@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { extractEmailVerificationCodeCandidates, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
+
+describe("account recovery message extraction", () => {
+  it("keeps only unique HTTPS portal reset links and excludes unrelated actions", () => {
+    const links = extractRecoveryLinkCandidates({
+      portalOrigin: "https://boards.greenhouse.io",
+      receivedAt: "2026-12-12T12:00:00.000Z",
+      now: Date.parse("2026-12-12T12:01:00.000Z"),
+      html: '<a href="https://boards.greenhouse.io/reset?token=fixtureA&amp;sig=x">Reset your password</a>' +
+        '<a href="https://boards.greenhouse.io/unsubscribe?token=no">Unsubscribe</a>' +
+        '<a href="https://evil.example.test/reset?token=no">Reset</a>' +
+        '<a href="http://boards.greenhouse.io/reset?token=no">Reset</a>',
+      text: "https://boards.greenhouse.io/reset?token=fixtureA&sig=x",
+    });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toMatchObject({ anchorText: "Reset your password", approvedHostBinding: true });
+    expect(links[0]).not.toHaveProperty("singleUseVerified");
+    expect(links[0].url).toContain("token=fixtureA");
+    expect(links[0].expiresAt).toBe("2026-12-12T12:10:00.000Z");
+  });
+
+  it("extracts labeled email verification codes only and tolerates invalid HTML entities", () => {
+    expect(extractEmailVerificationCodeCandidates("Verification code: 123456. Your login code 999999", "<b>&#99999999; Confirmation code 456789</b>"))
+      .toEqual(["123456", "456789"]);
+    expect(extractEmailVerificationCodeCandidates("Your security code is 123456", "Authenticator code 654321"))
+      .toEqual(["123456"]);
+  });
+});

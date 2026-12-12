@@ -111,7 +111,13 @@ const reasons: Record<string, string> = {
   employer_worker_unavailable: "Start the assigned worker with this candidate’s registered profile and the employer site enabled.",
   employer_form_unverified: "The worker could not match one application form to the employer on this ticket. Check the posting and employer.",
   employer_unverified_prefill: "The employer form already contained an answer the worker could not verify. Review that answer in the candidate’s profile.",
-  employer_sign_in_required: "The employer site asked for sign-in. Open it in this candidate’s registered browser profile on the assigned PC.",
+  employer_sign_in_required: "The employer site requires sign-in or account creation. Complete that step in this candidate’s registered browser profile, then resume the same ticket.",
+  human_verification_required: "The site requested human verification. An AE must complete it in the live browser tab.",
+  account_creation_required: "The employer site requested account creation in the candidate’s browser profile.",
+  email_verification_required: "The employer site requested email verification in the candidate’s browser profile.",
+  mfa_required: "The employer site requested a verification code in the candidate’s browser profile.",
+  password_reset_required: "The employer site requested a password reset in the candidate’s browser profile.",
+  ae_live_review_unresolved: "The AE live review ended before a verified worker submission. Review the application before another attempt.",
   employer_preparation_failed: "The employer form could not be completed. Inspect the posting in the registered browser before retrying.",
   browser_portal_not_qualified: "This site’s submission and confirmation steps have not been qualified.",
   browser_review_not_verified: "The worker could not verify the posting, résumé or final Submit control on Review. Check the draft before retrying.",
@@ -177,7 +183,6 @@ const reasons: Record<string, string> = {
   step_controls_changed: "The site changed the fields while the worker was filling the form. Inspect the current draft before retrying.",
   step_validation_blocked: "The site marked a field as invalid. Check the validation message on the application form.",
   approved_answers_changed: "Approved answers changed or expired during this attempt. Review the candidate’s current answers before retrying.",
-  final_review_not_verified: "The worker could not verify that the final draft still matched the reviewed answers and résumé.",
   unexpected_navigation: "The browser left the expected posting or opened an unexpected page. Compare the draft with the saved job link.",
   unexpected_dialog: "An unexpected dialog prevented the worker from verifying the application form. Inspect the candidate’s browser.",
   apply_dialog_not_visible: "The application dialog did not appear after the worker activated Apply. Check the posting on the registered PC.",
@@ -213,6 +218,18 @@ const reasons: Record<string, string> = {
   submission_grant_ticket_snapshot_changed: "The approved résumé or ticket details changed after preparation. Check the current ticket.",
   submit_unconfirmed: "Check the employer’s application record before taking another action.",
   final_review_ready: "The worker verified the draft at the final Review screen.",
+  manual_final_review_ready: "The worker reached final Review. Open the candidate's browser and confirm the posting, selected résumé, and answers before you click Apply. If the browser or upload state has changed, prepare the ticket again.",
+  existing_chrome_required: "Open this candidate's registered Chrome profile on the worker PC. Final Review must stay in that browser for your click.",
+  captcha_required: "Complete the site's challenge yourself in the candidate's registered browser, then resume this ticket. The worker does not solve CAPTCHA.",
+  references_required: "This role requests references during application. Exclude this ticket from auto-apply under the current policy; do not enter reference details or submit it.",
+  review_artifact_capacity_reached: "The worker's retained Review PDF area is full. Clear expired holds on the assigned PC, then retry this ticket.",
+  challenge_tab_closed_retry_required: "The original sign-in or CAPTCHA tab was closed. The worker cleared that tab binding. Confirm a fresh preparation attempt for this ticket.",
+  challenge_handoff_reset_retry_required: "The saved challenge handoff expired or the ticket, profile, or approved PDF changed. The worker cleared the old binding. Confirm a fresh preparation attempt.",
+  ats_form_unverified: "The worker could not identify one safe application form for this ATS posting. Inspect the form and add a portal fixture before retrying.",
+  unsupported_portal_step: "This ATS step is not yet supported. Inspect the posting and add a portal fixture before retrying.",
+  ats_entry_navigation_required: "This ATS posting leads to a separate Apply page. Inspect that destination and pin the exact application URL before preparation.",
+  paylocity_multistep_unverified: "The Paylocity application has scripted steps the worker cannot verify yet. Review the form and add sanitized step fixtures before enabling preparation.",
+  final_review_not_verified: "The worker could not verify the final Review, selected PDF, and answers. Check the draft in the candidate's browser.",
 };
 
 const externalDestinations: Record<string,string> = { indeed:"Indeed", workday:"Workday", actalent:"Actalent", hiringcafe:"HiringCafe",
@@ -242,6 +259,12 @@ export function aiApplyActivityReason(activity: Pick<AiApplyActivity, "status" |
 
 export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: string, applicationId: string, jobId?: string) {
   const ticket = `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
+  if (activity.reason === "references_required") {
+    return { label: "Open ticket and exclude this role", href: ticket };
+  }
+  if (activity.reason === "manual_final_review_ready") {
+    return { label: "Open ticket and finish the reviewed application", href: ticket };
+  }
   if (activity.reason === "manual_takeover" || activity.status === "manual_takeover") {
     return { label: "Open the manual application ticket", href: ticket };
   }
@@ -265,7 +288,9 @@ export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: st
     }
     if (/^(chrome_|worker_|submission_endpoint_|submission_worker_|linkedin_submit_worker_|employer_worker_)/.test(reason) ||
         ["candidate_profile_not_registered", "multiple_candidate_workers", "lease_expired", "linkedin_sign_in_required",
-          "employer_sign_in_required", "candidate_identity_not_verified", "candidate_email_not_verified", "claude_timeout", "claude_unavailable"].includes(reason)) {
+          "employer_sign_in_required", "candidate_identity_not_verified", "candidate_email_not_verified", "claude_timeout", "claude_unavailable",
+          "existing_chrome_required", "captcha_required", "review_artifact_capacity_reached",
+          "challenge_tab_closed_retry_required", "challenge_handoff_reset_retry_required"].includes(reason)) {
       return { label: "Check worker setup", href: ticket + "#worker-setup" };
     }
     if (jobId && (/^(posting_|external_apply_|apply_controls?_)/.test(reason) ||

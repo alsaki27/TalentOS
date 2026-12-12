@@ -1,0 +1,15 @@
+PASS T1: typecheck and lint
+PASS T2: full Vitest suite
+PASS T3: loopback DB suites with zero skips
+PASS T4: event flag off parity and missing-table integration
+PASS T5: agent callers and required subscriptions
+PASS T6: N2 fixture counts and offline targets
+PASS T7: reset bot, account orchestrator, and email-code tests
+PASS T8: forwarded mail portal binding
+PASS T9: suggestion action, idempotency, and authorization
+PASS T10: final-Apply invariant and secret scan
+PASS T11: outbox and recovery-expiry scheduler fixture
+PASS T12: migration sequence applied twice on a clean schema
+FAIL T13: GitHub CI green for this pushed HEAD (exit 1; see /tmp/ai-apply-goal-20261212T101145Z/T13.log)
+FAIL T14: goal output, W8 counts, and blockers record (exit 1; see /tmp/ai-apply-goal-20261212T101145Z/T14.log)
+GOAL FAIL: 2/14 checks failed; output /c/Users/sakis/.codex/worktrees/ai-agents-glm-20261212/TalentOS/docs/ai-apply-agents/goal-runs/20261212T101145Z.txt

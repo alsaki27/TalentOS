@@ -11,6 +11,8 @@ export const aiRunStatusSql = () => `CASE
   WHEN ai_attempt.status='submission_unknown' AND ai_attempt.expires_at>now() AND ai_attempt.observed_reason IS NULL THEN 'submitting'
   WHEN ai_attempt.status IS NOT NULL THEN ai_attempt.status
   WHEN ai_job.status='queued' AND NOT (${aiApplyEnrollmentSql("ai_job")}) THEN 'pilot_paused'
+  WHEN ai_job.status='parked' THEN 'needs_human'
+  WHEN ai_job.status='prepared' AND ai_job.result @> '{"manualReview":true}'::jsonb THEN 'needs_human'
   WHEN ai_job.status IN ('leased','prepared') AND ai_job.lease_expires_at<=now() THEN 'needs_human'
   WHEN ai_job.status='queued' AND ai_job.pickup_after>now() THEN 'scheduled'
   WHEN ai_job.status='queued' AND COALESCE(ai_job.pickup_after,ai_job.created_at)<=now()-interval '15 minutes' THEN 'needs_human'
@@ -20,6 +22,8 @@ export const aiRunReasonSql = `CASE WHEN ai_state.status='submitting' THEN NULL
   WHEN ai_state.status='pilot_paused' THEN 'pilot_enrollment_paused'
   WHEN ai_attempt.status='submission_unknown' THEN COALESCE(ai_attempt.observed_reason,'submission_unknown')
   WHEN ai_attempt.status IS NOT NULL THEN ai_attempt.status
+  WHEN ai_job.status='prepared' AND ai_job.result @> '{"manualReview":true}'::jsonb THEN 'manual_final_review_ready'
+  WHEN ai_job.status='parked' THEN 'captcha_required'
   WHEN ai_job.status='prepared' THEN COALESCE(${aiGrantRefusalReasonSql("ai_job")},
     CASE WHEN ai_state.status='needs_human' THEN 'submission_authorization_expired' ELSE ai_job.result->>'reason' END)
   WHEN ai_job.status='leased' AND ai_state.status='needs_human' THEN 'worker_lease_expired'
@@ -40,7 +44,8 @@ export const aiApplyStateJoins = () => `
     AND (ai_issue.reason<>'review_handoff_pending' OR ${aiApplyEnrollmentSql("a")})
     AND (ai_job.id IS NULL OR (ai_issue.created_at>ai_job.created_at AND NOT (
       (ai_job.status='queued' AND COALESCE(ai_job.pickup_after,ai_job.created_at)>now()-interval '15 minutes')
-      OR (ai_job.status IN ('leased','prepared') AND ai_job.lease_expires_at>now()))))
+      OR (ai_job.status IN ('leased','prepared') AND ai_job.lease_expires_at>now())
+      OR ai_job.status='parked')))
   CROSS JOIN LATERAL (SELECT CASE WHEN ai_issue.reason='staff_reset_waiting_worker' AND NOT (${aiApplyEnrollmentSql("a")}) THEN 'pilot_paused'
     WHEN ai_issue.reason='staff_reset_waiting_worker' THEN 'queued'
     WHEN ai_issue.application_id IS NOT NULL THEN 'routing_blocked'
@@ -121,7 +126,7 @@ export function manualApplyBlockedFor(application: "a" | "applications") {
   return `EXISTS (SELECT 1 FROM browser_worker_submission_attempts t
     WHERE t.application_id=${application}.id AND t.status IN ('submission_unknown','receipt_sync_pending'))
     OR EXISTS (SELECT 1 FROM browser_worker_queue_jobs r WHERE r.application_id=${application}.id AND r.queue_lane='ai_apply'
-      AND (r.status='submission_unknown' OR (r.status='queued' AND ${aiApplyEnrollmentSql("r")} AND COALESCE(r.pickup_after,r.created_at)>now()-interval '15 minutes') OR
+      AND (r.status IN ('submission_unknown','parked') OR (r.status='queued' AND ${aiApplyEnrollmentSql("r")} AND COALESCE(r.pickup_after,r.created_at)>now()-interval '15 minutes') OR
         (r.status IN ('leased','prepared') AND r.lease_expires_at>now())))`;
 }
 export const manualApplyBlocked = () => manualApplyBlockedFor("applications");

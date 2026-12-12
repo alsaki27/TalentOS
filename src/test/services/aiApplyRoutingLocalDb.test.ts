@@ -3,6 +3,16 @@ import { readFile } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+// The automation controls default off; these tests exercise the feature itself, so turn the dial on.
+vi.mock("@/server/services/automationControls", () => ({
+  isAutomationEffective: async () => true,
+  isAutomationEnabledIgnoringPause: async () => true,
+  isAutomationEffectiveCached: () => true,
+  isAiApplyPaused: async () => false,
+  refreshAutomationSnapshot: async () => undefined,
+  dbPilotCandidateIdsCached: () => null,
+  dbPilotEnrollmentActiveCached: () => false,
+}));
 import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService";
 import { browserQueueSnapshotSql, claimBrowserQueueJob, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
 import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, resetAiApplyActivity, resetAllAiApplyActivities, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
@@ -17,11 +27,14 @@ import { getApprovedApplicationAnswers, listCandidateApplicationFacts, listMissi
 import { completeAiApplyHandoff, recoverForPollingPc, resumeAnsweredAiRuns } from "@/server/services/aiApplyStaffRecovery";
 import { answerEvidenceSql } from '@/server/services/aiApplyRecoveryEvidence';
 import { getAiApplyRun } from "@/server/repositories/aiApplyRun";
+import { getWorkerResultQuestions } from "@/server/services/aiApplyAgents/ticketContext";
+import { applyAiApplyDestinationSuggestionForViewer } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
 import * as auth from "@/lib/auth";
 import * as extensionAuth from "@/lib/extensionAuth";
 import * as jobRepository from "@/server/repositories/jobsRepository";
 import * as extensionActivity from "@/server/services/extensionActivityService";
 import { POST as captureExtensionJob } from "@/app/api/extension/v1/capture-job/route";
+import { POST as approveAiApplyAnswer } from "@/app/api/applications/[id]/ai-apply-answer/route";
 import { GET as readApplicationQueue } from "@/app/api/application-queue/route";
 import { GET as listNotifications } from "@/app/api/notifications/route";
 import { POST as claimQueueRoute } from "@/app/api/browser-worker/v3/claims/route";
@@ -43,6 +56,7 @@ vi.mock("@/server/db/neon", () => ({
     return (await (connectionContext.getStore() ?? db.client!).query(s,v)).rows;
   },
   queryOne: async (s: string, v: unknown[]) => (await (connectionContext.getStore() ?? db.client!).query(s,v)).rows[0] ?? null,
+  execute: async (s: string, v: unknown[]) => (connectionContext.getStore() ?? db.client!).query(s,v),
   sql: () => ({
     query: (text: string, values: unknown[]) => ({text,values}),
     transaction: async (input: Statement[] | ((tx:{query:(text:string,values:unknown[])=>Statement})=>Statement[])) => {
@@ -77,15 +91,18 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   beforeAll(async () => {
     if (!url || new URL(url).hostname!=="127.0.0.1") throw new Error("Use a disposable loopback PostgreSQL database");
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true"); vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+    vi.stubEnv("AI_APPLY_TICKET_EVENTS_ENABLED","true");
     vi.stubEnv("AI_APPLY_ROLLOUT","all");
     vi.stubEnv("AI_APPLY_SUBMISSION_ENABLED","true");
     vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+    vi.stubEnv("AI_APPLY_LINKEDIN_PLATFORM_AUTHORIZED","true");
     db.client=new Client({connectionString:url}); await db.client.connect();
     await db.client.query(`CREATE SCHEMA ${schema}; SET search_path=${schema};
       CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text,role text,role_variant text,is_active boolean DEFAULT true);
       CREATE TABLE candidates(id uuid PRIMARY KEY,status text,pipeline_stage text,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text,candidate_number bigint);
       CREATE TABLE notifications(id uuid PRIMARY KEY,user_id text,type text,title text,body text,link text,entity_type text,entity_id uuid,created_at timestamptz,read_at timestamptz);
-      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,is_active boolean,posted_at date,location text,job_number bigint);
+      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,is_active boolean,posted_at date,location text,job_number bigint,
+        company_website text,updated_at timestamptz DEFAULT now());
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,application_stage text,ae_stage text,status text,
         applied_at timestamptz,ae_applied_at timestamptz,review_status text,ae_reviewed_at timestamptz,ae_reviewed_by_user_id uuid,reviewed_by_user_id uuid,
         ai_workflow_id uuid,tailored_resume_version_id uuid,source_type text,app_number bigint,assigned_to_user_id uuid,assigned_to text);
@@ -94,19 +111,132 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
         content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,created_at timestamptz,updated_at timestamptz);
       CREATE TABLE target_jobs(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid);`);
-    for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","156_candidate_application_team","159_job_easy_apply_checks"]) {
+    for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","165_ae_live_browser_handoff","167_ats_preparation_worker_origins","156_candidate_application_team","159_job_easy_apply_checks","169_global_application_answers","170_parked_browser_handoffs"]) {
       await db.client.query(await readFile("sql/neon_fixes/"+file+".sql","utf8"));
     }
     const originalAgeMigration = await readFile("sql/neon_fixes/160_easy_apply_original_posting_age.sql", "utf8");
     await db.client.query(originalAgeMigration.replaceAll("public.job_easy_apply_checks", `${schema}.job_easy_apply_checks`));
+    await db.client.query(`CREATE TABLE ai_automations(id text PRIMARY KEY,group_label text);
+      INSERT INTO ai_automations(id,group_label) VALUES
+        ('ai_apply_answer_matcher','AI Apply Agents'),('ai_apply_blocker_triage','AI Apply Agents'),
+        ('ai_apply_destination_resolver','AI Apply Agents')`);
+    await db.client.query(await readFile("sql/neon_fixes/174_ai_apply_agent_runtime.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/181_ai_apply_answer_match_decisions.sql", "utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
-    await db.client.query("INSERT INTO jobs VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
+    await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
     await db.client.query("INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,tailored_resume_version_id) VALUES($1,$2,$3,'ready_for_review','ready_for_review','in_progress','not_required',$4)",[app,candidate,job,resume]);
     await db.client.query("INSERT INTO target_jobs VALUES($1,$2,$3)",[target,candidate,job]);
     await db.client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",[resume,candidate,app,job,target]);
     await db.client.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'fixture.pdf',now(),now())",[pdf,app,resume,"c".repeat(64)]);
     await db.client.query("INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by) VALUES($1,'Test PC',$2,$3)",[worker,createHash("sha256").update(key).digest("hex"),actor]);
+  });
+
+  it("keeps route, worker-result, and review writes working when event migrations are missing", async () => {
+    const client = db.client!;
+    const previousDatabaseUrl = process.env.DATABASE_URL;
+    const isolatedUrl = new URL(url!);
+    isolatedUrl.searchParams.set("options", `-c search_path=${schema}, public`);
+    vi.stubEnv("DATABASE_URL", isolatedUrl.toString());
+    await client.query("DROP TABLE ai_apply_outbox CASCADE; DROP TABLE ai_apply_ticket_events CASCADE; DROP TABLE ai_apply_agent_settings CASCADE");
+    let fixtureIds: { owner: string; posting: string; ticket: string; version: string; exportId: string; lane: string } | null = null;
+    try {
+      const f = await resetFixture("unsupported_open_control", false);
+      fixtureIds = { owner: f.owner, posting: f.posting, ticket: f.ticket, version: f.version, exportId: f.exportId, lane: f.lane };
+      expect(f.run).toBeTruthy();
+      const claim = await pollResetPool(f.workerKey, f.owner);
+      expect(claim?.requestId).toBe(f.run);
+      const result = await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim!.leaseToken,
+      } }), claim!.requestId, { status: "needs_human", reason: "captcha_required" });
+      expect(result).toMatchObject({ requestId: f.run, duplicate: false });
+      expect((await client.query("SELECT status FROM browser_worker_queue_jobs WHERE id=$1", [f.run])).rows[0].status).toBe("needs_human");
+
+      const reviewed = await updateApplication(f.ticket, {
+        review_status: "not_required",
+        ae_reviewed_at: new Date().toISOString(), ae_reviewed_by_user_id: actor,
+      });
+      expect(reviewed.ae_reviewed_by_user_id).toBe(actor);
+      expect((await client.query(`SELECT requested_by,reason FROM browser_worker_queue_handoffs WHERE application_id=$1`, [f.ticket])).rows)
+        .toEqual([{ requested_by: actor, reason: "review_handoff_pending" }]);
+      expect((await client.query(`SELECT to_regclass('ai_apply_ticket_events') AS events,
+        to_regclass('ai_apply_outbox') AS outbox, to_regclass('ai_apply_agent_settings') AS settings`)).rows[0])
+        .toEqual({ events: null, outbox: null, settings: null });
+    } finally {
+      try {
+        if (fixtureIds) {
+          const ids = fixtureIds;
+          await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM application_resume_exports WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM application_resume_versions WHERE id=$1", [ids.version]);
+          await client.query("DELETE FROM target_jobs WHERE id=$1", [ids.lane]);
+          await client.query("DELETE FROM applications WHERE id=$1", [ids.ticket]);
+          await client.query("DELETE FROM jobs WHERE id=$1", [ids.posting]);
+          await client.query("DELETE FROM candidates WHERE id=$1", [ids.owner]);
+        }
+      } finally {
+        await client.query(`CREATE TABLE ai_apply_agent_settings(automation_id text PRIMARY KEY REFERENCES ai_automations(id), mode text NOT NULL);
+          INSERT INTO ai_apply_agent_settings(automation_id,mode) VALUES ('ai_apply_answer_matcher','shadow'),('ai_apply_blocker_triage','shadow')
+          ON CONFLICT(automation_id) DO NOTHING`);
+        await client.query(await readFile("sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql", "utf8"));
+        await client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
+        await client.query(await readFile("sql/neon_fixes/181_ai_apply_answer_match_decisions.sql", "utf8"));
+        if (previousDatabaseUrl === undefined) vi.stubEnv("DATABASE_URL", undefined);
+        else vi.stubEnv("DATABASE_URL", previousDatabaseUrl);
+      }
+    }
+  });
+
+  it("fails open when event tables exist but migration 180's idempotency index is missing", async () => {
+    const client = db.client!;
+    const previousDatabaseUrl = process.env.DATABASE_URL;
+    const isolatedUrl = new URL(url!);
+    isolatedUrl.searchParams.set("options", `-c search_path=${schema}, public`);
+    isolatedUrl.searchParams.set("application_name", "ai-apply-without-migration-180");
+    vi.stubEnv("DATABASE_URL", isolatedUrl.toString());
+    await client.query("DROP INDEX ai_apply_ticket_events_idempotency_key_idx");
+    let fixtureIds: { owner: string; posting: string; ticket: string; version: string; exportId: string; lane: string } | null = null;
+    try {
+      const f = await resetFixture("unsupported_open_control", false);
+      fixtureIds = { owner: f.owner, posting: f.posting, ticket: f.ticket, version: f.version, exportId: f.exportId, lane: f.lane };
+      expect(f.run).toBeTruthy();
+      const claim = await pollResetPool(f.workerKey, f.owner);
+      expect(claim?.requestId).toBe(f.run);
+      const result = await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim!.leaseToken,
+      } }), claim!.requestId, { status: "needs_human", reason: "captcha_required" });
+      expect(result).toMatchObject({ requestId: f.run, duplicate: false });
+      const reviewed = await updateApplication(f.ticket, {
+        review_status: "not_required", ae_reviewed_at: new Date().toISOString(), ae_reviewed_by_user_id: actor,
+      });
+      expect(reviewed.ae_reviewed_by_user_id).toBe(actor);
+      expect((await client.query("SELECT count(*)::int AS count FROM ai_apply_ticket_events")).rows[0].count).toBe(0);
+      expect((await client.query("SELECT status FROM browser_worker_queue_jobs WHERE id=$1", [f.run])).rows[0].status).toBe("needs_human");
+    } finally {
+      try {
+        if (fixtureIds) {
+          const ids = fixtureIds;
+          await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM application_resume_exports WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM application_resume_versions WHERE id=$1", [ids.version]);
+          await client.query("DELETE FROM target_jobs WHERE id=$1", [ids.lane]);
+          await client.query("DELETE FROM applications WHERE id=$1", [ids.ticket]);
+          await client.query("DELETE FROM jobs WHERE id=$1", [ids.posting]);
+          await client.query("DELETE FROM candidates WHERE id=$1", [ids.owner]);
+        }
+      } finally {
+        await client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
+        await client.query(await readFile("sql/neon_fixes/181_ai_apply_answer_match_decisions.sql", "utf8"));
+        if (previousDatabaseUrl === undefined) vi.stubEnv("DATABASE_URL", undefined);
+        else vi.stubEnv("DATABASE_URL", previousDatabaseUrl);
+      }
+    }
   });
 
   it("shows exact native extension captures of any posting age with AI activity across all four supported platforms", async () => {
@@ -243,6 +373,108 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       vi.stubEnv("EASY_APPLY_TAGS_ENABLED", undefined);
     }
   });
+
+  it("accepts an answer matcher suggestion through the API, persists the fact, and requeues the held ticket exactly once", async () => {
+    const client = db.client!;
+    const f = await resetFixture("missing_required_answers", false);
+    const suggestionRun = randomUUID();
+    const sourceFactId = randomUUID();
+    try {
+    const question = "Can you work the posted schedule?";
+    const claim = await pollResetPool(f.workerKey, f.owner);
+    expect(claim?.requestId).toBe(f.run);
+    await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+      Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim!.leaseToken,
+    }}), f.run, { status: "needs_human", reason: "missing_required_answers", missingQuestions: [question] });
+    await client.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1", [f.ticket, actor]);
+    await client.query(`INSERT INTO candidate_application_facts(id,revision,candidate_id,section,question,question_key,
+      value_kind,disposition,answer_value,source_kind,source_ref,created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
+      VALUES($1,1,$2,'Screening','Available for posted schedule?','available for posted schedule?',
+        'boolean','known','true'::jsonb,'document','fixture-approved-answer',$3,'approved',$3,now())`, [sourceFactId, f.owner, actor]);
+    const suggestionId = randomUUID();
+    await client.query(`INSERT INTO ai_apply_agent_runs(id,automation_id,application_id,candidate_id,mode,prompt_version,outcome,summary)
+      VALUES($1,'ai_apply_answer_matcher',$2,$3,'shadow','fixture','ok','{}')`, [suggestionRun, f.ticket, f.owner]);
+    await client.query(`INSERT INTO ai_apply_agent_suggestions(id,run_id,automation_id,application_id,candidate_id,kind,payload,evidence,status)
+      VALUES($1,$2,'ai_apply_answer_matcher',$3,$4,'answer_match',$5,'{}','proposed')`,
+      [suggestionId, suggestionRun, f.ticket, f.owner, JSON.stringify({ matches: [`0|${sourceFactId}||1|0.99`] })]);
+
+    const login = vi.spyOn(auth, "requireCurrentUser").mockResolvedValue({
+      context: { user: { id: actor }, profile: { user_id: actor, role: "application_engineer", role_variant: "application_engineer_grunter", is_active: true } },
+      response: null,
+    } as any);
+    const send = () => approveAiApplyAnswer(new Request(`http://127.0.0.1/api/applications/${f.ticket}/ai-apply-answer`, {
+      method: "POST", headers: { Origin: "http://127.0.0.1", "Content-Type": "application/json" },
+      body: JSON.stringify({ question, valueType: "boolean", answer: true, runId: f.run, answerMatchRunId: suggestionRun,
+        applyGlobally: false, answerMatchSuggestionId: suggestionId, answerMatchIndex: 0,
+        answerMatchSourceType: "candidate_fact", answerMatchSourceId: sourceFactId }),
+    }), { params: { id: f.ticket } });
+
+    try {
+      const tampered = await approveAiApplyAnswer(new Request(`http://127.0.0.1/api/applications/${f.ticket}/ai-apply-answer`, {
+        method: "POST", headers: { Origin: "http://127.0.0.1", "Content-Type": "application/json" },
+        body: JSON.stringify({ question, valueType: "boolean", answer: false, runId: f.run, answerMatchRunId: suggestionRun,
+          applyGlobally: false, answerMatchSuggestionId: suggestionId, answerMatchIndex: 0,
+          answerMatchSourceType: "candidate_fact", answerMatchSourceId: sourceFactId }),
+      }), { params: { id: f.ticket } });
+      expect(tampered.status).toBe(409);
+      expect((await client.query("SELECT count(*)::int AS n FROM candidate_application_facts WHERE candidate_id=$1 AND question=$2",
+        [f.owner, question])).rows[0].n).toBe(0);
+
+      const first = await send();
+      expect(first.status, await first.clone().text()).toBe(200);
+      expect(await first.json()).toMatchObject({ approved: true });
+      expect((await client.query(`SELECT answer_value,review_state,reviewed_by_user_id FROM candidate_application_facts
+        WHERE candidate_id=$1 AND question=$2`, [f.owner, question])).rows)
+        .toEqual([{ answer_value: true, review_state: "approved", reviewed_by_user_id: actor }]);
+      expect((await client.query("SELECT status,decided_by FROM ai_apply_agent_suggestions WHERE id=$1", [suggestionId])).rows)
+        .toEqual([{ status: "accepted", decided_by: actor }]);
+      expect((await client.query("SELECT suggestion_id,match_index,source_type,source_id,decided_by FROM ai_apply_answer_match_decisions WHERE suggestion_id=$1",
+        [suggestionId])).rows).toEqual([{ suggestion_id: suggestionId, match_index: 0, source_type: "candidate_fact",
+          source_id: sourceFactId, decided_by: actor }]);
+
+      const firstReplacement = (await client.query(`SELECT id,status FROM browser_worker_queue_jobs
+        WHERE application_id=$1 AND id<>$2 ORDER BY created_at DESC,id DESC LIMIT 1`, [f.ticket, f.run])).rows[0];
+      expect(firstReplacement).toMatchObject({ status: "queued" });
+      expect(firstReplacement.id).toBeTruthy();
+      const totalRuns = (await client.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n;
+
+      const retry = await send();
+      expect(retry.status).toBe(200);
+      expect(await retry.json()).toMatchObject({ approved: true, idempotent: true });
+      expect((await client.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n)
+        .toBe(totalRuns);
+      expect((await client.query("SELECT count(*)::int AS n FROM candidate_application_facts WHERE candidate_id=$1 AND question=$2", [f.owner, question])).rows[0].n)
+        .toBe(1);
+
+      const unassignedAe = randomUUID();
+      await client.query("UPDATE applications SET assigned_to_user_id=NULL WHERE id=$1", [f.ticket]);
+      login.mockResolvedValue({
+        context: { user: { id: unassignedAe }, profile: { user_id: unassignedAe, role: "application_engineer", role_variant: "application_engineer_grunter", is_active: true } },
+        response: null,
+      } as any);
+      const forbidden = await send();
+      expect(forbidden.status).toBe(403);
+      expect((await client.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n)
+        .toBe(totalRuns);
+    } finally {
+      login.mockRestore();
+    }
+    } finally {
+      await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [f.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [f.ticket]);
+      await client.query("DELETE FROM notifications WHERE entity_id=$1", [f.ticket]);
+      await client.query("DELETE FROM candidate_application_facts WHERE candidate_id=$1", [f.owner]);
+      await client.query("DELETE FROM ai_apply_agent_runs WHERE id=$1", [suggestionRun]);
+      await client.query("DELETE FROM application_resume_exports WHERE application_id=$1", [f.ticket]);
+      await client.query("DELETE FROM application_resume_versions WHERE id=$1", [f.version]);
+      await client.query("DELETE FROM target_jobs WHERE id=$1", [f.lane]);
+      await client.query("DELETE FROM applications WHERE id=$1", [f.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_workers WHERE id=$1", [f.pc]);
+      await client.query("DELETE FROM jobs WHERE id=$1", [f.posting]);
+      await client.query("DELETE FROM candidates WHERE id=$1", [f.owner]);
+    }
+  });
   afterAll(async () => {
     try { if (db.client) await db.client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); }
     finally { await db.client?.end(); vi.unstubAllEnvs(); }
@@ -266,7 +498,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     [randomUUID(), createHash("sha256").update(pcKey).digest("hex"), actor, owner]);
     for (const { title, postingId, observedId, daysOld, hoursSinceReview } of fixtures) {
       const jobId = randomUUID(), ticket = randomUUID(), version = randomUUID(), targetJob = randomUUID();
-      await client.query(`INSERT INTO jobs VALUES($1,'Test company',$2,$3,null,true,current_date-$4::int)`,
+      await client.query(`INSERT INTO jobs(id,company,title,apply_url,source_url,is_active,posted_at) VALUES($1,'Test company',$2,$3,null,true,current_date-$4::int)`,
         [jobId, title, `https://www.linkedin.com/jobs/view/${postingId}/`, daysOld]);
       await client.query(`INSERT INTO job_easy_apply_checks(job_id,posting_key,mode,checked_by_user_id) VALUES($1,$2,'native',$3)`,
         [jobId, `linkedin:${observedId}`, actor]);
@@ -326,14 +558,26 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally { await client.query("ROLLBACK"); }
   });
 
+  it("records the routing event without dispatching an unsupported handler", async () => {
+    const fixture = await resetFixture("unsupported_open_control", false);
+    const event = (await db.client!.query(`SELECT id,event_type FROM ai_apply_ticket_events
+      WHERE application_id=$1 AND request_id=$2`, [fixture.ticket, fixture.run])).rows[0];
+    expect(event?.event_type).toBe("ticket_routed");
+    expect((await db.client!.query(`SELECT automation_id,status FROM ai_apply_outbox WHERE event_id=$1`, [event.id])).rows)
+      .toEqual([]);
+  });
+
   it("keeps a reviewed ticket visible when no PC has offered its candidate, then isolates a retried ticket and restores a real blocker", async () => {
     const manager=randomUUID(), grunter=randomUUID(), secondGrunter=randomUUID(), other=randomUUID(), inactive=randomUUID();
     await db.client!.query("INSERT INTO profiles(user_id,role,role_variant,is_active) VALUES($1,'manager',null,true),($2,'application_engineer','application_engineer_grunter',true),($3,'application_engineer','application_engineer_grunter',true),($4,'admin',null,true),($5,'application_engineer','application_engineer_grunter',false)",[manager,grunter,secondGrunter,other,inactive]);
     await db.client!.query("INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role) VALUES($1,$2,'manager'),($1,$3,'grunter'),($1,$4,'grunter'),($1,$5,'grunter')",[candidate,manager,grunter,secondGrunter,inactive]);
     const notices=async (link:string)=>(await db.client!.query("SELECT user_id,body,read_at FROM notifications WHERE link=$1 ORDER BY user_id",[link])).rows;
     const {statement,values}=applicationUpdateStatement(app,{ae_stage:"ready_for_application",application_stage:"ready_for_application",
-      ae_reviewed_at:new Date().toISOString(),ae_reviewed_by_user_id:actor});
+      ae_reviewed_at:new Date().toISOString(),ae_reviewed_by_user_id:actor}, undefined, true);
     await db.client!.query(statement,values);
+    expect((await db.client!.query("SELECT event_type FROM ai_apply_ticket_events WHERE application_id=$1",[app])).rows)
+      .toEqual([{ event_type: "review_ready" }]);
+    expect((await db.client!.query("SELECT count(*)::int AS count FROM ai_apply_outbox WHERE event_id IN (SELECT id FROM ai_apply_ticket_events WHERE application_id=$1)",[app])).rows[0].count).toBe(0);
     expect((await read()).details.reason).toBe("review_handoff_pending");
     await dispatchReviewedAiTicket(app);
     expect(await read()).toMatchObject({owned:false,details:{reason:"linkedin_submit_worker_unavailable",workerLabel:null}});
@@ -376,7 +620,21 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       headers:{Authorization:"Bearer "+key,"x-browser-worker-lease":claim!.leaseToken},
     }),claim!.requestId,{status:"needs_human",reason:"missing_required_answers",missingQuestions:["Work onsite?","Work weekends?"]});
     expect(await workerResult()).toMatchObject({duplicate:false});
+    const storedResultEvents = await db.client!.query("SELECT id,event_type,payload FROM ai_apply_ticket_events WHERE request_id=$1 AND event_type='worker_result_stored'",[claim!.requestId]);
+    expect(storedResultEvents.rows).toHaveLength(1);
+    expect(storedResultEvents.rows[0].event_type).toBe("worker_result_stored");
+    expect(JSON.stringify(storedResultEvents.rows[0].payload)).not.toContain("Work onsite?");
+    expect(await getWorkerResultQuestions({ requestId: claim!.requestId, applicationId: app, candidateId: candidate }))
+      .toEqual(["Work onsite?", "Work weekends?"]);
+    const resultEventId = storedResultEvents.rows[0].id;
+    expect((await db.client!.query("SELECT automation_id FROM ai_apply_outbox WHERE event_id=$1 ORDER BY automation_id",[resultEventId])).rows)
+      .toEqual([{automation_id:"ai_apply_answer_matcher"},{automation_id:"ai_apply_blocker_triage"}]);
     expect(await workerResult()).toMatchObject({duplicate:true});
+    expect((await db.client!.query("SELECT count(*)::int AS count FROM ai_apply_ticket_events WHERE request_id=$1 AND event_type='worker_result_stored'",[claim!.requestId])).rows[0].count).toBe(1);
+    await expect(recordBrowserQueueResult(new Request("http://127.0.0.1/result",{
+      headers:{Authorization:"Bearer "+key,"x-browser-worker-lease":claim!.leaseToken},
+    }),claim!.requestId,{status:"failed",reason:"different_result"})).rejects.toMatchObject({status:409});
+    expect((await db.client!.query("SELECT count(*)::int AS count FROM ai_apply_ticket_events WHERE request_id=$1",[claim!.requestId])).rows[0].count).toBe(2);
     expect(await read()).toMatchObject({owned:false,details:{reason:"missing_required_answers",missingQuestions:["Work onsite?","Work weekends?"]}});
     const answerLink=aiApplyAnswerHref(candidate,app,"Work onsite?");
     expect((await notices(answerLink)).map(row=>row.user_id)).toEqual(recipients);
@@ -707,13 +965,13 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }
   });
 
-  async function resetFixture(reason = "unsupported_open_control", terminal = true, jobUrl = "https://www.linkedin.com/jobs/view/12345/") {
+  async function resetFixture(reason = "unsupported_open_control", terminal = true, jobUrl = "https://www.linkedin.com/jobs/view/12345/", ats = false) {
     const client = db.client!;
     const owner = randomUUID(), posting = randomUUID(), ticket = randomUUID(), pc = randomUUID();
     const version = randomUUID(), exportId = randomUUID(), lane = randomUUID();
     const workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
     await client.query("INSERT INTO candidates VALUES($1,'active','applying','Reset candidate')", [owner]);
-    await client.query("INSERT INTO jobs VALUES($1,'Reset employer','Engineer',$2,null,true)", [posting,jobUrl]);
+    await client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Reset employer','Engineer',$2,null,true)", [posting,jobUrl]);
     await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
         tailored_resume_version_id,ae_reviewed_at,ae_reviewed_by_user_id)
       VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',$4,now(),$5)`,
@@ -722,9 +980,10 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')", [version,owner,ticket,posting,lane]);
     await client.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'reset.pdf',now(),now())", [exportId,ticket,version,"c".repeat(64)]);
     await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
-        advertised_candidate_ids,browser_submission_origins)
-      VALUES($1,'Reset PC',$2,$3,ARRAY[$4::uuid],ARRAY[$5::text])`,
-    [pc,createHash("sha256").update(workerKey).digest("hex"),actor,owner,new URL(jobUrl).origin]);
+        advertised_candidate_ids,browser_submission_origins,ats_preparation_origins)
+      VALUES($1,'Reset PC',$2,$3,ARRAY[$4::uuid],$5::text[],$6::text[])`,
+    [pc,createHash("sha256").update(workerKey).digest("hex"),actor,owner,
+      ats ? [] : [new URL(jobUrl).origin],ats ? [new URL(jobUrl).origin] : []]);
     const first = await routeAiApplyTicket(ticket,actor,"reset-fixture:"+ticket);
     expect(first.status).toBe("queued");
     const finish = async () => {
@@ -741,11 +1000,11 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     return {owner,posting,ticket,pc,version,exportId,lane,workerKey,run:first.requestId!,expected,oldRun,finish};
   }
 
-  async function pollResetPool(workerKey: string, owner: string, origin = "https://www.linkedin.com", profileVersion = "reset-pool-profile") {
+  async function pollResetPool(workerKey: string, owner: string, origin = "https://www.linkedin.com", profileVersion = "reset-pool-profile", ats = false) {
     const response = await claimQueueRoute(new Request("http://127.0.0.1/api/browser-worker/v3/claims", {
       method:"POST",headers:{Authorization:"Bearer "+workerKey,"Content-Type":"application/json"},
       body:JSON.stringify({profiles:[{candidateId:owner,profileRef:owner,profileVersion}],
-        browserSubmissionOrigins:[origin]}),
+        browserSubmissionOrigins:ats ? [] : [origin],...(ats ? {atsPreparationOrigins:[origin]} : {})}),
     }));
     if (response.status === 204) return null;
     const body = await response.json();
@@ -905,6 +1164,85 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally { vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES", undefined); }
   });
 
+  it("routes a pinned ATS ticket only to a preparation-capable PC and retains final review without a submission attempt", async () => {
+    const origin = "https://job-boards.greenhouse.io";
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal:"greenhouse", origin }]));
+    try {
+      const f = await resetFixture("unused", false, origin + "/acme/jobs/42", true);
+      expect(await pollResetPool(f.workerKey, f.owner, origin, "ats-profile", false)).toBeNull();
+      const claim = await pollResetPool(f.workerKey, f.owner, origin, "ats-profile", true);
+      expect(claim).toMatchObject({requestId:f.run,jobUrl:origin+"/acme/jobs/42",
+        browserPolicy:{kind:"ats_preparation",origin,portal:"greenhouse",jobUrl:origin+"/acme/jobs/42"}});
+      const recorded = await recordBrowserQueueResult(new Request("http://127.0.0.1/result", {headers:{
+        Authorization:"Bearer "+f.workerKey,"x-browser-worker-lease":claim!.leaseToken,
+      }}), f.run, {status:"prepared",reason:"final_review_ready"});
+      expect(recorded).toMatchObject({status:"prepared"});
+      expect((await db.client!.query("SELECT status,result->>'reason' AS reason FROM browser_worker_queue_jobs WHERE id=$1",[f.run])).rows[0])
+        .toEqual({status:"prepared",reason:"final_review_ready"});
+      expect((await db.client!.query("SELECT count(*)::int AS count FROM browser_worker_submission_attempts WHERE application_id=$1",[f.ticket])).rows[0].count)
+        .toBe(0);
+    } finally {
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED",undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",undefined);
+    }
+  });
+
+  it("S19 accepts an aggregator destination, routes the ticket, and stops at worker Review", async () => {
+    const origin = "https://job-boards.greenhouse.io";
+    const sourceUrl = "https://hiring.cafe/jobs/123";
+    const destinationUrl = origin + "/acme/jobs/123";
+    const owner = randomUUID(), posting = randomUUID(), ticket = randomUUID(), pc = randomUUID();
+    const version = randomUUID(), exportId = randomUUID(), targetJob = randomUUID(), suggestion = randomUUID(), agentRun = randomUUID();
+    const workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+    const profileVersion = "s19-destination-profile";
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal: "greenhouse", origin }]));
+    try {
+      await db.client!.query("INSERT INTO candidates VALUES($1,'active','applying','S19 synthetic candidate')", [owner]);
+      await db.client!.query(`INSERT INTO jobs(id,company,title,apply_url,source_url,is_active,company_website)
+        VALUES($1,'S19 synthetic employer','Engineer',$2,$2,true,'https://acme.example')`, [posting, sourceUrl]);
+      await db.client!.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
+          tailored_resume_version_id,ae_reviewed_at,ae_reviewed_by_user_id,assigned_to_user_id)
+        VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',$4,now(),$5,$5)`,
+      [ticket, owner, posting, version, actor]);
+      await db.client!.query("INSERT INTO target_jobs VALUES($1,$2,$3)", [targetJob, owner, posting]);
+      await db.client!.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",
+        [version, owner, ticket, posting, targetJob]);
+      await db.client!.query(`INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'s19.pdf',now(),now())`,
+        [exportId, ticket, version, "d".repeat(64)]);
+      await db.client!.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
+          advertised_candidate_ids,browser_submission_origins,ats_preparation_origins)
+        VALUES($1,'S19 synthetic PC',$2,$3,ARRAY[$4::uuid],ARRAY[]::text[],ARRAY[$5::text])`,
+      [pc, createHash("sha256").update(workerKey).digest("hex"), actor, owner, origin]);
+      await db.client!.query(`INSERT INTO ai_apply_agent_runs(id,automation_id,application_id,candidate_id,mode,prompt_version,outcome)
+        VALUES($1,'ai_apply_destination_resolver',$2,$3,'suggest','destination-resolver-v1','ok')`, [agentRun, ticket, owner]);
+      await db.client!.query(`INSERT INTO ai_apply_agent_suggestions(id,run_id,automation_id,application_id,candidate_id,kind,payload,evidence)
+        VALUES($1,$2,'ai_apply_destination_resolver',$3,$4,'destination_resolution',
+          $5::jsonb,'{"method":"anchor"}'::jsonb)`, [suggestion, agentRun, ticket, owner,
+        JSON.stringify({ resolvedUrl: destinationUrl, host: "job-boards.greenhouse.io", atsFamily: "greenhouse", method: "anchor", confidence: 1 })]);
+
+      const accepted = await applyAiApplyDestinationSuggestionForViewer({ suggestionId: suggestion, viewerId: actor, canManage: false });
+      expect(accepted).toEqual({ applicationId: ticket, destinationUrl });
+      const route = await routeAiApplyTicket(ticket, actor, `destination:${suggestion}`);
+      expect(route).toMatchObject({ status: "queued", reason: null });
+      const claim = await pollResetPool(workerKey, owner, origin, profileVersion, true);
+      expect(claim).toMatchObject({ requestId: route.requestId, jobUrl: destinationUrl,
+        browserPolicy: { kind: "ats_preparation", origin, portal: "greenhouse", jobUrl: destinationUrl } });
+      const prepared = await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + workerKey, "x-browser-worker-lease": claim!.leaseToken,
+      } }), claim!.requestId, { status: "prepared", reason: "final_review_ready" });
+      expect(prepared).toMatchObject({ status: "prepared" });
+      expect((await db.client!.query("SELECT status,result->>'reason' AS reason,job_url FROM browser_worker_queue_jobs WHERE id=$1", [route.requestId])).rows[0])
+        .toEqual({ status: "prepared", reason: "final_review_ready", job_url: destinationUrl });
+      expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_submission_attempts WHERE application_id=$1", [ticket])).rows[0].n)
+        .toBe(0);
+    } finally {
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", undefined);
+    }
+  });
+
   it("clears a reset ticket’s current questions while retaining old reports and accepting a new report", async () => {
     const f = await resetFixture("missing_required_answers", false);
     const oldQuestion = "Can you work weekends?";
@@ -916,7 +1254,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await reportQuestions((await pollResetPool(f.workerKey, f.owner))!, oldQuestion);
     const oldRun = await f.oldRun();
     const profileQuestions = async () => (await listMissingApplicationQuestions(f.owner, {}, [])).map(q => q.question);
-    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [oldQuestion] });
+    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [oldQuestion], questionIndices: [0], runId: f.run });
     expect(await profileQuestions()).toEqual([oldQuestion]);
 
     await resetAiApplyActivity(f.ticket, actor, await f.expected());
@@ -927,7 +1265,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     const next = await pollResetPool(f.workerKey, f.owner);
     expect(next!.requestId).not.toBe(f.run);
     await reportQuestions(next!, nextQuestion);
-    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [nextQuestion] });
+    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [nextQuestion], questionIndices: [0], runId: next!.requestId });
     expect(await profileQuestions()).toEqual([nextQuestion]);
     expect(await f.oldRun()).toEqual(oldRun);
   });
@@ -952,7 +1290,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
     const readFacts = () => listCandidateApplicationFacts(f.owner);
     const ticket = () => getAiTicketQuestions(f.ticket);
-    expect(await ticket()).toEqual({ candidateId: f.owner, questions: [question], runId: f.run, missingQuestionChoices: [report] });
+    expect(await ticket()).toEqual({ candidateId: f.owner, questions: [question], questionIndices: [0], runId: f.run, missingQuestionChoices: [report] });
     expect(await listMissingApplicationQuestions(f.owner, {}, await readFacts())).toMatchObject([{
       applicationId: f.ticket, runId: f.run, jobId: f.posting, question, choices: report.choices, ambiguousChoices: report.ambiguousChoices,
     }]);
@@ -1004,7 +1342,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     const workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
     const digest = "a".repeat(64);
     await client.query("INSERT INTO candidates VALUES($1,'active','applying','PDF recovery candidate')", [owner]);
-    await client.query("INSERT INTO jobs VALUES($1,'PDF recovery company','Engineer','https://www.linkedin.com/jobs/view/81234595/',null,true)", [posting]);
+    await client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'PDF recovery company','Engineer','https://www.linkedin.com/jobs/view/81234595/',null,true)", [posting]);
     await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
       ae_reviewed_at,ae_reviewed_by_user_id,reviewed_by_user_id,tailored_resume_version_id)
       VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',now()-interval '1 hour',$4,$4,$5)`,
