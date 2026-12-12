@@ -38,13 +38,14 @@ export async function readEmployerAccountTicketReviewContext(applicationId: stri
     `SELECT a.candidate_id,q.job_url FROM applications a JOIN LATERAL (
        SELECT job_url FROM browser_worker_queue_jobs WHERE application_id=a.id AND queue_lane='ai_apply'
        ORDER BY created_at DESC,id DESC LIMIT 1) q ON true WHERE a.id=$1::uuid`, [applicationId]);
-  if (!ticket) return { portal:null, observations:[], reviews:[], mailboxes:[] };
+  const emptyCredential={status:"none" as const,loginEmail:null,source:null};
+  if (!ticket) return { portal:null, observations:[], reviews:[], mailboxes:[],credential:emptyCredential };
   let url: URL;
   try { url = new URL(ticket.job_url); }
-  catch { return { portal:null, observations:[], reviews:[], mailboxes:[] }; }
+  catch { return { portal:null, observations:[], reviews:[], mailboxes:[],credential:emptyCredential }; }
   const key = portalKey(url);
   if (url.protocol !== "https:" || url.username || url.password || key.endsWith("/unmapped"))
-    return { portal:null, observations:[], reviews:[], mailboxes:[] };
+    return { portal:null, observations:[], reviews:[], mailboxes:[],credential:emptyCredential };
   const [observations,reviews] = await Promise.all([
     query<{id:string;event_type:string;occurred_at:string;login_email:string;identity_matched:boolean}>(
       `SELECT e.id,e.event_type,e.occurred_at,e.login_email,
@@ -57,10 +58,19 @@ export async function readEmployerAccountTicketReviewContext(applicationId: stri
         WHERE application_id=$1::uuid AND portal_key=$2 AND portal_origin=$3
         ORDER BY reviewed_at DESC,id DESC LIMIT 100`, [applicationId,key,url.origin]),
   ]);
+  const version=await queryOne<{state:"pending"|"confirmed"|"invalid"|"superseded";login_email:string;source:string}>(
+    "SELECT state,login_email,source FROM candidate_employer_credential_versions WHERE candidate_id=$1::uuid AND portal_origin=$2 ORDER BY created_at DESC,id DESC LIMIT 1",
+    [ticket.candidate_id,url.origin]);
+  const legacy=version?null:await queryOne<{state:"pending"|"confirmed";login_email:string}>(
+    "SELECT state,login_email FROM candidate_employer_credentials WHERE candidate_id=$1::uuid AND portal_origin=$2",
+    [ticket.candidate_id,url.origin]);
   const mailboxes = await listRecoveryMailboxChoices(ticket.candidate_id,
     observations.filter(item => item.identity_matched &&
       ["signup_submitted","reset_submitted"].includes(item.event_type)).map(item => item.login_email));
-  return { portal:{origin:url.origin,key}, observations, reviews, mailboxes };
+  const state=version?.state ?? legacy?.state;
+  return { portal:{origin:url.origin,key}, observations, reviews, mailboxes,
+    credential:{status:state ?? "none",loginEmail:version?.login_email ?? legacy?.login_email ?? null,
+      source:version?.source ?? (legacy?"worker_signup":null)} };
 }
 /** Observations establish provenance only. The staff review and a same-ticket image establish an attested outcome. */
 export async function recordEmployerAccountTicketReview(

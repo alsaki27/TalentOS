@@ -9,7 +9,7 @@ const suite = url && ["127.0.0.1","localhost"].includes(new URL(url).hostname) ?
 suite("employer credential migration on disposable local Postgres", () => {
   const schema = `employer_credential_${randomUUID().replaceAll("-", "")}`;
   let db: Client;
-  const candidate = randomUUID(), worker = randomUUID(), request = randomUUID();
+  const candidate = randomUUID(), worker = randomUUID(), request = randomUUID(), application = randomUUID(), actor = randomUUID();
   let connected = false;
 
   beforeAll(async () => {
@@ -21,12 +21,18 @@ suite("employer credential migration on disposable local Postgres", () => {
       CREATE TABLE profiles(user_id uuid PRIMARY KEY);
       CREATE TABLE extension_api_keys(id uuid PRIMARY KEY);
       CREATE TABLE candidates(id uuid PRIMARY KEY);
+      CREATE TABLE applications(id uuid PRIMARY KEY);
       CREATE TABLE browser_worker_queue_workers(id uuid PRIMARY KEY);
       CREATE TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY);
     `);
     await db.query(await readFile("sql/neon_fixes/163_candidate_employer_account_ledger.sql", "utf8"));
     await db.query(await readFile("sql/neon_fixes/168_candidate_employer_credentials.sql", "utf8"));
+    const migration171=await readFile("sql/neon_fixes/171_ae_employer_credential_versions.sql", "utf8");
+    await db.query(migration171);
+    await db.query(migration171);
     await db.query("INSERT INTO candidates VALUES($1)",[candidate]);
+    await db.query("INSERT INTO applications VALUES($1)",[application]);
+    await db.query("INSERT INTO profiles VALUES($1)",[actor]);
     await db.query("INSERT INTO browser_worker_queue_workers VALUES($1)",[worker]);
     await db.query("INSERT INTO browser_worker_queue_jobs VALUES($1)",[request]);
   });
@@ -54,5 +60,17 @@ suite("employer credential migration on disposable local Postgres", () => {
     expect(stored.encrypted_password).toBe("enc:synthetic-ciphertext");
     expect(stored.state).toBe("confirmed");
     expect(stored.confirmed_at).toBeTruthy();
+  });
+
+  it("preserves confirmed credentials and caps encrypted history at three", async()=>{
+    await db.query("INSERT INTO candidate_employer_credential_versions(candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,created_by_user_id,idempotency_key,confirmed_at) VALUES($1,$2,'https://jobs.example.test','candidate@example.test','enc:known-good','worker_signup','confirmed',$3,$4,now())",[candidate,application,actor,randomUUID()]);
+    for(let i=0;i<4;i++) await db.query("INSERT INTO candidate_employer_credential_versions(candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,created_by_user_id,idempotency_key) VALUES($1,$2,'https://jobs.example.test','candidate@example.test',$3,'ae_reset','pending',$4,$5)",[candidate,application,"enc:pending-"+i,actor,randomUUID()]);
+    const good=(await db.query("SELECT encrypted_password,state FROM candidate_employer_credential_versions WHERE candidate_id=$1 AND source='worker_signup'",[candidate])).rows[0];
+    expect(good).toEqual({encrypted_password:"enc:known-good",state:"confirmed"});
+    await db.query("WITH ranked AS (SELECT id,row_number() OVER(ORDER BY created_at DESC,id DESC) n FROM candidate_employer_credential_versions WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test') DELETE FROM candidate_employer_credential_versions v USING ranked r WHERE v.id=r.id AND r.n>3",[candidate]);
+    const count=await db.query("SELECT count(*)::int AS n FROM candidate_employer_credential_versions WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test'",[candidate]);
+    expect(count.rows[0].n).toBe(3);
+    const plaintext=await db.query("SELECT count(*)::int AS n FROM candidate_employer_credential_versions WHERE encrypted_password NOT LIKE 'enc:%'");
+    expect(plaintext.rows[0].n).toBe(0);
   });
 });

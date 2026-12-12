@@ -553,6 +553,22 @@ export async function saveBrowserWorkerCredential(request: Request, requestId: u
   const encrypted = await encryptSecret(body.password);
   return withQueueLease(request, requestId, async job => {
     if (job.queue_lane !== "ai_apply") throw new BrowserWorkerQueueError(403, "Credentials are limited to AI Apply tickets");
+    if (body.signupConfirmed) {
+      const promoted = await queryOne<{ id: string }>(
+        `WITH changed AS (
+           UPDATE candidate_employer_credential_versions SET state='confirmed',confirmed_at=now()
+            WHERE candidate_id=$1::uuid AND application_id=$2::uuid AND portal_origin=$3
+              AND login_email=$4 AND source IN ('ae_signup','ae_reset','ae_login') AND state='pending'
+            RETURNING id,candidate_id,application_id
+         ), audit AS (
+           INSERT INTO candidate_employer_credential_version_events
+             (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
+           SELECT id,candidate_id,application_id,$5::uuid,$6::uuid,'credential_promoted' FROM changed
+         ) SELECT id FROM changed LIMIT 1`,
+        [job.candidate_id,job.application_id,portalOrigin,loginEmail,job.worker_id,job.id],
+      );
+      if (promoted) return { saved: true, state: "confirmed", accountCreated: true };
+    }
     const row = await queryOne<{ state: "pending" | "confirmed" }>(
       `WITH saved AS (
          INSERT INTO candidate_employer_credentials
@@ -612,7 +628,14 @@ export async function getBrowserWorkerCredential(request: Request, requestId: un
       `SELECT state FROM candidate_employer_accounts WHERE candidate_id=$1::uuid AND portal_origin=$2`,
       [job.candidate_id,portalOrigin],
     );
-    const record = await queryOne<{ login_email: string; encrypted_password: string; state: "pending" | "confirmed" }>(
+    const aeRecord = await queryOne<{ id:string; source:string; login_email: string; encrypted_password: string; state: "pending" | "confirmed" }>(
+      `SELECT id,source,login_email,encrypted_password,state FROM candidate_employer_credential_versions
+        WHERE candidate_id=$1::uuid AND portal_origin=$2 AND source IN ('ae_signup','ae_reset','ae_login')
+          AND state IN ('pending','confirmed')
+        ORDER BY CASE state WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 1`,
+      [job.candidate_id,portalOrigin],
+    );
+    const record = aeRecord ?? await queryOne<{ login_email: string; encrypted_password: string; state: "pending" | "confirmed" }>(
       `SELECT login_email,encrypted_password,state
          FROM candidate_employer_credentials WHERE candidate_id=$1::uuid AND portal_origin=$2`,
       [job.candidate_id,portalOrigin],
@@ -625,7 +648,38 @@ export async function getBrowserWorkerCredential(request: Request, requestId: un
       [job.candidate_id,portalOrigin,job.worker_id,job.id,record.login_email]);
     const password = await decryptSecret(record.encrypted_password);
     return { credential: { portalOrigin, loginEmail: record.login_email, password, state: record.state,
-      accountCreated: record.state === "confirmed" }, accountState: account?.state ?? null };
+      accountCreated: record.state === "confirmed",
+      ...(aeRecord && { versionId:aeRecord.id,source:aeRecord.source }) }, accountState: account?.state ?? null };
+  });
+}
+
+export async function recordBrowserWorkerCredentialOutcome(request: Request, requestId: unknown, raw: unknown) {
+  const body=raw as Record<string,unknown>;
+  if(!body || typeof body!=="object" || Array.isArray(body) || Object.keys(body).some(key=>!["versionId","outcome"].includes(key)) ||
+     typeof body.versionId!=="string" || !/^[0-9a-f-]{36}$/i.test(body.versionId) ||
+     !["worked","invalid_password"].includes(String(body.outcome)))
+    throw new BrowserWorkerQueueError(400,"Invalid credential outcome");
+  return withQueueLease(request,requestId,async job=>{
+    if(job.queue_lane!=="ai_apply") throw new BrowserWorkerQueueError(403,"Credentials are limited to AI Apply tickets");
+    const state=body.outcome==="worked"?"confirmed":"invalid";
+    const portalOrigin=new URL(job.job_url).origin;
+    const result=await queryOne<{id:string;state:string}>(
+      `WITH changed AS (
+         UPDATE candidate_employer_credential_versions SET state=$5,
+           confirmed_at=CASE WHEN $5='confirmed' THEN now() ELSE NULL END,
+           invalidated_at=CASE WHEN $5='invalid' THEN now() ELSE NULL END
+          WHERE id=$1::uuid AND candidate_id=$2::uuid AND application_id=$3::uuid
+            AND portal_origin=$4 AND source IN ('ae_signup','ae_reset','ae_login') AND state='pending'
+          RETURNING id,candidate_id,application_id
+       ), audit AS (
+         INSERT INTO candidate_employer_credential_version_events
+           (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
+         SELECT id,candidate_id,application_id,$6::uuid,$7::uuid,
+           CASE WHEN $5='confirmed' THEN 'credential_promoted' ELSE 'credential_invalidated' END FROM changed
+       ) SELECT id,$5::text AS state FROM changed`,
+      [body.versionId,job.candidate_id,job.application_id,portalOrigin,state,job.worker_id,job.id]);
+    if(!result) throw new BrowserWorkerQueueError(409,"Credential version is not pending for this leased ticket");
+    return {versionId:result.id,state:result.state};
   });
 }
 
