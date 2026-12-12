@@ -5,7 +5,10 @@ import type { AutomationControlState } from "@/lib/automationTypes";
 const mocks = vi.hoisted(() => ({ query: vi.fn(), controls: vi.fn(), ats: vi.fn() }));
 vi.mock("@/server/db/neon", () => ({ query: mocks.query }));
 vi.mock("@/server/services/automationControls", () => ({ listAutomationControlStates: mocks.controls }));
-vi.mock("@/server/services/browserWorkerEmployerPolicy", () => ({ configuredAtsPreparationPolicies: mocks.ats }));
+vi.mock("@/server/services/browserWorkerEmployerPolicy", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/services/browserWorkerEmployerPolicy")>()),
+  configuredAtsPreparationPolicies: mocks.ats,
+}));
 
 import { buildPilotReadiness, EXPECTED_SCHEMA_TABLES } from "@/server/services/automationReadiness";
 

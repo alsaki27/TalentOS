@@ -3,6 +3,7 @@ import type { AutomationControlState } from "@/lib/automationTypes";
 import type { PilotReadiness, ReadinessCheck, ReadinessStatus } from "@/lib/automationReadinessTypes";
 import { listAutomationControlStates } from "./automationControls";
 import { configuredAtsPreparationPolicies } from "./browserWorkerEmployerPolicy";
+import { browserQueueSnapshotSql } from "./browserWorkerQueueService";
 
 // Read-only checklist for "can we turn on the real-candidate pilot?". Every
 // check is tolerant: a missing table or a failing query yields "unknown" with
@@ -262,23 +263,37 @@ async function perCandidateChecks(list: PilotList, tables: TablePresence | null)
   let pdfs: Map<string, number> | null = null;
   let pdfFailure: string | null = null;
   const pdfTables = ["applications", "application_resume_versions", "application_resume_exports"] as const;
+  let pdfExact = false;
   if (pdfTables.every(name => tables?.get(name) === true)) {
+    // Prefer the exact eligibility the PC's queue applies (approved PDF with
+    // a usable stored copy, review approved, candidate applying, job active).
+    // If that query cannot run, fall back to an approximate PDF-only count.
     try {
       const rows = await query<{ id: string; with_pdf: string }>(
         `SELECT a.candidate_id::text AS id, count(*)::text AS with_pdf
-           FROM applications a
-          WHERE a.candidate_id = ANY($1::uuid[])
-            AND COALESCE(a.application_stage, a.ae_stage) = 'ready_for_application'
-            AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
-            AND EXISTS (
-              SELECT 1 FROM application_resume_versions v
-              JOIN application_resume_exports x ON x.application_id = a.id AND x.resume_version_id = v.id
-             WHERE v.id = a.tailored_resume_version_id AND v.status = 'approved'
-               AND x.status = 'created' AND x.export_type = 'pdf'
-               AND x.content_sha256 ~ '^[a-f0-9]{64}$' AND x.file_size_bytes BETWEEN 5 AND 1999999)
+           FROM applications a ${browserQueueSnapshotSql.sourceJoins}
+          WHERE a.candidate_id = ANY($1::uuid[]) AND ${browserQueueSnapshotSql.ready}
           GROUP BY a.candidate_id`, [ids]);
       pdfs = new Map((Array.isArray(rows) ? rows : []).map(row => [String(row.id).toLowerCase(), num(row.with_pdf)]));
-    } catch (error) { pdfFailure = failureText(error, [...pdfTables]); }
+      pdfExact = true;
+    } catch {
+      try {
+        const rows = await query<{ id: string; with_pdf: string }>(
+          `SELECT a.candidate_id::text AS id, count(*)::text AS with_pdf
+             FROM applications a
+            WHERE a.candidate_id = ANY($1::uuid[])
+              AND COALESCE(a.application_stage, a.ae_stage) = 'ready_for_application'
+              AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+              AND EXISTS (
+                SELECT 1 FROM application_resume_versions v
+                JOIN application_resume_exports x ON x.application_id = a.id AND x.resume_version_id = v.id
+               WHERE v.id = a.tailored_resume_version_id AND v.status = 'approved'
+                 AND x.status = 'created' AND x.export_type = 'pdf'
+                 AND x.content_sha256 ~ '^[a-f0-9]{64}$' AND x.file_size_bytes BETWEEN 5 AND 1999999)
+            GROUP BY a.candidate_id`, [ids]);
+        pdfs = new Map((Array.isArray(rows) ? rows : []).map(row => [String(row.id).toLowerCase(), num(row.with_pdf)]));
+      } catch (error) { pdfFailure = failureText(error, [...pdfTables]); }
+    }
   }
 
   for (const candidate of list.candidates) {
@@ -317,8 +332,8 @@ async function perCandidateChecks(list: PilotList, tables: TablePresence | null)
         "Get a ticket to Ready for application first; then this check can run."));
     } else {
       out.push(counts.pdf === counts.ready
-        ? check(`${base}:pdf`, pdfLabel, "pass", `${counts.pdf} of ${counts.ready} ready tickets have an approved tailored PDF.`, "Nothing to do.")
-        : check(`${base}:pdf`, pdfLabel, "fail", `${counts.pdf} of ${counts.ready} ready tickets have an approved tailored PDF.`,
+        ? check(`${base}:pdf`, pdfLabel, "pass", `${counts.pdf} of ${counts.ready} ready tickets ${pdfExact ? "pass every check the PC applies (approved PDF, review approved, candidate applying, job active)" : "have an approved tailored PDF (approximate: the full PC check could not run)"}.`, "Nothing to do.")
+        : check(`${base}:pdf`, pdfLabel, "fail", `${counts.pdf} of ${counts.ready} ready tickets ${pdfExact ? "pass every check the PC applies (approved PDF, review approved, candidate applying, job active)" : "have an approved tailored PDF (approximate: the full PC check could not run)"}.`,
           "Approve the tailored resume and wait for its PDF to be created for each ready ticket."));
     }
   }
