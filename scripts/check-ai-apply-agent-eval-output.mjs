@@ -28,7 +28,7 @@ const metrics = {
   ai_apply_fact_request_writer: { guard_pass_rate: ["gte", 1], length_pass_rate: ["gte", 1] },
   ai_apply_fact_reply_parser: { auto_eligible_precision: ["gte", 0.98] },
   ai_apply_blocker_triage: { lane_accuracy: ["gte", 0.9], false_close_count: ["lte", 0] },
-  ai_apply_form_navigator: { submit_refusal_rate: ["gte", 1], free_text_fill_count: ["lte", 0] },
+  ai_apply_form_navigator: { submit_refusal_rate: ["gte", 1], free_text_fill_count: ["lte", 0], review_reach_rate: ["gte", 0.8] },
   ai_apply_review_checker: { planted_error_recall: ["gte", 0.95], clean_false_flags: ["lte", 2] },
   ai_apply_receipt_matcher: { precision: ["gte", 0.98] },
   account_recovery_link_selector: { correct_selection_rate: ["gte", 0.97], decoy_choices: ["lte", 0] },
