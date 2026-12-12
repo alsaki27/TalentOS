@@ -104,7 +104,9 @@ export async function applyAiApplyDestinationSuggestionForViewer(input: {
        JOIN jobs j ON j.id=app.job_id
       WHERE s.id=$1::uuid AND s.status='proposed'
         AND s.automation_id='ai_apply_destination_resolver' AND s.kind='destination_resolution'
-        AND ($3::boolean OR app.assigned_to_user_id=$2::uuid)`,
+        AND ($3::boolean OR app.assigned_to_user_id=$2::uuid)
+        AND COALESCE(app.application_stage, app.ae_stage)='ready_for_application'
+        AND app.applied_at IS NULL AND app.ae_applied_at IS NULL`,
     [input.suggestionId, input.viewerId, input.canManage],
   );
   if (!row) return null;
@@ -120,6 +122,10 @@ export async function applyAiApplyDestinationSuggestionForViewer(input: {
          WHERE s.id=$1::uuid AND s.status='proposed'
           AND s.automation_id='ai_apply_destination_resolver' AND s.kind='destination_resolution'
           AND ($3::boolean OR app.assigned_to_user_id=$2::uuid)
+          -- Only a ticket still waiting at Ready for AE Application may change
+          -- the shared job link; earlier and applied tickets are never touched.
+          AND COALESCE(app.application_stage, app.ae_stage)='ready_for_application'
+          AND app.applied_at IS NULL AND app.ae_applied_at IS NULL
           AND s.payload->>'resolvedUrl'=$4 AND s.payload->>'host'=$5 AND s.payload->>'atsFamily'=$6
           AND COALESCE(NULLIF(BTRIM(j.apply_url),''),BTRIM(j.source_url))=$7
         FOR UPDATE OF s, app, j
