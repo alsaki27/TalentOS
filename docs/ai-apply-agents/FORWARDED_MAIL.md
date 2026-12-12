@@ -31,3 +31,16 @@ Accept forwarded reset mail only when all of these checks pass:
 If any element is absent, duplicated, or ambiguous, refuse the email and send the ticket to an AE. The matcher validates only Gmail metadata and does not read bodies or reset links.
 
 The owner approved this exact rule. The implementation remains fail-closed for sender domains outside the exact allowlist.
+
+## Ticket portal-family binding
+
+Forwarded sender authentication is now paired with the ticket's public portal hostname. A sender on the approved list cannot satisfy a ticket on a different ATS family.
+
+| Exact sender domain | Permitted ticket-host root |
+| --- | --- |
+| `otp.workday.com` | `myworkdayjobs.com` |
+| `paycomonline.com` | `paycomonline.net` |
+| `notifications.ukg.net` | `ultipro.com` |
+| `icims.com` | `icims.com` |
+
+The sender domains `alert.refer.io` and `bureauveritas.com` remain rejected for forwarded mail until they can be tied to an ATS portal host with evidence. Direct-delivery matching is unchanged. Tests cover a matching Workday message, a sender/portal mismatch, all four mapped host families, and both unmapped senders. These are synthetic parser tests; they do not prove that a particular forwarded message belongs to a particular live ticket.
