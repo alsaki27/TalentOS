@@ -27,6 +27,11 @@ elif ! node -e 'const u=new URL(process.argv[1]); const host=u.hostname.replace(
 else
   # All database integration tests use one explicitly local disposable database.
   export AI_APPLY_TICKET_TEST_DB="$LOCAL_TEST_DATABASE_URL" DATABASE_URL="$LOCAL_TEST_DATABASE_URL" RUN_LOCAL_HANDOFF_DB_TESTS=true
+  # Windows Node invoked from WSL only inherits variables named in WSLENV.
+  # Preserve the local DB and path inputs so Vitest tests see the same values.
+  if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then
+    export WSLENV="${WSLENV:+$WSLENV:}AI_APPLY_TICKET_TEST_DB/u:DATABASE_URL/u:RUN_LOCAL_HANDOFF_DB_TESTS/u"
+  fi
   mapfile -t db_settings < <(node -e 'const u=new URL(process.argv[1]); for (const x of [u.hostname,u.port||"5432",decodeURIComponent(u.username),decodeURIComponent(u.password),decodeURIComponent(u.pathname.slice(1))]) console.log(x)' "$LOCAL_TEST_DATABASE_URL")
   export AI_APPLY_TEST_PG_HOST="${db_settings[0]}" AI_APPLY_TEST_PG_PORT="${db_settings[1]}"
   export AI_APPLY_TEST_PG_USER="${db_settings[2]}" AI_APPLY_TEST_PG_PASSWORD="${db_settings[3]}"
