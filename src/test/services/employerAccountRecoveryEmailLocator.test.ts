@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { matchRecoveryEmail, locateEmployerAccountRecoveryEmail, type MetadataMessage, type RecoveryEmailScope } from "@/server/services/employerAccountRecoveryEmailLocator";
+import { forwardedSenderMatchesPortal, matchRecoveryEmail, locateEmployerAccountRecoveryEmail, type MetadataMessage, type RecoveryEmailScope } from "@/server/services/employerAccountRecoveryEmailLocator";
 import { queryOne } from "@/server/db/neon";
 import { getDecryptedGmailAccount, listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
 import { ensureFreshAccessToken } from "@/server/services/gmailSyncService";
@@ -50,9 +50,11 @@ describe("recovery email metadata matching", () => {
     const forwarded = message();
     const headers = forwarded.payload!.headers as { name: string; value: string }[];
     const sharedMailbox = "resets@agency.example.test";
+    const workdayRecipient = "one@acme.myworkdayjobs.com";
+    const workdayScope = { ...scope, recipient: workdayRecipient, portalDomain: "acme.myworkdayjobs.com" };
     const senderDomain = "otp.workday.com";
-    setHeader(forwarded, "To", mail);
-    setHeader(forwarded, "Delivered-To", mail);
+    setHeader(forwarded, "To", workdayRecipient);
+    setHeader(forwarded, "Delivered-To", workdayRecipient);
     headers.push({ name: "Delivered-To", value: sharedMailbox });
     setHeader(forwarded, "From", `Workday <no-reply@${senderDomain}>`);
     setHeader(forwarded, "DKIM-Signature", `v=1; d=${senderDomain}; s=mail; b=AbcDef12more; h=From:To:Subject:Date`);
@@ -70,27 +72,48 @@ describe("recovery email metadata matching", () => {
       { name: "ARC-Authentication-Results", value: `i=2; mx.google.com; dmarc=pass header.from=${senderDomain}; dkim=pass header.i=@${senderDomain}` },
       { name: "ARC-Authentication-Results", value: `i=1; mx.google.com; dmarc=pass header.from=${senderDomain}; dkim=pass header.i=@${senderDomain}` },
     );
-    expect(matchRecoveryEmail(scope, forwarded, sharedMailbox)?.sender).toBe(`no-reply@${senderDomain}`);
+    expect(matchRecoveryEmail(workdayScope, forwarded, sharedMailbox)?.sender).toBe(`no-reply@${senderDomain}`);
+    // A sender allowlist alone is insufficient: the same authentic Workday
+    // message cannot satisfy a ticket whose portal is from another ATS.
+    expect(matchRecoveryEmail({ ...workdayScope, portalDomain: "careers.paycomonline.net" }, forwarded, sharedMailbox)).toBeNull();
 
     const wrongForwardTarget = structuredClone(forwarded);
     setHeader(wrongForwardTarget, "X-Forwarded-To", "other@agency.example.test");
-    expect(matchRecoveryEmail(scope, wrongForwardTarget, sharedMailbox)).toBeNull();
+    expect(matchRecoveryEmail(workdayScope, wrongForwardTarget, sharedMailbox)).toBeNull();
     const missingCandidateDelivery = structuredClone(forwarded);
     (missingCandidateDelivery.payload!.headers as { name: string; value: string }[]).splice(
       (missingCandidateDelivery.payload!.headers as { name: string; value: string }[]).findIndex(h => h.name === "Delivered-To"), 1);
-    expect(matchRecoveryEmail(scope, missingCandidateDelivery, sharedMailbox)).toBeNull();
+    expect(matchRecoveryEmail(workdayScope, missingCandidateDelivery, sharedMailbox)).toBeNull();
     const failedChain = structuredClone(forwarded);
     const finalSeal = (failedChain.payload!.headers as { name: string; value: string }[]).find(h => h.name === "ARC-Seal")!;
     finalSeal.value = finalSeal.value.replace("cv=pass", "cv=fail");
-    expect(matchRecoveryEmail(scope, failedChain, sharedMailbox)).toBeNull();
+    expect(matchRecoveryEmail(workdayScope, failedChain, sharedMailbox)).toBeNull();
     const unauthenticatedOriginal = structuredClone(forwarded);
     const originalAar = (unauthenticatedOriginal.payload!.headers as { name: string; value: string }[])
       .find(h => h.name === "ARC-Authentication-Results" && h.value.startsWith("i=1;"))!;
     originalAar.value = originalAar.value.replace(`dmarc=pass header.from=${senderDomain}`, "dmarc=fail header.from=unknown.test");
-    expect(matchRecoveryEmail(scope, unauthenticatedOriginal, sharedMailbox)).toBeNull();
+    expect(matchRecoveryEmail(workdayScope, unauthenticatedOriginal, sharedMailbox)).toBeNull();
     const unlistedSender = structuredClone(forwarded);
     setHeader(unlistedSender, "From", "no-reply@unknown-ats.example.test");
-    expect(matchRecoveryEmail(scope, unlistedSender, sharedMailbox)).toBeNull();
+    expect(matchRecoveryEmail(workdayScope, unlistedSender, sharedMailbox)).toBeNull();
+  });
+
+  it.each([
+    ["otp.workday.com", "acme.myworkdayjobs.com", "careers.paycomonline.net"],
+    ["paycomonline.com", "careers.paycomonline.net", "acme.myworkdayjobs.com"],
+    ["notifications.ukg.net", "recruiting.ultipro.com", "careers-acme.icims.com"],
+    ["icims.com", "careers-acme.icims.com", "recruiting.ultipro.com"],
+  ])("binds forwarded sender %s only to its ATS host family", (sender, portal, wrongPortal) => {
+    expect(forwardedSenderMatchesPortal(sender, portal)).toBe(true);
+    expect(forwardedSenderMatchesPortal(sender, wrongPortal)).toBe(false);
+  });
+
+  it.each(["alert.refer.io", "bureauveritas.com"])("keeps sender %s unmapped pending evidence", sender => {
+    expect(forwardedSenderMatchesPortal(sender, "acme.myworkdayjobs.com")).toBe(false);
+  });
+
+  it("rejects a Paycom sender for a Workday ticket", () => {
+    expect(forwardedSenderMatchesPortal("paycomonline.com", "acme.myworkdayjobs.com")).toBe(false);
   });
 
   it.each([

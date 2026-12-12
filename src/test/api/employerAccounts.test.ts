@@ -60,5 +60,9 @@ describe("employer account observations", () => {
       .toBe(parsed.contentHash);
     expect(parseEmployerAccountObservation({ ...event, page_url: "https://jobs.ashbyhq.com/other/sign-up" }).portalKey)
       .not.toBe(parsed.portalKey);
+    const ukg = parseEmployerAccountObservation({ ...event,
+      page_url: "https://recruiting.ultipro.com/ABC1111/Jobs/123" });
+    expect(ukg.portalOrigin).toBe("https://recruiting.ultipro.com");
+    expect(ukg.portalKey).toBe("https://recruiting.ultipro.com");
   });
 });

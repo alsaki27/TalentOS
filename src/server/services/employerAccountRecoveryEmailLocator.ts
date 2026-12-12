@@ -36,6 +36,15 @@ const recoverySenderAuthDomains: Record<string, readonly string[]> = {
   "icims.com": ["icims.com"],
 };
 const recoverySenderDomains = new Set(Object.keys(recoverySenderAuthDomains));
+// Forwarded mail is accepted only when the exact sender domain is known to
+// belong to the ATS family hosting this ticket. Employer notifications that
+// are not reliably tied to an ATS host remain intentionally unmapped.
+const recoverySenderPortalRoots: Record<string, readonly string[]> = {
+  "otp.workday.com": ["myworkdayjobs.com"],
+  "paycomonline.com": ["paycomonline.net"],
+  "notifications.ukg.net": ["ultipro.com"],
+  "icims.com": ["icims.com"],
+};
 
 function email(value: string): string | null {
   const trimmed = value.trim();
@@ -55,6 +64,11 @@ function one(headers: Header[], key: string): string | null {
 
 function domainMatches(domain: string, portal: string): boolean {
   return domain === portal || domain.endsWith(`.${portal}`);
+}
+
+export function forwardedSenderMatchesPortal(senderDomain: string, portalDomain: string): boolean {
+  const roots = recoverySenderPortalRoots[senderDomain];
+  return !!roots?.some(root => domainMatches(portalDomain, root));
 }
 
 function subjectKind(raw: string): RecoveryEmailScope["kind"] | null {
@@ -147,7 +161,9 @@ export function matchRecoveryEmail(scope: RecoveryEmailScope, message: MetadataM
       delivered.includes(recipient) && delivered.includes(mailboxEmail) && forwardedTo?.length === 1 && forwardedTo[0] === mailboxEmail
     : !!recipient && !!delivered && delivered.length === 1 && delivered[0] === mailboxEmail &&
       recipient === mailboxEmail && !values(headers, "resent-to").length;
-  const senderAllowed = isForwarded ? recoverySenderDomains.has(senderDomain) : domainMatches(senderDomain, scope.portalDomain);
+  const senderAllowed = isForwarded
+    ? recoverySenderDomains.has(senderDomain) && forwardedSenderMatchesPortal(senderDomain, scope.portalDomain)
+    : domainMatches(senderDomain, scope.portalDomain);
   if (!sender || !recipient || recipient !== scope.recipient || !deliveryMatches ||
       !senderAllowed || !rawSubject ||
       subjectKind(rawSubject) !== scope.kind || !signedDate || values(headers, "date").length !== 1 ||
