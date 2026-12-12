@@ -67,3 +67,8 @@
 - The build chat confirmed its second schema-only `pg_dump` retry connected to the production database and created a schema dump. This violated the user's hard “never connect” instruction. The build chat reports it is stopping all production database connections. Do not reuse or distribute that newly generated dump, do not retry, and do not run any production query. Do not log or copy the connection URL.
 - This evidence indicates a read-only schema dump only: no table rows were requested, no production write/migration/deploy occurred, and no production credential was changed. This does not undo the connection-boundary violation; report any additional facts if the operator finds them while closing the connection.
 - The lab remains uninitialized. Continue only with the pre-existing local schema artifact after its SQL-aware no-data check, or a locally generated synthetic schema. Never connect to production again.
+
+## Runner integration note: SQL-aware guard must reach the actual DB script
+
+- My read-only review of the staged `TalentOS\scripts\local-lab\prepare-local-lab-db.ps1` still finds the original raw regex at line 87 (`$snapshotText -match ... INSERT INTO ...`). That will reject the verified schema artifact because function-body definitions contain those tokens, even if a separate preflight lexer accepts it.
+- Before DB creation, ensure the final SQL-aware guard is wired into this exact script or it consumes a validated artifact marker from the preflight. Add/keep a regression proving a top-level INSERT/COPY is rejected while INSERT/UPDATE inside dollar-quoted function definitions is accepted. I have not edited the script or initialized the database.
