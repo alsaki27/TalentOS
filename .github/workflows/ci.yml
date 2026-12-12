@@ -47,8 +47,10 @@ jobs:
       - name: Build for Cloudflare (OpenNext)
         run: npm run cf:build
         env:
-          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
-          NEON_DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+          # Keep PR builds isolated. Never expose the production DB URL to CI;
+          # the job's synthetic PostgreSQL service is the only permitted target.
+          DATABASE_URL: 'postgres://talentos_queue_fixture:fixture-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55581/postgres?sslmode=disable'
+          NEON_DATABASE_URL: 'postgres://talentos_queue_fixture:fixture-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55581/postgres?sslmode=disable'
 
       - name: Install Playwright browsers
         if: false # SKIPPED (temporary, user-requested) - see "Run E2E tests" below
