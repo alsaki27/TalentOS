@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiApplyAnswerMatcherRequest } from "@/lib/aiApplyAnswerMatcher";
+import { aiApplyAnswerMatcherRequest, findAiApplyAnswerMatchForSuggestion } from "@/lib/aiApplyAnswerMatcher";
 
 describe("answer matcher reuse request", () => {
   it("binds to the current run and always keeps reuse candidate-scoped", () => {
@@ -11,5 +11,22 @@ describe("answer matcher reuse request", () => {
       runId: "30000000-0000-4000-8000-000000000001", applyGlobally: false,
       answerMatchSuggestionId: "50000000-0000-4000-8000-000000000001",
     });
+  });
+
+  it("resolves an accepted desk suggestion only from its own ticket and current match", () => {
+    const match = { question: "Can you work evenings?", answer: "Yes" as const, valueKind: "option" as const,
+      sourceQuestion: "Evening availability", sourceType: "candidate_fact" as const, confidence: 0.98,
+      runId: "30000000-0000-4000-8000-000000000001", suggestionId: "50000000-0000-4000-8000-000000000001" };
+    const tickets = [
+      { application_id: "60000000-0000-4000-8000-000000000001", answerMatches: [match] },
+      { application_id: "60000000-0000-4000-8000-000000000002", answerMatches: [{ ...match,
+        answer: "No" as const, suggestionId: "50000000-0000-4000-8000-000000000002" }] },
+    ];
+    expect(findAiApplyAnswerMatchForSuggestion(tickets, tickets[0].application_id, match.suggestionId)).toEqual(match);
+    expect(findAiApplyAnswerMatchForSuggestion(tickets, tickets[1].application_id, match.suggestionId)).toBeNull();
+    expect(findAiApplyAnswerMatchForSuggestion(tickets, tickets[0].application_id, "70000000-0000-4000-8000-000000000001")).toBeNull();
+    expect(findAiApplyAnswerMatchForSuggestion([...tickets, {
+      application_id: "60000000-0000-4000-8000-000000000003", answerMatches: [match],
+    }], tickets[0].application_id, match.suggestionId)).toBeNull();
   });
 });
