@@ -1,10 +1,12 @@
 import { randomUUID, createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService";
-import { browserQueueSnapshotSql, claimBrowserQueueJob, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
+import { browserQueueSnapshotSql, claimBrowserQueueJob, getBrowserQueueFacts, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
 import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, resetAiApplyActivity, resetAllAiApplyActivities, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { applicationUpdateStatement, APPROVED_RESUME_PDF_JOIN, updateApplication } from "@/server/repositories/applicationsRepository";
 import { aiApplyDetails, aiApplyDetailsJoins, aiApplyHistoryVisible, aiApplyOwnsTicket, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
@@ -95,7 +97,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
         content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,created_at timestamptz,updated_at timestamptz);
       CREATE TABLE target_jobs(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid);`);
-    for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","167_ats_preparation_worker_origins","156_candidate_application_team","159_job_easy_apply_checks"]) {
+    for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","167_ats_preparation_worker_origins","156_candidate_application_team","159_job_easy_apply_checks","169_global_application_answers"]) {
       await db.client.query(await readFile("sql/neon_fixes/"+file+".sql","utf8"));
     }
     const originalAgeMigration = await readFile("sql/neon_fixes/160_easy_apply_original_posting_age.sql", "utf8");
@@ -928,6 +930,107 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally {
       vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED",undefined);
       vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",undefined);
+    }
+  });
+
+  it("carries a synthetic queued ticket through worker gate, approved answer, retry, and manual Review", async () => {
+    const origin = "https://job-boards.greenhouse.io";
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal: "greenhouse", origin }]));
+    try {
+    const f = await resetFixture("unused", false, origin + "/acme/jobs/42", true);
+    const pollFixture = () => pollResetPool(f.workerKey, f.owner, origin, "ats-profile", true);
+    const first = await pollFixture();
+    expect(first?.requestId).toBe(f.run);
+    const leaseRequest = (claim: NonNullable<typeof first>) => new Request("http://127.0.0.1/result", { headers: {
+      Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim.leaseToken,
+    } });
+    const question = "Can you work weekends?";
+    await recordBrowserQueueResult(leaseRequest(first!), first!.requestId, {
+      status: "needs_human", reason: "missing_required_answers", missingQuestions: [question],
+    });
+    expect(await getAiTicketQuestions(f.ticket)).toMatchObject({
+      candidateId: f.owner, questions: [question],
+    });
+    expect(await pollFixture()).toBeNull();
+    expect(await approveAiTicketAnswer(f.ticket, actor, {
+      question, valueType: "boolean", answer: true, runId: f.run,
+    })).toEqual({ approved: true });
+    const resumed = await pollFixture();
+    expect(resumed?.requestId).toBeTruthy();
+    expect(resumed!.requestId).not.toBe(f.run);
+    expect(resumed!.manifest.applicationId).toBe(f.ticket);
+    expect((await getApprovedApplicationAnswers(f.owner, f.posting, [question])).answers[question]).toBe("Yes");
+    await recordBrowserQueueResult(leaseRequest(resumed!), resumed!.requestId, {
+      status: "prepared", reason: "final_review_ready",
+    });
+    const state = (await db.client!.query(`SELECT a.application_stage,a.ae_stage,a.applied_at,
+      q.status,q.result->>'reason' AS reason FROM applications a
+      JOIN browser_worker_queue_jobs q ON q.application_id=a.id WHERE a.id=$1 AND q.id=$2`,
+      [f.ticket, resumed!.requestId])).rows[0];
+    expect(state).toEqual({ application_stage: "ready_for_application", ae_stage: "ready_for_application",
+      applied_at: null, status: "prepared", reason: "final_review_ready" });
+    expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_submission_attempts WHERE application_id=$1",
+      [f.ticket])).rows[0].n).toBe(0);
+    } finally {
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", undefined);
+    }
+  });
+
+  it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT)("runs the dedicated worker against the disposable DB through gate, answer, and Review", async () => {
+    const root = process.env.AI_APPLY_WORKER_TEST_ROOT!;
+    const requireWorker = createRequire(join(root, "package.json"));
+    const { runDedicatedWorker } = requireWorker("./scripts/run-dedicated-worker.cjs");
+    const origin = "https://job-boards.greenhouse.io";
+    const question = "Can you work weekends?";
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal: "greenhouse", origin }]));
+    try {
+      const f = await resetFixture("unused", false, origin + "/acme/jobs/43", true);
+      const profile = { candidateId: f.owner, profileRef: f.owner, profileVersion: "ats-profile", connectionMode: "existing_chrome" };
+      const reports: string[] = [];
+      let finalActions = 0;
+      const worker = { claim: async () => {
+        const claimed = await pollResetPool(f.workerKey, f.owner, origin, "ats-profile", true);
+        if (!claimed) return null;
+        const leased = new Request("http://127.0.0.1/worker", { headers: {
+          Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claimed.leaseToken,
+        } });
+        return { requestId: claimed.requestId, attempt: claimed.attempt, leaseExpiresAt: claimed.leaseExpiresAt,
+          job: { candidateId: f.owner, applicationId: f.ticket, jobUrl: claimed.jobUrl },
+          downloadArtifact: async () => ({ artifact: Buffer.from("%PDF-1.7 synthetic fixture"),
+            snapshot: { artifact: { exportId: f.exportId, resumeVersionId: f.version } } }),
+          getFacts: async () => getBrowserQueueFacts(leased, claimed.requestId),
+          reportResult: async (result: unknown) => {
+            const saved = await recordBrowserQueueResult(leased, claimed.requestId, result as Parameters<typeof recordBrowserQueueResult>[2]);
+            reports.push(saved.status);
+            return saved;
+          },
+          submitReviewed: async () => { finalActions++; throw new Error("Final Apply is human controlled"); },
+        };
+      } };
+      const prepare = Object.assign(async (_profile: unknown, _job: unknown, _artifact: unknown, facts: { answers?: Record<string,string> }) =>
+        facts.answers?.[question] === "Yes"
+          ? { status: "prepared", reason: "final_review_ready", missingQuestions: [], resumeSelected: true, reviewTabRetained: true }
+          : { status: "needs_human", reason: "missing_required_answers", missingQuestions: [question], resumeSelected: false },
+      { managesExistingChromeLock: true });
+      const run = () => runDedicatedWorker({ worker, registry: { profiles: [profile] }, mode: "linkedin",
+        once: true, prepare, wait: async () => {}, emit: () => {} });
+      await run();
+      expect(reports).toEqual(["needs_human"]);
+      expect(await getAiTicketQuestions(f.ticket)).toMatchObject({ candidateId: f.owner, questions: [question] });
+      expect(await approveAiTicketAnswer(f.ticket, actor, { question, valueType: "boolean", answer: true, runId: f.run }))
+        .toEqual({ approved: true });
+      await run();
+      expect(reports).toEqual(["needs_human", "prepared"]);
+      expect(finalActions).toBe(0);
+      expect((await db.client!.query("SELECT applied_at FROM applications WHERE id=$1", [f.ticket])).rows[0].applied_at).toBeNull();
+      expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_submission_attempts WHERE application_id=$1",
+        [f.ticket])).rows[0].n).toBe(0);
+    } finally {
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", undefined);
     }
   });
 
