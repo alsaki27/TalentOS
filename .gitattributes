@@ -1,0 +1,2 @@
+# Bash runners must keep Unix line endings in Windows/Git Bash checkouts.
+*.sh text eol=lf
