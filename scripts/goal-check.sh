@@ -3,6 +3,26 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+set_wslenv_flag() {
+  local wanted="$1" flags="$2" current="" entry name
+  local -a entries
+  IFS=: read -r -a entries <<< "${WSLENV:-}"
+  for entry in "${entries[@]}"; do
+    [[ -z "$entry" ]] && continue
+    name="${entry%%/*}"
+    [[ "$name" == "$wanted" ]] && continue
+    current="${current:+$current:}$entry"
+  done
+  export WSLENV="${current:+$current:}${wanted}${flags}"
+}
+if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then
+  # Paths are normalized below before Node.exe launches. Keep their final
+  # Windows spelling intact rather than applying WSL path conversion twice.
+  set_wslenv_flag AI_APPLY_TICKET_TEST_DB /u
+  set_wslenv_flag DATABASE_URL /u
+  set_wslenv_flag RUN_LOCAL_HANDOFF_DB_TESTS /u
+  set_wslenv_flag AI_APPLY_WORKER_TEST_ROOT /u
+fi
 # In WSL on a Windows checkout, the Windows Node executable may be visible as
 # node.exe but not node. Keep the verifier portable across Git Bash and WSL.
 if ! command -v node >/dev/null 2>&1 && [[ -x "/mnt/c/Program Files/nodejs/node.exe" ]]; then
@@ -28,9 +48,11 @@ else
   # All database integration tests use one explicitly local disposable database.
   export AI_APPLY_TICKET_TEST_DB="$LOCAL_TEST_DATABASE_URL" DATABASE_URL="$LOCAL_TEST_DATABASE_URL" RUN_LOCAL_HANDOFF_DB_TESTS=true
   # Windows Node invoked from WSL only inherits variables named in WSLENV.
-  # Preserve the local DB and path inputs so Vitest tests see the same values.
+  # Update the flags after normalizing both path-valued variables below.
   if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then
-    export WSLENV="${WSLENV:+$WSLENV:}AI_APPLY_TICKET_TEST_DB/u:DATABASE_URL/u:RUN_LOCAL_HANDOFF_DB_TESTS/u"
+    set_wslenv_flag AI_APPLY_TICKET_TEST_DB /u
+    set_wslenv_flag DATABASE_URL /u
+    set_wslenv_flag RUN_LOCAL_HANDOFF_DB_TESTS /u
   fi
   mapfile -t db_settings < <(node -e 'const u=new URL(process.argv[1]); for (const x of [u.hostname,u.port||"5432",decodeURIComponent(u.username),decodeURIComponent(u.password),decodeURIComponent(u.pathname.slice(1))]) console.log(x)' "$LOCAL_TEST_DATABASE_URL")
   export AI_APPLY_TEST_PG_HOST="${db_settings[0]}" AI_APPLY_TEST_PG_PORT="${db_settings[1]}"
@@ -59,6 +81,7 @@ else
     WORKER_SETUP_ERROR="worker checkout is required to run every PostgreSQL suite without skips"
   else
     export AI_APPLY_WORKER_TEST_ROOT="$worker_root_windows"
+    if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then set_wslenv_flag AI_APPLY_WORKER_TEST_ROOT /u; fi
     if [[ -z "${BROWSER_EXECUTABLE_PATH:-}" ]]; then
       worker_playwright="$worker_root_native/node_modules/playwright"
       if command -v wslpath >/dev/null 2>&1; then worker_playwright="$(wslpath -w "$worker_playwright")"; fi
