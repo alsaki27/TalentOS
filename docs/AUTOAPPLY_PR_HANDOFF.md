@@ -24,6 +24,6 @@
 ## Review and release order
 
 1. Review this branch with the worker PR as one packet. This PR targets `codex/local-rebuild` to preserve unrelated original work.
-2. Run migrations `163_candidate_employer_account_ledger.sql`, `164_candidate_account_mail_events.sql`, `165_ae_live_browser_handoff.sql`, `166_candidate_employer_account_ticket_reviews.sql`, `167_ats_preparation_worker_origins.sql`, `168_candidate_employer_credentials.sql`, and `169_global_application_answers.sql` on a disposable database. The base branch now supplies migrations 164 and 165.
+2. Run migrations `163_candidate_employer_account_ledger.sql` through `172_ae_credential_capture_rate_limits.sql` in numeric order on a disposable database, including parked handoffs (170), versioned AE credentials (171), and the shared Credential Assist limiter (172). The base branch now supplies migrations 164 and 165.
 3. Keep final-action automation disabled. Verify installed worker and web packet contract together, then pilot selected exact ATS origins in a registered candidate profile, stopping before Submit.
 4. Greenhouse, Lever, and Ashby have synthetic preparation coverage. Workday is experimental. Paycom identifies its account gate; Paylocity only preflights the observed first step and holds without edits. Real tenant layouts, account completion, and receipts need supervised validation. LinkedIn's ordinary on-site third-party automation remains off without platform authorization.

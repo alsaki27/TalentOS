@@ -104,6 +104,13 @@ export default {
 
     const baseUrl = env?.TALENTOS_BASE_URL || "https://talent.skarion.com";
     const tasks = [];
+    if (isMinuteTick) tasks.push((async () => {
+      const response = await fetch(`${baseUrl}/api/cron/browser-handoffs`, {
+        method: "POST", signal: AbortSignal.timeout(75_000),
+        headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`Browser handoff expiry failed with HTTP ${response.status}`);
+    })());
     if (isEasyApplyRecheckTick(cron, controller.scheduledTime) &&
         env?.EASY_APPLY_TAGS_ENABLED === "true" && env?.EASY_APPLY_RECHECKS_ENABLED === "true") {
       tasks.push((async () => {

@@ -1,5 +1,6 @@
 import { query, queryOne } from "@/server/db/neon";
 import { encryptSecret, isEncryptionAvailable } from "@/server/security/secretCrypto";
+import { pruneEmployerCredentialHistorySql } from "./employerCredentialHistory";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const sources = new Set(["ae_signup","ae_reset","ae_login"]);
@@ -43,7 +44,7 @@ export async function captureAeEmployerCredential(input:{applicationId:string;ca
     "WITH inserted AS (INSERT INTO candidate_employer_credential_versions(candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,created_by_user_id,idempotency_key) VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,'pending',$7::uuid,$8::uuid) ON CONFLICT(candidate_id,portal_origin,idempotency_key) DO NOTHING RETURNING id,candidate_id,application_id,state), audit AS (INSERT INTO candidate_employer_credential_version_events(version_id,candidate_id,application_id,actor_user_id,action) SELECT id,candidate_id,application_id,$7::uuid,'credential_captured' FROM inserted) SELECT id,state FROM inserted",
     [input.candidateId,input.applicationId,origin,email,encrypted,input.source,input.actorUserId,input.idempotencyKey]);
   if (saved) {
-    await query("WITH ranked AS (SELECT id,row_number() OVER(ORDER BY created_at DESC,id DESC) n FROM candidate_employer_credential_versions WHERE candidate_id=$1::uuid AND portal_origin=$2) DELETE FROM candidate_employer_credential_versions v USING ranked r WHERE v.id=r.id AND r.n>3",[input.candidateId,origin]);
+    await query(pruneEmployerCredentialHistorySql,[input.candidateId,origin]);
     return {versionId:saved.id,state:saved.state};
   }
   const existing=await queryOne<{id:string;state:string;application_id:string}>("SELECT id,state,application_id FROM candidate_employer_credential_versions WHERE candidate_id=$1::uuid AND portal_origin=$2 AND idempotency_key=$3::uuid",[input.candidateId,origin,input.idempotencyKey]);

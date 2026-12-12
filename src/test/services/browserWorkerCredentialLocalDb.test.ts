@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { pruneEmployerCredentialHistorySql } from "@/server/services/employerCredentialHistory";
 
 const url = process.env.AI_APPLY_TICKET_TEST_DB;
 const suite = url && ["127.0.0.1","localhost"].includes(new URL(url).hostname) ? describe : describe.skip;
@@ -64,12 +65,16 @@ suite("employer credential migration on disposable local Postgres", () => {
 
   it("preserves confirmed credentials and caps encrypted history at three", async()=>{
     await db.query("INSERT INTO candidate_employer_credential_versions(candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,created_by_user_id,idempotency_key,confirmed_at) VALUES($1,$2,'https://jobs.example.test','candidate@example.test','enc:known-good','worker_signup','confirmed',$3,$4,now())",[candidate,application,actor,randomUUID()]);
-    for(let i=0;i<4;i++) await db.query("INSERT INTO candidate_employer_credential_versions(candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,created_by_user_id,idempotency_key) VALUES($1,$2,'https://jobs.example.test','candidate@example.test',$3,'ae_reset','pending',$4,$5)",[candidate,application,"enc:pending-"+i,actor,randomUUID()]);
+    for(let i=0;i<4;i++) await db.query("INSERT INTO candidate_employer_credential_versions(candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,created_by_user_id,idempotency_key,created_at) VALUES($1,$2,'https://jobs.example.test','candidate@example.test',$3,'ae_reset','pending',$4,$5,now()+($6::int*interval '1 second'))",[candidate,application,"enc:pending-"+i,actor,randomUUID(),i+1]);
     const good=(await db.query("SELECT encrypted_password,state FROM candidate_employer_credential_versions WHERE candidate_id=$1 AND source='worker_signup'",[candidate])).rows[0];
     expect(good).toEqual({encrypted_password:"enc:known-good",state:"confirmed"});
-    await db.query("WITH ranked AS (SELECT id,row_number() OVER(ORDER BY created_at DESC,id DESC) n FROM candidate_employer_credential_versions WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test') DELETE FROM candidate_employer_credential_versions v USING ranked r WHERE v.id=r.id AND r.n>3",[candidate]);
+    await db.query(pruneEmployerCredentialHistorySql,[candidate,"https://jobs.example.test"]);
     const count=await db.query("SELECT count(*)::int AS n FROM candidate_employer_credential_versions WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test'",[candidate]);
     expect(count.rows[0].n).toBe(3);
+    const survivor=(await db.query("SELECT encrypted_password,state FROM candidate_employer_credential_versions WHERE candidate_id=$1 AND source='worker_signup'",[candidate])).rows[0];
+    expect(survivor).toEqual({encrypted_password:"enc:known-good",state:"confirmed"});
+    const pending=(await db.query("SELECT encrypted_password FROM candidate_employer_credential_versions WHERE candidate_id=$1 AND state='pending' ORDER BY created_at",[candidate])).rows.map(row=>row.encrypted_password);
+    expect(pending).toEqual(["enc:pending-2","enc:pending-3"]);
     const plaintext=await db.query("SELECT count(*)::int AS n FROM candidate_employer_credential_versions WHERE encrypted_password NOT LIKE 'enc:%'");
     expect(plaintext.rows[0].n).toBe(0);
   });

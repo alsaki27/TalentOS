@@ -4,6 +4,7 @@ const crypto=vi.hoisted(()=>({encryptSecret:vi.fn(),isEncryptionAvailable:vi.fn(
 vi.mock("@/server/db/neon",()=>db);
 vi.mock("@/server/security/secretCrypto",()=>crypto);
 import {captureAeEmployerCredential,CredentialAssistError,recordAeCredentialOutcome} from "@/server/services/employerCredentialAssistService";
+import {pruneEmployerCredentialHistorySql} from "@/server/services/employerCredentialHistory";
 const applicationId="11111111-1111-4111-8111-111111111111";
 const candidateId="22222222-2222-4222-8222-222222222222";
 const actorId="33333333-3333-4333-8333-333333333333";
@@ -27,7 +28,7 @@ describe("AE employer credential capture service",()=>{
   expect(response).toEqual({versionId,state:"pending"});
   expect(JSON.stringify(response)).not.toContain("synthetic-strong-password");
   expect(String(db.queryOne.mock.calls.find(call=>String(call[0]).includes("INSERT INTO candidate_employer_credential_versions"))?.[0])).toContain("ON CONFLICT");
-  expect(db.query).toHaveBeenCalledWith(expect.stringContaining("r.n>3"),[candidateId,"https://jobs.example.test"]);
+  expect(db.query).toHaveBeenCalledWith(pruneEmployerCredentialHistorySql,[candidateId,"https://jobs.example.test"]);
  });
  it("rejects an email that is not candidate-approved",async()=>{
   await expect(captureAeEmployerCredential({applicationId,candidateId,portalOrigin:"https://jobs.example.test",loginEmail:"other@example.test",password:"synthetic-password",source:"ae_reset",idempotencyKey:idem,actorUserId:actorId}))
