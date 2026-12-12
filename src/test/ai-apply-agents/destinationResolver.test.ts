@@ -62,16 +62,34 @@ describe("AI Apply destination resolver", () => {
     } });
   });
 
-  it("abstains on a redirect to an unapproved or unsafe host and repeated redirect loops", async () => {
+  it("records only fixed diagnostic codes for rejected redirects and loops", async () => {
     const privateRedirect = await fetchDestinationSnapshot("https://simplify.jobs/job/1", [], async () =>
       new Response(null, { status: 302, headers: { location: "http://127.0.0.1/admin" } }));
-    expect(privateRedirect.status).toBe("unresolved");
+    expect(privateRedirect).toMatchObject({ status: "unresolved", diagnostic: "unsafe_redirect" });
     const unknownRedirect = await fetchDestinationSnapshot("https://simplify.jobs/job/1", [], async () =>
       new Response(null, { status: 302, headers: { location: "https://evil.example/collect" } }));
-    expect(unknownRedirect.status).toBe("unresolved");
+    expect(unknownRedirect).toMatchObject({ status: "unresolved", diagnostic: "unrecognized_redirect_host" });
     const loop = await fetchDestinationSnapshot("https://simplify.jobs/job/1", [], async url =>
       new Response(null, { status: 302, headers: { location: url } }));
-    expect(loop.status).toBe("unresolved");
+    expect(loop).toMatchObject({ status: "unresolved", diagnostic: "redirect_loop" });
+  });
+
+  it("distinguishes transport, HTTP, content-type and no-link abstentions without retaining response data", async () => {
+    const transportError = await fetchDestinationSnapshot("https://hiringcafe.com/jobs/role", [], async () => {
+      throw new Error("private response token must not be retained");
+    });
+    const httpError = await fetchDestinationSnapshot("https://hiringcafe.com/jobs/role", [], async () =>
+      new Response("private response body", { status: 403, headers: { "content-type": "text/html" } }));
+    const nonHtml = await fetchDestinationSnapshot("https://hiringcafe.com/jobs/role", [], async () =>
+      new Response("private response body", { headers: { "content-type": "application/json" } }));
+    const noApplyLink = await fetchDestinationSnapshot("https://hiringcafe.com/jobs/role", [], async () =>
+      new Response("<html><body>Role details</body></html>", { headers: { "content-type": "text/html" } }));
+
+    expect(transportError.diagnostic).toBe("transport_error");
+    expect(httpError.diagnostic).toBe("http_error");
+    expect(nonHtml.diagnostic).toBe("non_html_response");
+    expect(noApplyLink.diagnostic).toBe("no_apply_candidate");
+    expect(JSON.stringify([transportError, httpError, nonHtml, noApplyLink])).not.toMatch(/private response|Role details/);
   });
 
   it("resolves a unique aggregator Apply link to a known ATS and strips tracking data", () => {

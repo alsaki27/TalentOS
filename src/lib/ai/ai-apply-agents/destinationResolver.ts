@@ -33,7 +33,27 @@ export interface DestinationResolution {
   method: "redirect" | "anchor" | "model" | "none";
   candidates: DestinationCandidate[];
   selected: DestinationCandidate | null;
+  /** Fixed, redacted reason code for diagnosing an abstention; never contains page data or URLs. */
+  diagnostic?: DestinationDiagnostic;
 }
+
+export type DestinationDiagnostic =
+  | "invalid_source"
+  | "unsupported_source"
+  | "redirect_loop"
+  | "redirect_limit"
+  | "redirect_missing_location"
+  | "malformed_redirect"
+  | "unsafe_redirect"
+  | "unrecognized_redirect_host"
+  | "transport_error"
+  | "http_error"
+  | "non_html_response"
+  | "response_too_large"
+  | "response_body_error"
+  | "invalid_snapshot"
+  | "multiple_apply_candidates"
+  | "no_apply_candidate";
 
 export type DestinationFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -61,13 +81,13 @@ export async function fetchDestinationSnapshot(
   fetchImpl: DestinationFetch = fetch,
 ): Promise<DestinationResolution> {
   const source = parsePublicHttps(sourceUrl);
-  if (!source) return emptyResolution();
+  if (!source) return emptyResolution("invalid_source");
   const directFamily = classifyDestination(source.hostname, approvedEmployerDomains);
   if (directFamily) {
     const selected = candidate(source.href, source.hostname, directFamily, "Application destination", 0);
     return { status: "resolved", method: "redirect", candidates: [selected], selected };
   }
-  if (!AGGREGATOR_ROOTS.some(root => isHostOrSubdomain(source.hostname.toLowerCase(), root))) return emptyResolution();
+  if (!AGGREGATOR_ROOTS.some(root => isHostOrSubdomain(source.hostname.toLowerCase(), root))) return emptyResolution("unsupported_source");
 
   const visited = new Set<string>();
   let current = source;
@@ -75,7 +95,7 @@ export async function fetchDestinationSnapshot(
   let html = "";
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const identity = `${current.origin}${current.pathname}`;
-    if (visited.has(identity)) return emptyResolution();
+    if (visited.has(identity)) return emptyResolution("redirect_loop");
     visited.add(identity);
     let response: Response;
     try {
@@ -86,27 +106,28 @@ export async function fetchDestinationSnapshot(
         method: "GET", redirect: "manual", signal: AbortSignal.timeout(8000),
         headers: { accept: "text/html,application/xhtml+xml;q=0.9" },
       }));
-    } catch { return emptyResolution(); }
+    } catch { return emptyResolution("transport_error"); }
     if ([301, 302, 303, 307, 308].includes(response.status)) {
-      if (hop === MAX_REDIRECTS) return emptyResolution();
+      if (hop === MAX_REDIRECTS) return emptyResolution("redirect_limit");
       const location = response.headers.get("location");
-      if (!location) return emptyResolution();
+      if (!location) return emptyResolution("redirect_missing_location");
       let next: URL;
-      try { next = new URL(location, current); } catch { return emptyResolution(); }
+      try { next = new URL(location, current); } catch { return emptyResolution("malformed_redirect"); }
       const safe = parsePublicHttps(next.href);
-      if (!safe) return emptyResolution();
+      if (!safe) return emptyResolution("unsafe_redirect");
       const family = classifyDestination(safe.hostname, approvedEmployerDomains);
       const aggregator = AGGREGATOR_ROOTS.some(root => isHostOrSubdomain(safe.hostname.toLowerCase(), root));
-      if (!family && !aggregator) return emptyResolution();
+      if (!family && !aggregator) return emptyResolution("unrecognized_redirect_host");
       redirectChain.push(safe.href);
       if (family) return resolveDestinationSnapshot({ sourceUrl: source.href, redirectChain, pageHtml: "", approvedEmployerDomains });
       current = safe;
       continue;
     }
-    if (!response.ok || !/^text\/html(?:;|$)/i.test(response.headers.get("content-type") ?? "")) return emptyResolution();
+    if (!response.ok) return emptyResolution("http_error");
+    if (!/^text\/html(?:;|$)/i.test(response.headers.get("content-type") ?? "")) return emptyResolution("non_html_response");
     const declaredLength = Number(response.headers.get("content-length"));
-    if (Number.isFinite(declaredLength) && declaredLength > MAX_HTML_BYTES) return emptyResolution();
-    try { html = await readBodyLimited(response, MAX_HTML_BYTES); } catch { return emptyResolution(); }
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_HTML_BYTES) return emptyResolution("response_too_large");
+    try { html = await readBodyLimited(response, MAX_HTML_BYTES); } catch { return emptyResolution("response_body_error"); }
     break;
   }
   return resolveDestinationSnapshot({ sourceUrl: source.href, redirectChain, pageHtml: html, approvedEmployerDomains });
@@ -120,15 +141,15 @@ export async function fetchDestinationSnapshot(
 export function resolveDestinationSnapshot(input: DestinationResolverInput): DestinationResolution {
   const source = parsePublicHttps(input.sourceUrl);
   if (!source || input.redirectChain.length > MAX_REDIRECTS ||
-      Buffer.byteLength(input.pageHtml, "utf8") > MAX_HTML_BYTES) return emptyResolution();
+      Buffer.byteLength(input.pageHtml, "utf8") > MAX_HTML_BYTES) return emptyResolution("invalid_snapshot");
 
   const chain = [source, ...input.redirectChain.map(parsePublicHttps)];
-  if (chain.some((url) => !url)) return emptyResolution();
+  if (chain.some((url) => !url)) return emptyResolution("invalid_snapshot");
   const parsed = chain as URL[];
   const visited = new Set<string>();
   for (const url of parsed) {
     const identity = `${url.origin}${url.pathname}`;
-    if (visited.has(identity)) return emptyResolution();
+    if (visited.has(identity)) return emptyResolution("redirect_loop");
     visited.add(identity);
   }
 
@@ -143,11 +164,11 @@ export function resolveDestinationSnapshot(input: DestinationResolverInput): Des
   }
 
   const sourceHost = source.hostname.toLowerCase();
-  if (!AGGREGATOR_ROOTS.some((root) => isHostOrSubdomain(sourceHost, root))) return emptyResolution();
+  if (!AGGREGATOR_ROOTS.some((root) => isHostOrSubdomain(sourceHost, root))) return emptyResolution("unsupported_source");
   const candidates = extractApplyCandidates(input.pageHtml, finalUrl, input.approvedEmployerDomains);
   if (candidates.length === 1) return { status: "resolved", method: "anchor", candidates, selected: candidates[0] };
-  if (candidates.length > 1) return { status: "ambiguous", method: "none", candidates, selected: null };
-  return { status: "unresolved", method: "none", candidates: [], selected: null };
+  if (candidates.length > 1) return { status: "ambiguous", method: "none", candidates, selected: null, diagnostic: "multiple_apply_candidates" };
+  return emptyResolution("no_apply_candidate");
 }
 
 export function destinationResolverInputForModel(resolution: DestinationResolution) {
@@ -298,4 +319,6 @@ function decodeEntities(value: string): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> { return Boolean(value && typeof value === "object" && !Array.isArray(value)); }
 
-function emptyResolution(): DestinationResolution { return { status: "unresolved", method: "none", candidates: [], selected: null }; }
+function emptyResolution(diagnostic: DestinationDiagnostic): DestinationResolution {
+  return { status: "unresolved", method: "none", candidates: [], selected: null, diagnostic };
+}
