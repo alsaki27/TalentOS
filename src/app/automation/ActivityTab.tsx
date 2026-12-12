@@ -1,3 +1,4 @@
+import Link from "next/link";
 import styles from "./page.module.css";
 import type { AutomationActivityEvent } from "@/lib/automationTypes";
 import { formatTime, readable } from "./shared";
@@ -27,7 +28,7 @@ export function ActivityTab({ events, filters, onFilters, onApply }: {
     {sorted?.map(event => <article className={styles.event} key={event.id}>
       <strong>{readable(event.eventType)}</strong>
       <span> · {readable(event.stage)} · {event.actorType}{event.automationId ? ` · ${event.automationId}` : ""}</span>
-      <p className={styles.meta}>{formatTime(event.createdAt)} · Ticket {event.applicationId} · Candidate {event.candidateId}</p>
+      <p className={styles.meta}>{formatTime(event.createdAt)} · Ticket <Link href={`/automation/tickets/${encodeURIComponent(event.applicationId)}`}>{event.applicationId}</Link> · Candidate {event.candidateId}</p>
     </article>)}
   </section>;
 }

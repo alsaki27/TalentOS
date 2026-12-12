@@ -6,6 +6,7 @@ import styles from "./page.module.css";
 import type {
   AutomationActivityEvent, AutomationControlState, AutomationOverview, AutomationPilotCandidate,
 } from "@/lib/automationTypes";
+import type { PilotReadiness } from "@/lib/automationReadinessTypes";
 import { aiApplyAnswerMatcherRequest, findAiApplyAnswerMatchForSuggestion } from "@/lib/aiApplyAnswerMatcher";
 import { parseAiApplyAnswerDraftPrefill, type AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
 import { ActivityTab, type ActivityFilters } from "./ActivityTab";
@@ -38,6 +39,8 @@ export default function AutomationPage() {
   const [pilotForm, setPilotForm] = useState<PilotFormState>({ candidateId: "", note: "" });
   const [pilot, setPilot] = useState<AutomationPilotCandidate[] | null>(null);
   const [pilotError, setPilotError] = useState("");
+  const [readiness, setReadiness] = useState<PilotReadiness | null>(null);
+  const [readinessError, setReadinessError] = useState("");
   const [agentEdits, setAgentEdits] = useState<Record<string, AgentEdit>>({});
   const [confidences, setConfidences] = useState<Record<string, number | null>>({});
   const [savingAgent, setSavingAgent] = useState<string | null>(null);
@@ -79,6 +82,16 @@ export default function AutomationPage() {
       setPilot(data.candidates ?? []);
       setPilotError("");
     } catch (cause) { setPilotError(cause instanceof Error ? cause.message : "Could not load pilot candidates."); }
+  }, []);
+
+  const loadReadiness = useCallback(async () => {
+    try {
+      const response = await fetch("/api/automation/readiness", { cache: "no-store" });
+      const data = await readJson(response);
+      if (!response.ok) throw new Error(data.error || "Could not load pilot readiness.");
+      setReadiness(data as PilotReadiness);
+      setReadinessError("");
+    } catch (cause) { setReadinessError(cause instanceof Error ? cause.message : "Could not load pilot readiness."); }
   }, []);
 
   const loadAgentConfidences = useCallback(async () => {
@@ -126,10 +139,10 @@ export default function AutomationPage() {
 
   useEffect(() => {
     if (tab === "Needs you") void loadDesk().catch(cause => setError(cause instanceof Error ? cause.message : "Could not load AE tickets."));
-    if (tab === "Controls" && canEdit) void loadPilot();
+    if (tab === "Controls" && canEdit) { void loadPilot(); void loadReadiness(); }
     if (tab === "Agents" && canEdit) void loadAgentConfidences();
     if (tab === "Activity") void loadActivity({ applicationId: "", candidateId: "" });
-  }, [tab, canEdit, loadDesk, loadPilot, loadAgentConfidences, loadActivity]);
+  }, [tab, canEdit, loadDesk, loadPilot, loadReadiness, loadAgentConfidences, loadActivity]);
 
   async function send(url: string, method: string, body: unknown) {
     const response = await fetch(url, { method, headers: JSON_HEADERS, body: JSON.stringify(body) });
@@ -266,7 +279,8 @@ export default function AutomationPage() {
       {tab === "Needs you" && <NeedsYouTab desk={desk} suggestions={suggestions} pending={pendingId}
         draftPrefills={draftPrefills} onClaim={claimAnswerTicket} onDecide={decideSuggestion} />}
       {tab === "Controls" && overview && <ControlsTab controls={overview.controls} canEdit={canEdit} prompt={promptProps}
-        pilot={pilot} pilotError={pilotError} pilotForm={pilotForm} onPilotForm={setPilotForm} />}
+        pilot={pilot} pilotError={pilotError} pilotForm={pilotForm} onPilotForm={setPilotForm}
+        readiness={readiness} readinessError={readinessError} />}
       {tab === "Agents" && overview && <AgentsTab agents={overview.agents} canEdit={canEdit} edits={agentEdits}
         savingId={savingAgent} onEdit={(id, edit) => setAgentEdits(current => ({ ...current, [id]: edit }))}
         onSave={id => void saveAgent(id)} />}

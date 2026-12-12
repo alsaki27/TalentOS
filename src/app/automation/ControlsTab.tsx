@@ -1,11 +1,53 @@
+import { useState } from "react";
 import styles from "./page.module.css";
 import type { AutomationControlState, AutomationPilotCandidate } from "@/lib/automationTypes";
+import type { PilotReadiness } from "@/lib/automationReadinessTypes";
+import { ReadinessPanel } from "./ReadinessPanel";
 import { ReasonPrompt } from "./ReasonPrompt";
 import { formatTime, type PromptProps } from "./shared";
 
 export interface PilotFormState { candidateId: string; note: string }
 
-export function ControlsTab({ controls, canEdit, prompt, pilot, pilotError, pilotForm, onPilotForm }: {
+interface FoundCandidate { id: string; name: string | null; status?: string | null; pipeline_stage?: string | null }
+
+// Looks candidates up by name with the existing candidates API, so an admin can
+// pick a pilot candidate instead of pasting an ID. Picking only fills the form.
+function CandidateFinder({ onPick }: { onPick: (candidate: FoundCandidate) => void }) {
+  const [term, setTerm] = useState("");
+  const [results, setResults] = useState<FoundCandidate[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function search() {
+    const query = term.trim();
+    if (!query) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(`/api/candidates?search=${encodeURIComponent(query)}&pageSize=8`, { cache: "no-store" });
+      if (!response.ok) throw new Error("Candidate search failed.");
+      const body = await response.json() as { items?: FoundCandidate[] };
+      setResults(body.items ?? []);
+    } catch (caught) {
+      setResults(null); setError(caught instanceof Error ? caught.message : "Candidate search failed.");
+    } finally { setBusy(false); }
+  }
+  return <div>
+    <label htmlFor="pilot-candidate-search">Find candidate by name</label>
+    <input id="pilot-candidate-search" value={term} onChange={event => setTerm(event.target.value)}
+      onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void search(); } }} />
+    <div className={styles.actions}>
+      <button type="button" className={styles.secondary} disabled={busy || !term.trim()} onClick={() => void search()}>{busy ? "Searching…" : "Search"}</button>
+    </div>
+    {error && <p className={styles.error} role="alert">{error}</p>}
+    {results && !results.length && <p>No candidates match.</p>}
+    {results?.map(candidate => <div className={styles.actions} key={candidate.id}>
+      <button type="button" className={styles.secondary} onClick={() => { onPick(candidate); setResults(null); }}>
+        {candidate.name ?? candidate.id}{candidate.pipeline_stage ? ` · ${candidate.pipeline_stage}` : ""}{candidate.status ? ` · ${candidate.status}` : ""}
+      </button>
+    </div>)}
+  </div>;
+}
+
+export function ControlsTab({ controls, canEdit, prompt, pilot, pilotError, pilotForm, onPilotForm, readiness = null, readinessError }: {
   controls: AutomationControlState[];
   canEdit: boolean;
   prompt: PromptProps;
@@ -13,9 +55,12 @@ export function ControlsTab({ controls, canEdit, prompt, pilot, pilotError, pilo
   pilotError?: string;
   pilotForm: PilotFormState;
   onPilotForm: (next: PilotFormState) => void;
+  readiness?: PilotReadiness | null;
+  readinessError?: string;
 }) {
   if (!canEdit) return <p className={styles.notice} role="status">Only admins and managers can change controls.</p>;
   return <div>
+    <ReadinessPanel readiness={readiness} error={readinessError} />
     <section className={styles.section} aria-label="Automation controls">
       <div className={styles.heading}><h2>Controls</h2></div>
       <p className={styles.help}>The environment is the ceiling; this page is the dial. A control is on only when both allow it and AI Apply is not paused.</p>
@@ -63,6 +108,8 @@ export function ControlsTab({ controls, canEdit, prompt, pilot, pilotError, pilo
         </article>;
       })}
       <div className={styles.addForm}>
+        <CandidateFinder onPick={candidate => onPilotForm({ ...pilotForm, candidateId: candidate.id,
+          note: pilotForm.note || (candidate.name ?? "") })} />
         <label htmlFor="pilot-candidate-id">Candidate ID</label>
         <input id="pilot-candidate-id" value={pilotForm.candidateId}
           onChange={event => onPilotForm({ ...pilotForm, candidateId: event.target.value })} />
