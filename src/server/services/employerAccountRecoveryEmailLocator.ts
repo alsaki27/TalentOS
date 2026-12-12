@@ -13,6 +13,8 @@ export type RecoveryEmailEvidence = {
 };
 export type RecoveryEmailResult = { status: "verified"; evidence: RecoveryEmailEvidence }
   | { status: "unverified" | "unavailable" };
+export type RecoveryMessageContent = { status: "verified"; text: string; html: string }
+  | { status: "unavailable" | "unverified" };
 export type RecoveryEmailScope = {
   ticketId: string; sourceObservationId: string; mailboxAccountId: string;
   candidateId: string; recipient: string; portalDomain: string; requestedAt: string;
@@ -235,6 +237,46 @@ export async function locateEmployerAccountRecoveryEmail(target: RecoveryEmailTa
     return matches.length === 1 ? { status: "verified", evidence: matches[0] } : { status: "unverified" };
   } catch {
     // gmailFetch errors can include provider text; never propagate or log it here.
+    return { status: "unavailable" };
+  }
+}
+
+/** Fetch the body only after the metadata-only matcher has uniquely verified it. The caller must discard it. */
+export async function readVerifiedEmployerAccountRecoveryMessage(
+  target: RecoveryEmailTarget,
+  evidence: RecoveryEmailEvidence,
+): Promise<RecoveryMessageContent> {
+  if (evidence.gmailMessageId.length > 128 || evidence.mailboxAccountId !== target.mailboxAccountId ||
+      evidence.ticketId !== target.ticketId || evidence.sourceObservationId !== target.sourceObservationId) return { status: "unverified" };
+  const account = await getDecryptedGmailAccount(target.mailboxAccountId);
+  const shared = account?.candidate_id === null && (await listActiveSharedGmailAccount())?.id === account.id;
+  if (!account || account.status !== "active" || !shared) return { status: "unverified" };
+  try {
+    const token = await ensureFreshAccessToken(account);
+    const params = new URLSearchParams({ format: "full" });
+    const message = await (await gmailFetch(`/messages/${encodeURIComponent(evidence.gmailMessageId)}?${params}`, token,
+      { signal: AbortSignal.timeout(8_000) })).json() as { id?: unknown; payload?: unknown };
+    if (message.id !== evidence.gmailMessageId || !message.payload || typeof message.payload !== "object") return { status: "unverified" };
+    const chunks: { mimeType: string; data: string }[] = [];
+    const visit = (part: unknown, depth: number): void => {
+      if (depth > 12 || chunks.length >= 50 || !part || typeof part !== "object") return;
+      const item = part as { mimeType?: unknown; body?: { data?: unknown }; parts?: unknown };
+      if (typeof item.mimeType === "string" && typeof item.body?.data === "string" && item.body.data.length <= 2_000_000) {
+        chunks.push({ mimeType: item.mimeType.toLowerCase(), data: item.body.data });
+      }
+      if (Array.isArray(item.parts)) for (const child of item.parts) visit(child, depth + 1);
+    };
+    visit(message.payload, 0);
+    let text = "";
+    let html = "";
+    for (const chunk of chunks) {
+      const decoded = Buffer.from(chunk.data, "base64url").toString("utf8");
+      if (chunk.mimeType === "text/plain") text = `${text}\n${decoded}`.slice(0, 1_000_000);
+      if (chunk.mimeType === "text/html") html = `${html}\n${decoded}`.slice(0, 1_000_000);
+    }
+    return text || html ? { status: "verified", text, html } : { status: "unverified" };
+  } catch {
+    // Never propagate Gmail responses, URLs, or body text into logs/errors.
     return { status: "unavailable" };
   }
 }
