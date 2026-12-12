@@ -7,7 +7,7 @@ vi.mock("@/server/db/neon", () => ({ query: mocks.query, queryOne: mocks.queryOn
 vi.mock("@/server/services/aiApplyTicketAnswers", () => ({
   getAiTicketQuestionsForApplications: mocks.answerQuestionsForApplications,
 }));
-import { aeHandoffAction, listAeAssist, pollBrowserHandoff, reportBrowserHandoff, workerHandoffAction } from
+import { aeHandoffAction, expireHandoffs, listAeAssist, pollBrowserHandoff, reportBrowserHandoff, workerHandoffAction } from
   "@/server/services/browserHandoffService";
 
 const requestId = "10000000-0000-4000-8000-000000000001";
@@ -80,6 +80,25 @@ it("shows assigned review work but rejects AE-triggered worker submission", asyn
     { gateKey, phase: "review", reason: "final_review_ready", origin: "https://www.linkedin.com", profileVersion: "v1" }))
     .rejects.toMatchObject({ status: 400 });
   expect(mocks.queryOne).not.toHaveBeenCalled();
+});
+
+it.each(["cancel", "unresolved"] as const)("lets an assigned AE close a parked gate as %s", async action => {
+  mocks.queryOne.mockResolvedValue({ id: ticketId, status: "unresolved" });
+  await expect(aeHandoffAction(ticketId, aeId, false, { action })).resolves.toMatchObject({ status: "unresolved" });
+  const sql = mocks.queryOne.mock.calls.at(-1)?.[0] as string;
+  expect(sql).toContain("t.status='parked'");
+  expect(sql).toContain("q.status='parked'");
+  expect(sql).toContain("status='needs_human'");
+  expect(mocks.queryOne.mock.calls.at(-1)?.[1]).toContain(action === "cancel" ? "parked_cancelled" : "parked_unresolved");
+});
+
+it("exposes handoff expiry for its scheduled route and enforces age and park-cycle caps", async () => {
+  mocks.query.mockResolvedValue([]);
+  await expireHandoffs();
+  const sql = mocks.query.mock.calls[0][0] as string;
+  expect(sql).toContain("t.created_at<=now()-interval '48 hours'");
+  expect(sql).toContain("e.action='park'");
+  expect(sql).toContain("parked_gate_exhausted");
 });
 
 it("keeps assigned review tickets visible before the live handoff flag or migration is enabled", async () => {

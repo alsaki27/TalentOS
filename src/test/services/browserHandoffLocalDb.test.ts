@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { it, expect, vi } from "vitest";
-import { aeHandoffAction, listAeAssist, pollBrowserHandoff, reportBrowserHandoff, workerHandoffAction } from
+import { aeHandoffAction, expireHandoffs, listAeAssist, pollBrowserHandoff, reportBrowserHandoff, workerHandoffAction } from
   "@/server/services/browserHandoffService";
 import { recordBrowserQueueResult } from "@/server/services/browserWorkerQueueService";
 
@@ -87,6 +87,42 @@ it.skipIf(!explicitlyLocal)("claims, focuses, resumes a gate, and audits a real 
     const parked = await client.query("SELECT status,lease_token_hash,lease_expires_at FROM browser_worker_queue_jobs WHERE id=$1", [requestId]);
     expect(parked.rows[0]).toMatchObject({ status: "parked", lease_token_hash: null, lease_expires_at: null });
     await expect(pollBrowserHandoff(request, next.ticketId)).rejects.toMatchObject({ status: 409 });
+
+    const cancelledRequest = randomUUID(), cancelledTicket = randomUUID(), cancelledApp = randomUUID();
+    await client.query(`INSERT INTO applications(id,candidate_id,job_id,ae_stage,application_stage,applied_at,ae_applied_at,app_number)
+      VALUES($1,$2,$3,'ready_for_application','ready_for_application',NULL,NULL,701)`, [cancelledApp,candidateId,jobId]);
+    await client.query(`INSERT INTO browser_worker_queue_jobs(id,worker_id,application_id,candidate_id,job_id,status,
+      lease_token_hash,lease_expires_at,profile_version,queue_lane,job_url,attempt)
+      VALUES($1,$2,$3,$4,$5,'parked',NULL,NULL,'v1','ai_apply','https://www.linkedin.com/jobs/view/789/',1)`,
+    [cancelledRequest,workerId,cancelledApp,candidateId,jobId]);
+    await client.query(`INSERT INTO browser_handoff_tickets(id,request_id,worker_id,attempt,gate_key,phase,reason,origin,
+      profile_version,status,deadline_at)
+      VALUES($1,$2,$3,1,$4,'gate','captcha_required','https://www.linkedin.com','v1','parked',now()+interval '24 hours')`,
+    [cancelledTicket,cancelledRequest,workerId,randomUUID()]);
+    const cancelled = await aeHandoffAction(cancelledTicket,aeId,false,{action:'cancel'});
+    expect(cancelled.status).toBe('unresolved');
+    const closed = await client.query(`SELECT q.status,q.result->>'reason' AS reason,a.applied_at,a.ae_applied_at,t.status AS handoff
+      FROM browser_worker_queue_jobs q JOIN applications a ON a.id=q.application_id
+      JOIN browser_handoff_tickets t ON t.request_id=q.id WHERE q.id=$1`, [cancelledRequest]);
+    expect(closed.rows[0]).toMatchObject({status:'needs_human',reason:'parked_cancelled',applied_at:null,ae_applied_at:null,handoff:'unresolved'});
+
+    const expiredRequest = randomUUID(), expiredTicket = randomUUID(), expiredApp = randomUUID();
+    await client.query(`INSERT INTO applications(id,candidate_id,job_id,ae_stage,application_stage,applied_at,ae_applied_at,app_number)
+      VALUES($1,$2,$3,'ready_for_application','ready_for_application',NULL,NULL,702)`, [expiredApp,candidateId,jobId]);
+    await client.query(`INSERT INTO browser_worker_queue_jobs(id,worker_id,application_id,candidate_id,job_id,status,
+      lease_token_hash,lease_expires_at,profile_version,queue_lane,job_url,attempt)
+      VALUES($1,$2,$3,$4,$5,'parked',NULL,NULL,'v1','ai_apply','https://www.linkedin.com/jobs/view/790/',1)`,
+    [expiredRequest,workerId,expiredApp,candidateId,jobId]);
+    await client.query(`INSERT INTO browser_handoff_tickets(id,request_id,worker_id,attempt,gate_key,phase,reason,origin,
+      profile_version,status,deadline_at,created_at)
+      VALUES($1,$2,$3,1,$4,'gate','captcha_required','https://www.linkedin.com','v1','parked',now()+interval '24 hours',now()-interval '49 hours')`,
+    [expiredTicket,expiredRequest,workerId,randomUUID()]);
+    await client.query(`INSERT INTO browser_handoff_events(ticket_id,actor_type,action,to_status)
+      VALUES($1,'worker','park','parked'),($1,'worker','park','parked'),($1,'worker','park','parked')`,[expiredTicket]);
+    await expireHandoffs();
+    const exhausted = await client.query(`SELECT q.status,q.result->>'reason' AS reason,t.status AS handoff
+      FROM browser_worker_queue_jobs q JOIN browser_handoff_tickets t ON t.request_id=q.id WHERE q.id=$1`, [expiredRequest]);
+    expect(exhausted.rows[0]).toMatchObject({status:'needs_human',reason:'parked_gate_exhausted',handoff:'expired'});
     await expect(recordBrowserQueueResult(request, requestId,
       { status: "needs_human", reason: "captcha_required" })).rejects.toMatchObject({ status: 409 });
     const otherJobId = randomUUID();

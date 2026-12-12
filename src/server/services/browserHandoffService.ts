@@ -6,7 +6,7 @@ const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const REASON = /^[a-z0-9_]{1,100}$/;
 const ACTIVE = "('queued','claimed','focus_requested','focused','resume_requested')";
 type Phase = "gate";
-type AeAction = "claim" | "focus" | "resume" | "unresolved" | "release" | "heartbeat";
+type AeAction = "claim" | "focus" | "resume" | "unresolved" | "cancel" | "release" | "heartbeat";
 type WorkerAction = "focused" | "resolved" | "verification_failed" | "closed" | "park";
 
 function enabled() {
@@ -34,16 +34,26 @@ function safeOrigin(value: unknown): string {
   return value;
 }
 
-async function expireHandoffs() {
+export async function expireHandoffs() {
   await query(`WITH stale AS (
-      SELECT q.id AS request_id,t.id AS ticket_id FROM browser_handoff_tickets t
+      SELECT q.id AS request_id,t.id AS ticket_id,
+        (t.created_at<=now()-interval '48 hours' OR
+         (SELECT count(*) FROM browser_handoff_events e JOIN browser_handoff_tickets prior ON prior.id=e.ticket_id
+           WHERE prior.request_id=t.request_id AND e.action='park')>=3) AS exhausted
+      FROM browser_handoff_tickets t
       JOIN browser_worker_queue_jobs q ON q.id=t.request_id
-      WHERE t.status='parked' AND t.deadline_at<=now() AND q.status='parked'
+      WHERE t.status='parked' AND q.status='parked' AND
+        (t.deadline_at<=now() OR t.created_at<=now()-interval '48 hours' OR
+         (SELECT count(*) FROM browser_handoff_events e JOIN browser_handoff_tickets prior ON prior.id=e.ticket_id
+           WHERE prior.request_id=t.request_id AND e.action='park')>=3)
       FOR UPDATE OF t,q
     ), closed AS (
       UPDATE browser_worker_queue_jobs q SET status='needs_human',completed_at=now(),
-        result='{"status":"needs_human","reason":"parked_gate_expired"}'::jsonb,
-        result_hash=encode(sha256(convert_to('{"status":"needs_human","reason":"parked_gate_expired"}','UTF8')),'hex')
+        result=jsonb_build_object('status','needs_human','reason',CASE
+          WHEN stale.exhausted THEN 'parked_gate_exhausted' ELSE 'parked_gate_expired' END),
+        result_hash=CASE WHEN stale.exhausted
+          THEN encode(sha256(convert_to('{"status":"needs_human","reason":"parked_gate_exhausted"}','UTF8')),'hex')
+          ELSE encode(sha256(convert_to('{"status":"needs_human","reason":"parked_gate_expired"}','UTF8')),'hex') END
       FROM stale WHERE q.id=stale.request_id RETURNING stale.ticket_id
     ), changed AS (
       UPDATE browser_handoff_tickets t SET status='expired',resolved_at=now(),updated_at=now()
@@ -135,6 +145,7 @@ export async function workerHandoffAction(request: Request, ticketId: string, in
     throw new BrowserWorkerQueueError(400, "Invalid worker handoff action");
   }
   if (action === "park") {
+    await expireHandoffs();
     const row = await queryOne<{ id: string; status: string }>(`WITH parked AS (
         UPDATE browser_worker_queue_jobs q SET status='parked',lease_token_hash=NULL,lease_expires_at=NULL
         FROM browser_handoff_tickets t,browser_worker_queue_workers w
@@ -142,11 +153,14 @@ export async function workerHandoffAction(request: Request, ticketId: string, in
           AND w.credential_hash=$2 AND w.revoked_at IS NULL AND q.lease_token_hash=$3
           AND q.status='leased' AND q.lease_expires_at>now() AND q.queue_lane='ai_apply'
           AND t.reason='captcha_required' AND t.status IN ${ACTIVE} AND t.deadline_at>now()
+          AND q.created_at>now()-interval '48 hours'
+          AND (SELECT count(*) FROM browser_handoff_events e JOIN browser_handoff_tickets prior ON prior.id=e.ticket_id
+            WHERE prior.request_id=q.id AND e.action='park')<3
         RETURNING q.id
       ), changed AS (
         UPDATE browser_handoff_tickets t SET status='parked',ae_user_id=NULL,ae_lease_expires_at=NULL,
           park_lease_token_hash=$3,
-          deadline_at=now()+interval '24 hours',updated_at=now()
+          deadline_at=LEAST(t.created_at+interval '48 hours',now()+interval '24 hours'),updated_at=now()
         FROM parked WHERE t.id=$1 AND t.request_id=parked.id RETURNING t.id,t.status
       ), event AS (
         INSERT INTO browser_handoff_events(ticket_id,actor_type,action,to_status)
@@ -265,8 +279,29 @@ export async function aeHandoffAction(ticketId: string, actor: string, manager: 
   await expireHandoffs();
   const body = bodyObject(input, ["action"]);
   const action = body.action as AeAction;
-  if (!["claim","focus","resume","unresolved","release","heartbeat"].includes(action)) {
+  if (!["claim","focus","resume","unresolved","cancel","release","heartbeat"].includes(action)) {
     throw new BrowserWorkerQueueError(400, "Invalid AE action");
+  }
+  if (action === "cancel" || action === "unresolved") {
+    const reason = action === "cancel" ? "parked_cancelled" : "parked_unresolved";
+    const parked = await queryOne<{ id: string; status: string }>(`WITH closed AS (
+        UPDATE browser_worker_queue_jobs q SET status='needs_human',completed_at=now(),
+          result=jsonb_build_object('status','needs_human','reason',$4::text),
+          result_hash=encode(sha256(convert_to('{"status":"needs_human","reason":"'||$4::text||'"}','UTF8')),'hex')
+        FROM browser_handoff_tickets t,applications a
+        WHERE t.id=$1 AND t.request_id=q.id AND a.id=q.application_id
+          AND t.status='parked' AND t.reason='captcha_required' AND q.status='parked'
+          AND ($3::boolean OR a.assigned_to_user_id IS NULL OR a.assigned_to_user_id=$2)
+        RETURNING t.id,q.id AS request_id
+      ), changed AS (
+        UPDATE browser_handoff_tickets t SET status='unresolved',ae_user_id=$2,resolved_at=now(),updated_at=now()
+        FROM closed WHERE t.id=closed.id RETURNING t.id,t.status
+      ), event AS (
+        INSERT INTO browser_handoff_events(ticket_id,actor_type,actor_id,action,to_status)
+        SELECT id,'ae',$2,$5,status FROM changed RETURNING id
+      ) SELECT id,status FROM changed`,
+      [uuid(ticketId, "handoff ticket"),uuid(actor, "AE"),manager,reason,action]);
+    if (parked) return { ticketId: parked.id, status: parked.status };
   }
   // A parked CAPTCHA is resumed only by a staff action. The old worker lease
   // stays invalid; the next claim receives a new token for the same snapshot.

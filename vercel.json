@@ -25,6 +25,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/browser-handoffs",
+      "schedule": "*/15 * * * *"
+    },
+    {
       "path": "/api/cron/job-ceo",
       "schedule": "30 9 * * *"
     }

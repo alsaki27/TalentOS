@@ -78,7 +78,7 @@ export default function AeAssistPage() {
     return () => clearInterval(timer);
   }, []);
 
-  async function action(ticket: Handoff, next: "claim" | "focus" | "resume" | "release" | "unresolved") {
+  async function action(ticket: Handoff, next: "claim" | "focus" | "resume" | "release" | "unresolved" | "cancel") {
     if (busy.current) return;
     busy.current = true;
     setPending(ticket.id); setError(""); setNotice("");
@@ -164,6 +164,8 @@ export default function AeAssistPage() {
           <div className={styles.actions}>
             <Link href={`/application-queue?applicationId=${encodeURIComponent(ticket.application_id)}`}>Review application</Link>
             {ticket.status === "parked" && !held && <button disabled={busyRow} onClick={() => void action(ticket,"resume")}>Challenge done, resume ticket</button>}
+            {ticket.status === "parked" && !held && <button className={styles.secondary} disabled={busyRow} onClick={() => void action(ticket,"unresolved")}>Mark unresolved</button>}
+            {ticket.status === "parked" && !held && <button className={styles.secondary} disabled={busyRow} onClick={() => void action(ticket,"cancel")}>Move to manual application</button>}
             {!ticket.ae_user_id && ticket.status === "queued" && <button disabled={busyRow} onClick={() => void action(ticket,"claim")}>Claim & open live tab</button>}
             {mine && ticket.status === "claimed" && <button disabled={busyRow} onClick={() => void action(ticket,"focus")}>Open live tab</button>}
             {mine && ticket.status === "focused" && ticket.phase === "gate" && <button disabled={busyRow} onClick={() => void action(ticket,"resume")}>Done, verify & resume</button>}

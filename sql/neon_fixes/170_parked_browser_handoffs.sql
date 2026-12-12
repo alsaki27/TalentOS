@@ -7,17 +7,8 @@ ALTER TABLE browser_worker_queue_jobs
 ALTER TABLE browser_handoff_tickets
   ADD COLUMN IF NOT EXISTS park_lease_token_hash text CHECK (park_lease_token_hash ~ '^[a-f0-9]{64}$');
 
-DO $$
-DECLARE constraint_name text;
-BEGIN
-  FOR constraint_name IN
-    SELECT conname FROM pg_constraint
-    WHERE conrelid = 'browser_worker_queue_jobs'::regclass AND contype = 'c'
-      AND pg_get_constraintdef(oid) LIKE '%status%'
-  LOOP
-    EXECUTE format('ALTER TABLE browser_worker_queue_jobs DROP CONSTRAINT %I', constraint_name);
-  END LOOP;
-END $$;
+ALTER TABLE browser_worker_queue_jobs
+  DROP CONSTRAINT IF EXISTS browser_worker_queue_jobs_status_check;
 
 ALTER TABLE browser_worker_queue_jobs
   ADD CONSTRAINT browser_worker_queue_park_status_check CHECK
@@ -30,17 +21,8 @@ ALTER TABLE browser_worker_queue_jobs
   ADD CONSTRAINT browser_worker_queue_park_pending_check CHECK
     (NOT parked_resume_pending OR (status='queued' AND attempt>0));
 
-DO $$
-DECLARE constraint_name text;
-BEGIN
-  FOR constraint_name IN
-    SELECT conname FROM pg_constraint
-    WHERE conrelid = 'browser_handoff_tickets'::regclass AND contype = 'c'
-      AND pg_get_constraintdef(oid) LIKE '%status%'
-  LOOP
-    EXECUTE format('ALTER TABLE browser_handoff_tickets DROP CONSTRAINT %I', constraint_name);
-  END LOOP;
-END $$;
+ALTER TABLE browser_handoff_tickets
+  DROP CONSTRAINT IF EXISTS browser_handoff_tickets_status_check;
 
 ALTER TABLE browser_handoff_tickets
   ADD CONSTRAINT browser_handoff_park_status_check CHECK (status IN
@@ -77,8 +59,9 @@ BEGIN
     RAISE EXCEPTION 'A parked ticket requires explicit resume';
   END IF;
   IF OLD.status='parked' AND NEW.status='needs_human' AND
-     (NEW.result->>'reason' IS DISTINCT FROM 'parked_gate_expired' OR NEW.completed_at IS NULL) THEN
-    RAISE EXCEPTION 'Only an expired parked gate may close without resume';
+     (NEW.result->>'reason' NOT IN ('parked_gate_expired','parked_gate_exhausted','parked_cancelled','parked_unresolved')
+       OR NEW.completed_at IS NULL) THEN
+    RAISE EXCEPTION 'A parked gate needs an explicit terminal reason';
   END IF;
   IF OLD.status='parked' AND NEW.status='queued' AND
      (NOT NEW.parked_resume_pending OR NEW.lease_token_hash IS NOT NULL OR NEW.lease_expires_at IS NOT NULL) THEN
