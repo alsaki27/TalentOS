@@ -3,7 +3,9 @@ import { queryOne, sql } from "@/server/db/neon";
 import { encryptSecret, decryptSecret, isEncryptionAvailable } from "@/server/security/secretCrypto";
 import { listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
 import { locateEmployerAccountRecoveryEmail, readVerifiedEmployerAccountRecoveryMessage } from "@/server/services/employerAccountRecoveryEmailLocator";
-import { extractEmailVerificationCodeCandidates, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
+import { extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
+import { readEmployerEmailVerificationCode } from "@/server/services/emailCodeReader";
+import { transitionAccountOrchestrator, type AccountOrchestratorState } from "@/server/services/accountOrchestrator";
 import { runRecoveryLinkSelector } from "@/server/services/aiApplyAgents/recoveryLinkSelectorService";
 import { isExcludedRecoveryPortal } from "@/lib/ai/ai-apply-agents/recoveryLinkSelector";
 import { portalKey } from "@/lib/employerAccountObservation";
@@ -94,11 +96,15 @@ export async function requestEmployerAccountRecovery(request: Request, requestId
     ]);
     const created = result[1][0];
     if (!created) throw new BrowserWorkerQueueError(409, "Recovery is active, rate-limited, or the ticket is no longer eligible");
+    const initialState = body.kind === "password_reset"
+      ? transitionAccountOrchestrator("unknown", "reset_started")
+      : transitionAccountOrchestrator("signup_pending", "verification_started");
+    if (!initialState) throw new BrowserWorkerQueueError(409, "Recovery account state cannot transition safely");
     await sql().transaction(tx => [
       tx.query(`INSERT INTO employer_account_orchestrator_states(candidate_id,portal_origin,state,active_recovery_id,updated_at)
         VALUES($1::uuid,$2,$3,$4::uuid,now()) ON CONFLICT(candidate_id,portal_origin) DO UPDATE
         SET state=EXCLUDED.state,active_recovery_id=EXCLUDED.active_recovery_id,updated_at=now()`,
-        [job.candidate_id,origin,body.kind === "password_reset" ? "reset_pending" : "verification_pending",created.id]),
+        [job.candidate_id,origin,initialState,created.id]),
       tx.query(`INSERT INTO employer_account_recovery_events(recovery_id,request_id,actor_type,action)
         VALUES($1::uuid,$2::uuid,'worker','requested')`, [created.id,job.id]),
     ]);
@@ -164,6 +170,18 @@ async function storeSelectedSecret(row: RecoveryRequest, messageId: string, sour
   return Boolean(saved?.id);
 }
 
+async function blockRecoveryForHuman(row: RecoveryRequest, reason: "ambiguous_link" | "ambiguous_code"): Promise<void> {
+  await sql().transaction(tx => [
+    tx.query(`WITH changed AS (UPDATE employer_account_recovery_requests SET state='failed',failure_reason=$2,updated_at=now()
+        WHERE id=$1::uuid AND state='requested' RETURNING id,candidate_id,portal_origin,request_id),
+      event AS (INSERT INTO employer_account_recovery_events(recovery_id,request_id,actor_type,action)
+        SELECT id,request_id,'system','failed' FROM changed),
+      state AS (UPDATE employer_account_orchestrator_states SET state='blocked_human',active_recovery_id=NULL,updated_at=now()
+        WHERE candidate_id=(SELECT candidate_id FROM changed) AND portal_origin=(SELECT portal_origin FROM changed))
+      SELECT id FROM changed`, [row.id,reason]),
+  ]);
+}
+
 /** Worker reports that it pressed the portal's reset/resend control; the server finds and filters mail. */
 export async function reportEmployerRecoveryRequested(request: Request, requestId: unknown, rawRecoveryId: unknown) {
   const recoveryId = parseRecoveryId(rawRecoveryId);
@@ -190,7 +208,10 @@ export async function reportEmployerRecoveryRequested(request: Request, requestI
         const result = await runRecoveryLinkSelector({ portalOrigin: row.portal_origin, allowedLinkHosts: allowedLinkHosts(row.portal_origin),
           now: new Date().toISOString(), subjectKind: "password_reset", candidates: links },
           { candidateId: row.candidate_id, applicationId: row.application_id });
-        if (result.mode !== "auto" || result.outcome !== "ok" || !result.output?.candidateKey) return { status: "needs_human" as const };
+        if (result.mode !== "auto" || result.outcome !== "ok" || !result.output?.candidateKey) {
+          await blockRecoveryForHuman(row,"ambiguous_link");
+          return { status: "needs_human" as const };
+        }
         const candidate = links.filter(item => item.candidateKey === result.output!.candidateKey);
         if (candidate.length !== 1) throw new BrowserWorkerQueueError(409,"Recovery link selection was ambiguous");
         selected = candidate[0];
@@ -198,10 +219,14 @@ export async function reportEmployerRecoveryRequested(request: Request, requestI
       payloadKind = "reset_link";
       secret = selected.url;
     } else {
-      const codes = extractEmailVerificationCodeCandidates(content.text,content.html);
-      if (codes.length !== 1) return { status: "needs_human" as const };
+      const code = readEmployerEmailVerificationCode(content.text,content.html);
+      if (code.status === "needs_human") {
+        await blockRecoveryForHuman(row,"ambiguous_code");
+        return { status: "needs_human" as const };
+      }
+      if (code.status === "waiting") return { status: "waiting" as const };
       payloadKind = "verification_code";
-      secret = codes[0];
+      secret = code.code;
     }
     if (!await storeSelectedSecret(row,located.evidence.gmailMessageId,sourceObservationId,payloadKind,secret)) {
       throw new BrowserWorkerQueueError(409,"Recovery email is already consumed or expired");
@@ -285,6 +310,9 @@ export async function reportEmployerRecoveryOutcome(request: Request, requestId:
     if (success && row.kind==="password_reset" && !row.credential_version_id) throw new BrowserWorkerQueueError(409,"Reset password must be stored before sign-in verification");
     const credentialState = success ? "confirmed" : outcome === "rejected" ? "invalid" : "pending";
     const reason = success ? "completed" : "failed";
+    const fromState: AccountOrchestratorState = row.kind === "password_reset" ? "reset_pending" : "verification_pending";
+    const nextState = transitionAccountOrchestrator(fromState, success ? "verified" : outcome === "rejected" ? "rejected" : "captcha");
+    if (!nextState) throw new BrowserWorkerQueueError(409,"Recovery account state cannot transition safely");
     const result = await queryOne<{id:string}>(
       `WITH changed AS (UPDATE employer_account_recovery_requests SET state=$2,failure_reason=$3,updated_at=now(),
           completed_at=CASE WHEN $2='completed' THEN now() ELSE NULL END
@@ -300,12 +328,12 @@ export async function reportEmployerRecoveryOutcome(request: Request, requestId:
           CASE WHEN $4='confirmed' THEN 'credential_promoted' ELSE 'credential_invalidated' END
         FROM credential c JOIN changed ch ON true),
        state AS (INSERT INTO employer_account_orchestrator_states(candidate_id,portal_origin,state,active_recovery_id,updated_at)
-        SELECT candidate_id,portal_origin,CASE WHEN $2='completed' THEN 'active' ELSE 'blocked_human' END,NULL,now() FROM changed
+        SELECT candidate_id,portal_origin,$5,NULL,now() FROM changed
         ON CONFLICT(candidate_id,portal_origin) DO UPDATE SET state=EXCLUDED.state,active_recovery_id=NULL,updated_at=now()),
        recovery_event AS (INSERT INTO employer_account_recovery_events(recovery_id,request_id,actor_type,action)
         SELECT id,request_id,'worker',$2 FROM changed)
        SELECT id::text FROM changed`,
-      [row.id,reason,outcome==="needs_human"?"needs_human":success?null:"reset_rejected",credentialState]);
+      [row.id,reason,outcome==="needs_human"?"needs_human":success?null:"reset_rejected",credentialState,nextState]);
     if (!result) throw new BrowserWorkerQueueError(409,"Recovery outcome is no longer pending");
     if (row.kind==="email_verification" && success) {
       await queryOne(`UPDATE candidate_employer_accounts SET state='signup_confirmed',updated_at=now()
