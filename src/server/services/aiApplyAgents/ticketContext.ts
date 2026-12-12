@@ -83,6 +83,49 @@ export async function getWorkerResultQuestions(input: {
   return rows.map(row => cleanText(row.question, 240)).filter(Boolean);
 }
 
+/** Read missing questions only from the latest eligible AI Apply worker attempt. */
+export async function getCurrentWorkerResultQuestions(input: {
+  requestId: string | null;
+  applicationId: string;
+  candidateId: string;
+}): Promise<string[]> {
+  const entries = await getCurrentWorkerResultQuestionEntries(input);
+  return entries.map(entry => entry.question);
+}
+
+/** Current worker-result questions with their original zero-based JSON indices. */
+export async function getCurrentWorkerResultQuestionEntries(input: {
+  requestId: string | null;
+  applicationId: string;
+  candidateId: string;
+}): Promise<Array<{ question: string; rawIndex: number }>> {
+  if (!input.requestId || !isUuid(input.requestId) || !isUuid(input.applicationId) || !isUuid(input.candidateId)) return [];
+  const rows = await query<{ question: string; rawIndex: number }>(
+    `SELECT item.value #>> '{}' AS question, (item.ordinality - 1)::int AS "rawIndex"
+       FROM applications a
+       JOIN LATERAL (
+         SELECT q.* FROM browser_worker_queue_jobs q
+          WHERE q.application_id=a.id
+          ORDER BY q.created_at DESC,q.id DESC LIMIT 1
+       ) q ON true
+       CROSS JOIN LATERAL jsonb_array_elements(
+         CASE WHEN jsonb_typeof(q.result->'missingQuestions')='array' THEN q.result->'missingQuestions' ELSE '[]'::jsonb END
+       ) WITH ORDINALITY AS item(value,ordinality)
+      WHERE a.id=$2::uuid AND a.candidate_id=$3::uuid
+        AND q.id=$1::uuid AND q.candidate_id=a.candidate_id AND q.job_id=a.job_id
+        AND q.queue_lane='ai_apply' AND q.status='needs_human'
+        AND q.result->>'status'='needs_human'
+        AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
+        AND jsonb_typeof(item.value)='string'
+      ORDER BY item.ordinality LIMIT 20`,
+    [input.requestId,input.applicationId,input.candidateId],
+  );
+  return rows.flatMap(row => {
+    const question = cleanText(row.question, 240);
+    return question ? [{ question, rawIndex: row.rawIndex }] : [];
+  });
+}
+
 /** Tests and write paths can invalidate stale ticket snapshots explicitly. */
 export function invalidateTicketContext(applicationId?: string): void {
   if (!applicationId) { contextCache.clear(); return; }

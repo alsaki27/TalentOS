@@ -19,6 +19,8 @@ import type { AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
 export type AiTicketQuestionsResult = {
   candidateId: string | null;
   questions: string[];
+  /** Raw positions in the worker result; kept parallel to questions after fact filtering. */
+  questionIndices?: number[];
   runId?: string;
   missingQuestionChoices?: ReportedQuestionChoices[];
   answerMatches?: AiApplyAnswerMatchSuggestion[];
@@ -60,7 +62,14 @@ async function deriveTicketQuestions(
   facts: Awaited<ReturnType<typeof listCandidateApplicationFacts>>,
   globalAnswerSnapshot?: Awaited<ReturnType<typeof listGlobalApplicationAnswers>>,
 ) {
-  const reported = [...new Set(run.questions.filter(q => typeof q === "string" && q.trim() && q.length <= 400))];
+  const reportedEntries: Array<{ question: string; rawIndex: number }> = [];
+  const seenQuestions = new Set<string>();
+  run.questions.forEach((question, rawIndex) => {
+    if (typeof question !== "string" || !question.trim() || question.length > 400 || seenQuestions.has(question)) return;
+    seenQuestions.add(question);
+    reportedEntries.push({ question, rawIndex });
+  });
+  const reported = reportedEntries.map(entry => entry.question);
   const choiceReports = parseReportedQuestionChoices(run.choice_reports, reported);
   if (!choiceReports) return null;
   const choicesByKey = new Map(choiceReports.map(report => [applicationQuestionKey(report.question), report]));
@@ -70,13 +79,16 @@ async function deriveTicketQuestions(
   for (const key of choicesByKey.keys()) screeningReportedAt.set(key, new Date(run.completed_at).getTime());
   const pending = await pendingReportedQuestions(run.candidate_id, profile, facts, reported, screeningReportedAt, choicesByKey,
     globalAnswerSnapshot);
-  return { reported, choiceReports, pending: reported.filter(q => pending.has(q)) };
+  const pendingEntries = reportedEntries.filter(entry => pending.has(entry.question));
+  return { reported, choiceReports, pending: pendingEntries.map(entry => entry.question),
+    pendingQuestionIndices: pendingEntries.map(entry => entry.rawIndex) };
 }
 
 export async function getAiTicketQuestions(applicationId: string) {
   const data = await ticketQuestions(applicationId);
   const choices = data?.choiceReports.filter(report => data.pending.includes(report.question)) ?? [];
   return { candidateId: data?.run.candidate_id ?? null, questions: data?.pending ?? [],
+    ...(data && data.pending.length ? { questionIndices: data.pendingQuestionIndices } : {}),
     ...(data && data.pending.length ? { runId: data.run.id } : {}),
     ...(data && choices.length ? { missingQuestionChoices: choices } : {}),
   };
@@ -112,7 +124,8 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
     if (!questionData) continue;
     const choices = questionData.choiceReports.filter(report => questionData.pending.includes(report.question));
     if (!questionData.pending.length) continue;
-    results.set(run.application_id, { candidateId: run.candidate_id, questions: questionData.pending, runId: run.id,
+    results.set(run.application_id, { candidateId: run.candidate_id, questions: questionData.pending,
+      questionIndices: questionData.pendingQuestionIndices, runId: run.id,
       ...(choices.length ? { missingQuestionChoices: choices } : {}),
     });
 
@@ -161,7 +174,12 @@ export async function isAiRunAnswerSetReady(applicationId: string, runId: string
     Date.parse(f.reviewedAt) > new Date(data.run.completed_at).getTime());
 }
 
-export async function approveAiTicketAnswer(applicationId: string, actor: string, input: unknown) {
+export async function approveAiTicketAnswer(applicationId: string, actor: string, input: unknown, matchDecision?: {
+  suggestionId: string;
+  matchIndex: number;
+  sourceType: "candidate_fact" | "global_answer";
+  sourceId: string;
+}) {
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       Object.keys(input).some(key => !["question", "valueType", "answer", "runId", "applyGlobally"].includes(key))) {
     throw new BrowserWorkerQueueError(400, "Provide a question and a typed answer.");
@@ -209,12 +227,19 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
         $16,$15,$5,$6,'known',$7::jsonb,'document',$10,$13::uuid,'approved',$13::uuid,now()
       FROM ticket WHERE ticket.candidate_id=$2 AND ticket.id=$3 AND ticket.questions ? $4
         AND ticket.choice_reports IS NOT DISTINCT FROM $14::jsonb
+        AND ($17::uuid IS NULL OR NOT EXISTS (SELECT FROM ai_apply_answer_match_decisions
+          WHERE suggestion_id=$17::uuid AND match_index=$18::smallint))
         AND ((CAST($8 AS uuid) IS NULL AND NOT EXISTS (SELECT FROM active) AND
           (SELECT COUNT(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$2) < 500)
           OR ((SELECT count(*) FROM active)=1 AND EXISTS (
             SELECT FROM active WHERE id=$8 AND revision=$9 AND disposition <> 'declined')))
       ON CONFLICT (id,revision) DO NOTHING RETURNING id
-      ) SELECT id, false AS "globalApplied", false AS "globalConflict" FROM candidate_insert`;
+      ), match_decision AS (
+        INSERT INTO ai_apply_answer_match_decisions(suggestion_id,match_index,source_type,source_id,decided_by)
+        SELECT $17::uuid,$18::smallint,$19,$20::uuid,$13::uuid FROM candidate_insert WHERE $17::uuid IS NOT NULL
+        ON CONFLICT (suggestion_id,match_index) DO NOTHING RETURNING suggestion_id
+      ) SELECT id, false AS "globalApplied", false AS "globalConflict",
+          EXISTS (SELECT FROM match_decision) AS "matchDecisionSaved" FROM candidate_insert`;
   const globalSaveSql = `WITH ticket AS (${currentBlock}), latest AS (
         SELECT DISTINCT ON (id) id, revision, review_state, disposition FROM candidate_application_facts
         WHERE candidate_id = $2 AND section <> $12 AND question_key = ANY($11::text[]) ORDER BY id, revision DESC
@@ -231,11 +256,17 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
         $16,$15,$5,$6,'known',$7::jsonb,'document',$10,$13::uuid,'approved',$13::uuid,now()
       FROM ticket WHERE ticket.candidate_id=$2 AND ticket.id=$3 AND ticket.questions ? $4
         AND ticket.choice_reports IS NOT DISTINCT FROM $14::jsonb
+        AND ($18::uuid IS NULL OR NOT EXISTS (SELECT FROM ai_apply_answer_match_decisions
+          WHERE suggestion_id=$18::uuid AND match_index=$19::smallint))
         AND ((CAST($8 AS uuid) IS NULL AND NOT EXISTS (SELECT FROM active) AND
           (SELECT COUNT(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$2) < 500)
           OR ((SELECT count(*) FROM active)=1 AND EXISTS (
             SELECT FROM active WHERE id=$8 AND revision=$9 AND disposition <> 'declined')))
       ON CONFLICT (id,revision) DO NOTHING RETURNING id
+      ), match_decision AS (
+        INSERT INTO ai_apply_answer_match_decisions(suggestion_id,match_index,source_type,source_id,decided_by)
+        SELECT $18::uuid,$19::smallint,$20,$21::uuid,$13::uuid FROM candidate_insert WHERE $18::uuid IS NOT NULL
+        ON CONFLICT (suggestion_id,match_index) DO NOTHING RETURNING suggestion_id
       ), global_saved AS (
         INSERT INTO global_application_answers
           (question,question_key,value_kind,answer_value,source_ref,revision,state,created_by_user_id,updated_by_user_id)
@@ -255,33 +286,43 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
         RETURNING id
       ) SELECT (SELECT id FROM candidate_insert LIMIT 1) AS id,
           (EXISTS (SELECT FROM candidate_insert) AND NOT EXISTS (SELECT FROM global_conflict)) AS "globalApplied",
-          (EXISTS (SELECT FROM candidate_insert) AND EXISTS (SELECT FROM global_conflict)) AS "globalConflict"`;
+          (EXISTS (SELECT FROM candidate_insert) AND EXISTS (SELECT FROM global_conflict)) AS "globalConflict",
+          EXISTS (SELECT FROM match_decision) AS "matchDecisionSaved"`;
   const saveParams = [applicationId, run.candidate_id, run.id, draft.question, applicationQuestionKey(draft.question), draft.valueKind,
     JSON.stringify(draft.value), previous?.id ?? null, previous?.revision ?? null, draft.sourceRef, aliases,
     APPLICATION_PROFILE_NOTES_SECTION, actor, run.choice_reports == null ? null : JSON.stringify(run.choice_reports),
     previous?.question ?? draft.question, previous?.section ?? draft.section];
-  const save = (queryText: string, params: unknown[]) => sql().transaction<{ id: string | null; globalApplied: boolean; globalConflict: boolean }[]>(tx => [
+  const matchParams = [matchDecision?.suggestionId ?? null, matchDecision?.matchIndex ?? null,
+    matchDecision?.sourceType ?? null, matchDecision?.sourceId ?? null];
+  const candidateSaveParams = [...saveParams, ...matchParams];
+  const globalSaveParams = [...saveParams, applicationQuestionKey(draft.question), ...matchParams];
+  const save = (queryText: string, params: unknown[]) => sql().transaction<{ id: string | null; globalApplied: boolean; globalConflict: boolean; matchDecisionSaved: boolean }[]>(tx => [
+    tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0)) WHERE $2::boolean",
+      [`answer-match:${matchDecision?.suggestionId ?? ""}:${matchDecision?.matchIndex ?? ""}`, !!matchDecision]),
     tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0)) WHERE $2::boolean", [applicationQuestionKey(draft.question), applyGlobally]),
     tx.query("SELECT id FROM applications WHERE id = $1 FOR UPDATE", [applicationId]),
     tx.query("SELECT id FROM candidates WHERE id = $1 FOR UPDATE", [run.candidate_id]),
     tx.query<{ id: string | null; globalApplied: boolean; globalConflict: boolean }[]>(queryText, params),
   ]);
-  let resultRows: { id: string | null; globalApplied: boolean; globalConflict: boolean }[];
+  let resultRows: { id: string | null; globalApplied: boolean; globalConflict: boolean; matchDecisionSaved: boolean }[];
   let globalUnavailable = false;
   try {
-    const [, , , rows] = await save(applyGlobally ? globalSaveSql : candidateSaveSql,
-      applyGlobally ? [...saveParams, applicationQuestionKey(draft.question)] : saveParams);
+    const [, , , , rows] = await save(applyGlobally ? globalSaveSql : candidateSaveSql,
+      applyGlobally ? globalSaveParams : candidateSaveParams);
     resultRows = rows;
   } catch (cause) {
     if (!applyGlobally || (cause as { code?: string } | null)?.code !== "42P01") throw cause;
     // Keep the candidate-scoped answer even if the optional global-library
     // migration has not been enabled on this deployment yet.
-    const [, , , rows] = await save(candidateSaveSql, saveParams);
+    const [, , , , rows] = await save(candidateSaveSql, candidateSaveParams);
     resultRows = rows;
     globalUnavailable = true;
   }
   const saved = resultRows[0];
   if (!saved?.id) throw new BrowserWorkerQueueError(409, "The ticket or answer changed. Refresh before approving.");
+  if (matchDecision && !saved.matchDecisionSaved) {
+    throw new BrowserWorkerQueueError(409, "This answer suggestion was already decided. Refresh the ticket.");
+  }
   await deliverAiApplyStaffNotices({candidates:[run.candidate_id], answersChanged:true});
   const { afterAiAnswerApproval } = await import('./aiApplyStaffRecovery');
   await afterAiAnswerApproval(run.candidate_id,actor);

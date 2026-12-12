@@ -12,7 +12,7 @@ import { proposeAiApplyReceiptMatch } from "./receiptMatcherService";
 import { runFactReplyParser } from "./factReplyParserService";
 import { runAiApplyReviewChecker } from "./reviewCheckerService";
 import type { DestinationFetch } from "@/lib/ai/ai-apply-agents/destinationResolver";
-import { buildTicketContext, getWorkerResultQuestions } from "./ticketContext";
+import { buildTicketContext, getCurrentWorkerResultQuestionEntries, getCurrentWorkerResultQuestions, getWorkerResultQuestions } from "./ticketContext";
 import { emitTicketEvent } from "./ticketEvents";
 import { isAiApplyAgentId, type AiApplyAgentId } from "./aiApplyAgentSettings";
 
@@ -428,9 +428,9 @@ async function handleCandidateQuestionRequested(item: AiApplyOutboxItem): Promis
   if (!Number.isSafeInteger(questionIndex) || (questionIndex as number) < 0) {
     throw new IncompleteHandlerInput("No selected question index on the AE request.");
   }
-  const questions = await getWorkerResultQuestions({ requestId: item.request_id,
+  const questions = await getCurrentWorkerResultQuestionEntries({ requestId: item.request_id,
     applicationId: item.application_id, candidateId: item.candidate_id });
-  const question = questions[questionIndex as number];
+  const question = questions.find(entry => entry.rawIndex === questionIndex)?.question;
   if (!question) throw new IncompleteHandlerInput("Selected question is no longer present in the bound worker result.");
   const identity = await queryOne<{ candidateName: string }>(
     `SELECT c.name AS "candidateName" FROM applications a JOIN candidates c ON c.id=a.candidate_id
@@ -494,8 +494,13 @@ async function handleCandidateReplyIngested(item: AiApplyOutboxItem): Promise<Ai
   const request = await queryOne<{ result: Record<string, unknown> }>(
     `SELECT result FROM browser_worker_queue_jobs WHERE id=$1::uuid AND application_id=$2::uuid AND candidate_id=$3::uuid LIMIT 1`,
     [questionRequestId, item.application_id, item.candidate_id]);
-  const labels = Array.isArray(request?.result?.missingQuestions) ? request.result.missingQuestions : [];
-  const rawChoices = Array.isArray(request?.result?.missingQuestionChoices) ? request.result.missingQuestionChoices : [];
+  const labels = await getCurrentWorkerResultQuestions({ requestId: questionRequestId,
+    applicationId: item.application_id, candidateId: item.candidate_id });
+  if (!labels.length) throw new IncompleteHandlerInput("Bound candidate question request is no longer the current eligible worker attempt.");
+  // Keep this read as an independent event binding check; the immutable result must
+  // still exist for the request even if a later worker attempt started meanwhile.
+  if (!request) throw new IncompleteHandlerInput("Bound candidate question request is unavailable.");
+  const rawChoices = Array.isArray(request.result?.missingQuestionChoices) ? request.result.missingQuestionChoices : [];
   const questions = [...new Set(indices)].flatMap(index => {
     const label = labels[index];
     if (typeof label !== "string" || !label.trim()) return [];

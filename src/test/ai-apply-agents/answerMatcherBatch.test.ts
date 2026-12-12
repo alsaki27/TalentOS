@@ -41,7 +41,7 @@ describe("answer matcher batch integration", () => {
     expect(result.get(task.applicationId)).toEqual([{
       question: "Can you work evenings?", answer: "Yes", valueKind: "option", sourceQuestion: "Available evenings",
       sourceType: "candidate_fact", confidence: 0.99, runId: "run-current", workerRunId: task.runId,
-      suggestionId: "suggest-current",
+      questionIndex: 0, sourceId: "fact-evening", suggestionId: "suggest-current",
     }]);
     expect(mocks.run).toHaveBeenCalledTimes(1);
   });
@@ -53,7 +53,7 @@ describe("answer matcher batch integration", () => {
     }]);
     const result = await getAnswerMatcherSuggestionsForBatch([task]);
     expect(result.get(task.applicationId)?.[0]).toMatchObject({ answer: "Yes", runId: "run-current",
-      workerRunId: task.runId, suggestionId: "suggest-current" });
+      workerRunId: task.runId, questionIndex: 0, sourceId: "fact-evening", suggestionId: "suggest-current" });
     expect(mocks.run).not.toHaveBeenCalled();
   });
 

@@ -8,7 +8,7 @@ RUN_DIR="$ROOT/docs/ai-apply-agents/goal-runs"
 mkdir -p "$RUN_DIR"
 SUMMARY="$RUN_DIR/$RUN_ID.txt"
 DETAILS="$RUN_DIR/$RUN_ID"
-DETAILS="${TMPDIR:-/tmp}/ai-apply-goal-$RUN_ID"
+DETAILS="$RUN_DIR/${RUN_ID}-details"
 mkdir -p "$DETAILS"
 exec > >(tee "$SUMMARY") 2>&1
 DB_SETUP_ERROR=""
@@ -113,14 +113,19 @@ check_t10() { npx vitest run src/test/ai-apply-agents/finalApplyInvariant.test.t
 check_t11() { node scripts/test-scheduled-logging-cron.mjs; }
 check_t12() { npx vitest run src/test/ai-apply-agents/migrations.localDb.test.ts; }
 check_t13() {
-  local head count failures
-  command -v gh >/dev/null 2>&1 || return 127
+  local head count failures gh_command
+  if command -v gh >/dev/null 2>&1; then gh_command="$(command -v gh)"
+  elif command -v gh.exe >/dev/null 2>&1; then gh_command="$(command -v gh.exe)"
+  elif [[ -x "/mnt/c/Program Files/GitHub CLI/gh.exe" ]]; then gh_command="/mnt/c/Program Files/GitHub CLI/gh.exe"
+  else return 127; fi
   head="$(git rev-parse HEAD)"
-  gh api "repos/alsaki27/TalentOS/commits/$head/check-runs" >"$DETAILS/T13-check-runs.json" || return $?
+  "$gh_command" api "repos/alsaki27/TalentOS/commits/$head/check-runs" >"$DETAILS/T13-check-runs.json" || return $?
   read -r count failures < <(node -e 'const a=require(process.argv[1]).check_runs||[]; console.log(a.length,a.filter(x=>x.conclusion!=="success").length)' "$DETAILS/T13-check-runs.json")
   [[ "$count" -gt 0 && "$failures" -eq 0 ]]
 }
-check_t14() { test -f docs/ai-apply-agents/BLOCKERS.md && rg -q 'Goal-loop checkpoint' docs/ai-apply-agents/PROGRESS.md && rg -q 'W8 90-day ATS-family counts:' docs/ai-apply-agents/PROGRESS.md; }
+check_t14() {
+  node -e 'const fs=require("node:fs"); const p=fs.readFileSync("docs/ai-apply-agents/PROGRESS.md","utf8"); process.exit(fs.existsSync("docs/ai-apply-agents/BLOCKERS.md") && p.includes("Goal-loop checkpoint") && p.includes("W8 90-day ATS-family counts:") ? 0 : 1)'
+}
 
 check T1 "typecheck and lint" check_t1
 check T2 "full Vitest suite" check_t2

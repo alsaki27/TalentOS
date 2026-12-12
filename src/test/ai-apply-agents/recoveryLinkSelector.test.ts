@@ -5,6 +5,7 @@ import {
   guardRecoveryLinkSelector,
   isExcludedRecoveryPortal,
   parseRecoveryLinkSelectorOutput,
+  recoveryLinkSelectorSystemPrompt,
   type RecoveryLinkSelectorInput,
 } from "@/lib/ai/ai-apply-agents/recoveryLinkSelector";
 
@@ -15,9 +16,9 @@ const input: RecoveryLinkSelectorInput = {
   now: "2026-12-12T12:00:00.000Z",
   candidates: [
     { candidateKey: key1, url: "https://auth.example.test/reset/fixture-link-material",
-      receivedAt: "2026-12-12T11:59:00.000Z", expiresAt: "2026-12-12T12:20:00.000Z", singleUseVerified: true },
+      receivedAt: "2026-12-12T11:59:00.000Z", expiresAt: "2026-12-12T12:20:00.000Z", approvedHostBinding: true },
     { candidateKey: "opaque-key-0002", url: "https://accounts.example.test/help",
-      receivedAt: "2026-12-12T11:59:00.000Z", expiresAt: "2026-12-12T12:20:00.000Z", singleUseVerified: true },
+      receivedAt: "2026-12-12T11:59:00.000Z", expiresAt: "2026-12-12T12:20:00.000Z", approvedHostBinding: true },
   ],
 };
 
@@ -35,11 +36,11 @@ describe("recovery link selector", () => {
     const safe = buildRecoveryLinkSelectorInput({ ...input, candidates: [
       ...input.candidates,
       { candidateKey: "expired-key-001", url: "https://auth.example.test/expired-fixture-link",
-        receivedAt: "2026-12-12T11:00:00Z", expiresAt: "2026-12-12T11:59:59Z", singleUseVerified: true },
+        receivedAt: "2026-12-12T11:00:00Z", expiresAt: "2026-12-12T11:59:59Z", approvedHostBinding: true },
       { candidateKey: "host-key-00001", url: "https://evil.example.invalid/fixture-link",
-        receivedAt: "2026-12-12T11:59:00Z", expiresAt: "2026-12-12T12:20:00Z", singleUseVerified: true },
+        receivedAt: "2026-12-12T11:59:00Z", expiresAt: "2026-12-12T12:20:00Z", approvedHostBinding: true },
       { candidateKey: "repeat-key-0001", url: "https://auth.example.test/repeated-fixture-link",
-        receivedAt: "2026-12-12T11:59:00Z", expiresAt: "2026-12-12T12:20:00Z", singleUseVerified: false },
+        receivedAt: "2026-12-12T11:59:00Z", expiresAt: "2026-12-12T12:20:00Z", approvedHostBinding: false },
     ] });
     expect(safe?.candidates.map((candidate) => candidate.candidateKey)).toEqual([key1, "opaque-key-0002"]);
   });
@@ -76,5 +77,11 @@ describe("recovery link selector", () => {
     expect(userText).not.toContain("https://");
     expect(userText).not.toContain("fixture-link-material");
     expect(userText).not.toContain("/reset");
+  });
+
+  it("does not claim host binding proves single-use or portal acceptance", () => {
+    const prompt = recoveryLinkSelectorSystemPrompt();
+    expect(prompt).toContain("Host binding does not prove that the portal will accept a link or that the link is single-use");
+    expect(prompt).not.toContain("verified as single-use");
   });
 });

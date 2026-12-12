@@ -169,8 +169,11 @@ export async function runAnswerMatcher(input: AnswerMatcherInput, context: CallC
     confidence: (output) => output.matches.filter((match) => match.sameMeaning).length
       ? Math.min(...output.matches.filter((match) => match.sameMeaning).map((match) => match.confidence)) : 0,
     suggestionKind: "answer_match",
-    suggestionPayload: (output) => ({ matches: output.matches.map((match, index) =>
-      `${index}|${match.factId ?? ""}|${match.globalAnswerId ?? ""}|${match.sameMeaning ? 1 : 0}|${match.confidence}`) }),
+    suggestionPayload: (output) => ({ matches: output.matches.map((match) => {
+      const index = bounded.questions.findIndex(question => normalizeApplicationQuestion(question.question) ===
+        normalizeApplicationQuestion(match.question));
+      return `${index}|${match.factId ?? ""}|${match.globalAnswerId ?? ""}|${match.sameMeaning ? 1 : 0}|${match.confidence}`;
+    }) }),
     evidence: (output) => ({ matchedCount: output.matches.filter((match) => match.sameMeaning).length }),
     maxTokens: 1600,
     timeoutMs: 30000,

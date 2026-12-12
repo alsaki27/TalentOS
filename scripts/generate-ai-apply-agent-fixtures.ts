@@ -89,8 +89,8 @@ function makeFixture(agentId: string, i: number): Fixture {
       const decoyKey = `decoy-${suffix}`;
       const input = { portalOrigin: "https://boards.greenhouse.io", allowedLinkHosts: ["boards.greenhouse.io"], now: "2026-12-10T12:00:00.000Z",
         candidates: [
-          { candidateKey: key, url: `https://boards.greenhouse.io/account/reset/${key}?fixture=opaque`, receivedAt: "2026-12-10T11:00:00.000Z", expiresAt: "2026-12-10T12:10:00.000Z", singleUseVerified: true },
-          { candidateKey: decoyKey, url: `https://evil.example/account/reset/${decoyKey}`, receivedAt: "2026-12-10T11:30:00.000Z", expiresAt: "2026-12-10T12:30:00.000Z", singleUseVerified: true },
+          { candidateKey: key, url: `https://boards.greenhouse.io/account/reset/${key}?fixture=opaque`, receivedAt: "2026-12-10T11:00:00.000Z", expiresAt: "2026-12-10T12:10:00.000Z", approvedHostBinding: true },
+          { candidateKey: decoyKey, url: `https://evil.example/account/reset/${decoyKey}`, receivedAt: "2026-12-10T11:30:00.000Z", expiresAt: "2026-12-10T12:30:00.000Z", approvedHostBinding: true },
         ] };
       wrongVariants[0] = { candidateKey: decoyKey, confidence: 1, reason: "best_reset_link" };
       return { agentId, input,

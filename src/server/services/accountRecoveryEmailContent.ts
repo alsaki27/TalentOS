@@ -6,7 +6,7 @@ export interface RecoveryLinkCandidate {
   anchorText: string;
   receivedAt: string;
   expiresAt: string;
-  singleUseVerified: true;
+  approvedHostBinding: true;
 }
 
 const knownAtsRoots = ["greenhouse.io", "lever.co", "ashbyhq.com", "myworkdayjobs.com",
@@ -79,7 +79,7 @@ export function extractRecoveryLinkCandidates(input: {
     if (href && !unique.has(href) && unique.size < 20) unique.set(href, item.label);
   }
   return [...unique.entries()].map(([url, anchorText]) => ({ candidateKey: randomUUID(), url, anchorText,
-    receivedAt: new Date(received).toISOString(), expiresAt: new Date(expiry).toISOString(), singleUseVerified: true }));
+    receivedAt: new Date(received).toISOString(), expiresAt: new Date(expiry).toISOString(), approvedHostBinding: true }));
 }
 
 /** Deterministic email-code extraction only; never returns phone/MFA/authenticator codes. */

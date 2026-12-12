@@ -25,6 +25,7 @@ type AnswerTicket = {
   application_id: string; app_number: number | null; candidate_id: string;
   candidate_name: string; job_title: string; company_name: string;
   assigned_to_user_id: string | null; assignee_name?: string | null; questions?: string[];
+  questionIndices?: number[];
   runId?: string; missingQuestionChoices?: ReportedQuestionChoices[];
   answerMatches?: AiApplyAnswerMatchSuggestion[];
 };
@@ -251,6 +252,7 @@ export default function AeAssistPage() {
           : <AiApplyTicketAnswer candidateId={ticket.candidate_id} applicationId={ticket.application_id}
               appNumber={ticket.app_number} requestedQuestion={null}
               initialCandidateId={ticket.candidate_id} initialQuestions={ticket.questions ?? []}
+              initialQuestionIndices={ticket.questionIndices ?? []}
               initialRunId={ticket.runId ?? null} initialMissingQuestionChoices={ticket.missingQuestionChoices ?? []}
               initialCanApplyGlobally={desk.canManageAssignments} initialAnswerMatches={ticket.answerMatches ?? []}
               draftPrefill={draftPrefills[ticket.application_id] ?? null} />}

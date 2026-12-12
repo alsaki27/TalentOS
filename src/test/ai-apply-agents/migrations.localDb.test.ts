@@ -12,14 +12,15 @@ const pool = enabled && hostAllowed ? new Pool({ connectionString }) : null;
 const migrationFiles = ["173_ai_apply_agents_catalog.sql", "174_ai_apply_agent_runtime.sql",
   "175_ai_apply_ticket_timeline_outbox.sql", "176_ai_apply_agent_hourly_caps.sql",
   "177_employer_account_recovery.sql", "178_ai_apply_destination_resolver.sql",
-  "179_ai_apply_candidate_question_threads.sql", "180_ai_apply_ticket_event_idempotency.sql"];
+  "179_ai_apply_candidate_question_threads.sql", "180_ai_apply_ticket_event_idempotency.sql",
+  "181_ai_apply_answer_match_decisions.sql"];
 
 suite("AI Apply catalog migrations (loopback PostgreSQL)", () => {
   it.skipIf(!enabled)("refuses any non-loopback database URL before connecting", () => {
     expect(hostAllowed).toBe(true);
   });
 
-  it.skipIf(!enabled || !hostAllowed)("applies migrations 173–180 twice and preserves owner configuration", async () => {
+  it.skipIf(!enabled || !hostAllowed)("applies migrations 173–181 twice and preserves owner configuration", async () => {
     const schema = `ai_apply_test_${randomUUID().replace(/-/g, "")}`;
     const client = await pool!.connect();
     try {
@@ -27,6 +28,7 @@ suite("AI Apply catalog migrations (loopback PostgreSQL)", () => {
       await client.query(`SET search_path TO ${schema}, public`);
       await client.query(`
         CREATE TABLE candidates (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
+        CREATE TABLE IF NOT EXISTS profiles (user_id uuid PRIMARY KEY);
         CREATE TABLE applications (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), candidate_id uuid NOT NULL REFERENCES candidates(id));
         CREATE TABLE browser_worker_queue_workers (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
         CREATE TABLE browser_worker_queue_jobs (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

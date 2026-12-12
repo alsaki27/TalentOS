@@ -9,7 +9,7 @@ export interface RecoveryLinkCandidate {
   anchorText?: string;
   receivedAt: string;
   expiresAt: string;
-  singleUseVerified: boolean;
+  approvedHostBinding: boolean;
 }
 
 export interface RecoveryLinkSelectorInput {
@@ -53,7 +53,7 @@ export function buildRecoveryLinkSelectorInput(input: RecoveryLinkSelectorInput)
   if (!portalHost || isExcludedRecoveryPortal(input.portalOrigin) || !Number.isFinite(now)) return null;
   const allowedHosts = new Set(input.allowedLinkHosts.map(normalizeHost).filter(Boolean));
   const safeCandidates = input.candidates.slice(0, 20).filter((candidate) => {
-    if (!/^[a-zA-Z0-9_-]{8,80}$/.test(candidate.candidateKey) || candidate.singleUseVerified !== true) return false;
+    if (!/^[a-zA-Z0-9_-]{8,80}$/.test(candidate.candidateKey) || candidate.approvedHostBinding !== true) return false;
     const hrefHost = parseHttpsHost(candidate.url);
     const receivedAt = Date.parse(candidate.receivedAt);
     const expiresAt = Date.parse(candidate.expiresAt);
@@ -111,14 +111,14 @@ export function guardRecoveryLinkSelector(
   const receivedAt = Date.parse(selected.receivedAt);
   const hrefHost = parseHttpsHost(selected.url);
   const allowedHosts = new Set(input.allowedLinkHosts.map(normalizeHost));
-  if (!selected.singleUseVerified || !hrefHost || ![...allowedHosts].some((allowed) => hrefHost === allowed || hrefHost.endsWith(`.${allowed}`)) ||
+  if (!selected.approvedHostBinding || !hrefHost || ![...allowedHosts].some((allowed) => hrefHost === allowed || hrefHost.endsWith(`.${allowed}`)) ||
       !Number.isFinite(now) || !Number.isFinite(expiresAt) || !Number.isFinite(receivedAt) ||
       expiresAt <= now || receivedAt > now) return { reject: "candidate_not_eligible" };
   return output;
 }
 
 export function recoveryLinkSelectorSystemPrompt(): string {
-  return "Select among candidates already deterministically verified as single-use password-reset links for the specified portal. Use only their opaque candidate keys, approved hostnames, and timestamps. Choose the newest eligible candidate when it is clearly the best option; otherwise return null with reason ambiguous or no_suitable_link. Never create or return a URL, path, query string, token, password, email, or other secret. This is a review suggestion only and never authorizes opening a link or changing an account password.";
+  return "Select among HTTPS link candidates already bound to an approved portal host and within the allowed time window. Host binding does not prove that the portal will accept a link or that the link is single-use. Use only opaque candidate keys, approved hostnames, and timestamps. Choose the newest eligible candidate when it is clearly the best option; otherwise return null with reason ambiguous or no_suitable_link. Never create or return a URL, path, query string, token, password, email, or other secret. This is a review suggestion only and never authorizes opening a link or changing an account password.";
 }
 
 function parseHttpsHost(value: string): string | null {

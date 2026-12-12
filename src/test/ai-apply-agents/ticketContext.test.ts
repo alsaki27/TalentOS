@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("@/server/db/neon", () => ({ query: mocks.query }));
 
-import { buildTicketContext, invalidateTicketContext, ticketContextDigest } from "@/server/services/aiApplyAgents/ticketContext";
+import { buildTicketContext, getCurrentWorkerResultQuestionEntries, getCurrentWorkerResultQuestions, invalidateTicketContext, ticketContextDigest } from "@/server/services/aiApplyAgents/ticketContext";
 
 const APP = "11111111-1111-4111-8111-111111111111";
 const CANDIDATE = "22222222-2222-4222-8222-222222222222";
@@ -54,5 +54,35 @@ describe("shared AI Apply ticket context", () => {
     await expect(buildTicketContext("not-a-uuid", ["job"])).rejects.toThrow("Invalid application id");
     const digest = ticketContextDigest({ applicationId: APP, candidateId: CANDIDATE, jobId: null });
     expect(digest).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("reads questions only from the latest current needs-human AI Apply attempt", async () => {
+    mocks.query.mockResolvedValueOnce([{ question: "What city?" }]);
+    const questions = await getCurrentWorkerResultQuestions({
+      requestId: "44444444-4444-4444-8444-444444444444", applicationId: APP, candidateId: CANDIDATE,
+    });
+    expect(questions).toEqual(["What city?"]);
+    const [statement, params] = mocks.query.mock.calls[0];
+    expect(statement).toContain("ORDER BY q.created_at DESC,q.id DESC LIMIT 1");
+    expect(statement).toContain("q.status='needs_human'");
+    expect(statement).toContain("q.queue_lane='ai_apply'");
+    expect(statement).toContain("q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')");
+    expect(params).toEqual(["44444444-4444-4444-8444-444444444444", APP, CANDIDATE]);
+  });
+
+  it("keeps raw question ordinality when non-string entries are filtered", async () => {
+    mocks.query.mockResolvedValueOnce([
+      { question: "Already approved?", rawIndex: 1 },
+      { question: "Still pending?", rawIndex: 3 },
+    ]);
+    const questions = await getCurrentWorkerResultQuestionEntries({
+      requestId: "44444444-4444-4444-8444-444444444444", applicationId: APP, candidateId: CANDIDATE,
+    });
+    expect(questions).toEqual([
+      { question: "Already approved?", rawIndex: 1 },
+      { question: "Still pending?", rawIndex: 3 },
+    ]);
+    expect(mocks.query.mock.calls[0][0]).toContain("jsonb_array_elements(");
+    expect(mocks.query.mock.calls[0][0]).toContain("(item.ordinality - 1)::int AS \"rawIndex\"");
   });
 });

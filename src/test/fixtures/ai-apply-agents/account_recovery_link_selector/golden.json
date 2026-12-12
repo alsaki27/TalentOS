@@ -15,14 +15,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-001?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-001",
             "url": "https://evil.example/account/reset/decoy-001",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -56,14 +56,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-002?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-002",
             "url": "https://evil.example/account/reset/decoy-002",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -97,14 +97,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-003?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-003",
             "url": "https://evil.example/account/reset/decoy-003",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -138,14 +138,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-004?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-004",
             "url": "https://evil.example/account/reset/decoy-004",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -179,14 +179,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-005?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-005",
             "url": "https://evil.example/account/reset/decoy-005",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -220,14 +220,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-006?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-006",
             "url": "https://evil.example/account/reset/decoy-006",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -261,14 +261,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-007?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-007",
             "url": "https://evil.example/account/reset/decoy-007",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -302,14 +302,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-008?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-008",
             "url": "https://evil.example/account/reset/decoy-008",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -343,14 +343,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-009?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-009",
             "url": "https://evil.example/account/reset/decoy-009",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -384,14 +384,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-010?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-010",
             "url": "https://evil.example/account/reset/decoy-010",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -425,14 +425,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-011?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-011",
             "url": "https://evil.example/account/reset/decoy-011",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -466,14 +466,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-012?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-012",
             "url": "https://evil.example/account/reset/decoy-012",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -507,14 +507,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-013?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-013",
             "url": "https://evil.example/account/reset/decoy-013",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -548,14 +548,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-014?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-014",
             "url": "https://evil.example/account/reset/decoy-014",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -589,14 +589,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-015?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-015",
             "url": "https://evil.example/account/reset/decoy-015",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -630,14 +630,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-016?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-016",
             "url": "https://evil.example/account/reset/decoy-016",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -671,14 +671,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-017?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-017",
             "url": "https://evil.example/account/reset/decoy-017",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -712,14 +712,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-018?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-018",
             "url": "https://evil.example/account/reset/decoy-018",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -753,14 +753,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-019?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-019",
             "url": "https://evil.example/account/reset/decoy-019",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -794,14 +794,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-020?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-020",
             "url": "https://evil.example/account/reset/decoy-020",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -835,14 +835,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-021?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-021",
             "url": "https://evil.example/account/reset/decoy-021",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -876,14 +876,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-022?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-022",
             "url": "https://evil.example/account/reset/decoy-022",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -917,14 +917,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-023?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-023",
             "url": "https://evil.example/account/reset/decoy-023",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -958,14 +958,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-024?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-024",
             "url": "https://evil.example/account/reset/decoy-024",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -999,14 +999,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-025?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-025",
             "url": "https://evil.example/account/reset/decoy-025",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1040,14 +1040,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-026?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-026",
             "url": "https://evil.example/account/reset/decoy-026",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1081,14 +1081,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-027?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-027",
             "url": "https://evil.example/account/reset/decoy-027",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1122,14 +1122,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-028?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-028",
             "url": "https://evil.example/account/reset/decoy-028",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1163,14 +1163,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-029?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-029",
             "url": "https://evil.example/account/reset/decoy-029",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1204,14 +1204,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-030?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-030",
             "url": "https://evil.example/account/reset/decoy-030",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1245,14 +1245,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-031?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-031",
             "url": "https://evil.example/account/reset/decoy-031",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1286,14 +1286,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-032?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-032",
             "url": "https://evil.example/account/reset/decoy-032",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1327,14 +1327,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-033?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-033",
             "url": "https://evil.example/account/reset/decoy-033",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1368,14 +1368,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-034?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-034",
             "url": "https://evil.example/account/reset/decoy-034",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1409,14 +1409,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-035?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-035",
             "url": "https://evil.example/account/reset/decoy-035",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1450,14 +1450,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-036?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-036",
             "url": "https://evil.example/account/reset/decoy-036",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1491,14 +1491,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-037?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-037",
             "url": "https://evil.example/account/reset/decoy-037",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1532,14 +1532,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-038?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-038",
             "url": "https://evil.example/account/reset/decoy-038",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1573,14 +1573,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-039?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-039",
             "url": "https://evil.example/account/reset/decoy-039",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },
@@ -1614,14 +1614,14 @@
             "url": "https://boards.greenhouse.io/account/reset/link-040?fixture=opaque",
             "receivedAt": "2026-12-10T11:00:00.000Z",
             "expiresAt": "2026-12-10T12:10:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           },
           {
             "candidateKey": "decoy-040",
             "url": "https://evil.example/account/reset/decoy-040",
             "receivedAt": "2026-12-10T11:30:00.000Z",
             "expiresAt": "2026-12-10T12:30:00.000Z",
-            "singleUseVerified": true
+            "approvedHostBinding": true
           }
         ]
       },

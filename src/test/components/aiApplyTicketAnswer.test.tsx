@@ -49,7 +49,7 @@ it("renders the one-click approved-answer reuse action only for the matching cur
   const match: AiApplyAnswerMatchSuggestion = {
     question: "Can you work evenings?", answer: "Yes", valueKind: "option", sourceQuestion: "Available evenings",
     sourceType: "candidate_fact", confidence: 0.99, runId: "matcher-run-1", workerRunId: "run-1",
-    suggestionId: "suggestion-1",
+    questionIndex: 0, sourceId: "fact-1", suggestionId: "suggestion-1",
   };
   const html = renderToStaticMarkup(createElement(AiApplyTicketAnswer, {
     candidateId: "candidate-1", applicationId: "application-1", appNumber: 1, requestedQuestion: null,

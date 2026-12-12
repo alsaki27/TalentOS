@@ -6,12 +6,15 @@ describe("answer matcher reuse request", () => {
     expect(aiApplyAnswerMatcherRequest({
       question: "Can you work evenings?", answer: "Yes", valueKind: "option",
       runId: "30000000-0000-4000-8000-000000000001", workerRunId: "40000000-0000-4000-8000-000000000001",
+      questionIndex: 2, sourceId: "60000000-0000-4000-8000-000000000001", sourceType: "candidate_fact",
       suggestionId: "50000000-0000-4000-8000-000000000001",
     })).toEqual({
       question: "Can you work evenings?", valueType: "option", answer: "Yes",
       runId: "40000000-0000-4000-8000-000000000001", applyGlobally: false,
       answerMatchSuggestionId: "50000000-0000-4000-8000-000000000001",
       answerMatchRunId: "30000000-0000-4000-8000-000000000001",
+      answerMatchIndex: 2, answerMatchSourceId: "60000000-0000-4000-8000-000000000001",
+      answerMatchSourceType: "candidate_fact",
     });
   });
 
@@ -19,6 +22,7 @@ describe("answer matcher reuse request", () => {
     const match = { question: "Can you work evenings?", answer: "Yes" as const, valueKind: "option" as const,
       sourceQuestion: "Evening availability", sourceType: "candidate_fact" as const, confidence: 0.98,
       runId: "30000000-0000-4000-8000-000000000001", workerRunId: "40000000-0000-4000-8000-000000000001",
+      questionIndex: 2, sourceId: "60000000-0000-4000-8000-000000000001",
       suggestionId: "50000000-0000-4000-8000-000000000001" };
     const tickets = [
       { application_id: "60000000-0000-4000-8000-000000000001", answerMatches: [match] },

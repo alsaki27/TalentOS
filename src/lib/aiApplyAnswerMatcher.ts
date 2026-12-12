@@ -11,6 +11,10 @@ export interface AiApplyAnswerMatchSuggestion {
   runId: string;
   /** Browser-worker queue request id whose questions were matched. */
   workerRunId: string;
+  /** Index in the worker run's pending question list. */
+  questionIndex: number;
+  /** Candidate fact or global answer row referenced by the matcher payload. */
+  sourceId: string;
   suggestionId: string;
 }
 
@@ -21,6 +25,9 @@ export function aiApplyAnswerMatcherRequest(input: {
   valueKind: ApplicationFactValueKind;
   runId: string;
   workerRunId: string;
+  questionIndex: number;
+  sourceId: string;
+  sourceType: "candidate_fact" | "global_answer";
   suggestionId: string;
 }) {
   return {
@@ -31,6 +38,9 @@ export function aiApplyAnswerMatcherRequest(input: {
     applyGlobally: false,
     answerMatchSuggestionId: input.suggestionId,
     answerMatchRunId: input.runId,
+    answerMatchIndex: input.questionIndex,
+    answerMatchSourceId: input.sourceId,
+    answerMatchSourceType: input.sourceType,
   };
 }
 

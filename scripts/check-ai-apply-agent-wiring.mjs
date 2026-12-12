@@ -169,6 +169,20 @@ function readProducedEventTypes(files, dispatcherPath) {
       });
       continue;
     }
+    // Some producers collect typed event inputs before passing them to the
+    // transaction helper (so the source row and events commit atomically).
+    // Recognize literal eventType fields in those emitter modules as well as
+    // inline emitTicketEvent(tx, { ... }) calls below.
+    const text = source.getFullText();
+    const isTicketEventEmitter = /\bemitTicketEvent\b/.test(text) && /from\s+["'][^"']*ticketEvents["']/.test(text);
+    if (isTicketEventEmitter) {
+      visit(source, node => {
+        if (!ts.isPropertyAssignment(node) || propertyName(node.name) !== "eventType") return;
+        const eventType = stringLiteral(node.initializer);
+        if (eventType) result.add(eventType);
+      });
+      continue;
+    }
     visit(source, node => {
       if (!ts.isCallExpression(node) || !["emitTicketEvent", "emitTicketEventFromRows"].includes(calleeName(node.expression))) return;
       const input = node.arguments[1];

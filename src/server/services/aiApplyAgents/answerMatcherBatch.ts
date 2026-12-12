@@ -33,6 +33,7 @@ interface CachedRun {
   suggestion_id: string | null;
   suggestion_status: string | null;
   payload: unknown;
+  decided_match_indexes: number[];
 }
 
 const MAX_NEW_RUNS_PER_BATCH = 3;
@@ -62,8 +63,11 @@ export async function getAnswerMatcherSuggestionsForBatch(
           r.mode, r.outcome, s.id AS suggestion_id, s.status AS suggestion_status, s.payload
        FROM ai_apply_agent_runs r
        LEFT JOIN LATERAL (
-         SELECT status, payload FROM ai_apply_agent_suggestions
-          WHERE run_id = r.id ORDER BY created_at DESC, id DESC LIMIT 1
+         SELECT s.status, s.payload,
+           ARRAY(SELECT d.match_index FROM ai_apply_answer_match_decisions d
+                  WHERE d.suggestion_id=s.id ORDER BY d.match_index) AS decided_match_indexes
+         FROM ai_apply_agent_suggestions s
+          WHERE s.run_id = r.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1
        ) s ON true
        WHERE r.automation_id = 'ai_apply_answer_matcher'
          AND r.application_id = ANY($1::uuid[])
@@ -80,7 +84,9 @@ export async function getAnswerMatcherSuggestionsForBatch(
       const prior = cachedByKey.get(`${task.applicationId}:${inputHash}`);
       if (prior) {
         const suggestions = prior.mode === "suggest" && prior.outcome === "ok" && prior.suggestion_status === "proposed"
-          ? materializeSuggestions(readStoredMatches(prior.payload, task), task, prior.run_id, prior.suggestion_id!)
+          ? materializeSuggestions(readStoredMatches(prior.payload, task,
+            new Set((prior.decided_match_indexes ?? []).map(Number))), task,
+            prior.run_id, prior.suggestion_id!)
           : [];
         if (suggestions.length) result.set(task.applicationId, suggestions);
         continue;
@@ -119,7 +125,7 @@ export async function getAnswerMatcherSuggestionsForBatch(
   return result;
 }
 
-function readStoredMatches(value: unknown, task: AnswerMatcherBatchTask): AnswerMatcherOutput["matches"] {
+function readStoredMatches(value: unknown, task: AnswerMatcherBatchTask, decidedIndexes: ReadonlySet<number>): AnswerMatcherOutput["matches"] {
   if (!value || typeof value !== "object" || Array.isArray(value)) return [];
   const matches = (value as Record<string, unknown>).matches;
   if (!Array.isArray(matches) || matches.length > 20) return [];
@@ -127,10 +133,12 @@ function readStoredMatches(value: unknown, task: AnswerMatcherBatchTask): Answer
   for (const encoded of matches) {
     if (typeof encoded !== "string") continue;
     const [indexText, factId, globalAnswerId, sameMeaningText, confidenceText] = encoded.split("|");
+    if (!/^(0|[1-9]\d*)$/.test(indexText ?? "")) continue;
     const index = Number(indexText);
     const confidence = Number(confidenceText);
     const question = task.input.questions[index]?.question;
-    if (!question || (sameMeaningText !== "1") || !Number.isFinite(confidence) || confidence < MIN_SUGGESTION_CONFIDENCE ||
+    if (!Number.isInteger(index) || index < 0 || index >= task.input.questions.length || decidedIndexes.has(index) ||
+      !question || (sameMeaningText !== "1") || !Number.isFinite(confidence) || confidence < MIN_SUGGESTION_CONFIDENCE ||
       (factId && globalAnswerId) || (!factId && !globalAnswerId)) continue;
     output.push({ question, factId: factId || null, globalAnswerId: globalAnswerId || null,
       sameMeaning: true, confidence, reason: "Reused a saved answer match proposal." });
@@ -154,6 +162,8 @@ function materializeSuggestions(
     if (!id || (match.factId && match.globalAnswerId)) continue;
     const answerSource = task.answerValues.get(id);
     if (!answerSource) continue;
+    const questionIndex = task.input.questions.findIndex(item => applicationQuestionKey(item.question) === applicationQuestionKey(question.question));
+    if (questionIndex < 0) continue;
     const choiceReport = choices.get(applicationQuestionKey(question.question));
     let answer = answerSource.value;
     let valueKind = answerSource.valueKind;
@@ -172,6 +182,8 @@ function materializeSuggestions(
       confidence: match.confidence,
       runId,
       workerRunId: task.runId,
+      questionIndex,
+      sourceId: id,
       suggestionId,
     });
   }

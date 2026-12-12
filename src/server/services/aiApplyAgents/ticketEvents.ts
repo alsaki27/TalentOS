@@ -68,15 +68,20 @@ export async function isTicketEventRecordingAvailable(): Promise<boolean> {
   tableCheckAt = Date.now();
   tableCheckPromise = (async () => {
     try {
-      const row = await queryOne<{ events: string | null; outbox: string | null; settings: string | null; idempotencyColumn: boolean }>(
+      const row = await queryOne<{ events: string | null; outbox: string | null; settings: string | null;
+        idempotencyColumn: boolean; idempotencyIndex: boolean }>(
         `SELECT to_regclass('ai_apply_ticket_events')::text AS events,
                 to_regclass('ai_apply_outbox')::text AS outbox,
                 to_regclass('ai_apply_agent_settings')::text AS settings,
                 EXISTS (SELECT 1 FROM pg_attribute
                          WHERE attrelid=to_regclass('ai_apply_ticket_events')
-                           AND attname='idempotency_key' AND NOT attisdropped) AS "idempotencyColumn"`,
+                           AND attname='idempotency_key' AND NOT attisdropped) AS "idempotencyColumn",
+                EXISTS (SELECT 1 FROM pg_index
+                         WHERE indexrelid=to_regclass('ai_apply_ticket_events_idempotency_key_idx')
+                           AND indrelid=to_regclass('ai_apply_ticket_events')
+                           AND indisunique AND indpred IS NOT NULL) AS "idempotencyIndex"`,
       );
-      const available = Boolean(row?.events && row.outbox && row.settings && row.idempotencyColumn);
+      const available = Boolean(row?.events && row.outbox && row.settings && row.idempotencyColumn && row.idempotencyIndex);
       if (!available && !warnedTableState) {
         warnedTableState = true;
         console.error("[AI Apply] Ticket event recording is enabled but required tables are missing; continuing without events.");

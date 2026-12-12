@@ -110,6 +110,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await db.client.query(await readFile("sql/neon_fixes/174_ai_apply_agent_runtime.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/181_ai_apply_answer_match_decisions.sql", "utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -170,20 +171,21 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
           ON CONFLICT(automation_id) DO NOTHING`);
         await client.query(await readFile("sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql", "utf8"));
         await client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
+        await client.query(await readFile("sql/neon_fixes/181_ai_apply_answer_match_decisions.sql", "utf8"));
         if (previousDatabaseUrl === undefined) vi.stubEnv("DATABASE_URL", undefined);
         else vi.stubEnv("DATABASE_URL", previousDatabaseUrl);
       }
     }
   });
 
-  it("fails open when event tables exist but migration 180 is missing its idempotency column", async () => {
+  it("fails open when event tables exist but migration 180's idempotency index is missing", async () => {
     const client = db.client!;
     const previousDatabaseUrl = process.env.DATABASE_URL;
     const isolatedUrl = new URL(url!);
     isolatedUrl.searchParams.set("options", `-c search_path=${schema}, public`);
     isolatedUrl.searchParams.set("application_name", "ai-apply-without-migration-180");
     vi.stubEnv("DATABASE_URL", isolatedUrl.toString());
-    await client.query("ALTER TABLE ai_apply_ticket_events DROP COLUMN idempotency_key");
+    await client.query("DROP INDEX ai_apply_ticket_events_idempotency_key_idx");
     let fixtureIds: { owner: string; posting: string; ticket: string; version: string; exportId: string; lane: string } | null = null;
     try {
       const f = await resetFixture("unsupported_open_control", false);
@@ -217,6 +219,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         }
       } finally {
         await client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
+        await client.query(await readFile("sql/neon_fixes/181_ai_apply_answer_match_decisions.sql", "utf8"));
         if (previousDatabaseUrl === undefined) vi.stubEnv("DATABASE_URL", undefined);
         else vi.stubEnv("DATABASE_URL", previousDatabaseUrl);
       }
@@ -362,6 +365,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     const client = db.client!;
     const f = await resetFixture("missing_required_answers", false);
     const suggestionRun = randomUUID();
+    const sourceFactId = randomUUID();
     try {
     const question = "Can you work the posted schedule?";
     const claim = await pollResetPool(f.workerKey, f.owner);
@@ -370,12 +374,16 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim!.leaseToken,
     }}), f.run, { status: "needs_human", reason: "missing_required_answers", missingQuestions: [question] });
     await client.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1", [f.ticket, actor]);
+    await client.query(`INSERT INTO candidate_application_facts(id,revision,candidate_id,section,question,question_key,
+      value_kind,disposition,answer_value,source_kind,source_ref,created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
+      VALUES($1,1,$2,'Screening','Available for posted schedule?','available for posted schedule?',
+        'boolean','known','true'::jsonb,'document','fixture-approved-answer',$3,'approved',$3,now())`, [sourceFactId, f.owner, actor]);
     const suggestionId = randomUUID();
     await client.query(`INSERT INTO ai_apply_agent_runs(id,automation_id,application_id,candidate_id,mode,prompt_version,outcome,summary)
       VALUES($1,'ai_apply_answer_matcher',$2,$3,'shadow','fixture','ok','{}')`, [suggestionRun, f.ticket, f.owner]);
     await client.query(`INSERT INTO ai_apply_agent_suggestions(id,run_id,automation_id,application_id,candidate_id,kind,payload,evidence,status)
       VALUES($1,$2,'ai_apply_answer_matcher',$3,$4,'answer_match',$5,'{}','proposed')`,
-      [suggestionId, suggestionRun, f.ticket, f.owner, JSON.stringify({ answer: true })]);
+      [suggestionId, suggestionRun, f.ticket, f.owner, JSON.stringify({ matches: [`0|${sourceFactId}||1|0.99`] })]);
 
     const login = vi.spyOn(auth, "requireCurrentUser").mockResolvedValue({
       context: { user: { id: actor }, profile: { user_id: actor, role: "application_engineer", role_variant: "application_engineer_grunter", is_active: true } },
@@ -384,10 +392,21 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     const send = () => approveAiApplyAnswer(new Request(`http://127.0.0.1/api/applications/${f.ticket}/ai-apply-answer`, {
       method: "POST", headers: { Origin: "http://127.0.0.1", "Content-Type": "application/json" },
       body: JSON.stringify({ question, valueType: "boolean", answer: true, runId: f.run, answerMatchRunId: suggestionRun,
-        applyGlobally: false, answerMatchSuggestionId: suggestionId }),
+        applyGlobally: false, answerMatchSuggestionId: suggestionId, answerMatchIndex: 0,
+        answerMatchSourceType: "candidate_fact", answerMatchSourceId: sourceFactId }),
     }), { params: { id: f.ticket } });
 
     try {
+      const tampered = await approveAiApplyAnswer(new Request(`http://127.0.0.1/api/applications/${f.ticket}/ai-apply-answer`, {
+        method: "POST", headers: { Origin: "http://127.0.0.1", "Content-Type": "application/json" },
+        body: JSON.stringify({ question, valueType: "boolean", answer: false, runId: f.run, answerMatchRunId: suggestionRun,
+          applyGlobally: false, answerMatchSuggestionId: suggestionId, answerMatchIndex: 0,
+          answerMatchSourceType: "candidate_fact", answerMatchSourceId: sourceFactId }),
+      }), { params: { id: f.ticket } });
+      expect(tampered.status).toBe(409);
+      expect((await client.query("SELECT count(*)::int AS n FROM candidate_application_facts WHERE candidate_id=$1 AND question=$2",
+        [f.owner, question])).rows[0].n).toBe(0);
+
       const first = await send();
       expect(first.status, await first.clone().text()).toBe(200);
       expect(await first.json()).toMatchObject({ approved: true });
@@ -396,6 +415,9 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         .toEqual([{ answer_value: true, review_state: "approved", reviewed_by_user_id: actor }]);
       expect((await client.query("SELECT status,decided_by FROM ai_apply_agent_suggestions WHERE id=$1", [suggestionId])).rows)
         .toEqual([{ status: "accepted", decided_by: actor }]);
+      expect((await client.query("SELECT suggestion_id,match_index,source_type,source_id,decided_by FROM ai_apply_answer_match_decisions WHERE suggestion_id=$1",
+        [suggestionId])).rows).toEqual([{ suggestion_id: suggestionId, match_index: 0, source_type: "candidate_fact",
+          source_id: sourceFactId, decided_by: actor }]);
 
       const firstReplacement = (await client.query(`SELECT id,status FROM browser_worker_queue_jobs
         WHERE application_id=$1 AND id<>$2 ORDER BY created_at DESC,id DESC LIMIT 1`, [f.ticket, f.run])).rows[0];
@@ -1164,7 +1186,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await reportQuestions((await pollResetPool(f.workerKey, f.owner))!, oldQuestion);
     const oldRun = await f.oldRun();
     const profileQuestions = async () => (await listMissingApplicationQuestions(f.owner, {}, [])).map(q => q.question);
-    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [oldQuestion], runId: f.run });
+    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [oldQuestion], questionIndices: [0], runId: f.run });
     expect(await profileQuestions()).toEqual([oldQuestion]);
 
     await resetAiApplyActivity(f.ticket, actor, await f.expected());
@@ -1175,7 +1197,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     const next = await pollResetPool(f.workerKey, f.owner);
     expect(next!.requestId).not.toBe(f.run);
     await reportQuestions(next!, nextQuestion);
-    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [nextQuestion], runId: next!.requestId });
+    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [nextQuestion], questionIndices: [0], runId: next!.requestId });
     expect(await profileQuestions()).toEqual([nextQuestion]);
     expect(await f.oldRun()).toEqual(oldRun);
   });
@@ -1200,7 +1222,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
     const readFacts = () => listCandidateApplicationFacts(f.owner);
     const ticket = () => getAiTicketQuestions(f.ticket);
-    expect(await ticket()).toEqual({ candidateId: f.owner, questions: [question], runId: f.run, missingQuestionChoices: [report] });
+    expect(await ticket()).toEqual({ candidateId: f.owner, questions: [question], questionIndices: [0], runId: f.run, missingQuestionChoices: [report] });
     expect(await listMissingApplicationQuestions(f.owner, {}, await readFacts())).toMatchObject([{
       applicationId: f.ticket, runId: f.run, jobId: f.posting, question, choices: report.choices, ambiguousChoices: report.ambiguousChoices,
     }]);

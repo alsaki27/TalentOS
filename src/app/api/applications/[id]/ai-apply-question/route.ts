@@ -7,7 +7,7 @@ import { queryOne } from "@/server/db/neon";
 import { BrowserWorkerQueueError } from "@/server/services/browserWorkerQueueService";
 import { readPrepareJson } from "@/server/services/browserWorkerPrepareService";
 import { emitCandidateQuestionRequested } from "@/server/services/aiApplyAgents/candidateQuestionRequest";
-import { getWorkerResultQuestions } from "@/server/services/aiApplyAgents/ticketContext";
+import { getCurrentWorkerResultQuestionEntries } from "@/server/services/aiApplyAgents/ticketContext";
 
 export const dynamic = "force-dynamic";
 type Params = { params: { id: string } };
@@ -35,9 +35,9 @@ export function POST(request: Request, { params }: Params) {
       throw new BrowserWorkerQueueError(403, "Only the assigned application engineer or a manager can request candidate questions.");
     }
     const requestId = (body as { requestId: string }).requestId;
-    const questions = await getWorkerResultQuestions({ requestId, applicationId: params.id, candidateId: ticket.candidateId });
+    const questions = await getCurrentWorkerResultQuestionEntries({ requestId, applicationId: params.id, candidateId: ticket.candidateId });
     const questionIndex = (body as { questionIndex: number }).questionIndex;
-    const question = questions[questionIndex];
+    const question = questions.find(entry => entry.rawIndex === questionIndex)?.question;
     if (!question) throw new BrowserWorkerQueueError(409, "The selected question is not part of this worker result.");
     const requested = await emitCandidateQuestionRequested({ applicationId: params.id, candidateId: ticket.candidateId,
       requestId, actorId: context.user.id, questionIndex });

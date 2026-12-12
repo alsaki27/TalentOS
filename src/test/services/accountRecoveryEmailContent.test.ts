@@ -14,7 +14,8 @@ describe("account recovery message extraction", () => {
       text: "https://boards.greenhouse.io/reset?token=fixtureA&sig=x",
     });
     expect(links).toHaveLength(1);
-    expect(links[0]).toMatchObject({ anchorText: "Reset your password", singleUseVerified: true });
+    expect(links[0]).toMatchObject({ anchorText: "Reset your password", approvedHostBinding: true });
+    expect(links[0]).not.toHaveProperty("singleUseVerified");
     expect(links[0].url).toContain("token=fixtureA");
     expect(links[0].expiresAt).toBe("2026-12-12T12:10:00.000Z");
   });

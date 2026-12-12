@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { aiApplyTicketAnswerNotice } from "@/lib/aiApplyTicketAnswerNotice";
 import { aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyTicketAnswerRequest } from "@/lib/aiApplyTicketAnswerRequest";
+import { rawWorkerQuestionIndex } from "@/lib/aiApplyQuestionIndex";
 import { APPLICATION_FACT_KINDS, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
 import { isGlobalApplicationAnswerQuestion } from "@/lib/globalApplicationAnswers";
 import { selectPendingTicketQuestion } from "@/lib/candidateAnswerNavigation";
@@ -20,6 +21,7 @@ const kindLabels: Record<ApplicationFactValueKind, string> = {
 type InitialAnswerData = {
   candidateId: string;
   questions: string[];
+  questionIndices: number[];
   runId: string | null;
   missingQuestionChoices: ReportedQuestionChoices[];
   canApplyGlobally: boolean;
@@ -33,6 +35,7 @@ type AiApplyTicketAnswerProps = {
   requestedQuestion: string | null;
   initialCandidateId?: string;
   initialQuestions?: string[];
+  initialQuestionIndices?: number[];
   initialRunId?: string | null;
   initialMissingQuestionChoices?: ReportedQuestionChoices[];
   initialCanApplyGlobally?: boolean;
@@ -41,19 +44,22 @@ type AiApplyTicketAnswerProps = {
 };
 
 export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, requestedQuestion,
-  initialCandidateId, initialQuestions, initialRunId, initialMissingQuestionChoices, initialCanApplyGlobally,
+  initialCandidateId, initialQuestions, initialQuestionIndices, initialRunId, initialMissingQuestionChoices, initialCanApplyGlobally,
   initialAnswerMatches, draftPrefill,
 }: AiApplyTicketAnswerProps) {
   const headingId = useId();
   const initialAnswerData = useRef<InitialAnswerData | null>(initialCandidateId !== undefined && initialQuestions !== undefined
     ? {
-      candidateId: initialCandidateId, questions: initialQuestions, runId: initialRunId ?? null,
+      candidateId: initialCandidateId, questions: initialQuestions,
+      questionIndices: initialQuestionIndices?.length === initialQuestions.length
+        ? initialQuestionIndices : initialQuestions.map((_, index) => index), runId: initialRunId ?? null,
       missingQuestionChoices: initialMissingQuestionChoices ?? [], canApplyGlobally: initialCanApplyGlobally === true,
       answerMatches: initialAnswerMatches ?? [],
     }
     : null);
   const hasInitialAnswerData = initialAnswerData.current !== null;
   const [questions, setQuestions] = useState<string[]>(() => initialAnswerData.current?.questions ?? []);
+  const [questionIndices, setQuestionIndices] = useState<number[]>(() => initialAnswerData.current?.questionIndices ?? []);
   const [portalOptions, setPortalOptions] = useState<ReportedQuestionChoices[]>(() => initialAnswerData.current?.missingQuestionChoices ?? []);
   const [runId, setRunId] = useState<string | null>(() => initialAnswerData.current?.runId ?? null);
   const [question, setQuestion] = useState(() => selectPendingTicketQuestion(initialAnswerData.current?.questions ?? [], requestedQuestion));
@@ -89,7 +95,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       setError("");
       setCanApplyGlobally(initial.canApplyGlobally);
       if (initial.candidateId !== candidateId) {
-        setQuestions([]); setQuestion(""); setPortalOptions([]); setRunId(null);
+        setQuestions([]); setQuestionIndices([]); setQuestion(""); setPortalOptions([]); setRunId(null);
         setAnswerMatches([]);
         setError("The linked ticket belongs to a different candidate.");
         setLoading(false);
@@ -97,6 +103,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       }
       const pending = [...initial.questions];
       setQuestions(pending);
+      setQuestionIndices([...initial.questionIndices]);
       setPortalOptions([...initial.missingQuestionChoices]);
       setRunId(initial.runId);
       setAnswerMatches([...initial.answerMatches]);
@@ -109,7 +116,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
     }
     setLoading(true); setError("");
     setCanApplyGlobally(false);
-    setQuestions([]); setQuestion("");
+    setQuestions([]); setQuestionIndices([]); setQuestion("");
     setPortalOptions([]); setRunId(null); setAnswerMatches([]);
     async function load() {
       try {
@@ -120,6 +127,8 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
         if (body.candidateId && body.candidateId !== candidateId) throw new Error("The linked ticket belongs to a different candidate.");
         const pending: string[] = body.questions;
         setQuestions(pending);
+        setQuestionIndices(Array.isArray(body.questionIndices) && body.questionIndices.length === pending.length
+          ? body.questionIndices : pending.map((_, index) => index));
         setPortalOptions(Array.isArray(body.missingQuestionChoices) ? body.missingQuestionChoices : []);
         setRunId(typeof body.runId === "string" ? body.runId : null);
         setAnswerMatches(Array.isArray(body.answerMatches) ? body.answerMatches : []);
@@ -187,7 +196,9 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
         body: JSON.stringify(requestBody) });
       const body = await res.json();
       if (!res.ok || body.approved !== true) throw new Error(body.error || "Could not approve the answer.");
+      const removedIndex = questions.findIndex(q => q === question);
       setQuestions(previous => previous.filter(q => q !== question));
+      setQuestionIndices(previous => previous.filter((_, index) => index !== removedIndex));
       setQuestion(""); setValue(""); setValueType("text");
       setRequiresCandidateConfirmation(false); setCandidateConfirmed(false);
       setReuseGlobally(false);
@@ -207,7 +218,9 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
         body: JSON.stringify(requestBody) });
       const body = await res.json();
       if (!res.ok || body.approved !== true) throw new Error(body.error || "Could not reuse the approved answer.");
+      const removedIndex = questions.findIndex(item => item === match.question);
       setQuestions(previous => previous.filter(item => item !== match.question));
+      setQuestionIndices(previous => previous.filter((_, index) => index !== removedIndex));
       setAnswerMatches(previous => previous.filter(item => item.question !== match.question));
       setQuestion(""); setValue(""); setValueType("text"); setReuseGlobally(false);
       setNotice(aiApplyTicketAnswerNotice(body, false));
@@ -216,8 +229,8 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   }
 
   async function requestCandidateQuestion() {
-    const questionIndex = questions.findIndex(item => item === question);
-    if (!runId || questionIndex < 0 || askingCandidate || askedRequests.includes(candidateQuestionRequestKey)) return;
+    const questionIndex = rawWorkerQuestionIndex(questions, questionIndices, question);
+    if (!runId || questionIndex === null || askingCandidate || askedRequests.includes(candidateQuestionRequestKey)) return;
     setAskingCandidate(true); setError(""); setNotice("");
     try {
       const res = await fetch(`/api/applications/${encodeURIComponent(applicationId)}/ai-apply-question`, {
