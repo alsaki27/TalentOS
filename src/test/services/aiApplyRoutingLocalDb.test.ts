@@ -102,11 +102,10 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }
     const originalAgeMigration = await readFile("sql/neon_fixes/160_easy_apply_original_posting_age.sql", "utf8");
     await db.client.query(originalAgeMigration.replaceAll("public.job_easy_apply_checks", `${schema}.job_easy_apply_checks`));
-    await db.client.query(`CREATE TABLE ai_automations(id text PRIMARY KEY);
-      CREATE TABLE ai_apply_agent_settings(automation_id text PRIMARY KEY REFERENCES ai_automations(id), mode text NOT NULL);
-      INSERT INTO ai_automations(id) VALUES ('ai_apply_answer_matcher'),('ai_apply_blocker_triage');
-      INSERT INTO ai_apply_agent_settings(automation_id,mode) VALUES
-        ('ai_apply_answer_matcher','shadow'),('ai_apply_blocker_triage','shadow')`);
+    await db.client.query(`CREATE TABLE ai_automations(id text PRIMARY KEY,group_label text);
+      INSERT INTO ai_automations(id,group_label) VALUES
+        ('ai_apply_answer_matcher','AI Apply Agents'),('ai_apply_blocker_triage','AI Apply Agents')`);
+    await db.client.query(await readFile("sql/neon_fixes/174_ai_apply_agent_runtime.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql", "utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
@@ -139,9 +138,12 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       expect((await client.query("SELECT status FROM browser_worker_queue_jobs WHERE id=$1", [f.run])).rows[0].status).toBe("needs_human");
 
       const reviewed = await updateApplication(f.ticket, {
+        review_status: "not_required",
         ae_reviewed_at: new Date().toISOString(), ae_reviewed_by_user_id: actor,
       });
       expect(reviewed.ae_reviewed_by_user_id).toBe(actor);
+      expect((await client.query(`SELECT requested_by,reason FROM browser_worker_queue_handoffs WHERE application_id=$1`, [f.ticket])).rows)
+        .toEqual([{ requested_by: actor, reason: "review_handoff_pending" }]);
       expect((await client.query(`SELECT to_regclass('ai_apply_ticket_events') AS events,
         to_regclass('ai_apply_outbox') AS outbox, to_regclass('ai_apply_agent_settings') AS settings`)).rows[0])
         .toEqual({ events: null, outbox: null, settings: null });

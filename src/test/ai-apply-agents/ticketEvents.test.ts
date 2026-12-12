@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { emitTicketEvent, emitTicketEventFromRows, sanitizeTicketEventPayload, type TicketEventInput, type TicketEventTransaction } from "@/server/services/aiApplyAgents/ticketEvents";
+import { subscribedAgents } from "@/server/services/aiApplyAgents/subscriptions";
 import { applicationUpdateStatement } from "@/server/repositories/applicationsRepository";
 
 const event: TicketEventInput = {
@@ -21,13 +22,13 @@ describe("AI Apply ticket timeline emitter", () => {
     expect(query.text).toContain("setting.mode <> 'off'");
     expect(query.text).toContain("ON CONFLICT (event_id, automation_id) DO NOTHING");
     expect(query.params[0]).toBe(event.applicationId);
-    expect(JSON.parse(String(query.params[9]))).toEqual(["ai_apply_answer_matcher", "ai_apply_blocker_triage", "ai_apply_answer_drafter"]);
+    expect(JSON.parse(String(query.params[9]))).toEqual(subscribedAgents("worker_result_stored"));
   });
 
   it("queues the posting screener for routed tickets", async () => {
     const tx = { query: vi.fn(async (text: string, params: unknown[]) => ({ text, params })) } as unknown as TicketEventTransaction;
     const query = await emitTicketEvent(tx, { ...event, stage: "queued", eventType: "ticket_routed", payload: { source: "ai_apply_queue" } }) as unknown as { params: unknown[] };
-    expect(JSON.parse(String(query.params[9]))).toEqual(["ai_apply_posting_screener"]);
+    expect(JSON.parse(String(query.params[9]))).toEqual(subscribedAgents("ticket_routed"));
   });
 
   it("still appends events with no subscribers but queues no agent ids", async () => {
@@ -76,7 +77,7 @@ describe("AI Apply ticket timeline emitter", () => {
     }
   });
 
-  it("preserves the pre-N1 review update SQL and parameters when event recording is off", () => {
+  it("preserves the pre-N1 review handoff SQL and parameters when event recording is off", () => {
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
     try {
@@ -87,9 +88,12 @@ describe("AI Apply ticket timeline emitter", () => {
         ae_reviewed_at: "2026-12-12T12:00:00.000Z",
         ae_reviewed_by_user_id: actor,
       });
-      expect(statement).toBe("UPDATE applications SET ae_stage = $1, application_stage = $2, ae_reviewed_at = $3, ae_reviewed_by_user_id = $4 WHERE id = $5 RETURNING *");
-      expect(values).toEqual(["ready_for_application", "ready_for_application", "2026-12-12T12:00:00.000Z", actor, event.applicationId]);
+      expect(statement).toContain("WITH previous AS MATERIALIZED");
+      expect(statement).toContain("INSERT INTO browser_worker_queue_handoffs(application_id, requested_by)");
+      expect(statement).toContain("SELECT changed.id, $6::uuid FROM changed JOIN previous");
+      expect(statement).not.toContain("event_source");
       expect(statement).not.toContain("ai_apply_ticket_events");
+      expect(values).toEqual(["ready_for_application", "ready_for_application", "2026-12-12T12:00:00.000Z", actor, event.applicationId, actor]);
     } finally {
       vi.unstubAllEnvs();
     }

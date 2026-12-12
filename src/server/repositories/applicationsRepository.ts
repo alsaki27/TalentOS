@@ -393,16 +393,16 @@ export function applicationUpdateStatement(
   const write = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1}${guard}${pdfGuard}${protectAi ? ` AND NOT (${manualApplyBlocked()})` : ""}`;
   // Also covers the evidence-PDF release transaction and the manager-review path.
   const reviewActor = input.ae_reviewed_by_user_id ?? (input.review_status === "approved" ? input.reviewed_by_user_id : null);
-  if (reviewActor && isAiApplyQueueEnabled() && recordTicketEvents) {
+  if (reviewActor && isAiApplyQueueEnabled()) {
     values.push(reviewActor);
     const reviewActorParam = values.length;
-    const eventCtes = emitTicketEventFromRows("event_source", {
+    const eventCtes = recordTicketEvents ? emitTicketEventFromRows("event_source", {
       stage: "ready_for_application",
       eventType: "review_ready",
       actorType: "ae",
       actorId: reviewActor,
-    }, values.length + 1);
-    values.push(...eventCtes.values);
+    }, values.length + 1) : null;
+    if (eventCtes) values.push(...eventCtes.values);
     return { statement: `WITH previous AS MATERIALIZED (
       SELECT id,COALESCE(application_stage,ae_stage) AS stage,review_status FROM applications WHERE id=$${keys.length + 1} FOR UPDATE
     ), changed AS (${write} AND EXISTS (SELECT 1 FROM previous) RETURNING *), handoff AS (
@@ -415,11 +415,11 @@ export function applicationUpdateStatement(
         AND applied_at IS NULL AND ae_applied_at IS NULL AND changed.review_status IN ('approved','not_required')
         AND COALESCE(source_type,'') <> 'custom_interview'
       ON CONFLICT(application_id) DO UPDATE SET requested_by=EXCLUDED.requested_by, created_at=now(),reason='review_handoff_pending'
-      RETURNING application_id
-    ), event_source AS (
+      ${eventCtes ? "RETURNING application_id" : ""}
+    )${eventCtes ? `, event_source AS (
       SELECT changed.id AS application_id, changed.candidate_id, NULL::text AS request_id
         FROM changed JOIN handoff ON handoff.application_id=changed.id
-    )${eventCtes.sql}
+    )${eventCtes.sql}` : ""}
     SELECT * FROM changed`, values };
   }
   return { statement: write + " RETURNING *", values };
