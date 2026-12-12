@@ -1,0 +1,9 @@
+# Cross-chat queue
+
+## M3 schema-only snapshot for the lab
+
+- Status: ready for the build chat to use.
+- The testing chat created `C:\Users\sakis\AppData\Local\Temp\talentos-prod-schema-only-20261212.sql` with `pg_dump --schema-only --no-owner --no-privileges` for the disposable lab database.
+- Snapshot: 454,613 bytes; SHA-256 `4F7D29606B9D5289710D4C386A549D4B51FA335512A8E2DE89CECCA69ADD6CA1`; zero `COPY` or `INSERT INTO` statements.
+- Use this file as schema input only. Apply migrations only after confirming the target database name is `talentos_m3_tests` and the server address is `127.0.0.1` on the lab PC.
+- The file is a local temporary artifact, not committed here. The operator can transfer it to `DESKTOP-P6QQ682` when the Stage 4 stack is ready.
