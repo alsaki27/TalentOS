@@ -2,17 +2,18 @@ import { describe, expect, it } from "vitest";
 import { subscribedAgents } from "@/server/services/aiApplyAgents/subscriptions";
 
 describe("AI Apply event subscriptions", () => {
-  it("dispatches answer drafting only for stored missing-answer results", () => {
+  it("dispatches matching from worker results, then drafting from unmatched matches", () => {
     expect(subscribedAgents("worker_result_stored")).toEqual([
-      "ai_apply_answer_matcher", "ai_apply_blocker_triage", "ai_apply_answer_drafter",
+      "ai_apply_answer_matcher", "ai_apply_blocker_triage", "ai_apply_review_checker",
     ]);
+    expect(subscribedAgents("agent_answer_matched")).toEqual(["ai_apply_answer_drafter"]);
   });
-  it("queues the posting screener after a ticket is routed", () => {
-    expect(subscribedAgents("ticket_routed")).toEqual(["ai_apply_posting_screener"]);
+  it("queues the posting screener and deterministic destination resolver after routing", () => {
+    expect(subscribedAgents("ticket_routed")).toEqual(["ai_apply_posting_screener", "ai_apply_destination_resolver"]);
   });
-  it("does not queue handlers for event types without a complete contract", () => {
-    for (const event of ["final_review_ready", "email_triaged", "candidate_question_requested", "candidate_reply_ingested"]) {
-      expect(subscribedAgents(event)).toEqual([]);
-    }
+  it("maps the question and confirmation mail source events to their read-only agents", () => {
+    expect(subscribedAgents("email_triaged")).toEqual(["ai_apply_receipt_matcher"]);
+    expect(subscribedAgents("candidate_question_requested")).toEqual(["ai_apply_fact_request_writer"]);
+    expect(subscribedAgents("candidate_reply_ingested")).toEqual(["ai_apply_fact_reply_parser"]);
   });
 });

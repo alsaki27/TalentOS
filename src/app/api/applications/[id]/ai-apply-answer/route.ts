@@ -47,19 +47,22 @@ export function POST(request: Request, { params }: Params) {
     const input = await readPrepareJson(request);
     let answerInput = input;
     let matchSuggestionId: string | null = null;
+    let matchRunId: string | null = null;
     if (input && typeof input === "object" && !Array.isArray(input) &&
         Object.prototype.hasOwnProperty.call(input, "answerMatchSuggestionId")) {
       const body = input as Record<string, unknown>;
       if (body.applyGlobally === true) throw new BrowserWorkerQueueError(400, "A matched answer can only be saved for this candidate.");
-      if (!isApplicationFactUuid(body.answerMatchSuggestionId) || !isApplicationFactUuid(body.runId)) {
-        throw new BrowserWorkerQueueError(400, "The answer match is not bound to a valid current run.");
+      if (!isApplicationFactUuid(body.answerMatchSuggestionId) || !isApplicationFactUuid(body.answerMatchRunId) ||
+          !isApplicationFactUuid(body.runId)) {
+        throw new BrowserWorkerQueueError(400, "The answer match is not bound to valid matcher and worker runs.");
       }
-      const currentSuggestion = await queryOne<{ id: string; status: string; decided_by: string | null }>(
-        `SELECT s.id,s.status,s.decided_by FROM ai_apply_agent_suggestions s
+      const currentSuggestion = await queryOne<{ id: string; run_id: string; status: string; decided_by: string | null }>(
+        `SELECT s.id,s.run_id::text AS run_id,s.status,s.decided_by FROM ai_apply_agent_suggestions s
           JOIN applications a ON a.id=s.application_id AND a.candidate_id=s.candidate_id
           WHERE s.id=$1 AND s.application_id=$2
+            AND s.run_id=$3::uuid
             AND s.automation_id='ai_apply_answer_matcher'`,
-        [body.answerMatchSuggestionId, params.id],
+        [body.answerMatchSuggestionId, params.id, body.answerMatchRunId],
       );
       if (!currentSuggestion) throw new BrowserWorkerQueueError(409, "This answer suggestion is no longer available. Refresh the ticket.");
       if (currentSuggestion.status === "accepted" && currentSuggestion.decided_by === context.user.id) {
@@ -69,7 +72,8 @@ export function POST(request: Request, { params }: Params) {
         throw new BrowserWorkerQueueError(409, "This answer suggestion is no longer available. Refresh the ticket.");
       }
       matchSuggestionId = body.answerMatchSuggestionId;
-      const { answerMatchSuggestionId: _suggestionId, ...stripped } = body;
+      matchRunId = body.answerMatchRunId;
+      const { answerMatchSuggestionId: _suggestionId, answerMatchRunId: _matcherRunId, ...stripped } = body;
       answerInput = stripped;
     }
     if (input && typeof input === "object" && !Array.isArray(input) &&
@@ -78,19 +82,19 @@ export function POST(request: Request, { params }: Params) {
     }
     const result = await approveAiTicketAnswer(params.id, context.user.id, answerInput);
     if (matchSuggestionId && result.approved === true && answerInput && typeof answerInput === "object" &&
-        typeof (answerInput as Record<string, unknown>).runId === "string") {
+        typeof (answerInput as Record<string, unknown>).runId === "string" && matchRunId) {
       const changed = await execute(
-        `UPDATE ai_apply_agent_suggestions SET status='accepted',decided_by=$3,decided_at=now()
-          WHERE id=$1 AND application_id=$2
+        `UPDATE ai_apply_agent_suggestions SET status='accepted',decided_by=$4,decided_at=now()
+          WHERE id=$1 AND application_id=$2 AND run_id=$3::uuid
             AND automation_id='ai_apply_answer_matcher' AND status='proposed'`,
-        [matchSuggestionId, params.id, context.user.id],
+        [matchSuggestionId, params.id, matchRunId, context.user.id],
       );
       if (changed.rowCount !== 1) {
         const saved = await queryOne<{ status: string; decided_by: string | null }>(
           `SELECT status,decided_by FROM ai_apply_agent_suggestions
-            WHERE id=$1 AND application_id=$2
+            WHERE id=$1 AND application_id=$2 AND run_id=$3::uuid
               AND automation_id='ai_apply_answer_matcher'`,
-          [matchSuggestionId, params.id],
+          [matchSuggestionId, params.id, matchRunId],
         );
         if (saved?.status !== "accepted" || saved.decided_by !== context.user.id) {
           throw new BrowserWorkerQueueError(409, "The answer was saved but the suggestion decision needs a refresh. Contact a manager if it remains pending.");

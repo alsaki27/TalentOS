@@ -37,7 +37,7 @@ describe("AI Apply ticket event feature gate", () => {
 
   it("checks all three tables and caches an available result", async () => {
     vi.stubEnv("AI_APPLY_TICKET_EVENTS_ENABLED", "true");
-    mocks.queryOne.mockResolvedValue({ events: "ai_apply_ticket_events", outbox: "ai_apply_outbox", settings: "ai_apply_agent_settings" });
+    mocks.queryOne.mockResolvedValue({ events: "ai_apply_ticket_events", outbox: "ai_apply_outbox", settings: "ai_apply_agent_settings", idempotencyColumn: true });
     const { isTicketEventRecordingAvailable } = await freshAvailabilityModule();
 
     await expect(isTicketEventRecordingAvailable()).resolves.toBe(true);
@@ -46,5 +46,41 @@ describe("AI Apply ticket event feature gate", () => {
     expect(mocks.queryOne.mock.calls[0][0]).toContain("to_regclass('ai_apply_ticket_events')");
     expect(mocks.queryOne.mock.calls[0][0]).toContain("to_regclass('ai_apply_outbox')");
     expect(mocks.queryOne.mock.calls[0][0]).toContain("to_regclass('ai_apply_agent_settings')");
+  });
+
+  it("fails open when migration 180 has not added the event idempotency column", async () => {
+    vi.stubEnv("AI_APPLY_TICKET_EVENTS_ENABLED", "true");
+    mocks.queryOne.mockResolvedValue({ events: "ai_apply_ticket_events", outbox: "ai_apply_outbox", settings: "ai_apply_agent_settings", idempotencyColumn: false });
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { isTicketEventRecordingAvailable } = await freshAvailabilityModule();
+
+    await expect(isTicketEventRecordingAvailable()).resolves.toBe(false);
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+  });
+
+  it("skips the optional candidate-thread lookup when event recording is disabled", async () => {
+    delete process.env.AI_APPLY_TICKET_EVENTS_ENABLED;
+    const { isCandidateQuestionThreadStoreAvailable } = await freshAvailabilityModule();
+
+    await expect(isCandidateQuestionThreadStoreAvailable()).resolves.toBe(false);
+    expect(mocks.queryOne).not.toHaveBeenCalled();
+  });
+
+  it("fails safe and caches a missing migration 179 thread table", async () => {
+    vi.stubEnv("AI_APPLY_TICKET_EVENTS_ENABLED", "true");
+    mocks.queryOne
+      .mockResolvedValueOnce({ events: "ai_apply_ticket_events", outbox: "ai_apply_outbox", settings: "ai_apply_agent_settings", idempotencyColumn: true })
+      .mockResolvedValueOnce({ threads: null });
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { isCandidateQuestionThreadStoreAvailable } = await freshAvailabilityModule();
+
+    await expect(isCandidateQuestionThreadStoreAvailable()).resolves.toBe(false);
+    await expect(isCandidateQuestionThreadStoreAvailable()).resolves.toBe(false);
+    expect(mocks.queryOne).toHaveBeenCalledTimes(2);
+    expect(mocks.queryOne.mock.calls[1][0]).toContain("to_regclass('ai_apply_candidate_question_threads')");
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0][0]).toContain("continuing without reply events");
+    error.mockRestore();
   });
 });

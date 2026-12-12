@@ -12,6 +12,7 @@ export const AI_APPLY_AGENT_IDS = [
   "ai_apply_receipt_matcher",
   "ai_apply_lab_digest",
   "account_recovery_link_selector",
+  "ai_apply_destination_resolver",
 ] as const;
 
 export type AiApplyAgentId = (typeof AI_APPLY_AGENT_IDS)[number];

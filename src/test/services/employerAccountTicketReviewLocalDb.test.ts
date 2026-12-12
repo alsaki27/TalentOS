@@ -28,11 +28,13 @@ suite("account review migration on disposable local Postgres", () => {
       CREATE TABLE jobs(id uuid PRIMARY KEY);
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid);
       CREATE TABLE extension_api_keys(id uuid PRIMARY KEY);
+      CREATE TABLE browser_worker_queue_workers(id uuid PRIMARY KEY);
       CREATE TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY,application_id uuid,job_url text,
         queue_lane text,created_at timestamptz DEFAULT now());
       CREATE TABLE application_proofs(id uuid PRIMARY KEY,application_id uuid REFERENCES applications(id),
         file_type text,uploaded_at timestamptz DEFAULT now());`);
     for (const name of ["136_candidate_application_facts", "163_candidate_employer_account_ledger",
+      "168_candidate_employer_credentials", "171_ae_employer_credential_versions",
       "166_candidate_employer_account_ticket_reviews"]) {
       await db.query(await readFile(`sql/neon_fixes/${name}.sql`,"utf8"));
     }

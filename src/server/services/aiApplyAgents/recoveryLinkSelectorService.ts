@@ -43,8 +43,8 @@ export async function runRecoveryLinkSelector(
     suggestionKind: "recovery_link_candidate",
     suggestionPayload: (output) => ({ candidateKey: output.candidateKey, reason: output.reason, confidence: output.confidence }),
     evidence: (output) => ({ eligibleCandidateCount: input.candidates.length }),
-    // Only opaque keys and portal-safe labels reach the model. The caller uses
-    // the result only to select one already-verified, one-use link candidate.
+    // Only opaque keys and portal-safe labels reach the model. Host binding and
+    // expiry are deterministic; the portal's token semantics remain unverified.
     autoAllowed: true,
     maxTokens: 800,
     timeoutMs: 20000,

@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { AI_APPLY_AGENT_IDS, isAutoAllowed, isAiApplyAgentId, isAutoModeApproved, validateAgentMode } from "@/server/services/aiApplyAgents/aiApplyAgentSettings";
 
 describe("AI Apply agent settings rules", () => {
-  it("defines exactly eleven known agent ids", () => {
-    expect(AI_APPLY_AGENT_IDS).toHaveLength(11);
+  it("defines exactly twelve known agent ids, including destination resolution", () => {
+    expect(AI_APPLY_AGENT_IDS).toHaveLength(12);
+    expect(isAiApplyAgentId("ai_apply_destination_resolver")).toBe(true);
     expect(isAiApplyAgentId("ai_apply_answer_matcher")).toBe(true);
     expect(isAiApplyAgentId("unknown_agent")).toBe(false);
   });

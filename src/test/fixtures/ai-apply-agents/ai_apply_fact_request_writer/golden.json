@@ -1,0 +1,625 @@
+{
+  "agentId": "ai_apply_fact_request_writer",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-001",
+            "displayQuestion": "What is your preferred work location 001?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 001?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-001",
+            "displayQuestion": "What is your preferred work location 001?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-002",
+            "displayQuestion": "What is your preferred work location 002?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 002?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-002",
+            "displayQuestion": "What is your preferred work location 002?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-003",
+            "displayQuestion": "What is your preferred work location 003?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 003?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-003",
+            "displayQuestion": "What is your preferred work location 003?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-004",
+            "displayQuestion": "What is your preferred work location 004?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 004?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-004",
+            "displayQuestion": "What is your preferred work location 004?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-005",
+            "displayQuestion": "What is your preferred work location 005?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 005?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-005",
+            "displayQuestion": "What is your preferred work location 005?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-006",
+            "displayQuestion": "What is your preferred work location 006?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 006?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-006",
+            "displayQuestion": "What is your preferred work location 006?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-007",
+            "displayQuestion": "What is your preferred work location 007?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 007?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-007",
+            "displayQuestion": "What is your preferred work location 007?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-008",
+            "displayQuestion": "What is your preferred work location 008?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 008?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-008",
+            "displayQuestion": "What is your preferred work location 008?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-009",
+            "displayQuestion": "What is your preferred work location 009?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 009?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-009",
+            "displayQuestion": "What is your preferred work location 009?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-010",
+            "displayQuestion": "What is your preferred work location 010?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 010?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-010",
+            "displayQuestion": "What is your preferred work location 010?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-011",
+            "displayQuestion": "What is your preferred work location 011?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 011?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-011",
+            "displayQuestion": "What is your preferred work location 011?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-012",
+            "displayQuestion": "What is your preferred work location 012?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 012?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-012",
+            "displayQuestion": "What is your preferred work location 012?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-013",
+            "displayQuestion": "What is your preferred work location 013?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 013?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-013",
+            "displayQuestion": "What is your preferred work location 013?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-014",
+            "displayQuestion": "What is your preferred work location 014?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 014?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-014",
+            "displayQuestion": "What is your preferred work location 014?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-015",
+            "displayQuestion": "What is your preferred work location 015?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 015?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-015",
+            "displayQuestion": "What is your preferred work location 015?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-016",
+            "displayQuestion": "What is your preferred work location 016?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 016?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-016",
+            "displayQuestion": "What is your preferred work location 016?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-017",
+            "displayQuestion": "What is your preferred work location 017?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 017?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-017",
+            "displayQuestion": "What is your preferred work location 017?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-018",
+            "displayQuestion": "What is your preferred work location 018?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 018?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-018",
+            "displayQuestion": "What is your preferred work location 018?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-019",
+            "displayQuestion": "What is your preferred work location 019?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 019?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-019",
+            "displayQuestion": "What is your preferred work location 019?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_request_writer",
+      "input": {
+        "candidateFirstName": "Taylor",
+        "agencySenderName": "Skarion",
+        "questions": [
+          {
+            "questionKey": "q-020",
+            "displayQuestion": "What is your preferred work location 020?"
+          }
+        ]
+      },
+      "expected": {
+        "guardPass": true
+      },
+      "mockOutput": {
+        "subject": "A few quick application questions",
+        "bodyText": "Hi Taylor,\n\nCould you please answer these application questions?\n\nWhat is your preferred work location 020?\n\nThanks,\nSkarion",
+        "questions": [
+          {
+            "questionKey": "q-020",
+            "displayQuestion": "What is your preferred work location 020?"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    }
+  ]
+}

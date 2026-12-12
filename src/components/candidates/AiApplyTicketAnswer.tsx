@@ -198,11 +198,11 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
 
   async function reuseApprovedMatch(match: AiApplyAnswerMatchSuggestion) {
     if (sending.current || saving || !questions.includes(match.question) || match.question !== question ||
-      !runId || match.runId !== runId || (observed && (match.valueKind !== "option" ||
+      !runId || match.workerRunId !== runId || (observed && (match.valueKind !== "option" ||
         typeof match.answer !== "string" || !isSelectablePortalChoice(observed, match.answer)))) return;
     sending.current = true; setSaving(true); setError(""); setNotice("");
     try {
-      const requestBody = aiApplyAnswerMatcherRequest({ ...match, runId });
+      const requestBody = aiApplyAnswerMatcherRequest({ ...match, workerRunId: runId });
       const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(requestBody) });
       const body = await res.json();
@@ -251,7 +251,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
         style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
         <strong>Approved answer match</strong>
         <p>{String(match.answer)} <span className="muted">· from {match.sourceType === "global_answer" ? "the approved global answer library" : "this candidate’s approved facts"}</span></p>
-        <button type="button" className="btn-outline btn-sm" disabled={saving || !runId || match.runId !== runId}
+        <button type="button" className="btn-outline btn-sm" disabled={saving || !runId || match.workerRunId !== runId}
           onClick={() => void reuseApprovedMatch(match)}>Reuse approved answer</button>
       </div>)}
       {question && <>

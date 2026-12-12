@@ -3,6 +3,7 @@ import { runAiApplyAgent } from "@/lib/ai/ai-apply-agents/runAiApplyAgent";
 import {
   buildFactReplySystemPrompt,
   buildFactReplyUserText,
+  containsSensitiveFactReplyContent,
   FACT_REPLY_RESPONSE_SCHEMA,
   guardFactReply,
   parseFactReply,
@@ -18,6 +19,7 @@ export async function runFactReplyParser(input: FactReplyInput, context: {
 } = {}): Promise<RunAiApplyAgentResult<FactReplyOutput>> {
   if (!input.threadMatchedBySystem) return { mode: "off", output: null, outcome: "skipped", rejected: "unmatched_thread" };
   if (!input.candidateMatchedBySystem) return { mode: "off", output: null, outcome: "skipped", rejected: "candidate_mismatch" };
+  if (containsSensitiveFactReplyContent(input)) return { mode: "off", output: null, outcome: "skipped", rejected: "sensitive_content" };
   const safeInput: FactReplyInput = {
     threadMatchedBySystem: true,
     candidateMatchedBySystem: true,

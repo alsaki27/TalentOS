@@ -44,7 +44,7 @@ export function isExcludedRecoveryPortal(origin: string): boolean {
 }
 
 /**
- * Pre-filter reset links before any model sees their metadata. The raw URL stays in
+ * Pre-filter portal-host-bound reset links before any model sees their metadata. The raw URL stays in
  * this process and is never part of prompt, result, run summary, or suggestion data.
  */
 export function buildRecoveryLinkSelectorInput(input: RecoveryLinkSelectorInput): RecoveryLinkSelectorInput | null {
@@ -59,7 +59,7 @@ export function buildRecoveryLinkSelectorInput(input: RecoveryLinkSelectorInput)
     const expiresAt = Date.parse(candidate.expiresAt);
     if (!hrefHost || !Number.isFinite(receivedAt) || !Number.isFinite(expiresAt) ||
         receivedAt > now || expiresAt <= now || expiresAt <= receivedAt) return false;
-    if (!allowedHosts.has(hrefHost)) return false;
+    if (![...allowedHosts].some((allowed) => hrefHost === allowed || hrefHost.endsWith(`.${allowed}`))) return false;
     return true;
   }).map((candidate) => ({
     ...candidate,
@@ -111,7 +111,7 @@ export function guardRecoveryLinkSelector(
   const receivedAt = Date.parse(selected.receivedAt);
   const hrefHost = parseHttpsHost(selected.url);
   const allowedHosts = new Set(input.allowedLinkHosts.map(normalizeHost));
-  if (!selected.singleUseVerified || !hrefHost || !allowedHosts.has(hrefHost) ||
+  if (!selected.singleUseVerified || !hrefHost || ![...allowedHosts].some((allowed) => hrefHost === allowed || hrefHost.endsWith(`.${allowed}`)) ||
       !Number.isFinite(now) || !Number.isFinite(expiresAt) || !Number.isFinite(receivedAt) ||
       expiresAt <= now || receivedAt > now) return { reject: "candidate_not_eligible" };
   return output;

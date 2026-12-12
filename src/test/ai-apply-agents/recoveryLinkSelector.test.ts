@@ -31,7 +31,7 @@ describe("recovery link selector", () => {
     expect(isExcludedRecoveryPortal("https://notindeed.com" )).toBe(false);
   });
 
-  it("filters non-HTTPS, unapproved-host, expired, and unverified-single-use candidates", () => {
+  it("filters non-HTTPS, unapproved-host, expired, and unbound candidates", () => {
     const safe = buildRecoveryLinkSelectorInput({ ...input, candidates: [
       ...input.candidates,
       { candidateKey: "expired-key-001", url: "https://auth.example.test/expired-fixture-link",

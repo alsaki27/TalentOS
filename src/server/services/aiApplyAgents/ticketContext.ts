@@ -15,7 +15,8 @@ export interface TicketContext {
   jobId: string | null;
   candidateFacts?: Array<{ id: string; question: string; valueKind: string; value: unknown; revision: number }>;
   globalAnswers?: Array<{ id: string; question: string; valueKind: string; value: unknown; revision: number }>;
-  job?: { title: string; company: string | null; location: string | null; applyUrl: string | null; postingExcerpt: string };
+  job?: { title: string; company: string | null; location: string | null; applyUrl: string | null;
+    companyWebsite: string | null; postingExcerpt: string; postingHtml: string };
   portalKnowledge?: { hostname: string; atsGuess: string | null; structuralNotes: string | null } | null;
   priorEvents?: Array<{ stage: string; eventType: string; actorType: string; automationId: string | null; payload: Record<string, unknown>; createdAt: string }>;
   accountState?: Array<{ portalOrigin: string; state: string; credentialState: "pending" | "confirmed" | null; updatedAt: string }>;
@@ -115,15 +116,18 @@ async function loadGlobalAnswers() {
 
 async function loadJob(jobId: string | null): Promise<NonNullable<TicketContext["job"]> | null> {
   if (!jobId) return null;
-  const rows = await query<{ title: string; company: string | null; location: string | null; applyUrl: string | null; postingExcerpt: string | null }>(
-    `SELECT title, company, location, COALESCE(apply_url, source_url) AS "applyUrl",
-            COALESCE(description_text, raw_description, description_html, '') AS "postingExcerpt"
+  const rows = await query<{ title: string; company: string | null; location: string | null; applyUrl: string | null;
+    companyWebsite: string | null; postingExcerpt: string | null; postingHtml: string | null }>(
+    `SELECT title, company, location, COALESCE(apply_url, source_url) AS "applyUrl", company_website AS "companyWebsite",
+            COALESCE(description_text, raw_description, description_html, '') AS "postingExcerpt",
+            left(COALESCE(description_html, ''), 262145) AS "postingHtml"
        FROM jobs WHERE id = $1::uuid LIMIT 1`, [jobId]);
   const row = rows[0];
   if (!row) return null;
   return { title: cleanText(row.title, 240), company: row.company ? cleanText(row.company, 240) : null,
     location: row.location ? cleanText(row.location, 240) : null,
-    applyUrl: safeHttpsUrl(row.applyUrl), postingExcerpt: cleanText(row.postingExcerpt ?? "", 4000) };
+    applyUrl: safeHttpsUrl(row.applyUrl), companyWebsite: safeHttpsUrl(row.companyWebsite),
+    postingExcerpt: cleanText(row.postingExcerpt ?? "", 4000), postingHtml: typeof row.postingHtml === "string" ? row.postingHtml : "" };
 }
 
 async function loadPortalKnowledge(applyUrl: string | null): Promise<TicketContext["portalKnowledge"]> {

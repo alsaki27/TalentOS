@@ -21,21 +21,31 @@ describe("AI Apply ticket timeline emitter", () => {
     expect(query.text).toContain("INSERT INTO ai_apply_outbox");
     expect(query.text).toContain("setting.mode <> 'off'");
     expect(query.text).toContain("ON CONFLICT (event_id, automation_id) DO NOTHING");
+    expect(query.text).toContain("ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING");
     expect(query.params[0]).toBe(event.applicationId);
-    expect(JSON.parse(String(query.params[9]))).toEqual(subscribedAgents("worker_result_stored"));
+    expect(query.params[9]).toBeNull();
+    expect(JSON.parse(String(query.params[10]))).toEqual(subscribedAgents("worker_result_stored"));
   });
 
   it("queues the posting screener for routed tickets", async () => {
     const tx = { query: vi.fn(async (text: string, params: unknown[]) => ({ text, params })) } as unknown as TicketEventTransaction;
     const query = await emitTicketEvent(tx, { ...event, stage: "queued", eventType: "ticket_routed", payload: { source: "ai_apply_queue" } }) as unknown as { params: unknown[] };
-    expect(JSON.parse(String(query.params[9]))).toEqual(subscribedAgents("ticket_routed"));
+    expect(JSON.parse(String(query.params[10]))).toEqual(subscribedAgents("ticket_routed"));
   });
 
   it("still appends events with no subscribers but queues no agent ids", async () => {
     const tx = { query: vi.fn(async (text: string, params: unknown[]) => ({ text, params })) } as unknown as TicketEventTransaction;
     const query = await emitTicketEvent(tx, { ...event, eventType: "worker_opened" }) as unknown as { text: string; params: unknown[] };
     expect(query.text).toContain("INSERT INTO ai_apply_ticket_events");
-    expect(JSON.parse(String(query.params[9]))).toEqual([]);
+    expect(JSON.parse(String(query.params[10]))).toEqual([]);
+  });
+
+  it("binds a stable idempotency key outside the redacted payload", async () => {
+    const tx = { query: vi.fn(async (text: string, params: unknown[]) => ({ text, params })) } as unknown as TicketEventTransaction;
+    const key = "email_triaged:message-123:application-456";
+    const query = await emitTicketEvent(tx, { ...event, idempotencyKey: key, payload: { classification: "application_confirmation" } }) as unknown as { text: string; params: unknown[] };
+    expect(query.params[9]).toBe(key);
+    expect(JSON.parse(String(query.params[8]))).not.toHaveProperty("idempotencyKey");
   });
 
   it("builds event/outbox CTEs from only the rows returned by a guarded update", () => {

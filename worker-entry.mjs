@@ -157,6 +157,13 @@ export default {
     })());
     if (isMinuteTick) {
       tasks.push((async () => {
+        const response = await fetch(`${baseUrl}/api/cron/account-recovery`, {
+          method: "POST", signal: AbortSignal.timeout(75_000),
+          headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+        });
+        if (!response.ok) throw new Error(`Employer account recovery expiry failed with HTTP ${response.status}`);
+      })());
+      tasks.push((async () => {
         const response = await fetch(`${baseUrl}/api/cron/approved-resume-pdfs`, {
             method: "POST", signal: AbortSignal.timeout(75_000),
             headers: {

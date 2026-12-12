@@ -171,6 +171,7 @@ function materializeSuggestions(
       sourceType: answerSource.sourceType,
       confidence: match.confidence,
       runId,
+      workerRunId: task.runId,
       suggestionId,
     });
   }

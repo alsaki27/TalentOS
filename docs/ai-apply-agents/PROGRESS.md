@@ -60,7 +60,7 @@ The requested agent packages are implemented on the two feature branches. All ag
 
 - TalentOS: `codex/ai-agents-glm-20261212`, based on PR #168; implementation commit `3625d48b` was fast-forwarded to PR #168's `codex/captcha-lease-20261211` head.
 - Worker: `codex/ai-agents-worker-20261212`, based on worker PR #8; navigator and CI commits through `c75e2af` were fast-forwarded to PR #8's `codex/captcha-worker-20261211` head.
-- N1 is on PR #168. Separate forwarded-mail and suggestion-desk edits remain only in the local worktree and are not part of this N1 change. Worker PR #8 was not changed in this turn. Both PRs remain unmerged and undeployed. Production rollout must apply migrations 173–176 before web deployment and worker installation. A real reset flow, lab-PC focus check, and real-portal pilot remain outstanding.
+- N1 and follow-up work are on PR #168. Worker PR #8 was not changed in this turn. Both PRs remain unmerged and undeployed. Production rollout must apply migrations 163–180 before web deployment and worker installation. A real reset flow, lab-PC focus check, and real-portal pilot remain outstanding.
 
 ## V2 N1 — durable ticket orchestration — 2026-12-12
 
@@ -70,7 +70,7 @@ Source instruction: [`CODEX_AGENT_SYSTEM_V2_2026-12-12.md`](CODEX_AGENT_SYSTEM_V
 
 - Migrations 175 and 176 add append-only `ai_apply_ticket_events`, retryable `ai_apply_outbox`, and configurable per-agent hourly caps (60 by default; 4 for the lab digest).
 - State changes write their timeline event and eligible outbox rows in the same SQL transaction. Events include successful review handoffs, ticket routing, and accepted worker results. Replays and rejected worker results do not create duplicate events.
-- `worker_result_stored` queues the answer matcher and blocker triage. It now also queues the answer drafter for missing-answer results; the handler loads question labels from the immutable worker result bound to the event identity, because labels are intentionally omitted from timeline payloads. `ticket_routed` remains unsubscribed: the current posting-screener handler does not yet have the complete screening context required by V2. Review checker, receipt matcher, question writer, and reply parser are also not subscribed until their source events and trusted input contracts are implemented.
+- Current subscriptions queue the posting screener and shadow destination resolver on `ticket_routed`; answer matcher, blocker triage, and manual-review checker on `worker_result_stored`; answer drafter on `agent_answer_matched`; receipt matcher on verified `email_triaged`; question writer on an AE-requested question event; and reply parser on a system-bound candidate reply event. The reply parser stores a review suggestion; no parsed answer is auto-approved. Gmail source events use stable idempotency keys so mailbox reprocessing does not repeat agent work. The destination resolver remains shadow-only and receives a static posting snapshot; dynamic or authenticated aggregator pages still need lab validation.
 - The minute dispatcher runs as awaited cron work behind `CRON_SECRET`; it uses a global advisory lock, `FOR UPDATE SKIP LOCKED`, four jobs per batch, no more than two concurrent jobs per agent, a 12-claim minute budget, per-agent hourly caps, lease recovery, and 1/5/30-minute retries before terminal failure after the fourth attempt.
 - The shared ticket context reads only requested sections, excludes credential secrets, bounds/redacts event and job data, strips URL queries/fragments, and uses a short cache with explicit invalidation. Worker question labels stay in the immutable worker result; the timeline stores only counts and the dispatcher fetches the labels by the bound ticket/request identity.
 - Dispatcher results append a timeline event and complete the outbox row atomically. Failures never change ticket status.
@@ -88,7 +88,7 @@ Destination resolution, pre-PC question forecasting, candidate questionnaires, a
 
 ### Rollout
 
-Migrations 175 and 176 must be applied before deploying the web code and worker scheduler. PR #168 is open and unmerged on `codex/captcha-lease-20261211`. Worker PR #8 remains separate. No deployment has occurred.
+Migrations 163–180 must be applied and verified before deploying the web code and worker scheduler. Deploy with ticket events and the dispatcher disabled; enable event recording only after schema health is confirmed, then enable the dispatcher. PR #168 is open and unmerged on `codex/captcha-lease-20261211`. Worker PR #8 remains separate. No deployment has occurred.
 
 ## Follow-up: forwarded reset mail and AE suggestion review — 2026-12-12
 
@@ -102,7 +102,7 @@ Migrations 175 and 176 must be applied before deploying the web code and worker 
 
 ### Release sequence after N1 fixes
 
-- Apply and verify migrations 163–176, in numeric order, on the target database before deploying the web application.
+- Apply and verify migrations 163–180, in numeric order, on the target database before deploying the web application.
 - Deploy the web application with `AI_APPLY_TICKET_EVENTS_ENABLED=false` and `AI_APPLY_AGENTS_ENABLED=false`.
 - After confirming the event, outbox, and agent-settings tables are installed and healthy, enable ticket event recording.
 - Set `AI_APPLY_AGENTS_ENABLED=true` only after event recording is verified; keep final-Apply automation disabled throughout.
@@ -133,7 +133,7 @@ Migrations 175 and 176 must be applied before deploying the web code and worker 
 
 ### N1 fail-open and verifier follow-up — 2026-12-12
 
-- Event recording is controlled by `AI_APPLY_TICKET_EVENTS_ENABLED` and defaults off. When enabled, the service checks the event, outbox, and agent-settings tables; absent tables or a failed readiness check log once and skip only event recording so routing, worker-result, and review writes preserve their pre-N1 SQL behavior.
+- Event recording is controlled by `AI_APPLY_TICKET_EVENTS_ENABLED` and defaults off. When enabled, the service checks the event, outbox, and agent-settings tables plus migration 180's idempotency column; absent schema or a failed readiness check logs once and skips only event recording so routing, worker-result, and review writes preserve their pre-N1 SQL behavior.
 - The loopback regression suite verifies missing-table writes for routing, worker results, and reviews, and snapshots flag-off SQL/parameters. The verifier now runs the required database suites and worker/browser checks when a loopback database is configured, and fails if any required DB case skips.
 - Latest local verification: `bash scripts/verify-ai-agents.sh` with `AI_APPLY_TICKET_TEST_DB` pointing to a disposable loopback PostgreSQL instance and the worker checkout/browser configured. Typecheck, lint, 157 AI Apply tests, worker build, cron fixture, secret scan, and all required database tests passed; database skip count was 0.
 - `worker_result_stored` queues answer matcher, blocker triage, and answer drafter. The drafter loads question labels from the immutable worker result under the bound application/candidate/request IDs. Other proposed triggers remain off until the related input sources and complete handler contracts are in place; see the section above.
@@ -146,3 +146,21 @@ Migrations 175 and 176 must be applied before deploying the web code and worker 
 - PR #168 CI is pending for committed head `07ec2d2e`. Worker PR #8 remains green at `c75e2af`.
 - Still blocking M1: the eleven per-agent scored evaluation sets; an executable reset workflow (the encrypted vault is not connected to reset completion); an implemented and tested destination resolver; and trusted source events/contracts for the remaining unsubscribed agents. The separate evaluation-gate branch prevents zero-fixture results from being mistaken for a pass; no golden fixtures exist yet.
 - M2 has not started. It requires the M1 blockers to be resolved, then the visible lab-PC scenario run. No production writes, live provider calls, reset attempts, live portal logins, or application submissions occurred.
+
+### Follow-up after the goal-loop checkpoint — 2026-12-12
+
+- F1 is covered for both missing event tables and the partial-deploy case where migrations 175–176 exist but migration 180's idempotency column is absent. A loopback PostgreSQL test exercises route, worker-result, and review writes in both states.
+- F2 now discovers every test file bound to `AI_APPLY_TICKET_TEST_DB`, includes the handoff suite, and fails the gate on skipped or non-passing cases. The local loopback run passed **127/127 tests in 13 files**, with zero skips.
+- F3 connects the six requested agent triggers and uses source idempotency keys for candidate-question requests, candidate replies, and receipt emails. The reply parser only emits review suggestions; it never approves facts. It now declines to send authentication or financial secrets/questions to the model.
+- Migration 180 supplies database-enforced idempotency. Release docs now require migrations 163–180, then a disabled web/worker rollout, event recording after schema verification, and dispatcher enablement after event recording is healthy.
+- Local checks after these changes: full Vitest ran before the last two fact-reply guard cases and reported **2,531 passed / 169 skipped**; the two added cases then passed in the focused run. The full suite's skips are optional database cases in an unconfigured run. Focused changed-feature tests passed **44/44**; offline guard evaluation passed **585 synthetic cases, with no model calls**; lint and typecheck passed. The explicit PostgreSQL gate separately ran **127/127 with zero skips**.
+- The destination resolver remains shadow-only and static-page based; dynamic or authenticated aggregator pages still need lab validation. The reset workflow still lacks a completed end-to-end reset and verified-sign-in pass. These changes are local and unpushed at this checkpoint; PR #168 CI must run on the final pushed head.
+
+### Goal-loop checkpoint — M1/M2 integration — 2026-12-12
+
+- The integrated goal-check passed **T1–T12**: typecheck/lint, full Vitest suite, zero-skip loopback DB suites, event-flag parity, agent/event wiring, 585 offline fixtures, reset and email-code paths, forwarded-mail portal binding, answer acceptance/requeue, final-Apply guard/secret scan, cron, and migrations 173–180. The broker lifecycle suite was integrated immediately after that run and passed **46/46** across its focused recovery set; rerun the complete goal-check after the next commit before calling this the final M1 result.
+- Offline evaluation: **585/585** expected outputs passed guards; **585/585** deliberately wrong variants were rejected; review-mismatch checks passed **20/20**; false flags were **0**. No provider or live model calls were made.
+- Reset broker local-PostgreSQL tests cover link single-use, wrong-lease denial, pending password storage, verified promotion, rejection invalidation, TTL cleanup, the two-per-24-hour cap, and LinkedIn/Indeed refusal. Worker fake portal/mailbox tests pass **7/7**; no real portal or candidate mailbox was used.
+- **W8 90-day ATS-family counts:** the connected read-only MCP found 11,155 application records in the 90-day window beginning 2026-09-13 and more than 700 distinct job IDs, but cannot join the approved application/job tables or batch-fetch all job IDs. Exact ATS-family counts remain blocked pending an owner-provided sanitized aggregate or authorization for a bounded read-only production aggregate; production data was not queried directly.
+- Release order for any later deployment: apply migrations **173–180**, deploy the TalentOS server, then install the worker; keep AI Apply and recovery flags off until the local pilot is approved. No production migration or deployment is part of this goal.
+- M2 remains unstarted until the final M1 checks and both PR CI runs are green. The required scenarios will run on `DESKTOP-P6QQ682` in visible interactive sessions against synthetic profiles, the local database and portal/mailbox simulators, with zero submit/apply requests.

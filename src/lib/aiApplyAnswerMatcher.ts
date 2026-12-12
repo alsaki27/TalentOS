@@ -7,25 +7,30 @@ export interface AiApplyAnswerMatchSuggestion {
   sourceQuestion: string;
   sourceType: "candidate_fact" | "global_answer";
   confidence: number;
+  /** ai_apply_agent_runs.id for the matcher proposal. */
   runId: string;
+  /** Browser-worker queue request id whose questions were matched. */
+  workerRunId: string;
   suggestionId: string;
 }
 
-/** Bind a one-click reuse action to the current run and keep it candidate-scoped. */
+/** Bind a reuse click to both its matcher proposal and current worker request. */
 export function aiApplyAnswerMatcherRequest(input: {
   question: string;
   answer: ApplicationFactValue;
   valueKind: ApplicationFactValueKind;
   runId: string;
+  workerRunId: string;
   suggestionId: string;
 }) {
   return {
     question: input.question,
     valueType: input.valueKind,
     answer: input.answer,
-    runId: input.runId,
+    runId: input.workerRunId,
     applyGlobally: false,
     answerMatchSuggestionId: input.suggestionId,
+    answerMatchRunId: input.runId,
   };
 }
 

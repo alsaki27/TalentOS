@@ -5,7 +5,9 @@
 // action items -> track unreplied threads -> enqueue follow-up sequence entries
 // via the existing email_sequences engine. Entry point is /api/cron/gmail-sync.
 
-import { query, queryOne, execute } from "@/server/db/neon";
+import { query, queryOne, execute, sql } from "@/server/db/neon";
+import { emitTicketEvent, isCandidateQuestionThreadStoreAvailable, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
+import { isBoundCandidateReply, isVerifiedConfirmation } from "./aiApplyAgents/eventSourceContracts";
 import {
   // Retained fully intact for the per-candidate mailbox model (not deleted -
   // see the SHARED MAILBOX MODE comment in runGmailSync/registerGmailWatches
@@ -432,8 +434,57 @@ export async function triageStoredMessage(id: string, accessToken: string, polic
     [triage.relevant, triage.category, triage.confidence, triage.summary, triage.matchedApplicationId, stillNeedsReply, id, repliedAt, row.sent_at]
   );
 
+  // Candidate replies reach the parser only after a human-sent outbound email
+  // was bound to this exact Gmail thread and the sender matches the candidate's
+  // approved address. The event contains no body or answer text.
+  if (row.direction === "inbound" && row.candidate_id && row.from_email && row.gmail_thread_id &&
+      await isCandidateQuestionThreadStoreAvailable()) {
+    const bindings = await query<{ applicationId: string; requestId: string; questionIndex: number }>(
+      `SELECT t.application_id::text AS "applicationId", t.request_id::text AS "requestId", t.question_index AS "questionIndex"
+         FROM ai_apply_candidate_question_threads t
+         JOIN candidates c ON c.id=t.candidate_id
+        WHERE t.active=true AND t.candidate_id=$1::uuid AND t.gmail_thread_id=$2
+          AND lower(c.email)=lower($3)`, [row.candidate_id, row.gmail_thread_id, row.from_email]);
+    const grouped = new Map<string, { applicationId: string; indexes: number[] }>();
+    for (const binding of bindings) {
+      const entry = grouped.get(binding.requestId) ?? { applicationId: binding.applicationId, indexes: [] };
+      entry.indexes.push(binding.questionIndex);
+      grouped.set(binding.requestId, entry);
+    }
+    if (isBoundCandidateReply({ direction: row.direction, candidateIdMatches: Boolean(row.candidate_id),
+      threadMatches: bindings.length > 0, senderMatchesApprovedCandidate: bindings.length > 0 })) {
+      for (const [questionRequestId, binding] of grouped) {
+        await sql().transaction(tx => [emitTicketEvent(tx, {
+          applicationId: binding.applicationId, candidateId: row.candidate_id!, requestId: id,
+          stage: "candidate_reply", eventType: "candidate_reply_ingested", actorType: "candidate",
+          idempotencyKey: `candidate_reply_ingested:${id}:${questionRequestId}`,
+          payload: { questionRequestId, questionIndices: [...new Set(binding.indexes)].sort((a,b) => a-b),
+            threadMatchedBySystem: true, candidateMatchedBySystem: true },
+        })]);
+      }
+    }
+  }
+
   if (!triage.relevant) return;
   await logWorkflowEvent({ candidateId: row.candidate_id, applicationId: triage.matchedApplicationId, emailCommunicationId: id, eventType: "email_triaged_relevant", payload: { category: triage.category, confidence: triage.confidence, needsReply: triage.needsReply } });
+
+  // Receipts are evidence-only. Bind the classification to an application for
+  // this candidate before queueing the matcher; no stage or status is changed.
+  if (triage.category === "application_confirmation" && triage.confidence >= 0.9 && triage.matchedApplicationId &&
+      await isTicketEventRecordingAvailable()) {
+    const matched = await queryOne<{ id: string }>(
+      `SELECT id::text AS id FROM applications WHERE id=$1::uuid AND candidate_id=$2::uuid LIMIT 1`,
+      [triage.matchedApplicationId, row.candidate_id]);
+    if (matched && isVerifiedConfirmation({ category: triage.category, confidence: triage.confidence,
+      matchedApplicationId: triage.matchedApplicationId, sameCandidateApplication: Boolean(matched) })) {
+      await sql().transaction(tx => [emitTicketEvent(tx, {
+        applicationId: matched.id, candidateId: row.candidate_id!, requestId: id,
+        stage: "email_triage", eventType: "email_triaged", actorType: "system",
+        idempotencyKey: `email_triaged:${id}:${matched.id}`,
+        payload: { classification: "application_confirmation", confidence: triage.confidence },
+      })]);
+    }
+  }
 
   try {
     const labelName = triage.category === "interview_invite" || triage.category === "scheduling" ? "TalentOS/Interview" : triage.category === "offer" ? "TalentOS/Offer" : "TalentOS/Recruiter";

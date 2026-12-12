@@ -18,6 +18,7 @@ import { recoverableStudioPdfSql } from "./approvedStudioPdfRecovery";
 import { getApprovedApplicationAnswers } from "./candidateApplicationFactsService";
 import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
+import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -57,6 +58,7 @@ interface QueueResult {
   submissionReady?: true;
   browserReview?: true;
   manualReview?: true;
+  reviewSnapshot?: Array<{ label: string; displayedValue: string }>;
   submissionBlocker?: SubmissionBlocker;
 }
 
@@ -728,7 +730,7 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
 }
 
 export function validateBrowserQueueResult(input: unknown): QueueResult {
-  const body = queueObject(input, ["status", "reason", "missingQuestions", "missingQuestionChoices", "submissionReady", "submissionBlocker", "browserReview", "manualReview"]);
+  const body = queueObject(input, ["status", "reason", "missingQuestions", "missingQuestionChoices", "submissionReady", "submissionBlocker", "browserReview", "manualReview", "reviewSnapshot"]);
   const { status, reason, missingQuestions } = body;
   if (status !== "prepared" && status !== "needs_human" && status !== "failed") {
     throw new BrowserWorkerQueueError(400, "Only preparation outcomes are accepted");
@@ -761,6 +763,19 @@ export function validateBrowserQueueResult(input: unknown): QueueResult {
       body.submissionReady !== undefined || body.browserReview !== undefined)) {
     throw new BrowserWorkerQueueError(400, "Manual review cannot request an automatic submission");
   }
+  const reviewSnapshot = body.reviewSnapshot;
+  if (reviewSnapshot !== undefined && (status !== "prepared" || reason !== "final_review_ready" || body.manualReview !== true ||
+      !Array.isArray(reviewSnapshot) || reviewSnapshot.length > 80 || reviewSnapshot.some(field =>
+        !field || typeof field !== "object" || Array.isArray(field) ||
+        Object.keys(field).some(key => !["label", "displayedValue"].includes(key)) ||
+        typeof (field as Record<string, unknown>).label !== "string" || !(field as Record<string, unknown>).label ||
+        ((field as Record<string, unknown>).label as string).length > 160 ||
+        typeof (field as Record<string, unknown>).displayedValue !== "string" ||
+        ((field as Record<string, unknown>).displayedValue as string).length > 500 ||
+        CONTROL_CHARACTER.test((field as Record<string, unknown>).label as string + (field as Record<string, unknown>).displayedValue as string) ||
+        /password|passcode|one.?time|verification code|security code|ssn|social security/i.test((field as Record<string, unknown>).label as string)))) {
+    throw new BrowserWorkerQueueError(400, "Invalid manual Review snapshot.");
+  }
   const blocker = body.submissionBlocker;
   if (blocker !== undefined && (status !== "prepared" || body.submissionReady ||
       (blocker !== "submission_endpoint_not_configured" && blocker !== "submission_endpoint_mismatch"))) {
@@ -771,6 +786,7 @@ export function validateBrowserQueueResult(input: unknown): QueueResult {
     ...(body.submissionReady === true ? { submissionReady: true as const } : {}),
     ...(body.browserReview === true ? { browserReview: true as const } : {}),
     ...(body.manualReview === true ? { manualReview: true as const } : {}),
+    ...(Array.isArray(reviewSnapshot) ? { reviewSnapshot: reviewSnapshot as Array<{ label: string; displayedValue: string }> } : {}),
     ...(blocker === "submission_endpoint_not_configured" || blocker === "submission_endpoint_mismatch" ? { submissionBlocker: blocker } : {}) };
 }
 
@@ -792,7 +808,7 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
     actorType: "worker",
     payload: { resultStatus: result.status, reasonCode: result.reason,
       missingQuestionCount: result.missingQuestions?.length ?? 0,
-      manualReview: result.manualReview === true },
+      ...workerFinalReviewPayload(result) },
   }, 8) : { sql: "", values: [] as string[] };
   const returnAtReview = `to_jsonb(q)->>'queue_lane' = 'ai_apply' AND $4 = 'prepared' AND $7::text IS NOT NULL
     AND q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'`;

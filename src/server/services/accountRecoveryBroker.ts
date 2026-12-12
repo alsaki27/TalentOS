@@ -68,6 +68,8 @@ export async function requestEmployerAccountRecovery(request: Request, requestId
   const mailbox = await listActiveSharedGmailAccount();
   if (!mailbox || mailbox.status !== "active") throw new BrowserWorkerQueueError(503, "Shared recovery mailbox is unavailable");
   return withQueueLease(request, requestId, async job => {
+    // Recheck after acquiring the lease in case the kill switch or allowlist changed.
+    assertRecoveryEnabled(origin);
     if (job.queue_lane !== "ai_apply" || new URL(job.job_url).origin !== origin) throw new BrowserWorkerQueueError(403, "Recovery origin does not match the leased ticket");
     const loginEmail = await approvedLoginEmail(job.candidate_id);
     const result = await sql().transaction(tx => [
@@ -114,12 +116,17 @@ export async function requestEmployerAccountRecovery(request: Request, requestId
 
 async function getBoundRecovery(job: { id: string; candidate_id: string; application_id: string; worker_id: string; job_url: string },
   recoveryId: string, request: Request): Promise<RecoveryRequest> {
+  const ticketOrigin = normalizedOrigin(new URL(job.job_url).origin);
+  // Re-evaluate the kill switch and allowlist for every operation using an existing lease.
+  assertRecoveryEnabled(ticketOrigin);
   const row = await queryOne<RecoveryRequest>(
     `SELECT * FROM employer_account_recovery_requests WHERE id=$1::uuid AND request_id=$2::uuid
       AND candidate_id=$3::uuid AND application_id=$4::uuid AND worker_id=$5::uuid AND portal_origin=$6
       AND lease_token_hash=$7`,
-    [recoveryId,job.id,job.candidate_id,job.application_id,job.worker_id,new URL(job.job_url).origin,leaseHash(request)]);
+    [recoveryId,job.id,job.candidate_id,job.application_id,job.worker_id,ticketOrigin,leaseHash(request)]);
   if (!row) throw new BrowserWorkerQueueError(404, "Recovery request is not bound to this lease");
+  // The persisted origin must still be allowed, even if a row was corrupted or the ticket changed.
+  assertRecoveryEnabled(row.portal_origin);
   return row;
 }
 
@@ -228,6 +235,8 @@ export async function reportEmployerRecoveryRequested(request: Request, requestI
       payloadKind = "verification_code";
       secret = code.code;
     }
+    // Gmail lookup and AI selection may take time; honor a kill-switch change before persisting.
+    assertRecoveryEnabled(row.portal_origin);
     if (!await storeSelectedSecret(row,located.evidence.gmailMessageId,sourceObservationId,payloadKind,secret)) {
       throw new BrowserWorkerQueueError(409,"Recovery email is already consumed or expired");
     }
@@ -256,6 +265,8 @@ export async function fetchEmployerRecoverySecret(request: Request, requestId: u
     const secret = results[0][0];
     if (!secret) throw new BrowserWorkerQueueError(409,"Recovery email expired or its one-time value was already fetched");
     const value = await decryptSecret(secret.encrypted_payload);
+    // Check again immediately before disclosing decrypted material to the worker.
+    assertRecoveryEnabled(row.portal_origin);
     if (secret.payload_kind === "reset_link") {
       let url: URL; try { url = new URL(value); } catch { throw new BrowserWorkerQueueError(409,"Stored recovery link is invalid"); }
       if (url.protocol !== "https:" || url.origin !== row.portal_origin || isExcludedRecoveryPortal(url.origin)) {
@@ -344,7 +355,15 @@ export async function reportEmployerRecoveryOutcome(request: Request, requestId:
 }
 
 /** Erase expired ciphertext, mark stale requests, and clear the account lock. */
-export async function expireEmployerAccountRecovery(): Promise<{ expired: number }> {
+export async function expireEmployerAccountRecovery(): Promise<{ expired: number; tablesReady: boolean }> {
+  const readiness = await queryOne<{ tables_ready: boolean }>(
+    `SELECT to_regclass('employer_account_recovery_requests') IS NOT NULL
+       AND to_regclass('employer_account_recovery_secrets') IS NOT NULL
+       AND to_regclass('employer_account_recovery_events') IS NOT NULL
+       AND to_regclass('employer_account_orchestrator_states') IS NOT NULL
+       AND to_regclass('candidate_employer_credential_versions') IS NOT NULL
+       AND to_regclass('candidate_employer_credential_version_events') IS NOT NULL AS tables_ready`);
+  if (!readiness?.tables_ready) return { expired: 0, tablesReady: false };
   const rows = await queryOne<{ expired: number }>(
     `WITH expired_secrets AS (DELETE FROM employer_account_recovery_secrets WHERE expires_at<=now() RETURNING recovery_id),
       stale AS (UPDATE employer_account_recovery_requests r SET state='expired',failure_reason='ttl_expired',updated_at=now()
@@ -363,5 +382,5 @@ export async function expireEmployerAccountRecovery(): Promise<{ expired: number
       state AS (UPDATE employer_account_orchestrator_states s SET state='blocked_human',active_recovery_id=NULL,updated_at=now()
         FROM stale WHERE s.candidate_id=stale.candidate_id AND s.portal_origin=stale.portal_origin)
      SELECT count(*)::int AS expired FROM stale`);
-  return { expired: rows?.expired ?? 0 };
+  return { expired: rows?.expired ?? 0, tablesReady: true };
 }

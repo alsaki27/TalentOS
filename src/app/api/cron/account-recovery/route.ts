@@ -8,12 +8,9 @@ export async function POST(request: Request) {
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (process.env.ACCOUNT_RECOVERY_ENABLED !== "true") {
-    return NextResponse.json({ status: "disabled" });
-  }
   try {
     const result = await expireEmployerAccountRecovery();
-    return NextResponse.json({ status: "ok", expired: result.expired });
+    return NextResponse.json({ status: result.tablesReady ? "ok" : "waiting_for_migration", expired: result.expired });
   } catch {
     console.error("[account-recovery] Scheduled expiry failed.");
     return NextResponse.json({ error: "Could not expire account recovery secrets." }, { status: 503 });

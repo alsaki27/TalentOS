@@ -109,6 +109,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         ('ai_apply_answer_matcher','AI Apply Agents'),('ai_apply_blocker_triage','AI Apply Agents')`);
     await db.client.query(await readFile("sql/neon_fixes/174_ai_apply_agent_runtime.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -168,6 +169,54 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
           INSERT INTO ai_apply_agent_settings(automation_id,mode) VALUES ('ai_apply_answer_matcher','shadow'),('ai_apply_blocker_triage','shadow')
           ON CONFLICT(automation_id) DO NOTHING`);
         await client.query(await readFile("sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql", "utf8"));
+        await client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
+        if (previousDatabaseUrl === undefined) vi.stubEnv("DATABASE_URL", undefined);
+        else vi.stubEnv("DATABASE_URL", previousDatabaseUrl);
+      }
+    }
+  });
+
+  it("fails open when event tables exist but migration 180 is missing its idempotency column", async () => {
+    const client = db.client!;
+    const previousDatabaseUrl = process.env.DATABASE_URL;
+    const isolatedUrl = new URL(url!);
+    isolatedUrl.searchParams.set("options", `-c search_path=${schema}, public`);
+    isolatedUrl.searchParams.set("application_name", "ai-apply-without-migration-180");
+    vi.stubEnv("DATABASE_URL", isolatedUrl.toString());
+    await client.query("ALTER TABLE ai_apply_ticket_events DROP COLUMN idempotency_key");
+    let fixtureIds: { owner: string; posting: string; ticket: string; version: string; exportId: string; lane: string } | null = null;
+    try {
+      const f = await resetFixture("unsupported_open_control", false);
+      fixtureIds = { owner: f.owner, posting: f.posting, ticket: f.ticket, version: f.version, exportId: f.exportId, lane: f.lane };
+      expect(f.run).toBeTruthy();
+      const claim = await pollResetPool(f.workerKey, f.owner);
+      expect(claim?.requestId).toBe(f.run);
+      const result = await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim!.leaseToken,
+      } }), claim!.requestId, { status: "needs_human", reason: "captcha_required" });
+      expect(result).toMatchObject({ requestId: f.run, duplicate: false });
+      const reviewed = await updateApplication(f.ticket, {
+        review_status: "not_required", ae_reviewed_at: new Date().toISOString(), ae_reviewed_by_user_id: actor,
+      });
+      expect(reviewed.ae_reviewed_by_user_id).toBe(actor);
+      expect((await client.query("SELECT count(*)::int AS count FROM ai_apply_ticket_events")).rows[0].count).toBe(0);
+      expect((await client.query("SELECT status FROM browser_worker_queue_jobs WHERE id=$1", [f.run])).rows[0].status).toBe("needs_human");
+    } finally {
+      try {
+        if (fixtureIds) {
+          const ids = fixtureIds;
+          await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM application_resume_exports WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM application_resume_versions WHERE id=$1", [ids.version]);
+          await client.query("DELETE FROM target_jobs WHERE id=$1", [ids.lane]);
+          await client.query("DELETE FROM applications WHERE id=$1", [ids.ticket]);
+          await client.query("DELETE FROM jobs WHERE id=$1", [ids.posting]);
+          await client.query("DELETE FROM candidates WHERE id=$1", [ids.owner]);
+        }
+      } finally {
+        await client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
         if (previousDatabaseUrl === undefined) vi.stubEnv("DATABASE_URL", undefined);
         else vi.stubEnv("DATABASE_URL", previousDatabaseUrl);
       }

@@ -13,6 +13,8 @@ export interface TicketEventInput {
   actorType: TicketEventActor;
   actorId?: string | null;
   automationId?: string | null;
+  /** Stable source identity for replayable events. Never copy this into payload. */
+  idempotencyKey?: string | null;
   payload?: Record<string, unknown>;
 }
 
@@ -44,6 +46,10 @@ let tableCheckAt = 0;
 let tableCheckKey = "";
 let tableCheckPromise: Promise<boolean> | null = null;
 let warnedTableState = false;
+let candidateThreadCheckAt = 0;
+let candidateThreadCheckKey = "";
+let candidateThreadCheckPromise: Promise<boolean> | null = null;
+let warnedCandidateThreadTable = false;
 
 /**
  * Event recording is an optional migration-dependent feature. Keep it off until
@@ -62,12 +68,15 @@ export async function isTicketEventRecordingAvailable(): Promise<boolean> {
   tableCheckAt = Date.now();
   tableCheckPromise = (async () => {
     try {
-      const row = await queryOne<{ events: string | null; outbox: string | null; settings: string | null }>(
+      const row = await queryOne<{ events: string | null; outbox: string | null; settings: string | null; idempotencyColumn: boolean }>(
         `SELECT to_regclass('ai_apply_ticket_events')::text AS events,
                 to_regclass('ai_apply_outbox')::text AS outbox,
-                to_regclass('ai_apply_agent_settings')::text AS settings`,
+                to_regclass('ai_apply_agent_settings')::text AS settings,
+                EXISTS (SELECT 1 FROM pg_attribute
+                         WHERE attrelid=to_regclass('ai_apply_ticket_events')
+                           AND attname='idempotency_key' AND NOT attisdropped) AS "idempotencyColumn"`,
       );
-      const available = Boolean(row?.events && row.outbox && row.settings);
+      const available = Boolean(row?.events && row.outbox && row.settings && row.idempotencyColumn);
       if (!available && !warnedTableState) {
         warnedTableState = true;
         console.error("[AI Apply] Ticket event recording is enabled but required tables are missing; continuing without events.");
@@ -86,6 +95,40 @@ export async function isTicketEventRecordingAvailable(): Promise<boolean> {
 }
 
 /**
+ * The candidate-reply binding table is a later, optional migration than the
+ * core event tables. Keep Gmail triage working during a staggered deploy.
+ */
+export async function isCandidateQuestionThreadStoreAvailable(): Promise<boolean> {
+  if (!await isTicketEventRecordingAvailable()) return false;
+  const cacheKey = process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL ?? "default";
+  if (candidateThreadCheckPromise && candidateThreadCheckKey === cacheKey &&
+      Date.now() - candidateThreadCheckAt < TABLE_CHECK_TTL_MS) return candidateThreadCheckPromise;
+  candidateThreadCheckKey = cacheKey;
+  candidateThreadCheckAt = Date.now();
+  candidateThreadCheckPromise = (async () => {
+    try {
+      const row = await queryOne<{ threads: string | null }>(
+        `SELECT to_regclass('ai_apply_candidate_question_threads')::text AS threads`,
+      );
+      const available = Boolean(row?.threads);
+      if (!available && !warnedCandidateThreadTable) {
+        warnedCandidateThreadTable = true;
+        console.error("[AI Apply] Candidate reply capture is enabled but its thread table is missing; continuing without reply events.");
+      }
+      if (available) warnedCandidateThreadTable = false;
+      return available;
+    } catch {
+      if (!warnedCandidateThreadTable) {
+        warnedCandidateThreadTable = true;
+        console.error("[AI Apply] Candidate reply thread table check failed; continuing without reply events.");
+      }
+      return false;
+    }
+  })();
+  return candidateThreadCheckPromise;
+}
+
+/**
  * Inserts a timeline event and all of its currently enabled subscriptions as a
  * single SQL statement on the caller's transaction. Include the returned query
  * descriptor in that transaction; never await it outside the transaction.
@@ -97,12 +140,13 @@ export function emitTicketEvent(tx: TicketEventTransaction, input: TicketEventIn
   return tx.query(
     `WITH inserted_event AS (
        INSERT INTO ai_apply_ticket_events
-         (application_id, candidate_id, request_id, stage, event_type, actor_type, actor_id, automation_id, payload)
-       VALUES ($1::uuid, $2::uuid, $3::text, $4::text, $5::text, $6::text, $7::uuid, $8::text, $9::jsonb)
+         (application_id, candidate_id, request_id, stage, event_type, actor_type, actor_id, automation_id, payload, idempotency_key)
+       VALUES ($1::uuid, $2::uuid, $3::text, $4::text, $5::text, $6::text, $7::uuid, $8::text, $9::jsonb, $10::text)
+       ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
        RETURNING id
      ), subscribed AS (
        SELECT DISTINCT value AS automation_id
-         FROM jsonb_array_elements_text($10::jsonb) AS value
+         FROM jsonb_array_elements_text($11::jsonb) AS value
      ), queued AS (
        INSERT INTO ai_apply_outbox (event_id, automation_id)
        SELECT e.id, sub.automation_id
@@ -115,7 +159,8 @@ export function emitTicketEvent(tx: TicketEventTransaction, input: TicketEventIn
      )
      SELECT id FROM inserted_event`,
     [event.applicationId, event.candidateId, event.requestId, event.stage, event.eventType,
-      event.actorType, event.actorId, event.automationId, JSON.stringify(payload), JSON.stringify(agents)],
+      event.actorType, event.actorId, event.automationId, JSON.stringify(payload), event.idempotencyKey ?? null,
+      JSON.stringify(agents)],
   );
 }
 
@@ -197,6 +242,7 @@ function validateEvent(input: TicketEventInput): TicketEventInput {
   }
   if (input.actorId != null && !UUID.test(input.actorId)) throw new Error("Invalid ticket event actor id.");
   if (input.automationId != null && !isAiApplyAgentId(input.automationId)) throw new Error("Invalid ticket event agent id.");
+  if (input.idempotencyKey != null && (typeof input.idempotencyKey !== "string" || input.idempotencyKey.length < 1 || input.idempotencyKey.length > 240 || !/^[a-z][a-z0-9:_-]+$/i.test(input.idempotencyKey))) throw new Error("Invalid ticket event idempotency key.");
   if (input.actorType === "agent" && input.automationId == null) throw new Error("Agent ticket events require an automation id.");
   if (input.payload != null && (!input.payload || typeof input.payload !== "object" || Array.isArray(input.payload))) {
     throw new Error("Invalid ticket event payload.");

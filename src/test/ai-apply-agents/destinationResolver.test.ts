@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import {
+  classifyDestination,
+  destinationResolverInputForModel,
+  fetchDestinationSnapshot,
+  guardDestinationResolverOutput,
+  parseDestinationResolverOutput,
+  resolveDestinationSnapshot,
+} from "@/lib/ai/ai-apply-agents/destinationResolver";
+
+describe("AI Apply destination resolver", () => {
+  it("fetches an allowlisted aggregator and resolves its employer ATS anchor without model-visible URLs", async () => {
+    const fetcher = async (_url: string, init: RequestInit) => {
+      expect(init.redirect).toBe("manual");
+      return new Response('<a href="https://boards.greenhouse.io/acme/jobs/2?fixture=opaque">Apply on company site</a>', {
+        headers: { "content-type": "text/html" },
+      });
+    };
+    const result = await fetchDestinationSnapshot("https://hiring.cafe/jobs/example", [], fetcher);
+    expect(result).toMatchObject({ status: "resolved", method: "anchor", selected: {
+      url: "https://boards.greenhouse.io/acme/jobs/2", atsFamily: "greenhouse",
+    } });
+    expect(JSON.stringify(destinationResolverInputForModel(result))).not.toContain("token");
+  });
+
+  it("follows a bounded public redirect to an approved employer ATS", async () => {
+    let calls = 0;
+    const fetcher = async () => {
+      calls++;
+      return new Response(null, { status: 302, headers: { location: "https://acme.example/careers/apply?fixture=opaque" } });
+    };
+    const result = await fetchDestinationSnapshot("https://jobright.ai/role/1", ["acme.example"], fetcher);
+    expect(calls).toBe(1);
+    expect(result).toMatchObject({ status: "resolved", method: "redirect", selected: {
+      url: "https://acme.example/careers/apply", atsFamily: "employer",
+    } });
+  });
+
+  it("abstains on a redirect to an unapproved or unsafe host and repeated redirect loops", async () => {
+    const privateRedirect = await fetchDestinationSnapshot("https://simplify.jobs/job/1", [], async () =>
+      new Response(null, { status: 302, headers: { location: "http://127.0.0.1/admin" } }));
+    expect(privateRedirect.status).toBe("unresolved");
+    const unknownRedirect = await fetchDestinationSnapshot("https://simplify.jobs/job/1", [], async () =>
+      new Response(null, { status: 302, headers: { location: "https://evil.example/collect" } }));
+    expect(unknownRedirect.status).toBe("unresolved");
+    const loop = await fetchDestinationSnapshot("https://simplify.jobs/job/1", [], async url =>
+      new Response(null, { status: 302, headers: { location: url } }));
+    expect(loop.status).toBe("unresolved");
+  });
+
+  it("resolves a unique aggregator Apply link to a known ATS and strips tracking data", () => {
+    const result = resolveDestinationSnapshot({
+      sourceUrl: "https://hiring.cafe/jobs/role-1",
+      redirectChain: [],
+      pageHtml: '<a href="https://jobs.ashbyhq.com/acme/role?utm_source=board#apply">Apply now</a>',
+      approvedEmployerDomains: [],
+    });
+    expect(result).toMatchObject({ status: "resolved", method: "anchor", selected: {
+      url: "https://jobs.ashbyhq.com/acme/role", host: "jobs.ashbyhq.com", atsFamily: "ashby",
+    } });
+  });
+
+  it("surfaces multiple valid employer destinations without choosing", () => {
+    const result = resolveDestinationSnapshot({
+      sourceUrl: "https://jobleads.com/jobs/role-2", redirectChain: [],
+      pageHtml: '<a href="https://boards.greenhouse.io/acme/jobs/12">Apply</a><a href="https://careers.acme.example/job/12">Apply on company site</a>',
+      approvedEmployerDomains: ["acme.example"],
+    });
+    const modelInput = destinationResolverInputForModel(result);
+    expect(result.status).toBe("ambiguous");
+    expect(modelInput).toHaveLength(2);
+    expect(JSON.stringify(modelInput)).not.toContain("https://");
+    expect(guardDestinationResolverOutput({ candidateIndex: 1, confidence: 0.99, reason: "apply_link" }, modelInput)).toEqual({
+      candidateIndex: 1, confidence: 0.99, reason: "apply_link",
+    });
+    expect(guardDestinationResolverOutput({ candidateIndex: 2, confidence: 0.99, reason: "apply_link" }, modelInput)).toEqual({ reject: "selection_out_of_bounds" });
+  });
+
+  it("rejects redirect loops, excessive redirects and private destinations", () => {
+    const base = { sourceUrl: "https://hiring.cafe/jobs/role", pageHtml: "", approvedEmployerDomains: [] as string[] };
+    expect(resolveDestinationSnapshot({ ...base, redirectChain: ["https://hiring.cafe/jobs/role"] }).status).toBe("unresolved");
+    expect(resolveDestinationSnapshot({ ...base, redirectChain: Array(6).fill("https://boards.greenhouse.io/acme/1") }).status).toBe("unresolved");
+    expect(resolveDestinationSnapshot({ ...base, redirectChain: ["https://127.0.0.1/admin"] }).status).toBe("unresolved");
+  });
+
+  it("drops decoys and refuses LinkedIn/Indeed even when called from an aggregator", () => {
+    const result = resolveDestinationSnapshot({
+      sourceUrl: "https://simplify.jobs/job/role", redirectChain: [],
+      pageHtml: '<a href="https://www.linkedin.com/jobs/view/123">Apply now</a><a href="https://boards.greenhouse.io/acme/1">Learn more</a>',
+      approvedEmployerDomains: [],
+    });
+    expect(result.status).toBe("unresolved");
+    expect(classifyDestination("www.indeed.com", ["indeed.com"])).toBeNull();
+  });
+
+  it("accepts only the strict model response shape and known index", () => {
+    const parsed = parseDestinationResolverOutput('{"candidateIndex":0,"confidence":0.95,"reason":"apply_link"}');
+    expect(parsed).toEqual({ candidateIndex: 0, confidence: 0.95, reason: "apply_link" });
+    expect(parseDestinationResolverOutput('{"candidateIndex":0,"confidence":0.95,"reason":"apply_link","url":"https://evil.example"}')).toEqual({ error: "invalid_destination_selection" });
+  });
+});

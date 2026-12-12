@@ -30,6 +30,14 @@ export interface FactReplyOutput {
   unanswered: string[];
 }
 
+const SENSITIVE_REPLY_CONTENT = /\b(?:password|passcode|secret|access token|api key|one[- ]time code|verification code|security code|otp|mfa|authenticator|ssn|social security|credit card|routing number|bank account)\b/i;
+
+/** Keep authentication and financial secrets out of agent prompts and suggestions. */
+export function containsSensitiveFactReplyContent(input: FactReplyInput): boolean {
+  return input.questions.some((question) => SENSITIVE_REPLY_CONTENT.test(question.displayQuestion)) ||
+    SENSITIVE_REPLY_CONTENT.test(input.replyText);
+}
+
 export const FACT_REPLY_RESPONSE_SCHEMA: Record<string, unknown> = {
   type: "object", additionalProperties: false,
   required: ["answers", "unanswered"],

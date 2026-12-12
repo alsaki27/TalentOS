@@ -39,6 +39,24 @@ describe("candidate email agent wrappers", () => {
     expect(mocks.run).not.toHaveBeenCalled();
   });
 
+  it("does not send authentication or financial secrets to the A5 model", async () => {
+    const result = await runFactReplyParser({ threadMatchedBySystem: true, candidateMatchedBySystem: true,
+      replyText: "My password is example-secret-value", questions: [
+        { questionKey: "start", valueKind: "text", displayQuestion: "When can you start?" },
+      ] });
+    expect(result).toMatchObject({ mode: "off", outcome: "skipped", rejected: "sensitive_content" });
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+
+  it("does not ask the model to parse an authentication or financial question", async () => {
+    const result = await runFactReplyParser({ threadMatchedBySystem: true, candidateMatchedBySystem: true,
+      replyText: "I can provide it.", questions: [
+        { questionKey: "tax", valueKind: "text", displayQuestion: "What is your Social Security number?" },
+      ] });
+    expect(result).toMatchObject({ mode: "off", outcome: "skipped", rejected: "sensitive_content" });
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+
   it("strips quoted history before a matched A5 reply goes to the model runner", async () => {
     mocks.run.mockResolvedValue({ mode: "shadow", output: null, outcome: "skipped" });
     await runFactReplyParser({
