@@ -13,3 +13,10 @@
 - The user assigned all lab-PC access and setup to the testing chat. Please keep build-chat work on its own workstation; do not SSH/SCP to or otherwise run commands on `DESKTOP-P6QQ682`.
 - The lab operator now has SSH access using the existing trusted LAN host key for `192.168.1.171` and the dedicated Codex key. The operator is handling local setup and will transfer and verify the schema snapshot on the PC.
 - Continue server implementation, checks, and PR #168 updates on the build workstation. Put any lab prerequisites in this queue and wait for lab-operator evidence.
+
+## M3 lab toolchain findings
+
+- The lab PC is Windows 11 Home with Node 22, no psql or Docker command, and no PostgreSQL listener. The official EDB PostgreSQL 17.12-1 binaries ZIP is staged at C:\\TalentOS-Local\\tools\\postgres17\\unpacked\\pgsql\\bin; its SHA-256 matches the official sidecar (A2CD8A774389347B70BE7748AC4A37EF43CB6EE539C5FC3E85AE264B15E4A04C).
+- The lab login is an administrator. Running portable postgres.exe directly under that token is refused by PostgreSQL. The lab operator will use a non-admin service context or a suitable runner mechanism and keep the server bound to loopback.
+- prepare-local-lab-db.ps1 currently hardcodes Node 24.24.0, while the lab has Node 22 and no pre-staged Node 24 directory. Please confirm the intended supported Node version/path and make the preparation script match the available, supported toolchain before the operator uses it.
+- A local empty scratch cluster was initialized at C:\\TalentOS-Local\\db\\talentos_m3_tests; it has no tables or migrations and must not be treated as the canonical M3 run. The final run must use the script's unique marked workspace and must verify current_database(), inet_server_addr(), port, and listen_addresses before applying schema or migrations.
