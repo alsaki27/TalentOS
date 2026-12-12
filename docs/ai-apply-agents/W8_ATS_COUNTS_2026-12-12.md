@@ -4,7 +4,8 @@
 - Database: `talentos`, via TLS; connection value read from the owner's local `.env.local` and not printed or copied.
 - Scope: application rows created in the previous 90 days, joined to jobs, using `apply_url` then `source_url` because the schema has no `jobs.url` column.
 - Guard: read-only transaction, local statement timeout 60 seconds. Output contains counts only.
-- Joined tickets: **11,102**.
+- Reported joined tickets: **11,102**.
+- Reconciliation: the family rows below sum to **11,103**, one more than the reported joined-ticket count. The retained evidence does not identify which row is off. No second production aggregate was run; treat the family totals and M4 shortlist as provisional until the source output is recovered or a follow-up query is authorized.
 
 ## Family counts
 
@@ -63,3 +64,14 @@
 | careers.cdmsmith.com | 1 |
 
 `hiringcafe.com` was not matched by the plan's `hiring\.cafe|jobleads` rule; it remains in `other` in the observed query. The top two recognized unsupported families are Workday (50) and UKG (26), but this is provisional pending verifier review of unknown hosts. This file records the one authorized production aggregate; no second query was run.
+
+## HiringCafe destination sample (M4 prerequisite)
+
+- **Method:** used the existing active-jobs view, selected only `id`, `apply_url`, and `source_url`, preferred `apply_url` then `source_url`, kept unique effective URLs on `hiringcafe.com` or its subdomains, removed query strings and fragments, then chose 200 without replacement using seeded Fisher–Yates shuffle seed `20261212`.
+- **Sample shape:** one host; 199 URLs had a `/job/{one-segment}` path and one had a root path. Raw paths and slugs were not retained.
+- **Frame limitation:** this is a sample of active HiringCafe-linked job rows, not an exact sample of the 1,424 HiringCafe application tickets in the 90-day aggregate. The connected read-only data interface cannot join the 90-day application rows to jobs; no arbitrary SQL or second production aggregate was used. No candidate columns or values were read.
+- **Fetch:** ran the M3 deterministic destination resolver against all 200 URLs using bounded HTTPS GET requests only (no browser, AI/model call, or candidate data). The resolver has the `hiringcafe.com` root and subdomain allowlist.
+- **Result:** **0/200 resolved**, **0/200 ambiguous**, **200/200 unresolved** (100% unresolved). No destination ATS family was identified; every result was `method: none`. The resolver converts transport failures to `unresolved`, so this run does not distinguish transport failures from pages with no extractable destination.
+- **Decision:** the sample does not support finalizing the two M4 families. Keep Workday (50) and UKG (26) provisional; investigate why the deterministic resolver cannot extract a destination from HiringCafe pages before choosing adapters. Do not infer an ATS mix from this unresolved sample.
+
+This sample is separate from and does not alter the retained 90-day aggregate above. It used no candidate-specific data and made no changes to TalentOS.
