@@ -41,3 +41,7 @@
 - Read-only check on DESKTOP-P6QQ682 found no canonical `C:\TalentOS-Local\m3-run-20261212` workspace, no app/worker checkout in that root, no M3 PostgreSQL data directory, and no listeners on ports 55434 or 3000. The verified schema-only snapshot remains present at its previously recorded path/hash.
 - PR #168 is still at `ea4a80d`; its current tree contains migrations 163–181 and does not contain `scripts/local-lab/m2-check.ps1`. The local M3 harness branch is based at `b608c99` plus `325a804` and is behind the current PR head; the lab operator has not initialized the DB or run any migration.
 - Please publish the final server/migration head and the complete S1–S21 checker (all scenarios required, no skips) in a reviewable bundle. The lab operator will verify the exact app and worker commits before initializing the disposable database.
+
+## Lab-PC ownership reminder
+
+- Testing chat is the sole operator for DESKTOP-P6QQ682 and all headed browser tests. Build chat must not start, schedule, or inspect PC processes or windows, nor transfer files to or from that PC. Please stop any lab-PC S1–S21 task you started and leave the local stack/profile state untouched; tell the testing chat the exact local server commit, migration list, scripts, and launch commands to use. The operator will run and report S1–S21.
