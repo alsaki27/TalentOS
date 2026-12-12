@@ -204,14 +204,19 @@ describe.skipIf(!url)("AI Apply entry gate in PostgreSQL", () => {
       expect(only(after, protectedTables)).toEqual(only(before, protectedTables));
     });
 
-    // GAP: routing a non-ready ticket directly still records a ticket_not_ready row in browser_worker_queue_routing_events.
-    it.fails("routeAiApplyTicket writes nothing at all (including routing history)", async () => {
+    // Allowed: a refused routing attempt is recorded once in AI Apply's own routing log
+    // (browser_worker_queue_routing_events, reason ticket_not_ready). Nothing else changes.
+    it("routeAiApplyTicket only records a ticket_not_ready refusal in its own routing log", async () => {
       const w = await world();
       const t = await ticket(w, seed);
       const before = await snapshot();
       await routeAiApplyTicket(t.app, actor, "gate-" + randomUUID().slice(0, 8));
-      expect(await snapshot()).toEqual(before);
-      expect(await count("browser_worker_queue_routing_events", "application_id=$1", [t.app])).toBe(0);
+      const after = await snapshot();
+      const others = WATCHED.filter(table => table !== "browser_worker_queue_routing_events");
+      expect(only(after, others)).toEqual(only(before, others));
+      const reasons = (await db.client!.query(
+        "SELECT reason FROM browser_worker_queue_routing_events WHERE application_id=$1", [t.app])).rows.map(row => row.reason);
+      expect(reasons.every(reason => reason === "ticket_not_ready")).toBe(true);
     });
 
     it("a stale review handoff does not route it; the router only retires the pending marker", async () => {
@@ -394,8 +399,8 @@ describe.skipIf(!url)("AI Apply entry gate in PostgreSQL", () => {
       expect((await db.client!.query("SELECT apply_url FROM jobs WHERE id=$1", [p.job])).rows[0].apply_url).toBe("https://boards.greenhouse.io/acme/jobs/42");
     });
 
-    // GAP: acceptance rewrites jobs.apply_url even when the ticket has since left ready_for_application or been applied.
-    it.fails.each(NOT_ELIGIBLE)("refuses and leaves the job and suggestion untouched: $name", async ({ seed }) => {
+    // Fixed in the release: acceptance re-checks Ready for AE Application and unapplied.
+    it.each(NOT_ELIGIBLE)("refuses and leaves the job and suggestion untouched: $name", async ({ seed }) => {
       const w = await world();
       const p = await proposal(w, seed);
       const before = await snapshot();

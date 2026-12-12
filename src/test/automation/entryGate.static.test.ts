@@ -178,8 +178,8 @@ describe("entry gate: statements that select work for a worker", () => {
       "email_triaged", "ticket_routed", "worker_result_stored"]);
   });
 
-  // GAP: accepting a destination suggestion rewrites jobs.apply_url without checking the application is still ready and unapplied.
-  it.fails("destination acceptance re-checks ready_for_application and unapplied before it updates the job", () => {
+  // Fixed in the release: acceptance requires the ticket to still be at Ready for AE Application and unapplied.
+  it("destination acceptance re-checks ready_for_application and unapplied before it updates the job", () => {
     const desk = read("src/server/services/aiApplyAgents/aiApplySuggestionDesk.ts");
     const apply = slice(desk, "export async function applyAiApplyDestinationSuggestionForViewer");
     const target = slice(apply, "WITH target AS MATERIALIZED (", "), updated_job AS (");
@@ -250,8 +250,8 @@ const ALLOWED_WRITES: Allowed[] = [
   },
   {
     file: "src/server/services/aiApplyAgents/aiApplySuggestionDesk.ts", verb: "UPDATE", table: "jobs", count: 1,
-    why: "KNOWN GAP (see the it.fails tests): an AE-approved destination suggestion rewrites jobs.apply_url. Reachable only for a proposed suggestion, which is created from ticket_routed events, but the update itself does not re-check ready_for_application / unapplied.",
-    gate: [/ai_apply_destination_resolver/, /s\.status='proposed'/],
+    why: "An AE-approved destination suggestion rewrites the shared jobs.apply_url (source_url kept). Only for a proposed suggestion whose ticket is still at ready_for_application and unapplied, re-checked inside the locked update.",
+    gate: [/ai_apply_destination_resolver/, /s\.status='proposed'/, /ready_for_application/, /app\.applied_at IS NULL/],
   },
 ];
 
@@ -300,8 +300,7 @@ describe("entry gate: allowlist of writes to applications / jobs in AI Apply and
     }
   });
 
-  // GAP: the jobs.apply_url update in destination acceptance has no ready_for_application / unapplied predicate.
-  it.fails("every allowlisted write statement carries the ready_for_application predicate", () => {
+  it("every allowlisted write statement carries the ready_for_application predicate", () => {
     for (const entry of ALLOWED_WRITES.filter(item => item.table === "applications" || item.table === "jobs")) {
       for (const write of found.filter(item => item.file === entry.file && item.verb === entry.verb && item.table === entry.table)) {
         const around = windowAround(write.source, write.index);
