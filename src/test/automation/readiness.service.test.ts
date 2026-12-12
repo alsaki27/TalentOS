@@ -271,7 +271,7 @@ describe("result shape", () => {
   it("summarises, never throws on total failure, and leaks no env values", async () => {
     vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
     vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", ENV_CAND);
-    vi.stubEnv("DATABASE_URL", "postgresql://user:hunter2@db.example/x");
+    vi.stubEnv("DATABASE_URL", "postgresql://user:changeme-hunter2@db.example/x");
     mocks.query.mockRejectedValue(new Error("password hunter2"));
     mocks.controls.mockRejectedValue(new Error("nope"));
     const r = await buildPilotReadiness();
