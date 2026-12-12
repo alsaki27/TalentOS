@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { matchRecoveryEmail, locateEmployerAccountRecoveryEmail, type MetadataMessage, type RecoveryEmailScope } from "@/server/services/employerAccountRecoveryEmailLocator";
 import { queryOne } from "@/server/db/neon";
-import { getDecryptedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
+import { getDecryptedGmailAccount, listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
 import { ensureFreshAccessToken } from "@/server/services/gmailSyncService";
 import { gmailFetch } from "@/lib/integrations/gmailApi";
 
@@ -46,6 +46,53 @@ describe("recovery email metadata matching", () => {
     expect(JSON.stringify(result)).not.toMatch(/AbcDef|token|code|body|snippet/i);
   });
 
+  it("accepts a Gmail-authenticated forwarded reset only for the exact candidate and shared inbox", () => {
+    const forwarded = message();
+    const headers = forwarded.payload!.headers as { name: string; value: string }[];
+    const sharedMailbox = "resets@agency.example.test";
+    const senderDomain = "otp.workday.com";
+    setHeader(forwarded, "To", mail);
+    setHeader(forwarded, "Delivered-To", mail);
+    headers.push({ name: "Delivered-To", value: sharedMailbox });
+    setHeader(forwarded, "From", `Workday <no-reply@${senderDomain}>`);
+    setHeader(forwarded, "DKIM-Signature", `v=1; d=${senderDomain}; s=mail; b=AbcDef12more; h=From:To:Subject:Date`);
+    setHeader(forwarded, "Authentication-Results", `mx.google.com; arc=pass; dmarc=pass header.from=${senderDomain}; dkim=pass header.i=@${senderDomain} header.s=mail header.b=AbcDef12`);
+    headers.splice(headers.findIndex(h => h.name === "Received"), 0,
+      { name: "Received", value: "from forwarder.agency.example.test by mx.google.com with ESMTPS id forward" },
+      { name: "X-Forwarded-To", value: sharedMailbox },
+      { name: "ARC-Seal", value: "i=3; a=rsa-sha256; d=google.com; s=arc; cv=pass; b=SyntheticSeal3" },
+      { name: "ARC-Seal", value: "i=2; a=rsa-sha256; d=google.com; s=arc; cv=pass; b=SyntheticSeal2" },
+      { name: "ARC-Seal", value: "i=1; a=rsa-sha256; d=google.com; s=arc; cv=none; b=SyntheticSeal1" },
+      { name: "ARC-Message-Signature", value: "i=3; a=rsa-sha256; d=google.com; s=arc; b=SyntheticSignature3" },
+      { name: "ARC-Message-Signature", value: "i=2; a=rsa-sha256; d=google.com; s=arc; b=SyntheticSignature2" },
+      { name: "ARC-Message-Signature", value: "i=1; a=rsa-sha256; d=google.com; s=arc; b=SyntheticSignature1" },
+      { name: "ARC-Authentication-Results", value: `i=3; mx.google.com; dmarc=pass header.from=${senderDomain}; dkim=pass header.i=@${senderDomain}` },
+      { name: "ARC-Authentication-Results", value: `i=2; mx.google.com; dmarc=pass header.from=${senderDomain}; dkim=pass header.i=@${senderDomain}` },
+      { name: "ARC-Authentication-Results", value: `i=1; mx.google.com; dmarc=pass header.from=${senderDomain}; dkim=pass header.i=@${senderDomain}` },
+    );
+    expect(matchRecoveryEmail(scope, forwarded, sharedMailbox)?.sender).toBe(`no-reply@${senderDomain}`);
+
+    const wrongForwardTarget = structuredClone(forwarded);
+    setHeader(wrongForwardTarget, "X-Forwarded-To", "other@agency.example.test");
+    expect(matchRecoveryEmail(scope, wrongForwardTarget, sharedMailbox)).toBeNull();
+    const missingCandidateDelivery = structuredClone(forwarded);
+    (missingCandidateDelivery.payload!.headers as { name: string; value: string }[]).splice(
+      (missingCandidateDelivery.payload!.headers as { name: string; value: string }[]).findIndex(h => h.name === "Delivered-To"), 1);
+    expect(matchRecoveryEmail(scope, missingCandidateDelivery, sharedMailbox)).toBeNull();
+    const failedChain = structuredClone(forwarded);
+    const finalSeal = (failedChain.payload!.headers as { name: string; value: string }[]).find(h => h.name === "ARC-Seal")!;
+    finalSeal.value = finalSeal.value.replace("cv=pass", "cv=fail");
+    expect(matchRecoveryEmail(scope, failedChain, sharedMailbox)).toBeNull();
+    const unauthenticatedOriginal = structuredClone(forwarded);
+    const originalAar = (unauthenticatedOriginal.payload!.headers as { name: string; value: string }[])
+      .find(h => h.name === "ARC-Authentication-Results" && h.value.startsWith("i=1;"))!;
+    originalAar.value = originalAar.value.replace(`dmarc=pass header.from=${senderDomain}`, "dmarc=fail header.from=unknown.test");
+    expect(matchRecoveryEmail(scope, unauthenticatedOriginal, sharedMailbox)).toBeNull();
+    const unlistedSender = structuredClone(forwarded);
+    setHeader(unlistedSender, "From", "no-reply@unknown-ats.example.test");
+    expect(matchRecoveryEmail(scope, unlistedSender, sharedMailbox)).toBeNull();
+  });
+
   it.each([
     ["candidate mismatch", (m: MetadataMessage) => setHeader(m, "To", "other@jobs.example.test")],
     ["forwarded delivery", (m: MetadataMessage) => setHeader(m, "Delivered-To", "shared@example.test")],
@@ -78,6 +125,22 @@ describe("ticket-scoped Gmail lookup", () => {
   it("does not search an unmapped portal or mismatched account observation", async () => {
     expect(await locateEmployerAccountRecoveryEmail({ ticketId, sourceObservationId, mailboxAccountId })).toEqual({ status: "unverified" });
     expect(gmailFetch).not.toHaveBeenCalled();
+  });
+
+  it("allows the configured shared Gmail mailbox to locate a candidate-bound reset", async () => {
+    vi.mocked(queryOne).mockResolvedValue({ candidate_id: candidateId,
+      job_url: "https://acme.myworkdayjobs.com/en-US/job/123", portal_origin: "https://acme.myworkdayjobs.com",
+      portal_key: "https://acme.myworkdayjobs.com", login_email: "one@acme.myworkdayjobs.com",
+      event_type: "reset_submitted", occurred_at: requestedAt, identity_matched: true });
+    vi.mocked(getDecryptedGmailAccount).mockResolvedValue({ id: mailboxAccountId, candidate_id: null,
+      email: "mail.skarion@gmail.com", status: "active", access_token: "fixture", refresh_token: null,
+      token_expires_at: null, scopes: [], gmail_history_id: null, gmail_backfill_page_token: null, gmail_backfill_complete: false });
+    vi.mocked(listActiveSharedGmailAccount).mockResolvedValue({ id: mailboxAccountId } as never);
+    vi.mocked(gmailFetch).mockResolvedValue(Response.json({ messages: [] }));
+    expect(await locateEmployerAccountRecoveryEmail({ ticketId, sourceObservationId, mailboxAccountId })).toEqual({ status: "unverified" });
+    expect(gmailFetch).toHaveBeenCalledTimes(1);
+    expect(new URL(String(vi.mocked(gmailFetch).mock.calls[0][0]), "https://gmail.test").searchParams.get("q"))
+      .toContain("to:one@acme.myworkdayjobs.com");
   });
 
   it("uses Gmail metadata only and abstains on ambiguous results", async () => {
@@ -116,7 +179,8 @@ describe("ticket-scoped Gmail lookup", () => {
     vi.mocked(gmailFetch).mockImplementation(async path => {
       if (path.startsWith("/messages?")) {
         const q = new URL(path, "https://gmail.test").searchParams.get("q")!;
-        expect(q).toContain("to:one@jobs.ashbyhq.com from:jobs.ashbyhq.com after:");
+        expect(q).toContain("to:one@jobs.ashbyhq.com");
+        expect(q).toContain("after:");
         return Response.json({ messages: [{ id: "a1b2c3" }] });
       }
       expect(path).toContain("format=metadata");

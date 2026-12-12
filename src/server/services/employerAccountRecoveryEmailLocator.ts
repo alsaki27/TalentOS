@@ -25,6 +25,17 @@ const emailPattern = /^[a-z0-9.!#$%&'*+\-/=?^_`{|}~]+@[a-z0-9-]+(?:\.[a-z0-9-]+)
 const messageIdPattern = /^[a-z0-9_-]{1,128}$/i;
 const windowMs = 30 * 60_000;
 const maxMessages = 10;
+// Exact domains observed in the owner-approved Gmail header review. Keep this
+// allowlist exact: lookalike and subdomain senders must not inherit trust.
+const recoverySenderAuthDomains: Record<string, readonly string[]> = {
+  "bureauveritas.com": ["bureauveritas.com"],
+  "paycomonline.com": ["paycomonline.com"],
+  "notifications.ukg.net": ["notifications.ukg.net", "ukg.net"],
+  "alert.refer.io": ["alert.refer.io", "refer.io"],
+  "otp.workday.com": ["otp.workday.com", "workday.com"],
+  "icims.com": ["icims.com"],
+};
+const recoverySenderDomains = new Set(Object.keys(recoverySenderAuthDomains));
 
 function email(value: string): string | null {
   const trimmed = value.trim();
@@ -54,24 +65,59 @@ function subjectKind(raw: string): RecoveryEmailScope["kind"] | null {
 }
 
 function authenticated(headers: Header[], senderDomain: string): boolean {
-  const auth = headers.findIndex(h => h.name.toLowerCase() === "authentication-results");
-  if (auth < 0 || values(headers, "authentication-results").length !== 1) return false;
-  const hops = headers.slice(0, auth).filter(h => h.name.toLowerCase() === "received");
-  if (hops.length !== 1 || !/\bby\s+mx\.google\.com\s+with\s+E?SMTPS?\b/i.test(hops[0].value)) return false;
-  const results = headers[auth].value.replace(/\r?\n[ \t]+/g, " ").split(";").map(v => v.trim());
-  if (results.shift()?.toLowerCase() !== "mx.google.com") return false;
-  if (!results.some(v => /^dmarc=pass\b/i.test(v) && new RegExp(`(?:^|\\s)header\\.from=${senderDomain.replace(/\./g, "\\.")}(?:\\s|$)`, "i").test(v))) return false;
+  const authHeaders = values(headers, "authentication-results");
+  if (authHeaders.length !== 1) return false;
+  const auth = authHeaders[0].replace(/\r?\n[ \t]+/g, " ");
+  if (!/^mx\.google\.com\s*;/i.test(auth)) return false;
+  const alignedDomains = recoverySenderAuthDomains[senderDomain] ?? [senderDomain];
+  const domainPattern = alignedDomains.map(domain => domain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const dmarcAligned = new RegExp(`\\bdmarc=pass\\b[^;]*\\bheader\\.from=(?:${domainPattern})(?:\\s|;|$)`, "i").test(auth);
   const signatures = values(headers, "dkim-signature");
-  if (signatures.length !== 1) return false;
-  const tags = new Map(signatures[0].split(";").map(v => /^([a-z]+)\s*=\s*(.*)$/i.exec(v.trim())).filter(v => v !== null).map(v => [v[1].toLowerCase(), v[2].trim()]));
-  if (tags.get("d")?.toLowerCase() !== senderDomain || !tags.get("s") || tags.has("l")) return false;
-  const signed = new Set((tags.get("h") ?? "").toLowerCase().split(":").map(v => v.trim()));
-  if (!["from", "to", "subject", "date"].every(v => signed.has(v))) return false;
-  const prefix = tags.get("b")?.replace(/\s/g, "").slice(0, 8);
-  if (!prefix || prefix.length < 6) return false;
-  return results.some(v => /^dkim=pass\b/i.test(v) &&
-    new RegExp(`(?:^|\\s)header\\.i=[^\\s]*@${senderDomain.replace(/\./g, "\\.")}(?:\\s|$)`, "i").test(v) &&
-    v.includes(`header.s=${tags.get("s")}`) && v.includes(`header.b=${prefix}`));
+  const alignedSignature = signatures.some(raw => {
+    const tags = new Map(raw.split(";").map(v => /^([a-z]+)\s*=\s*(.*)$/i.exec(v.trim())).filter(v => v !== null).map(v => [v[1].toLowerCase(), v[2].trim()]));
+    if (!alignedDomains.includes(tags.get("d")?.toLowerCase() ?? "") || !tags.get("s") || tags.has("l")) return false;
+    const signed = new Set((tags.get("h") ?? "").toLowerCase().split(":").map(v => v.trim()));
+    if (!["from", "to", "subject", "date"].every(v => signed.has(v))) return false;
+    const prefix = tags.get("b")?.replace(/\s/g, "").slice(0, 8);
+    return !!prefix && prefix.length >= 6 && auth.split(";").some(v => /^dkim=pass\b/i.test(v.trim()) &&
+      new RegExp(`(?:^|\\s)header\\.i=[^\\s]*@(?:${domainPattern})(?:\\s|$)`, "i").test(v) &&
+      v.includes(`header.s=${tags.get("s")}`) && v.includes(`header.b=${prefix}`));
+  });
+  if (!dmarcAligned || !alignedSignature) return false;
+
+  const forwarded = values(headers, "x-forwarded-to").length > 0 || values(headers, "resent-to").length > 0;
+  const received = values(headers, "received");
+  if (!forwarded) return received.length === 1 && /\bby\s+mx\.google\.com\s+with\s+E?SMTPS?\b/i.test(received[0]);
+
+  if (!/\barc=pass\b/i.test(auth)) return false;
+  const aar = values(headers, "arc-authentication-results");
+  const seals = values(headers, "arc-seal");
+  const messageSignatures = values(headers, "arc-message-signature");
+  if (!aar.length || aar.length > 10 || seals.length !== aar.length || messageSignatures.length !== aar.length) return false;
+  const parseIndex = (v: string) => Number((/\bi\s*=\s*(\d+)/i.exec(v) ?? [])[1]);
+  const indices = [...aar, ...seals, ...messageSignatures].map(parseIndex);
+  if (indices.some(i => !Number.isInteger(i) || i < 1 || i > aar.length) ||
+      new Set(indices).size !== aar.length || new Set(aar.map(parseIndex)).size !== aar.length) return false;
+  const byIndex = (list: string[]) => new Map(list.map(v => [parseIndex(v), v]));
+  const sealByIndex = byIndex(seals);
+  const signatureByIndex = byIndex(messageSignatures);
+  for (let i = 1; i <= aar.length; i++) {
+    const seal = sealByIndex.get(i) ?? "";
+    const signature = signatureByIndex.get(i) ?? "";
+    if (!/\bd=google\.com\b/i.test(seal) || !/\bd=google\.com\b/i.test(signature)) return false;
+    const cv = /\bcv=([a-z]+)/i.exec(seal)?.[1]?.toLowerCase();
+    if (i === aar.length ? cv !== "pass" : (i === 1 ? cv !== "none" : cv !== "pass")) return false;
+  }
+  const originalAuthentication = (byIndex(aar).get(1) ?? "").replace(/\r?\n[ \t]+/g, " ");
+  return new RegExp(`\\bdkim=pass\\b[^;]*\\bheader\\.i=[^\\s]*@(?:${domainPattern})(?:\\s|;|$)`, "i").test(originalAuthentication) &&
+    new RegExp(`\\bdmarc=pass\\b[^;]*\\bheader\\.from=(?:${domainPattern})(?:\\s|;|$)`, "i").test(originalAuthentication);
+}
+
+function headerEmails(headers: Header[], key: string): string[] | null {
+  const raw = values(headers, key);
+  if (!raw.length || raw.length > 2) return null;
+  const parsed = raw.map(value => email(value));
+  return parsed.every((value): value is string => value !== null) ? parsed : null;
 }
 
 /** Pure metadata check. It never reads snippet, MIME parts, or message body. */
@@ -88,16 +134,24 @@ export function matchRecoveryEmail(scope: RecoveryEmailScope, message: MetadataM
   const headers = message.payload?.headers;
   if (!Array.isArray(headers) || headers.length > 128 || headers.some(h => typeof h?.name !== "string" || typeof h.value !== "string" || h.value.length > 4096)) return null;
   const sender = email(one(headers, "from") ?? "");
-  const recipient = email(one(headers, "to") ?? "");
-  const delivered = email(one(headers, "delivered-to") ?? "");
+  const to = headerEmails(headers, "to");
+  const delivered = headerEmails(headers, "delivered-to");
+  const forwardedTo = headerEmails(headers, "x-forwarded-to");
   const rawSubject = one(headers, "subject");
   const signedDate = one(headers, "date");
-  if (!sender || !recipient || recipient !== scope.recipient || delivered !== mailboxEmail ||
-      // A forwarded message cannot establish the original request's recipient or delivery.
-      recipient !== mailboxEmail || values(headers, "x-forwarded-to").length || values(headers, "resent-to").length ||
-      !domainMatches(sender.split("@")[1], scope.portalDomain) || !rawSubject ||
+  const senderDomain = sender?.split("@")[1] ?? "";
+  const recipient = to?.length === 1 ? to[0] : null;
+  const isForwarded = values(headers, "x-forwarded-to").length > 0 || values(headers, "resent-to").length > 0;
+  const deliveryMatches = isForwarded
+    ? !!recipient && !!delivered && delivered.length === 2 && new Set(delivered).size === 2 &&
+      delivered.includes(recipient) && delivered.includes(mailboxEmail) && forwardedTo?.length === 1 && forwardedTo[0] === mailboxEmail
+    : !!recipient && !!delivered && delivered.length === 1 && delivered[0] === mailboxEmail &&
+      recipient === mailboxEmail && !values(headers, "resent-to").length;
+  const senderAllowed = isForwarded ? recoverySenderDomains.has(senderDomain) : domainMatches(senderDomain, scope.portalDomain);
+  if (!sender || !recipient || recipient !== scope.recipient || !deliveryMatches ||
+      !senderAllowed || !rawSubject ||
       subjectKind(rawSubject) !== scope.kind || !signedDate || values(headers, "date").length !== 1 ||
-      !authenticated(headers, sender.split("@")[1])) return null;
+      !authenticated(headers, senderDomain)) return null;
   const sent = Date.parse(signedDate);
   if (!Number.isFinite(sent) || sent < requested - 60_000 || sent > requested + windowMs || sent > received + 60_000 || received - sent > windowMs) return null;
   return { gmailMessageId: message.id, mailboxAccountId: scope.mailboxAccountId,
@@ -134,9 +188,11 @@ export async function locateEmployerAccountRecoveryEmail(target: RecoveryEmailTa
   const recipient = email(row.login_email);
   if (!recipient || recipient !== row.login_email) return { status: "unverified" };
   const account = await getDecryptedGmailAccount(target.mailboxAccountId);
-  if (!account || account.status !== "active" || email(account.email ?? "") !== recipient ||
-      (account.candidate_id !== row.candidate_id &&
-        !(account.candidate_id === null && (await listActiveSharedGmailAccount())?.id === account.id))) return { status: "unverified" };
+  const sharedAccount = account?.candidate_id === null && (await listActiveSharedGmailAccount())?.id === account.id;
+  if (!account || account.status !== "active" ||
+      (account.candidate_id === row.candidate_id ? email(account.email ?? "") !== recipient : !sharedAccount)) return { status: "unverified" };
+  const mailbox = email(account.email ?? "");
+  if (!mailbox) return { status: "unverified" };
   const scope: RecoveryEmailScope = { ...target, candidateId: row.candidate_id, recipient,
     portalDomain: url.hostname.toLowerCase(), requestedAt: row.occurred_at,
     kind: row.event_type === "reset_submitted" ? "password_reset" : "email_verification" };
@@ -144,7 +200,8 @@ export async function locateEmployerAccountRecoveryEmail(target: RecoveryEmailTa
     const token = await ensureFreshAccessToken(account);
     const requested = Date.parse(scope.requestedAt);
     if (!Number.isFinite(requested)) return { status: "unverified" };
-    const q = `to:${recipient} from:${scope.portalDomain} after:${Math.floor((requested - 60_000) / 1000) - 1} before:${Math.ceil((requested + windowMs) / 1000) + 1}`;
+    const senderFilter = `{${[scope.portalDomain, ...recoverySenderDomains].map(domain => `from:${domain}`).join(" ")}}`;
+    const q = `to:${recipient} ${senderFilter} after:${Math.floor((requested - 60_000) / 1000) - 1} before:${Math.ceil((requested + windowMs) / 1000) + 1}`;
     const list = await (await gmailFetch(`/messages?${new URLSearchParams({ q, maxResults: String(maxMessages), fields: "messages/id,nextPageToken" })}`, token,
       { signal: AbortSignal.timeout(8_000) })).json() as { messages?: { id?: unknown }[]; nextPageToken?: unknown };
     if (list.nextPageToken || !Array.isArray(list.messages) || list.messages.length > maxMessages) return { status: "unverified" };
@@ -152,11 +209,11 @@ export async function locateEmployerAccountRecoveryEmail(target: RecoveryEmailTa
     for (const item of list.messages) {
       if (typeof item.id !== "string" || !messageIdPattern.test(item.id)) return { status: "unverified" };
       const params = new URLSearchParams({ format: "metadata", metadataHeaders: "From" });
-      for (const name of ["To", "Subject", "Date", "Delivered-To", "Received", "Authentication-Results", "DKIM-Signature", "X-Forwarded-To", "Resent-To"]) params.append("metadataHeaders", name);
+      for (const name of ["To", "Subject", "Date", "Delivered-To", "Received", "Authentication-Results", "DKIM-Signature", "X-Forwarded-To", "Resent-To", "ARC-Authentication-Results", "ARC-Seal", "ARC-Message-Signature"]) params.append("metadataHeaders", name);
       const message = await (await gmailFetch(`/messages/${encodeURIComponent(item.id)}?${params}`, token,
         { signal: AbortSignal.timeout(8_000) })).json() as MetadataMessage;
       if (message.id !== item.id) return { status: "unverified" };
-      const evidence = matchRecoveryEmail(scope, message, recipient);
+      const evidence = matchRecoveryEmail(scope, message, mailbox);
       if (evidence) matches.push(evidence);
     }
     return matches.length === 1 ? { status: "verified", evidence: matches[0] } : { status: "unverified" };

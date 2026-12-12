@@ -26,6 +26,11 @@ type AnswerTicket = {
   runId?: string; missingQuestionChoices?: ReportedQuestionChoices[];
   answerMatches?: AiApplyAnswerMatchSuggestion[];
 };
+type AgentSuggestion = {
+  id: string; automation_id: string; agent_label: string; kind: string;
+  payload: Record<string, unknown>; evidence: Record<string, unknown>; created_at: string;
+  application_id: string; app_number: number | null; candidate_id: string; candidate_name: string; job_title: string; company_name: string;
+};
 type Desk = { enabled: boolean; viewerId: string; canManageAssignments: boolean;
   handoffs: Handoff[]; reviewTickets: ReviewTicket[]; answerTickets: AnswerTicket[] };
 const active = new Set(["claimed", "focus_requested", "focused"]);
@@ -42,6 +47,10 @@ export default function AeAssistPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<AgentSuggestion[]>([]);
+  const [suggestionError, setSuggestionError] = useState("");
+  const [editingSuggestion, setEditingSuggestion] = useState<string | null>(null);
+  const [suggestionDraft, setSuggestionDraft] = useState("");
   const busy = useRef(false);
   const deskRef = useRef<Desk | null>(null);
   const load = useCallback(async () => {
@@ -51,6 +60,18 @@ export default function AeAssistPage() {
     deskRef.current = data as Desk;
     setDesk(data as Desk);
     setError("");
+  }, []);
+
+  const loadSuggestions = useCallback(async () => {
+    try {
+      const response = await fetch("/api/ae-assist/suggestions", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load suggestions.");
+      setSuggestions(data.suggestions ?? []);
+      setSuggestionError("");
+    } catch (cause) {
+      setSuggestionError(cause instanceof Error ? cause.message : "Could not load suggestions.");
+    }
   }, []);
 
   useEffect(() => {
@@ -63,6 +84,36 @@ export default function AeAssistPage() {
     const timer = setInterval(refresh, 5000);
     return () => { cancelled = true; clearInterval(timer); };
   }, [load]);
+
+  useEffect(() => {
+    void loadSuggestions();
+    const timer = setInterval(() => void loadSuggestions(), 30000);
+    return () => clearInterval(timer);
+  }, [loadSuggestions]);
+
+  async function decideSuggestion(suggestion: AgentSuggestion, decision: "accepted" | "edited" | "rejected") {
+    if (busy.current) return;
+    let payload: Record<string, unknown> | undefined;
+    if (decision === "edited") {
+      try {
+        const parsed: unknown = JSON.parse(suggestionDraft);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+        payload = parsed as Record<string, unknown>;
+      } catch { setSuggestionError("Edited suggestion must be valid JSON object data."); return; }
+    }
+    busy.current = true; setPending(suggestion.id); setSuggestionError("");
+    try {
+      const response = await fetch("/api/ae-assist/suggestions", { method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ suggestionId: suggestion.id, decision, ...(payload ? { payload } : {}) }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save suggestion decision.");
+      if (editingSuggestion === suggestion.id) setEditingSuggestion(null);
+      await loadSuggestions();
+    } catch (cause) {
+      setSuggestionError(cause instanceof Error ? cause.message : "Could not save suggestion decision.");
+    } finally { busy.current = false; setPending(null); }
+  }
 
   // A claimed ticket stays owned only while its AE is present. Losing the browser
   // window stops this heartbeat; the worker still does not resume automatically.
@@ -129,7 +180,29 @@ export default function AeAssistPage() {
     </header>
     {error && <p className={styles.error} role="alert">{error}</p>}
     {notice && <p className={styles.notice} role="status">{notice}</p>}
+    {suggestionError && <p className={styles.error} role="alert">{suggestionError}</p>}
     {desk && !desk.enabled && <p className={styles.notice} role="status">Live browser assistance is disabled here. Assigned AE review and application tickets remain available below.</p>}
+    <section className={styles.section} aria-label="AI Apply agent suggestions">
+      <div className={styles.heading}><h2>Agent suggestions</h2><span>{suggestions.length} waiting</span></div>
+      <p className={styles.help}>Review AI suggestions for tickets assigned to you. Accept records that you reviewed it; it does not fill a form, change a candidate fact, or submit an application.</p>
+      {!suggestions.length && <p>No agent suggestions are waiting.</p>}
+      {suggestions.map(suggestion => <article className={styles.ticket} key={suggestion.id}>
+        <strong>{suggestion.candidate_name}</strong>
+        <p>{suggestion.app_number ? `A#${suggestion.app_number} · ` : ""}{suggestion.job_title} · {suggestion.company_name}</p>
+        <p className={styles.help}>{suggestion.agent_label} · {readable(suggestion.kind)} · {time(suggestion.created_at)}</p>
+        {editingSuggestion === suggestion.id
+          ? <textarea aria-label="Edit suggestion JSON" value={suggestionDraft} onChange={event => setSuggestionDraft(event.target.value)} rows={8} style={{ width: "100%", fontFamily: "monospace" }} />
+          : <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 240, overflow: "auto" }}>{JSON.stringify(suggestion.payload, null, 2)}</pre>}
+        <div className={styles.actions}>
+          {editingSuggestion === suggestion.id
+            ? <><button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "edited")}>Save edited review</button>
+                <button disabled={pending === suggestion.id} onClick={() => setEditingSuggestion(null)}>Cancel</button></>
+            : <><button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "accepted")}>Accept as reviewed</button>
+                <button disabled={pending === suggestion.id} onClick={() => { setSuggestionDraft(JSON.stringify(suggestion.payload, null, 2)); setEditingSuggestion(suggestion.id); }}>Edit</button>
+                <button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "rejected")}>Reject</button></>}
+        </div>
+      </article>)}
+    </section>
     <section className={styles.section} aria-label="Answer-needed tickets">
       <div className={styles.heading}><h2>Answer needed</h2><span>{desk?.answerTickets.length ?? 0} open</span></div>
       <p className={styles.help}>Answer from candidate-provided facts. Claim an unassigned ticket before answering; only managers and admins can save eligible global answers.</p>

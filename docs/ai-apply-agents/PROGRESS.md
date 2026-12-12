@@ -89,3 +89,12 @@ Destination resolution, pre-PC question forecasting, candidate questionnaires, a
 ### Rollout
 
 Migrations 175 and 176 must be applied before deploying the web code and worker scheduler. PR #168 is open and unmerged on `codex/captcha-lease-20261211`. Worker PR #8 remains separate. No deployment has occurred.
+
+## Follow-up: forwarded reset mail and AE suggestion review — 2026-12-12
+
+- The owner approved a fail-closed rule after a metadata-only review of ten forwarded reset messages. Findings and the exact checks are recorded in [`FORWARDED_MAIL.md`](FORWARDED_MAIL.md); no body, reset link, code, or attachment was read or retained.
+- `employerAccountRecoveryEmailLocator` now accepts forwarded messages only when candidate `To`, the configured shared mailbox's `X-Forwarded-To`, the two exact `Delivered-To` addresses, the exact sender allowlist/authentication-domain pair, Gmail's ARC pass, complete Google ARC structure, original-sender ARC authentication, and final Gmail DKIM/DMARC authentication all match. It continues to enforce the ticket-bound identity, time window, unique-message requirement, and metadata-only Gmail reads. Every mismatch abstains for AE review.
+- A shared Gmail account may be used only when it is the configured active shared account. The candidate's approved portal login email remains bound to the ticket and message.
+- The AE desk now lists proposed agent suggestions for assigned tickets (managers/admins may review all) and supports accept, edit, or reject with audit records. These buttons only record a review decision; they do not apply a suggestion, change candidate facts, fill forms, or submit an application.
+- Focused verification: the recovery-email and suggestion-desk tests pass. Full-suite/typecheck/lint results are recorded with the PR update. No password reset was executed, no message body or link was accessed, and no production database or live portal was changed.
+- These changes are local pending verification and push. Reset-link redemption, password-vault write, and verified sign-in are still not implemented; forwarded-email discovery alone is not an autonomous reset flow.
