@@ -82,6 +82,21 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
     expect((await db.client!.query("SELECT job_id,reviewed_by_user_id,source_ref FROM candidate_application_facts")).rows)
       .toEqual([{job_id:null,reviewed_by_user_id:actor,source_ref:`staff-entry:${actor}:worker-request:${requestId}`}]);
   });
+  it("stores an AE-approved candidate reply with candidate-attested source and bound-message provenance", async () => {
+    const ticketCandidate=randomUUID(),ticketApplication=randomUUID(),ticketJob=randomUUID(),ticketRun=randomUUID();
+    const inboundMessageId=randomUUID(),replyQuestion="Which timezone can you work?";
+    await db.client!.query("INSERT INTO candidates(id) VALUES($1)",[ticketCandidate]);
+    await db.client!.query("INSERT INTO jobs(id,is_active,apply_url) VALUES($1,true,'https://www.linkedin.com/jobs/view/67890')",[ticketJob]);
+    await db.client!.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,assigned_to_user_id)
+      VALUES($1,$2,$3,'ready_for_application',$4)`,[ticketApplication,ticketCandidate,ticketJob,actor]);
+    await db.client!.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,job_url,queue_lane,status,result,created_at,completed_at)
+      VALUES($1,$2,$3,$4,'https://www.linkedin.com/jobs/view/67890','ai_apply','needs_human',$5,now(),now())`,
+      [ticketRun,ticketApplication,ticketCandidate,ticketJob,JSON.stringify({reason:"missing_required_answers",missingQuestions:[replyQuestion]})]);
+    await approveAiTicketAnswer(ticketApplication,actor,{question:replyQuestion,valueType:"text",answer:"Eastern time",runId:ticketRun,applyGlobally:false},
+      undefined,{sourceKind:"candidate_attested",sourceRef:`candidate-reply:${inboundMessageId}`});
+    expect((await db.client!.query("SELECT source_kind,source_ref FROM candidate_application_facts WHERE candidate_id=$1",[ticketCandidate])).rows)
+      .toEqual([{source_kind:"candidate_attested",source_ref:`candidate-reply:${inboundMessageId}`}]);
+  });
   it("accepts a matcher suggestion once, requeues once, and treats a retry as an idempotent no-op", async () => {
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");

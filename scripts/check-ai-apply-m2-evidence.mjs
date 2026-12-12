@@ -9,6 +9,18 @@ if (!currentHead) {
   catch { fail("cannot determine current HEAD"); }
 }
 if (!/^[0-9a-f]{40}$/i.test(currentHead)) fail("expected full 40-character current HEAD SHA");
+const trackedChanges = execFileSync("git", ["diff", "--name-only", currentHead, "--"], { cwd: root, encoding: "utf8" })
+  .split(/\r?\n/).filter(Boolean).map((file) => file.replace(/\\/g, "/"));
+const untrackedFiles = execFileSync("git", ["ls-files", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" })
+  .split(/\r?\n/).filter(Boolean).map((file) => file.replace(/\\/g, "/"));
+const changedCode = trackedChanges.filter((file) => !file.startsWith("docs/"));
+const untrackedCode = untrackedFiles.filter((file) =>
+  /^(?:src|sql|scripts|public)\//.test(file) || /^(?:package\.json|package-lock\.json|tsconfig[^/]*\.json|vitest\.config\.[^/]+|next\.config\.[^/]+)$/.test(file));
+if (changedCode.length || untrackedCode.length) {
+  fail("working tree has uncommitted code changes; current-HEAD lab evidence cannot be trusted" +
+    (changedCode.length ? ": " + changedCode.slice(0, 5).join(", ") : "") +
+    (untrackedCode.length ? "; untracked: " + untrackedCode.slice(0, 5).join(", ") : ""));
+}
 const scriptsRoot = path.join(root, "scripts/local-lab");
 if (!fs.existsSync(path.join(scriptsRoot, "m2-check.ps1"))) fail("m2-check.ps1 is missing");
 const evidenceBase = path.join(root, "docs/ai-apply-agents/goal-runs");

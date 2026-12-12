@@ -103,7 +103,7 @@ export function isValidLabDigestInput(input: LabDigestInput): boolean {
 }
 
 function needsAeAttention(station: LabDigestWorkstation): boolean {
-  return station.waitingBrowserHelp > 0 || station.waitingForAnswer > 0 ||
+  return station.waitingBrowserHelp > 0 || station.parkedCaptcha > 0 || station.waitingForAnswer > 0 ||
     station.readyForAeReview > 0 || station.unknownStops > 0 ||
     (!station.online && station.activeCount > 0) ||
     (station.oldestWaitMinutes >= 15 && station.activeCount > 0);
@@ -113,7 +113,7 @@ function summarizeCounts(input: LabDigestInput): string {
   const sum = (pick: (station: LabDigestWorkstation) => number) => input.workstations.reduce((total, station) => total + pick(station), 0);
   const attention = input.workstations.filter(needsAeAttention).length;
   const offlineActive = input.workstations.filter((station) => !station.online && station.activeCount > 0).length;
-  return `AE attention: ${attention} workstations; browser help ${sum((station) => station.waitingBrowserHelp)}; answers ${sum((station) => station.waitingForAnswer)}; final review ${sum((station) => station.readyForAeReview)}; unknown stops ${sum((station) => station.unknownStops)}; offline active ${offlineActive}.`;
+  return `AE attention: ${attention} workstations; browser help ${sum((station) => station.waitingBrowserHelp)}; parked CAPTCHA ${sum((station) => station.parkedCaptcha)}; answers ${sum((station) => station.waitingForAnswer)}; final review ${sum((station) => station.readyForAeReview)}; unknown stops ${sum((station) => station.unknownStops)}; offline active ${offlineActive}.`;
 }
 
 function isValidInput(input: LabDigestInput): boolean {

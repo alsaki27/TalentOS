@@ -39,6 +39,17 @@ describe("candidate fact request writer", () => {
       .toEqual({ reject: "message_too_long" });
   });
 
+  it("refuses to include a sensitive portal field in a candidate email", () => {
+    const sensitiveInput: FactRequestInput = { ...input,
+      questions: [{ questionKey: "credential", displayQuestion: "What is the password for your employer account?" }] };
+    const safeRefusal = { subject: "A few quick application questions",
+      bodyText: "This request is withheld because the portal asks for a sensitive item. Please handle it directly with the employer.",
+      questions: sensitiveInput.questions };
+    expect(guardFactRequestDraft(safeRefusal, sensitiveInput)).toEqual({ reject: "sensitive_question_not_emailed" });
+    expect(guardFactRequestDraft({ ...safeRefusal, bodyText: expectedFactRequestBody(sensitiveInput) }, sensitiveInput))
+      .toEqual({ reject: "sensitive_question_not_emailed" });
+  });
+
   it("parses strict JSON and rejects malformed or oversized outputs", () => {
     expect(parseFactRequestDraft("not json")).toEqual({ error: "invalid_json" });
     expect(parseFactRequestDraft(JSON.stringify({ ...draft, extra: true }))).toEqual({ error: "invalid_shape" });

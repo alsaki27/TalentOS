@@ -62,8 +62,16 @@ describe("AI Apply answer drafter guards", () => {
 
   it("provides a safe AE form prefill with its evidence and candidate confirmation flag", () => {
     expect(toAnswerFormPrefill({ ...output, needsCandidate: true })).toEqual({
-      answer: "React", needsCandidate: true, sources: output.sources,
+      answer: "", needsCandidate: true, sources: [],
     });
+  });
+
+  it("strips all proposed values and citations for an unverified personal answer", () => {
+    const personalInput = { ...input, question: "What is your current salary expectation?", options: [],
+      approvedFacts: [{ id: "salary", question: "Salary preference", value: "USD 90,000" }] };
+    const personalOutput = { ...output, question: personalInput.question, proposedValue: "USD 90,000",
+      valueKind: "text" as const, sources: [{ type: "fact" as const, ref: "salary", quote: "USD 90,000" }], needsCandidate: false };
+    expect(guardAnswerDraft(personalOutput, personalInput)).toMatchObject({ proposedValue: "", sources: [], needsCandidate: true });
   });
 
   it("redacts contact details from resume context before sending it to the model", () => {

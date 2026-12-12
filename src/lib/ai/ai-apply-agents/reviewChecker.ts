@@ -112,7 +112,10 @@ export function guardReviewChecker(
     if (itemKey === "pinned_resume" && !input.approvedPacket.pinnedPdfHashVerified) {
       status = "mismatch";
       note = "The pinned PDF hash could not be verified against the approved packet.";
-    } else if (matchingFields.length !== 1) {
+    } else if (matchingFields.length > 1) {
+      status = "unusual";
+      note = "The Review page has multiple fields with this label; confirm the correct field before proceeding.";
+    } else if (matchingFields.length === 0) {
       status = "missing";
       note = "The expected item is missing or ambiguous on the Review page.";
     } else if (normalizeValue(matchingFields[0].displayedValue) !== normalizeValue(item.value)) {

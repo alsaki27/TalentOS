@@ -1,25 +1,30 @@
 # AI Apply M3 — Current status
 
-Last updated: 2026-12-12. M3 changes remain on separate local branches; nothing has been pushed to PR #169's release branch. PR #169 owns migration 182, so every new M3 migration is numbered 183 or higher. M3 plans: [`CODEX_MASTER_PLAN_2026-12-12.md`](https://github.com/alsaki27/TalentOS/blob/claude/affectionate-bardeen-w8mtny/CODEX_MASTER_PLAN_2026-12-12.md) and [`CODEX_GOAL_M3_2026-12-12.md`](https://github.com/alsaki27/TalentOS/blob/claude/affectionate-bardeen-w8mtny/CODEX_GOAL_M3_2026-12-12.md), source commit `46a2e13c`.
+Last updated: 2026-12-12. M3 changes remain on a local integration branch and have not been pushed. Release PR #169 merged to `neon-cloudflare-migration` at `2026-12-12T21:48:26Z`; it owns migration 182, so every new M3 migration is numbered 183 or higher. The current integration branch still needs the merged release base. M3 plans: [`CODEX_MASTER_PLAN_2026-12-12.md`](https://github.com/alsaki27/TalentOS/blob/claude/affectionate-bardeen-w8mtny/CODEX_MASTER_PLAN_2026-12-12.md) and [`CODEX_GOAL_M3_2026-12-12.md`](https://github.com/alsaki27/TalentOS/blob/claude/affectionate-bardeen-w8mtny/CODEX_GOAL_M3_2026-12-12.md), source commit `46a2e13c`.
 
 | Item | State | Evidence | Last verified commit |
 |---|---|---|---|
 | M1 code and checks | Verified | Prior T1–T14 goal run and PR #168 CI passed; see [history](PROGRESS_HISTORY.md) | `b608c99e` |
 | M2 visible headed worker checks K1–K5 | Verified, partial M2 only | Prior Brave run on `DESKTOP-P6QQ682`; see history. This did not prove the full local stack. | `56a73dd0` |
 | X1 / T15 realistic golden sets | Verified | Independent verifier signed off the sensitive-data, semantic, output-contract, exact-count, and seeded review gates; 585 synthetic fixtures across 12 agents, no live AI calls | `e83f87a6` |
-| X2 / S1–S21 local stack and T16 | Not complete | Worker safety suite 37 pass with 3 Brave-only skips; no full S1–S21 visible run on the lab PC yet | worker `4ee76672` |
+| X2 / S1–S21 local stack and T16 | Not complete | Independent T16 evidence checker is built and now rejects uncommitted code; no full S1–S21 visible run or matching-head lab evidence yet | local M3 branch |
 | X3 candidate question / reply loop | Implemented and server-tested | Disposable loopback PostgreSQL tests cover binding, idempotent triage, mock reply parsing, AE approval, candidate-attested provenance, and one requeue; broader server suite 243 tests across 47 files, zero skips | `e83f87a6` |
-| X4 status/history cleanup | In progress | This status table replaces the contradictory historical report; prior text preserved in [PROGRESS_HISTORY.md](PROGRESS_HISTORY.md) | local M3 branch |
+| X4 status/history cleanup | Updated; verifier review pending | This status table replaces the contradictory historical report; prior text preserved in [PROGRESS_HISTORY.md](PROGRESS_HISTORY.md) | local M3 branch |
 | W8 authorized 90-day counts | Query retained; one-row reconciliation discrepancy unresolved | [W8 evidence](W8_ATS_COUNTS_2026-12-12.md); read-only, aggregate-only; no second production aggregate | `b608c99e` |
 | HiringCafe destination sample | Completed; all 200 unresolved | Seeded sample from 2,487 active HiringCafe-linked job rows. It is not the exact 90-day ticket join; resolver identified no ATS families. | `e83f87a6` |
 | M4 family shortlist | Not final | Workday (50) and UKG (26) remain provisional. HiringCafe sample was 100% unresolved, so the aggregator's destination mix is still unknown. | local M3 branch |
-| T15 / server checks | Verified | Typecheck, 47 focused Vitest files / 243 tests with zero skips on disposable loopback PostgreSQL, and 585-fixture offline evaluation pass | `e83f87a6` |
-| Worker PR #8 checks | Partially verified; lab gates remain | Local safety suite 37 pass / 3 Brave-only skips; focused fixes 8/8; K2 needs the synthetic profile registry and visible Brave checks on the lab PC | worker `4ee76672` |
-| Release / PR routing | Waiting on PR #169 R1 | Keep M3 server changes separate. After #169 merges to `neon-cloudflare-migration`, merge that base into one M3 branch and open one M3 PR; no rebase or force-push. | local M3 branches |
+| T15 / server checks | Verified | Current fixture-quality and evaluator-output checks pass for 585 cases; typecheck passes; full local Vitest reports 2,581 passed / 178 skipped with database URL variables cleared (no remote DB; DB-only suites skip). Separate loopback DB verification passed 243 tests with zero skips. | local M3 integration worktree; DB evidence `e83f87a6` |
+| Worker PR #9 checks | CI and focused checks verified; lab gates remain | Draft PR #9 at `4ee766720eef03967b52887337ca65c6f9ece1ee`; `build-and-test` CI passed. Worker K2 visible profile/Brave checks remain for the lab-PC owner. | worker `4ee76672` |
+| K6 worker CI gate | Passed | GitHub check-runs for the exact pushed PR #9 HEAD: one check, `build-and-test`, completed successfully. | worker `4ee76672` |
+| Release / PR routing | Release merged; M3 integration pending | PR #169 merged. Merge its current `neon-cloudflare-migration` base into one M3 branch, rerun the complete 173–183 migration test, then open one M3 PR; no rebase or force-push. | PR #169 merge `0551c882` |
 
 ## Goal-loop checkpoint
 
-M3 server fixture work has independent signoff, but the full visible S1–S21 local run, K2 lab-only gates, the worker PR update, fresh CI, migration-number correction, and release-base integration remain. No M3 completion is claimed.
+M3 server fixtures and the candidate-question/reply loop have independent signoff and server-side verification. T15 passes; the T16 checker is built and its dirty-code guard was verified, but matching-head S1–S21 lab evidence is absent. Worker PR #9 is open as a draft with green `build-and-test` CI (K6); its visible profile/Brave checks remain. PR #169 has merged, and the M3 branch still needs a merge of the new release base and a complete 173–183 migration run. No M3 completion is claimed.
+
+### Migration and branch integration
+
+The candidate-question loop migration is **183** (`183_ai_apply_candidate_question_loop.sql`). Migration **182** belongs to release PR #169 (`182_automation_controls.sql`); no M3 migration or test uses 182. The server-side migration test currently applies 173–181 plus 183, before integrating PR #169's base. PR #169 merged to `neon-cloudflare-migration` at `2026-12-12T21:48:26Z`; merge that current base into one M3 branch, update and run the test with the complete 173–183 sequence, and open one M3 PR. Do not rebase or force-push, and do not push M3 changes to PR #169's branch.
 
 ## W8 90-day ATS-family counts:
 

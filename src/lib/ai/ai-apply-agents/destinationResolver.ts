@@ -39,7 +39,7 @@ export type DestinationFetch = (url: string, init: RequestInit) => Promise<Respo
 
 const MAX_REDIRECTS = 5;
 const MAX_HTML_BYTES = 256_000;
-const AGGREGATOR_ROOTS = ["hiring.cafe", "jobleads.com", "jobright.ai", "simplify.jobs"];
+const AGGREGATOR_ROOTS = ["hiring.cafe", "hiringcafe.com", "jobleads.com", "jobright.ai", "simplify.jobs"];
 const ATS_ROOTS: ReadonlyArray<[DestinationAtsFamily, readonly string[]]> = [
   ["greenhouse", ["greenhouse.io"]],
   ["lever", ["lever.co"]],

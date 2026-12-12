@@ -90,6 +90,7 @@ export function parsePostingScreen(raw: string): { error: string } | PostingScre
 
 /** Every hold must be grounded in the pinned posting and supplied fact IDs. */
 export function guardPostingScreen(output: PostingScreenerOutput, input: PostingScreenerInput): PostingScreenerOutput | { reject: string } {
+  if (output.verdict === "pass" && output.reasons.length > 0) return { reject: "pass_contains_hold_reasons" };
   const validFactIds = new Set(input.approvedFacts.filter((fact) => FACT_KINDS.has(fact.kind)).map((fact) => fact.id));
   const posting = normalizeQuoteText(safePostingText(input.postingText));
   const checked: PostingScreenReason[] = [];

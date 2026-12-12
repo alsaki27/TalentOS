@@ -123,6 +123,7 @@ describe("AI Apply ticket timeline emitter", () => {
       password: "do not store",
       answer_value: "sensitive",
       count: 2,
+      questionRequestId: "a18001d1-4884-4534-970e-ae2909bff998",
       items: ["phone 555-222-0199", { secret: "nested" }],
       large: "x".repeat(5000),
     });
@@ -131,6 +132,7 @@ describe("AI Apply ticket timeline emitter", () => {
     expect(JSON.stringify(safe)).not.toContain("candidate@example.com");
     expect(JSON.stringify(safe)).not.toContain("https://jobs.invalid");
     expect(JSON.stringify(safe)).not.toContain("555-222-0199");
+    expect(safe.questionRequestId).toBe("a18001d1-4884-4534-970e-ae2909bff998");
     expect(JSON.stringify(safe)).not.toContain("nested");
     expect(new TextEncoder().encode(JSON.stringify(safe)).byteLength).toBeLessThanOrEqual(4096);
   });

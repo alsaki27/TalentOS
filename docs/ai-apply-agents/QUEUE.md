@@ -9,5 +9,5 @@
 | W8 | Retain the 90-day aggregate and resolve HiringCafe destination mix | Lead | No second production aggregate; sample 200 links with deterministic resolver | Sample done: 200/200 unresolved; family mix unknown; one-row aggregate discrepancy remains |
 | T15 | Independent fixture-quality and per-category evaluator check | Verifier | Fails baseline first; enforce counts/categories/distinctness/negative ratio/targets | Verified; gates and seeded review passed |
 | T16 | Require current-head S1–S21 evidence with PASS/SKIP rules | Verifier | Fails baseline first; full-head evidence path | In progress; full lab evidence not generated |
-| K6 | Worker local-lab/simulator safety gate | Verifier | Loopback-only simulator, zero submit, visible-run evidence | Partial: offline checks pass; lab-only profile/Brave checks remain |
+| K6 | Worker CI gate | Verifier | GitHub check-runs for the exact pushed worker HEAD; at least one run and every run completed successfully | Passed on draft PR #9 head `4ee76672`; CI evidence remains separate from the still-pending visible lab checks |
 | Gate | Full T1–T16, K1–K6, both CI runs, verifier sign-off, honest report | Lead + Verifier | Final M3 goal gate | Not started |

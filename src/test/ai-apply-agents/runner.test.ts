@@ -97,6 +97,28 @@ describe("runAiApplyAgent", () => {
     expect(mocks.recordSuggestion).toHaveBeenCalledWith(expect.objectContaining({ candidateId: "candidate-1", payload: { answer: "approved fact" } }));
   });
 
+  it("preserves bounded reply-parser answer objects for the AE review card", async () => {
+    mocks.getSetting.mockResolvedValue({ automation_id: "ai_apply_fact_reply_parser", mode: "suggest", auto_min_confidence: 0.95 });
+    const answer = { questionKey: "worker-question-0", value: "Eastern time", valueKind: "text",
+      quote: "I can work Eastern time.", confidence: 0.99 };
+    const result = await runAiApplyAgent({
+      ...opts,
+      automationId: "ai_apply_fact_reply_parser",
+      parse: (raw: string) => JSON.parse(raw) as { answers: typeof answer[]; unanswered: string[] },
+      guard: (output: { answers: typeof answer[]; unanswered: string[] }) => output,
+      summarize: () => ({ answerCount: 1 }),
+      confidence: () => 0.99,
+      suggestionKind: "candidate_email_answer",
+      suggestionPayload: () => ({ answers: [answer], unanswered: [] }),
+      evidence: () => ({ quotes: [{ questionKey: answer.questionKey, quote: answer.quote }] }),
+    });
+    expect(result).toMatchObject({ mode: "suggest", suggestionId: "suggestion-1" });
+    expect(mocks.recordSuggestion).toHaveBeenCalledWith(expect.objectContaining({
+      payload: { answers: [answer], unanswered: [] },
+      evidence: { quotes: [{ questionKey: answer.questionKey, quote: answer.quote }] },
+    }));
+  });
+
   it("fails closed if an agent not marked auto-capable is configured for auto", async () => {
     mocks.getSetting.mockResolvedValue({ automation_id: "ai_apply_answer_drafter", mode: "auto", auto_min_confidence: 0.8 });
     const result = await runAiApplyAgent({ ...opts, automationId: "ai_apply_answer_drafter" });
