@@ -22,18 +22,19 @@ const bindingColumns = `s.id AS "attemptId", s.request_id AS "requestId", s.appl
   s.provider, s.facts_digest AS "factsDigest", q.candidate_id AS "candidateId",
   q.job_id AS "jobId", q.job_url AS "jobUrl", q.content_sha256 AS "resumeSha256"`;
 
-// Optional pilot scope. With the flag on and no IDs configured, every PC must
-// present a resolved AE review. UUID validation makes this SQL fragment inert
-// to malformed configuration instead of interpolating arbitrary environment text.
-// The review requirement is a safety gate: it follows the environment flag only,
-// so switching the live-help control off can never remove it.
-function aeReviewScopeSql(alias: string): string | null {
-  if (process.env.AE_LIVE_HANDOFF_ENABLED !== "true") return null;
-  const raw = process.env.AE_LIVE_HANDOFF_WORKER_IDS?.trim();
+// Optional review-before-submit gate for worker-clicked submissions. With the
+// flag on and no IDs configured, every PC must present a resolved AE review.
+// It has its own flag, separate from live browser help (AE_LIVE_HANDOFF_ENABLED),
+// so allowing live help can never block today's submission flows. It follows
+// the environment only, so no database switch can remove it once it is on.
+// UUID validation keeps malformed configuration inert.
+export function aeReviewScopeSql(alias: string): string | null {
+  if (process.env.AE_REVIEW_BEFORE_SUBMIT_ENABLED !== "true") return null;
+  const raw = process.env.AE_REVIEW_BEFORE_SUBMIT_WORKER_IDS?.trim();
   if (!raw) return "TRUE";
   const ids = raw.split(",").map(value => value.trim().toLowerCase());
   if (ids.length > 100 || ids.some(value => !uuid.test(value))) {
-    throw new BrowserWorkerQueueError(500, "Invalid AE live handoff worker scope");
+    throw new BrowserWorkerQueueError(500, "Invalid AE review worker scope");
   }
   return `${alias}.worker_id IN (${ids.map(value => `'${value}'::uuid`).join(",")})`;
 }
