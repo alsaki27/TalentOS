@@ -23,6 +23,7 @@ import * as extensionAuth from "@/lib/extensionAuth";
 import * as jobRepository from "@/server/repositories/jobsRepository";
 import * as extensionActivity from "@/server/services/extensionActivityService";
 import { POST as captureExtensionJob } from "@/app/api/extension/v1/capture-job/route";
+import { POST as approveAiApplyAnswer } from "@/app/api/applications/[id]/ai-apply-answer/route";
 import { GET as readApplicationQueue } from "@/app/api/application-queue/route";
 import { GET as listNotifications } from "@/app/api/notifications/route";
 import { POST as claimQueueRoute } from "@/app/api/browser-worker/v3/claims/route";
@@ -44,6 +45,7 @@ vi.mock("@/server/db/neon", () => ({
     return (await (connectionContext.getStore() ?? db.client!).query(s,v)).rows;
   },
   queryOne: async (s: string, v: unknown[]) => (await (connectionContext.getStore() ?? db.client!).query(s,v)).rows[0] ?? null,
+  execute: async (s: string, v: unknown[]) => (connectionContext.getStore() ?? db.client!).query(s,v),
   sql: () => ({
     query: (text: string, values: unknown[]) => ({text,values}),
     transaction: async (input: Statement[] | ((tx:{query:(text:string,values:unknown[])=>Statement})=>Statement[])) => {
@@ -304,6 +306,89 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       applicationLogin.mockRestore();
       extensionLogin.mockRestore();
       vi.stubEnv("EASY_APPLY_TAGS_ENABLED", undefined);
+    }
+  });
+
+  it("accepts an answer matcher suggestion through the API, persists the fact, and requeues the held ticket exactly once", async () => {
+    const client = db.client!;
+    const f = await resetFixture("missing_required_answers", false);
+    const suggestionRun = randomUUID();
+    try {
+    const question = "Can you work the posted schedule?";
+    const claim = await pollResetPool(f.workerKey, f.owner);
+    expect(claim?.requestId).toBe(f.run);
+    await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+      Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim!.leaseToken,
+    }}), f.run, { status: "needs_human", reason: "missing_required_answers", missingQuestions: [question] });
+    await client.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1", [f.ticket, actor]);
+    const suggestionId = randomUUID();
+    await client.query(`INSERT INTO ai_apply_agent_runs(id,automation_id,application_id,candidate_id,mode,prompt_version,outcome,summary)
+      VALUES($1,'ai_apply_answer_matcher',$2,$3,'shadow','fixture','ok','{}')`, [suggestionRun, f.ticket, f.owner]);
+    await client.query(`INSERT INTO ai_apply_agent_suggestions(id,run_id,automation_id,application_id,candidate_id,kind,payload,evidence,status)
+      VALUES($1,$2,'ai_apply_answer_matcher',$3,$4,'answer_match',$5,'{}','proposed')`,
+      [suggestionId, suggestionRun, f.ticket, f.owner, JSON.stringify({ answer: true })]);
+
+    const login = vi.spyOn(auth, "requireCurrentUser").mockResolvedValue({
+      context: { user: { id: actor }, profile: { user_id: actor, role: "application_engineer", role_variant: "application_engineer_grunter", is_active: true } },
+      response: null,
+    } as any);
+    const send = () => approveAiApplyAnswer(new Request(`http://127.0.0.1/api/applications/${f.ticket}/ai-apply-answer`, {
+      method: "POST", headers: { Origin: "http://127.0.0.1", "Content-Type": "application/json" },
+      body: JSON.stringify({ question, valueType: "boolean", answer: true, runId: f.run,
+        applyGlobally: false, answerMatchSuggestionId: suggestionId }),
+    }), { params: { id: f.ticket } });
+
+    try {
+      const first = await send();
+      expect(first.status, await first.clone().text()).toBe(200);
+      expect(await first.json()).toMatchObject({ approved: true });
+      expect((await client.query(`SELECT answer_value,review_state,reviewed_by_user_id FROM candidate_application_facts
+        WHERE candidate_id=$1 AND question=$2`, [f.owner, question])).rows)
+        .toEqual([{ answer_value: true, review_state: "approved", reviewed_by_user_id: actor }]);
+      expect((await client.query("SELECT status,decided_by FROM ai_apply_agent_suggestions WHERE id=$1", [suggestionId])).rows)
+        .toEqual([{ status: "accepted", decided_by: actor }]);
+
+      const firstReplacement = (await client.query(`SELECT id,status FROM browser_worker_queue_jobs
+        WHERE application_id=$1 AND id<>$2 ORDER BY created_at DESC,id DESC LIMIT 1`, [f.ticket, f.run])).rows[0];
+      expect(firstReplacement).toMatchObject({ status: "queued" });
+      expect(firstReplacement.id).toBeTruthy();
+      const totalRuns = (await client.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n;
+
+      const retry = await send();
+      expect(retry.status).toBe(200);
+      expect(await retry.json()).toMatchObject({ approved: true, idempotent: true });
+      expect((await client.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n)
+        .toBe(totalRuns);
+      expect((await client.query("SELECT count(*)::int AS n FROM candidate_application_facts WHERE candidate_id=$1 AND question=$2", [f.owner, question])).rows[0].n)
+        .toBe(1);
+
+      const unassignedAe = randomUUID();
+      await client.query("UPDATE applications SET assigned_to_user_id=NULL WHERE id=$1", [f.ticket]);
+      login.mockResolvedValue({
+        context: { user: { id: unassignedAe }, profile: { user_id: unassignedAe, role: "application_engineer", role_variant: "application_engineer_grunter", is_active: true } },
+        response: null,
+      } as any);
+      const forbidden = await send();
+      expect(forbidden.status).toBe(403);
+      expect((await client.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n)
+        .toBe(totalRuns);
+    } finally {
+      login.mockRestore();
+    }
+    } finally {
+      await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [f.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [f.ticket]);
+      await client.query("DELETE FROM notifications WHERE entity_id=$1", [f.ticket]);
+      await client.query("DELETE FROM candidate_application_facts WHERE candidate_id=$1", [f.owner]);
+      await client.query("DELETE FROM ai_apply_agent_runs WHERE id=$1", [suggestionRun]);
+      await client.query("DELETE FROM application_resume_exports WHERE application_id=$1", [f.ticket]);
+      await client.query("DELETE FROM application_resume_versions WHERE id=$1", [f.version]);
+      await client.query("DELETE FROM target_jobs WHERE id=$1", [f.lane]);
+      await client.query("DELETE FROM applications WHERE id=$1", [f.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_workers WHERE id=$1", [f.pc]);
+      await client.query("DELETE FROM jobs WHERE id=$1", [f.posting]);
+      await client.query("DELETE FROM candidates WHERE id=$1", [f.owner]);
     }
   });
   afterAll(async () => {

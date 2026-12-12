@@ -66,6 +66,8 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   const [answerMatches, setAnswerMatches] = useState<AiApplyAnswerMatchSuggestion[]>(() => initialAnswerData.current?.answerMatches ?? []);
   const [loading, setLoading] = useState(() => !hasInitialAnswerData);
   const [saving, setSaving] = useState(false);
+  const [askingCandidate, setAskingCandidate] = useState(false);
+  const [askedRequests, setAskedRequests] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [version, setVersion] = useState(0);
@@ -78,6 +80,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   const globalReuseBlock = question && !isGlobalApplicationAnswerQuestion(question)
     ? "This looks like a candidate-specific question, so TalentOS will only save it for this candidate."
     : null;
+  const candidateQuestionRequestKey = `${runId ?? ""}:${question}`;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -212,6 +215,23 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
     finally { sending.current = false; setSaving(false); }
   }
 
+  async function requestCandidateQuestion() {
+    if (!runId || !question || askingCandidate || askedRequests.includes(candidateQuestionRequestKey)) return;
+    setAskingCandidate(true); setError(""); setNotice("");
+    try {
+      const res = await fetch(`/api/applications/${encodeURIComponent(applicationId)}/ai-apply-question`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId: runId, question }),
+      });
+      const body = await res.json();
+      if (!res.ok || body.requested !== true) throw new Error(body.error || "Could not request a candidate question draft.");
+      setAskedRequests(previous => previous.includes(candidateQuestionRequestKey) ? previous : [...previous, candidateQuestionRequestKey]);
+      setNotice("Candidate question draft requested for review. No email was sent.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not request a candidate question draft.");
+    } finally { setAskingCandidate(false); }
+  }
+
   return <section ref={panel} tabIndex={-1} className="card" style={{ marginBottom: 16, scrollMarginTop: 80 }} aria-labelledby={headingId}>
     <h3 id={headingId}>AI Auto Apply questions{appNumber ? ` · A#${appNumber}` : ""}</h3>
     {loading && <p role="status">Loading questions…</p>}
@@ -269,6 +289,11 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
         <div><button type="submit" className="btn-primary" disabled={saving || !value.trim() ||
           !canSaveAiApplyAnswerDraft(requiresCandidateConfirmation, candidateConfirmed) ||
           Boolean(observed && (!runId || !isSelectablePortalChoice(observed, value)))}>{saving ? "Saving…" : "Save and approve"}</button></div>
+        <div><button type="button" className="btn-outline btn-sm"
+          disabled={saving || askingCandidate || !runId || askedRequests.includes(candidateQuestionRequestKey)}
+          onClick={() => void requestCandidateQuestion()}>
+          {askingCandidate ? "Requesting draft…" : askedRequests.includes(candidateQuestionRequestKey) ? "Draft requested" : "Draft a question for the candidate"}
+        </button></div>
       </>}
     </form>}
     <div className="action-group" style={{ marginTop: 12 }}>

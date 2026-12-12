@@ -35,6 +35,16 @@ it("renders batched ticket questions without the initial loading state", () => {
   expect(html).not.toContain("Loading questions…");
 });
 
+it("offers a request to draft a candidate question for a current worker result", () => {
+  const html = renderToStaticMarkup(createElement(AiApplyTicketAnswer, {
+    candidateId: "candidate-1", applicationId: "application-1", appNumber: 1, requestedQuestion: null,
+    initialCandidateId: "candidate-1", initialQuestions: ["Are you authorized to work in the US?"],
+    initialRunId: "run-1", initialMissingQuestionChoices: [],
+  }));
+  expect(html).toContain("Draft a question for the candidate");
+  expect(html).toContain("Are you authorized to work in the US?");
+});
+
 it("renders the one-click approved-answer reuse action only for the matching current question", () => {
   const match: AiApplyAnswerMatchSuggestion = {
     question: "Can you work evenings?", answer: "Yes", valueKind: "option", sourceQuestion: "Available evenings",
