@@ -26,14 +26,14 @@ describe.skipIf(!url)("AE destination acceptance in disposable PostgreSQL", () =
       CREATE TABLE candidates(id uuid PRIMARY KEY);
       CREATE TABLE jobs(id uuid PRIMARY KEY, apply_url text, source_url text, company_website text, is_active boolean, updated_at timestamptz);
       CREATE TABLE applications(id uuid PRIMARY KEY, candidate_id uuid, job_id uuid, assigned_to_user_id uuid,
-        application_stage text, ae_stage text, applied_at timestamptz, ae_applied_at timestamptz);
+        application_stage text, ae_stage text, applied_at timestamptz, ae_applied_at timestamptz, status text);
       CREATE TABLE ai_apply_agent_suggestions(id uuid PRIMARY KEY, application_id uuid, candidate_id uuid,
         automation_id text, kind text, payload jsonb, status text, decided_by uuid, decided_at timestamptz);
       INSERT INTO candidates VALUES ('${candidate}');
       INSERT INTO jobs VALUES ('${job}', '${sourceUrl}', '${sourceUrl}', 'https://acme.example', true, now());
-      INSERT INTO applications VALUES ('${application}', '${candidate}', '${job}', '${actor}', 'ready_for_application', null, null, null);
+      INSERT INTO applications VALUES ('${application}', '${candidate}', '${job}', '${actor}', 'ready_for_application', null, null, null, 'in_progress');
       INSERT INTO jobs VALUES ('${lateJob}', '${sourceUrl}', '${sourceUrl}', 'https://acme.example', true, now());
-      INSERT INTO applications VALUES ('${lateApplication}', '${candidate}', '${lateJob}', '${actor}', 'applied', null, now(), null);
+      INSERT INTO applications VALUES ('${lateApplication}', '${candidate}', '${lateJob}', '${actor}', 'applied', null, now(), null, 'applied');
       INSERT INTO ai_apply_agent_suggestions VALUES ('${lateSuggestion}', '${lateApplication}', '${candidate}',
         'ai_apply_destination_resolver', 'destination_resolution',
         '{"resolvedUrl":"${destinationUrl}","host":"boards.greenhouse.io","atsFamily":"greenhouse"}',

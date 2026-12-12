@@ -106,7 +106,8 @@ export async function applyAiApplyDestinationSuggestionForViewer(input: {
         AND s.automation_id='ai_apply_destination_resolver' AND s.kind='destination_resolution'
         AND ($3::boolean OR app.assigned_to_user_id=$2::uuid)
         AND COALESCE(app.application_stage, app.ae_stage)='ready_for_application'
-        AND app.applied_at IS NULL AND app.ae_applied_at IS NULL`,
+        AND app.applied_at IS NULL AND app.ae_applied_at IS NULL
+        AND app.status IN ('assigned','in_progress','stacked')`,
     [input.suggestionId, input.viewerId, input.canManage],
   );
   if (!row) return null;
@@ -126,6 +127,7 @@ export async function applyAiApplyDestinationSuggestionForViewer(input: {
           -- the shared job link; earlier and applied tickets are never touched.
           AND COALESCE(app.application_stage, app.ae_stage)='ready_for_application'
           AND app.applied_at IS NULL AND app.ae_applied_at IS NULL
+        AND app.status IN ('assigned','in_progress','stacked')
           AND s.payload->>'resolvedUrl'=$4 AND s.payload->>'host'=$5 AND s.payload->>'atsFamily'=$6
           AND COALESCE(NULLIF(BTRIM(j.apply_url),''),BTRIM(j.source_url))=$7
         FOR UPDATE OF s, app, j
