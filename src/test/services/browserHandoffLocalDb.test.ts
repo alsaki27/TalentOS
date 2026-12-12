@@ -143,3 +143,82 @@ it.skipIf(!explicitlyLocal)("claims, focuses, resumes a gate, and audits a real 
     vi.unstubAllEnvs();
   }
 });
+
+it.skipIf(!explicitlyLocal)("reapplies migration 170 without changing its parked constraints or indexes", async () => {
+  const migrationSchema = `parked_migration_${randomUUID().replaceAll("-", "")}`;
+  const client = new Client({ connectionString: localUrl });
+  await client.connect();
+  try {
+    await client.query(`CREATE SCHEMA ${migrationSchema}; SET search_path=${migrationSchema};
+      CREATE TABLE browser_worker_queue_jobs (
+        application_id uuid NOT NULL,
+        status text NOT NULL,
+        attempt integer NOT NULL DEFAULT 0,
+        profile_version text,
+        lease_token_hash text,
+        lease_expires_at timestamptz,
+        result jsonb,
+        result_hash text,
+        completed_at timestamptz,
+        started_at timestamptz,
+        pickup_after timestamptz,
+        queue_lane text
+      );
+      ALTER TABLE browser_worker_queue_jobs ADD CONSTRAINT browser_worker_queue_jobs_status_check
+        CHECK (status IN ('queued','leased','prepared','needs_human','failed','submission_unknown'));
+      CREATE UNIQUE INDEX browser_worker_queue_active_application ON browser_worker_queue_jobs(application_id)
+        WHERE status IN ('queued','leased','submission_unknown');
+      CREATE TABLE browser_handoff_tickets (status text NOT NULL);
+      ALTER TABLE browser_handoff_tickets ADD CONSTRAINT browser_handoff_tickets_status_check CHECK
+        (status IN ('queued','claimed','focus_requested','focused','resume_requested','resolved','unresolved','expired'));
+    `);
+
+    const migration = readFileSync("sql/neon_fixes/170_parked_browser_handoffs.sql", "utf8");
+    const snapshot = async () => ({
+      constraints: (await client.query(`SELECT conname,oid::text AS oid,pg_get_constraintdef(oid) AS definition
+        FROM pg_constraint WHERE connamespace=current_schema()::regnamespace
+          AND conrelid IN ('browser_worker_queue_jobs'::regclass,'browser_handoff_tickets'::regclass)
+        ORDER BY conname`)).rows,
+      indexes: (await client.query(`SELECT index_class.relname, index_class.oid::text AS oid,
+          pg_get_indexdef(index_class.oid) AS definition
+        FROM pg_index JOIN pg_class AS index_class ON index_class.oid=pg_index.indexrelid
+        WHERE pg_index.indrelid='browser_worker_queue_jobs'::regclass ORDER BY index_class.relname`)).rows,
+      columns: (await client.query(`SELECT table_name,column_name,udt_name,is_nullable,column_default
+        FROM information_schema.columns WHERE table_schema=current_schema()
+          AND table_name IN ('browser_worker_queue_jobs','browser_handoff_tickets')
+        ORDER BY table_name,column_name`)).rows,
+      function: (await client.query(`SELECT p.oid::text AS oid,p.prosrc AS source
+        FROM pg_proc AS p JOIN pg_namespace AS n ON n.oid=p.pronamespace
+        WHERE n.nspname=current_schema() AND p.proname='protect_browser_worker_queue_job'`)).rows,
+    });
+
+    await client.query(migration);
+    const afterFirst = await snapshot();
+    const queueConstraintNames = afterFirst.constraints
+      .filter((constraint: { conname: string }) => constraint.conname.startsWith("browser_worker_queue_park_"))
+      .map((constraint: { conname: string }) => constraint.conname);
+    expect(queueConstraintNames).toEqual([
+      "browser_worker_queue_park_lease_check",
+      "browser_worker_queue_park_pending_check",
+      "browser_worker_queue_park_result_check",
+      "browser_worker_queue_park_status_check",
+    ]);
+    const constraintNames = afterFirst.constraints.map((constraint: { conname: string }) => constraint.conname);
+    expect(constraintNames).toContain("browser_handoff_park_status_check");
+    expect(constraintNames).not.toContain("browser_worker_queue_jobs_status_check");
+    const activeIndex = afterFirst.indexes.find((index: { relname: string }) =>
+      index.relname === "browser_worker_queue_active_application_with_parked");
+    expect(activeIndex).toBeDefined();
+    for (const status of ["queued", "leased", "parked", "submission_unknown"]) {
+      expect(activeIndex?.definition).toContain(`'${status}'`);
+    }
+    expect(afterFirst.indexes.map((index: { relname: string }) => index.relname))
+      .not.toContain("browser_worker_queue_active_application");
+
+    await client.query(migration);
+    expect(await snapshot()).toEqual(afterFirst);
+  } finally {
+    await client.query(`DROP SCHEMA IF EXISTS ${migrationSchema} CASCADE`);
+    await client.end();
+  }
+});
