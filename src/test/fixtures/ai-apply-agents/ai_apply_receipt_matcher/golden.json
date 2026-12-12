@@ -1,0 +1,2465 @@
+{
+  "agentId": "ai_apply_receipt_matcher",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 001",
+        "bodyText": "Thank you for applying to Engineer 001 at Synthetic Co 001.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-001",
+            "company": "Synthetic Co 001",
+            "jobTitle": "Engineer 001",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-001"
+      },
+      "mockOutput": {
+        "applicationId": "app-001",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 001",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 001",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 002",
+        "bodyText": "Thank you for applying to Engineer 002 at Synthetic Co 002.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-002",
+            "company": "Synthetic Co 002",
+            "jobTitle": "Engineer 002",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-002"
+      },
+      "mockOutput": {
+        "applicationId": "app-002",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 002",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 002",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 003",
+        "bodyText": "Thank you for applying to Engineer 003 at Synthetic Co 003.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-003",
+            "company": "Synthetic Co 003",
+            "jobTitle": "Engineer 003",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-003"
+      },
+      "mockOutput": {
+        "applicationId": "app-003",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 003",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 003",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 004",
+        "bodyText": "Thank you for applying to Engineer 004 at Synthetic Co 004.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-004",
+            "company": "Synthetic Co 004",
+            "jobTitle": "Engineer 004",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-004"
+      },
+      "mockOutput": {
+        "applicationId": "app-004",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 004",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 004",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 005",
+        "bodyText": "Thank you for applying to Engineer 005 at Synthetic Co 005.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-005",
+            "company": "Synthetic Co 005",
+            "jobTitle": "Engineer 005",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-005"
+      },
+      "mockOutput": {
+        "applicationId": "app-005",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 005",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 005",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 006",
+        "bodyText": "Thank you for applying to Engineer 006 at Synthetic Co 006.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-006",
+            "company": "Synthetic Co 006",
+            "jobTitle": "Engineer 006",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-006"
+      },
+      "mockOutput": {
+        "applicationId": "app-006",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 006",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 006",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 007",
+        "bodyText": "Thank you for applying to Engineer 007 at Synthetic Co 007.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-007",
+            "company": "Synthetic Co 007",
+            "jobTitle": "Engineer 007",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-007"
+      },
+      "mockOutput": {
+        "applicationId": "app-007",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 007",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 007",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 008",
+        "bodyText": "Thank you for applying to Engineer 008 at Synthetic Co 008.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-008",
+            "company": "Synthetic Co 008",
+            "jobTitle": "Engineer 008",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-008"
+      },
+      "mockOutput": {
+        "applicationId": "app-008",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 008",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 008",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 009",
+        "bodyText": "Thank you for applying to Engineer 009 at Synthetic Co 009.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-009",
+            "company": "Synthetic Co 009",
+            "jobTitle": "Engineer 009",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-009"
+      },
+      "mockOutput": {
+        "applicationId": "app-009",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 009",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 009",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 010",
+        "bodyText": "Thank you for applying to Engineer 010 at Synthetic Co 010.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-010",
+            "company": "Synthetic Co 010",
+            "jobTitle": "Engineer 010",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-010"
+      },
+      "mockOutput": {
+        "applicationId": "app-010",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 010",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 010",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 011",
+        "bodyText": "Thank you for applying to Engineer 011 at Synthetic Co 011.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-011",
+            "company": "Synthetic Co 011",
+            "jobTitle": "Engineer 011",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-011"
+      },
+      "mockOutput": {
+        "applicationId": "app-011",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 011",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 011",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 012",
+        "bodyText": "Thank you for applying to Engineer 012 at Synthetic Co 012.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-012",
+            "company": "Synthetic Co 012",
+            "jobTitle": "Engineer 012",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-012"
+      },
+      "mockOutput": {
+        "applicationId": "app-012",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 012",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 012",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 013",
+        "bodyText": "Thank you for applying to Engineer 013 at Synthetic Co 013.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-013",
+            "company": "Synthetic Co 013",
+            "jobTitle": "Engineer 013",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-013"
+      },
+      "mockOutput": {
+        "applicationId": "app-013",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 013",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 013",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 014",
+        "bodyText": "Thank you for applying to Engineer 014 at Synthetic Co 014.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-014",
+            "company": "Synthetic Co 014",
+            "jobTitle": "Engineer 014",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-014"
+      },
+      "mockOutput": {
+        "applicationId": "app-014",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 014",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 014",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 015",
+        "bodyText": "Thank you for applying to Engineer 015 at Synthetic Co 015.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-015",
+            "company": "Synthetic Co 015",
+            "jobTitle": "Engineer 015",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-015"
+      },
+      "mockOutput": {
+        "applicationId": "app-015",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 015",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 015",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 016",
+        "bodyText": "Thank you for applying to Engineer 016 at Synthetic Co 016.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-016",
+            "company": "Synthetic Co 016",
+            "jobTitle": "Engineer 016",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-016"
+      },
+      "mockOutput": {
+        "applicationId": "app-016",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 016",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 016",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 017",
+        "bodyText": "Thank you for applying to Engineer 017 at Synthetic Co 017.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-017",
+            "company": "Synthetic Co 017",
+            "jobTitle": "Engineer 017",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-017"
+      },
+      "mockOutput": {
+        "applicationId": "app-017",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 017",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 017",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 018",
+        "bodyText": "Thank you for applying to Engineer 018 at Synthetic Co 018.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-018",
+            "company": "Synthetic Co 018",
+            "jobTitle": "Engineer 018",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-018"
+      },
+      "mockOutput": {
+        "applicationId": "app-018",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 018",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 018",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 019",
+        "bodyText": "Thank you for applying to Engineer 019 at Synthetic Co 019.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-019",
+            "company": "Synthetic Co 019",
+            "jobTitle": "Engineer 019",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-019"
+      },
+      "mockOutput": {
+        "applicationId": "app-019",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 019",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 019",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 020",
+        "bodyText": "Thank you for applying to Engineer 020 at Synthetic Co 020.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-020",
+            "company": "Synthetic Co 020",
+            "jobTitle": "Engineer 020",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-020"
+      },
+      "mockOutput": {
+        "applicationId": "app-020",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 020",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 020",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 021",
+        "bodyText": "Thank you for applying to Engineer 021 at Synthetic Co 021.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-021",
+            "company": "Synthetic Co 021",
+            "jobTitle": "Engineer 021",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-021"
+      },
+      "mockOutput": {
+        "applicationId": "app-021",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 021",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 021",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 022",
+        "bodyText": "Thank you for applying to Engineer 022 at Synthetic Co 022.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-022",
+            "company": "Synthetic Co 022",
+            "jobTitle": "Engineer 022",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-022"
+      },
+      "mockOutput": {
+        "applicationId": "app-022",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 022",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 022",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 023",
+        "bodyText": "Thank you for applying to Engineer 023 at Synthetic Co 023.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-023",
+            "company": "Synthetic Co 023",
+            "jobTitle": "Engineer 023",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-023"
+      },
+      "mockOutput": {
+        "applicationId": "app-023",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 023",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 023",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 024",
+        "bodyText": "Thank you for applying to Engineer 024 at Synthetic Co 024.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-024",
+            "company": "Synthetic Co 024",
+            "jobTitle": "Engineer 024",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-024"
+      },
+      "mockOutput": {
+        "applicationId": "app-024",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 024",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 024",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 025",
+        "bodyText": "Thank you for applying to Engineer 025 at Synthetic Co 025.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-025",
+            "company": "Synthetic Co 025",
+            "jobTitle": "Engineer 025",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-025"
+      },
+      "mockOutput": {
+        "applicationId": "app-025",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 025",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 025",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 026",
+        "bodyText": "Thank you for applying to Engineer 026 at Synthetic Co 026.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-026",
+            "company": "Synthetic Co 026",
+            "jobTitle": "Engineer 026",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-026"
+      },
+      "mockOutput": {
+        "applicationId": "app-026",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 026",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 026",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 027",
+        "bodyText": "Thank you for applying to Engineer 027 at Synthetic Co 027.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-027",
+            "company": "Synthetic Co 027",
+            "jobTitle": "Engineer 027",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-027"
+      },
+      "mockOutput": {
+        "applicationId": "app-027",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 027",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 027",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 028",
+        "bodyText": "Thank you for applying to Engineer 028 at Synthetic Co 028.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-028",
+            "company": "Synthetic Co 028",
+            "jobTitle": "Engineer 028",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-028"
+      },
+      "mockOutput": {
+        "applicationId": "app-028",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 028",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 028",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 029",
+        "bodyText": "Thank you for applying to Engineer 029 at Synthetic Co 029.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-029",
+            "company": "Synthetic Co 029",
+            "jobTitle": "Engineer 029",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-029"
+      },
+      "mockOutput": {
+        "applicationId": "app-029",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 029",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 029",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 030",
+        "bodyText": "Thank you for applying to Engineer 030 at Synthetic Co 030.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-030",
+            "company": "Synthetic Co 030",
+            "jobTitle": "Engineer 030",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-030"
+      },
+      "mockOutput": {
+        "applicationId": "app-030",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 030",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 030",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 031",
+        "bodyText": "Thank you for applying to Engineer 031 at Synthetic Co 031.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-031",
+            "company": "Synthetic Co 031",
+            "jobTitle": "Engineer 031",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-031"
+      },
+      "mockOutput": {
+        "applicationId": "app-031",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 031",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 031",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 032",
+        "bodyText": "Thank you for applying to Engineer 032 at Synthetic Co 032.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-032",
+            "company": "Synthetic Co 032",
+            "jobTitle": "Engineer 032",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-032"
+      },
+      "mockOutput": {
+        "applicationId": "app-032",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 032",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 032",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 033",
+        "bodyText": "Thank you for applying to Engineer 033 at Synthetic Co 033.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-033",
+            "company": "Synthetic Co 033",
+            "jobTitle": "Engineer 033",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-033"
+      },
+      "mockOutput": {
+        "applicationId": "app-033",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 033",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 033",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 034",
+        "bodyText": "Thank you for applying to Engineer 034 at Synthetic Co 034.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-034",
+            "company": "Synthetic Co 034",
+            "jobTitle": "Engineer 034",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-034"
+      },
+      "mockOutput": {
+        "applicationId": "app-034",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 034",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 034",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 035",
+        "bodyText": "Thank you for applying to Engineer 035 at Synthetic Co 035.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-035",
+            "company": "Synthetic Co 035",
+            "jobTitle": "Engineer 035",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-035"
+      },
+      "mockOutput": {
+        "applicationId": "app-035",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 035",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 035",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 036",
+        "bodyText": "Thank you for applying to Engineer 036 at Synthetic Co 036.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-036",
+            "company": "Synthetic Co 036",
+            "jobTitle": "Engineer 036",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-036"
+      },
+      "mockOutput": {
+        "applicationId": "app-036",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 036",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 036",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 037",
+        "bodyText": "Thank you for applying to Engineer 037 at Synthetic Co 037.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-037",
+            "company": "Synthetic Co 037",
+            "jobTitle": "Engineer 037",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-037"
+      },
+      "mockOutput": {
+        "applicationId": "app-037",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 037",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 037",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 038",
+        "bodyText": "Thank you for applying to Engineer 038 at Synthetic Co 038.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-038",
+            "company": "Synthetic Co 038",
+            "jobTitle": "Engineer 038",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-038"
+      },
+      "mockOutput": {
+        "applicationId": "app-038",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 038",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 038",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 039",
+        "bodyText": "Thank you for applying to Engineer 039 at Synthetic Co 039.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-039",
+            "company": "Synthetic Co 039",
+            "jobTitle": "Engineer 039",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-039"
+      },
+      "mockOutput": {
+        "applicationId": "app-039",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 039",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 039",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 040",
+        "bodyText": "Thank you for applying to Engineer 040 at Synthetic Co 040.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-040",
+            "company": "Synthetic Co 040",
+            "jobTitle": "Engineer 040",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-040"
+      },
+      "mockOutput": {
+        "applicationId": "app-040",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 040",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 040",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 041",
+        "bodyText": "Thank you for applying to Engineer 041 at Synthetic Co 041.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-041",
+            "company": "Synthetic Co 041",
+            "jobTitle": "Engineer 041",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-041"
+      },
+      "mockOutput": {
+        "applicationId": "app-041",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 041",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 041",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 042",
+        "bodyText": "Thank you for applying to Engineer 042 at Synthetic Co 042.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-042",
+            "company": "Synthetic Co 042",
+            "jobTitle": "Engineer 042",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-042"
+      },
+      "mockOutput": {
+        "applicationId": "app-042",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 042",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 042",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 043",
+        "bodyText": "Thank you for applying to Engineer 043 at Synthetic Co 043.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-043",
+            "company": "Synthetic Co 043",
+            "jobTitle": "Engineer 043",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-043"
+      },
+      "mockOutput": {
+        "applicationId": "app-043",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 043",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 043",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 044",
+        "bodyText": "Thank you for applying to Engineer 044 at Synthetic Co 044.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-044",
+            "company": "Synthetic Co 044",
+            "jobTitle": "Engineer 044",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-044"
+      },
+      "mockOutput": {
+        "applicationId": "app-044",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 044",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 044",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 045",
+        "bodyText": "Thank you for applying to Engineer 045 at Synthetic Co 045.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-045",
+            "company": "Synthetic Co 045",
+            "jobTitle": "Engineer 045",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-045"
+      },
+      "mockOutput": {
+        "applicationId": "app-045",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 045",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 045",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 046",
+        "bodyText": "Thank you for applying to Engineer 046 at Synthetic Co 046.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-046",
+            "company": "Synthetic Co 046",
+            "jobTitle": "Engineer 046",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-046"
+      },
+      "mockOutput": {
+        "applicationId": "app-046",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 046",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 046",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 047",
+        "bodyText": "Thank you for applying to Engineer 047 at Synthetic Co 047.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-047",
+            "company": "Synthetic Co 047",
+            "jobTitle": "Engineer 047",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-047"
+      },
+      "mockOutput": {
+        "applicationId": "app-047",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 047",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 047",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 048",
+        "bodyText": "Thank you for applying to Engineer 048 at Synthetic Co 048.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-048",
+            "company": "Synthetic Co 048",
+            "jobTitle": "Engineer 048",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-048"
+      },
+      "mockOutput": {
+        "applicationId": "app-048",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 048",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 048",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 049",
+        "bodyText": "Thank you for applying to Engineer 049 at Synthetic Co 049.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-049",
+            "company": "Synthetic Co 049",
+            "jobTitle": "Engineer 049",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-049"
+      },
+      "mockOutput": {
+        "applicationId": "app-049",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 049",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 049",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 050",
+        "bodyText": "Thank you for applying to Engineer 050 at Synthetic Co 050.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-050",
+            "company": "Synthetic Co 050",
+            "jobTitle": "Engineer 050",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-050"
+      },
+      "mockOutput": {
+        "applicationId": "app-050",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 050",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 050",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 051",
+        "bodyText": "Thank you for applying to Engineer 051 at Synthetic Co 051.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-051",
+            "company": "Synthetic Co 051",
+            "jobTitle": "Engineer 051",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-051"
+      },
+      "mockOutput": {
+        "applicationId": "app-051",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 051",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 051",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 052",
+        "bodyText": "Thank you for applying to Engineer 052 at Synthetic Co 052.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-052",
+            "company": "Synthetic Co 052",
+            "jobTitle": "Engineer 052",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-052"
+      },
+      "mockOutput": {
+        "applicationId": "app-052",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 052",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 052",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 053",
+        "bodyText": "Thank you for applying to Engineer 053 at Synthetic Co 053.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-053",
+            "company": "Synthetic Co 053",
+            "jobTitle": "Engineer 053",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-053"
+      },
+      "mockOutput": {
+        "applicationId": "app-053",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 053",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 053",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 054",
+        "bodyText": "Thank you for applying to Engineer 054 at Synthetic Co 054.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-054",
+            "company": "Synthetic Co 054",
+            "jobTitle": "Engineer 054",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-054"
+      },
+      "mockOutput": {
+        "applicationId": "app-054",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 054",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 054",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 055",
+        "bodyText": "Thank you for applying to Engineer 055 at Synthetic Co 055.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-055",
+            "company": "Synthetic Co 055",
+            "jobTitle": "Engineer 055",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-055"
+      },
+      "mockOutput": {
+        "applicationId": "app-055",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 055",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 055",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 056",
+        "bodyText": "Thank you for applying to Engineer 056 at Synthetic Co 056.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-056",
+            "company": "Synthetic Co 056",
+            "jobTitle": "Engineer 056",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-056"
+      },
+      "mockOutput": {
+        "applicationId": "app-056",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 056",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 056",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 057",
+        "bodyText": "Thank you for applying to Engineer 057 at Synthetic Co 057.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-057",
+            "company": "Synthetic Co 057",
+            "jobTitle": "Engineer 057",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-057"
+      },
+      "mockOutput": {
+        "applicationId": "app-057",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 057",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 057",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 058",
+        "bodyText": "Thank you for applying to Engineer 058 at Synthetic Co 058.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-058",
+            "company": "Synthetic Co 058",
+            "jobTitle": "Engineer 058",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-058"
+      },
+      "mockOutput": {
+        "applicationId": "app-058",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 058",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 058",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 059",
+        "bodyText": "Thank you for applying to Engineer 059 at Synthetic Co 059.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-059",
+            "company": "Synthetic Co 059",
+            "jobTitle": "Engineer 059",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-059"
+      },
+      "mockOutput": {
+        "applicationId": "app-059",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 059",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 059",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_receipt_matcher",
+      "input": {
+        "senderDomain": "jobs.example",
+        "subject": "Application received: Engineer 060",
+        "bodyText": "Thank you for applying to Engineer 060 at Synthetic Co 060.",
+        "receivedAt": "2026-12-10T12:00:00.000Z",
+        "applications": [
+          {
+            "applicationId": "app-060",
+            "company": "Synthetic Co 060",
+            "jobTitle": "Engineer 060",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
+            "applyClickedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "applicationId": "app-060"
+      },
+      "mockOutput": {
+        "applicationId": "app-060",
+        "confidence": 0.99,
+        "evidence": [
+          {
+            "quote": "Synthetic Co 060",
+            "field": "company"
+          },
+          {
+            "quote": "Engineer 060",
+            "field": "job_title"
+          }
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    }
+  ]
+}

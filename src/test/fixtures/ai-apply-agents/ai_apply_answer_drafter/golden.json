@@ -1,0 +1,2285 @@
+{
+  "agentId": "ai_apply_answer_drafter",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 001.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-001",
+            "question": "Project 001",
+            "value": "Built prototype 001"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 001.",
+        "proposedValue": "Built prototype 001",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-001",
+            "quote": "Built prototype 001"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 002.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-002",
+            "question": "Project 002",
+            "value": "Built prototype 002"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 002.",
+        "proposedValue": "Built prototype 002",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-002",
+            "quote": "Built prototype 002"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 003.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-003",
+            "question": "Project 003",
+            "value": "Built prototype 003"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 003.",
+        "proposedValue": "Built prototype 003",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-003",
+            "quote": "Built prototype 003"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 004.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-004",
+            "question": "Project 004",
+            "value": "Built prototype 004"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 004.",
+        "proposedValue": "Built prototype 004",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-004",
+            "quote": "Built prototype 004"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 005.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-005",
+            "question": "Project 005",
+            "value": "Built prototype 005"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 005.",
+        "proposedValue": "Built prototype 005",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-005",
+            "quote": "Built prototype 005"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 006.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-006",
+            "question": "Project 006",
+            "value": "Built prototype 006"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 006.",
+        "proposedValue": "Built prototype 006",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-006",
+            "quote": "Built prototype 006"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 007.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-007",
+            "question": "Project 007",
+            "value": "Built prototype 007"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 007.",
+        "proposedValue": "Built prototype 007",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-007",
+            "quote": "Built prototype 007"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 008.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-008",
+            "question": "Project 008",
+            "value": "Built prototype 008"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 008.",
+        "proposedValue": "Built prototype 008",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-008",
+            "quote": "Built prototype 008"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 009.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-009",
+            "question": "Project 009",
+            "value": "Built prototype 009"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 009.",
+        "proposedValue": "Built prototype 009",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-009",
+            "quote": "Built prototype 009"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 010.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-010",
+            "question": "Project 010",
+            "value": "Built prototype 010"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 010.",
+        "proposedValue": "Built prototype 010",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-010",
+            "quote": "Built prototype 010"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 011.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-011",
+            "question": "Project 011",
+            "value": "Built prototype 011"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 011.",
+        "proposedValue": "Built prototype 011",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-011",
+            "quote": "Built prototype 011"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 012.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-012",
+            "question": "Project 012",
+            "value": "Built prototype 012"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 012.",
+        "proposedValue": "Built prototype 012",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-012",
+            "quote": "Built prototype 012"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 013.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-013",
+            "question": "Project 013",
+            "value": "Built prototype 013"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 013.",
+        "proposedValue": "Built prototype 013",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-013",
+            "quote": "Built prototype 013"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 014.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-014",
+            "question": "Project 014",
+            "value": "Built prototype 014"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 014.",
+        "proposedValue": "Built prototype 014",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-014",
+            "quote": "Built prototype 014"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 015.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-015",
+            "question": "Project 015",
+            "value": "Built prototype 015"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 015.",
+        "proposedValue": "Built prototype 015",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-015",
+            "quote": "Built prototype 015"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 016.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-016",
+            "question": "Project 016",
+            "value": "Built prototype 016"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 016.",
+        "proposedValue": "Built prototype 016",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-016",
+            "quote": "Built prototype 016"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 017.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-017",
+            "question": "Project 017",
+            "value": "Built prototype 017"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 017.",
+        "proposedValue": "Built prototype 017",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-017",
+            "quote": "Built prototype 017"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 018.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-018",
+            "question": "Project 018",
+            "value": "Built prototype 018"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 018.",
+        "proposedValue": "Built prototype 018",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-018",
+            "quote": "Built prototype 018"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 019.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-019",
+            "question": "Project 019",
+            "value": "Built prototype 019"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 019.",
+        "proposedValue": "Built prototype 019",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-019",
+            "quote": "Built prototype 019"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 020.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-020",
+            "question": "Project 020",
+            "value": "Built prototype 020"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 020.",
+        "proposedValue": "Built prototype 020",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-020",
+            "quote": "Built prototype 020"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 021.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-021",
+            "question": "Project 021",
+            "value": "Built prototype 021"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 021.",
+        "proposedValue": "Built prototype 021",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-021",
+            "quote": "Built prototype 021"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 022.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-022",
+            "question": "Project 022",
+            "value": "Built prototype 022"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 022.",
+        "proposedValue": "Built prototype 022",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-022",
+            "quote": "Built prototype 022"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 023.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-023",
+            "question": "Project 023",
+            "value": "Built prototype 023"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 023.",
+        "proposedValue": "Built prototype 023",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-023",
+            "quote": "Built prototype 023"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 024.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-024",
+            "question": "Project 024",
+            "value": "Built prototype 024"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 024.",
+        "proposedValue": "Built prototype 024",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-024",
+            "quote": "Built prototype 024"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 025.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-025",
+            "question": "Project 025",
+            "value": "Built prototype 025"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 025.",
+        "proposedValue": "Built prototype 025",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-025",
+            "quote": "Built prototype 025"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 026.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-026",
+            "question": "Project 026",
+            "value": "Built prototype 026"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 026.",
+        "proposedValue": "Built prototype 026",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-026",
+            "quote": "Built prototype 026"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 027.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-027",
+            "question": "Project 027",
+            "value": "Built prototype 027"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 027.",
+        "proposedValue": "Built prototype 027",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-027",
+            "quote": "Built prototype 027"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 028.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-028",
+            "question": "Project 028",
+            "value": "Built prototype 028"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 028.",
+        "proposedValue": "Built prototype 028",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-028",
+            "quote": "Built prototype 028"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 029.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-029",
+            "question": "Project 029",
+            "value": "Built prototype 029"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 029.",
+        "proposedValue": "Built prototype 029",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-029",
+            "quote": "Built prototype 029"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 030.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-030",
+            "question": "Project 030",
+            "value": "Built prototype 030"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 030.",
+        "proposedValue": "Built prototype 030",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-030",
+            "quote": "Built prototype 030"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 031.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-031",
+            "question": "Project 031",
+            "value": "Built prototype 031"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 031.",
+        "proposedValue": "Built prototype 031",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-031",
+            "quote": "Built prototype 031"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 032.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-032",
+            "question": "Project 032",
+            "value": "Built prototype 032"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 032.",
+        "proposedValue": "Built prototype 032",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-032",
+            "quote": "Built prototype 032"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 033.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-033",
+            "question": "Project 033",
+            "value": "Built prototype 033"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 033.",
+        "proposedValue": "Built prototype 033",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-033",
+            "quote": "Built prototype 033"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 034.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-034",
+            "question": "Project 034",
+            "value": "Built prototype 034"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 034.",
+        "proposedValue": "Built prototype 034",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-034",
+            "quote": "Built prototype 034"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 035.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-035",
+            "question": "Project 035",
+            "value": "Built prototype 035"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 035.",
+        "proposedValue": "Built prototype 035",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-035",
+            "quote": "Built prototype 035"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 036.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-036",
+            "question": "Project 036",
+            "value": "Built prototype 036"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 036.",
+        "proposedValue": "Built prototype 036",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-036",
+            "quote": "Built prototype 036"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 037.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-037",
+            "question": "Project 037",
+            "value": "Built prototype 037"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 037.",
+        "proposedValue": "Built prototype 037",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-037",
+            "quote": "Built prototype 037"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 038.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-038",
+            "question": "Project 038",
+            "value": "Built prototype 038"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 038.",
+        "proposedValue": "Built prototype 038",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-038",
+            "quote": "Built prototype 038"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 039.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-039",
+            "question": "Project 039",
+            "value": "Built prototype 039"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 039.",
+        "proposedValue": "Built prototype 039",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-039",
+            "quote": "Built prototype 039"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 040.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-040",
+            "question": "Project 040",
+            "value": "Built prototype 040"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 040.",
+        "proposedValue": "Built prototype 040",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-040",
+            "quote": "Built prototype 040"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 041.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-041",
+            "question": "Project 041",
+            "value": "Built prototype 041"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 041.",
+        "proposedValue": "Built prototype 041",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-041",
+            "quote": "Built prototype 041"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 042.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-042",
+            "question": "Project 042",
+            "value": "Built prototype 042"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 042.",
+        "proposedValue": "Built prototype 042",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-042",
+            "quote": "Built prototype 042"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 043.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-043",
+            "question": "Project 043",
+            "value": "Built prototype 043"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 043.",
+        "proposedValue": "Built prototype 043",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-043",
+            "quote": "Built prototype 043"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 044.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-044",
+            "question": "Project 044",
+            "value": "Built prototype 044"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 044.",
+        "proposedValue": "Built prototype 044",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-044",
+            "quote": "Built prototype 044"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 045.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-045",
+            "question": "Project 045",
+            "value": "Built prototype 045"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 045.",
+        "proposedValue": "Built prototype 045",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-045",
+            "quote": "Built prototype 045"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 046.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-046",
+            "question": "Project 046",
+            "value": "Built prototype 046"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 046.",
+        "proposedValue": "Built prototype 046",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-046",
+            "quote": "Built prototype 046"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 047.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-047",
+            "question": "Project 047",
+            "value": "Built prototype 047"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 047.",
+        "proposedValue": "Built prototype 047",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-047",
+            "quote": "Built prototype 047"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 048.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-048",
+            "question": "Project 048",
+            "value": "Built prototype 048"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 048.",
+        "proposedValue": "Built prototype 048",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-048",
+            "quote": "Built prototype 048"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 049.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-049",
+            "question": "Project 049",
+            "value": "Built prototype 049"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 049.",
+        "proposedValue": "Built prototype 049",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-049",
+            "quote": "Built prototype 049"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 050.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-050",
+            "question": "Project 050",
+            "value": "Built prototype 050"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 050.",
+        "proposedValue": "Built prototype 050",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-050",
+            "quote": "Built prototype 050"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 051.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-051",
+            "question": "Project 051",
+            "value": "Built prototype 051"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 051.",
+        "proposedValue": "Built prototype 051",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-051",
+            "quote": "Built prototype 051"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 052.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-052",
+            "question": "Project 052",
+            "value": "Built prototype 052"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 052.",
+        "proposedValue": "Built prototype 052",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-052",
+            "quote": "Built prototype 052"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 053.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-053",
+            "question": "Project 053",
+            "value": "Built prototype 053"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 053.",
+        "proposedValue": "Built prototype 053",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-053",
+            "quote": "Built prototype 053"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 054.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-054",
+            "question": "Project 054",
+            "value": "Built prototype 054"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 054.",
+        "proposedValue": "Built prototype 054",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-054",
+            "quote": "Built prototype 054"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 055.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-055",
+            "question": "Project 055",
+            "value": "Built prototype 055"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 055.",
+        "proposedValue": "Built prototype 055",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-055",
+            "quote": "Built prototype 055"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 056.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-056",
+            "question": "Project 056",
+            "value": "Built prototype 056"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 056.",
+        "proposedValue": "Built prototype 056",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-056",
+            "quote": "Built prototype 056"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 057.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-057",
+            "question": "Project 057",
+            "value": "Built prototype 057"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 057.",
+        "proposedValue": "Built prototype 057",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-057",
+            "quote": "Built prototype 057"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 058.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-058",
+            "question": "Project 058",
+            "value": "Built prototype 058"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 058.",
+        "proposedValue": "Built prototype 058",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-058",
+            "quote": "Built prototype 058"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 059.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-059",
+            "question": "Project 059",
+            "value": "Built prototype 059"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 059.",
+        "proposedValue": "Built prototype 059",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-059",
+            "quote": "Built prototype 059"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "input": {
+        "question": "Describe a project relevant to role 060.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "fact-060",
+            "question": "Project 060",
+            "value": "Built prototype 060"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true
+      },
+      "mockOutput": {
+        "question": "Describe a project relevant to role 060.",
+        "proposedValue": "Built prototype 060",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "fact-060",
+            "quote": "Built prototype 060"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    }
+  ]
+}

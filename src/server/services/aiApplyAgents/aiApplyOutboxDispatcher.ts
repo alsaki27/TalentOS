@@ -1,0 +1,646 @@
+import { execute, query, queryOne, sql } from "@/server/db/neon";
+import { runAnswerMatcher } from "@/lib/ai/ai-apply-agents/answerMatcher";
+import type { AnswerMatcherInput } from "@/lib/ai/ai-apply-agents/answerMatcher";
+import { formatApplicationFactValue, normalizeApplicationQuestion, type ApplicationFactValue, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
+import { runAiApplyPostingScreener } from "./postingScreenerService";
+import { runAnswerDrafterAgent } from "@/lib/ai/ai-apply-agents/answerDrafter";
+import type { PostingScreenFactKind } from "@/lib/ai/ai-apply-agents/postingScreener";
+import { runAiApplyBlockerTriage } from "./blockerTriageService";
+import { runAiApplyDestinationResolver } from "./destinationResolverService";
+import { runFactRequestWriter } from "./factRequestWriterService";
+import { proposeAiApplyReceiptMatch } from "./receiptMatcherService";
+import { runFactReplyParser } from "./factReplyParserService";
+import { runAiApplyReviewChecker } from "./reviewCheckerService";
+import type { DestinationFetch } from "@/lib/ai/ai-apply-agents/destinationResolver";
+import { buildTicketContext, getCurrentWorkerResultQuestionEntries, getCurrentWorkerResultQuestions, getWorkerResultQuestions } from "./ticketContext";
+import { emitTicketEvent } from "./ticketEvents";
+import { isAiApplyAgentId, type AiApplyAgentId } from "./aiApplyAgentSettings";
+
+export const AI_APPLY_DISPATCH_BUDGET_PER_MINUTE = 12;
+export const AI_APPLY_DISPATCH_MAX_BATCH = 4;
+export const AI_APPLY_AGENT_MAX_CONCURRENCY = 2;
+export const AI_APPLY_OUTBOX_LEASE_SECONDS = 120;
+export const AI_APPLY_OUTBOX_RETRY_MINUTES = [1, 5, 30] as const;
+
+export interface AiApplyOutboxItem {
+  id: string;
+  event_id: string;
+  automation_id: string;
+  attempts: number;
+  application_id: string;
+  candidate_id: string;
+  request_id: string | null;
+  stage: string;
+  event_type: string;
+  actor_type: string;
+  payload: Record<string, unknown>;
+}
+
+export interface AiApplyOutboxCompletion {
+  eventType: string;
+  payload: Record<string, unknown>;
+}
+export type AiApplyOutboxHandler = (item: AiApplyOutboxItem) => Promise<AiApplyOutboxCompletion>;
+
+export interface AiApplyOutboxDispatchResult {
+  claimed: number;
+  done: number;
+  skipped: number;
+  retried: number;
+  failed: number;
+}
+
+/** Registered only for event types with a complete redacted context contract. */
+export const AI_APPLY_OUTBOX_HANDLERS: Partial<Record<AiApplyAgentId, AiApplyOutboxHandler>> = {
+  ai_apply_posting_screener: handleTicketRouted,
+  ai_apply_destination_resolver: handleTicketRoutedDestination,
+  ai_apply_answer_matcher: handleAnswerMatcherWorkerResult,
+  ai_apply_answer_drafter: handleAnswerDrafterAfterMatch,
+  ai_apply_blocker_triage: handleBlockerTriageWorkerResult,
+  ai_apply_fact_request_writer: handleCandidateQuestionRequested,
+  ai_apply_receipt_matcher: handleEmailTriaged,
+  ai_apply_fact_reply_parser: handleCandidateReplyIngested,
+  ai_apply_review_checker: handleManualFinalReview,
+};
+
+/**
+ * Claims and processes a bounded batch. Every model call is awaited by the cron
+ * request; there is no waitUntil/fire-and-forget work to be cut off by Workers.
+ */
+export async function dispatchAiApplyOutbox(options: {
+  handlers?: Partial<Record<AiApplyAgentId, AiApplyOutboxHandler>>;
+  budget?: number;
+} = {}): Promise<AiApplyOutboxDispatchResult> {
+  const budget = clampBudget(options.budget ?? AI_APPLY_DISPATCH_BUDGET_PER_MINUTE);
+  const result: AiApplyOutboxDispatchResult = { claimed: 0, done: 0, skipped: 0, retried: 0, failed: 0 };
+  await recoverExpiredClaims();
+  await skipDisabledOutboxRows();
+  await skipHourlyCappedOutboxRows();
+  const items = await claimDueRows(budget);
+  result.claimed = items.length;
+  const handlers = options.handlers ?? AI_APPLY_OUTBOX_HANDLERS;
+
+  await Promise.all(items.map(async (item) => {
+    if (!isAiApplyAgentId(item.automation_id)) {
+      await finishOutbox(item.id, "skipped", "unsupported_agent");
+      result.skipped++;
+      return;
+    }
+    const handler = handlers[item.automation_id];
+    const expectedEvents = expectedEventTypes(item.automation_id);
+    if (!handler || !expectedEvents.includes(item.event_type)) {
+      await finishOutbox(item.id, "skipped", "handler_not_registered");
+      result.skipped++;
+      return;
+    }
+    try {
+      const completion = await handler(item);
+      await finishOutboxWithEvent(item, completion);
+      result.done++;
+    } catch (error) {
+      if (error instanceof IncompleteHandlerInput) {
+        await finishOutbox(item.id, "skipped", "handler_input_incomplete");
+        result.skipped++;
+        return;
+      }
+      const state = await recordHandlerFailure(item.id, item.attempts);
+      if (state === "failed") result.failed++;
+      else result.retried++;
+    }
+  }));
+  return result;
+}
+
+function expectedEventTypes(automationId: AiApplyAgentId): string[] {
+  switch (automationId) {
+    case "ai_apply_posting_screener":
+    case "ai_apply_destination_resolver": return ["ticket_routed"];
+    case "ai_apply_answer_drafter": return ["agent_answer_matched"];
+    case "ai_apply_receipt_matcher": return ["email_triaged"];
+    case "ai_apply_fact_request_writer": return ["candidate_question_requested"];
+    case "ai_apply_fact_reply_parser": return ["candidate_reply_ingested"];
+    case "ai_apply_review_checker":
+    case "ai_apply_answer_matcher":
+    case "ai_apply_blocker_triage": return ["worker_result_stored"];
+    default: return [];
+  }
+}
+
+/** Atomic claim: one global advisory lock serializes minute-budget checks and claims. */
+export async function claimDueRows(budget: number): Promise<AiApplyOutboxItem[]> {
+  return query<AiApplyOutboxItem>(
+    `WITH dispatch_lock AS MATERIALIZED (
+       SELECT pg_try_advisory_xact_lock(hashtext('ai_apply_outbox_dispatch')) AS acquired
+     ), current_minute AS MATERIALIZED (
+       SELECT count(*)::int AS claimed
+         FROM ai_apply_outbox o, dispatch_lock l
+        WHERE l.acquired = true
+          AND o.updated_at >= date_trunc('minute', now())
+          AND o.attempts > 0
+     ), running_by_agent AS MATERIALIZED (
+       SELECT automation_id, count(*)::int AS running_count
+         FROM ai_apply_outbox
+        WHERE status = 'running' AND locked_until > now()
+        GROUP BY automation_id
+     ), runs_by_agent AS MATERIALIZED (
+       SELECT automation_id, count(*)::int AS hourly_count
+         FROM ai_apply_agent_runs
+        WHERE created_at >= now() - interval '1 hour'
+        GROUP BY automation_id
+     ), ranked AS MATERIALIZED (
+       SELECT o.id, o.automation_id, o.created_at,
+              coalesce(r.running_count, 0) AS running_count,
+              coalesce(h.hourly_count, 0) AS hourly_count,
+              s.max_calls_per_hour,
+              row_number() OVER (PARTITION BY o.automation_id ORDER BY o.created_at, o.id) AS agent_rank
+         FROM ai_apply_outbox o
+         JOIN ai_apply_ticket_events e ON e.id = o.event_id
+         JOIN ai_apply_agent_settings s ON s.automation_id = o.automation_id
+         LEFT JOIN running_by_agent r ON r.automation_id = o.automation_id
+         LEFT JOIN runs_by_agent h ON h.automation_id = o.automation_id
+         CROSS JOIN dispatch_lock l
+         CROSS JOIN current_minute m
+        WHERE l.acquired = true
+          AND s.mode <> 'off'
+          AND o.status = 'pending'
+          AND o.next_attempt_at <= now()
+     ), eligible AS MATERIALIZED (
+       SELECT o.id
+         FROM ranked r
+         JOIN ai_apply_outbox o ON o.id = r.id
+        WHERE r.agent_rank <= LEAST($2 - r.running_count, r.max_calls_per_hour - r.hourly_count)
+     ), globally_ranked AS MATERIALIZED (
+       SELECT o.id,
+              row_number() OVER (ORDER BY o.created_at, o.id) AS dispatch_rank
+         FROM eligible e
+         JOIN ai_apply_outbox o ON o.id = e.id
+     ), due AS MATERIALIZED (
+       SELECT o.id
+         FROM globally_ranked g
+         JOIN ai_apply_outbox o ON o.id = g.id
+         CROSS JOIN current_minute m
+        WHERE g.dispatch_rank <= GREATEST(0, LEAST($1, $3 - m.claimed))
+        ORDER BY o.created_at, o.id
+        FOR UPDATE OF o SKIP LOCKED
+     )
+     UPDATE ai_apply_outbox o
+        SET status = 'running', attempts = o.attempts + 1,
+            locked_until = now() + ($4::text || ' seconds')::interval,
+            updated_at = now()
+       FROM due d, ai_apply_ticket_events e
+      WHERE o.id = d.id AND e.id = o.event_id
+     RETURNING o.id, o.event_id, o.automation_id, o.attempts,
+               e.application_id, e.candidate_id, e.request_id, e.stage,
+               e.event_type, e.actor_type, e.payload`,
+    [budget, AI_APPLY_AGENT_MAX_CONCURRENCY, AI_APPLY_DISPATCH_BUDGET_PER_MINUTE, AI_APPLY_OUTBOX_LEASE_SECONDS],
+  );
+}
+
+async function skipDisabledOutboxRows(): Promise<void> {
+  await execute(
+    `UPDATE ai_apply_outbox o
+        SET status = 'skipped', last_error_code = 'agent_mode_off',
+            locked_until = NULL, updated_at = now()
+      WHERE o.status = 'pending' AND o.next_attempt_at <= now()
+        AND NOT EXISTS (SELECT 1 FROM ai_apply_agent_settings s
+                         WHERE s.automation_id = o.automation_id AND s.mode <> 'off')`,
+  );
+}
+
+async function recoverExpiredClaims(): Promise<void> {
+  await execute(
+    `UPDATE ai_apply_outbox
+        SET status = CASE WHEN attempts >= $1 THEN 'failed' ELSE 'pending' END,
+            last_error_code = 'dispatch_lease_expired',
+            next_attempt_at = CASE
+              WHEN attempts <= 0 THEN now()
+              WHEN attempts <= $2 THEN now() + ((CASE attempts WHEN 1 THEN 1 WHEN 2 THEN 5 ELSE 30 END)::text || ' minutes')::interval
+              ELSE now()
+            END,
+            locked_until = NULL, updated_at = now()
+      WHERE status = 'running' AND locked_until <= now()`,
+    [AI_APPLY_OUTBOX_RETRY_MINUTES.length + 1, AI_APPLY_OUTBOX_RETRY_MINUTES.length],
+  );
+}
+
+async function skipHourlyCappedOutboxRows(): Promise<void> {
+  await execute(
+    `UPDATE ai_apply_outbox o
+        SET status = 'skipped', last_error_code = 'agent_hourly_cap',
+            locked_until = NULL, updated_at = now()
+      FROM ai_apply_agent_settings setting
+      WHERE setting.automation_id = o.automation_id
+        AND o.status = 'pending' AND o.next_attempt_at <= now()
+        AND (SELECT count(*) FROM ai_apply_agent_runs r
+              WHERE r.automation_id = o.automation_id
+                AND r.created_at >= now() - interval '1 hour') >= setting.max_calls_per_hour`,
+  );
+}
+
+async function finishOutbox(id: string, status: "done" | "skipped", code: string | null): Promise<void> {
+  await execute(
+    `UPDATE ai_apply_outbox
+        SET status = $2, last_error_code = $3, locked_until = NULL, updated_at = now()
+      WHERE id = $1 AND status = 'running'`,
+    [id, status, code],
+  );
+}
+
+async function finishOutboxWithEvent(item: AiApplyOutboxItem, completion: AiApplyOutboxCompletion): Promise<void> {
+  await sql().transaction((tx) => [
+    emitTicketEvent(tx, {
+      applicationId: item.application_id,
+      candidateId: item.candidate_id,
+      requestId: item.request_id,
+      stage: item.stage,
+      eventType: completion.eventType,
+      actorType: "agent",
+      automationId: item.automation_id,
+      payload: completion.payload,
+    }),
+    tx.query(
+      `UPDATE ai_apply_outbox
+          SET status = 'done', last_error_code = NULL, locked_until = NULL, updated_at = now()
+        WHERE id = $1 AND status = 'running'`, [item.id]),
+  ]);
+}
+
+class IncompleteHandlerInput extends Error {}
+
+async function handleTicketRouted(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  const context = await buildTicketContext(item.application_id, ["job", "candidateFacts"]);
+  if (context.candidateId !== item.candidate_id || !context.job?.company) {
+    throw new IncompleteHandlerInput("Pinned ticket context is incomplete.");
+  }
+  const approvedFacts = (context.candidateFacts ?? []).flatMap((fact) => {
+    if (!isFactValue(fact.value)) return [];
+    const question = fact.question.toLowerCase();
+    const kind: PostingScreenFactKind | null = /sponsor|visa/.test(question) ? "sponsorship" : /work authorization|authorized to work/.test(question) ? "work_authorization" :
+      /location|commute/.test(question) ? "location" : /relocat/.test(question) ? "relocation" : /clearance/.test(question) ? "clearance" : null;
+    return kind ? [{ id: fact.id, kind, question: fact.question, value: formatApplicationFactValue(fact.value) }] : [];
+  });
+  const run = await runAiApplyPostingScreener({
+    postingText: context.job.postingExcerpt,
+    job: { title: context.job.title, company: context.job.company, location: context.job.location },
+    approvedFacts,
+    referencesRequired: false,
+    recentSameCompanyApplications: [],
+  }, { applicationId: item.application_id }, item.candidate_id);
+  if (run.outcome === "route_error") throw new Error("Posting screener provider route failed.");
+  return { eventType: "agent_posting_screened", payload: {
+    outcome: run.outcome, verdict: run.output?.verdict ?? "unavailable",
+    reasonCount: run.output?.reasons.length ?? 0, unverifiedHold: run.output?.unverifiedHold === true,
+  } };
+}
+
+async function handleTicketRoutedDestination(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  const context = await buildTicketContext(item.application_id, ["job"]);
+  const job = context.job;
+  if (context.candidateId !== item.candidate_id || !job?.applyUrl) {
+    throw new IncompleteHandlerInput("Pinned destination source is unavailable.");
+  }
+  let employerDomain: string[] = [];
+  try { if (job.companyWebsite) employerDomain = [new URL(job.companyWebsite).hostname.toLowerCase()]; } catch { /* no approved employer domain */ }
+  const result = await runAiApplyDestinationResolver({
+    sourceUrl: job.applyUrl,
+    redirectChain: [],
+    pageHtml: job.postingHtml,
+    approvedEmployerDomains: employerDomain,
+  }, { applicationId: item.application_id, candidateId: item.candidate_id },
+  process.env.AI_PROVIDER === "mock" ? { fetchImpl: async () => new Response(
+    '<a href="https://boards.greenhouse.io/synthetic/jobs/1">Apply now</a>',
+    { status: 200, headers: { "content-type": "text/html" } },
+  ) } satisfies { fetchImpl: DestinationFetch } : {});
+  return { eventType: "agent_destination_resolved", payload: {
+    outcome: result.outcome, status: result.selected ? "resolved" : "unresolved",
+    method: result.selected?.method ?? "none", atsFamily: result.selected?.atsFamily ?? "unknown",
+  } };
+}
+
+async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  const questions = await getWorkerResultQuestions({
+    requestId: item.request_id,
+    applicationId: item.application_id,
+    candidateId: item.candidate_id,
+  });
+  if (!questions.length) throw new IncompleteHandlerInput("No reported questions on worker result event.");
+  const context = await buildTicketContext(item.application_id, ["candidateFacts", "globalAnswers"]);
+  if (context.candidateId !== item.candidate_id) throw new IncompleteHandlerInput("Event candidate does not match application.");
+  const input: AnswerMatcherInput = {
+    questions: questions.map((question) => ({ question })),
+    facts: (context.candidateFacts ?? []).flatMap((fact) =>
+      isFactValue(fact.value) && isFactKind(fact.valueKind)
+        ? [{ id: fact.id, question: fact.question, revision: fact.revision, valueKind: fact.valueKind, value: fact.value }]
+        : []),
+    globalAnswers: (context.globalAnswers ?? []).flatMap((answer) =>
+      isFactValue(answer.value) && isFactKind(answer.valueKind)
+        ? [{ id: answer.id, question: answer.question, revision: answer.revision, valueKind: answer.valueKind }]
+        : []),
+  };
+  const run = await runAnswerMatcher(input, { applicationId: item.application_id, candidateId: item.candidate_id });
+  if (run.outcome === "route_error") throw new Error("Answer matcher provider route failed.");
+  const unmatchedIndexes = run.output?.matches.flatMap((match, index) => match.sameMeaning ? [] : [index]) ?? [];
+  return { eventType: "agent_answer_matched", payload: {
+    outcome: run.outcome,
+    matchedCount: run.output?.matches.filter((match) => match.sameMeaning).length ?? 0,
+    questionCount: questions.length,
+    unmatchedIndexes,
+    confidence: run.output?.matches.length ? Math.min(...run.output.matches.map((match) => match.confidence)) : 0,
+  } };
+}
+
+async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  const payload = objectPayload(item.payload);
+  if (payload.outcome !== "ok") throw new IncompleteHandlerInput("Answer matcher did not produce a guarded result.");
+  const unmatchedIndexes = numberArray(payload.unmatchedIndexes, 20);
+  if (!unmatchedIndexes.length) throw new IncompleteHandlerInput("Answer matcher found no unanswered questions.");
+  // Question labels intentionally stay out of the redacted event payload.
+  // Fetch them from the immutable worker result using the event-bound identity.
+  const questions = await getWorkerResultQuestions({
+    requestId: item.request_id,
+    applicationId: item.application_id,
+    candidateId: item.candidate_id,
+  });
+  if (!questions.length) throw new IncompleteHandlerInput("No reported questions on worker result event.");
+  const unmatched = [...new Set(unmatchedIndexes)].filter(index => index < questions.length)
+    .map(index => questions[index]).slice(0, 3);
+  if (!unmatched.length) throw new IncompleteHandlerInput("No unmatched question index belongs to this worker result.");
+  const context = await buildTicketContext(item.application_id, ["candidateFacts"]);
+  if (context.candidateId !== item.candidate_id) throw new IncompleteHandlerInput("Event candidate does not match application.");
+  const facts = (context.candidateFacts ?? []).flatMap((fact) => isFactValue(fact.value)
+    ? [{ id: fact.id, question: fact.question, normalized: normalizeApplicationQuestion(fact.question), value: formatApplicationFactValue(fact.value) }]
+    : []);
+  const stillUnmatched = unmatched.filter((question) => {
+    const normalized = normalizeApplicationQuestion(question);
+    return normalized && !facts.some((fact) => fact.normalized === normalized);
+  });
+  if (!stillUnmatched.length) throw new IncompleteHandlerInput("All unmatched questions now have exact approved facts.");
+  let drafts = 0;
+  for (const question of stillUnmatched) {
+    const run = await runAnswerDrafterAgent({
+      question, options: [], resumeSummary: "",
+      approvedFacts: facts.map(({ id, question: factQuestion, value }) => ({ id, question: factQuestion, value })),
+      submissionHistory: [],
+    }, { candidateId: item.candidate_id, applicationId: item.application_id });
+    if (run.outcome === "route_error") throw new Error("Answer drafter provider route failed.");
+    if (run.outcome === "ok") drafts++;
+  }
+  return { eventType: "agent_answer_drafted", payload: { outcome: drafts ? "suggested" : "no_draft", draftCount: drafts } };
+}
+
+function numberArray(value: unknown, count: number): number[] {
+  return Array.isArray(value) ? value.slice(0, count).filter((item): item is number =>
+    typeof item === "number" && Number.isSafeInteger(item) && item >= 0 && item <= 1000) : [];
+}
+
+async function handleBlockerTriageWorkerResult(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  const payload = objectPayload(item.payload);
+  if (payload.resultStatus !== "needs_human" && payload.resultStatus !== "failed") {
+    throw new IncompleteHandlerInput("Worker result is not a human blocker.");
+  }
+  const reasonCode = safeCode(payload.reasonCode);
+  if (!reasonCode) throw new IncompleteHandlerInput("No stable blocker reason code on worker result event.");
+  const portalHost = safeHost(payload.portalHost);
+  const stepIndex = typeof payload.stepIndex === "number" && Number.isSafeInteger(payload.stepIndex) && payload.stepIndex >= 0
+    ? Math.min(payload.stepIndex, 1000) : null;
+  const pageModel = {
+    headings: stringArray(payload.headings, 20, 240),
+    labels: stringArray(payload.labels, 80, 240),
+    buttons: stringArray(payload.buttons, 40, 240),
+    errors: stringArray(payload.errors, 20, 300),
+  };
+  const run = await runAiApplyBlockerTriage({
+    reasonCode,
+    atsFamily: safeCode(payload.atsFamily),
+    portalOrigin: portalHost ? `https://${portalHost}` : null,
+    stepIndex,
+    pageModel,
+    reasonMessage: reasonCode.replace(/[_-]+/g, " "),
+  }, { applicationId: item.application_id }, item.candidate_id);
+  if (run.outcome === "route_error") throw new Error("Blocker triage provider route failed.");
+  return { eventType: "agent_blocker_triage_completed", payload: {
+    outcome: run.outcome, lane: run.output?.lane ?? "unavailable", confidence: run.output?.confidence ?? 0,
+  } };
+}
+
+async function handleCandidateQuestionRequested(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  const questionIndex = objectPayload(item.payload).questionIndex;
+  if (!Number.isSafeInteger(questionIndex) || (questionIndex as number) < 0) {
+    throw new IncompleteHandlerInput("No selected question index on the AE request.");
+  }
+  const questions = await getCurrentWorkerResultQuestionEntries({ requestId: item.request_id,
+    applicationId: item.application_id, candidateId: item.candidate_id });
+  const question = questions.find(entry => entry.rawIndex === questionIndex)?.question;
+  if (!question) throw new IncompleteHandlerInput("Selected question is no longer present in the bound worker result.");
+  const identity = await queryOne<{ candidateName: string }>(
+    `SELECT c.name AS "candidateName" FROM applications a JOIN candidates c ON c.id=a.candidate_id
+      WHERE a.id=$1::uuid AND a.candidate_id=$2::uuid LIMIT 1`, [item.application_id, item.candidate_id]);
+  const firstName = identity?.candidateName?.trim().split(/\s+/)[0];
+  if (!firstName || !/^[\p{L}][\p{L}'’-]*$/u.test(firstName)) throw new IncompleteHandlerInput("Candidate name is not safe for a draft.");
+  const run = await runFactRequestWriter({ candidateFirstName: firstName, agencySenderName: "Skarion",
+    questions: [{ questionKey: `worker-question-${questionIndex}`, displayQuestion: question }] },
+  { applicationId: item.application_id, candidateId: item.candidate_id });
+  if (run.outcome === "route_error") throw new Error("Question writer provider route failed.");
+  return { eventType: "agent_candidate_question_drafted", payload: {
+    outcome: run.outcome, questionIndex: questionIndex as number,
+  } };
+}
+
+async function handleEmailTriaged(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  if (objectPayload(item.payload).classification !== "application_confirmation" || !item.request_id) {
+    throw new IncompleteHandlerInput("Event is not a verified application confirmation.");
+  }
+  const message = await queryOne<{ sender: string | null; subject: string | null; body: string | null; receivedAt: string }>(
+    `SELECT from_email AS sender, subject, body_text AS body, sent_at::text AS "receivedAt"
+       FROM email_communications WHERE id=$1::uuid AND candidate_id=$2::uuid AND ai_category='application_confirmation'
+         AND ai_matched_application_id=$3::uuid LIMIT 1`, [item.request_id, item.candidate_id, item.application_id]);
+  if (!message) throw new IncompleteHandlerInput("Bound confirmation email is unavailable.");
+  const applications = await query<{ applicationId: string; company: string; jobTitle: string; portalOrigin: string;
+    reviewReachedAt: string; applyClickedAt: string | null }>(
+    `SELECT a.id::text AS "applicationId", j.company, j.title AS "jobTitle",
+            COALESCE(j.apply_url,j.source_url) AS "portalOrigin", q.completed_at::text AS "reviewReachedAt", NULL::text AS "applyClickedAt"
+       FROM applications a JOIN jobs j ON j.id=a.job_id
+       JOIN browser_worker_queue_jobs q ON q.application_id=a.id AND q.candidate_id=a.candidate_id
+      WHERE a.candidate_id=$1::uuid AND q.status='prepared'
+        AND q.result @> '{"status":"prepared","reason":"final_review_ready"}'::jsonb
+        AND COALESCE(a.application_stage,a.ae_stage) IN ('ready_for_application','in_progress','stacked','applied','submission_unknown')
+      ORDER BY q.completed_at DESC NULLS LAST LIMIT 5`, [item.candidate_id]);
+  const senderDomain = message.sender?.split("@").at(-1)?.toLowerCase() ?? "unknown";
+  const run = await proposeAiApplyReceiptMatch({ senderDomain, subject: message.subject ?? "", bodyText: message.body ?? "",
+    receivedAt: message.receivedAt, applications },
+  { candidateId: item.candidate_id, applicationId: item.application_id });
+  if (run.outcome === "route_error") throw new Error("Receipt matcher provider route failed.");
+  return { eventType: "agent_receipt_matched", payload: { outcome: run.outcome,
+    matched: run.output?.applicationId !== null && run.output?.applicationId !== undefined,
+    evidenceCount: run.output?.evidence.length ?? 0 } };
+}
+
+async function handleCandidateReplyIngested(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  const payload = objectPayload(item.payload);
+  const questionRequestId = typeof payload.questionRequestId === "string" ? payload.questionRequestId : "";
+  const indices = numberArray(payload.questionIndices, 20);
+  if (!item.request_id || !questionRequestId || !indices.length || payload.threadMatchedBySystem !== true ||
+      payload.candidateMatchedBySystem !== true) throw new IncompleteHandlerInput("Candidate reply is missing its trusted thread binding.");
+  const message = await queryOne<{ body: string; sender: string; email: string; threadId: string }>(
+    `SELECT e.body_text AS body,e.from_email AS sender,c.email,e.gmail_thread_id AS "threadId"
+       FROM email_communications e JOIN candidates c ON c.id=e.candidate_id
+       JOIN ai_apply_candidate_question_threads t ON t.candidate_id=e.candidate_id AND t.gmail_thread_id=e.gmail_thread_id
+      WHERE e.id=$1::uuid AND e.candidate_id=$2::uuid AND e.direction='inbound'
+        AND lower(e.from_email)=lower(c.email) AND t.active=true AND t.application_id=$3::uuid
+        AND t.request_id=$4::uuid`, [item.request_id, item.candidate_id, item.application_id, questionRequestId]);
+  if (!message || message.sender.toLowerCase() !== message.email.toLowerCase()) {
+    throw new IncompleteHandlerInput("Inbound reply does not match the bound candidate and thread.");
+  }
+  const request = await queryOne<{ result: Record<string, unknown> }>(
+    `SELECT result FROM browser_worker_queue_jobs WHERE id=$1::uuid AND application_id=$2::uuid AND candidate_id=$3::uuid LIMIT 1`,
+    [questionRequestId, item.application_id, item.candidate_id]);
+  const labels = await getCurrentWorkerResultQuestions({ requestId: questionRequestId,
+    applicationId: item.application_id, candidateId: item.candidate_id });
+  if (!labels.length) throw new IncompleteHandlerInput("Bound candidate question request is no longer the current eligible worker attempt.");
+  // Keep this read as an independent event binding check; the immutable result must
+  // still exist for the request even if a later worker attempt started meanwhile.
+  if (!request) throw new IncompleteHandlerInput("Bound candidate question request is unavailable.");
+  const rawChoices = Array.isArray(request.result?.missingQuestionChoices) ? request.result.missingQuestionChoices : [];
+  const questions = [...new Set(indices)].flatMap(index => {
+    const label = labels[index];
+    if (typeof label !== "string" || !label.trim()) return [];
+    const choice = rawChoices.find(value => value && typeof value === "object" && !Array.isArray(value) &&
+      (value as Record<string, unknown>).question === label) as Record<string, unknown> | undefined;
+    const options = Array.isArray(choice?.choices) ? choice.choices.filter((value): value is string => typeof value === "string") : [];
+    return [{ questionKey: `worker-question-${index}`, valueKind: options.length ? "option" as const : "text" as const,
+      displayQuestion: label, ...(options.length ? { options } : {}) }];
+  });
+  if (!questions.length) throw new IncompleteHandlerInput("Bound candidate questions are unavailable.");
+  const run = await runFactReplyParser({ threadMatchedBySystem: true, candidateMatchedBySystem: true,
+    replyText: message.body ?? "", questions }, { applicationId: item.application_id, candidateId: item.candidate_id });
+  if (run.outcome === "route_error") throw new Error("Candidate reply parser provider route failed.");
+  return { eventType: "agent_candidate_reply_parsed", payload: { outcome: run.outcome,
+    answerCount: run.output?.answers.length ?? 0, unansweredCount: run.output?.unanswered.length ?? 0 } };
+}
+
+async function handleManualFinalReview(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  const payload = objectPayload(item.payload);
+  if (payload.finalReviewReady !== true || payload.resultStatus !== "prepared" ||
+      payload.reasonCode !== "final_review_ready" || payload.manualReview !== true || !item.request_id) {
+    throw new IncompleteHandlerInput("Worker result is not a manual final Review.");
+  }
+  const stored = await queryOne<{ result: Record<string, unknown> | null; jobId: string; jobTitle: string; company: string;
+    pdfFilename: string; pdfHash: string }>(
+    `SELECT q.result, q.job_id::text AS "jobId", j.title AS "jobTitle", j.company,
+            x.file_name AS "pdfFilename", q.content_sha256 AS "pdfHash"
+       FROM browser_worker_queue_jobs q
+       JOIN applications a ON a.id=q.application_id AND a.candidate_id=q.candidate_id AND a.job_id=q.job_id
+       JOIN jobs j ON j.id=q.job_id
+       JOIN application_resume_versions v ON v.id=q.resume_version_id AND v.candidate_id=q.candidate_id
+         AND (v.application_id IS NULL OR v.application_id=q.application_id)
+         AND (v.job_id IS NULL OR v.job_id=q.job_id) AND v.status='approved'
+         AND q.resume_revision=encode(sha256(convert_to(
+           (to_jsonb(v)-ARRAY['updated_at','pdf_refresh_state','pdf_refresh_error'])::text,'UTF8')), 'hex')
+       JOIN application_resume_exports x ON x.id=q.export_id AND x.application_id=q.application_id
+         AND x.resume_version_id=v.id AND x.status='created' AND x.export_type='pdf'
+         AND x.content_sha256=q.content_sha256 AND x.file_size_bytes=q.byte_length
+      WHERE q.id=$1::uuid AND q.application_id=$2::uuid AND q.candidate_id=$3::uuid
+        AND q.queue_lane='ai_apply' AND q.status='prepared'
+        AND q.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'::jsonb
+        AND q.content_sha256 ~ '^[a-f0-9]{64}$' AND NULLIF(BTRIM(x.file_name),'') IS NOT NULL
+        AND q.job_version=encode(sha256(convert_to(jsonb_build_array(
+          'talentos.ai-posting.v1',j.id,BTRIM(j.company),j.title,j.is_active,q.job_url)::text,'UTF8')), 'hex')
+      LIMIT 1`, [item.request_id, item.application_id, item.candidate_id]);
+  const reviewSnapshot = Array.isArray(stored?.result?.reviewSnapshot) ? stored.result.reviewSnapshot : [];
+  if (!stored || !reviewSnapshot.length) throw new IncompleteHandlerInput("Trusted manual Review fields are unavailable.");
+  const fields = reviewSnapshot.flatMap((field) => {
+    if (!field || typeof field !== "object" || Array.isArray(field)) return [];
+    const value = field as Record<string, unknown>;
+    return Object.keys(value).every(key => key === "label" || key === "displayedValue") &&
+      typeof value.label === "string" && value.label.length > 0 && value.label.length <= 160 &&
+      typeof value.displayedValue === "string" && value.displayedValue.length <= 500
+      ? [{ label: value.label, displayedValue: value.displayedValue }] : [];
+  });
+  if (!fields.length || fields.length !== reviewSnapshot.length || fields.length > 80 ||
+      typeof stored.jobTitle !== "string" || !stored.jobTitle.trim() || stored.jobTitle.length > 500 ||
+      typeof stored.company !== "string" || !stored.company.trim() || stored.company.length > 500 ||
+      typeof stored.pdfFilename !== "string" || !stored.pdfFilename.trim() || stored.pdfFilename.length > 255 ||
+      !/^[a-f0-9]{64}$/.test(stored.pdfHash)) {
+    throw new IncompleteHandlerInput("Manual Review packet or approved PDF pin is malformed.");
+  }
+  const approvedFactRows = await query<{ factId: string; question: string; valueKind: string; value: unknown }>(
+    `WITH latest AS (
+       SELECT DISTINCT ON (f.id) f.id, f.revision, f.question, f.question_key, f.value_kind, f.disposition,
+              f.answer_value, f.review_state, f.expires_at
+         FROM candidate_application_facts f
+        WHERE f.candidate_id=$1::uuid AND (f.job_id IS NULL OR f.job_id=$2::uuid)
+        ORDER BY f.id,f.revision DESC
+     )
+     SELECT id::text AS "factId",question,value_kind AS "valueKind",answer_value AS value
+       FROM latest WHERE review_state='approved' AND disposition='known'
+         AND question !~* '(password|passcode|one.?time code|verification code|secret|credential)'
+         AND (expires_at IS NULL OR expires_at>now())
+       ORDER BY question_key NULLS LAST,id LIMIT 70`, [item.candidate_id, stored.jobId]);
+  const approvedFacts = approvedFactRows.flatMap(fact => isFactValue(fact.value) && isFactKind(fact.valueKind)
+    ? [{ factId: fact.factId, question: fact.question, value: formatApplicationFactValue(fact.value) }] : []);
+  const run = await runAiApplyReviewChecker({
+    reviewPage: { fields },
+    approvedPacket: { jobTitle: stored.jobTitle, company: stored.company, pinnedPdfFilename: stored.pdfFilename,
+      pinnedPdfHashVerified: true, approvedFacts },
+  }, { applicationId: item.application_id, candidateId: item.candidate_id });
+  if (run.outcome === "route_error") throw new Error("Review checker provider route failed.");
+  return { eventType: "agent_review_checked", payload: { outcome: run.outcome,
+    checkCount: run.output?.checks.length ?? 0, flaggedCount: run.output?.checks.filter(check => check.status !== "ok").length ?? 0,
+    overall: run.output?.overall ?? "unavailable" } };
+}
+
+function objectPayload(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function stringArray(value: unknown, count: number, length: number): string[] {
+  return Array.isArray(value) ? value.slice(0, count).filter((item): item is string => typeof item === "string")
+    .map((item) => item.replace(/[\r\n\t]+/g, " ").trim().slice(0, length)).filter(Boolean) : [];
+}
+
+function safeCode(value: unknown): string | null {
+  return typeof value === "string" && /^[a-z][a-z0-9_:-]{0,99}$/i.test(value) ? value : null;
+}
+
+function safeHost(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 253 || !/^[a-z0-9.-]+$/i.test(value)) return null;
+  const host = value.toLowerCase().replace(/\.+$/, "");
+  return host && !host.includes("..") ? host : null;
+}
+
+function isFactValue(value: unknown): value is ApplicationFactValue {
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+}
+
+function isFactKind(value: string): value is ApplicationFactValueKind {
+  return ["text", "boolean", "integer", "decimal", "date", "option"].includes(value);
+}
+
+export async function recordHandlerFailure(id: string, attempt: number): Promise<"pending" | "failed"> {
+  const retryIndex = Math.max(0, Math.floor(attempt) - 1);
+  if (retryIndex >= AI_APPLY_OUTBOX_RETRY_MINUTES.length) {
+    await execute(
+      `UPDATE ai_apply_outbox
+          SET status = 'failed', last_error_code = 'agent_handler_failed',
+              locked_until = NULL, updated_at = now()
+        WHERE id = $1 AND status = 'running'`,
+      [id],
+    );
+    return "failed";
+  }
+  const delayMinutes = AI_APPLY_OUTBOX_RETRY_MINUTES[retryIndex];
+  await execute(
+    `UPDATE ai_apply_outbox
+        SET status = 'pending', last_error_code = 'agent_handler_failed',
+            next_attempt_at = now() + ($2::text || ' minutes')::interval,
+            locked_until = NULL, updated_at = now()
+      WHERE id = $1 AND status = 'running'`,
+    [id, delayMinutes],
+  );
+  return "pending";
+}
+
+function clampBudget(value: number): number {
+  if (!Number.isFinite(value)) return AI_APPLY_DISPATCH_MAX_BATCH;
+  return Math.max(0, Math.min(Math.floor(value), AI_APPLY_DISPATCH_MAX_BATCH));
+}

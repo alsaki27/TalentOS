@@ -43,4 +43,25 @@ describe("candidate-wide application facts retrieval", () => {
     expect(result.answers).toEqual({});
     expect(result.blocked).toEqual([{ question: "Full name", reason: "unreviewed" }]);
   });
+
+  it("uses an exact normalized global answer when no candidate-local fact exists", async () => {
+    mocks.query.mockImplementation((statement: string) => statement.includes("global_application_answers")
+      ? [{ id: "global-1", question: "What is the standard interview format?", questionKey: "what is the standard interview format?", valueKind: "text", value: "Video", sourceRef: "staff-entry", revision: 2, state: "active", updatedAt: "2026-11-18T00:00:00.000Z" }]
+      : []);
+    const question = "What is the standard interview format?";
+    const result = await getApprovedApplicationAnswers(candidateId, requestedJob, [question]);
+    expect(result.answers).toEqual({ [question]: "Video" });
+    expect(result.evidence[question]).toMatchObject({ factId: "global-1", revision: 2, sourceRef: "global_application_answer" });
+    expect(result.blocked).toEqual([]);
+  });
+
+  it("does not use a global answer when the candidate has a local unknown fact", async () => {
+    const localUnknown = { ...approvedName, question: "What is the standard interview format?", sourceKind: "document", sourceRef: "test", reviewedBy: "reviewer", disposition: "unknown", value: null, reviewState: "approved" };
+    mocks.query.mockImplementation((statement: string) => statement.includes("global_application_answers")
+      ? [{ id: "global-1", question: "What is the standard interview format?", questionKey: "what is the standard interview format?", valueKind: "text", value: "Video", sourceRef: "staff-entry", revision: 1, state: "active", updatedAt: "2026-11-18T00:00:00.000Z" }]
+      : [localUnknown]);
+    const result = await getApprovedApplicationAnswers(candidateId, requestedJob, ["What is the standard interview format?"]);
+    expect(result.answers).toEqual({});
+    expect(result.blocked).toEqual([{ question: "What is the standard interview format?", reason: "unknown" }]);
+  });
 });

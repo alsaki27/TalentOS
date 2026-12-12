@@ -46,6 +46,48 @@ Start with one candidate UUID and one application UUID. Omit the optional applic
 
 ## Employer forms in the candidate’s browser
 
+### Preparation-only ATS portals
+
+Apply migration `167_ats_preparation_worker_origins.sql` after migration 166 and
+before deploying the app code that reads the new worker column. Enable
+`BROWSER_WORKER_QUEUE_ENABLED`, `AI_APPLY_QUEUE_ENABLED`, and
+`AI_APPLY_ATS_PREPARATION_ENABLED`; set `AI_APPLY_ATS_PREPARATION_SITES` to a JSON
+array of exact portal origins, for example:
+
+```json
+[
+  {"portal":"greenhouse","origin":"https://job-boards.greenhouse.io"},
+  {"portal":"lever","origin":"https://jobs.lever.co"},
+  {"portal":"ashby","origin":"https://jobs.ashbyhq.com"},
+  {"portal":"workday","origin":"https://example.wd5.myworkdayjobs.com"},
+  {"portal":"paycom","origin":"https://www.paycomonline.net"},
+  {"portal":"paylocity","origin":"https://recruiting.paylocity.com"}
+]
+```
+
+The server accepts only the listed ATS host families and pins the exact ticket
+`jobUrl` into `{kind:"ats_preparation",origin,portal,jobUrl}`. A worker advertises
+its separate `atsPreparationOrigins` list, configured with
+`TALENTOS_ATS_PREPARATION_ORIGINS` on that PC. These origins do not authorize
+browser submission. A prepared ATS ticket stops at final review for a person to
+check the approved résumé and answers and use the employer's final Apply button.
+The ordinary employer-browser receipt/grant path cannot accept an
+`ats_preparation` policy. Set both site lists to `[]` to disable new routing.
+Paycom and Paylocity are diagnostic preparation routes: account gates and
+unverified multi-step forms require staff handoff; neither has final-action permission.
+
+### LinkedIn
+
+Routine LinkedIn Easy Apply runs through a manual on-site packet lane. TalentOS
+can prepare the exact A# résumé and approved answers and later reconcile a
+candidate-provided or provider-confirmed application receipt. On-site browser
+automation requires the separate `AI_APPLY_LINKEDIN_PLATFORM_AUTHORIZED=true`
+flag in addition to the existing LinkedIn flags. Leave it unset unless LinkedIn
+has explicitly authorized this integration. A LinkedIn **Apply** redirect to an
+ATS belongs to the ATS portal lane only when its exact employer URL is pinned.
+
+### Verified single-page employer submissions
+
 Apply database migrations 152 through 155 in order on the intended environment before enabling this path. Enable `BROWSER_WORKER_QUEUE_ENABLED`, `AI_APPLY_QUEUE_ENABLED` and `AI_APPLY_SUBMISSION_ENABLED` and configure `AI_APPLY_BROWSER_SUBMIT_SITES` with the employer's verified details. The default is an empty list. Each worker PC must separately advertise that employer origin and have the candidate's registered profile.
 
 The following employer and labels illustrate the format. Obtain the actual posting, form target, receipt page, accessible labels and stable reference from the employer before enabling a site.

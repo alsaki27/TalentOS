@@ -31,4 +31,17 @@ test('capture filters secrets, preserves blank answers, deduplicates blur and dr
   assert.equal(timers.size,0);assert.equal(messages.length,2);
   normal.value='Person B answer';fire('change',normal);assert.equal(messages.at(-1).event.profile_id,'person-b');
   onMessage({type:'CONTEXT',state:{...state,enabled:false}});normal.value='Paused';fire('change',normal);assert.equal(messages.length,3);
+  context.document.title='Sign up';
+  context.document.querySelector=selector=>selector==='input[type="password"]'
+    ? {get value(){throw new Error('Password value was read');}}:null;
+  onMessage({type:'CONTEXT',state});
+  handlers.DOMContentLoaded();
+  const account=messages.find(message=>message.type==='ACCOUNT_OBSERVATION');
+  assert.equal(account.event.event_type,'signup_page');
+  assert.equal(account.event.password_field_seen,true);
+  assert.equal(JSON.stringify(account).includes('Password value was read'),false);
+  context.document.title='Sign in';
+  context.document.querySelector=selector=>selector.startsWith('iframe')?{}:null;
+  handlers.DOMContentLoaded();
+  assert.equal(messages.at(-1).event.event_type,'challenge_page');
 });

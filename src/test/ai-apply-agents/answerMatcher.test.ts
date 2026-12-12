@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { guardAnswerMatches, parseAnswerMatcherOutput, answerMatcherInputHash, type AnswerMatcherInput, type AnswerMatcherOutput } from "@/lib/ai/ai-apply-agents/answerMatcher";
+
+const input: AnswerMatcherInput = {
+  questions: [{ question: "Can you work evenings?", options: ["Yes", "No"] }],
+  facts: [{ id: "fact-evening", question: "Available for evening shifts", revision: 2, valueKind: "boolean", value: true }],
+  globalAnswers: [{ id: "global-1", question: "Do you accept the company privacy policy?", valueKind: "boolean" }],
+};
+
+function output(match: Partial<AnswerMatcherOutput["matches"][number]>): AnswerMatcherOutput {
+  return { matches: [{ question: input.questions[0].question, factId: "fact-evening", globalAnswerId: null,
+    sameMeaning: true, confidence: 0.98, reason: "Both ask about evening shift availability.", ...match }] };
+}
+
+describe("answer matcher code guard", () => {
+  it("parses only the strict output shape", () => {
+    expect(parseAnswerMatcherOutput(JSON.stringify(output({})))).not.toHaveProperty("error");
+    expect(parseAnswerMatcherOutput(JSON.stringify({ ...output({}), extra: true }))).toHaveProperty("error");
+    expect(parseAnswerMatcherOutput("not-json")).toHaveProperty("error");
+  });
+
+  it("computes a stable digest from question and approved-answer revisions", () => {
+    expect(answerMatcherInputHash(input)).toBe(answerMatcherInputHash(input));
+    expect(answerMatcherInputHash(input)).not.toBe(answerMatcherInputHash({ ...input, facts: [{ ...input.facts[0], revision: 3 }] }));
+  });
+
+  it("accepts a known candidate fact with an exact portal option value", () => {
+    expect(guardAnswerMatches(output({}), input)).toMatchObject({ matches: [{ factId: "fact-evening" }] });
+  });
+
+  it("rejects unknown question and fact ids", () => {
+    expect(guardAnswerMatches(output({ factId: "invented" }), input)).toHaveProperty("reject");
+    expect(guardAnswerMatches(output({ question: "Other question" }), input)).toHaveProperty("reject");
+  });
+
+  it("rejects a fact whose value is not one of the reported options", () => {
+    const wrongValue = { ...input, facts: [{ ...input.facts[0], value: "Sometimes" }] };
+    expect(guardAnswerMatches(output({}), wrongValue)).toHaveProperty("reject");
+  });
+
+  it("never lets a global answer match a candidate-specific question", () => {
+    const personalInput: AnswerMatcherInput = {
+      questions: [{ question: "What is your full name?" }], facts: [],
+      globalAnswers: [{ id: "global-1", question: "What is your full name?", valueKind: "text" }],
+    };
+    const personalOutput: AnswerMatcherOutput = { matches: [{ question: "What is your full name?", factId: null,
+      globalAnswerId: "global-1", sameMeaning: true, confidence: 0.99, reason: "Same topic." }] };
+    expect(guardAnswerMatches(personalOutput, personalInput)).toHaveProperty("reject");
+  });
+
+  it("rejects ambiguous, low-confidence, or non-semantic matches", () => {
+    expect(guardAnswerMatches(output({ factId: "fact-evening", globalAnswerId: "global-1" }), input)).toHaveProperty("reject");
+    expect(guardAnswerMatches(output({ confidence: 1.2 }), input)).toHaveProperty("reject");
+    expect(guardAnswerMatches(output({ sameMeaning: false }), input)).toHaveProperty("reject");
+  });
+});

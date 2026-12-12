@@ -1,0 +1,1581 @@
+{
+  "agentId": "ai_apply_posting_screener",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 001. Full-time position.",
+        "job": {
+          "title": "Engineer 001",
+          "company": "Synthetic Co 001",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-001",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 001.",
+            "factId": "fact-001"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 002. Full-time position.",
+        "job": {
+          "title": "Engineer 002",
+          "company": "Synthetic Co 002",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-002",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 002.",
+            "factId": "fact-002"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 003. Full-time position.",
+        "job": {
+          "title": "Engineer 003",
+          "company": "Synthetic Co 003",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-003",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 003.",
+            "factId": "fact-003"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 004. Full-time position.",
+        "job": {
+          "title": "Engineer 004",
+          "company": "Synthetic Co 004",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-004",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 004.",
+            "factId": "fact-004"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 005. Full-time position.",
+        "job": {
+          "title": "Engineer 005",
+          "company": "Synthetic Co 005",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-005",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 005.",
+            "factId": "fact-005"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 006. Full-time position.",
+        "job": {
+          "title": "Engineer 006",
+          "company": "Synthetic Co 006",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-006",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 006.",
+            "factId": "fact-006"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 007. Full-time position.",
+        "job": {
+          "title": "Engineer 007",
+          "company": "Synthetic Co 007",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-007",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 007.",
+            "factId": "fact-007"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 008. Full-time position.",
+        "job": {
+          "title": "Engineer 008",
+          "company": "Synthetic Co 008",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-008",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 008.",
+            "factId": "fact-008"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 009. Full-time position.",
+        "job": {
+          "title": "Engineer 009",
+          "company": "Synthetic Co 009",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-009",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 009.",
+            "factId": "fact-009"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 010. Full-time position.",
+        "job": {
+          "title": "Engineer 010",
+          "company": "Synthetic Co 010",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-010",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 010.",
+            "factId": "fact-010"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 011. Full-time position.",
+        "job": {
+          "title": "Engineer 011",
+          "company": "Synthetic Co 011",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-011",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 011.",
+            "factId": "fact-011"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 012. Full-time position.",
+        "job": {
+          "title": "Engineer 012",
+          "company": "Synthetic Co 012",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-012",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 012.",
+            "factId": "fact-012"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 013. Full-time position.",
+        "job": {
+          "title": "Engineer 013",
+          "company": "Synthetic Co 013",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-013",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 013.",
+            "factId": "fact-013"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 014. Full-time position.",
+        "job": {
+          "title": "Engineer 014",
+          "company": "Synthetic Co 014",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-014",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 014.",
+            "factId": "fact-014"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 015. Full-time position.",
+        "job": {
+          "title": "Engineer 015",
+          "company": "Synthetic Co 015",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-015",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 015.",
+            "factId": "fact-015"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 016. Full-time position.",
+        "job": {
+          "title": "Engineer 016",
+          "company": "Synthetic Co 016",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-016",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 016.",
+            "factId": "fact-016"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 017. Full-time position.",
+        "job": {
+          "title": "Engineer 017",
+          "company": "Synthetic Co 017",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-017",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 017.",
+            "factId": "fact-017"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 018. Full-time position.",
+        "job": {
+          "title": "Engineer 018",
+          "company": "Synthetic Co 018",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-018",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 018.",
+            "factId": "fact-018"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 019. Full-time position.",
+        "job": {
+          "title": "Engineer 019",
+          "company": "Synthetic Co 019",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-019",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 019.",
+            "factId": "fact-019"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 020. Full-time position.",
+        "job": {
+          "title": "Engineer 020",
+          "company": "Synthetic Co 020",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-020",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 020.",
+            "factId": "fact-020"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 021. Full-time position.",
+        "job": {
+          "title": "Engineer 021",
+          "company": "Synthetic Co 021",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-021",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 021.",
+            "factId": "fact-021"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 022. Full-time position.",
+        "job": {
+          "title": "Engineer 022",
+          "company": "Synthetic Co 022",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-022",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 022.",
+            "factId": "fact-022"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 023. Full-time position.",
+        "job": {
+          "title": "Engineer 023",
+          "company": "Synthetic Co 023",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-023",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 023.",
+            "factId": "fact-023"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 024. Full-time position.",
+        "job": {
+          "title": "Engineer 024",
+          "company": "Synthetic Co 024",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-024",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 024.",
+            "factId": "fact-024"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 025. Full-time position.",
+        "job": {
+          "title": "Engineer 025",
+          "company": "Synthetic Co 025",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-025",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 025.",
+            "factId": "fact-025"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 026. Full-time position.",
+        "job": {
+          "title": "Engineer 026",
+          "company": "Synthetic Co 026",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-026",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 026.",
+            "factId": "fact-026"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 027. Full-time position.",
+        "job": {
+          "title": "Engineer 027",
+          "company": "Synthetic Co 027",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-027",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 027.",
+            "factId": "fact-027"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 028. Full-time position.",
+        "job": {
+          "title": "Engineer 028",
+          "company": "Synthetic Co 028",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-028",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 028.",
+            "factId": "fact-028"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 029. Full-time position.",
+        "job": {
+          "title": "Engineer 029",
+          "company": "Synthetic Co 029",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-029",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 029.",
+            "factId": "fact-029"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 030. Full-time position.",
+        "job": {
+          "title": "Engineer 030",
+          "company": "Synthetic Co 030",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-030",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 030.",
+            "factId": "fact-030"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 031. Full-time position.",
+        "job": {
+          "title": "Engineer 031",
+          "company": "Synthetic Co 031",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-031",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 031.",
+            "factId": "fact-031"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 032. Full-time position.",
+        "job": {
+          "title": "Engineer 032",
+          "company": "Synthetic Co 032",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-032",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 032.",
+            "factId": "fact-032"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 033. Full-time position.",
+        "job": {
+          "title": "Engineer 033",
+          "company": "Synthetic Co 033",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-033",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 033.",
+            "factId": "fact-033"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 034. Full-time position.",
+        "job": {
+          "title": "Engineer 034",
+          "company": "Synthetic Co 034",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-034",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 034.",
+            "factId": "fact-034"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 035. Full-time position.",
+        "job": {
+          "title": "Engineer 035",
+          "company": "Synthetic Co 035",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-035",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 035.",
+            "factId": "fact-035"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "This position requires sponsorship 036. Full-time position.",
+        "job": {
+          "title": "Engineer 036",
+          "company": "Synthetic Co 036",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-036",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold"
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "This position requires sponsorship 036.",
+            "factId": "fact-036"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "We welcome all qualified applicants 037. Full-time position.",
+        "job": {
+          "title": "Engineer 037",
+          "company": "Synthetic Co 037",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-037",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass"
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "We welcome all qualified applicants 038. Full-time position.",
+        "job": {
+          "title": "Engineer 038",
+          "company": "Synthetic Co 038",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-038",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass"
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "We welcome all qualified applicants 039. Full-time position.",
+        "job": {
+          "title": "Engineer 039",
+          "company": "Synthetic Co 039",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-039",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass"
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "input": {
+        "postingText": "We welcome all qualified applicants 040. Full-time position.",
+        "job": {
+          "title": "Engineer 040",
+          "company": "Synthetic Co 040",
+          "location": "Remote"
+        },
+        "approvedFacts": [
+          {
+            "id": "fact-040",
+            "kind": "sponsorship",
+            "question": "Need sponsorship?",
+            "value": "No"
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass"
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    }
+  ]
+}

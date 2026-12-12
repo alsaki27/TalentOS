@@ -148,6 +148,7 @@ export default function NavBar({ aiApplyEnabled }: { aiApplyEnabled: boolean }) 
       badge: notifications ? notifications.queue.overdue + notifications.queue.pendingReview + notifications.queue.urgent : 0,
     },
     { href: "/ai-apply-queue", label: "AI Apply Queue", show: aiApplyEnabled, badge: 0, bc: "" },
+    { href: "/automation", label: "Automation", show: aiApplyEnabled && canJobs, badge: 0, bc: "" },
     {
       href: "/candidate-job-review", label: "Review Queue", show: canReviewJobs, bc: "badge-accent",
       badge: notifications?.candidateJobReview?.pending ?? 0,

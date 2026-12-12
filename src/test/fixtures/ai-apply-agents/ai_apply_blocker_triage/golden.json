@@ -1,0 +1,2405 @@
+{
+  "agentId": "ai_apply_blocker_triage",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 0,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 001"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 1,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 002"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 2,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 003"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 3,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 004"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 4,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 005"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 5,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 006"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 6,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 007"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 7,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 008"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 8,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 009"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 9,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 010"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 10,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 011"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 11,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 012"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 12,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 013"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 13,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 014"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 14,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 015"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 15,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 016"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 16,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 017"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 17,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 018"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 18,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 019"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 19,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 020"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 20,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 021"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 21,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 022"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 22,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 023"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 23,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 024"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 24,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 025"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 25,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 026"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 26,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 027"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 27,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 028"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 28,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 029"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 29,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 030"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 30,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 031"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 31,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 032"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 32,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 033"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 33,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 034"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 34,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 035"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 35,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 036"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 36,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 037"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 37,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 038"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 38,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 039"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 39,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 040"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 40,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 041"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 41,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 042"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 42,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 043"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 43,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 044"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 44,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 045"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 45,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 046"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 46,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 047"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 47,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 048"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 48,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 049"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 49,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 050"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 50,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 051"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 51,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 052"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 52,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 053"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 53,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 054"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 54,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 055"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 55,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 056"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 56,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 057"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 57,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 058"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 58,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 059"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 59,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 060"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 60,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 061"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 61,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 062"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 62,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 063"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 63,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 064"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 64,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 065"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 65,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 066"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 66,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 067"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 67,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 068"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 68,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 069"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 69,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 070"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 70,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 071"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 71,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 072"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 72,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 073"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 73,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 074"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 74,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 075"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 75,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 076"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 76,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 077"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 77,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 078"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "captcha_required",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 78,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 079"
+      },
+      "expected": {
+        "lane": "browser_help",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "browser_help",
+        "aeInstruction": "Open the candidate’s registered browser profile and resolve the sign-in or verification step there.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_blocker_triage",
+      "input": {
+        "reasonCode": "network_timeout",
+        "atsFamily": "greenhouse",
+        "portalOrigin": null,
+        "stepIndex": 79,
+        "pageModel": {
+          "headings": [],
+          "labels": [],
+          "buttons": [],
+          "errors": []
+        },
+        "reasonMessage": "Synthetic stop 080"
+      },
+      "expected": {
+        "lane": "retry",
+        "mayClose": false
+      },
+      "mockOutput": {
+        "lane": "retry",
+        "aeInstruction": "Retry the bounded network request.",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    }
+  ]
+}

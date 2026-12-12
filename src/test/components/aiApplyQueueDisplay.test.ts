@@ -4,7 +4,38 @@ import { describe, expect, it } from "vitest";
 import { RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
 import { SubmissionProofForm } from "@/app/ai-apply-queue/SubmissionProof";
 import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyResetUnavailable, aiApplyState, type AiApplyActivity, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
-import { aiApplyStaffHandoff } from "@/lib/aiApplyStaffHandoff";
+import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaffHandoff";
+
+it("excludes reference-required roles and offers manual CAPTCHA completion", () => {
+  const props = { candidateId:"candidate", applicationId:"ticket" };
+  const reference = { ...run, reason:"references_required", missingQuestions:[] };
+  const referenceHtml = renderToStaticMarkup(createElement(RunDetails, { ...props, activity:reference }));
+  expect(aiApplyReason("references_required")).toContain("Exclude this ticket");
+  expect(aiApplyStaffHandoff("references_required")).toBeNull();
+  expect(canTakeOverAiWorkerBlock("needs_human", "references_required")).toBe(false);
+  expect(referenceHtml).toContain("Open ticket and exclude this role");
+  expect(referenceHtml).not.toContain("Take over manually");
+  const challenge = renderToStaticMarkup(createElement(RunDetails, {
+    ...props, activity:{ ...run, reason:"captcha_required", missingQuestions:[] },
+  }));
+  expect(aiApplyStaffHandoff("captcha_required")).toBe("prerequisite");
+  expect(challenge).toContain("Complete the site challenge");
+  expect(challenge).toContain("Challenge completed");
+});
+
+it.each(["challenge_tab_closed_retry_required", "challenge_handoff_reset_retry_required"])(
+  "requires an explicit fresh attempt after %s", (reason) => {
+    expect(aiApplyStaffHandoff(reason)).toBe("prerequisite");
+    expect(aiApplyReason(reason)).toContain("fresh preparation attempt");
+    expect(aiApplyResolutionLink({ ...run, reason, missingQuestions: [] }, "candidate", "ticket", "job")?.href)
+      .toBe("/application-queue?applicationId=ticket#worker-setup");
+    const html = renderToStaticMarkup(createElement(RunDetails, {
+      activity: { ...run, reason, missingQuestions: [] }, candidateId: "candidate", applicationId: "ticket",
+    }));
+    expect(html).toContain("Confirm a new check");
+    expect(html).toContain("Start a fresh ticket check");
+  },
+);
 
 const run: AiApplyActivity = {
   requestId: "request-1", status: "needs_human", workerId: "pc-1", workerLabel: "Recruiting PC",

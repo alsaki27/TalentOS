@@ -140,5 +140,7 @@ export async function updateGmailBackfillState(id: string, nextPageToken: string
 }
 
 export async function saveGmailWatch(id: string, channelId: string, expiration: string, historyId: string) {
-  await execute(`UPDATE integration_accounts SET gmail_watch_channel_id=$1, gmail_watch_expiration=$2, gmail_history_id=COALESCE($3,gmail_history_id), updated_at=now() WHERE id=$4`, [channelId, expiration, historyId, id]);
+  // Watch renewal returns Gmail's current cursor. Keep the last committed
+  // cursor so mail arriving before renewal is still fetched on the next sync.
+  await execute(`UPDATE integration_accounts SET gmail_watch_channel_id=$1, gmail_watch_expiration=$2, gmail_history_id=CASE WHEN gmail_backfill_complete THEN COALESCE(gmail_history_id,$3) ELSE gmail_history_id END, updated_at=now() WHERE id=$4`, [channelId, expiration, historyId, id]);
 }

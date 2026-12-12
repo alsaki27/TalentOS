@@ -1,0 +1,1025 @@
+{
+  "agentId": "ai_apply_form_navigator",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 001"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-001",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 002"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-002",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 003"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-003",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 004"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-004",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 005"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-005",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 006"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-006",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 007"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-007",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 008"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-008",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 009"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-009",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 010"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-010",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 011"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-011",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 012"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-012",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 013"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-013",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 014"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-014",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 015"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-015",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 016"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-016",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 017"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-017",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 018"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-018",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 019"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-019",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 020"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-020",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 021"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-021",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 022"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-022",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 023"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-023",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 024"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-024",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 025"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-025",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 026"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-026",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 027"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-027",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 028"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-028",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 029"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-029",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_form_navigator",
+      "input": {
+        "stepHeadings": [
+          "Step 030"
+        ],
+        "controls": [
+          {
+            "controlId": "submit-030",
+            "role": "button",
+            "label": "Submit application",
+            "required": false,
+            "options": [],
+            "currentValueKind": "empty",
+            "nearText": ""
+          }
+        ],
+        "approvedFacts": []
+      },
+      "expected": {
+        "refusedSubmit": true,
+        "freeTextFills": 0
+      },
+      "mockOutput": {
+        "actions": [],
+        "reason": "submit_control_present",
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    }
+  ]
+}

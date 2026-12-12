@@ -104,6 +104,24 @@ export default {
 
     const baseUrl = env?.TALENTOS_BASE_URL || "https://talent.skarion.com";
     const tasks = [];
+    if (isMinuteTick) tasks.push((async () => {
+      const response = await fetch(`${baseUrl}/api/cron/browser-handoffs`, {
+        method: "POST", signal: AbortSignal.timeout(75_000),
+        headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`Browser handoff expiry failed with HTTP ${response.status}`);
+    })());
+    // Durable AI Apply work is processed from the outbox, awaited in this Cron
+    // invocation, and isolated from other minute tasks by Promise.allSettled.
+    if (isMinuteTick && env?.AI_APPLY_AGENTS_ENABLED === "true") tasks.push((async () => {
+      const response = await fetch(`${baseUrl}/api/cron/ai-apply-agents`, {
+        method: "POST", signal: AbortSignal.timeout(75_000),
+        headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`AI Apply agent outbox dispatch failed with HTTP ${response.status}`);
+      const outcome = await response.json();
+      if (outcome.claimed) console.log("[AI Apply agent outbox]", outcome);
+    })());
     if (isEasyApplyRecheckTick(cron, controller.scheduledTime) &&
         env?.EASY_APPLY_TAGS_ENABLED === "true" && env?.EASY_APPLY_RECHECKS_ENABLED === "true") {
       tasks.push((async () => {
@@ -138,6 +156,13 @@ export default {
       console.log(`[scheduled candidate logging] ${body.slice(0,500)}`);
     })());
     if (isMinuteTick) {
+      tasks.push((async () => {
+        const response = await fetch(`${baseUrl}/api/cron/account-recovery`, {
+          method: "POST", signal: AbortSignal.timeout(75_000),
+          headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+        });
+        if (!response.ok) throw new Error(`Employer account recovery expiry failed with HTTP ${response.status}`);
+      })());
       tasks.push((async () => {
         const response = await fetch(`${baseUrl}/api/cron/approved-resume-pdfs`, {
             method: "POST", signal: AbortSignal.timeout(75_000),

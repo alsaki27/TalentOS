@@ -64,6 +64,8 @@ describe("dedicated browser worker queue routes", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
+    // These legacy route tests exercise the explicitly enabled grant path.
+    vi.stubEnv("AI_APPLY_AUTOMATED_FINAL_ACTION_ENABLED", "true");
     vi.stubEnv("TALENTOS_BASE_URL", origin);
     mocks.requireCurrentUser.mockResolvedValue({ response: null, context: { user: { id: operatorId } } });
   });
@@ -235,6 +237,17 @@ describe("dedicated browser worker queue routes", () => {
     expect(validateBrowserQueueResult({
       status: "needs_human", reason: "missing_required_answers", missingQuestions: ["  Are you available?  ", "Are you available?"],
     })).toEqual({ status: "needs_human", reason: "missing_required_answers", missingQuestions: ["Are you available?"] });
+  });
+
+  it("accepts a manual final Review without a submission offer", () => {
+    const ready = { status: "prepared", reason: "final_review_ready", missingQuestions: [], manualReview: true };
+    expect(validateBrowserQueueResult(ready)).toEqual({ status: "prepared", reason: "final_review_ready", manualReview: true });
+    for (const invalid of [
+      { ...ready, submissionReady: true },
+      { ...ready, browserReview: true },
+      { ...ready, manualReview: false },
+      { ...ready, status: "needs_human" },
+    ]) expect(() => validateBrowserQueueResult(invalid)).toThrow();
   });
 
   it("accepts bounded observed choices only on the matching blocker and reports ambiguous labels separately", () => {

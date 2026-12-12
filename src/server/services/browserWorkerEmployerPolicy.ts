@@ -1,3 +1,4 @@
+import { isAutomationEffectiveCached } from "./automationControls";
 import { BROWSER_QUEUE_JOB_URL_SQL, MANUAL_QUEUE_JOB_URL_SQL, browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 
 export interface EmployerBrowserPolicy {
@@ -17,16 +18,38 @@ interface LinkedInPolicy {
   receiptUrl: string;
   submitLabel: "Submit application";
 }
-export type BrowserSubmissionPolicy = EmployerBrowserPolicy | LinkedInPolicy;
+export type AtsPortal = "greenhouse" | "lever" | "ashby" | "workday" | "paycom" | "paylocity";
+export interface AtsPreparationPolicy {
+  kind: "ats_preparation";
+  origin: string;
+  portal: AtsPortal;
+  jobUrl: string;
+  receiptUrl?: never;
+}
+interface AtsPreparationSite { kind: "ats_preparation"; origin: string; portal: AtsPortal }
+export type BrowserSubmissionPolicy = EmployerBrowserPolicy | LinkedInPolicy | AtsPreparationPolicy;
+
+// Preparation may be enabled independently of final submission. Older worker
+// versions still request browser grants, so the server must default-deny them.
+export function automatedFinalActionEnabled() {
+  return process.env.AI_APPLY_AUTOMATED_FINAL_ACTION_ENABLED === "true";
+}
 
 export function linkedInBrowserEnabled() {
   return process.env.BROWSER_WORKER_QUEUE_ENABLED === "true" && process.env.AI_APPLY_QUEUE_ENABLED === "true" &&
-    process.env.AI_APPLY_SUBMISSION_ENABLED === "true" && process.env.AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED === "true";
+    process.env.AI_APPLY_SUBMISSION_ENABLED === "true" && process.env.AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED === "true" &&
+    process.env.AI_APPLY_LINKEDIN_PLATFORM_AUTHORIZED === "true";
 }
 
 export function parseBrowserPolicy(value: unknown, jobUrl: string | undefined): BrowserSubmissionPolicy | null {
   if (value && typeof value === "object" && "kind" in value) {
     const p = value as Record<string, unknown>;
+    if (p.kind === "ats_preparation") {
+      const site = parseAtsPreparationSite({ kind:p.kind, origin:p.origin, portal:p.portal });
+      if (!site || !jobUrl || p.jobUrl !== jobUrl || Object.keys(p).length !== 4 ||
+          !exactAtsJobUrl(jobUrl, site.origin)) return null;
+      return { ...site, jobUrl };
+    }
     if (p.kind !== "linkedin_easy_apply" || p.origin !== LINKEDIN_ORIGIN || p.submitLabel !== "Submit application" ||
         !jobUrl || browserQueueJobUrl(jobUrl) !== jobUrl || p.receiptUrl !== jobUrl || Object.keys(p).length !== 4) return null;
     return { kind:"linkedin_easy_apply", origin:LINKEDIN_ORIGIN, receiptUrl:jobUrl, submitLabel:"Submit application" };
@@ -34,6 +57,36 @@ export function parseBrowserPolicy(value: unknown, jobUrl: string | undefined): 
   return parseEmployerPolicy(value);
 }
 const labels = ["submitLabel", "confirmationHeading", "referenceLabel", "postingLinkLabel"] as const;
+
+function atsPortalMatchesOrigin(portal: AtsPortal, hostname: string): boolean {
+  switch (portal) {
+    case "greenhouse": return ["boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io"].includes(hostname);
+    case "lever": return ["jobs.lever.co", "jobs.eu.lever.co"].includes(hostname);
+    case "ashby": return hostname === "jobs.ashbyhq.com";
+    case "workday": return /^(?:[a-z0-9-]+\.)+(?:myworkdayjobs|myworkdaysite)\.com$/.test(hostname);
+    case "paycom": return hostname === "www.paycomonline.net";
+    case "paylocity": return hostname === "recruiting.paylocity.com";
+  }
+}
+
+function parseAtsPreparationSite(value: unknown): AtsPreparationSite | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const p = value as Record<string, unknown>;
+  const origin = employerBrowserOrigin(p.origin);
+  if (p.kind !== "ats_preparation" || !origin || !["greenhouse","lever","ashby","workday","paycom","paylocity"].includes(p.portal as string) ||
+      Object.keys(p).some(key => !["kind","origin","portal"].includes(key)) ||
+      !atsPortalMatchesOrigin(p.portal as AtsPortal, new URL(origin).hostname)) return null;
+  return { kind:"ats_preparation", origin, portal:p.portal as AtsPortal };
+}
+
+function exactAtsJobUrl(value: string, origin: string): boolean {
+  if (value.length > 2048 || /[\s\p{Cc}\p{Cf}#\\]/u.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.href === value && url.origin === origin && !url.username && !url.password &&
+      url.pathname !== "/" && !url.hash;
+  } catch { return false; }
+}
 
 export function employerBrowserOrigin(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 253) return null;
@@ -78,13 +131,42 @@ export function configuredEmployerPolicies(): EmployerBrowserPolicy[] {
     if (!Array.isArray(list) || list.length > 64) return [];
     const policies = list.map(parseEmployerPolicy);
     if (policies.some(p => !p) || new Set(policies.map(p => p!.origin)).size !== policies.length) return [];
-    return policies as EmployerBrowserPolicy[];
+    const atsOrigins = new Set(configuredAtsPreparationPolicies().map(site => site.origin));
+    return (policies as EmployerBrowserPolicy[]).filter(policy => !atsOrigins.has(policy.origin));
   } catch { return []; }
+}
+
+export function configuredAtsPreparationPolicies(): AtsPreparationSite[] {
+  if (process.env.BROWSER_WORKER_QUEUE_ENABLED !== "true" || process.env.AI_APPLY_QUEUE_ENABLED !== "true" ||
+      process.env.AI_APPLY_ATS_PREPARATION_ENABLED !== "true" ||
+      !isAutomationEffectiveCached("ats_preparation")) return [];
+  try {
+    const list = JSON.parse(process.env.AI_APPLY_ATS_PREPARATION_SITES ?? "[]");
+    if (!Array.isArray(list) || list.length > 64) return [];
+    const sites = list.map(value => {
+      if (!value || typeof value !== "object" || Array.isArray(value) ||
+          Object.keys(value).some(key => !["origin","portal"].includes(key))) return null;
+      return parseAtsPreparationSite({ ...value, kind:"ats_preparation" });
+    });
+    if (sites.some(site => !site) || new Set(sites.map(site => site!.origin)).size !== sites.length) return [];
+    return sites as AtsPreparationSite[];
+  } catch { return []; }
+}
+
+export function configuredBrowserRoutePolicies() {
+  const ats = configuredAtsPreparationPolicies();
+  const atsOrigins = new Set(ats.map(site => site.origin));
+  // A preparation-only site takes precedence if a stale submission policy is
+  // still configured for the same origin.
+  return [...configuredEmployerPolicies().filter(site => !atsOrigins.has(site.origin)), ...ats];
 }
 
 export function currentBrowserPolicy(value: unknown, jobUrl: string) {
   const pinned = parseBrowserPolicy(value, jobUrl);
-  if (pinned && "kind" in pinned) return linkedInBrowserEnabled() ? pinned : null;
+  if (pinned && "kind" in pinned && pinned.kind === "linkedin_easy_apply") return linkedInBrowserEnabled() ? pinned : null;
+  if (pinned && "kind" in pinned && pinned.kind === "ats_preparation") {
+    return configuredAtsPreparationPolicies().some(site => site.origin === pinned.origin && site.portal === pinned.portal) ? pinned : null;
+  }
   return pinned && configuredEmployerPolicies().find(p => JSON.stringify(p) === JSON.stringify(pinned));
 }
 
@@ -95,7 +177,7 @@ export function employerJobUrlSql(policy: string) {
   return `(CASE WHEN left(${source},length(${policy}->>'origin')+1)=(${policy}->>'origin')||'/'
      AND octet_length(${source}) BETWEEN 1 AND 2048 AND ${source} !~ '[[:space:][:cntrl:]#]' AND strpos(${source},chr(92))=0
      AND split_part(substr(${source},length(${policy}->>'origin')+2),'?',1) <> ''
-     AND ${source} <> (${policy}->>'receiptUrl')
+     AND ((${policy}->>'kind')='ats_preparation' OR ${source} <> (${policy}->>'receiptUrl'))
      THEN ${source} END)`;
 }
 
@@ -108,13 +190,18 @@ function linkedInPolicySql() {
 // parameters; both the receipt and immutable queue snapshot use its canonical ID.
 export function browserPolicySiteJoin(binding: string) {
   return `LEFT JOIN LATERAL (
-    SELECT policy FROM jsonb_array_elements(${binding}::jsonb) policy WHERE ${employerJobUrlSql("policy")} IS NOT NULL
+    SELECT CASE WHEN policy->>'kind'='ats_preparation' THEN
+      jsonb_build_object('kind','ats_preparation','origin',policy->>'origin','portal',policy->>'portal',
+        'jobUrl',${employerJobUrlSql("policy")}) ELSE policy END AS policy
+    FROM jsonb_array_elements(${binding}::jsonb) policy WHERE ${employerJobUrlSql("policy")} IS NOT NULL
     ${linkedInBrowserEnabled() ? `UNION ALL SELECT ${linkedInPolicySql()} WHERE ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL` : ""}
     LIMIT 1) site ON true`;
 }
 
 export function currentBrowserPolicySql(binding: string) {
-  return `(q.browser_policy IN (SELECT value FROM jsonb_array_elements(${binding}::jsonb))
+  return `(q.browser_policy IN (SELECT CASE WHEN value->>'kind'='ats_preparation' THEN
+      jsonb_build_object('kind','ats_preparation','origin',value->>'origin','portal',value->>'portal','jobUrl',q.job_url)
+      ELSE value END FROM jsonb_array_elements(${binding}::jsonb))
     ${linkedInBrowserEnabled() ? `OR (q.job_url=${BROWSER_QUEUE_JOB_URL_SQL} AND q.browser_policy=${linkedInPolicySql()})` : ""})`;
 }
 

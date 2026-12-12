@@ -1350,6 +1350,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
           <div className="page-kicker">Assigned tickets, AI agent pipeline, and review gates.</div>
         </div>
         <div className="header-actions">
+          <Link href="/ae-assist" className="btn-outline">AE assist desk</Link>
           <button className="btn-outline" onClick={() => load(page)} disabled={loading}>
             {loading ? "⟳" : "⟳ Refresh"}
           </button>

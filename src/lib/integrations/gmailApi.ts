@@ -83,13 +83,13 @@ interface GmailMessageListResponse {
 // Narrow to candidate-relevant mail only: sender/domain filter built by the
 // caller from the candidate's known application companies, kept short (Gmail
 // caps query length generously, but a huge OR list is still worth avoiding).
-export async function listMessageIds(accessToken: string, query: string, pageToken?: string): Promise<GmailMessageListResponse> {
+export async function listMessageIds(accessToken: string, query: string, pageToken?: string, maxResults = 500): Promise<GmailMessageListResponse> {
   const url = new URL(`${GMAIL_BASE}/messages`);
   url.searchParams.set("q", query);
   // Gmail permits up to 500 results per list call.  The sync worker still
   // bounds detail fetch concurrency, but using the full page size means a
   // historical mailbox is not artificially slowed by 50-message pages.
-  url.searchParams.set("maxResults", "500");
+  url.searchParams.set("maxResults", String(Math.max(1, Math.min(500, maxResults))));
   if (pageToken) url.searchParams.set("pageToken", pageToken);
 
   const res = await fetch(url.toString(), { headers: { Authorization: `Bearer ${accessToken}` } });

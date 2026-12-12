@@ -6,6 +6,7 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { isEasyApplyTagsEnabled } from "@/lib/easyApply";
 import { configuredEmployerPolicies, linkedInBrowserEnabled } from "@/server/services/browserWorkerEmployerPolicy";
 import { hasAiApplyEnrollment, isAiApplyEnrolled } from "@/server/services/aiApplyEnrollment";
+import { refreshAutomationSnapshot } from "@/server/services/automationControls";
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { QUEUE_ACTIVITY_WINDOWS, parseQueueSort } from "@/lib/applicationQueueFilters";
 import { invalidAiApplyQueueFilters, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
@@ -51,6 +52,7 @@ export async function GET(req: NextRequest) {
     if (url.searchParams.get("options") === "candidates") {
       return NextResponse.json(await listApplicationQueueCandidates());
     }
+    await refreshAutomationSnapshot();
     const result = await listApplicationQueue({
       ...(applicationId && { applicationId }),
       page,

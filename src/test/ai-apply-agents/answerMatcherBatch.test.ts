@@ -1,0 +1,66 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ setting: vi.fn(), query: vi.fn(), run: vi.fn() }));
+vi.mock("@/server/db/neon", () => ({ query: mocks.query }));
+vi.mock("@/server/services/aiApplyAgents/aiApplyAgentSettings", () => ({ getAiApplyAgentSetting: mocks.setting }));
+vi.mock("@/lib/ai/ai-apply-agents/answerMatcher", () => ({
+  answerMatcherInputHash: () => "digest-1",
+  runAnswerMatcher: mocks.run,
+}));
+
+import { getAnswerMatcherSuggestionsForBatch, type AnswerMatcherBatchTask } from "@/server/services/aiApplyAgents/answerMatcherBatch";
+
+const task: AnswerMatcherBatchTask = {
+  applicationId: "10000000-0000-4000-8000-000000000001",
+  candidateId: "20000000-0000-4000-8000-000000000001",
+  runId: "30000000-0000-4000-8000-000000000001",
+  userId: "40000000-0000-4000-8000-000000000001",
+  input: {
+    questions: [{ question: "Can you work evenings?", options: ["Yes", "No"] }],
+    facts: [{ id: "fact-evening", question: "Available evenings", revision: 2, valueKind: "boolean", value: true }],
+    globalAnswers: [],
+  },
+  choices: [{ question: "Can you work evenings?", choices: ["Yes", "No"] }],
+  answerValues: new Map([["fact-evening", { value: true, valueKind: "boolean", question: "Available evenings", sourceType: "candidate_fact" }]]),
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.setting.mockResolvedValue({ automation_id: "ai_apply_answer_matcher", mode: "suggest", auto_min_confidence: 0.92 });
+  mocks.query.mockResolvedValue([]);
+  mocks.run.mockResolvedValue({
+    mode: "suggest", outcome: "ok", runId: "run-current", suggestionId: "suggest-current",
+    output: { matches: [{ question: "Can you work evenings?", factId: "fact-evening", globalAnswerId: null,
+      sameMeaning: true, confidence: 0.99, reason: "Same shift availability." }] },
+  });
+});
+
+describe("answer matcher batch integration", () => {
+  it("turns a suggest-mode match into an exact candidate-scoped reuse proposal", async () => {
+    const result = await getAnswerMatcherSuggestionsForBatch([task]);
+    expect(result.get(task.applicationId)).toEqual([{
+      question: "Can you work evenings?", answer: "Yes", valueKind: "option", sourceQuestion: "Available evenings",
+      sourceType: "candidate_fact", confidence: 0.99, runId: "run-current", workerRunId: task.runId,
+      questionIndex: 0, sourceId: "fact-evening", suggestionId: "suggest-current",
+    }]);
+    expect(mocks.run).toHaveBeenCalledTimes(1);
+  });
+
+  it("reuses a recent proposal on repeated five-second reads instead of calling the model again", async () => {
+    mocks.query.mockResolvedValue([{
+      application_id: task.applicationId, input_hash: "digest-1", run_id: "run-current", mode: "suggest", outcome: "ok",
+      suggestion_id: "suggest-current", suggestion_status: "proposed", payload: { matches: ["0|fact-evening||1|0.99"] },
+    }]);
+    const result = await getAnswerMatcherSuggestionsForBatch([task]);
+    expect(result.get(task.applicationId)?.[0]).toMatchObject({ answer: "Yes", runId: "run-current",
+      workerRunId: task.runId, questionIndex: 0, sourceId: "fact-evening", suggestionId: "suggest-current" });
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+
+  it("records shadow matches without showing a reuse button proposal", async () => {
+    mocks.setting.mockResolvedValue({ automation_id: "ai_apply_answer_matcher", mode: "shadow", auto_min_confidence: 0.92 });
+    const result = await getAnswerMatcherSuggestionsForBatch([task]);
+    expect(result.size).toBe(0);
+    expect(mocks.run).toHaveBeenCalledTimes(1);
+  });
+});

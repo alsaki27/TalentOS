@@ -39,6 +39,7 @@ describe("application queue filters", () => {
     vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", ticket);
     vi.stubEnv("AI_APPLY_SUBMISSION_ENABLED", "true");
     vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_LINKEDIN_PLATFORM_AUTHORIZED", "true");
     mocks.list.mockResolvedValue({ items: [
       { id: ticket, candidate_id: candidate }, { id: other, candidate_id: candidate }, { id: other, candidate_id: other },
     ], total: 3, stats: {} });

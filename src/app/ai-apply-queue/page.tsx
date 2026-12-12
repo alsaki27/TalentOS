@@ -305,6 +305,7 @@ function QueueActivity() {
             {views.filter(item => item.view !== "ai_apply_easy" || snapshot?.easyApplyTagsEnabled).map(item =>
               <QueueLink key={item.tab} href={queueHref(item.tab, filterQuery)} onClick={discardUncommittedSearch}
                 aria-current={tab === item.tab ? "page" : undefined}>{item.label}</QueueLink>)}
+            <Link href="/ae-assist">AE assist desk</Link>
           </nav>
           <button type="button" className={styles.control} disabled={resetAllUnavailable}
             title={resetBlocked ?? (view === "ai_apply" ? "Wait for runs to stop before resetting them" : `Reset matching eligible tickets across all pages of ${viewLabel}`)}

@@ -56,6 +56,21 @@ describe("database-managed OpenCode provider", () => {
     expect(body.model).toBe("glm-5.3-flash");
   });
 
+  it("uses the configured endpoint verbatim for GLM 5.3 Flash", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(okResponse());
+    const provider = buildProviderFromDbKey(
+      "opencode", "test-key", "glm-5.3-flash",
+      "https://opencode.example/v1", "/chat/completions",
+    );
+
+    await provider!.send(request);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://opencode.example/v1/chat/completions",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
   it.each(["deepseek-v4-flash", "deepseek-v4-pro"])(
     "uses OpenCode Go's chat-completions endpoint for %s",
     async (model) => {

@@ -12,9 +12,9 @@ type Block = { application_id: string; candidate_id: string; job_id: string; wor
 type StaffAction = 'take_over' | 'sign_in_completed' | 'prerequisite_completed';
 const conflict = () => new BrowserWorkerQueueError(409, 'This action is unavailable on the current ticket. Refresh its activity.');
 
-async function resume(block: Block, actor: string, answerEvidence?: string) {
+async function resume(block: Block, actor: string, answerEvidence?: string, eventActorType: "ae" | "system" = "ae") {
   return routeAiApplyTicket(block.application_id, actor, 'resume:' + block.run_id, block.worker_id, false,
-    block.reason === 'linkedin_submit_worker_unavailable', {runId:block.run_id, reason:block.reason, answerEvidence});
+    block.reason === 'linkedin_submit_worker_unavailable', {runId:block.run_id, reason:block.reason, answerEvidence}, undefined, eventActorType);
 }
 
 export async function completeAiApplyHandoff(runId: string, actor: string, action: StaffAction) {
@@ -34,7 +34,7 @@ export async function completeAiApplyHandoff(runId: string, actor: string, actio
           AND b.candidate_id=$5 AND b.job_id=$6
           AND (b.worker_id IS NULL OR EXISTS(SELECT FROM browser_worker_queue_jobs q WHERE q.id=b.run_id AND q.status IN ('needs_human','failed')))
           AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=a.id)
-          AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs q WHERE q.application_id=a.id AND q.status IN ('queued','leased','submission_unknown'))
+          AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs q WHERE q.application_id=a.id AND q.status IN ('queued','leased','parked','submission_unknown'))
         RETURNING a.id
       ), handoff AS (
         INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason)
@@ -70,7 +70,7 @@ export async function resumeAnsweredAiRuns(candidateId: string, workerId?: strin
   let queued = false;
   for (const block of blocks) {
     if (!await isAiRunAnswerSetReady(block.application_id,block.run_id)) continue;
-    const result = await resume(block, actor ?? block.requester, block.evidence);
+    const result = await resume(block, actor ?? block.requester, block.evidence, actor ? "ae" : "system");
     queued ||= result.status === 'queued';
     if (queued && workerId) break;
   }
@@ -106,7 +106,7 @@ async function recoverExpiredBrowserGrant(request: Request, input: unknown) {
   for (const block of blocks) {
     // Routing repeats the checks and retry budget under the application lock.
     const result = await routeAiApplyTicket(block.application_id,block.requester,'grant-retry:'+block.run_id,block.worker_id,
-      false,false,{runId:block.run_id,reason:block.reason,grantProfileVersion:block.profile_version});
+      false,false,{runId:block.run_id,reason:block.reason,grantProfileVersion:block.profile_version}, undefined, "system");
     if (result.status === 'queued') return true;
   }
   return false;
@@ -138,6 +138,6 @@ export async function recoverForPollingPc(request: Request, input: unknown) {
         (q.result->>'reason'='approved_pdf_unavailable' AND EXISTS (SELECT FROM applications a ${browserQueueSnapshotSql.sourceJoins}
           WHERE a.id=q.application_id AND ${browserQueueSnapshotSql.ready} AND x.id<>q.export_id)))
     ORDER BY q.completed_at,q.id`,[workerHash(request),JSON.stringify(profiles)]);
-  for (const block of changed) if ((await resume(block,block.requester)).status === 'queued') return true;
+  for (const block of changed) if ((await resume(block,block.requester,undefined,"system")).status === 'queued') return true;
   return recoverExpiredBrowserGrant(request,input);
 }

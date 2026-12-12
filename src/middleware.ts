@@ -90,8 +90,9 @@ function isBrowserWorkerMachinePath(pathname: string, method: string) {
     pathname === "/api/browser-worker/v3/claims" ||
     /^\/api\/browser-worker\/v2\/runs\/[a-f0-9-]+\/(artifact|facts|result)$/.test(pathname) ||
     /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9-]+\/(artifact|facts|result)$/.test(pathname) ||
+    /^\/api\/browser-worker\/v3\/handoffs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pathname) && (method === "GET" || method === "POST") ||
     (method === "POST" &&
-      /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(browser-attempt|browser-receipt|submission-observation)$/.test(pathname));
+      /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(browser-attempt|browser-receipt|submission-observation|handoff)$/.test(pathname));
 }
 
 // CRM calls these machine-to-machine endpoints with CRM_INTEGRATION_SECRET.

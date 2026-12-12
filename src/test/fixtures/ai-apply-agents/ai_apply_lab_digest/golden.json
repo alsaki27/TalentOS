@@ -1,0 +1,545 @@
+{
+  "agentId": "ai_apply_lab_digest",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-001",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 0
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-001"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-001"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-002",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 1
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-002"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-002"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-003",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 2
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-003"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-003"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-004",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 3
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-004"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-004"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-005",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 4
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-005"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-005"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-006",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 5
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-006"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-006"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-007",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 6
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-007"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-007"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-008",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 7
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-008"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-008"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-009",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 8
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-009"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-009"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-010",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 9
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-010"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-010"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-011",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 10
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-011"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-011"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-012",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 11
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-012"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-012"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-013",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 12
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-013"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-013"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-014",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 13
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-014"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-014"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-015",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 3,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 14
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-015"
+        ]
+      },
+      "mockOutput": {
+        "summary": "One workstation needs AE attention.",
+        "priorityOrder": [
+          "lab-015"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    }
+  ]
+}

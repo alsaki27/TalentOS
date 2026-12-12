@@ -96,10 +96,12 @@ access.
   accounts.
 - `GET /api/cron/gmail-sync` uses only the shared row and never polls retired
   candidate rows.
-- Shared-mailbox sync persists only messages with a unique candidate match.
+- The operating inbox persists only messages with a unique candidate match.
   Ambiguous/unassigned messages are rejected before database insertion, and
-  receipt-only applications, resume/CV confirmations, account verification
-  mail, job-site promotions, and job-alert digests are filtered before storage.
+  receipt-only applications, resume/CV confirmations, job-site promotions,
+  and job-alert digests are filtered before operating-inbox storage. Employer
+  signup, verification, and reset messages have a separate metadata-only
+  Account mail category; their contents remain in Gmail.
 - Candidate matching uses thread continuity, candidate/known-contact email,
   unique normalized candidate names in the message, and a unique active
   application domain. It never guesses when a signal is missing or ambiguous.

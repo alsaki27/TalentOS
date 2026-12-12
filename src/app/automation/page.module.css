@@ -1,0 +1,35 @@
+.page{max-width:1250px;margin:0 auto;padding:32px 24px 80px;color:var(--foreground,#e9edf5)}
+.header{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;margin-bottom:20px}
+.header h1{font-size:32px;line-height:1.2;margin:3px 0 9px}.header p{margin:0;color:#aeb8cc}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:#80b8ff!important}
+.pill{display:inline-block;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid}
+.pillRunning{background:#214936;color:#e8fff0;border-color:#3fa06f}.pillPaused{background:#5c2430;color:#fff;border-color:#d06a7c}.pillOff{background:#2a3347;color:#d6deee;border-color:#69758a}
+.pauseBox{min-width:280px;max-width:380px}
+.pauseButton,.resumeButton{font:inherit;font-size:17px;font-weight:700;border:0;border-radius:10px;padding:14px 22px;color:#fff;cursor:pointer;width:100%}
+.pauseButton{background:#b3261e}.resumeButton{background:#1f7a4d}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #344055;margin-bottom:16px}
+.tab{font:inherit;font-size:14px;background:transparent;color:#aeb8cc;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;padding:9px 14px;cursor:pointer}
+.tab[aria-selected="true"]{background:#182131;color:#fff;border-color:#344055;font-weight:700}
+.section{border:1px solid #344055;border-radius:16px;background:#182131;padding:22px;margin:20px 0}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:16px}.heading h2{font-size:21px;margin:0}.heading span{color:#aeb8cc}
+.help,.meta{color:#aeb8cc;font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.card{border:1px solid #344055;border-radius:14px;background:#182131;padding:16px}.card h3{margin:0 0 10px;font-size:15px;color:#cdd7ea}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.stat{display:flex;flex-direction:column;font-size:12px;color:#aeb8cc;text-transform:capitalize}.stat strong{font-size:22px;color:#fff;text-transform:none}
+.ticket,.review,.event{border:1px solid #3a475e;border-radius:12px;padding:17px;margin-top:14px;background:#202c40}
+.event{padding:12px}.event p{margin:4px 0 0}
+.ticketHead,.review{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.ticketHead div,.review div{display:flex;flex-direction:column;gap:5px}.ticketHead span,.review span{color:#b9c4d7;font-size:13px}
+.status{font-size:13px;color:#a8d6ff!important}.ticket p{margin:12px 0 0}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.actions button,.actions a,.review a,.filters button{font:inherit;font-size:13px;border:1px solid #699fe0;border-radius:8px;background:#2c5790;color:#fff;padding:8px 12px;text-decoration:none;cursor:pointer}
+.actions button:disabled,.filters button:disabled{opacity:.5;cursor:not-allowed}.actions .secondary{background:transparent;border-color:#69758a}
+.reviewList{display:grid;gap:10px}.review{align-items:center;margin-top:0}.review a{white-space:nowrap}
+.error,.notice{padding:12px;border-radius:8px}.error{background:#5c2430;color:#fff}.notice{background:#214936;color:#e8fff0}
+.lock{color:#ffd9a0;font-weight:600}
+.reasonForm{display:flex;flex-direction:column;gap:6px;margin-top:12px}.reasonForm textarea,.addForm input,.filters input,.table input,.table select{font:inherit;background:#101827;color:#fff;border:1px solid #4a5870;border-radius:8px;padding:8px}
+.addForm,.filters{display:flex;flex-direction:column;gap:6px;margin-top:16px;max-width:520px}.filters{flex-direction:row;flex-wrap:wrap;align-items:center;max-width:none}
+.tableWrap{overflow-x:auto}.table{width:100%;border-collapse:collapse;font-size:14px}.table th,.table td{text-align:left;padding:9px 10px;border-bottom:1px solid #344055}.table input{width:90px}
+.online{color:#7ee2a8;font-weight:700}.offline{color:#ff9aa8;font-weight:700}
+.pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}
+.srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(max-width:700px){.header,.ticketHead,.review{flex-direction:column}.page{padding:20px 12px}.section{padding:16px}}

@@ -3,6 +3,7 @@ import { ASSIGNMENT_MANAGER_ROLES, getCurrentUserContext, hasRole } from "@/lib/
 import { applicationAutomation } from "@/lib/applicationAutomation";
 import { dispatchReviewedAiTicket } from "@/server/services/aiApplyRoutingService";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { refreshAutomationSnapshot } from "@/server/services/automationControls";
 import { isAiApplyEnrolled } from "@/server/services/aiApplyEnrollment";
 import { execute, queryOne } from "@/server/db/neon";
 import {
@@ -156,6 +157,7 @@ export async function POST(req: NextRequest) {
       const previousStage = current.application_stage ?? current.ae_stage;
       const markingApplied = rowUpdates.ae_stage === "applied";
       const changedAt = new Date().toISOString();
+      await refreshAutomationSnapshot();
       if (isAiApplyEnrolled(current.candidate_id, current.id) && rowUpdates.review_status === "approved" && current.review_status !== "approved") {
         rowUpdates.reviewed_by_user_id = actor.userId;
         rowUpdates.reviewed_at = changedAt;

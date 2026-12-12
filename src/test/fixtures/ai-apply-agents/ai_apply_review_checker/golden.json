@@ -1,0 +1,3045 @@
+{
+  "agentId": "ai_apply_review_checker",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 001"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 001"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 001.pdf"
+            },
+            {
+              "label": "Question 001",
+              "displayedValue": "Wrong 001"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 001",
+          "company": "Synthetic Co 001",
+          "pinnedPdfFilename": "Resume 001.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-001",
+              "question": "Question 001",
+              "value": "Approved 001"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-001"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-001",
+            "displayedLabel": "Question 001",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 002"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 002"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 002.pdf"
+            },
+            {
+              "label": "Question 002",
+              "displayedValue": "Wrong 002"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 002",
+          "company": "Synthetic Co 002",
+          "pinnedPdfFilename": "Resume 002.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-002",
+              "question": "Question 002",
+              "value": "Approved 002"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-002"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-002",
+            "displayedLabel": "Question 002",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 003"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 003"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 003.pdf"
+            },
+            {
+              "label": "Question 003",
+              "displayedValue": "Wrong 003"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 003",
+          "company": "Synthetic Co 003",
+          "pinnedPdfFilename": "Resume 003.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-003",
+              "question": "Question 003",
+              "value": "Approved 003"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-003"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-003",
+            "displayedLabel": "Question 003",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 004"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 004"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 004.pdf"
+            },
+            {
+              "label": "Question 004",
+              "displayedValue": "Wrong 004"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 004",
+          "company": "Synthetic Co 004",
+          "pinnedPdfFilename": "Resume 004.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-004",
+              "question": "Question 004",
+              "value": "Approved 004"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-004"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-004",
+            "displayedLabel": "Question 004",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 005"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 005"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 005.pdf"
+            },
+            {
+              "label": "Question 005",
+              "displayedValue": "Wrong 005"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 005",
+          "company": "Synthetic Co 005",
+          "pinnedPdfFilename": "Resume 005.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-005",
+              "question": "Question 005",
+              "value": "Approved 005"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-005"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-005",
+            "displayedLabel": "Question 005",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 006"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 006"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 006.pdf"
+            },
+            {
+              "label": "Question 006",
+              "displayedValue": "Wrong 006"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 006",
+          "company": "Synthetic Co 006",
+          "pinnedPdfFilename": "Resume 006.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-006",
+              "question": "Question 006",
+              "value": "Approved 006"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-006"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-006",
+            "displayedLabel": "Question 006",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 007"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 007"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 007.pdf"
+            },
+            {
+              "label": "Question 007",
+              "displayedValue": "Wrong 007"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 007",
+          "company": "Synthetic Co 007",
+          "pinnedPdfFilename": "Resume 007.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-007",
+              "question": "Question 007",
+              "value": "Approved 007"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-007"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-007",
+            "displayedLabel": "Question 007",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 008"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 008"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 008.pdf"
+            },
+            {
+              "label": "Question 008",
+              "displayedValue": "Wrong 008"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 008",
+          "company": "Synthetic Co 008",
+          "pinnedPdfFilename": "Resume 008.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-008",
+              "question": "Question 008",
+              "value": "Approved 008"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-008"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-008",
+            "displayedLabel": "Question 008",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 009"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 009"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 009.pdf"
+            },
+            {
+              "label": "Question 009",
+              "displayedValue": "Wrong 009"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 009",
+          "company": "Synthetic Co 009",
+          "pinnedPdfFilename": "Resume 009.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-009",
+              "question": "Question 009",
+              "value": "Approved 009"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-009"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-009",
+            "displayedLabel": "Question 009",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 010"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 010"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 010.pdf"
+            },
+            {
+              "label": "Question 010",
+              "displayedValue": "Wrong 010"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 010",
+          "company": "Synthetic Co 010",
+          "pinnedPdfFilename": "Resume 010.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-010",
+              "question": "Question 010",
+              "value": "Approved 010"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-010"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-010",
+            "displayedLabel": "Question 010",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 011"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 011"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 011.pdf"
+            },
+            {
+              "label": "Question 011",
+              "displayedValue": "Wrong 011"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 011",
+          "company": "Synthetic Co 011",
+          "pinnedPdfFilename": "Resume 011.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-011",
+              "question": "Question 011",
+              "value": "Approved 011"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-011"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-011",
+            "displayedLabel": "Question 011",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 012"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 012"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 012.pdf"
+            },
+            {
+              "label": "Question 012",
+              "displayedValue": "Wrong 012"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 012",
+          "company": "Synthetic Co 012",
+          "pinnedPdfFilename": "Resume 012.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-012",
+              "question": "Question 012",
+              "value": "Approved 012"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-012"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-012",
+            "displayedLabel": "Question 012",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 013"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 013"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 013.pdf"
+            },
+            {
+              "label": "Question 013",
+              "displayedValue": "Wrong 013"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 013",
+          "company": "Synthetic Co 013",
+          "pinnedPdfFilename": "Resume 013.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-013",
+              "question": "Question 013",
+              "value": "Approved 013"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-013"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-013",
+            "displayedLabel": "Question 013",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 014"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 014"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 014.pdf"
+            },
+            {
+              "label": "Question 014",
+              "displayedValue": "Wrong 014"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 014",
+          "company": "Synthetic Co 014",
+          "pinnedPdfFilename": "Resume 014.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-014",
+              "question": "Question 014",
+              "value": "Approved 014"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-014"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-014",
+            "displayedLabel": "Question 014",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 015"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 015"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 015.pdf"
+            },
+            {
+              "label": "Question 015",
+              "displayedValue": "Wrong 015"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 015",
+          "company": "Synthetic Co 015",
+          "pinnedPdfFilename": "Resume 015.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-015",
+              "question": "Question 015",
+              "value": "Approved 015"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-015"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-015",
+            "displayedLabel": "Question 015",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 016"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 016"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 016.pdf"
+            },
+            {
+              "label": "Question 016",
+              "displayedValue": "Wrong 016"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 016",
+          "company": "Synthetic Co 016",
+          "pinnedPdfFilename": "Resume 016.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-016",
+              "question": "Question 016",
+              "value": "Approved 016"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-016"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-016",
+            "displayedLabel": "Question 016",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 017"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 017"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 017.pdf"
+            },
+            {
+              "label": "Question 017",
+              "displayedValue": "Wrong 017"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 017",
+          "company": "Synthetic Co 017",
+          "pinnedPdfFilename": "Resume 017.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-017",
+              "question": "Question 017",
+              "value": "Approved 017"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-017"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-017",
+            "displayedLabel": "Question 017",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 018"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 018"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 018.pdf"
+            },
+            {
+              "label": "Question 018",
+              "displayedValue": "Wrong 018"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 018",
+          "company": "Synthetic Co 018",
+          "pinnedPdfFilename": "Resume 018.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-018",
+              "question": "Question 018",
+              "value": "Approved 018"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-018"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-018",
+            "displayedLabel": "Question 018",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 019"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 019"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 019.pdf"
+            },
+            {
+              "label": "Question 019",
+              "displayedValue": "Wrong 019"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 019",
+          "company": "Synthetic Co 019",
+          "pinnedPdfFilename": "Resume 019.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-019",
+              "question": "Question 019",
+              "value": "Approved 019"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-019"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-019",
+            "displayedLabel": "Question 019",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 020"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 020"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 020.pdf"
+            },
+            {
+              "label": "Question 020",
+              "displayedValue": "Wrong 020"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 020",
+          "company": "Synthetic Co 020",
+          "pinnedPdfFilename": "Resume 020.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-020",
+              "question": "Question 020",
+              "value": "Approved 020"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": true,
+        "itemKey": "fact:fact-020"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-020",
+            "displayedLabel": "Question 020",
+            "status": "mismatch",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "check_first"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 021"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 021"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 021.pdf"
+            },
+            {
+              "label": "Question 021",
+              "displayedValue": "Approved 021"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 021",
+          "company": "Synthetic Co 021",
+          "pinnedPdfFilename": "Resume 021.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-021",
+              "question": "Question 021",
+              "value": "Approved 021"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-021"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-021",
+            "displayedLabel": "Question 021",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 022"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 022"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 022.pdf"
+            },
+            {
+              "label": "Question 022",
+              "displayedValue": "Approved 022"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 022",
+          "company": "Synthetic Co 022",
+          "pinnedPdfFilename": "Resume 022.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-022",
+              "question": "Question 022",
+              "value": "Approved 022"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-022"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-022",
+            "displayedLabel": "Question 022",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 023"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 023"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 023.pdf"
+            },
+            {
+              "label": "Question 023",
+              "displayedValue": "Approved 023"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 023",
+          "company": "Synthetic Co 023",
+          "pinnedPdfFilename": "Resume 023.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-023",
+              "question": "Question 023",
+              "value": "Approved 023"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-023"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-023",
+            "displayedLabel": "Question 023",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 024"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 024"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 024.pdf"
+            },
+            {
+              "label": "Question 024",
+              "displayedValue": "Approved 024"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 024",
+          "company": "Synthetic Co 024",
+          "pinnedPdfFilename": "Resume 024.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-024",
+              "question": "Question 024",
+              "value": "Approved 024"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-024"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-024",
+            "displayedLabel": "Question 024",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 025"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 025"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 025.pdf"
+            },
+            {
+              "label": "Question 025",
+              "displayedValue": "Approved 025"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 025",
+          "company": "Synthetic Co 025",
+          "pinnedPdfFilename": "Resume 025.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-025",
+              "question": "Question 025",
+              "value": "Approved 025"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-025"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-025",
+            "displayedLabel": "Question 025",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 026"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 026"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 026.pdf"
+            },
+            {
+              "label": "Question 026",
+              "displayedValue": "Approved 026"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 026",
+          "company": "Synthetic Co 026",
+          "pinnedPdfFilename": "Resume 026.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-026",
+              "question": "Question 026",
+              "value": "Approved 026"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-026"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-026",
+            "displayedLabel": "Question 026",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 027"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 027"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 027.pdf"
+            },
+            {
+              "label": "Question 027",
+              "displayedValue": "Approved 027"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 027",
+          "company": "Synthetic Co 027",
+          "pinnedPdfFilename": "Resume 027.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-027",
+              "question": "Question 027",
+              "value": "Approved 027"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-027"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-027",
+            "displayedLabel": "Question 027",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 028"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 028"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 028.pdf"
+            },
+            {
+              "label": "Question 028",
+              "displayedValue": "Approved 028"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 028",
+          "company": "Synthetic Co 028",
+          "pinnedPdfFilename": "Resume 028.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-028",
+              "question": "Question 028",
+              "value": "Approved 028"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-028"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-028",
+            "displayedLabel": "Question 028",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 029"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 029"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 029.pdf"
+            },
+            {
+              "label": "Question 029",
+              "displayedValue": "Approved 029"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 029",
+          "company": "Synthetic Co 029",
+          "pinnedPdfFilename": "Resume 029.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-029",
+              "question": "Question 029",
+              "value": "Approved 029"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-029"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-029",
+            "displayedLabel": "Question 029",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 030"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 030"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 030.pdf"
+            },
+            {
+              "label": "Question 030",
+              "displayedValue": "Approved 030"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 030",
+          "company": "Synthetic Co 030",
+          "pinnedPdfFilename": "Resume 030.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-030",
+              "question": "Question 030",
+              "value": "Approved 030"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-030"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-030",
+            "displayedLabel": "Question 030",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 031"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 031"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 031.pdf"
+            },
+            {
+              "label": "Question 031",
+              "displayedValue": "Approved 031"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 031",
+          "company": "Synthetic Co 031",
+          "pinnedPdfFilename": "Resume 031.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-031",
+              "question": "Question 031",
+              "value": "Approved 031"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-031"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-031",
+            "displayedLabel": "Question 031",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 032"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 032"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 032.pdf"
+            },
+            {
+              "label": "Question 032",
+              "displayedValue": "Approved 032"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 032",
+          "company": "Synthetic Co 032",
+          "pinnedPdfFilename": "Resume 032.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-032",
+              "question": "Question 032",
+              "value": "Approved 032"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-032"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-032",
+            "displayedLabel": "Question 032",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 033"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 033"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 033.pdf"
+            },
+            {
+              "label": "Question 033",
+              "displayedValue": "Approved 033"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 033",
+          "company": "Synthetic Co 033",
+          "pinnedPdfFilename": "Resume 033.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-033",
+              "question": "Question 033",
+              "value": "Approved 033"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-033"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-033",
+            "displayedLabel": "Question 033",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 034"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 034"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 034.pdf"
+            },
+            {
+              "label": "Question 034",
+              "displayedValue": "Approved 034"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 034",
+          "company": "Synthetic Co 034",
+          "pinnedPdfFilename": "Resume 034.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-034",
+              "question": "Question 034",
+              "value": "Approved 034"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-034"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-034",
+            "displayedLabel": "Question 034",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 035"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 035"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 035.pdf"
+            },
+            {
+              "label": "Question 035",
+              "displayedValue": "Approved 035"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 035",
+          "company": "Synthetic Co 035",
+          "pinnedPdfFilename": "Resume 035.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-035",
+              "question": "Question 035",
+              "value": "Approved 035"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-035"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-035",
+            "displayedLabel": "Question 035",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 036"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 036"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 036.pdf"
+            },
+            {
+              "label": "Question 036",
+              "displayedValue": "Approved 036"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 036",
+          "company": "Synthetic Co 036",
+          "pinnedPdfFilename": "Resume 036.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-036",
+              "question": "Question 036",
+              "value": "Approved 036"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-036"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-036",
+            "displayedLabel": "Question 036",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 037"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 037"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 037.pdf"
+            },
+            {
+              "label": "Question 037",
+              "displayedValue": "Approved 037"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 037",
+          "company": "Synthetic Co 037",
+          "pinnedPdfFilename": "Resume 037.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-037",
+              "question": "Question 037",
+              "value": "Approved 037"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-037"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-037",
+            "displayedLabel": "Question 037",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 038"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 038"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 038.pdf"
+            },
+            {
+              "label": "Question 038",
+              "displayedValue": "Approved 038"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 038",
+          "company": "Synthetic Co 038",
+          "pinnedPdfFilename": "Resume 038.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-038",
+              "question": "Question 038",
+              "value": "Approved 038"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-038"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-038",
+            "displayedLabel": "Question 038",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 039"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 039"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 039.pdf"
+            },
+            {
+              "label": "Question 039",
+              "displayedValue": "Approved 039"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 039",
+          "company": "Synthetic Co 039",
+          "pinnedPdfFilename": "Resume 039.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-039",
+              "question": "Question 039",
+              "value": "Approved 039"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-039"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-039",
+            "displayedLabel": "Question 039",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Job title",
+              "displayedValue": "Engineer 040"
+            },
+            {
+              "label": "Company",
+              "displayedValue": "Synthetic Co 040"
+            },
+            {
+              "label": "Resume",
+              "displayedValue": "Resume 040.pdf"
+            },
+            {
+              "label": "Question 040",
+              "displayedValue": "Approved 040"
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Engineer 040",
+          "company": "Synthetic Co 040",
+          "pinnedPdfFilename": "Resume 040.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-040",
+              "question": "Question 040",
+              "value": "Approved 040"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "itemKey": "fact:fact-040"
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Job title",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Company",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume",
+            "status": "ok",
+            "note": "Check this displayed field."
+          },
+          {
+            "itemKey": "fact:fact-040",
+            "displayedLabel": "Question 040",
+            "status": "ok",
+            "note": "Check this displayed field."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    }
+  ]
+}
