@@ -5,6 +5,8 @@
 - PostgreSQL 17 was initialized as a new disposable cluster under the isolated worktree. Before migrations, the connection reported `127.0.0.1`, port `55433`, database `talentos_scratch_20261211`, and user `scratch_admin`.
 - The fixture role and `cluster_name=ai_queue_fixture` existed only in that cluster. The test suites created unique schemas, applied their required `sql/neon_fixes` migrations there, and dropped those schemas after use.
 - Candidate, job, application, PDF, answer, and worker identities were synthetic. The test used local service calls and no live job portal or production database.
+- A stable lab focus ticket used candidate `00000000-0000-4000-8000-00000000a001`, application `...a002`, request `...a003`, and job `...a004`. The lab received only those synthetic IDs and a local fixture envelope.
+- After evidence capture, `talentos_scratch_20261211` was dropped and absence was verified. Its temporary PostgreSQL cluster was stopped.
 
 ## Loop result
 
