@@ -52,12 +52,12 @@ The requested agent packages are implemented on the two feature branches. All ag
 ### Verification on feature branches
 
 - TalentOS: `bash scripts/verify-ai-agents.sh` passed with a Windows Node shim and the loopback-only `AI_APPLY_TICKET_TEST_DB`. Typecheck passed; lint exited 0 with existing repository warnings; 22 test files / 123 tests passed; scheduled-cron fixture passed; secret scan passed. Migrations 173 and 174 were applied twice in a disposable loopback schema and verified to seed eleven shadow agents and twenty-two routes.
-- Worker: `npm run build` passed; Jest passed 83/83; synthetic form-navigator tests passed 8/8. The navigator tests confirm zero page mutations and no submit/final-Apply action, even when the server response says `auto`. The worker validator now also mirrors the server’s fill-fact role/state, select-control, sensitive resume-control, and submit-like-control checks.
+- Worker: `npm run build` passed; Jest passed 83/83; synthetic form-navigator tests passed 8/8. GitHub Actions run `48950211946` passed after CI was updated to install Chromium and execute the navigator tests. The tests confirm zero page mutations and no submit/final-Apply action, even when the server response says `auto`. The worker validator mirrors the server’s fill-fact role/state, select-control, sensitive resume-control, and submit-like-control checks.
 - Cross-review found no final-Apply path. The worker remains shadow-only; any later execution enablement still needs a separately reviewed implementation and lab validation.
 - Offline evaluation currently has zero fixtures. The parser/guard behavior is covered by unit tests, but there is not yet a scored golden-set evaluation for model quality. No provider was called.
 
 ### Branch and rollout state
 
 - TalentOS: `codex/ai-agents-glm-20261212`, based on PR #168; implementation commit `3625d48b` was fast-forwarded to PR #168's `codex/captcha-lease-20261211` head.
-- Worker: `codex/ai-agents-worker-20261212`, based on worker PR #8; navigator commit `fe59f40` was fast-forwarded to PR #8's `codex/captcha-worker-20261211` head.
+- Worker: `codex/ai-agents-worker-20261212`, based on worker PR #8; navigator and CI commits through `c75e2af` were fast-forwarded to PR #8's `codex/captcha-worker-20261211` head.
 - Both existing PRs now contain these commits. They are not merged or deployed. Production still needs migrations 173/174, web deployment, and worker installation in that order. The real forwarded-mail test, lab-PC focus check, real-portal pilot, and end-to-end reset execution remain outstanding.
