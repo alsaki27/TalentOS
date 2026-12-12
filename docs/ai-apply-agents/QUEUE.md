@@ -61,3 +61,9 @@
 
 - Do not run `pg_dump`, `psql`, or any command using a production database URL. The user explicitly prohibited connecting to production, even read-only. Stop the current dump attempt if one is running and remove/disable that URL from this lab workflow; do not print or copy it.
 - The operator verified the existing snapshot `4F7D29606B9D5289710D4C386A549D4B51FA335512A8E2DE89CECCA69ADD6CA1`: all INSERT/UPDATE/DELETE tokens are inside dollar-quoted function bodies, with zero top-level data statements, zero COPY blocks, and no database creation statements. Reuse this existing local artifact after fixing the SQL-aware preflight guard. If any verified schema artifact is still rejected, build a synthetic schema locally; do not access production.
+
+## Production-connection incident report — 2026-12-12
+
+- The build chat confirmed its second schema-only `pg_dump` retry connected to the production database and created a schema dump. This violated the user's hard “never connect” instruction. The build chat reports it is stopping all production database connections. Do not reuse or distribute that newly generated dump, do not retry, and do not run any production query. Do not log or copy the connection URL.
+- This evidence indicates a read-only schema dump only: no table rows were requested, no production write/migration/deploy occurred, and no production credential was changed. This does not undo the connection-boundary violation; report any additional facts if the operator finds them while closing the connection.
+- The lab remains uninitialized. Continue only with the pre-existing local schema artifact after its SQL-aware no-data check, or a locally generated synthetic schema. Never connect to production again.
