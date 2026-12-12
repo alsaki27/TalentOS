@@ -108,6 +108,10 @@ describe.skipIf(!url)("candidate reply Gmail-sync loop (disposable loopback Post
       CREATE TABLE ai_apply_answer_match_decisions(suggestion_id uuid, match_index smallint, source_type text, source_id uuid,
         decided_by uuid, decided_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(suggestion_id,match_index));
     `);
+    // Install the current base's fail-closed automation gate, then enable only
+    // ticket-event recording for this synthetic reply-loop test.
+    await testDb.client.query(await (await import("node:fs/promises")).readFile("sql/neon_fixes/182_automation_controls.sql", "utf8"));
+    await testDb.client.query("UPDATE automation_controls SET enabled=true WHERE key='ai_apply_ticket_events'");
     await testDb.client.query(await (await import("node:fs/promises")).readFile("sql/neon_fixes/136_candidate_application_facts.sql", "utf8"));
     await testDb.client.query("INSERT INTO profiles(user_id,role) VALUES($1,'application_engineer')", [actor]);
     await testDb.client.query("INSERT INTO candidates(id,name,email) VALUES($1,'Sam Rivera','sam@candidate.local.test')", [candidate]);
