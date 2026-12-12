@@ -12,6 +12,7 @@ import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcComplet
 import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention } from "../repositories/aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "../repositories/jobEasyApplyRepository";
 import { aiApplyQueueFilterSql } from "../repositories/aiApplyQueueFiltersSql";
+import { emitTicketEventFromRows } from "./aiApplyAgents/ticketEvents";
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const activityTimestamp = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -178,6 +179,14 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     const run = "$" + params.push(reset.runId), created = "$" + params.push(reset.createdAt);
     selectedReset = resetSelection(run, created);
   }
+  const routedEvent = emitTicketEventFromRows("event_source", {
+    stage: "queued",
+    eventType: "ticket_routed",
+    actorType: "ae",
+    actorId: actor,
+    payload: { source: "ai_apply_queue" },
+  }, params.length + 1);
+  params.push(...routedEvent.values);
   let recoveryGate = "";
   let grantProfile = "";
   if (recovery) {
@@ -311,7 +320,11 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       DELETE FROM browser_worker_queue_handoffs h USING outcome o WHERE ${poolReset ? 'FALSE' : 'TRUE'} AND h.application_id=o.id AND
       (o.reason IS NULL ${reset?.dispatching ? "OR (h.reason='staff_reset_waiting_worker' AND o.reason IN ('ticket_not_ready','submission_already_reserved'))" :
         reset ? '' : "OR (h.reason='review_handoff_pending' AND o.reason IN ('existing_worker_request','ticket_not_ready','submission_already_reserved','pilot_not_enrolled'))"})
-    ) SELECT CASE WHEN reason='duplicate' THEN (SELECT status FROM existing) WHEN reason IS NULL OR reason='duplicate_reset' THEN 'queued'
+    ), event_source AS (
+      SELECT source.id AS application_id, source.candidate_id, enqueued.id::text AS request_id
+        FROM source CROSS JOIN enqueued
+    )${routedEvent.sql}
+    SELECT CASE WHEN reason='duplicate' THEN (SELECT status FROM existing) WHEN reason IS NULL OR reason='duplicate_reset' THEN 'queued'
         ELSE 'routing_blocked' END AS status, CASE WHEN reason='duplicate' THEN (SELECT id FROM existing)
         ELSE (SELECT id FROM enqueued) END AS "requestId", CASE WHEN reason IN ('duplicate','duplicate_reset') THEN NULL ELSE reason END AS reason
       ${poolReset ? `,CASE WHEN reason='duplicate_reset' THEN (SELECT id FROM existing_reset) ELSE (SELECT id FROM pool_logged) END AS "resetEventId"` : ''}

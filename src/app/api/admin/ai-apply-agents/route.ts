@@ -17,7 +17,7 @@ export async function GET() {
   try {
     const agents = await query(
       `SELECT a.id AS automation_id, a.label, a.description,
-              s.mode, s.auto_min_confidence, s.updated_at
+              s.mode, s.auto_min_confidence, s.max_calls_per_hour, s.updated_at
          FROM ai_automations a
          LEFT JOIN ai_apply_agent_settings s ON s.automation_id = a.id
         WHERE a.id = ANY($1::text[])
@@ -38,7 +38,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
   if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid request." }, { status: 400 });
-  const { automationId, mode, autoMinConfidence } = body as Record<string, unknown>;
+  const { automationId, mode, autoMinConfidence, maxCallsPerHour } = body as Record<string, unknown>;
   if (typeof automationId !== "string" || !isAiApplyAgentId(automationId)) {
     return NextResponse.json({ error: "Unknown AI Apply agent." }, { status: 400 });
   }
@@ -48,19 +48,22 @@ export async function PATCH(request: NextRequest) {
   if (autoMinConfidence !== null && (typeof autoMinConfidence !== "number" || !Number.isFinite(autoMinConfidence) || autoMinConfidence < 0 || autoMinConfidence > 1)) {
     return NextResponse.json({ error: "autoMinConfidence must be between 0 and 1." }, { status: 400 });
   }
+  if (maxCallsPerHour !== undefined && (!Number.isSafeInteger(maxCallsPerHour) || (maxCallsPerHour as number) < 1 || (maxCallsPerHour as number) > 1000)) {
+    return NextResponse.json({ error: "maxCallsPerHour must be an integer from 1 to 1000." }, { status: 400 });
+  }
   try {
     const exists = await queryOne<{ id: string }>("SELECT id FROM ai_automations WHERE id = $1", [automationId]);
     if (!exists) return NextResponse.json({ error: "Agent catalog migration has not been applied." }, { status: 503 });
     const setting = await setAiApplyAgentSetting(
       automationId, mode as AiApplyAgentMode, autoMinConfidence as number | null,
-      context!.profile.user_id,
+      context!.profile.user_id, maxCallsPerHour as number | undefined,
     );
     await recordAuditEvent({
       actorUserId: context!.profile.user_id,
       actorEmail: context!.profile.email,
       action: "agent_setting_changed",
       automationId,
-      metadata: { mode: setting.mode, autoMinConfidence: setting.auto_min_confidence },
+      metadata: { mode: setting.mode, autoMinConfidence: setting.auto_min_confidence, maxCallsPerHour: setting.max_calls_per_hour },
     });
     return NextResponse.json({ setting });
   } catch (error) {

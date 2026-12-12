@@ -32,11 +32,7 @@ WHERE a.id IN (
   'ai_apply_form_navigator', 'ai_apply_review_checker', 'ai_apply_receipt_matcher',
   'ai_apply_lab_digest', 'account_recovery_link_selector'
 )
-ON CONFLICT (automation_id, rank) DO UPDATE SET
-  provider = EXCLUDED.provider,
-  is_enabled = EXCLUDED.is_enabled,
-  model_override = EXCLUDED.model_override,
-  updated_at = now();
+ON CONFLICT (automation_id, rank) DO NOTHING;
 
 INSERT INTO ai_agent_configs
   (automation_id, display_name, prompt_version, temperature, max_output_tokens, timeout_ms, max_attempts, is_active)
@@ -52,11 +48,4 @@ VALUES
   ('ai_apply_receipt_matcher', 'AI Apply - Receipt Matcher', 'receipt-matcher-v1', 0, 1200, 30000, 2, true),
   ('ai_apply_lab_digest', 'AI Apply - Lab Digest', 'lab-digest-v1', 0, 1200, 30000, 2, true),
   ('account_recovery_link_selector', 'AI Apply - Recovery Link Selector', 'recovery-link-v1', 0, 800, 20000, 2, true)
-ON CONFLICT (automation_id) DO UPDATE SET
-  display_name = EXCLUDED.display_name,
-  prompt_version = EXCLUDED.prompt_version,
-  temperature = EXCLUDED.temperature,
-  max_output_tokens = EXCLUDED.max_output_tokens,
-  timeout_ms = EXCLUDED.timeout_ms,
-  max_attempts = EXCLUDED.max_attempts,
-  is_active = EXCLUDED.is_active;
+ON CONFLICT (automation_id) DO NOTHING;

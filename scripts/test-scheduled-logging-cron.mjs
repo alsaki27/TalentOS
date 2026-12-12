@@ -11,12 +11,13 @@ const built=await build({entryPoints:["worker-entry.mjs"],bundle:true,write:fals
   }}],
 });
 const calls=[];
-let failLogging=false,failReview=false;
+let failLogging=false,failReview=false,failAiApply=false;
 const module={exports:{}};
 const context=vm.createContext({module,exports:module.exports,Request,Response,Headers,AbortSignal,URL,Date,setTimeout,clearTimeout,
   process:{env:{}},console:{log(){},warn(){},error(){}},fetch:async(url,options)=>{
     calls.push({url:String(url),options});
-    return new Response(JSON.stringify({ok:true}),{status:(failLogging&&String(url).includes("scheduled-candidate-logging"))||(failReview&&String(url).includes("candidate-review-ai"))?500:200});
+    return new Response(JSON.stringify({ok:true}),{status:(failLogging&&String(url).includes("scheduled-candidate-logging"))||
+      (failReview&&String(url).includes("candidate-review-ai"))||(failAiApply&&String(url).includes("/api/cron/ai-apply-agents"))?500:200});
   },
 });
 vm.runInContext(built.outputFiles[0].text,context);
@@ -31,6 +32,9 @@ await invoke("* * * * *","2026-11-04T02:10:00Z");
 const handoffExpiry=calls.find(c=>c.url.endsWith("/api/cron/browser-handoffs"));
 assert.ok(handoffExpiry,"Cloudflare's production minute scheduler must expire parked browser handoffs");
 assert.equal(handoffExpiry.options.headers.Authorization,"Bearer fixture-cron-secret");
+const aiApplyDispatch=calls.find(c=>c.url.endsWith("/api/cron/ai-apply-agents"));
+assert.ok(aiApplyDispatch,"Cloudflare's minute scheduler must dispatch durable AI Apply outbox work");
+assert.equal(aiApplyDispatch.options.headers.Authorization,"Bearer fixture-cron-secret");
 assert.equal(calls.filter(c=>c.url.endsWith("/api/cron/scheduled-candidate-logging")).length,1);
 assert.ok(calls.some(c=>c.url.endsWith("/api/application-ai-workflows/dispatch")),"existing resume dispatcher must remain scheduled");
 assert.ok(calls.some(c=>c.url.endsWith("/api/cron/job-agent-poll")),"existing Apify poll must remain scheduled");
@@ -48,6 +52,9 @@ failLogging=false;failReview=true;
 await assert.rejects(invoke("* * * * *","2026-11-04T02:10:00Z"),/Review AI recovery failed/);
 assert.ok(calls.some(c=>c.url.endsWith("/api/cron/scheduled-candidate-logging")),"review scoring failure must not suppress scheduled matching");
 assert.ok(calls.some(c=>c.url.endsWith("/api/application-ai-workflows/dispatch")),"review scoring failure must not suppress resume dispatch");
+failReview=false;failAiApply=true;
+await assert.rejects(invoke("* * * * *","2026-11-04T02:10:00Z"),/AI Apply agent outbox dispatch failed/);
+assert.ok(calls.some(c=>c.url.endsWith("/api/application-ai-workflows/dispatch")),"outbox failure must not suppress resume dispatch");
 const config=readFileSync("wrangler.toml","utf8");
 assert.match(config,/crons\s*=\s*\[.*"\* \* \* \* \*".*"0 23 \* \* \*"/);
 const github=readFileSync(".github/workflows/scheduled-candidate-logging.yml","utf8");

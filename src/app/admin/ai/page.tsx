@@ -91,6 +91,16 @@ interface EditableRoute {
   isEnabled: boolean;
 }
 
+interface AiApplyAgentControl {
+  automation_id: string;
+  label: string;
+  description: string;
+  mode: "off" | "shadow" | "suggest" | "auto";
+  auto_min_confidence: number | null;
+  max_calls_per_hour: number;
+  updated_at: string | null;
+}
+
 const OPENCODE_REASONING_EFFORTS = ["off", "low", "medium", "high", "xhigh", "max"];
 
 function listCurrentAgents(catalog: AgentItem[]): AgentItem[] {
@@ -1190,6 +1200,7 @@ function RouteModelCombobox({ keyId, discovered, presets, value, isCustom, onCha
 
 function AgentsTab({ onError }: { onError: (e: string) => void }) {
   const [agents, setAgents] = useState<AgentItem[]>([]);
+  const [applyControls, setApplyControls] = useState<AiApplyAgentControl[]>([]);
   const [keys, setKeys] = useState<KeyItem[]>([]);
   const [states, setStates] = useState<RoutingState[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1216,10 +1227,11 @@ function AgentsTab({ onError }: { onError: (e: string) => void }) {
   async function loadAll() {
     setLoading(true);
     try {
-      const [agentsRes, keysRes, statesRes] = await Promise.all([
+      const [agentsRes, keysRes, statesRes, applyRes] = await Promise.all([
         fetch("/api/admin/ai/agents"),
         fetch("/api/admin/ai/keys"),
         fetch("/api/admin/ai/states"),
+        fetch("/api/admin/ai-apply-agents"),
       ]);
       if (agentsRes.ok) setAgents(listCurrentAgents((await agentsRes.json()).agents ?? []));
       if (keysRes.ok) setKeys((await keysRes.json()).keys ?? []);
@@ -1234,6 +1246,7 @@ function AgentsTab({ onError }: { onError: (e: string) => void }) {
           await loadStateRoutes(preferred);
         }
       }
+      if (applyRes.ok) setApplyControls((await applyRes.json()).agents ?? []);
     } catch (e: any) { onError(e.message); }
     finally { setLoading(false); }
   }
@@ -1255,6 +1268,24 @@ function AgentsTab({ onError }: { onError: (e: string) => void }) {
     } finally {
       setStateRoutesLoading(false);
     }
+  }
+
+  async function saveApplyControl(control: AiApplyAgentControl) {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const response = await fetch("/api/admin/ai-apply-agents", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ automationId: control.automation_id, mode: control.mode,
+          autoMinConfidence: control.auto_min_confidence, maxCallsPerHour: control.max_calls_per_hour }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Could not save AI Apply agent settings.");
+      setMessage({ type: "success", text: `${control.label} settings saved.` });
+      await loadAll();
+    } catch (error: any) {
+      setMessage({ type: "error", text: error.message || "Could not save AI Apply agent settings." });
+    } finally { setSaving(false); }
   }
 
   function selectState(stateId: string) {
@@ -1433,6 +1464,30 @@ function AgentsTab({ onError }: { onError: (e: string) => void }) {
 
   return (
     <div>
+      {applyControls.length > 0 && (
+        <div className="panel" style={{ marginBottom: 16, padding: 16 }}>
+          <h3 style={{ margin: "0 0 6px" }}>AI Apply Agents</h3>
+          <div className="text-muted" style={{ fontSize: 12, marginBottom: 12 }}>
+            Modes are audited. Keep agents in shadow until their evaluations pass; auto mode also requires the deployment owner allowlist.
+          </div>
+          <div className="table-shell">
+            <table className="table table-compact">
+              <thead><tr><th>Agent</th><th>Mode</th><th>Calls per hour</th><th>Updated</th><th /></tr></thead>
+              <tbody>{applyControls.map(control => (
+                <tr key={control.automation_id}>
+                  <td><div style={{ fontWeight: 500 }}>{control.label}</div><div className="text-muted" style={{ fontSize: 11 }}>{control.description}</div></td>
+                  <td><select className="input" value={control.mode} onChange={event => setApplyControls(rows => rows.map(row => row.automation_id === control.automation_id ? { ...row, mode: event.target.value as AiApplyAgentControl["mode"] } : row))}>
+                    <option value="off">Off</option><option value="shadow">Shadow</option><option value="suggest">Suggest</option><option value="auto">Auto</option>
+                  </select></td>
+                  <td><input className="input" type="number" min={1} max={1000} step={1} value={control.max_calls_per_hour} onChange={event => setApplyControls(rows => rows.map(row => row.automation_id === control.automation_id ? { ...row, max_calls_per_hour: Number(event.target.value) } : row))} style={{ width: 110 }} /></td>
+                  <td style={{ fontSize: 12 }}>{relativeTime(control.updated_at)}</td>
+                  <td><button className="btn-compact btn-sm" disabled={saving || !Number.isSafeInteger(control.max_calls_per_hour) || control.max_calls_per_hour < 1 || control.max_calls_per_hour > 1000} onClick={() => saveApplyControl(control)}>Save</button></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </div>
+      )}
       <div className="panel" style={{ marginBottom: 16, padding: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
           <div>

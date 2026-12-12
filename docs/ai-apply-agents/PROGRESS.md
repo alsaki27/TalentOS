@@ -61,3 +61,35 @@ The requested agent packages are implemented on the two feature branches. All ag
 - TalentOS: `codex/ai-agents-glm-20261212`, based on PR #168; implementation commit `3625d48b` was fast-forwarded to PR #168's `codex/captcha-lease-20261211` head.
 - Worker: `codex/ai-agents-worker-20261212`, based on worker PR #8; navigator and CI commits through `c75e2af` were fast-forwarded to PR #8's `codex/captcha-worker-20261211` head.
 - Both existing PRs now contain these commits. They are not merged or deployed. Production still needs migrations 173/174, web deployment, and worker installation in that order. The real forwarded-mail test, lab-PC focus check, real-portal pilot, and end-to-end reset execution remain outstanding.
+
+## V2 N1 — durable ticket orchestration — 2026-12-12
+
+Source instruction: [`CODEX_AGENT_SYSTEM_V2_2026-12-12.md`](CODEX_AGENT_SYSTEM_V2_2026-12-12.md), supplied on `claude/affectionate-bardeen-w8mtny` at `bc0a9386`. It is copied into this repository so the active PR and later work use the same design.
+
+### Connected workflow shipped in code
+
+- Migrations 175 and 176 add append-only `ai_apply_ticket_events`, retryable `ai_apply_outbox`, and configurable per-agent hourly caps (60 default; 4 for the lab digest); an event/agent pair is unique.
+- `emitTicketEvent` and its transition-CTE companion write the event and eligible outbox rows in the same transaction as the parent state change. Event payloads are allowlisted, redacted and bounded. `off` agents get no outbox row.
+- Product transitions now emit `review_ready` only when the review handoff actually succeeds, and `worker_result_stored` only for accepted AI Apply worker results. Invalid/replayed results do not create duplicate events.
+- `subscriptions.ts` currently subscribes only two complete input contracts: `worker_result_stored` → answer matcher and blocker triage. Other agents/events are intentionally not subscribed until their inputs are ready.
+- The minute dispatcher is awaited from `worker-entry.mjs` and uses a CRON_SECRET-protected route. It claims with `FOR UPDATE SKIP LOCKED` and a transaction advisory lock; handler work is bounded to four concurrent calls, at most two per agent. Limits are 12 claims per minute and per-agent hourly caps from settings. Failures back off 1, 5 and 30 minutes, then become terminal after the fourth failed execution (initial attempt plus three retries). Expired leases are recovered.
+- `buildTicketContext(applicationId, needs[])` centralizes requested facts, active global answers, bounded job excerpt/URL, portal knowledge, recent events and non-secret account state. URLs drop query strings/fragments; passwords and credential secrets are excluded. Cache is short-lived and explicitly invalidatable.
+- Dispatcher completion appends an agent-result event and marks its outbox row done in the same transaction. Handler failures do not alter ticket state and leave a durable retry/failure result.
+
+### N1 verification
+
+- Verification components run separately with loopback-only `AI_APPLY_TICKET_TEST_DB`: typecheck passed, lint exited 0 with existing repository warnings, 28 test files / 196 tests passed, cron fixture passed, secret scan passed. The Bash wrapper could not find Node on the Bash PATH, so its component checks were run directly. Offline model-quality evaluation still has 0 golden fixtures; no provider was called.
+- Loopback PostgreSQL tests passed for migration idempotence/seeding, event rollback, off-mode subscription suppression, event/outbox deduplication and append-only enforcement.
+- `src/test/services/aiApplyRoutingLocalDb.test.ts` passed 55/55 against the disposable loopback PostgreSQL after adding event assertions for accepted review handoffs and accepted/replayed/stale worker results.
+- Scheduler fixture passed with the minute dispatcher invocation and failure isolation.
+- Still not tested: production migration, real Cloudflare request scheduling, live AI calls, actual candidate mail, a lab PC or a real portal.
+
+### Not part of N1 yet
+
+- Pre-PC answer matching requires question forecasting or another safe source of predicted questions.
+- Destination resolver, questionnaire, account orchestrator/code reader, portal memory/plan replay, confirmation observer, Apply board, curator, ops supervisor, quality auditor and metrics remain later phases from the V2 order.
+- Recovery link selection remains non-executable until one-use 10-minute redemption, vault writes and verified sign-in exist. LinkedIn/Indeed stay excluded.
+
+### Rollout
+
+Apply migrations 175 and 176 before deploying the web code and worker scheduler. Nothing has been merged or deployed. N1 changes are being added to TalentOS PR #168; worker PR #8 is separate because it is a separate repository.

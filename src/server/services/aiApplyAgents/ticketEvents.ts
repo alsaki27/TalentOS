@@ -1,0 +1,169 @@
+import { isAiApplyAgentId } from "./aiApplyAgentSettings";
+import { subscribedAgents } from "./subscriptions";
+
+export type TicketEventActor = "system" | "worker" | "agent" | "ae" | "owner" | "candidate";
+
+export interface TicketEventInput {
+  applicationId: string;
+  candidateId: string;
+  requestId?: string | null;
+  stage: string;
+  eventType: string;
+  actorType: TicketEventActor;
+  actorId?: string | null;
+  automationId?: string | null;
+  payload?: Record<string, unknown>;
+}
+
+export interface TicketEventSourceInput {
+  stage: string;
+  eventType: string;
+  actorType: TicketEventActor;
+  actorId?: string | null;
+  automationId?: string | null;
+  payload?: Record<string, unknown>;
+}
+
+/** Compatible with the callback-scoped transaction handle from server/db/neon. */
+export interface TicketEventTransaction {
+  query<T = unknown>(text: string, params?: unknown[], opts?: { fullResults?: boolean }): TicketEventQuery<T>;
+}
+
+/** Lazy transaction query descriptor accepted by sql().transaction. */
+export interface TicketEventQuery<T = unknown> extends PromiseLike<T> {
+  readonly __sql: { text: string; params: unknown[]; fullResults: boolean };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CODE = /^[a-z][a-z0-9_:-]{0,99}$/i;
+const SENSITIVE_KEY = /password|secret|token|email|phone|address|resume|answer|value|url|link|body|message|content|text|name|quote/i;
+const MAX_PAYLOAD_BYTES = 4096;
+
+/**
+ * Inserts a timeline event and all of its currently enabled subscriptions as a
+ * single SQL statement on the caller's transaction. Include the returned query
+ * descriptor in that transaction; never await it outside the transaction.
+ */
+export function emitTicketEvent(tx: TicketEventTransaction, input: TicketEventInput) {
+  const event = validateEvent(input);
+  const agents = [...new Set(subscribedAgents(event.eventType))].filter(isAiApplyAgentId);
+  const payload = sanitizeTicketEventPayload(event.payload ?? {});
+  return tx.query(
+    `WITH inserted_event AS (
+       INSERT INTO ai_apply_ticket_events
+         (application_id, candidate_id, request_id, stage, event_type, actor_type, actor_id, automation_id, payload)
+       VALUES ($1::uuid, $2::uuid, $3::text, $4::text, $5::text, $6::text, $7::uuid, $8::text, $9::jsonb)
+       RETURNING id
+     ), subscribed AS (
+       SELECT DISTINCT value AS automation_id
+         FROM jsonb_array_elements_text($10::jsonb) AS value
+     ), queued AS (
+       INSERT INTO ai_apply_outbox (event_id, automation_id)
+       SELECT e.id, sub.automation_id
+         FROM inserted_event e
+         JOIN subscribed sub ON true
+         JOIN ai_apply_agent_settings setting ON setting.automation_id = sub.automation_id
+        WHERE setting.mode <> 'off'
+       ON CONFLICT (event_id, automation_id) DO NOTHING
+       RETURNING id
+     )
+     SELECT id FROM inserted_event`,
+    [event.applicationId, event.candidateId, event.requestId, event.stage, event.eventType,
+      event.actorType, event.actorId, event.automationId, JSON.stringify(payload), JSON.stringify(agents)],
+  );
+}
+
+/** Append event/outbox CTEs to a state-changing statement's returned-row CTE. */
+export function emitTicketEventFromRows(sourceCte: string, input: TicketEventSourceInput, firstParameter: number): {
+  sql: string;
+  values: (string | null)[];
+} {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(sourceCte)) throw new Error("Invalid ticket event source CTE.");
+  if (!Number.isSafeInteger(firstParameter) || firstParameter < 1) throw new Error("Invalid first ticket event parameter.");
+  if (!CODE.test(input.stage) || !CODE.test(input.eventType)) throw new Error("Invalid ticket event code.");
+  if (!( ["system", "worker", "agent", "ae", "owner", "candidate"] as string[]).includes(input.actorType)) {
+    throw new Error("Invalid ticket event actor.");
+  }
+  if (input.actorId != null && !UUID.test(input.actorId)) throw new Error("Invalid ticket event actor id.");
+  if (input.automationId != null && !isAiApplyAgentId(input.automationId)) throw new Error("Invalid ticket event agent id.");
+  if (input.actorType === "agent" && input.automationId == null) throw new Error("Agent ticket events require an automation id.");
+  const agents = [...new Set(subscribedAgents(input.eventType))].filter(isAiApplyAgentId);
+  const payload = JSON.stringify(sanitizeTicketEventPayload(input.payload ?? {}));
+  const base = firstParameter;
+  return {
+    sql: `, inserted_ticket_event AS (
+       INSERT INTO ai_apply_ticket_events
+         (application_id, candidate_id, request_id, stage, event_type, actor_type, actor_id, automation_id, payload)
+       SELECT src.application_id, src.candidate_id, src.request_id, $${base}::text, $${base + 1}::text,
+              $${base + 2}::text, $${base + 3}::uuid, $${base + 4}::text, $${base + 5}::jsonb
+         FROM ${sourceCte} src
+       RETURNING id
+     ), queued_ticket_agents AS (
+       INSERT INTO ai_apply_outbox (event_id, automation_id)
+       SELECT event.id, sub.automation_id
+         FROM inserted_ticket_event event
+         CROSS JOIN LATERAL jsonb_array_elements_text($${base + 6}::jsonb) AS sub(automation_id)
+         JOIN ai_apply_agent_settings setting ON setting.automation_id = sub.automation_id
+        WHERE setting.mode <> 'off'
+       ON CONFLICT (event_id, automation_id) DO NOTHING
+       RETURNING id
+     )`,
+    values: [input.stage, input.eventType, input.actorType, input.actorId ?? null, input.automationId ?? null,
+      payload, JSON.stringify(agents)],
+  };
+}
+
+export function sanitizeTicketEventPayload(value: Record<string, unknown>): Record<string, unknown> {
+  const output: Record<string, unknown> = {};
+  for (const [rawKey, rawValue] of Object.entries(value).slice(0, 24)) {
+    if (!/^[a-zA-Z][a-zA-Z0-9_]{0,47}$/.test(rawKey) || SENSITIVE_KEY.test(rawKey)) continue;
+    if (typeof rawValue === "string") {
+      const safe = redactText(rawValue).slice(0, 300);
+      if (safe) output[rawKey] = safe;
+    } else if (typeof rawValue === "number" && Number.isFinite(rawValue)) output[rawKey] = rawValue;
+    else if (typeof rawValue === "boolean" || rawValue === null) output[rawKey] = rawValue;
+    else if (Array.isArray(rawValue)) {
+      const entries = rawValue.slice(0, 20).flatMap((entry) => {
+        if (typeof entry === "string") return [redactText(entry).slice(0, 120)];
+        if (typeof entry === "number" && Number.isFinite(entry)) return [entry];
+        if (typeof entry === "boolean" || entry === null) return [entry];
+        return [];
+      });
+      if (entries.length) output[rawKey] = entries;
+    }
+  }
+  while (new TextEncoder().encode(JSON.stringify(output)).byteLength > MAX_PAYLOAD_BYTES) {
+    const key = Object.keys(output).at(-1);
+    if (!key) break;
+    delete output[key];
+  }
+  return output;
+}
+
+function validateEvent(input: TicketEventInput): TicketEventInput {
+  if (!UUID.test(input.applicationId) || !UUID.test(input.candidateId)) throw new Error("Invalid ticket event identity.");
+  if (!CODE.test(input.stage) || !CODE.test(input.eventType)) throw new Error("Invalid ticket event code.");
+  if (!(["system", "worker", "agent", "ae", "owner", "candidate"] as string[]).includes(input.actorType)) {
+    throw new Error("Invalid ticket event actor.");
+  }
+  if (input.requestId != null && (typeof input.requestId !== "string" || input.requestId.length > 120)) {
+    throw new Error("Invalid ticket event request id.");
+  }
+  if (input.actorId != null && !UUID.test(input.actorId)) throw new Error("Invalid ticket event actor id.");
+  if (input.automationId != null && !isAiApplyAgentId(input.automationId)) throw new Error("Invalid ticket event agent id.");
+  if (input.actorType === "agent" && input.automationId == null) throw new Error("Agent ticket events require an automation id.");
+  if (input.payload != null && (!input.payload || typeof input.payload !== "object" || Array.isArray(input.payload))) {
+    throw new Error("Invalid ticket event payload.");
+  }
+  return input;
+}
+
+function redactText(value: string): string {
+  return value
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
+    .replace(/https?:\/\/\S+/gi, "[redacted-url]")
+    .replace(/\b(?:\+?\d[\d ().-]{7,}\d)\b/g, "[redacted-number]")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}

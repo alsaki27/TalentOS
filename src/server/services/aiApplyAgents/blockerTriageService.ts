@@ -9,11 +9,12 @@ import {
 } from "@/lib/ai/ai-apply-agents/blockerTriage";
 import { runAiApplyAgent } from "@/lib/ai/ai-apply-agents/runAiApplyAgent";
 
-export function runAiApplyBlockerTriage(input: BlockerTriageInput, context?: { applicationId?: string }) {
+export function runAiApplyBlockerTriage(input: BlockerTriageInput, context?: { applicationId?: string }, candidateId?: string | null) {
   return runAiApplyAgent<BlockerTriageInput, BlockerTriageOutput>({
     automationId: "ai_apply_blocker_triage",
     promptVersion: "blocker-triage-v1",
     input,
+    candidateId,
     system: buildBlockerTriageSystemPrompt(),
     buildUserText: buildBlockerTriageUserText,
     responseSchema: BLOCKER_TRIAGE_RESPONSE_SCHEMA,

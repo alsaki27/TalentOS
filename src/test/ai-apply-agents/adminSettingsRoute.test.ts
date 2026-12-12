@@ -33,7 +33,9 @@ describe("AI Apply agent settings API", () => {
       context: { profile: { user_id: "actor-1", email: "manager@example.invalid", role: "manager" } },
       response: null,
     });
-    mocks.queryOne.mockResolvedValue({ id: "ai_apply_answer_matcher" });
+    mocks.queryOne.mockResolvedValueOnce({ id: "ai_apply_answer_matcher" }).mockResolvedValueOnce({
+      automation_id: "ai_apply_answer_matcher", mode: "shadow", auto_min_confidence: 0.92, max_calls_per_hour: 45,
+    });
     mocks.execute.mockResolvedValue({ rowCount: 1 });
     mocks.audit.mockResolvedValue(undefined);
   });
@@ -44,12 +46,12 @@ describe("AI Apply agent settings API", () => {
   });
 
   it("allows a manager to set shadow mode and records an audit event", async () => {
-    const response = await PATCH(request({ automationId: "ai_apply_answer_matcher", mode: "shadow", autoMinConfidence: 0.92 }));
+    const response = await PATCH(request({ automationId: "ai_apply_answer_matcher", mode: "shadow", autoMinConfidence: 0.92, maxCallsPerHour: 45 }));
     expect(response.status).toBe(200);
     expect(mocks.execute).toHaveBeenCalledOnce();
     expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({
       action: "agent_setting_changed", automationId: "ai_apply_answer_matcher",
-      metadata: { mode: "shadow", autoMinConfidence: 0.92 },
+      metadata: { mode: "shadow", autoMinConfidence: 0.92, maxCallsPerHour: 45 },
     }));
   });
 

@@ -17,6 +17,7 @@ import { getApprovedApplicationAnswers, listCandidateApplicationFacts, listMissi
 import { completeAiApplyHandoff, recoverForPollingPc, resumeAnsweredAiRuns } from "@/server/services/aiApplyStaffRecovery";
 import { answerEvidenceSql } from '@/server/services/aiApplyRecoveryEvidence';
 import { getAiApplyRun } from "@/server/repositories/aiApplyRun";
+import { getWorkerResultQuestions } from "@/server/services/aiApplyAgents/ticketContext";
 import * as auth from "@/lib/auth";
 import * as extensionAuth from "@/lib/extensionAuth";
 import * as jobRepository from "@/server/repositories/jobsRepository";
@@ -95,11 +96,17 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
         content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,created_at timestamptz,updated_at timestamptz);
       CREATE TABLE target_jobs(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid);`);
-    for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","167_ats_preparation_worker_origins","156_candidate_application_team","159_job_easy_apply_checks"]) {
+    for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","165_ae_live_browser_handoff","167_ats_preparation_worker_origins","156_candidate_application_team","159_job_easy_apply_checks","169_global_application_answers","170_parked_browser_handoffs"]) {
       await db.client.query(await readFile("sql/neon_fixes/"+file+".sql","utf8"));
     }
     const originalAgeMigration = await readFile("sql/neon_fixes/160_easy_apply_original_posting_age.sql", "utf8");
     await db.client.query(originalAgeMigration.replaceAll("public.job_easy_apply_checks", `${schema}.job_easy_apply_checks`));
+    await db.client.query(`CREATE TABLE ai_automations(id text PRIMARY KEY);
+      CREATE TABLE ai_apply_agent_settings(automation_id text PRIMARY KEY REFERENCES ai_automations(id), mode text NOT NULL);
+      INSERT INTO ai_automations(id) VALUES ('ai_apply_answer_matcher'),('ai_apply_blocker_triage');
+      INSERT INTO ai_apply_agent_settings(automation_id,mode) VALUES
+        ('ai_apply_answer_matcher','shadow'),('ai_apply_blocker_triage','shadow')`);
+    await db.client.query(await readFile("sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql", "utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -335,6 +342,9 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     const {statement,values}=applicationUpdateStatement(app,{ae_stage:"ready_for_application",application_stage:"ready_for_application",
       ae_reviewed_at:new Date().toISOString(),ae_reviewed_by_user_id:actor});
     await db.client!.query(statement,values);
+    expect((await db.client!.query("SELECT event_type FROM ai_apply_ticket_events WHERE application_id=$1",[app])).rows)
+      .toEqual([{ event_type: "review_ready" }]);
+    expect((await db.client!.query("SELECT count(*)::int AS count FROM ai_apply_outbox WHERE event_id IN (SELECT id FROM ai_apply_ticket_events WHERE application_id=$1)",[app])).rows[0].count).toBe(0);
     expect((await read()).details.reason).toBe("review_handoff_pending");
     await dispatchReviewedAiTicket(app);
     expect(await read()).toMatchObject({owned:false,details:{reason:"linkedin_submit_worker_unavailable",workerLabel:null}});
@@ -377,7 +387,21 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       headers:{Authorization:"Bearer "+key,"x-browser-worker-lease":claim!.leaseToken},
     }),claim!.requestId,{status:"needs_human",reason:"missing_required_answers",missingQuestions:["Work onsite?","Work weekends?"]});
     expect(await workerResult()).toMatchObject({duplicate:false});
+    const storedResultEvents = await db.client!.query("SELECT id,event_type,payload FROM ai_apply_ticket_events WHERE request_id=$1 AND event_type='worker_result_stored'",[claim!.requestId]);
+    expect(storedResultEvents.rows).toHaveLength(1);
+    expect(storedResultEvents.rows[0].event_type).toBe("worker_result_stored");
+    expect(JSON.stringify(storedResultEvents.rows[0].payload)).not.toContain("Work onsite?");
+    expect(await getWorkerResultQuestions({ requestId: claim!.requestId, applicationId: app, candidateId: candidate }))
+      .toEqual(["Work onsite?", "Work weekends?"]);
+    const resultEventId = storedResultEvents.rows[0].id;
+    expect((await db.client!.query("SELECT automation_id FROM ai_apply_outbox WHERE event_id=$1 ORDER BY automation_id",[resultEventId])).rows)
+      .toEqual([{automation_id:"ai_apply_answer_matcher"},{automation_id:"ai_apply_blocker_triage"}]);
     expect(await workerResult()).toMatchObject({duplicate:true});
+    expect((await db.client!.query("SELECT count(*)::int AS count FROM ai_apply_ticket_events WHERE request_id=$1 AND event_type='worker_result_stored'",[claim!.requestId])).rows[0].count).toBe(1);
+    await expect(recordBrowserQueueResult(new Request("http://127.0.0.1/result",{
+      headers:{Authorization:"Bearer "+key,"x-browser-worker-lease":claim!.leaseToken},
+    }),claim!.requestId,{status:"failed",reason:"different_result"})).rejects.toMatchObject({status:409});
+    expect((await db.client!.query("SELECT count(*)::int AS count FROM ai_apply_ticket_events WHERE request_id=$1",[claim!.requestId])).rows[0].count).toBe(2);
     expect(await read()).toMatchObject({owned:false,details:{reason:"missing_required_answers",missingQuestions:["Work onsite?","Work weekends?"]}});
     const answerLink=aiApplyAnswerHref(candidate,app,"Work onsite?");
     expect((await notices(answerLink)).map(row=>row.user_id)).toEqual(recipients);
@@ -942,7 +966,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await reportQuestions((await pollResetPool(f.workerKey, f.owner))!, oldQuestion);
     const oldRun = await f.oldRun();
     const profileQuestions = async () => (await listMissingApplicationQuestions(f.owner, {}, [])).map(q => q.question);
-    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [oldQuestion] });
+    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [oldQuestion], runId: f.run });
     expect(await profileQuestions()).toEqual([oldQuestion]);
 
     await resetAiApplyActivity(f.ticket, actor, await f.expected());
@@ -953,7 +977,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     const next = await pollResetPool(f.workerKey, f.owner);
     expect(next!.requestId).not.toBe(f.run);
     await reportQuestions(next!, nextQuestion);
-    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [nextQuestion] });
+    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [nextQuestion], runId: next!.requestId });
     expect(await profileQuestions()).toEqual([nextQuestion]);
     expect(await f.oldRun()).toEqual(oldRun);
   });
