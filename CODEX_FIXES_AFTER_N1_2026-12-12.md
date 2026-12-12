@@ -11,7 +11,7 @@ For Codex. Do F1 and F2 before anything else; F1 is a production-breaking defect
 
 `recordBrowserQueueResult` (worker results) and `routeAiApplyTicket` (routing) now always append `INSERT INTO ai_apply_ticket_events` / `ai_apply_outbox` CTEs and join `ai_apply_agent_settings`. Nothing gates this. If the web app is deployed before migrations 173–176, or a migration is missing, every worker result and every routing call fails.
 
-Evidence: with `RUN_LOCAL_HANDOFF_DB_TESTS=true` and a loopback database, `src/test/services/browserHandoffLocalDb.test.ts` **fails** on `50f18bc` with `relation "ai_apply_ticket_events" does not exist`, and **passes** on the previous head `8736ff3`. Your verification skipped it because that variable was not set.
+Evidence: with `RUN_LOCAL_HANDOFF_DB_TESTS=true` and a loopback database, `src/test/services/browserHandoffLocalDb.test.ts` **fails** on `50f18bc` with `relation "ai_apply_ticket_events" does not exist`, and **passes** on the previous head `8736ff3`. Your verification skipped it because that variable was not set. **GitHub CI on `50f18bc` also fails** in the step "Test browser submission lifecycle on PostgreSQL" with the same error (`relation "ai_apply_ticket_events" does not exist`, many times). Your report said the check was pending; it has since failed.
 
 Fix:
 1. Add `AI_APPLY_TICKET_EVENTS_ENABLED` (default **false**). When false, the routing and result SQL must be byte-for-byte what it was before N1 (no event CTEs appended, no extra parameters).
