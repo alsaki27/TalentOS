@@ -18,6 +18,7 @@ import { completeAiApplyHandoff, recoverForPollingPc, resumeAnsweredAiRuns } fro
 import { answerEvidenceSql } from '@/server/services/aiApplyRecoveryEvidence';
 import { getAiApplyRun } from "@/server/repositories/aiApplyRun";
 import { getWorkerResultQuestions } from "@/server/services/aiApplyAgents/ticketContext";
+import { applyAiApplyDestinationSuggestionForViewer } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
 import * as auth from "@/lib/auth";
 import * as extensionAuth from "@/lib/extensionAuth";
 import * as jobRepository from "@/server/repositories/jobsRepository";
@@ -90,7 +91,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text,role text,role_variant text,is_active boolean DEFAULT true);
       CREATE TABLE candidates(id uuid PRIMARY KEY,status text,pipeline_stage text,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text,candidate_number bigint);
       CREATE TABLE notifications(id uuid PRIMARY KEY,user_id text,type text,title text,body text,link text,entity_type text,entity_id uuid,created_at timestamptz,read_at timestamptz);
-      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,is_active boolean,posted_at date,location text,job_number bigint);
+      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,is_active boolean,posted_at date,location text,job_number bigint,
+        company_website text,updated_at timestamptz DEFAULT now());
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,application_stage text,ae_stage text,status text,
         applied_at timestamptz,ae_applied_at timestamptz,review_status text,ae_reviewed_at timestamptz,ae_reviewed_by_user_id uuid,reviewed_by_user_id uuid,
         ai_workflow_id uuid,tailored_resume_version_id uuid,source_type text,app_number bigint,assigned_to_user_id uuid,assigned_to text);
@@ -106,14 +108,15 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await db.client.query(originalAgeMigration.replaceAll("public.job_easy_apply_checks", `${schema}.job_easy_apply_checks`));
     await db.client.query(`CREATE TABLE ai_automations(id text PRIMARY KEY,group_label text);
       INSERT INTO ai_automations(id,group_label) VALUES
-        ('ai_apply_answer_matcher','AI Apply Agents'),('ai_apply_blocker_triage','AI Apply Agents')`);
+        ('ai_apply_answer_matcher','AI Apply Agents'),('ai_apply_blocker_triage','AI Apply Agents'),
+        ('ai_apply_destination_resolver','AI Apply Agents')`);
     await db.client.query(await readFile("sql/neon_fixes/174_ai_apply_agent_runtime.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/181_ai_apply_answer_match_decisions.sql", "utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
-    await db.client.query("INSERT INTO jobs VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
+    await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
     await db.client.query("INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,tailored_resume_version_id) VALUES($1,$2,$3,'ready_for_review','ready_for_review','in_progress','not_required',$4)",[app,candidate,job,resume]);
     await db.client.query("INSERT INTO target_jobs VALUES($1,$2,$3)",[target,candidate,job]);
     await db.client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",[resume,candidate,app,job,target]);
@@ -485,7 +488,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     [randomUUID(), createHash("sha256").update(pcKey).digest("hex"), actor, owner]);
     for (const { title, postingId, observedId, daysOld, hoursSinceReview } of fixtures) {
       const jobId = randomUUID(), ticket = randomUUID(), version = randomUUID(), targetJob = randomUUID();
-      await client.query(`INSERT INTO jobs VALUES($1,'Test company',$2,$3,null,true,current_date-$4::int)`,
+      await client.query(`INSERT INTO jobs(id,company,title,apply_url,source_url,is_active,posted_at) VALUES($1,'Test company',$2,$3,null,true,current_date-$4::int)`,
         [jobId, title, `https://www.linkedin.com/jobs/view/${postingId}/`, daysOld]);
       await client.query(`INSERT INTO job_easy_apply_checks(job_id,posting_key,mode,checked_by_user_id) VALUES($1,$2,'native',$3)`,
         [jobId, `linkedin:${observedId}`, actor]);
@@ -958,7 +961,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     const version = randomUUID(), exportId = randomUUID(), lane = randomUUID();
     const workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
     await client.query("INSERT INTO candidates VALUES($1,'active','applying','Reset candidate')", [owner]);
-    await client.query("INSERT INTO jobs VALUES($1,'Reset employer','Engineer',$2,null,true)", [posting,jobUrl]);
+    await client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Reset employer','Engineer',$2,null,true)", [posting,jobUrl]);
     await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
         tailored_resume_version_id,ae_reviewed_at,ae_reviewed_by_user_id)
       VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',$4,now(),$5)`,
@@ -1175,6 +1178,61 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }
   });
 
+  it("S19 accepts an aggregator destination, routes the ticket, and stops at worker Review", async () => {
+    const origin = "https://job-boards.greenhouse.io";
+    const sourceUrl = "https://hiring.cafe/jobs/123";
+    const destinationUrl = origin + "/acme/jobs/123";
+    const owner = randomUUID(), posting = randomUUID(), ticket = randomUUID(), pc = randomUUID();
+    const version = randomUUID(), exportId = randomUUID(), targetJob = randomUUID(), suggestion = randomUUID(), agentRun = randomUUID();
+    const workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+    const profileVersion = "s19-destination-profile";
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal: "greenhouse", origin }]));
+    try {
+      await db.client!.query("INSERT INTO candidates VALUES($1,'active','applying','S19 synthetic candidate')", [owner]);
+      await db.client!.query(`INSERT INTO jobs(id,company,title,apply_url,source_url,is_active,company_website)
+        VALUES($1,'S19 synthetic employer','Engineer',$2,$2,true,'https://acme.example')`, [posting, sourceUrl]);
+      await db.client!.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
+          tailored_resume_version_id,ae_reviewed_at,ae_reviewed_by_user_id,assigned_to_user_id)
+        VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',$4,now(),$5,$5)`,
+      [ticket, owner, posting, version, actor]);
+      await db.client!.query("INSERT INTO target_jobs VALUES($1,$2,$3)", [targetJob, owner, posting]);
+      await db.client!.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",
+        [version, owner, ticket, posting, targetJob]);
+      await db.client!.query(`INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'s19.pdf',now(),now())`,
+        [exportId, ticket, version, "d".repeat(64)]);
+      await db.client!.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
+          advertised_candidate_ids,browser_submission_origins,ats_preparation_origins)
+        VALUES($1,'S19 synthetic PC',$2,$3,ARRAY[$4::uuid],ARRAY[]::text[],ARRAY[$5::text])`,
+      [pc, createHash("sha256").update(workerKey).digest("hex"), actor, owner, origin]);
+      await db.client!.query(`INSERT INTO ai_apply_agent_runs(id,automation_id,application_id,candidate_id,mode,prompt_version,outcome)
+        VALUES($1,'ai_apply_destination_resolver',$2,$3,'suggest','destination-resolver-v1','ok')`, [agentRun, ticket, owner]);
+      await db.client!.query(`INSERT INTO ai_apply_agent_suggestions(id,run_id,automation_id,application_id,candidate_id,kind,payload,evidence)
+        VALUES($1,$2,'ai_apply_destination_resolver',$3,$4,'destination_resolution',
+          $5::jsonb,'{"method":"anchor"}'::jsonb)`, [suggestion, agentRun, ticket, owner,
+        JSON.stringify({ resolvedUrl: destinationUrl, host: "job-boards.greenhouse.io", atsFamily: "greenhouse", method: "anchor", confidence: 1 })]);
+
+      const accepted = await applyAiApplyDestinationSuggestionForViewer({ suggestionId: suggestion, viewerId: actor, canManage: false });
+      expect(accepted).toEqual({ applicationId: ticket, destinationUrl });
+      const route = await routeAiApplyTicket(ticket, actor, `destination:${suggestion}`);
+      expect(route).toMatchObject({ status: "queued", reason: null });
+      const claim = await pollResetPool(workerKey, owner, origin, profileVersion, true);
+      expect(claim).toMatchObject({ requestId: route.requestId, jobUrl: destinationUrl,
+        browserPolicy: { kind: "ats_preparation", origin, portal: "greenhouse", jobUrl: destinationUrl } });
+      const prepared = await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + workerKey, "x-browser-worker-lease": claim!.leaseToken,
+      } }), claim!.requestId, { status: "prepared", reason: "final_review_ready" });
+      expect(prepared).toMatchObject({ status: "prepared" });
+      expect((await db.client!.query("SELECT status,result->>'reason' AS reason,job_url FROM browser_worker_queue_jobs WHERE id=$1", [route.requestId])).rows[0])
+        .toEqual({ status: "prepared", reason: "final_review_ready", job_url: destinationUrl });
+      expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_submission_attempts WHERE application_id=$1", [ticket])).rows[0].n)
+        .toBe(0);
+    } finally {
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", undefined);
+    }
+  });
+
   it("clears a reset ticket’s current questions while retaining old reports and accepting a new report", async () => {
     const f = await resetFixture("missing_required_answers", false);
     const oldQuestion = "Can you work weekends?";
@@ -1274,7 +1332,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     const workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
     const digest = "a".repeat(64);
     await client.query("INSERT INTO candidates VALUES($1,'active','applying','PDF recovery candidate')", [owner]);
-    await client.query("INSERT INTO jobs VALUES($1,'PDF recovery company','Engineer','https://www.linkedin.com/jobs/view/81234595/',null,true)", [posting]);
+    await client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'PDF recovery company','Engineer','https://www.linkedin.com/jobs/view/81234595/',null,true)", [posting]);
     await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
       ae_reviewed_at,ae_reviewed_by_user_id,reviewed_by_user_id,tailored_resume_version_id)
       VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',now()-interval '1 hour',$4,$4,$5)`,
