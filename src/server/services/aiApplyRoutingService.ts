@@ -237,7 +237,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
           THEN 'duplicate' ELSE 'idempotency_conflict' END
         WHEN EXISTS (SELECT 1 FROM browser_worker_submission_attempts t WHERE t.application_id=a.id) THEN 'submission_already_reserved'
         ${reset ? `WHEN EXISTS (SELECT FROM browser_worker_queue_jobs q WHERE q.application_id=a.id AND
-          (q.status IN ('queued','leased','submission_unknown') OR (q.status='prepared' AND q.lease_expires_at>now())))
+          (q.status IN ('queued','leased','parked','submission_unknown') OR (q.status='prepared' AND q.lease_expires_at>now())))
           THEN 'existing_worker_request'
           WHEN NOT EXISTS (${selectedReset}) THEN 'staff_handoff_changed'` : `
         WHEN ${aiApplyManualTakeoverSql("a")} THEN 'staff_handoff_changed'
@@ -252,7 +252,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
           AND h.reason='review_handoff_pending' AND h.requested_by=$2
           AND $3='ai:'||h.application_id::text||':'||extract(epoch FROM h.created_at)::text) THEN 'not_pending'
         WHEN EXISTS (SELECT 1 FROM browser_worker_queue_jobs q WHERE q.application_id=a.id
-          AND (q.status IN ('queued','leased','submission_unknown') OR
+          AND (q.status IN ('queued','leased','parked','submission_unknown') OR
             (q.queue_lane='ai_apply' AND q.status='prepared' AND q.lease_expires_at > now()))) THEN 'existing_worker_request'
         WHEN COALESCE(a.application_stage,a.ae_stage,'') <> 'ready_for_application' OR a.applied_at IS NOT NULL
           OR a.ae_applied_at IS NOT NULL OR a.status NOT IN ('assigned','in_progress','stacked')

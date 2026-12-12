@@ -93,7 +93,7 @@ export default function AeAssistPage() {
       else await send(next);
       setNotice(next === "claim" || next === "focus"
         ? `Focus requested on ${ticket.worker_label}. Open that PC in your approved remote desktop session.`
-        : next === "resume" ? "The worker is verifying the live tab before continuing." : "Ticket updated.");
+        : next === "resume" ? "The worker will verify the parked tab before continuing." : "Ticket updated.");
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update ticket.");
@@ -147,7 +147,7 @@ export default function AeAssistPage() {
     </section>
     <section className={styles.section} aria-label="Live help tickets">
       <div className={styles.heading}><h2>Live help</h2><span>{desk?.handoffs.length ?? 0} open</span></div>
-      <p className={styles.help}>Live tickets require an AE at the assigned lab PC. Use your team’s remote-access setup if one is available; otherwise handle the ticket on-site. Claiming a ticket focuses its exact tab. Only the user performs final Apply.</p>
+      <p className={styles.help}>A CAPTCHA ticket stays parked in its tab while the PC takes other work. Open the assigned lab PC, select the exact candidate tab, and complete the challenge yourself before resuming. Only the user performs final Apply.</p>
       {!desk && !error && <p role="status">Loading live tickets…</p>}
       {desk && !desk.handoffs.length && <p>No live browser help is waiting.</p>}
       {desk?.handoffs.map(ticket => {
@@ -163,6 +163,7 @@ export default function AeAssistPage() {
           {held && <p className={styles.meta}>Claimed by {ticket.ae_name || "another AE"}.</p>}
           <div className={styles.actions}>
             <Link href={`/application-queue?applicationId=${encodeURIComponent(ticket.application_id)}`}>Review application</Link>
+            {ticket.status === "parked" && !held && <button disabled={busyRow} onClick={() => void action(ticket,"resume")}>Challenge done, resume ticket</button>}
             {!ticket.ae_user_id && ticket.status === "queued" && <button disabled={busyRow} onClick={() => void action(ticket,"claim")}>Claim & open live tab</button>}
             {mine && ticket.status === "claimed" && <button disabled={busyRow} onClick={() => void action(ticket,"focus")}>Open live tab</button>}
             {mine && ticket.status === "focused" && ticket.phase === "gate" && <button disabled={busyRow} onClick={() => void action(ticket,"resume")}>Done, verify & resume</button>}

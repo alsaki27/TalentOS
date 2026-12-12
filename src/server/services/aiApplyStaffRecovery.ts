@@ -34,7 +34,7 @@ export async function completeAiApplyHandoff(runId: string, actor: string, actio
           AND b.candidate_id=$5 AND b.job_id=$6
           AND (b.worker_id IS NULL OR EXISTS(SELECT FROM browser_worker_queue_jobs q WHERE q.id=b.run_id AND q.status IN ('needs_human','failed')))
           AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=a.id)
-          AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs q WHERE q.application_id=a.id AND q.status IN ('queued','leased','submission_unknown'))
+          AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs q WHERE q.application_id=a.id AND q.status IN ('queued','leased','parked','submission_unknown'))
         RETURNING a.id
       ), handoff AS (
         INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason)

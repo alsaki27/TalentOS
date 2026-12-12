@@ -4,6 +4,7 @@ import { Client } from "pg";
 import { it, expect, vi } from "vitest";
 import { aeHandoffAction, listAeAssist, pollBrowserHandoff, reportBrowserHandoff, workerHandoffAction } from
   "@/server/services/browserHandoffService";
+import { recordBrowserQueueResult } from "@/server/services/browserWorkerQueueService";
 
 const localUrl = process.env.DATABASE_URL || "";
 const explicitlyLocal = process.env.RUN_LOCAL_HANDOFF_DB_TESTS === "true" && (() => {
@@ -23,14 +24,18 @@ it.skipIf(!explicitlyLocal)("claims, focuses, resumes a gate, and audits a real 
     await client.query(`CREATE SCHEMA ${schema}; SET search_path=${schema};
       CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text);
       CREATE TABLE candidates(id uuid PRIMARY KEY,name text);
-      CREATE TABLE jobs(id uuid PRIMARY KEY,title text,company text);
+      CREATE TABLE jobs(id uuid PRIMARY KEY,title text,company text,is_active boolean DEFAULT true);
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,assigned_to_user_id uuid,
         ae_stage text,application_stage text,applied_at timestamptz,ae_applied_at timestamptz,app_number integer,updated_at timestamptz DEFAULT now());
       CREATE TABLE browser_worker_queue_workers(id uuid PRIMARY KEY,credential_hash text,revoked_at timestamptz,label text);
       CREATE TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY,worker_id uuid,application_id uuid,candidate_id uuid,job_id uuid,
         status text,lease_token_hash text,lease_expires_at timestamptz,profile_version text,queue_lane text,
-        job_url text,browser_policy jsonb,attempt integer);`);
+        job_url text,browser_policy jsonb,attempt integer,started_at timestamptz,pickup_after timestamptz,
+        completed_at timestamptz,result jsonb,result_hash text,created_at timestamptz DEFAULT now());
+      CREATE UNIQUE INDEX browser_worker_queue_worker_lease ON browser_worker_queue_jobs(worker_id) WHERE status='leased';
+      CREATE TABLE browser_worker_submission_attempts(application_id uuid);`);
     await client.query(readFileSync("sql/neon_fixes/165_ae_live_browser_handoff.sql", "utf8"));
+    await client.query(readFileSync("sql/neon_fixes/170_parked_browser_handoffs.sql", "utf8"));
     const [aeId, otherAeId, candidateId, jobId, applicationId, workerId, requestId, gateKey] =
       Array.from({ length: 8 }, () => randomUUID());
     const credential = `tbwq_${"a".repeat(64)}`;
@@ -75,6 +80,27 @@ it.skipIf(!explicitlyLocal)("claims, focuses, resumes a gate, and audits a real 
     expect(reclaimedDesk.handoffs.find((ticket: { id: string }) => ticket.id === next.ticketId)?.status).toBe("queued");
     await expect(aeHandoffAction(next.ticketId, aeId, false, { action: "submit" })).rejects.toMatchObject({ status: 400 });
     expect((await aeHandoffAction(next.ticketId, otherAeId, true, { action: "claim" })).status).toBe("claimed");
+    expect((await workerHandoffAction(request, next.ticketId, { action: "park" })).status).toBe("parked");
+    expect(await workerHandoffAction(request, next.ticketId, { action: "park" })).toMatchObject({
+      status: "parked", duplicate: true,
+    });
+    const parked = await client.query("SELECT status,lease_token_hash,lease_expires_at FROM browser_worker_queue_jobs WHERE id=$1", [requestId]);
+    expect(parked.rows[0]).toMatchObject({ status: "parked", lease_token_hash: null, lease_expires_at: null });
+    await expect(pollBrowserHandoff(request, next.ticketId)).rejects.toMatchObject({ status: 409 });
+    await expect(recordBrowserQueueResult(request, requestId,
+      { status: "needs_human", reason: "captcha_required" })).rejects.toMatchObject({ status: 409 });
+    const otherJobId = randomUUID();
+    await client.query(`INSERT INTO browser_worker_queue_jobs(id,worker_id,application_id,candidate_id,job_id,status,
+      lease_token_hash,lease_expires_at,profile_version,queue_lane,job_url,attempt)
+      VALUES($1,$2,$3,$4,$5,'leased',$6,now()+interval '5 minutes','v1','ai_apply',
+        'https://www.linkedin.com/jobs/view/456/',1)`,
+    [otherJobId,workerId,randomUUID(),candidateId,jobId,hash(lease)]);
+    await expect(aeHandoffAction(next.ticketId, aeId, false, { action: "claim" })).rejects.toMatchObject({ status: 409 });
+    expect((await aeHandoffAction(next.ticketId, aeId, false, { action: "resume" })).status).toBe("resumed");
+    const resumed = await client.query("SELECT status,parked_resume_pending,pickup_after,attempt FROM browser_worker_queue_jobs WHERE id=$1", [requestId]);
+    expect(resumed.rows[0]).toMatchObject({ status: "queued", parked_resume_pending: true, attempt: 1 });
+    expect(resumed.rows[0].pickup_after).not.toBeNull();
+    await expect(pollBrowserHandoff(request, next.ticketId)).rejects.toMatchObject({ status: 409 });
   } finally {
     await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
     await client.end();

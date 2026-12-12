@@ -66,7 +66,7 @@ interface QueueJob {
   job_id: string;
   worker_id: string;
   requested_by: string;
-  status: "queued" | "leased" | "submission_unknown" | ResultStatus;
+  status: "queued" | "leased" | "parked" | "submission_unknown" | ResultStatus;
   attempt: number;
   created_at: string;
   completed_at: string | null;
@@ -88,7 +88,8 @@ interface JobClaim extends QueueJob {
   profile_version: string;
 }
 
-type ClaimWithResumeNaming = JobClaim & { candidate_name?: string | null; job_title?: string | null };
+type ClaimWithResumeNaming = JobClaim & { candidate_name?: string | null; job_title?: string | null;
+  resumed_from_park?: boolean };
 
 function resumeNamingLabel(value: string | null | undefined) {
   if (!value) return undefined;
@@ -207,7 +208,7 @@ export async function revokeBrowserQueueWorker(value: unknown, actor: string) {
     connection.query(`UPDATE browser_worker_queue_workers w SET revoked_at=now(), revoked_by=$2
       WHERE w.id=$1 AND w.revoked_at IS NULL AND NOT EXISTS (
         SELECT 1 FROM browser_worker_queue_jobs q WHERE q.worker_id=w.id AND (
-          q.status IN ('queued','leased','submission_unknown') OR (q.status='prepared' AND q.lease_expires_at>now())
+          q.status IN ('queued','leased','parked','submission_unknown') OR (q.status='prepared' AND q.lease_expires_at>now())
           ${hasAttempts ? `OR EXISTS (SELECT 1 FROM browser_worker_submission_attempts s
             WHERE s.request_id=q.id AND s.status IN ('submission_unknown','receipt_sync_pending'))` : ""}
         )
@@ -421,7 +422,8 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
          ${browserEnabled ? `AND (q.browser_policy IS NULL OR ${currentBrowserPolicySql("$11")})` : "AND to_jsonb(q)->>'browser_policy' IS NULL"}
          ${aiQueue ? "AND (q.queue_lane <> 'ai_apply' OR (q.status <> 'leased' AND COALESCE(q.pickup_after,q.created_at)>now()-interval '15 minutes'))" : ""}
      ), candidate AS (
-       SELECT q.id,e."profileVersion",p."profileVersion" AS reported_version FROM browser_worker_queue_jobs q
+       SELECT q.id,e."profileVersion",p."profileVersion" AS reported_version,
+         q.parked_resume_pending AS resumed_from_park FROM browser_worker_queue_jobs q
        JOIN worker w ON w.id = q.worker_id LEFT JOIN profiles p ON p."candidateId" = q.candidate_id
        LEFT JOIN eligible e ON e.id = q.id
        WHERE (q.status = 'leased' AND q.lease_expires_at <= now())
@@ -437,29 +439,32 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
        FOR UPDATE OF q SKIP LOCKED LIMIT 1
      ), changed AS (
        UPDATE browser_worker_queue_jobs q SET
-         ${aiQueue ? "started_at = CASE WHEN q.attempt < 2 AND c.\"profileVersion\" IS NOT NULL THEN COALESCE(q.started_at, now()) ELSE q.started_at END," : ""}
-         status = CASE WHEN q.attempt >= 2 OR c."profileVersion" IS NULL
+         ${aiQueue ? "started_at = CASE WHEN (q.attempt < 2 OR q.parked_resume_pending) AND c.\"profileVersion\" IS NOT NULL THEN COALESCE(q.started_at, now()) ELSE q.started_at END," : ""}
+         status = CASE WHEN (q.attempt >= 2 AND NOT q.parked_resume_pending) OR c."profileVersion" IS NULL
             THEN 'failed' ELSE 'leased' END,
          attempt = CASE WHEN q.attempt < 2 AND c."profileVersion" IS NOT NULL
             THEN q.attempt + 1 ELSE q.attempt END,
+         parked_resume_pending = false,
          profile_version = COALESCE(c."profileVersion", q.profile_version),
-         lease_token_hash = CASE WHEN q.attempt < 2 AND c."profileVersion" IS NOT NULL THEN $3 ELSE q.lease_token_hash END,
-         lease_expires_at = CASE WHEN q.attempt < 2 AND c."profileVersion" IS NOT NULL THEN now() + interval '5 minutes' ELSE q.lease_expires_at END,
-         completed_at = CASE WHEN q.attempt >= 2 OR c."profileVersion" IS NULL THEN now() ELSE NULL END,
+         lease_token_hash = CASE WHEN (q.attempt < 2 OR q.parked_resume_pending) AND c."profileVersion" IS NOT NULL THEN $3 ELSE q.lease_token_hash END,
+         lease_expires_at = CASE WHEN (q.attempt < 2 OR q.parked_resume_pending) AND c."profileVersion" IS NOT NULL THEN now() + interval '5 minutes' ELSE q.lease_expires_at END,
+         completed_at = CASE WHEN (q.attempt >= 2 AND NOT q.parked_resume_pending) OR c."profileVersion" IS NULL THEN now() ELSE NULL END,
          result = CASE WHEN to_jsonb(q)->>'queue_lane'='ai_apply' AND NOT (${aiApplyEnrollmentSql("q")}) THEN jsonb_build_object('status','failed','reason','pilot_enrollment_paused')
            ${aiQueue ? `WHEN q.queue_lane='ai_apply' AND q.status='leased' THEN jsonb_build_object('status','failed','reason','worker_lease_expired')
-           WHEN q.queue_lane='ai_apply' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes' THEN jsonb_build_object('status','failed','reason','worker_pickup_timed_out')` : ""} WHEN q.attempt >= 2 THEN $6::jsonb
+           WHEN q.queue_lane='ai_apply' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes' THEN jsonb_build_object('status','failed','reason','worker_pickup_timed_out')` : ""} WHEN q.attempt >= 2 AND NOT q.parked_resume_pending THEN $6::jsonb
            WHEN c.reported_version IS NULL OR (q.profile_version IS NOT NULL AND q.profile_version <> c.reported_version) THEN $8::jsonb
            WHEN c."profileVersion" IS NULL THEN $4::jsonb ELSE NULL END,
          result_hash = CASE WHEN to_jsonb(q)->>'queue_lane'='ai_apply' AND NOT (${aiApplyEnrollmentSql("q")}) THEN '${sha(JSON.stringify(expiredResult("pilot_enrollment_paused")))}'
            ${aiQueue ? `WHEN q.queue_lane='ai_apply' AND q.status='leased' THEN '${sha(JSON.stringify(expiredResult("worker_lease_expired")))}'
-           WHEN q.queue_lane='ai_apply' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes' THEN '${sha(JSON.stringify(expiredResult("worker_pickup_timed_out")))}'` : ""} WHEN q.attempt >= 2 THEN $7
+           WHEN q.queue_lane='ai_apply' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes' THEN '${sha(JSON.stringify(expiredResult("worker_pickup_timed_out")))}'` : ""} WHEN q.attempt >= 2 AND NOT q.parked_resume_pending THEN $7
            WHEN c.reported_version IS NULL OR (q.profile_version IS NOT NULL AND q.profile_version <> c.reported_version) THEN $9
            WHEN c."profileVersion" IS NULL THEN $5 ELSE NULL END
        FROM candidate c WHERE q.id = c.id RETURNING q.*
      ) SELECT EXISTS(SELECT 1 FROM worker) AS authorized,
-       (SELECT to_jsonb(changed) || jsonb_build_object('candidate_name', e.candidate_name, 'job_title', e.job_title)
-        FROM changed JOIN eligible e ON e.id = changed.id WHERE changed.status = 'leased') AS job`,
+       (SELECT to_jsonb(changed) || jsonb_build_object('candidate_name', e.candidate_name, 'job_title', e.job_title,
+         'resumed_from_park', c.resumed_from_park)
+        FROM changed JOIN eligible e ON e.id = changed.id JOIN candidate c ON c.id=changed.id
+        WHERE changed.status = 'leased') AS job`,
     [credential, JSON.stringify(profiles), sha(leaseToken), JSON.stringify(stale), sha(JSON.stringify(stale)),
       JSON.stringify(exhausted), sha(JSON.stringify(exhausted)), JSON.stringify(missingProfile), sha(JSON.stringify(missingProfile)),
       ...(browserEnabled ? [browserOrigins,JSON.stringify(sites),atsOrigins] : [])],
@@ -478,6 +483,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
   return {
     requestId: job.id, attempt: job.attempt, leaseToken,
     leaseExpiresAt: new Date(job.lease_expires_at).toISOString(), jobUrl: job.job_url,
+    ...(job.resumed_from_park ? { resumedFromPark: true as const } : {}),
     expectedDialogHeading: job.expected_dialog_heading,
     ...(job.queue_lane === "ai_apply" ? { missingQuestionChoicesVersion: 1 as const } : {}),
     ...(job.browser_policy ? { browserPolicy: job.browser_policy } : {}),
