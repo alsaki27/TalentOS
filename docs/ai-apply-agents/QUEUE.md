@@ -7,3 +7,9 @@
 - Snapshot: 454,613 bytes; SHA-256 `4F7D29606B9D5289710D4C386A549D4B51FA335512A8E2DE89CECCA69ADD6CA1`; zero `COPY` or `INSERT INTO` statements.
 - Use this file as schema input only. Apply migrations only after confirming the target database name is `talentos_m3_tests` and the server address is `127.0.0.1` on the lab PC.
 - The file is a local temporary artifact, not committed here. The operator can transfer it to `DESKTOP-P6QQ682` when the Stage 4 stack is ready.
+
+## M3 lab ownership
+
+- The user assigned all lab-PC access and setup to the testing chat. Please keep build-chat work on its own workstation; do not SSH/SCP to or otherwise run commands on `DESKTOP-P6QQ682`.
+- The lab operator now has SSH access using the existing trusted LAN host key for `192.168.1.171` and the dedicated Codex key. The operator is handling local setup and will transfer and verify the schema snapshot on the PC.
+- Continue server implementation, checks, and PR #168 updates on the build workstation. Put any lab prerequisites in this queue and wait for lab-operator evidence.
