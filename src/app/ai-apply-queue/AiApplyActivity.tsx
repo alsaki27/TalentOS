@@ -342,7 +342,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
         </Link> : question}
       </li>)}</ul>
     </section>}
-    {current && <EmployerAccountReview applicationId={applicationId} readOnly={!staffActionsAllowed || applied || refreshing} />}
+    {current && <EmployerAccountReview candidateId={candidateId} applicationId={applicationId} readOnly={!staffActionsAllowed || applied || refreshing} />}
     {kind && runId && <StaffHandoffActions key={runId} runId={runId} kind={kind} reason={activity.reason!} disabled={refreshing} onRefresh={onHandoffChange} />}
     <section className={styles.runInformation} aria-label="Run information">
       <h3>Run information</h3>

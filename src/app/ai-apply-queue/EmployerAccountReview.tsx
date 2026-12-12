@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { safeActivityUrl } from "@/lib/candidateActivity";
 import { ACCOUNT_REVIEW_STATES, type AccountReviewState } from "@/lib/employerAccountTicketReview";
-import { RecoveryEmailLookup, type RecoveryLookupMailbox } from "./RecoveryEmailLookup";
+import { RecoveryEmailLookup } from "./RecoveryEmailLookup";
 import styles from "./queue.module.css";
 
 interface AccountObservation {
@@ -18,7 +18,7 @@ interface Context {
   portal: {origin:string;key:string} | null;
   observations: AccountObservation[];
   reviews: AccountReview[];
-  mailboxes: RecoveryLookupMailbox[];
+  credentials?: {status:"none"|"pending"|"confirmed"|"invalid";loginEmail:string|null;source:string|null};
 }
 interface TicketProof { id:string;file_url:string;file_type:string;uploaded_at:string }
 
@@ -27,13 +27,14 @@ const labels: Record<AccountReviewState,string> = {
   challenge_cleared:"Site challenge cleared", recovery_requested:"Account recovery requested",
   recovery_completed:"Account recovery completed", access_unverified:"Access unverified",
 };
+const credentialLabels = {none:"No saved credential",pending:"Credential pending",confirmed:"Credential confirmed",invalid:"Credential invalid"} as const;
 const verifiedStates: AccountReviewState[] = ["access_verified","challenge_cleared","recovery_completed"];
 function reviewTime(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.valueOf()) ? "Time unavailable" : date.toLocaleString();
 }
 
-export function EmployerAccountReview({applicationId,readOnly}: {applicationId:string;readOnly:boolean}) {
+export function EmployerAccountReview({candidateId,applicationId,readOnly}: {candidateId:string;applicationId:string;readOnly:boolean}) {
   const [context,setContext] = useState<Context | null>(null);
   const [proofs,setProofs] = useState<TicketProof[]>([]);
   const [observationId,setObservationId] = useState("");
@@ -97,6 +98,10 @@ export function EmployerAccountReview({applicationId,readOnly}: {applicationId:s
   return <section className={styles.staffActions} aria-label="Employer account review">
     <h3>Employer account</h3>
     {context?.portal && <p>Portal: <code>{context.portal.key}</code></p>}
+    {context?.credentials && <p>Credential: {credentialLabels[context.credentials.status]}
+      {context.credentials.loginEmail && <> · {context.credentials.loginEmail}</>}
+      {context.credentials.source && <> · {context.credentials.source.replaceAll("_"," ")}</>}</p>}
+    {context && <p>Account ledger: {context.observations[0]?.event_type.replaceAll("_"," ") ?? "no account activity recorded"}</p>}
     {latest ? <p role="status">Latest review: {labels[latest.review_state]} · <time dateTime={latest.reviewed_at}>{reviewTime(latest.reviewed_at)}</time>
       {latest.proof_id && <> · Proof attached</>}</p> : <p>No staff review recorded for this ticket and portal.</p>}
     {context && !context.portal && <p>This ticket has no resolved employer portal for account review.</p>}
@@ -111,7 +116,7 @@ export function EmployerAccountReview({applicationId,readOnly}: {applicationId:s
       {observation && <p>{observation.login_email ?
         observation.identity_matched ? "Login email matches the candidate or an approved alias." : "Login email is not verified for this candidate." :
         "No login email was captured."}</p>}
-      <RecoveryEmailLookup applicationId={applicationId} observation={observation} mailboxes={context.mailboxes ?? []} />
+      {context.portal && <RecoveryEmailLookup candidateId={candidateId} observation={observation} portalOrigin={context.portal.origin} />}
       <label>Staff review outcome
         <select className="input" value={state} disabled={busy} onChange={event => {
           setState(event.target.value as AccountReviewState); changeSelection();
