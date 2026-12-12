@@ -1,12 +1,49 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ query: vi.fn(), execute: vi.fn() }));
-vi.mock("@/server/db/neon", () => ({ query: mocks.query, execute: mocks.execute }));
+const mocks = vi.hoisted(() => ({ query: vi.fn(), queryOne: vi.fn(), execute: vi.fn() }));
+vi.mock("@/server/db/neon", () => ({ query: mocks.query, queryOne: mocks.queryOne, execute: mocks.execute }));
 
-import { decideAiApplySuggestionForViewer, listAiApplySuggestionDesk } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
+import { applyAiApplyDestinationSuggestionForViewer, decideAiApplySuggestionForViewer, listAiApplySuggestionDesk } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
 
 describe("AE AI Apply suggestion desk", () => {
   beforeEach(() => { vi.resetAllMocks(); });
+
+  it("pins a verified aggregator proposal on the job and marks only that authorized proposal accepted", async () => {
+    mocks.queryOne.mockResolvedValueOnce({
+      id: "10000000-0000-4000-8000-000000000003",
+      application_id: "10000000-0000-4000-8000-000000000004",
+      job_id: "10000000-0000-4000-8000-000000000005",
+      resolved_url: "https://boards.greenhouse.io/acme/jobs/123",
+      host: "boards.greenhouse.io", ats_family: "greenhouse",
+      source_url: "https://hiring.cafe/jobs/123", company_website: "https://acme.example",
+    }).mockResolvedValueOnce({ application_id: "10000000-0000-4000-8000-000000000004",
+      destination_url: "https://boards.greenhouse.io/acme/jobs/123" });
+
+    await expect(applyAiApplyDestinationSuggestionForViewer({
+      suggestionId: "10000000-0000-4000-8000-000000000003",
+      viewerId: "10000000-0000-4000-8000-000000000001", canManage: false,
+    })).resolves.toEqual({ applicationId: "10000000-0000-4000-8000-000000000004",
+      destinationUrl: "https://boards.greenhouse.io/acme/jobs/123" });
+    const writeSql = mocks.queryOne.mock.calls[1][0] as string;
+    expect(writeSql).toContain("UPDATE jobs j SET apply_url=$4");
+    expect(writeSql).toContain("status='accepted'");
+    expect(writeSql).toContain("app.assigned_to_user_id=$2::uuid");
+    expect(mocks.queryOne.mock.calls[1][1]).toEqual([
+      "10000000-0000-4000-8000-000000000003", "10000000-0000-4000-8000-000000000001", false,
+      "https://boards.greenhouse.io/acme/jobs/123", "boards.greenhouse.io", "greenhouse", "https://hiring.cafe/jobs/123",
+    ]);
+  });
+
+  it("rejects LinkedIn and non-aggregator destination proposals without writing", async () => {
+    mocks.queryOne.mockResolvedValueOnce({
+      id: "10000000-0000-4000-8000-000000000003", application_id: "10000000-0000-4000-8000-000000000004",
+      job_id: "10000000-0000-4000-8000-000000000005", resolved_url: "https://linkedin.com/jobs/view/123",
+      host: "linkedin.com", ats_family: "greenhouse", source_url: "https://hiring.cafe/jobs/123", company_website: null,
+    });
+    await expect(applyAiApplyDestinationSuggestionForViewer({ suggestionId: "10000000-0000-4000-8000-000000000003",
+      viewerId: "10000000-0000-4000-8000-000000000001", canManage: false })).rejects.toThrow("failed the employer and portal checks");
+    expect(mocks.queryOne).toHaveBeenCalledTimes(1);
+  });
 
   it("limits ordinary AEs to tickets assigned to them", async () => {
     mocks.query.mockResolvedValue([]);

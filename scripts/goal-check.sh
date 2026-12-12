@@ -119,7 +119,7 @@ check_t7() {
     bash scripts/secret-scan-ai-agents.sh
 }
 check_t8() { npx vitest run src/test/services/employerAccountRecoveryEmailLocator.test.ts src/test/api/employerAccounts.test.ts; }
-check_t9() { npx vitest run src/test/ai-apply-agents/suggestionDesk.test.ts src/test/services/aiApplyTicketAnswersLocalDb.test.ts src/test/services/aiApplyRoutingLocalDb.test.ts; }
+check_t9() { npx vitest run src/test/ai-apply-agents/suggestionDesk.test.ts src/test/ai-apply-agents/suggestionDestination.localDb.test.ts src/test/api/aeAssistSuggestionRoute.test.ts src/test/services/aiApplyTicketAnswersLocalDb.test.ts src/test/services/aiApplyRoutingLocalDb.test.ts; }
 check_t10() { npx vitest run src/test/ai-apply-agents/finalApplyInvariant.test.ts && bash scripts/secret-scan-ai-agents.sh; }
 check_t11() { node scripts/test-scheduled-logging-cron.mjs; }
 check_t12() { npx vitest run src/test/ai-apply-agents/migrations.localDb.test.ts; }

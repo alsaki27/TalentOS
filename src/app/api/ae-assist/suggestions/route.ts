@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { recordAuditEvent } from "@/server/repositories/aiAdminAuditRepository";
-import { decideAiApplySuggestionForViewer, listAiApplySuggestionDesk } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
+import { applyAiApplyDestinationSuggestionForViewer, decideAiApplySuggestionForViewer, listAiApplySuggestionDesk } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
+import { routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,7 +32,8 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
   if (!isRecord(body) || typeof body.suggestionId !== "string" || !UUID.test(body.suggestionId) ||
-      !["accepted", "edited", "rejected"].includes(String(body.decision))) {
+      !["accepted", "edited", "rejected"].includes(String(body.decision)) ||
+      (body.kind !== undefined && (typeof body.kind !== "string" || body.kind.length > 80))) {
     return NextResponse.json({ error: "Invalid suggestion decision." }, { status: 400 });
   }
   if (body.decision === "edited" && (!isRecord(body.payload) || JSON.stringify(body.payload).length > 8000)) {
@@ -39,6 +41,26 @@ export async function PATCH(request: NextRequest) {
   }
   try {
     const canManage = context!.profile.role === "admin" || context!.profile.role === "manager";
+    if (body.decision === "accepted" && body.kind === "destination_resolution") {
+      const applied = await applyAiApplyDestinationSuggestionForViewer({
+        suggestionId: body.suggestionId, viewerId: context!.profile.user_id, canManage,
+      });
+      if (!applied) return NextResponse.json({ error: "Destination suggestion is no longer available to you." }, { status: 404 });
+      let route: { status: string; requestId: string | null; reason: string | null };
+      try {
+        route = await routeAiApplyTicket(applied.applicationId, context!.profile.user_id,
+          `destination:${body.suggestionId}`);
+      } catch {
+        route = { status: "routing_blocked", requestId: null,
+          reason: "The destination was saved, but routing did not complete. Retry from the AI Apply Queue or contact a manager." };
+      }
+      await recordAuditEvent({ actorUserId: context!.profile.user_id, actorEmail: context!.profile.email,
+        action: "ai_apply_destination_accepted", metadata: { suggestionId: body.suggestionId,
+          applicationId: applied.applicationId, destinationHost: new URL(applied.destinationUrl).hostname,
+          routeStatus: route.status, routeReason: route.reason } });
+      return NextResponse.json({ status: "accepted", destinationUrl: applied.destinationUrl, route },
+        { headers: { "Cache-Control": "no-store" } });
+    }
     const changed = await decideAiApplySuggestionForViewer({ suggestionId: body.suggestionId,
       viewerId: context!.profile.user_id, canManage,
       decision: body.decision as "accepted" | "edited" | "rejected",

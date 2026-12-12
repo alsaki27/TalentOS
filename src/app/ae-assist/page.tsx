@@ -132,7 +132,7 @@ export default function AeAssistPage() {
       }
       const response = await fetch("/api/ae-assist/suggestions", { method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ suggestionId: suggestion.id, decision, ...(payload ? { payload } : {}) }) });
+        body: JSON.stringify({ suggestionId: suggestion.id, decision, kind: suggestion.kind, ...(payload ? { payload } : {}) }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not save suggestion decision.");
       if (answerDraft) {
@@ -140,6 +140,12 @@ export default function AeAssistPage() {
         setNotice(answerDraft.needsCandidate
           ? "Draft opened below. Confirm the candidate provided the value before saving it."
           : "Draft opened below. Review its cited sources and save it if correct.");
+      }
+      if (decision === "accepted" && suggestion.kind === "destination_resolution") {
+        const route = data.route as { status?: string; reason?: string | null } | undefined;
+        setNotice(route?.status === "queued"
+          ? "Employer destination approved and the ticket was routed for preparation. The worker stops at Review; final Apply remains manual."
+          : `Employer destination approved. Routing needs attention${route?.reason ? `: ${route.reason}` : "."} Final Apply remains manual.`);
       }
       if (editingSuggestion === suggestion.id) setEditingSuggestion(null);
       await loadSuggestions();
@@ -232,7 +238,8 @@ export default function AeAssistPage() {
                 <button disabled={pending === suggestion.id} onClick={() => setEditingSuggestion(null)}>Cancel</button></>
             : <><button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "accepted")}>
                   {suggestion.automation_id === "ai_apply_answer_matcher" ? "Accept matched answer"
-                    : suggestion.automation_id === "ai_apply_answer_drafter" ? "Open draft in answer form" : "Accept as reviewed"}
+                    : suggestion.automation_id === "ai_apply_answer_drafter" ? "Open draft in answer form"
+                      : suggestion.kind === "destination_resolution" ? "Approve destination & route ticket" : "Accept as reviewed"}
                 </button>
                 <button disabled={pending === suggestion.id} onClick={() => { setSuggestionDraft(JSON.stringify(suggestion.payload, null, 2)); setEditingSuggestion(suggestion.id); }}>Edit</button>
                 <button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "rejected")}>Reject</button></>}

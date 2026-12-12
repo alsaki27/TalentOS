@@ -49,6 +49,11 @@ const ATS_ROOTS: ReadonlyArray<[DestinationAtsFamily, readonly string[]]> = [
   ["paylocity", ["paylocity.com"]],
 ];
 
+export function isDestinationResolverAggregatorSource(value: string): boolean {
+  const source = parsePublicHttps(value);
+  return Boolean(source && AGGREGATOR_ROOTS.some(root => isHostOrSubdomain(source.hostname.toLowerCase(), root)));
+}
+
 /** Fetch allowlisted public aggregator pages and follow bounded HTTPS redirects manually. */
 export async function fetchDestinationSnapshot(
   sourceUrl: string,
