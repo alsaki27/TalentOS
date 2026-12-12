@@ -78,6 +78,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   beforeAll(async () => {
     if (!url || new URL(url).hostname!=="127.0.0.1") throw new Error("Use a disposable loopback PostgreSQL database");
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true"); vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+    vi.stubEnv("AI_APPLY_TICKET_EVENTS_ENABLED","true");
     vi.stubEnv("AI_APPLY_ROLLOUT","all");
     vi.stubEnv("AI_APPLY_SUBMISSION_ENABLED","true");
     vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
@@ -115,6 +116,58 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await db.client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",[resume,candidate,app,job,target]);
     await db.client.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'fixture.pdf',now(),now())",[pdf,app,resume,"c".repeat(64)]);
     await db.client.query("INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by) VALUES($1,'Test PC',$2,$3)",[worker,createHash("sha256").update(key).digest("hex"),actor]);
+  });
+
+  it("keeps route, worker-result, and review writes working when event migrations are missing", async () => {
+    const client = db.client!;
+    const previousDatabaseUrl = process.env.DATABASE_URL;
+    const isolatedUrl = new URL(url!);
+    isolatedUrl.searchParams.set("options", `-c search_path=${schema}, public`);
+    vi.stubEnv("DATABASE_URL", isolatedUrl.toString());
+    await client.query("DROP TABLE ai_apply_outbox CASCADE; DROP TABLE ai_apply_ticket_events CASCADE; DROP TABLE ai_apply_agent_settings CASCADE");
+    let fixtureIds: { owner: string; posting: string; ticket: string; version: string; exportId: string; lane: string } | null = null;
+    try {
+      const f = await resetFixture("unsupported_open_control", false);
+      fixtureIds = { owner: f.owner, posting: f.posting, ticket: f.ticket, version: f.version, exportId: f.exportId, lane: f.lane };
+      expect(f.run).toBeTruthy();
+      const claim = await pollResetPool(f.workerKey, f.owner);
+      expect(claim?.requestId).toBe(f.run);
+      const result = await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim!.leaseToken,
+      } }), claim!.requestId, { status: "needs_human", reason: "captcha_required" });
+      expect(result).toMatchObject({ requestId: f.run, duplicate: false });
+      expect((await client.query("SELECT status FROM browser_worker_queue_jobs WHERE id=$1", [f.run])).rows[0].status).toBe("needs_human");
+
+      const reviewed = await updateApplication(f.ticket, {
+        ae_reviewed_at: new Date().toISOString(), ae_reviewed_by_user_id: actor,
+      });
+      expect(reviewed.ae_reviewed_by_user_id).toBe(actor);
+      expect((await client.query(`SELECT to_regclass('ai_apply_ticket_events') AS events,
+        to_regclass('ai_apply_outbox') AS outbox, to_regclass('ai_apply_agent_settings') AS settings`)).rows[0])
+        .toEqual({ events: null, outbox: null, settings: null });
+    } finally {
+      try {
+        if (fixtureIds) {
+          const ids = fixtureIds;
+          await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM application_resume_exports WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM application_resume_versions WHERE id=$1", [ids.version]);
+          await client.query("DELETE FROM target_jobs WHERE id=$1", [ids.lane]);
+          await client.query("DELETE FROM applications WHERE id=$1", [ids.ticket]);
+          await client.query("DELETE FROM jobs WHERE id=$1", [ids.posting]);
+          await client.query("DELETE FROM candidates WHERE id=$1", [ids.owner]);
+        }
+      } finally {
+        await client.query(`CREATE TABLE ai_apply_agent_settings(automation_id text PRIMARY KEY REFERENCES ai_automations(id), mode text NOT NULL);
+          INSERT INTO ai_apply_agent_settings(automation_id,mode) VALUES ('ai_apply_answer_matcher','shadow'),('ai_apply_blocker_triage','shadow')
+          ON CONFLICT(automation_id) DO NOTHING`);
+        await client.query(await readFile("sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql", "utf8"));
+        if (previousDatabaseUrl === undefined) vi.stubEnv("DATABASE_URL", undefined);
+        else vi.stubEnv("DATABASE_URL", previousDatabaseUrl);
+      }
+    }
   });
 
   it("shows exact native extension captures of any posting age with AI activity across all four supported platforms", async () => {
@@ -349,7 +402,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await db.client!.query("INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role) VALUES($1,$2,'manager'),($1,$3,'grunter'),($1,$4,'grunter'),($1,$5,'grunter')",[candidate,manager,grunter,secondGrunter,inactive]);
     const notices=async (link:string)=>(await db.client!.query("SELECT user_id,body,read_at FROM notifications WHERE link=$1 ORDER BY user_id",[link])).rows;
     const {statement,values}=applicationUpdateStatement(app,{ae_stage:"ready_for_application",application_stage:"ready_for_application",
-      ae_reviewed_at:new Date().toISOString(),ae_reviewed_by_user_id:actor});
+      ae_reviewed_at:new Date().toISOString(),ae_reviewed_by_user_id:actor}, undefined, true);
     await db.client!.query(statement,values);
     expect((await db.client!.query("SELECT event_type FROM ai_apply_ticket_events WHERE application_id=$1",[app])).rows)
       .toEqual([{ event_type: "review_ready" }]);

@@ -1,5 +1,6 @@
 import { isAiApplyAgentId } from "./aiApplyAgentSettings";
 import { subscribedAgents } from "./subscriptions";
+import { queryOne } from "@/server/db/neon";
 
 export type TicketEventActor = "system" | "worker" | "agent" | "ae" | "owner" | "candidate";
 
@@ -38,6 +39,51 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const CODE = /^[a-z][a-z0-9_:-]{0,99}$/i;
 const SENSITIVE_KEY = /password|secret|token|email|phone|address|resume|answer|value|url|link|body|message|content|text|name|quote/i;
 const MAX_PAYLOAD_BYTES = 4096;
+const TABLE_CHECK_TTL_MS = 5 * 60 * 1000;
+let tableCheckAt = 0;
+let tableCheckKey = "";
+let tableCheckPromise: Promise<boolean> | null = null;
+let warnedTableState = false;
+
+/**
+ * Event recording is an optional migration-dependent feature. Keep it off until
+ * the timeline/outbox/settings migrations are installed. When enabled, cache a
+ * safe to_regclass check so older deployments can keep their core writes alive.
+ */
+export async function isTicketEventRecordingAvailable(): Promise<boolean> {
+  if (process.env.AI_APPLY_TICKET_EVENTS_ENABLED !== "true") return false;
+  // Include DATABASE_URL because the local integration suites isolate a schema
+  // through its URL search_path; production isolates use one stable URL.
+  const cacheKey = process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL ?? "default";
+  if (tableCheckPromise && tableCheckKey === cacheKey && Date.now() - tableCheckAt < TABLE_CHECK_TTL_MS) {
+    return tableCheckPromise;
+  }
+  tableCheckKey = cacheKey;
+  tableCheckAt = Date.now();
+  tableCheckPromise = (async () => {
+    try {
+      const row = await queryOne<{ events: string | null; outbox: string | null; settings: string | null }>(
+        `SELECT to_regclass('ai_apply_ticket_events')::text AS events,
+                to_regclass('ai_apply_outbox')::text AS outbox,
+                to_regclass('ai_apply_agent_settings')::text AS settings`,
+      );
+      const available = Boolean(row?.events && row.outbox && row.settings);
+      if (!available && !warnedTableState) {
+        warnedTableState = true;
+        console.error("[AI Apply] Ticket event recording is enabled but required tables are missing; continuing without events.");
+      }
+      if (available) warnedTableState = false;
+      return available;
+    } catch {
+      if (!warnedTableState) {
+        warnedTableState = true;
+        console.error("[AI Apply] Ticket event table check failed; continuing without events.");
+      }
+      return false;
+    }
+  })();
+  return tableCheckPromise;
+}
 
 /**
  * Inserts a timeline event and all of its currently enabled subscriptions as a

@@ -120,8 +120,14 @@ it("logs bounded reconciliation errors by request and phase while ignoring recei
   }
 });
 
-// Explicit loopback-only fixture. Never uses the application database URL.
-describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on disposable PostgreSQL", () => {
+// Use the explicit loopback URL when the verify script supplies one; CI may
+// instead provide its dedicated fixture service through AI_APPLY_TEST_PG_*.
+const explicitLocalDatabaseUrl = process.env.AI_APPLY_TICKET_TEST_DB;
+const hasLocalFixtureUrl = Boolean(explicitLocalDatabaseUrl && (() => {
+  try { return ["127.0.0.1", "localhost", "::1"].includes(new URL(explicitLocalDatabaseUrl).hostname); }
+  catch { return false; }
+})());
+describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD && !hasLocalFixtureUrl)("submission lifecycle on disposable PostgreSQL", () => {
   const schema = "ai_receipts_" + randomUUID().replaceAll("-", "");
   const actor = randomUUID(), worker = randomUUID();
   const bearer = "tbwq_" + "a".repeat(64), token = "tblq_" + "b".repeat(64);
@@ -129,10 +135,16 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
   const request = new Request("https://example.test", { headers: { authorization: "Bearer " + bearer, "x-browser-worker-lease": token } });
   let admin: Pool;
   beforeAll(async () => {
-    const options = { host: "127.0.0.1", port: Number(process.env.AI_APPLY_TEST_PG_PORT ?? 55581),
-      database: "postgres", user: "talentos_queue_fixture", password: process.env.AI_APPLY_TEST_PG_PASSWORD, ssl: false };
+    if (explicitLocalDatabaseUrl && !hasLocalFixtureUrl) throw new Error("AI_APPLY_TICKET_TEST_DB must be loopback only");
+    const options = hasLocalFixtureUrl ? { connectionString: explicitLocalDatabaseUrl! } : {
+      host: process.env.AI_APPLY_TEST_PG_HOST ?? "127.0.0.1",
+      port: Number(process.env.AI_APPLY_TEST_PG_PORT ?? 55581),
+      database: process.env.AI_APPLY_TEST_PG_DATABASE ?? "postgres",
+      user: process.env.AI_APPLY_TEST_PG_USER ?? "talentos_queue_fixture",
+      password: process.env.AI_APPLY_TEST_PG_PASSWORD, ssl: false,
+    };
     admin = new Pool(options);
-    expect((await admin.query("SHOW cluster_name")).rows[0].cluster_name).toBe("ai_queue_fixture");
+    if (!hasLocalFixtureUrl) expect((await admin.query("SHOW cluster_name")).rows[0].cluster_name).toBe("ai_queue_fixture");
     await admin.query("CREATE SCHEMA " + schema);
     db.pool = new Pool({ ...options, options: "-c search_path=" + schema });
     await db.pool.query(`
@@ -475,7 +487,7 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
     } finally { vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false"); }
   });
   it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT || !process.env.BROWSER_EXECUTABLE_PATH)(
-    "carries a historical review, archived PDF and approved facts through Brave Submit to exactly one AE Applied transition",async () => {
+    "prepares a reviewed synthetic form and leaves the final Apply action for the AE",async () => {
       const requireWorker=createRequire(join(process.env.AI_APPLY_WORKER_TEST_ROOT!,"package.json"));
       const {chromium}=requireWorker("playwright") as {chromium:BrowserType};
       const {html,answers}=requireWorker("./scripts/test-linkedin-easy-apply.cjs");
@@ -543,20 +555,20 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
         const prepare=Object.assign(async (_profile:unknown,jobInfo:{jobUrl:string},artifact:Uint8Array,facts:unknown,options:object) => {
           const page=await context.newPage();
           await page.goto(jobInfo.jobUrl);
-          return prepareBrowserArtifact(page,{...jobInfo,...options},new URL(jobInfo.jobUrl),artifact,facts);
+          const outcome=await prepareBrowserArtifact(page,{...jobInfo,...options},new URL(jobInfo.jobUrl),artifact,facts);
+          return outcome.status === "prepared" && !page.isClosed() ? {...outcome,reviewTabRetained:true} : outcome;
         },{managesExistingChromeLock:true});
         const events:{status:string}[]=[];
         await runDedicatedWorker({worker:pc,registry:{profiles:[profile]},mode:"linkedin",once:true,prepare,
           emit:(e:{status:string})=>events.push(e)});
-        expect(events.at(-1),JSON.stringify(events)).toMatchObject({status:"submitted"});
+        expect(events.at(-1),JSON.stringify(events)).toMatchObject({status:"prepared",manualReview:true});
         expect(unexpected).toEqual([]);
-        expect(sends).toHaveLength(1);
-        expect(JSON.parse(sends[0])).toMatchObject({pdf:bytes.toString(),filename:expect.stringMatching(/^Fixture Applicant - Engineer - .+\.pdf$/),yes:true,years:"3"});
-        expect(receiptAcks).toMatchObject([{status:"submitted",duplicate:false},{status:"submitted",duplicate:true}]);
-        expect((await db.pool!.query("SELECT application_stage,ae_applied_by_name FROM applications WHERE id=$1",[job.applicationId])).rows)
-          .toEqual([{application_stage:"applied",ae_applied_by_name:"AI Auto Apply"}]);
-        expect((await db.pool!.query("SELECT source FROM application_stage_history WHERE application_id=$1",[job.applicationId])).rows)
-          .toEqual([{source:"ai_auto_apply"}]);
+        expect(sends).toHaveLength(0);
+        expect(receiptAcks).toHaveLength(0);
+        expect((await db.pool!.query("SELECT application_stage,ae_applied_at FROM applications WHERE id=$1",[job.applicationId])).rows)
+          .toEqual([{application_stage:"ready_for_application",ae_applied_at:null}]);
+        expect((await db.pool!.query("SELECT application_id FROM application_stage_history WHERE application_id=$1",[job.applicationId])).rows)
+          .toEqual([]);
       } finally {
         await browser.close();
         fixtureArchive.delete(file);
@@ -841,7 +853,7 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
       expect((await db.pool!.query("SELECT metadata->>'evidenceType' AS evidence FROM audit_logs WHERE entity_id=$1",[job.applicationId])).rows).toEqual([{evidence:"worker_browser"}]);
     } finally {vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES","[]");}
   });
-  it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT)("connects the built PC worker to the real receipt services through a synthetic partner", async () => {
+  it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT)("keeps a prepared ticket at human review without calling the synthetic submission partner", async () => {
     const root = process.env.AI_APPLY_WORKER_TEST_ROOT!;
     const requireWorker = createRequire(join(root, "package.json"));
     const { createDedicatedBrowserWorker } = requireWorker("./dist/applications/dedicated-browser-worker");
@@ -886,14 +898,16 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
       TALENTOS_DEDICATED_WORKER_KEY:bearer,TALENTOS_APPROVED_SUBMISSION_ENDPOINT:endpoint},{fetch:transport});
     const prepare = Object.assign(async (_profile:unknown,_job:unknown,bytes:Uint8Array) => {
       expect(Buffer.from(bytes).toString()).toBe(pdf);
-      return {status:"prepared",reason:"final_review_ready",resumeSelected:true,missingQuestions:[]};
+      return {status:"prepared",reason:"final_review_ready",resumeSelected:true,missingQuestions:[],reviewTabRetained:true};
     },{managesExistingChromeLock:true});
     const events: {status:string}[] = [];
     await runDedicatedWorker({worker:pc,registry:{profiles:[profile]},mode:"linkedin",once:true,prepare,emit:(e:{status:string})=>events.push(e)});
-    expect(events.at(-1)?.status).toBe("submitted");
-    expect([sends,recordings]).toEqual([1,2]);
-    expect((await db.pool!.query("SELECT changed_by_name,source FROM application_stage_history WHERE application_id=$1",[job.applicationId])).rows)
-      .toEqual([{changed_by_name:"AI Auto Apply",source:"ai_auto_apply"}]);
+    expect(events.at(-1)).toMatchObject({status:"prepared",manualReview:true});
+    expect([sends,recordings]).toEqual([0,0]);
+    expect((await db.pool!.query("SELECT application_stage,ae_applied_at FROM applications WHERE id=$1",[job.applicationId])).rows)
+      .toEqual([{application_stage:"ready_for_application",ae_applied_at:null}]);
+    expect((await db.pool!.query("SELECT id FROM browser_worker_submission_attempts WHERE request_id=$1",[job.requestId])).rows)
+      .toEqual([]);
   });
   it("preserves ordinary preparation and returns an old worker's AI ticket for staff", async () => {
     const manual=await fixture("manual");

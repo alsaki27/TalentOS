@@ -47,7 +47,7 @@ The requested agent packages are implemented on the two feature branches. All ag
 | A8 pre-Apply review checker | Done | Display-only discrepancy checks; no route to final Apply. |
 | A9 receipt matcher | Done | Evidence-only and bound to the selected application/company/portal; never changes application status. |
 | A10 lab digest | Done | Bounded workstation identifiers and aggregate counters only; deterministic AE-attention ordering, no live lab feed. |
-| A11 recovery link selector | Partial, non-executable | Suggests an opaque key among deterministic HTTPS/allowlisted/single-use/expiry-filtered links. LinkedIn/Indeed are hard-blocked. No Gmail fetch, redemption, password change, vault write, or verified sign-in. A one-use 10-minute redemption gate must be built before any reset execution. |
+| A11 recovery link selector | Partial, non-executable | Suggests an opaque key among pre-filtered HTTPS links and hard-blocks LinkedIn/Indeed. No Gmail link extraction, one-use redemption, password update, or verified sign-in is connected. The encrypted credential vault exists for separate AE/worker credential-capture flows. |
 
 ### Verification on feature branches
 
@@ -70,7 +70,7 @@ Source instruction: [`CODEX_AGENT_SYSTEM_V2_2026-12-12.md`](CODEX_AGENT_SYSTEM_V
 
 - Migrations 175 and 176 add append-only `ai_apply_ticket_events`, retryable `ai_apply_outbox`, and configurable per-agent hourly caps (60 by default; 4 for the lab digest).
 - State changes write their timeline event and eligible outbox rows in the same SQL transaction. Events include successful review handoffs, ticket routing, and accepted worker results. Replays and rejected worker results do not create duplicate events.
-- Only complete dispatcher contracts are subscribed today: `worker_result_stored` queues the answer matcher and blocker triage. `ticket_routed` is recorded on the timeline, but no agent is queued until its handler exists. The answer drafter and posting screener are not yet wired to the dispatcher.
+- `worker_result_stored` queues the answer matcher and blocker triage. It now also queues the answer drafter for missing-answer results; the handler loads question labels from the immutable worker result bound to the event identity, because labels are intentionally omitted from timeline payloads. `ticket_routed` remains unsubscribed: the current posting-screener handler does not yet have the complete screening context required by V2. Review checker, receipt matcher, question writer, and reply parser are also not subscribed until their source events and trusted input contracts are implemented.
 - The minute dispatcher runs as awaited cron work behind `CRON_SECRET`; it uses a global advisory lock, `FOR UPDATE SKIP LOCKED`, four jobs per batch, no more than two concurrent jobs per agent, a 12-claim minute budget, per-agent hourly caps, lease recovery, and 1/5/30-minute retries before terminal failure after the fourth attempt.
 - The shared ticket context reads only requested sections, excludes credential secrets, bounds/redacts event and job data, strips URL queries/fragments, and uses a short cache with explicit invalidation. Worker question labels stay in the immutable worker result; the timeline stores only counts and the dispatcher fetches the labels by the bound ticket/request identity.
 - Dispatcher results append a timeline event and complete the outbox row atomically. Failures never change ticket status.
@@ -98,4 +98,42 @@ Migrations 175 and 176 must be applied before deploying the web code and worker 
 - The AE desk now lists proposed agent suggestions for assigned tickets (managers/admins may review all) and supports accept, edit, or reject with audit records. These buttons only record a review decision; they do not apply a suggestion, change candidate facts, fill forms, or submit an application.
 - Verification: the full Vitest suite passed **2,476 tests across 297 files** (163 skipped); after the final atomic assignment-guard change, the affected focused suites passed **26/26** and typecheck passed. Lint exited 0 with existing repository warnings; the cron fixture, secret scan, and `git diff --check` passed. The full suite ran immediately before that final small SQL guard change. No local database was available for a DB-backed test of the suggestion-decision update.
 - No password reset was executed, no message body or link was accessed, and no production database or live portal was changed.
-- These changes are local pending verification and push. Reset-link redemption, password-vault write, and verified sign-in are still not implemented; forwarded-email discovery alone is not an autonomous reset flow.
+- These changes are local pending verification and push. Reset-link redemption and verified sign-in are still not implemented; the existing encrypted vault is not yet connected to reset completion. Forwarded-email discovery alone is not an autonomous reset flow.
+
+### Release sequence after N1 fixes
+
+- Apply and verify migrations 163–176, in numeric order, on the target database before deploying the web application.
+- Deploy the web application with `AI_APPLY_TICKET_EVENTS_ENABLED=false` and `AI_APPLY_AGENTS_ENABLED=false`.
+- After confirming the event, outbox, and agent-settings tables are installed and healthy, enable ticket event recording.
+- Set `AI_APPLY_AGENTS_ENABLED=true` only after event recording is verified; keep final-Apply automation disabled throughout.
+- Required loopback verification command: `AI_APPLY_TICKET_TEST_DB=<loopback disposable PostgreSQL URL> bash scripts/verify-ai-agents.sh`. The database suites must report zero skipped tests.
+
+## M1/M2 goal run — 2026-12-12
+
+### Completed in this pass
+
+- Ticket-event writes are behind `AI_APPLY_TICKET_EVENTS_ENABLED`. The default-off route and worker-result SQL preserve their legacy statements and parameters. When enabled, a cached `to_regclass` check requires the event, outbox, and agent-settings tables before any event CTE runs; missing tables fail open to the ordinary queue flow and log one fixed warning. Loopback tests cover both missing-table behavior and enabled event/outbox writes.
+- The disposable-database verifier now runs the actual local DB suites and enforces zero skips. A Windows PowerShell runner, `scripts/verify-ai-agents.ps1`, supplies the loopback URL to all suites and requires the worker checkout plus Chromium so the browser scenarios cannot silently skip.
+- The recovery-mail matcher now binds forwarded senders to the ticket's ATS host family. Synthetic tests pass for Workday matching, Paycom-to-Workday mismatch, the four mapped roots, unmapped referral/employer senders, and unchanged direct mail. See [`FORWARDED_MAIL.md`](FORWARDED_MAIL.md).
+- In the AE desk, accepting an answer match calls the existing ticket answer endpoint with the current application, question, run, and suggestion IDs; that saves the answer candidate-scoped and triggers the existing answer-recovery/recheck path. Accepting a drafter suggestion opens the existing answer form prefilled with cited sources; drafts requiring candidate input cannot be saved until the AE records candidate confirmation. Neither action can submit an application.
+
+### Local verification
+
+- `scripts/verify-ai-agents.ps1` passed on the Windows checkout: typecheck, lint (existing warnings only), 151 AI-agent tests, scheduled-cron fixture, offline evaluator, worker build, 8 PostgreSQL-backed test files (**96 passed, 0 skipped**), and secret scan.
+- Focused forwarded-mail and answer-match tests passed **24/24** before the answer-drafter form-prefill change. Re-run the full verifier after the current UI change before treating M1 as passed.
+- The offline evaluator still reports **zero golden examples**, so its exit status is not evidence of agent quality. N2 remains incomplete.
+- No 90-day ATS-family ticket count was claimed. The connected TalentOS tool exposes only approved business tables and does not expose the AI queue/event tables or allow the join needed to count tickets by portal family. This needs a reviewed analytics query on a local/disposable snapshot or an approved aggregate tool.
+
+### Still blocking M1/M2
+
+- Build target-quality fixture sets and pass thresholds for every agent, then make the evaluator require those fixtures.
+- Complete one-use, 10-minute reset-link redemption and verified sign-in orchestration; the encrypted credential vault already supports AE/worker capture, but reset completion is not connected to it yet.
+- Complete the destination resolver and the remaining required agent subscriptions/actions, rerun the all-PR CI, and push the reviewed heads.
+- M2 is not started: run the listed scenarios visibly on the lab PC only after M1 is green. No production writes, live model calls, password reset, portal login, or application submission occurred in this pass.
+
+### N1 fail-open and verifier follow-up — 2026-12-12
+
+- Event recording is controlled by `AI_APPLY_TICKET_EVENTS_ENABLED` and defaults off. When enabled, the service checks the event, outbox, and agent-settings tables; absent tables or a failed readiness check log once and skip only event recording so routing, worker-result, and review writes preserve their pre-N1 SQL behavior.
+- The loopback regression suite verifies missing-table writes for routing, worker results, and reviews, and snapshots flag-off SQL/parameters. The verifier now runs the required database suites and worker/browser checks when a loopback database is configured, and fails if any required DB case skips.
+- Latest local verification: `bash scripts/verify-ai-agents.sh` with `AI_APPLY_TICKET_TEST_DB` pointing to a disposable loopback PostgreSQL instance and the worker checkout/browser configured. Typecheck, lint, 157 AI Apply tests, worker build, cron fixture, secret scan, and all required database tests passed; database skip count was 0.
+- `worker_result_stored` queues answer matcher, blocker triage, and answer drafter. The drafter loads question labels from the immutable worker result under the bound application/candidate/request IDs. Other proposed triggers remain off until the related input sources and complete handler contracts are in place; see the section above.

@@ -13,7 +13,7 @@ import { approvedPdfArchiveSql } from "./applicationResumeExportsRepository";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
 import { query, queryOne, execute, sql } from "@/server/db/neon";
 import { APPLICATION_QUEUE_EXCLUDED_STAGES, APPLICATION_QUEUE_LIFECYCLE_SQL, APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "./applicationQueueScope";
-import { emitTicketEventFromRows } from "@/server/services/aiApplyAgents/ticketEvents";
+import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "@/server/services/aiApplyAgents/ticketEvents";
 
 export { APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "./applicationQueueScope";
 
@@ -362,6 +362,7 @@ export function applicationUpdateStatement(
   id: string,
   input: UpdateApplicationInput,
   expected?: ApplicationUpdateGuard,
+  recordTicketEvents = false,
 ) {
   const updates: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
@@ -392,7 +393,7 @@ export function applicationUpdateStatement(
   const write = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1}${guard}${pdfGuard}${protectAi ? ` AND NOT (${manualApplyBlocked()})` : ""}`;
   // Also covers the evidence-PDF release transaction and the manager-review path.
   const reviewActor = input.ae_reviewed_by_user_id ?? (input.review_status === "approved" ? input.reviewed_by_user_id : null);
-  if (reviewActor && isAiApplyQueueEnabled()) {
+  if (reviewActor && isAiApplyQueueEnabled() && recordTicketEvents) {
     values.push(reviewActor);
     const reviewActorParam = values.length;
     const eventCtes = emitTicketEventFromRows("event_source", {
@@ -426,7 +427,8 @@ export function applicationUpdateStatement(
 
 /** Update an application by ID, optionally requiring an unchanged handoff. */
 export async function updateApplication(id: string, input: UpdateApplicationInput, expected?: ApplicationUpdateGuard): Promise<ApplicationRow> {
-  const { statement, values } = applicationUpdateStatement(id, input, expected);
+  const recordTicketEvents = await isTicketEventRecordingAvailable();
+  const { statement, values } = applicationUpdateStatement(id, input, expected, recordTicketEvents);
   let result: ApplicationRow | null;
   if (isAiApplyQueueEnabled() && (input.ae_stage === "applied" || input.status === "applied")) {
     const connection = sql();

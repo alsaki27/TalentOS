@@ -17,7 +17,7 @@ import { readApprovedResumePdf } from "./approvedResumePdfDownload";
 import { recoverableStudioPdfSql } from "./approvedStudioPdfRecovery";
 import { getApprovedApplicationAnswers } from "./candidateApplicationFactsService";
 import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
-import { emitTicketEventFromRows } from "./aiApplyAgents/ticketEvents";
+import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -785,19 +785,18 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
     result.reason === "missing_verified_contact";
   const fallback = result.manualReview || result.browserReview ? null : !submissionProvider() ? "submission_provider_unavailable" :
     !result.submissionReady ? result.submissionBlocker ?? "submission_worker_update_required" : null;
-  const eventCtes = emitTicketEventFromRows("event_source", {
+  const recordTicketEvents = await isTicketEventRecordingAvailable();
+  const eventCtes = recordTicketEvents ? emitTicketEventFromRows("event_source", {
     stage: "worker",
     eventType: "worker_result_stored",
     actorType: "worker",
     payload: { resultStatus: result.status, reasonCode: result.reason,
       missingQuestionCount: result.missingQuestions?.length ?? 0,
       manualReview: result.manualReview === true },
-  }, 8);
+  }, 8) : { sql: "", values: [] as string[] };
   const returnAtReview = `to_jsonb(q)->>'queue_lane' = 'ai_apply' AND $4 = 'prepared' AND $7::text IS NOT NULL
     AND q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'`;
-  const updated = await queryOne(
-    `WITH updated AS (
-       UPDATE browser_worker_queue_jobs q SET status = CASE WHEN ${returnAtReview} THEN 'needs_human' ELSE $4 END,
+  const updateSql = `UPDATE browser_worker_queue_jobs q SET status = CASE WHEN ${returnAtReview} THEN 'needs_human' ELSE $4 END,
        result = CASE WHEN ${returnAtReview} THEN jsonb_build_object('status','needs_human','reason',$7::text)
          ELSE $5::jsonb END, result_hash = $6, completed_at = now()
      FROM browser_worker_queue_workers w WHERE w.id = q.worker_id AND w.credential_hash = $2 AND w.revoked_at IS NULL
@@ -806,13 +805,18 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
      ${result.browserReview ? "AND to_jsonb(q)->>'queue_lane'='ai_apply' AND to_jsonb(q)->>'browser_policy' IS NOT NULL AND q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'" : ""}
      ${result.missingQuestionChoices?.length ? "AND to_jsonb(q)->>'queue_lane'='ai_apply'" : ""}
      ${requireReady ? `AND EXISTS (SELECT 1 FROM applications a ${SOURCE_JOINS} WHERE a.id = q.application_id AND ${BOUND})` : ""}
-       RETURNING q.id, q.application_id, q.candidate_id, to_jsonb(q)->>'queue_lane' AS lane, q.status
-     ), event_source AS (
+     RETURNING q.id, q.application_id, ${recordTicketEvents ? "q.candidate_id, " : ""}to_jsonb(q)->>'queue_lane' AS lane, q.status`;
+  const statement = recordTicketEvents
+    ? `WITH updated AS (${updateSql}), event_source AS (
        SELECT id::text AS request_id, application_id, candidate_id FROM updated
         WHERE lane = 'ai_apply' AND application_id IS NOT NULL AND candidate_id IS NOT NULL
      )${eventCtes.sql}
-     SELECT * FROM updated`, [requestId, credential, lease, result.status, encoded, resultHash, fallback, ...eventCtes.values],
-  );
+     SELECT * FROM updated`
+    : updateSql;
+  const updateValues = recordTicketEvents
+    ? [requestId, credential, lease, result.status, encoded, resultHash, fallback, ...eventCtes.values]
+    : [requestId, credential, lease, result.status, encoded, resultHash, fallback];
+  const updated = await queryOne(statement, updateValues);
   // The v3 acknowledgement echoes the accepted PC result (legacy clients check
   // for exact equality). The stored job is the authoritative staff-facing outcome.
   if (updated) {

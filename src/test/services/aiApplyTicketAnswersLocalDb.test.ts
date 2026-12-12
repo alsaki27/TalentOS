@@ -60,7 +60,7 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
   });
 
   it("approves only a reported question, reuses it for this candidate and records who answered", async () => {
-    expect(await getAiTicketQuestions(application)).toEqual({candidateId:candidate,questions:[question]});
+    expect(await getAiTicketQuestions(application)).toEqual({candidateId:candidate,questions:[question],runId:requestId});
     await expect(approveAiTicketAnswer(application,actor,{question:"Unrelated question",valueType:"boolean",answer:true})).rejects.toMatchObject({status:409});
     await expect(approveAiTicketAnswer(application,actor,{question,valueType:"boolean",answer:"Yes"})).rejects.toMatchObject({status:400});
     expect(await approveAiTicketAnswer(application,actor,{question,valueType:"boolean",answer:true})).toEqual({approved:true});
@@ -124,7 +124,7 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
       // Same approved value was present before the employer later reported a mismatch.
       await db.client!.query("UPDATE browser_worker_queue_jobs SET completed_at=now() WHERE id=$1",[run]);
       const pending = async (id:string) => listMissingApplicationQuestions(id,{},await listCandidateApplicationFacts(id));
-      expect(await getAiTicketQuestions(ticket)).toEqual({candidateId:otherCandidate,questions:[label]});
+      expect(await getAiTicketQuestions(ticket)).toEqual({candidateId:otherCandidate,questions:[label],runId:run});
       expect((await pending(otherCandidate)).map(x=>x.question)).toEqual([label]);
       expect((await pending(candidate)).map(x=>x.question)).not.toContain(label);
       await approveAiTicketAnswer(ticket,actor,{question:label,valueType:"option",answer:"Evenings"});

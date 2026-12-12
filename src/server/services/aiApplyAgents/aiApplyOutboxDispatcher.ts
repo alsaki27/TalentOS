@@ -302,7 +302,13 @@ async function handleAnswerDrafterWorkerResult(item: AiApplyOutboxItem): Promise
   if (payload.resultStatus !== "needs_human" || !["missing_required_answers", "missing_verified_contact"].includes(String(payload.reasonCode))) {
     throw new IncompleteHandlerInput("Worker result is not a missing-answer request.");
   }
-  const questions = stringArray(payload.questions, 20, 240);
+  // Question labels intentionally stay out of the redacted timeline payload.
+  // Fetch them from the immutable worker result using the event-bound identity.
+  const questions = await getWorkerResultQuestions({
+    requestId: item.request_id,
+    applicationId: item.application_id,
+    candidateId: item.candidate_id,
+  });
   if (!questions.length) throw new IncompleteHandlerInput("No reported questions on worker result event.");
   const context = await buildTicketContext(item.application_id, ["candidateFacts"]);
   if (context.candidateId !== item.candidate_id) throw new IncompleteHandlerInput("Event candidate does not match application.");

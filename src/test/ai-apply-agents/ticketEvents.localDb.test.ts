@@ -31,9 +31,9 @@ describe("ticket timeline and outbox transaction (loopback PostgreSQL)", () => {
         mode text NOT NULL CHECK (mode IN ('off','shadow','suggest','auto'))
       )`);
       await client.query(`INSERT INTO ai_automations (id) VALUES
-        ('ai_apply_answer_matcher'), ('ai_apply_blocker_triage')`);
+        ('ai_apply_answer_matcher'), ('ai_apply_blocker_triage'), ('ai_apply_answer_drafter')`);
       await client.query(`INSERT INTO ai_apply_agent_settings (automation_id, mode) VALUES
-        ('ai_apply_answer_matcher','off'), ('ai_apply_blocker_triage','shadow')`);
+        ('ai_apply_answer_matcher','off'), ('ai_apply_blocker_triage','shadow'), ('ai_apply_answer_drafter','off')`);
       const migration = await fs.readFile(path.join(process.cwd(), "sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql"), "utf8");
       await client.query(migration);
       await client.query("BEGIN");

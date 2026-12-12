@@ -2,7 +2,8 @@ import type { AiApplyAgentId } from "./aiApplyAgentSettings";
 
 /** Event subscriptions for the agents already present in migration 173. */
 export const AI_APPLY_EVENT_SUBSCRIPTIONS: Readonly<Record<string, readonly AiApplyAgentId[]>> = {
-  worker_result_stored: ["ai_apply_answer_matcher", "ai_apply_blocker_triage"],
+  ticket_routed: ["ai_apply_posting_screener"],
+  worker_result_stored: ["ai_apply_answer_matcher", "ai_apply_blocker_triage", "ai_apply_answer_drafter"],
 };
 
 export function subscribedAgents(eventType: string): readonly AiApplyAgentId[] {

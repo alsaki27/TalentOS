@@ -21,13 +21,13 @@ describe("AI Apply ticket timeline emitter", () => {
     expect(query.text).toContain("setting.mode <> 'off'");
     expect(query.text).toContain("ON CONFLICT (event_id, automation_id) DO NOTHING");
     expect(query.params[0]).toBe(event.applicationId);
-    expect(JSON.parse(String(query.params[9]))).toEqual(["ai_apply_answer_matcher", "ai_apply_blocker_triage"]);
+    expect(JSON.parse(String(query.params[9]))).toEqual(["ai_apply_answer_matcher", "ai_apply_blocker_triage", "ai_apply_answer_drafter"]);
   });
 
-  it("records routing events before a supported agent subscription exists", async () => {
+  it("queues the posting screener for routed tickets", async () => {
     const tx = { query: vi.fn(async (text: string, params: unknown[]) => ({ text, params })) } as unknown as TicketEventTransaction;
     const query = await emitTicketEvent(tx, { ...event, stage: "queued", eventType: "ticket_routed", payload: { source: "ai_apply_queue" } }) as unknown as { params: unknown[] };
-    expect(JSON.parse(String(query.params[9]))).toEqual([]);
+    expect(JSON.parse(String(query.params[9]))).toEqual(["ai_apply_posting_screener"]);
   });
 
   it("still appends events with no subscribers but queues no agent ids", async () => {
@@ -65,12 +65,31 @@ describe("AI Apply ticket timeline emitter", () => {
         ae_stage: "ready_for_application",
         review_status: "approved",
         ae_reviewed_by_user_id: actor,
-      });
+      }, undefined, true);
       expect(statement).toContain("FROM changed JOIN handoff ON handoff.application_id=changed.id");
       expect(statement).toContain("event_type");
       expect(statement).toMatch(/SELECT changed\.id, \$5::uuid FROM changed/);
       expect(values[4]).toBe(actor);
       expect(values[6]).toBe("review_ready");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("preserves the pre-N1 review update SQL and parameters when event recording is off", () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+    try {
+      const actor = "10000000-0000-4000-8000-000000000003";
+      const { statement, values } = applicationUpdateStatement(event.applicationId, {
+        ae_stage: "ready_for_application",
+        application_stage: "ready_for_application",
+        ae_reviewed_at: "2026-12-12T12:00:00.000Z",
+        ae_reviewed_by_user_id: actor,
+      });
+      expect(statement).toBe("UPDATE applications SET ae_stage = $1, application_stage = $2, ae_reviewed_at = $3, ae_reviewed_by_user_id = $4 WHERE id = $5 RETURNING *");
+      expect(values).toEqual(["ready_for_application", "ready_for_application", "2026-12-12T12:00:00.000Z", actor, event.applicationId]);
+      expect(statement).not.toContain("ai_apply_ticket_events");
     } finally {
       vi.unstubAllEnvs();
     }
