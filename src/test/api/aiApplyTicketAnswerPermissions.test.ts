@@ -81,23 +81,40 @@ it("allows candidate-scoped answers for the assigned AE and reserves global reus
   expect(mocks.approve).toHaveBeenCalledTimes(2);
 });
 
-it("accepts a matched-answer click only when its suggestion belongs to the same application and run", async () => {
+it("accepts a matched-answer click only when its suggestion belongs to the same application, candidate, and matcher run", async () => {
+  const runId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const matcherRunId = "99999999-9999-4999-8999-999999999999";
+  const suggestionId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+  mocks.getQuestions.mockResolvedValue({ candidateId: "candidate", questions: ["Can work onsite?"], runId });
+  mocks.queryOne.mockResolvedValueOnce({ assigned_to_user_id: assignedAe }).mockResolvedValueOnce({
+    id: suggestionId, run_id: matcherRunId, status: "proposed", decided_by: null,
+  });
+  const response = await post({ question: "Can work onsite?", valueType: "boolean", answer: true,
+    runId, answerMatchRunId: matcherRunId, applyGlobally: false, answerMatchSuggestionId: suggestionId });
+
+  expect(response.status).toBe(200);
+  expect(mocks.queryOne).toHaveBeenNthCalledWith(2, expect.stringContaining("a.candidate_id=s.candidate_id"),
+    [suggestionId, applicationId, matcherRunId]);
+  expect(mocks.approve).toHaveBeenCalledWith(applicationId, assignedAe,
+    { question: "Can work onsite?", valueType: "boolean", answer: true, runId, applyGlobally: false });
+  expect(mocks.execute).toHaveBeenCalledWith(expect.stringContaining("status='accepted'"),
+    [suggestionId, applicationId, matcherRunId, assignedAe]);
+});
+
+it("allows the matcher agent run ID to differ from the worker run ID used to approve the answer", async () => {
   const runId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
   const suggestionId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
   mocks.getQuestions.mockResolvedValue({ candidateId: "candidate", questions: ["Can work onsite?"], runId });
   mocks.queryOne.mockResolvedValueOnce({ assigned_to_user_id: assignedAe }).mockResolvedValueOnce({
-    id: suggestionId, status: "proposed", decided_by: null,
+    id: suggestionId, run_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", status: "proposed", decided_by: null,
   });
   const response = await post({ question: "Can work onsite?", valueType: "boolean", answer: true,
-    runId, applyGlobally: false, answerMatchSuggestionId: suggestionId });
-
+    runId, answerMatchRunId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", applyGlobally: false, answerMatchSuggestionId: suggestionId });
   expect(response.status).toBe(200);
-  expect(mocks.queryOne).toHaveBeenNthCalledWith(2, expect.stringContaining("automation_id='ai_apply_answer_matcher'"),
-    [suggestionId, applicationId, runId]);
   expect(mocks.approve).toHaveBeenCalledWith(applicationId, assignedAe,
     { question: "Can work onsite?", valueType: "boolean", answer: true, runId, applyGlobally: false });
   expect(mocks.execute).toHaveBeenCalledWith(expect.stringContaining("status='accepted'"),
-    [suggestionId, applicationId, runId, assignedAe]);
+    [suggestionId, applicationId, "dddddddd-dddd-4ddd-8ddd-dddddddddddd", assignedAe]);
 });
 
 it("treats a repeated accepted-match click as idempotent for the same AE", async () => {
@@ -105,10 +122,10 @@ it("treats a repeated accepted-match click as idempotent for the same AE", async
   const suggestionId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
   mocks.getQuestions.mockResolvedValue({ candidateId: "candidate", questions: ["Can work onsite?"], runId });
   mocks.queryOne.mockResolvedValueOnce({ assigned_to_user_id: assignedAe }).mockResolvedValueOnce({
-    id: suggestionId, status: "accepted", decided_by: assignedAe,
+    id: suggestionId, run_id: runId, status: "accepted", decided_by: assignedAe,
   });
   const response = await post({ question: "Can work onsite?", valueType: "boolean", answer: true,
-    runId, applyGlobally: false, answerMatchSuggestionId: suggestionId });
+    runId, answerMatchRunId: runId, applyGlobally: false, answerMatchSuggestionId: suggestionId });
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ approved: true, idempotent: true });
   expect(mocks.approve).not.toHaveBeenCalled();
@@ -120,10 +137,10 @@ it("does not treat another AE's accepted-match click as idempotent", async () =>
   const suggestionId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
   mocks.getQuestions.mockResolvedValue({ candidateId: "candidate", questions: ["Can work onsite?"], runId });
   mocks.queryOne.mockResolvedValueOnce({ assigned_to_user_id: assignedAe }).mockResolvedValueOnce({
-    id: suggestionId, status: "accepted", decided_by: otherAe,
+    id: suggestionId, run_id: runId, status: "accepted", decided_by: otherAe,
   });
   const response = await post({ question: "Can work onsite?", valueType: "boolean", answer: true,
-    runId, applyGlobally: false, answerMatchSuggestionId: suggestionId });
+    runId, answerMatchRunId: runId, applyGlobally: false, answerMatchSuggestionId: suggestionId });
   expect(response.status).toBe(409);
   expect(mocks.approve).not.toHaveBeenCalled();
 });
@@ -131,6 +148,7 @@ it("rejects stale matcher suggestions before saving the answer", async () => {
   mocks.queryOne.mockResolvedValueOnce({ assigned_to_user_id: assignedAe }).mockResolvedValueOnce(null);
   const response = await post({ question: "Can work onsite?", valueType: "boolean", answer: true,
     runId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", applyGlobally: false,
+    answerMatchRunId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
     answerMatchSuggestionId: "ffffffff-ffff-4fff-8fff-ffffffffffff" });
   expect(response.status).toBe(409);
   expect(mocks.approve).not.toHaveBeenCalled();

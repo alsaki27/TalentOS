@@ -334,7 +334,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } as any);
     const send = () => approveAiApplyAnswer(new Request(`http://127.0.0.1/api/applications/${f.ticket}/ai-apply-answer`, {
       method: "POST", headers: { Origin: "http://127.0.0.1", "Content-Type": "application/json" },
-      body: JSON.stringify({ question, valueType: "boolean", answer: true, runId: f.run,
+      body: JSON.stringify({ question, valueType: "boolean", answer: true, runId: f.run, answerMatchRunId: suggestionRun,
         applyGlobally: false, answerMatchSuggestionId: suggestionId }),
     }), { params: { id: f.ticket } });
 

@@ -100,6 +100,7 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
     const send = () => approveRoute(new Request(`http://localhost/api/applications/${ticketApplication}/ai-apply-answer`, {
       method: "POST", headers: { Origin: "http://localhost", "Content-Type": "application/json" },
       body: JSON.stringify({ question:ticketQuestion, valueType: "boolean", answer: true, runId: ticketRun,
+        answerMatchRunId: ticketRun,
         applyGlobally: false, answerMatchSuggestionId: suggestionId }),
     }), { params: { id: ticketApplication } });
 
