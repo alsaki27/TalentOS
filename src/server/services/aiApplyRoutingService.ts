@@ -12,6 +12,7 @@ import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcComplet
 import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention } from "../repositories/aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "../repositories/jobEasyApplyRepository";
 import { aiApplyQueueFilterSql } from "../repositories/aiApplyQueueFiltersSql";
+import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
@@ -155,6 +156,9 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   if (!/^[a-z0-9][a-z0-9._:-]{0,110}$/i.test(key) || !uuid.test(actor) || (workerId !== null && !uuid.test(workerId))) {
     throw new BrowserWorkerQueueError(400, "Invalid worker or handoff request ID");
   }
+  await refreshAutomationSnapshot();
+  // Pause stops new routing; nothing is written so resuming picks the ticket up as before.
+  if (await isAiApplyPaused()) return { status: "routing_blocked", requestId: null, reason: "automation_paused" };
   const connection = sql();
   const employerSites = configuredBrowserRoutePolicies();
   const employerEnabled = employerSites.length > 0 || linkedInBrowserEnabled();

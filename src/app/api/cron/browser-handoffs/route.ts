@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isAutomationEffective } from "@/server/services/automationControls";
 import { expireHandoffs } from "@/server/services/browserHandoffService";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +10,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
+    if (process.env.AE_LIVE_HANDOFF_ENABLED !== "true" || !await isAutomationEffective("ae_live_handoff")) {
+      return NextResponse.json({ status: "skipped", skipped: true }, { headers: { "Cache-Control": "no-store" } });
+    }
     await expireHandoffs();
     return NextResponse.json({ status: "ok" });
   } catch {

@@ -5,6 +5,7 @@ import { BROWSER_QUEUE_JOB_URL_SQL, MANUAL_QUEUE_JOB_URL_SQL as JOB_URL } from "
 import { parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
+import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection";
 import { configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
   LINKEDIN_ORIGIN, pinnedJobUrlSql, type BrowserSubmissionPolicy } from "./browserWorkerEmployerPolicy";
@@ -386,6 +387,11 @@ export function registeredAtsPreparationOrigins(input: unknown): string[] {
 }
 
 export async function claimBrowserQueueJob(request: Request, input: unknown) {
+  // Prime the control snapshot so synchronous gates (ATS preparation, pilot
+  // enrollment) read fresh state; a missing table reads as off / not paused.
+  await refreshAutomationSnapshot();
+  // Pause stops new AI Apply claims only; other lanes and already-leased work are untouched.
+  const aiPaused = await isAiApplyPaused();
   const credential = workerHash(request);
   const profiles = registeredProfiles(input);
   const origins = registeredBrowserOrigins(input);
@@ -421,7 +427,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
        FROM browser_worker_queue_jobs q JOIN worker w ON w.id = q.worker_id
        JOIN profiles p ON p."candidateId" = q.candidate_id ${BOUND_JOINS}
        WHERE q.status IN ('queued','leased') AND (q.profile_version IS NULL OR q.profile_version = p."profileVersion") AND ${BOUND}
-         AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiApplyEnrollmentSql("q")})
+         AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiPaused ? "q.status = 'leased'" : aiApplyEnrollmentSql("q")})
          ${browserEnabled ? `AND (q.browser_policy IS NULL OR ${currentBrowserPolicySql("$11")})` : "AND to_jsonb(q)->>'browser_policy' IS NULL"}
          ${aiQueue ? "AND (q.queue_lane <> 'ai_apply' OR (q.status <> 'leased' AND COALESCE(q.pickup_after,q.created_at)>now()-interval '15 minutes'))" : ""}
      ), candidate AS (

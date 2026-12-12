@@ -2,6 +2,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ queryOne: vi.fn() }));
 vi.mock("@/server/db/neon", () => ({ queryOne: mocks.queryOne }));
+// The automation controls default off; these tests exercise the feature itself, so turn the dial on.
+vi.mock("@/server/services/automationControls", () => ({
+  isAutomationEffective: async () => true,
+  isAutomationEnabledIgnoringPause: async () => true,
+  isAutomationEffectiveCached: () => true,
+  isAiApplyPaused: async () => false,
+  refreshAutomationSnapshot: async () => undefined,
+  dbPilotCandidateIdsCached: () => null,
+  dbPilotEnrollmentActiveCached: () => false,
+}));
 
 async function freshAvailabilityModule() {
   vi.resetModules();

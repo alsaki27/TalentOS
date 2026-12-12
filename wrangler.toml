@@ -35,6 +35,18 @@ CANDIDATE_JOB_MATCHER_MODE = "dry_run"
 EASY_APPLY_TAGS_ENABLED = "true"
 EASY_APPLY_RECHECKS_ENABLED = "true"
 EASY_APPLY_RECHECK_ALLOWED_ORIGINS = "https://www.linkedin.com,https://www.indeed.com,https://indeed.com,https://ca.indeed.com,https://www.glassdoor.com,https://glassdoor.com,https://www.simplyhired.com,https://simplyhired.com"
+# AI Apply automation ceilings. Each value only ALLOWS its automation; every
+# automation stays off until an admin turns on its switch in /automation
+# (automation_controls, all seeded off). Turning a value here to "false" is
+# the hard kill switch. Employer origins are exact; add Workday tenants per pilot.
+AI_APPLY_TICKET_EVENTS_ENABLED = "true"
+AI_APPLY_AGENTS_ENABLED = "true"
+AE_LIVE_HANDOFF_ENABLED = "true"
+AI_APPLY_ATS_PREPARATION_ENABLED = "true"
+AI_APPLY_ATS_PREPARATION_SITES = '[{"origin":"https://boards.greenhouse.io","portal":"greenhouse"},{"origin":"https://job-boards.greenhouse.io","portal":"greenhouse"},{"origin":"https://jobs.lever.co","portal":"lever"},{"origin":"https://jobs.ashbyhq.com","portal":"ashby"}]'
+ACCOUNT_RECOVERY_ENABLED = "true"
+ACCOUNT_RECOVERY_ORIGINS = "https://boards.greenhouse.io,https://job-boards.greenhouse.io,https://jobs.lever.co,https://jobs.ashbyhq.com"
+AI_APPLY_PILOT_SOURCE = "database"
 
 # CPU-time budget for this Worker. This is actual JS compute time only -
 # time spent awaiting a fetch() to an upstream API (Gemini/Vertex, Neon,

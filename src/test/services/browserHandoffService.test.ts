@@ -4,6 +4,16 @@ import { middleware } from "@/middleware";
 
 const mocks = vi.hoisted(() => ({ query: vi.fn(), queryOne: vi.fn(), answerQuestionsForApplications: vi.fn() }));
 vi.mock("@/server/db/neon", () => ({ query: mocks.query, queryOne: mocks.queryOne }));
+// The automation controls default off; these tests exercise the feature itself, so turn the dial on.
+vi.mock("@/server/services/automationControls", () => ({
+  isAutomationEffective: async () => true,
+  isAutomationEnabledIgnoringPause: async () => true,
+  isAutomationEffectiveCached: () => true,
+  isAiApplyPaused: async () => false,
+  refreshAutomationSnapshot: async () => undefined,
+  dbPilotCandidateIdsCached: () => null,
+  dbPilotEnrollmentActiveCached: () => false,
+}));
 vi.mock("@/server/services/aiApplyTicketAnswers", () => ({
   getAiTicketQuestionsForApplications: mocks.answerQuestionsForApplications,
 }));

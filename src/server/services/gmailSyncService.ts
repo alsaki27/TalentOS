@@ -433,7 +433,11 @@ export async function triageStoredMessage(id: string, accessToken: string, polic
   if (triage.relevant && triage.category === "application_confirmation" && triage.confidence >= 0.9 && triage.matchedApplicationId &&
       await isTicketEventRecordingAvailable()) {
     const matched = await queryOne<{ id: string }>(
-      `SELECT id::text AS id FROM applications WHERE id=$1::uuid AND candidate_id=$2::uuid LIMIT 1`,
+      // Only applications already handed to AI Apply (which happens at Ready for AE
+      // Application) are in scope; the rest of the inbox workflow is untouched.
+      `SELECT a.id::text AS id FROM applications a WHERE a.id=$1::uuid AND a.candidate_id=$2::uuid
+         AND EXISTS (SELECT 1 FROM browser_worker_queue_jobs q WHERE q.application_id=a.id
+           AND to_jsonb(q)->>'queue_lane'='ai_apply') LIMIT 1`,
       [triage.matchedApplicationId, row.candidate_id]);
     if (matched && isVerifiedConfirmation({ category: triage.category, confidence: triage.confidence,
       matchedApplicationId: triage.matchedApplicationId, sameCandidateApplication: Boolean(matched) })) {
@@ -446,8 +450,9 @@ export async function triageStoredMessage(id: string, accessToken: string, polic
     }
   }
 
-  // Commit the triage marker and its durable source events together. If any
-  // event insert fails, the row remains untriaged so Gmail sync retries it.
+  // Inbox triage is committed on its own so an AI Apply event problem can never
+  // hold up the existing email workflow. Receipt events are evidence only and
+  // idempotent; a failed insert is logged and the triage stands.
   const triageUpdate = `UPDATE email_communications SET
        ai_relevant = $1::boolean, ai_category = $2::text, ai_confidence = $3::numeric, ai_summary = $4::text,
        ai_matched_application_id = $5::uuid, needs_reply = $6::boolean, replied_at = $8::timestamptz,
@@ -458,13 +463,13 @@ export async function triageStoredMessage(id: string, accessToken: string, polic
        WHERE id = $7::uuid`;
   const triageValues = [triage.relevant, triage.category, triage.confidence, triage.summary,
     triage.matchedApplicationId, stillNeedsReply, id, repliedAt, row.sent_at];
+  await execute(triageUpdate, triageValues);
   if (ticketEvents.length) {
-    await sql().transaction(tx => [
-      tx.query(triageUpdate, triageValues),
-      ...ticketEvents.map(event => emitTicketEvent(tx, event)),
-    ]);
-  } else {
-    await execute(triageUpdate, triageValues);
+    try {
+      await sql().transaction(tx => ticketEvents.map(event => emitTicketEvent(tx, event)));
+    } catch {
+      console.error("[AI Apply] Receipt evidence event was not recorded; inbox triage is unaffected.");
+    }
   }
 
   if (!triage.relevant) return;

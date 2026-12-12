@@ -2,6 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ queryOne: vi.fn(), transaction: vi.fn(), withLease: vi.fn() }));
 vi.mock("@/server/db/neon", () => ({ queryOne: mocks.queryOne, sql: () => ({ transaction: mocks.transaction }) }));
+// The automation controls default off; these tests exercise the feature itself, so turn the dial on.
+vi.mock("@/server/services/automationControls", () => ({
+  isAutomationEffective: async () => true,
+  isAutomationEnabledIgnoringPause: async () => true,
+  isAutomationEffectiveCached: () => true,
+  isAiApplyPaused: async () => false,
+  refreshAutomationSnapshot: async () => undefined,
+  dbPilotCandidateIdsCached: () => null,
+  dbPilotEnrollmentActiveCached: () => false,
+}));
 vi.mock("@/server/security/secretCrypto", () => ({
   encryptSecret: vi.fn(), decryptSecret: vi.fn(), isEncryptionAvailable: () => true,
 }));
