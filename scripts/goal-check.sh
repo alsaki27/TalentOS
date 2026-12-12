@@ -164,6 +164,22 @@ check_t14() {
   node -e 'const fs=require("node:fs"); const p=fs.readFileSync("docs/ai-apply-agents/PROGRESS.md","utf8"); process.exit(fs.existsSync("docs/ai-apply-agents/BLOCKERS.md") && p.includes("Goal-loop checkpoint") && p.includes("W8 90-day ATS-family counts:") ? 0 : 1)'
 }
 
+check_t15() {
+  node scripts/check-ai-apply-agent-fixture-quality.mjs || return $?
+  local evaluation_log="$DETAILS/T15-eval.log"
+  if ! npx tsx scripts/eval-ai-apply-agents.ts >"$evaluation_log" 2>&1; then
+    cat "$evaluation_log"
+    return 1
+  fi
+  cat "$evaluation_log"
+  node scripts/check-ai-apply-agent-eval-output.mjs "$evaluation_log"
+}
+check_t16() {
+  local head
+  head="$(git rev-parse HEAD)" || return $?
+  node scripts/check-ai-apply-m2-evidence.mjs "$head"
+}
+
 check T1 "typecheck and lint" check_t1
 check T2 "full Vitest suite" check_t2
 check T3 "loopback DB suites with zero skips" check_t3
@@ -178,5 +194,7 @@ check T11 "outbox and recovery-expiry scheduler fixture" check_t11
 check T12 "migration sequence applied twice on a clean schema" check_t12
 check T13 "GitHub CI green for this pushed HEAD" check_t13
 check T14 "goal output, W8 counts, and blockers record" check_t14
-if [[ "$FAILURES" -gt 0 ]]; then printf 'GOAL FAIL: %s/14 checks failed; output %s\n' "$FAILURES" "$SUMMARY"; exit 1; fi
-printf 'GOAL PASS: all 14 checks passed; output %s\n' "$SUMMARY"
+check T15 "golden fixture quality and per-category offline eval" check_t15
+check T16 "full local lab evidence for current HEAD" check_t16
+if [[ "$FAILURES" -gt 0 ]]; then printf 'GOAL FAIL: %s/16 checks failed; output %s\n' "$FAILURES" "$SUMMARY"; exit 1; fi
+printf 'GOAL PASS: all 16 checks passed; output %s\n' "$SUMMARY"
