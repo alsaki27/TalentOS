@@ -60,7 +60,7 @@ The requested agent packages are implemented on the two feature branches. All ag
 
 - TalentOS: `codex/ai-agents-glm-20261212`, based on PR #168; implementation commit `3625d48b` was fast-forwarded to PR #168's `codex/captcha-lease-20261211` head.
 - Worker: `codex/ai-agents-worker-20261212`, based on worker PR #8; navigator and CI commits through `c75e2af` were fast-forwarded to PR #8's `codex/captcha-worker-20261211` head.
-- N1 is being pushed to PR #168. Separate forwarded-mail and suggestion-desk edits remain only in the local worktree and are not part of this N1 change. Worker PR #8 was not changed in this turn. Both PRs remain unmerged and undeployed. Production rollout must apply migrations 173–176 before web deployment and worker installation. A real reset flow, lab-PC focus check, and real-portal pilot remain outstanding.
+- N1 is on PR #168. Separate forwarded-mail and suggestion-desk edits remain only in the local worktree and are not part of this N1 change. Worker PR #8 was not changed in this turn. Both PRs remain unmerged and undeployed. Production rollout must apply migrations 173–176 before web deployment and worker installation. A real reset flow, lab-PC focus check, and real-portal pilot remain outstanding.
 
 ## V2 N1 — durable ticket orchestration — 2026-12-12
 
