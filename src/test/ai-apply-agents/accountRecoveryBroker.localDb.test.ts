@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+// The automation controls default off; these tests exercise the feature itself, so turn the dial on.
+vi.mock("@/server/services/automationControls", () => ({
+  isAutomationEffective: async () => true,
+  isAutomationEnabledIgnoringPause: async () => true,
+  isAutomationEffectiveCached: () => true,
+  isAiApplyPaused: async () => false,
+  refreshAutomationSnapshot: async () => undefined,
+  dbPilotCandidateIdsCached: () => null,
+  dbPilotEnrollmentActiveCached: () => false,
+}));
 
 const dbState = vi.hoisted(() => ({ pool: null as any, jobs: new Map<string, any>(), body: { text: "Reset your password: https://boards.greenhouse.io/reset?fixture=opaque", html: "" } }));
 

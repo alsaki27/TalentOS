@@ -36,6 +36,9 @@ it.skipIf(!explicitlyLocal)("claims, focuses, resumes a gate, and audits a real 
       CREATE TABLE browser_worker_submission_attempts(application_id uuid);`);
     await client.query(readFileSync("sql/neon_fixes/165_ae_live_browser_handoff.sql", "utf8"));
     await client.query(readFileSync("sql/neon_fixes/170_parked_browser_handoffs.sql", "utf8"));
+    // Live AE help is gated by the environment AND the automation control (default off).
+    await client.query(readFileSync("sql/neon_fixes/182_automation_controls.sql", "utf8"));
+    await client.query("UPDATE automation_controls SET enabled=true WHERE key='ae_live_handoff'");
     const [aeId, otherAeId, candidateId, jobId, applicationId, workerId, requestId, gateKey] =
       Array.from({ length: 8 }, () => randomUUID());
     const credential = `tbwq_${"a".repeat(64)}`;

@@ -1,6 +1,7 @@
 import { isAiApplyAgentId } from "./aiApplyAgentSettings";
 import { subscribedAgents } from "./subscriptions";
 import { queryOne } from "@/server/db/neon";
+import { isAutomationEffective } from "../automationControls";
 
 export type TicketEventActor = "system" | "worker" | "agent" | "ae" | "owner" | "candidate";
 
@@ -58,6 +59,8 @@ let warnedCandidateThreadTable = false;
  */
 export async function isTicketEventRecordingAvailable(): Promise<boolean> {
   if (process.env.AI_APPLY_TICKET_EVENTS_ENABLED !== "true") return false;
+  // Environment is the ceiling; the automation control (and pause) is the dial.
+  if (!await isAutomationEffective("ai_apply_ticket_events")) return false;
   // Include DATABASE_URL because the local integration suites isolate a schema
   // through its URL search_path; production isolates use one stable URL.
   const cacheKey = process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL ?? "default";

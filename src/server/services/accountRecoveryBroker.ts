@@ -10,6 +10,7 @@ import { runRecoveryLinkSelector } from "@/server/services/aiApplyAgents/recover
 import { isExcludedRecoveryPortal } from "@/lib/ai/ai-apply-agents/recoveryLinkSelector";
 import { portalKey } from "@/lib/employerAccountObservation";
 import { BrowserWorkerQueueError, leaseHash, withQueueLease } from "@/server/services/browserWorkerQueueService";
+import { isAutomationEffective, isAutomationEnabledIgnoringPause } from "@/server/services/automationControls";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -35,8 +36,10 @@ function recoveryOrigins(): Set<string> {
   }).filter(Boolean));
 }
 
-function assertRecoveryEnabled(origin: string): void {
-  if (process.env.ACCOUNT_RECOVERY_ENABLED !== "true") throw new BrowserWorkerQueueError(404, "Account recovery is disabled");
+// Pause only stops NEW recovery; recoveries already holding a lease finish.
+async function assertRecoveryEnabled(origin: string, newWork = false): Promise<void> {
+  if (process.env.ACCOUNT_RECOVERY_ENABLED !== "true" ||
+      !await (newWork ? isAutomationEffective("account_recovery") : isAutomationEnabledIgnoringPause("account_recovery"))) throw new BrowserWorkerQueueError(404, "Account recovery is disabled");
   if (!recoveryOrigins().has(origin) || isExcludedRecoveryPortal(origin)) {
     throw new BrowserWorkerQueueError(403, "This portal is not enabled for automated account recovery");
   }
@@ -64,12 +67,12 @@ export async function requestEmployerAccountRecovery(request: Request, requestId
   if (Object.keys(body).some(key => !["origin", "kind"].includes(key)) ||
       !["password_reset", "email_verification"].includes(String(body.kind))) throw new BrowserWorkerQueueError(400, "Invalid recovery request");
   const origin = normalizedOrigin(body.origin);
-  assertRecoveryEnabled(origin);
+  await assertRecoveryEnabled(origin, true);
   const mailbox = await listActiveSharedGmailAccount();
   if (!mailbox || mailbox.status !== "active") throw new BrowserWorkerQueueError(503, "Shared recovery mailbox is unavailable");
   return withQueueLease(request, requestId, async job => {
     // Recheck after acquiring the lease in case the kill switch or allowlist changed.
-    assertRecoveryEnabled(origin);
+    await assertRecoveryEnabled(origin, true);
     if (job.queue_lane !== "ai_apply" || new URL(job.job_url).origin !== origin) throw new BrowserWorkerQueueError(403, "Recovery origin does not match the leased ticket");
     const loginEmail = await approvedLoginEmail(job.candidate_id);
     const result = await sql().transaction(tx => [
@@ -118,7 +121,7 @@ async function getBoundRecovery(job: { id: string; candidate_id: string; applica
   recoveryId: string, request: Request): Promise<RecoveryRequest> {
   const ticketOrigin = normalizedOrigin(new URL(job.job_url).origin);
   // Re-evaluate the kill switch and allowlist for every operation using an existing lease.
-  assertRecoveryEnabled(ticketOrigin);
+  await assertRecoveryEnabled(ticketOrigin);
   const row = await queryOne<RecoveryRequest>(
     `SELECT * FROM employer_account_recovery_requests WHERE id=$1::uuid AND request_id=$2::uuid
       AND candidate_id=$3::uuid AND application_id=$4::uuid AND worker_id=$5::uuid AND portal_origin=$6
@@ -126,7 +129,7 @@ async function getBoundRecovery(job: { id: string; candidate_id: string; applica
     [recoveryId,job.id,job.candidate_id,job.application_id,job.worker_id,ticketOrigin,leaseHash(request)]);
   if (!row) throw new BrowserWorkerQueueError(404, "Recovery request is not bound to this lease");
   // The persisted origin must still be allowed, even if a row was corrupted or the ticket changed.
-  assertRecoveryEnabled(row.portal_origin);
+  await assertRecoveryEnabled(row.portal_origin);
   return row;
 }
 
@@ -236,7 +239,7 @@ export async function reportEmployerRecoveryRequested(request: Request, requestI
       secret = code.code;
     }
     // Gmail lookup and AI selection may take time; honor a kill-switch change before persisting.
-    assertRecoveryEnabled(row.portal_origin);
+    await assertRecoveryEnabled(row.portal_origin);
     if (!await storeSelectedSecret(row,located.evidence.gmailMessageId,sourceObservationId,payloadKind,secret)) {
       throw new BrowserWorkerQueueError(409,"Recovery email is already consumed or expired");
     }
@@ -266,7 +269,7 @@ export async function fetchEmployerRecoverySecret(request: Request, requestId: u
     if (!secret) throw new BrowserWorkerQueueError(409,"Recovery email expired or its one-time value was already fetched");
     const value = await decryptSecret(secret.encrypted_payload);
     // Check again immediately before disclosing decrypted material to the worker.
-    assertRecoveryEnabled(row.portal_origin);
+    await assertRecoveryEnabled(row.portal_origin);
     if (secret.payload_kind === "reset_link") {
       let url: URL; try { url = new URL(value); } catch { throw new BrowserWorkerQueueError(409,"Stored recovery link is invalid"); }
       if (url.protocol !== "https:" || url.origin !== row.portal_origin || isExcludedRecoveryPortal(url.origin)) {
