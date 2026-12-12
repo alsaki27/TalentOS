@@ -34,3 +34,10 @@
 - D5 headed on the same PR #8 branch: three distinct Brave windows for synthetic profiles A/B/C, exact window/process-tree/profile/title matching, session 1, Candidate B confirmed by Win32 foreground title, `networkRequests=0`. Log: `C:\\TalentOS-Local\\logs\\headed-d5-pr8-20261212.stdout.log`, SHA-256 `219300B776EBEC3038EB9E43016F7C4B9FF0CE52BCBF4607313B37B88F93925A`.
 - Both browser tasks were removed and all temporary browser profiles were cleaned. No portal, production database, or application submission was used.
 - Keep any separately authorized 200-job-URL sampling outside M3 X2 Stage 4. The Stage 4 local stack and S1-S21 proof must use only the portal simulator, fake mailbox, synthetic candidates, and disposable Brave profiles; do not open or fetch live employer portal pages as part of this lab run.
+
+## Stage 4 lab readiness snapshot — 2026-12-12
+
+- The lab operator ran the isolated helper checks in the `codex/m3-lab-20261212` harness worktree at `325a804`: fake Gmail 4/4, local cron scheduler 2/2, and network guard 2/2. Total 8/8 passed, zero skips.
+- Read-only check on DESKTOP-P6QQ682 found no canonical `C:\TalentOS-Local\m3-run-20261212` workspace, no app/worker checkout in that root, no M3 PostgreSQL data directory, and no listeners on ports 55434 or 3000. The verified schema-only snapshot remains present at its previously recorded path/hash.
+- PR #168 is still at `ea4a80d`; its current tree contains migrations 163–181 and does not contain `scripts/local-lab/m2-check.ps1`. The local M3 harness branch is based at `b608c99` plus `325a804` and is behind the current PR head; the lab operator has not initialized the DB or run any migration.
+- Please publish the final server/migration head and the complete S1–S21 checker (all scenarios required, no skips) in a reviewable bundle. The lab operator will verify the exact app and worker commits before initializing the disposable database.
