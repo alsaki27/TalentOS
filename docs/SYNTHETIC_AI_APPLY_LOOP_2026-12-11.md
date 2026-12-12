@@ -12,6 +12,8 @@ The `aiApplyRoutingLocalDb` integration test starts with a reviewed ATS ticket, 
 
 The second database integration test loads the built dedicated worker runtime from the isolated worker worktree. It runs that runtime twice against the PostgreSQL-backed app services: the first pass reports the answer gate; staff approve the answer; the second pass reads the approved fact and reports manual Review. It verifies zero final-action calls, zero browser submission attempts, and no applied timestamp. Preparation is scripted and local. A separate worker test uses headless Playwright against a loopback ATS page; no actual employer site was visited. A real interactive Brave profile and visible foreground focus are separate lab checks.
 
+The integration branch also applied migration `170_parked_browser_handoffs.sql` after its prerequisites in the scoped fixtures. Its handoff test parked a CAPTCHA ticket, verified the old lease was invalid, let the same worker hold a second ticket, and resumed the parked request only after an AE action. This verifies the database lease transition; visible browser focus remains a separate lab check.
+
 ## Test command and result
 
 With `AI_APPLY_TICKET_TEST_DB` and `DATABASE_URL` pointing to the verified scratch database, `AI_APPLY_TEST_PG_DATABASE=talentos_scratch_20261211`, `AI_APPLY_TEST_PG_PORT=55433`, `AI_APPLY_TEST_PG_PASSWORD` set to the local fixture credential, `RUN_LOCAL_HANDOFF_DB_TESTS=true`, and `AI_APPLY_WORKER_TEST_ROOT` pointing to the isolated, built worker worktree:
