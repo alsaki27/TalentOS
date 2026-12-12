@@ -26,7 +26,7 @@ One page, `/automation`, where admins and managers control every AI Apply automa
 | `ae_live_handoff` | AE live browser help | `AE_LIVE_HANDOFF_ENABLED=true` | `browserHandoffService` enabled checks, AE desk live section, and `/api/cron/browser-handoffs` (return 200 with `{skipped:true}` when off, never 5xx) |
 | `ats_preparation` | ATS form preparation | `AI_APPLY_ATS_PREPARATION_ENABLED=true` | Wherever that env var is read |
 | `account_recovery` | Password reset and email verification bot | `ACCOUNT_RECOVERY_ENABLED=true` | Recovery broker gate |
-| `ai_apply_db_pilot_enrollment` | Pilot candidates managed in TalentOS | `AI_APPLY_ROLLOUT=pilot` **and** `AI_APPLY_PILOT_SOURCE=database` | `aiApplyEnrollment.ts`: when effective, the pilot candidate list comes from `ai_apply_pilot_candidates` (active rows). When not effective, enrollment behaves exactly as today. |
+| `ai_apply_db_pilot_enrollment` | Pilot candidates managed in TalentOS | `AI_APPLY_ROLLOUT=pilot` **and** `AI_APPLY_PILOT_SOURCE=database` | `aiApplyEnrollment.ts`: when effective, active rows of `ai_apply_pilot_candidates` add to the environment pilot (enrolled = today's env rule exactly as now, OR candidate in the active DB list for all of that candidate's eligible tickets). When not effective, enrollment behaves exactly as today. |
 
 ## Service: `src/server/services/automationControls.ts`
 
@@ -73,7 +73,7 @@ Accessibility: real buttons and labels, `role="status"` for notices, `role="aler
 - Migration 182 applied twice on a loopback PostgreSQL (no-op second time).
 - Service: env ceiling refusal, cache, missing table → all off and not paused, pause blocks every key.
 - Gates: each wired gate off by default; on only when env and DB allow; pause blocks claims, dispatch, recovery and routing; `ae_live_handoff` cron returns skipped when off.
-- Enrollment: unchanged behaviour unless `ai_apply_db_pilot_enrollment` is effective; when effective, only active DB pilot candidates are enrolled; never widens beyond the environment's rollout mode.
+- Enrollment: unchanged behaviour unless `ai_apply_db_pilot_enrollment` is effective; when effective, env-listed candidates stay enrolled as today and active DB pilot candidates are added; an empty or malformed env list never widens anything on its own; never widens beyond the environment's rollout mode.
 - APIs: role checks (403 for AE on writes), reason validation, audit row written, overview tolerant of every missing table.
 - Page: renders each tab from fixture data (server-render test like `src/test/components/aiApplyTicketAnswer.test.tsx`), the pause button only for admin/manager, controls locked when env ceiling is off.
 - Full `npm run typecheck`, `npm run lint`, and the new tests must pass; the existing full `npx vitest run` must still pass.

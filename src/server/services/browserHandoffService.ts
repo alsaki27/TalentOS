@@ -1,6 +1,7 @@
 import { query, queryOne } from "@/server/db/neon";
 import { BrowserWorkerQueueError, leaseHash, workerHash } from "./browserWorkerQueueService";
 import { getAiTicketQuestionsForApplications } from "./aiApplyTicketAnswers";
+import { isAutomationEffective } from "./automationControls";
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const REASON = /^[a-z0-9_]{1,100}$/;
@@ -9,8 +10,9 @@ type Phase = "gate";
 type AeAction = "claim" | "focus" | "resume" | "unresolved" | "cancel" | "release" | "heartbeat";
 type WorkerAction = "focused" | "resolved" | "verification_failed" | "closed" | "park";
 
-function enabled() {
-  if (process.env.AE_LIVE_HANDOFF_ENABLED !== "true") {
+async function enabled() {
+  // Environment is the ceiling; the automation control (and pause) is the dial.
+  if (process.env.AE_LIVE_HANDOFF_ENABLED !== "true" || !await isAutomationEffective("ae_live_handoff")) {
     throw new BrowserWorkerQueueError(404, "Live AE handoff is disabled");
   }
 }
@@ -78,7 +80,7 @@ export async function expireHandoffs() {
 }
 
 export async function reportBrowserHandoff(request: Request, requestId: string, input: unknown) {
-  enabled();
+  await enabled();
   workerHash(request); leaseHash(request);
   await expireHandoffs();
   const id = uuid(requestId, "worker request");
@@ -117,7 +119,7 @@ export async function reportBrowserHandoff(request: Request, requestId: string, 
 }
 
 export async function pollBrowserHandoff(request: Request, ticketId: string) {
-  enabled();
+  await enabled();
   workerHash(request); leaseHash(request);
   await expireHandoffs();
   const row = await queryOne<{ id: string; status: string; phase: Phase; deadline_at: string; lease_expires_at: string }>(
@@ -138,7 +140,7 @@ export async function pollBrowserHandoff(request: Request, ticketId: string) {
 }
 
 export async function workerHandoffAction(request: Request, ticketId: string, input: unknown) {
-  enabled();
+  await enabled();
   const body = bodyObject(input, ["action"]);
   const action = body.action as WorkerAction;
   if (!["focused", "resolved", "verification_failed", "closed", "park"].includes(action)) {
@@ -218,7 +220,7 @@ export async function workerHandoffAction(request: Request, ticketId: string, in
 }
 
 export async function listAeAssist(actor: string, manager: boolean) {
-  const liveEnabled = process.env.AE_LIVE_HANDOFF_ENABLED === "true";
+  const liveEnabled = process.env.AE_LIVE_HANDOFF_ENABLED === "true" && await isAutomationEffective("ae_live_handoff");
   if (liveEnabled) await expireHandoffs();
   const [handoffs, reviewTickets, answerCandidates] = await Promise.all([
     liveEnabled ? query(`SELECT t.id,t.phase,t.reason,t.origin,t.status,t.ae_user_id,t.ae_lease_expires_at,
@@ -275,7 +277,7 @@ export async function listAeAssist(actor: string, manager: boolean) {
 }
 
 export async function aeHandoffAction(ticketId: string, actor: string, manager: boolean, input: unknown) {
-  enabled();
+  await enabled();
   await expireHandoffs();
   const body = bodyObject(input, ["action"]);
   const action = body.action as AeAction;

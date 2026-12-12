@@ -1,3 +1,4 @@
+import { isAutomationEffectiveCached } from "./automationControls";
 import { BROWSER_QUEUE_JOB_URL_SQL, MANUAL_QUEUE_JOB_URL_SQL, browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 
 export interface EmployerBrowserPolicy {
@@ -137,7 +138,8 @@ export function configuredEmployerPolicies(): EmployerBrowserPolicy[] {
 
 export function configuredAtsPreparationPolicies(): AtsPreparationSite[] {
   if (process.env.BROWSER_WORKER_QUEUE_ENABLED !== "true" || process.env.AI_APPLY_QUEUE_ENABLED !== "true" ||
-      process.env.AI_APPLY_ATS_PREPARATION_ENABLED !== "true") return [];
+      process.env.AI_APPLY_ATS_PREPARATION_ENABLED !== "true" ||
+      !isAutomationEffectiveCached("ats_preparation")) return [];
   try {
     const list = JSON.parse(process.env.AI_APPLY_ATS_PREPARATION_SITES ?? "[]");
     if (!Array.isArray(list) || list.length > 64) return [];
