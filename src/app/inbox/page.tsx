@@ -228,7 +228,9 @@ export default function InboxPage() {
     const url = new URL(window.location.href);
     const emailId = url.searchParams.get("emailId");
     const linkedCandidateId = url.searchParams.get("candidateId");
+    const linkedSearch = url.searchParams.get("search");
     if (linkedCandidateId) setCandidateId(linkedCandidateId);
+    if (linkedSearch) { setSearch(linkedSearch); setActiveTab("inbox"); }
     if (!emailId) return;
     let cancelled = false;
     void fetch(`/api/gmail-communications/${encodeURIComponent(emailId)}`, { cache: "no-store" }).then(async (res) => {

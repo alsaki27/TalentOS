@@ -52,8 +52,9 @@ it("batches current runs, profiles, facts, and global answers while preserving q
   const result = await getAiTicketQuestionsForApplications([app1, app2, app1]);
 
   expect(result.get(app1)).toEqual({ candidateId: candidate1, questions: [choiceQuestion], runId: run1,
+    questionIndices: [0],
     missingQuestionChoices: [{ question: choiceQuestion, choices: ["Morning", "Evening"], ambiguousChoices: ["Evening"] }] });
-  expect(result.get(app2)).toEqual({ candidateId: candidate2, questions: [plainQuestion] });
+  expect(result.get(app2)).toEqual({ candidateId: candidate2, questions: [plainQuestion], questionIndices: [0], runId: run2 });
   expect(fixtures.query).toHaveBeenCalledTimes(1);
   expect(fixtures.query.mock.calls[0][0]).toContain("a.id = ANY($1::uuid[])");
   expect(fixtures.query.mock.calls[0][0]).toContain("q.status = 'needs_human'");
@@ -62,6 +63,20 @@ it("batches current runs, profiles, facts, and global answers while preserving q
   expect(fixtures.globalAnswers).toHaveBeenCalledTimes(1);
   expect(fixtures.pending).toHaveBeenCalledTimes(2);
   expect(fixtures.pending.mock.calls[0][6]).toEqual([{ id: "global-1" }]);
+});
+
+it("keeps the original worker-result index after an earlier question is satisfied by an approved fact", async () => {
+  const approvedQuestion = "What is your preferred name?";
+  const pendingQuestion = "What city can you commute from?";
+  fixtures.query.mockResolvedValueOnce([{
+    application_id: app1, candidate_id: candidate1, job_id: "job1", id: run1,
+    completed_at: "2026-12-11T12:00:00Z", questions: [approvedQuestion, pendingQuestion, pendingQuestion],
+    choice_reports: null, screening_reported_at: null, reason: "missing_required_answers",
+  }]);
+  fixtures.pending.mockImplementation(async (_candidate, _profile, _facts, questions) => new Set([questions[1]]));
+
+  const result = await getAiTicketQuestionsForApplications([app1]);
+  expect(result.get(app1)).toEqual({ candidateId: candidate1, questions: [pendingQuestion], questionIndices: [1], runId: run1 });
 });
 
 it("returns no work without touching the database for an empty application list", async () => {

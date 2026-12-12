@@ -3,10 +3,24 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+const eventMocks = vi.hoisted(() => ({
+  transaction: vi.fn(),
+  available: vi.fn(),
+  threadStoreAvailable: vi.fn(),
+  emit: vi.fn(),
+}));
+
 vi.mock("@/server/db/neon", () => ({
   query: vi.fn(),
   queryOne: vi.fn(),
   execute: vi.fn(),
+  sql: vi.fn(() => ({ transaction: eventMocks.transaction })),
+}));
+
+vi.mock("@/server/services/aiApplyAgents/ticketEvents", () => ({
+  isTicketEventRecordingAvailable: eventMocks.available,
+  isCandidateQuestionThreadStoreAvailable: eventMocks.threadStoreAvailable,
+  emitTicketEvent: eventMocks.emit,
 }));
 
 vi.mock("@/server/repositories/gmailIntegrationRepository", () => ({
@@ -69,6 +83,76 @@ describe("triageStoredMessage — status change approvals", () => {
     vi.clearAllMocks();
     (execute as any).mockResolvedValue({ rowCount: 1 });
     (query as any).mockResolvedValue([]);
+    eventMocks.available.mockResolvedValue(false);
+    eventMocks.threadStoreAvailable.mockResolvedValue(false);
+    eventMocks.emit.mockImplementation((tx: { query: (text: string, params: unknown[]) => unknown }, input: unknown) =>
+      tx.query("INSERT INTO ai_apply_ticket_events", [input]));
+  });
+
+  it("leaves an email retryable if its receipt event cannot be committed", async () => {
+    const email = {
+      id: "email-retry", candidate_id: "cand-1", subject: "Application received — please confirm interview availability",
+      snippet: "Please reply with your availability", body_text: "We received your application. Please reply with your availability for an interview.",
+      from_email: "careers@acmecorp.com", direction: "inbound", gmail_message_id: "gm-retry",
+      gmail_thread_id: "thread-retry", sent_at: "2026-12-12T12:00:00.000Z",
+    };
+    (queryOne as any).mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM email_communications WHERE id = $1")) return email;
+      if (sql.includes("FROM gmail_sender_rules")) return null;
+      if (sql.includes("FROM applications WHERE id=$1::uuid")) return { id: "app-1" };
+      return null;
+    });
+    (query as any).mockResolvedValueOnce([{ id: "app-1", title: "Backend Engineer", company: "Acme Corp", status: "applied" }]);
+    (triageEmail as any).mockResolvedValue({ relevant: true, category: "application_confirmation", confidence: 0.95,
+      matchedApplicationId: "app-1", suggestedStatus: "applied", needsReply: false, summary: "Application receipt." });
+    eventMocks.available.mockResolvedValue(true);
+    eventMocks.transaction.mockImplementation(async (build: (tx: { query: (text: string, params: unknown[]) => unknown }) => unknown[]) => {
+      const statements = build({ query: (text, params) => ({ text, params }) }) as Array<{ text: string; params: unknown[] }>;
+      expect(statements[0].text).toContain("triaged_at = now()");
+      expect(statements.some(statement => statement.text.includes("INSERT INTO ai_apply_ticket_events"))).toBe(true);
+      throw new Error("synthetic event storage failure");
+    });
+
+    await expect(triageStoredMessage("email-retry", "fake-access-token", RISK_BASED_POLICY))
+      .rejects.toThrow("synthetic event storage failure");
+    expect(eventMocks.transaction).toHaveBeenCalledTimes(1);
+    expect((execute as any).mock.calls.some(([sql]: [string]) => sql.includes("ai_relevant = $1::boolean"))).toBe(false);
+  });
+
+  it("emits a bound candidate reply before the unrelated email classifier runs", async () => {
+    const email = {
+      id: "email-candidate-reply", candidate_id: "cand-1", subject: "Re: Work authorization",
+      snippet: "I am authorized to work", body_text: "I am authorized to work in the United States.",
+      from_email: "candidate@example.com", direction: "inbound", gmail_message_id: "gm-candidate-reply",
+      gmail_thread_id: "candidate-question-thread", sent_at: "2026-12-12T12:00:00.000Z",
+    };
+    (queryOne as any).mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM email_communications WHERE id = $1")) return email;
+      if (sql.includes("FROM gmail_sender_rules")) return null;
+      return null;
+    });
+    (query as any).mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM ai_apply_candidate_question_threads")) return [{
+        applicationId: "app-1", requestId: "10000000-0000-4000-8000-000000000001", questionIndex: 0,
+      }];
+      if (sql.includes("FROM applications a JOIN jobs j")) return [];
+      return [];
+    });
+    eventMocks.threadStoreAvailable.mockResolvedValue(true);
+    eventMocks.transaction.mockImplementation(async (build: (tx: { query: (text: string, params: unknown[]) => unknown }) => unknown[]) =>
+      build({ query: (text, params) => ({ text, params }) }));
+    (triageEmail as any).mockRejectedValue(new Error("synthetic classifier outage"));
+
+    await triageStoredMessage("email-candidate-reply", "fake-access-token", RISK_BASED_POLICY);
+
+    expect(eventMocks.transaction).toHaveBeenCalledTimes(1);
+    expect(eventMocks.emit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      eventType: "candidate_reply_ingested",
+      idempotencyKey: "candidate_reply_ingested:email-candidate-reply:10000000-0000-4000-8000-000000000001",
+      payload: expect.objectContaining({ questionIndices: [0], candidateMatchedBySystem: true }),
+    }));
+    expect(eventMocks.transaction.mock.invocationCallOrder[0]).toBeLessThan((triageEmail as any).mock.invocationCallOrder[0]);
+    expect((execute as any).mock.calls.some(([sql]: [string]) => sql.includes("SET triaged_at = now()"))).toBe(true);
   });
 
   it("creates a manual-only proposal for a low-confidence status signal", async () => {

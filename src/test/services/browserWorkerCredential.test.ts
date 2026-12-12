@@ -24,6 +24,7 @@ describe("browser worker employer credentials", () => {
     crypto.encryptSecret.mockResolvedValue("enc:ciphertext-only");
     crypto.decryptSecret.mockResolvedValue("synthetic-password");
     db.queryOne.mockImplementation(async (sql: string) => {
+      if (sql.includes("candidate_employer_credential_versions")) return null;
       if (sql.includes("candidate_employer_credentials")) return { state: "pending", login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
       if (sql.includes("candidate_employer_accounts")) return null;
       if (sql.includes("browser_worker_queue_jobs")) return leasedJob;
@@ -46,6 +47,7 @@ describe("browser worker employer credentials", () => {
 
   it("promotes only an explicitly confirmed signup into the account ledger", async () => {
     db.queryOne.mockImplementation(async (sql: string) => {
+      if (sql.includes("candidate_employer_credential_versions")) return null;
       if (sql.includes("candidate_employer_credentials")) return { state: "confirmed" };
       return leasedJob;
     });
@@ -60,6 +62,7 @@ describe("browser worker employer credentials", () => {
 
   it("retrieves only the candidate/site credential under the active ticket lease", async () => {
     db.queryOne.mockImplementation(async (sql: string) => {
+      if (sql.includes("candidate_employer_credential_versions")) return null;
       if (sql.includes("candidate_employer_credentials")) return { state: "confirmed", login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
       if (sql.includes("candidate_employer_accounts")) return { state: "signup_confirmed" };
       return leasedJob;
@@ -83,6 +86,7 @@ describe("browser worker employer credentials", () => {
 
   it("returns prior account state even when its credential is missing", async () => {
     db.queryOne.mockImplementation(async (sql: string) => {
+      if (sql.includes("candidate_employer_credential_versions")) return null;
       if (sql.includes("candidate_employer_accounts")) return { state: "signin_submitted" };
       if (sql.includes("candidate_employer_credentials")) return null;
       return leasedJob;

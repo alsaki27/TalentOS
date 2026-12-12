@@ -231,6 +231,29 @@ export async function getApprovedApplicationAnswers(
   return mergeGlobalApplicationAnswers(resolved, facts, globalAnswers, candidateId, requested);
 }
 
+export async function getCurrentApprovedAnswerMatcherSource(
+  candidateId: string,
+  jobId: string,
+  sourceType: "candidate_fact" | "global_answer",
+  sourceId: string,
+): Promise<{ value: CandidateApplicationFact["value"]; valueKind: CandidateApplicationFact["valueKind"] } | null> {
+  if (sourceType === "candidate_fact") {
+    const fact = (await listCandidateApplicationFacts(candidateId)).find(item => item.id === sourceId);
+    if (!fact || fact.value === null || fact.reviewState !== "approved" || fact.disposition !== "known" ||
+        fact.section === APPLICATION_PROFILE_NOTES_SECTION || (fact.expiresAt && Date.parse(fact.expiresAt) <= Date.now())) return null;
+    const resolved = await getApprovedApplicationAnswers(candidateId, jobId, [fact.question]);
+    const evidence = resolved.evidence[fact.question];
+    if (!evidence || evidence.factId !== fact.id || evidence.revision !== fact.revision) return null;
+    return { value: fact.value, valueKind: fact.valueKind };
+  }
+  const answer = (await listGlobalApplicationAnswers()).find(item => item.id === sourceId && item.state === "active");
+  if (!answer || answer.value === null || !isGlobalApplicationAnswerQuestion(answer.question)) return null;
+  const resolved = await getApprovedApplicationAnswers(candidateId, jobId, [answer.question]);
+  const evidence = resolved.evidence[answer.question];
+  if (!evidence || evidence.factId !== answer.id || evidence.revision !== answer.revision) return null;
+  return { value: answer.value, valueKind: answer.valueKind };
+}
+
 export async function listMissingApplicationQuestions(
   candidateId: string, profile: ApplicationFactProfile, facts: CandidateApplicationFact[],
 ): Promise<MissingApplicationQuestion[]> {

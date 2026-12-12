@@ -5,6 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./page.module.css";
 import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
 import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
+import type { AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
+import { aiApplyAnswerMatcherRequest, findAiApplyAnswerMatchForSuggestion } from "@/lib/aiApplyAnswerMatcher";
+import { parseAiApplyAnswerDraftPrefill, type AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
 
 type Handoff = {
   id: string; phase: "gate"; reason: string; origin: string;
@@ -22,7 +25,14 @@ type AnswerTicket = {
   application_id: string; app_number: number | null; candidate_id: string;
   candidate_name: string; job_title: string; company_name: string;
   assigned_to_user_id: string | null; assignee_name?: string | null; questions?: string[];
+  questionIndices?: number[];
   runId?: string; missingQuestionChoices?: ReportedQuestionChoices[];
+  answerMatches?: AiApplyAnswerMatchSuggestion[];
+};
+type AgentSuggestion = {
+  id: string; automation_id: string; agent_label: string; kind: string;
+  payload: Record<string, unknown>; evidence: Record<string, unknown>; created_at: string;
+  application_id: string; app_number: number | null; candidate_id: string; candidate_name: string; job_title: string; company_name: string;
 };
 type Desk = { enabled: boolean; viewerId: string; canManageAssignments: boolean;
   handoffs: Handoff[]; reviewTickets: ReviewTicket[]; answerTickets: AnswerTicket[] };
@@ -40,6 +50,11 @@ export default function AeAssistPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<AgentSuggestion[]>([]);
+  const [suggestionError, setSuggestionError] = useState("");
+  const [editingSuggestion, setEditingSuggestion] = useState<string | null>(null);
+  const [suggestionDraft, setSuggestionDraft] = useState("");
+  const [draftPrefills, setDraftPrefills] = useState<Record<string, AiApplyAnswerDraftPrefill>>({});
   const busy = useRef(false);
   const deskRef = useRef<Desk | null>(null);
   const load = useCallback(async () => {
@@ -49,6 +64,18 @@ export default function AeAssistPage() {
     deskRef.current = data as Desk;
     setDesk(data as Desk);
     setError("");
+  }, []);
+
+  const loadSuggestions = useCallback(async () => {
+    try {
+      const response = await fetch("/api/ae-assist/suggestions", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load suggestions.");
+      setSuggestions(data.suggestions ?? []);
+      setSuggestionError("");
+    } catch (cause) {
+      setSuggestionError(cause instanceof Error ? cause.message : "Could not load suggestions.");
+    }
   }, []);
 
   useEffect(() => {
@@ -61,6 +88,71 @@ export default function AeAssistPage() {
     const timer = setInterval(refresh, 5000);
     return () => { cancelled = true; clearInterval(timer); };
   }, [load]);
+
+  useEffect(() => {
+    void loadSuggestions();
+    const timer = setInterval(() => void loadSuggestions(), 30000);
+    return () => clearInterval(timer);
+  }, [loadSuggestions]);
+
+  async function decideSuggestion(suggestion: AgentSuggestion, decision: "accepted" | "edited" | "rejected") {
+    if (busy.current) return;
+    let payload: Record<string, unknown> | undefined;
+    if (decision === "edited") {
+      try {
+        const parsed: unknown = JSON.parse(suggestionDraft);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+        payload = parsed as Record<string, unknown>;
+      } catch { setSuggestionError("Edited suggestion must be valid JSON object data."); return; }
+    }
+    busy.current = true; setPending(suggestion.id); setSuggestionError("");
+    try {
+      let answerDraft: AiApplyAnswerDraftPrefill | null = null;
+      if (decision === "accepted" && suggestion.automation_id === "ai_apply_answer_matcher") {
+        const ticket = desk?.answerTickets.find(item => item.application_id === suggestion.application_id);
+        const match = findAiApplyAnswerMatchForSuggestion(desk?.answerTickets ?? [], suggestion.application_id, suggestion.id);
+        if (!ticket || !match) throw new Error("This answer match is no longer current. Refresh the ticket and review it again.");
+        const response = await fetch(`/api/applications/${encodeURIComponent(ticket.application_id)}/ai-apply-answer`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(aiApplyAnswerMatcherRequest(match)),
+        });
+        const data = await response.json();
+        if (!response.ok || data.approved !== true) throw new Error(data.error || "Could not approve this matched answer.");
+        if (editingSuggestion === suggestion.id) setEditingSuggestion(null);
+        setNotice("Matched answer saved to the candidate profile. The ticket is being checked again; final Apply remains manual.");
+        await Promise.all([load(), loadSuggestions()]);
+        return;
+      }
+      if (decision === "accepted" && suggestion.automation_id === "ai_apply_answer_drafter") {
+        const ticket = desk?.answerTickets.find(item => item.application_id === suggestion.application_id);
+        answerDraft = ticket ? parseAiApplyAnswerDraftPrefill(suggestion.id, suggestion.payload, ticket.questions ?? []) : null;
+        if (!ticket || !answerDraft) {
+          throw new Error("This draft is incomplete or its question is no longer waiting. Refresh the ticket.");
+        }
+      }
+      const response = await fetch("/api/ae-assist/suggestions", { method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ suggestionId: suggestion.id, decision, kind: suggestion.kind, ...(payload ? { payload } : {}) }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save suggestion decision.");
+      if (answerDraft) {
+        setDraftPrefills(current => ({ ...current, [suggestion.application_id]: answerDraft! }));
+        setNotice(answerDraft.needsCandidate
+          ? "Draft opened below. Confirm the candidate provided the value before saving it."
+          : "Draft opened below. Review its cited sources and save it if correct.");
+      }
+      if (decision === "accepted" && suggestion.kind === "destination_resolution") {
+        const route = data.route as { status?: string; reason?: string | null } | undefined;
+        setNotice(route?.status === "queued"
+          ? "Employer destination approved and the ticket was routed for preparation. The worker stops at Review; final Apply remains manual."
+          : `Employer destination approved. Routing needs attention${route?.reason ? `: ${route.reason}` : "."} Final Apply remains manual.`);
+      }
+      if (editingSuggestion === suggestion.id) setEditingSuggestion(null);
+      await loadSuggestions();
+    } catch (cause) {
+      setSuggestionError(cause instanceof Error ? cause.message : "Could not save suggestion decision.");
+    } finally { busy.current = false; setPending(null); }
+  }
 
   // A claimed ticket stays owned only while its AE is present. Losing the browser
   // window stops this heartbeat; the worker still does not resume automatically.
@@ -78,7 +170,7 @@ export default function AeAssistPage() {
     return () => clearInterval(timer);
   }, []);
 
-  async function action(ticket: Handoff, next: "claim" | "focus" | "resume" | "release" | "unresolved") {
+  async function action(ticket: Handoff, next: "claim" | "focus" | "resume" | "release" | "unresolved" | "cancel") {
     if (busy.current) return;
     busy.current = true;
     setPending(ticket.id); setError(""); setNotice("");
@@ -93,7 +185,7 @@ export default function AeAssistPage() {
       else await send(next);
       setNotice(next === "claim" || next === "focus"
         ? `Focus requested on ${ticket.worker_label}. Open that PC in your approved remote desktop session.`
-        : next === "resume" ? "The worker is verifying the live tab before continuing." : "Ticket updated.");
+        : next === "resume" ? "The worker will verify the parked tab before continuing." : "Ticket updated.");
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update ticket.");
@@ -127,7 +219,33 @@ export default function AeAssistPage() {
     </header>
     {error && <p className={styles.error} role="alert">{error}</p>}
     {notice && <p className={styles.notice} role="status">{notice}</p>}
+    {suggestionError && <p className={styles.error} role="alert">{suggestionError}</p>}
     {desk && !desk.enabled && <p className={styles.notice} role="status">Live browser assistance is disabled here. Assigned AE review and application tickets remain available below.</p>}
+    <section className={styles.section} aria-label="AI Apply agent suggestions">
+      <div className={styles.heading}><h2>Agent suggestions</h2><span>{suggestions.length} waiting</span></div>
+      <p className={styles.help}>Accepting an answer match saves that candidate-scoped answer and rechecks its ticket. Accepting a draft opens the existing answer form with its sources for review. Final Apply remains manual.</p>
+      {!suggestions.length && <p>No agent suggestions are waiting.</p>}
+      {suggestions.map(suggestion => <article className={styles.ticket} key={suggestion.id}>
+        <strong>{suggestion.candidate_name}</strong>
+        <p>{suggestion.app_number ? `A#${suggestion.app_number} · ` : ""}{suggestion.job_title} · {suggestion.company_name}</p>
+        <p className={styles.help}>{suggestion.agent_label} · {readable(suggestion.kind)} · {time(suggestion.created_at)}</p>
+        {editingSuggestion === suggestion.id
+          ? <textarea aria-label="Edit suggestion JSON" value={suggestionDraft} onChange={event => setSuggestionDraft(event.target.value)} rows={8} style={{ width: "100%", fontFamily: "monospace" }} />
+          : <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 240, overflow: "auto" }}>{JSON.stringify(suggestion.payload, null, 2)}</pre>}
+        <div className={styles.actions}>
+          {editingSuggestion === suggestion.id
+            ? <><button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "edited")}>Save edited review</button>
+                <button disabled={pending === suggestion.id} onClick={() => setEditingSuggestion(null)}>Cancel</button></>
+            : <><button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "accepted")}>
+                  {suggestion.automation_id === "ai_apply_answer_matcher" ? "Accept matched answer"
+                    : suggestion.automation_id === "ai_apply_answer_drafter" ? "Open draft in answer form"
+                      : suggestion.kind === "destination_resolution" ? "Approve destination & route ticket" : "Accept as reviewed"}
+                </button>
+                <button disabled={pending === suggestion.id} onClick={() => { setSuggestionDraft(JSON.stringify(suggestion.payload, null, 2)); setEditingSuggestion(suggestion.id); }}>Edit</button>
+                <button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "rejected")}>Reject</button></>}
+        </div>
+      </article>)}
+    </section>
     <section className={styles.section} aria-label="Answer-needed tickets">
       <div className={styles.heading}><h2>Answer needed</h2><span>{desk?.answerTickets.length ?? 0} open</span></div>
       <p className={styles.help}>Answer from candidate-provided facts. Claim an unassigned ticket before answering; only managers and admins can save eligible global answers.</p>
@@ -141,13 +259,15 @@ export default function AeAssistPage() {
           : <AiApplyTicketAnswer candidateId={ticket.candidate_id} applicationId={ticket.application_id}
               appNumber={ticket.app_number} requestedQuestion={null}
               initialCandidateId={ticket.candidate_id} initialQuestions={ticket.questions ?? []}
+              initialQuestionIndices={ticket.questionIndices ?? []}
               initialRunId={ticket.runId ?? null} initialMissingQuestionChoices={ticket.missingQuestionChoices ?? []}
-              initialCanApplyGlobally={desk.canManageAssignments} />}
+              initialCanApplyGlobally={desk.canManageAssignments} initialAnswerMatches={ticket.answerMatches ?? []}
+              draftPrefill={draftPrefills[ticket.application_id] ?? null} />}
       </article>)}
     </section>
     <section className={styles.section} aria-label="Live help tickets">
       <div className={styles.heading}><h2>Live help</h2><span>{desk?.handoffs.length ?? 0} open</span></div>
-      <p className={styles.help}>Live tickets require an AE at the assigned lab PC. Use your team’s remote-access setup if one is available; otherwise handle the ticket on-site. Claiming a ticket focuses its exact tab. Only the user performs final Apply.</p>
+      <p className={styles.help}>A CAPTCHA ticket stays parked in its tab while the PC takes other work. Open the assigned lab PC, select the exact candidate tab, and complete the challenge yourself before resuming. Only the user performs final Apply.</p>
       {!desk && !error && <p role="status">Loading live tickets…</p>}
       {desk && !desk.handoffs.length && <p>No live browser help is waiting.</p>}
       {desk?.handoffs.map(ticket => {
@@ -163,6 +283,9 @@ export default function AeAssistPage() {
           {held && <p className={styles.meta}>Claimed by {ticket.ae_name || "another AE"}.</p>}
           <div className={styles.actions}>
             <Link href={`/application-queue?applicationId=${encodeURIComponent(ticket.application_id)}`}>Review application</Link>
+            {ticket.status === "parked" && !held && <button disabled={busyRow} onClick={() => void action(ticket,"resume")}>Challenge done, resume ticket</button>}
+            {ticket.status === "parked" && !held && <button className={styles.secondary} disabled={busyRow} onClick={() => void action(ticket,"unresolved")}>Mark unresolved</button>}
+            {ticket.status === "parked" && !held && <button className={styles.secondary} disabled={busyRow} onClick={() => void action(ticket,"cancel")}>Move to manual application</button>}
             {!ticket.ae_user_id && ticket.status === "queued" && <button disabled={busyRow} onClick={() => void action(ticket,"claim")}>Claim & open live tab</button>}
             {mine && ticket.status === "claimed" && <button disabled={busyRow} onClick={() => void action(ticket,"focus")}>Open live tab</button>}
             {mine && ticket.status === "focused" && ticket.phase === "gate" && <button disabled={busyRow} onClick={() => void action(ticket,"resume")}>Done, verify & resume</button>}

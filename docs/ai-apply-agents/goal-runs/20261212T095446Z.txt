@@ -1,0 +1,3 @@
+PASS T1: typecheck and lint
+FAIL T2: full Vitest suite (exit 1; see /tmp/ai-apply-goal-20261212T095446Z/T2.log)
+./scripts/goal-check.sh: line 125: unexpected EOF while looking for matching `"'

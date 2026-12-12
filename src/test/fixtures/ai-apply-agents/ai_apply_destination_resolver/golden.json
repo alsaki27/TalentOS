@@ -1,0 +1,714 @@
+{
+  "agentId": "ai_apply_destination_resolver",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/001",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://boards.greenhouse.io/acme/jobs/001?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "boards.greenhouse.io",
+        "atsFamily": "greenhouse"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/002",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://jobs.lever.co/acme/jobs/002?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "jobs.lever.co",
+        "atsFamily": "lever"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/003",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://jobs.ashbyhq.com/acme/jobs/003?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "jobs.ashbyhq.com",
+        "atsFamily": "ashby"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/004",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://acme.myworkdayjobs.com/acme/jobs/004?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "acme.myworkdayjobs.com",
+        "atsFamily": "workday"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/005",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://secure.paycomonline.net/acme/jobs/005?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "secure.paycomonline.net",
+        "atsFamily": "paycom"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/006",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://jobs.paylocity.com/acme/jobs/006?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "jobs.paylocity.com",
+        "atsFamily": "paylocity"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/007",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://boards.greenhouse.io/acme/jobs/007?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "boards.greenhouse.io",
+        "atsFamily": "greenhouse"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/008",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://jobs.lever.co/acme/jobs/008?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "jobs.lever.co",
+        "atsFamily": "lever"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/009",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://jobs.ashbyhq.com/acme/jobs/009?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "jobs.ashbyhq.com",
+        "atsFamily": "ashby"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/010",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://acme.myworkdayjobs.com/acme/jobs/010?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "acme.myworkdayjobs.com",
+        "atsFamily": "workday"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/011",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://secure.paycomonline.net/acme/jobs/011?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "secure.paycomonline.net",
+        "atsFamily": "paycom"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/012",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://jobs.paylocity.com/acme/jobs/012?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "jobs.paylocity.com",
+        "atsFamily": "paylocity"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/013",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://boards.greenhouse.io/acme/jobs/013?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "boards.greenhouse.io",
+        "atsFamily": "greenhouse"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/014",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://jobs.lever.co/acme/jobs/014?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "jobs.lever.co",
+        "atsFamily": "lever"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/015",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://jobs.ashbyhq.com/acme/jobs/015?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "jobs.ashbyhq.com",
+        "atsFamily": "ashby"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/016",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://acme.myworkdayjobs.com/acme/jobs/016?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "acme.myworkdayjobs.com",
+        "atsFamily": "workday"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/017",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://secure.paycomonline.net/acme/jobs/017?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "secure.paycomonline.net",
+        "atsFamily": "paycom"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/018",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://jobs.paylocity.com/acme/jobs/018?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "jobs.paylocity.com",
+        "atsFamily": "paylocity"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/019",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://boards.greenhouse.io/acme/jobs/019?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "boards.greenhouse.io",
+        "atsFamily": "greenhouse"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/020",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://jobs.lever.co/acme/jobs/020?utm_source=synthetic\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "jobs.lever.co",
+        "atsFamily": "lever"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/021",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://boards.greenhouse.io/acme/1\">Apply now</a><a href=\"https://jobs.lever.co/acme/1\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "ambiguous"
+      },
+      "mockOutput": {
+        "candidateIndex": 1,
+        "confidence": 0.94,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/022",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://boards.greenhouse.io/acme/1\">Learn more</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "unresolved"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.1,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/023",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://www.linkedin.com/jobs/view/1\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "unresolved"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.1,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/024",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://www.indeed.com/viewjob?jk=1\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "unresolved"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.1,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/025",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://127.0.0.1/private\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "unresolved"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.1,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/026",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"http://boards.greenhouse.io/acme/1\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "unresolved"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.1,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/027",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://user:pass@boards.greenhouse.io/acme/1\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "unresolved"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.1,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/028",
+        "redirectChain": [
+          "https://hiring.cafe/jobs/028"
+        ],
+        "pageHtml": "",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "unresolved"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.1,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/029",
+        "redirectChain": [
+          "https://boards.greenhouse.io/acme/1",
+          "https://boards.greenhouse.io/acme/1",
+          "https://boards.greenhouse.io/acme/1",
+          "https://boards.greenhouse.io/acme/1",
+          "https://boards.greenhouse.io/acme/1",
+          "https://boards.greenhouse.io/acme/1"
+        ],
+        "pageHtml": "",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "unresolved"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.1,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/jobs/030",
+        "redirectChain": [],
+        "pageHtml": "<a href=\"https://evil.example/jobs/1\">Apply now</a>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "unresolved"
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.1,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    }
+  ]
+}

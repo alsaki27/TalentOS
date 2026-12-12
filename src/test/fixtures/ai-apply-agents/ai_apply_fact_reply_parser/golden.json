@@ -1,0 +1,1955 @@
+{
+  "agentId": "ai_apply_fact_reply_parser",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 001.",
+        "questions": [
+          {
+            "questionKey": "q-001",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 001?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-001",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 002.",
+        "questions": [
+          {
+            "questionKey": "q-002",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 002?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-002",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 003.",
+        "questions": [
+          {
+            "questionKey": "q-003",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 003?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-003",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 004.",
+        "questions": [
+          {
+            "questionKey": "q-004",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 004?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-004",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 005.",
+        "questions": [
+          {
+            "questionKey": "q-005",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 005?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-005",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 006.",
+        "questions": [
+          {
+            "questionKey": "q-006",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 006?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-006",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 007.",
+        "questions": [
+          {
+            "questionKey": "q-007",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 007?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-007",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 008.",
+        "questions": [
+          {
+            "questionKey": "q-008",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 008?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-008",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 009.",
+        "questions": [
+          {
+            "questionKey": "q-009",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 009?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-009",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 010.",
+        "questions": [
+          {
+            "questionKey": "q-010",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 010?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-010",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 011.",
+        "questions": [
+          {
+            "questionKey": "q-011",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 011?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-011",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 012.",
+        "questions": [
+          {
+            "questionKey": "q-012",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 012?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-012",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 013.",
+        "questions": [
+          {
+            "questionKey": "q-013",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 013?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-013",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 014.",
+        "questions": [
+          {
+            "questionKey": "q-014",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 014?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-014",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 015.",
+        "questions": [
+          {
+            "questionKey": "q-015",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 015?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-015",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 016.",
+        "questions": [
+          {
+            "questionKey": "q-016",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 016?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-016",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 017.",
+        "questions": [
+          {
+            "questionKey": "q-017",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 017?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-017",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 018.",
+        "questions": [
+          {
+            "questionKey": "q-018",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 018?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-018",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 019.",
+        "questions": [
+          {
+            "questionKey": "q-019",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 019?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-019",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 020.",
+        "questions": [
+          {
+            "questionKey": "q-020",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 020?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-020",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 021.",
+        "questions": [
+          {
+            "questionKey": "q-021",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 021?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-021",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 022.",
+        "questions": [
+          {
+            "questionKey": "q-022",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 022?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-022",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 023.",
+        "questions": [
+          {
+            "questionKey": "q-023",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 023?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-023",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 024.",
+        "questions": [
+          {
+            "questionKey": "q-024",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 024?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-024",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 025.",
+        "questions": [
+          {
+            "questionKey": "q-025",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 025?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-025",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 026.",
+        "questions": [
+          {
+            "questionKey": "q-026",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 026?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-026",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 027.",
+        "questions": [
+          {
+            "questionKey": "q-027",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 027?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-027",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 028.",
+        "questions": [
+          {
+            "questionKey": "q-028",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 028?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-028",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 029.",
+        "questions": [
+          {
+            "questionKey": "q-029",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 029?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-029",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 030.",
+        "questions": [
+          {
+            "questionKey": "q-030",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 030?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-030",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 031.",
+        "questions": [
+          {
+            "questionKey": "q-031",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 031?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-031",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 032.",
+        "questions": [
+          {
+            "questionKey": "q-032",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 032?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-032",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 033.",
+        "questions": [
+          {
+            "questionKey": "q-033",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 033?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-033",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 034.",
+        "questions": [
+          {
+            "questionKey": "q-034",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 034?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-034",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 035.",
+        "questions": [
+          {
+            "questionKey": "q-035",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 035?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-035",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 036.",
+        "questions": [
+          {
+            "questionKey": "q-036",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 036?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-036",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 037.",
+        "questions": [
+          {
+            "questionKey": "q-037",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 037?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-037",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 038.",
+        "questions": [
+          {
+            "questionKey": "q-038",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 038?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-038",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 039.",
+        "questions": [
+          {
+            "questionKey": "q-039",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 039?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-039",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 040.",
+        "questions": [
+          {
+            "questionKey": "q-040",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 040?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-040",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 041.",
+        "questions": [
+          {
+            "questionKey": "q-041",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 041?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-041",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 042.",
+        "questions": [
+          {
+            "questionKey": "q-042",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 042?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-042",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 043.",
+        "questions": [
+          {
+            "questionKey": "q-043",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 043?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-043",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 044.",
+        "questions": [
+          {
+            "questionKey": "q-044",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 044?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-044",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 045.",
+        "questions": [
+          {
+            "questionKey": "q-045",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 045?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-045",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 046.",
+        "questions": [
+          {
+            "questionKey": "q-046",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 046?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-046",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 047.",
+        "questions": [
+          {
+            "questionKey": "q-047",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 047?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-047",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 048.",
+        "questions": [
+          {
+            "questionKey": "q-048",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 048?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-048",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 049.",
+        "questions": [
+          {
+            "questionKey": "q-049",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 049?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-049",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prefer Morning for shift 050.",
+        "questions": [
+          {
+            "questionKey": "q-050",
+            "valueKind": "option",
+            "displayQuestion": "Which shift do you prefer 050?",
+            "options": [
+              "Morning",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswer": "Morning"
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "q-050",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "definitelyWrong": true
+        }
+      ]
+    }
+  ]
+}

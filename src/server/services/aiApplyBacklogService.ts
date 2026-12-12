@@ -64,7 +64,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
         AND (h.application_id IS NULL OR h.reason='review_handoff_pending' OR h.reason IN ${recoverable})
         AND NOT EXISTS (SELECT 1 FROM browser_worker_submission_attempts s WHERE s.application_id=a.id)
         AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs q WHERE q.application_id=a.id AND
-          (q.status IN ('queued','leased','submission_unknown') OR (q.queue_lane='ai_apply' AND
+          (q.status IN ('queued','leased','parked','submission_unknown') OR (q.queue_lane='ai_apply' AND
             NOT (q.status='failed' AND q.attempt=0 AND q.started_at IS NULL AND
               coalesce(q.result->>'reason','')='worker_pickup_timed_out'))))
     ), assessed AS MATERIALIZED (

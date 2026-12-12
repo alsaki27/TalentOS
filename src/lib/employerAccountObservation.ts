@@ -32,7 +32,7 @@ export function portalKey(url: URL): string {
     const company = path.split("/").filter(Boolean)[0];
     if (company) return `${url.origin}/${company.toLowerCase()}`;
   }
-  if (/\.myworkdayjobs\.com$|\.icims\.com$/.test(url.hostname)) return url.origin;
+  if (/\.myworkdayjobs\.com$|\.icims\.com$|\.ultipro\.com$/.test(url.hostname)) return url.origin;
   // Unknown shared ATS hosts remain unresolved; arbitrary paths can contain
   // reset tokens, so never persist them as a portal key.
   return `${url.origin}/unmapped`;

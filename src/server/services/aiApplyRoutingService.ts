@@ -12,6 +12,7 @@ import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcComplet
 import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention } from "../repositories/aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "../repositories/jobEasyApplyRepository";
 import { aiApplyQueueFilterSql } from "../repositories/aiApplyQueueFiltersSql";
+import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const activityTimestamp = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -147,7 +148,8 @@ export async function resetAllAiApplyActivities(actor: string, cursor: string | 
 // The second then reads a fresh snapshot, pins the PDF, and either routes the ticket
 // or records a specific explanation for the regular queue, all in the same commit.
 export async function routeAiApplyTicket(applicationId: string, actor: string, key: string, workerId: string | null = null,
-  pendingOnly = false, requireLinkedInSubmission = false, recovery?: AiApplyRecovery, reset?: ResetRouteContext): Promise<RouteResult> {
+  pendingOnly = false, requireLinkedInSubmission = false, recovery?: AiApplyRecovery, reset?: ResetRouteContext,
+  eventActorType: "ae" | "system" = "ae"): Promise<RouteResult> {
   checkTicket(applicationId);
   if (requireLinkedInSubmission && !linkedInBrowserEnabled()) throw new BrowserWorkerQueueError(409, "LinkedIn browser submission is disabled");
   if (!/^[a-z0-9][a-z0-9._:-]{0,110}$/i.test(key) || !uuid.test(actor) || (workerId !== null && !uuid.test(workerId))) {
@@ -178,6 +180,20 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     const run = "$" + params.push(reset.runId), created = "$" + params.push(reset.createdAt);
     selectedReset = resetSelection(run, created);
   }
+  const recordTicketEvents = await isTicketEventRecordingAvailable();
+  const isAutomaticRecovery = eventActorType === "system" || Boolean(recovery || reset?.dispatching);
+  const routedEvent = recordTicketEvents ? emitTicketEventFromRows("event_source", {
+    stage: "queued",
+    eventType: "ticket_routed",
+    actorType: isAutomaticRecovery ? "system" : "ae",
+    actorId: isAutomaticRecovery ? null : actor,
+    payload: { source: "ai_apply_queue" },
+  }, params.length + 1) : null;
+  if (routedEvent) params.push(...routedEvent.values);
+  const routedEventCte = routedEvent ? `, event_source AS (
+      SELECT source.id AS application_id, source.candidate_id, enqueued.id::text AS request_id
+        FROM source CROSS JOIN enqueued
+    )${routedEvent.sql}` : "";
   let recoveryGate = "";
   let grantProfile = "";
   if (recovery) {
@@ -237,7 +253,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
           THEN 'duplicate' ELSE 'idempotency_conflict' END
         WHEN EXISTS (SELECT 1 FROM browser_worker_submission_attempts t WHERE t.application_id=a.id) THEN 'submission_already_reserved'
         ${reset ? `WHEN EXISTS (SELECT FROM browser_worker_queue_jobs q WHERE q.application_id=a.id AND
-          (q.status IN ('queued','leased','submission_unknown') OR (q.status='prepared' AND q.lease_expires_at>now())))
+          (q.status IN ('queued','leased','parked','submission_unknown') OR (q.status='prepared' AND q.lease_expires_at>now())))
           THEN 'existing_worker_request'
           WHEN NOT EXISTS (${selectedReset}) THEN 'staff_handoff_changed'` : `
         WHEN ${aiApplyManualTakeoverSql("a")} THEN 'staff_handoff_changed'
@@ -252,7 +268,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
           AND h.reason='review_handoff_pending' AND h.requested_by=$2
           AND $3='ai:'||h.application_id::text||':'||extract(epoch FROM h.created_at)::text) THEN 'not_pending'
         WHEN EXISTS (SELECT 1 FROM browser_worker_queue_jobs q WHERE q.application_id=a.id
-          AND (q.status IN ('queued','leased','submission_unknown') OR
+          AND (q.status IN ('queued','leased','parked','submission_unknown') OR
             (q.queue_lane='ai_apply' AND q.status='prepared' AND q.lease_expires_at > now()))) THEN 'existing_worker_request'
         WHEN COALESCE(a.application_stage,a.ae_stage,'') <> 'ready_for_application' OR a.applied_at IS NOT NULL
           OR a.ae_applied_at IS NOT NULL OR a.status NOT IN ('assigned','in_progress','stacked')
@@ -311,7 +327,8 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       DELETE FROM browser_worker_queue_handoffs h USING outcome o WHERE ${poolReset ? 'FALSE' : 'TRUE'} AND h.application_id=o.id AND
       (o.reason IS NULL ${reset?.dispatching ? "OR (h.reason='staff_reset_waiting_worker' AND o.reason IN ('ticket_not_ready','submission_already_reserved'))" :
         reset ? '' : "OR (h.reason='review_handoff_pending' AND o.reason IN ('existing_worker_request','ticket_not_ready','submission_already_reserved','pilot_not_enrolled'))"})
-    ) SELECT CASE WHEN reason='duplicate' THEN (SELECT status FROM existing) WHEN reason IS NULL OR reason='duplicate_reset' THEN 'queued'
+    )${routedEventCte}
+    SELECT CASE WHEN reason='duplicate' THEN (SELECT status FROM existing) WHEN reason IS NULL OR reason='duplicate_reset' THEN 'queued'
         ELSE 'routing_blocked' END AS status, CASE WHEN reason='duplicate' THEN (SELECT id FROM existing)
         ELSE (SELECT id FROM enqueued) END AS "requestId", CASE WHEN reason IN ('duplicate','duplicate_reset') THEN NULL ELSE reason END AS reason
       ${poolReset ? `,CASE WHEN reason='duplicate_reset' THEN (SELECT id FROM existing_reset) ELSE (SELECT id FROM pool_logged) END AS "resetEventId"` : ''}
@@ -354,7 +371,8 @@ export async function dispatchReviewedAiTicket(applicationId: string) {
   const pending = await queryOne<{ requested_by: string; key: string }>(
     `SELECT requested_by, application_id::text || ':' || extract(epoch from created_at)::text AS key
        FROM browser_worker_queue_handoffs WHERE application_id=$1 AND reason='review_handoff_pending'`, [applicationId]);
-  if (pending) await routeAiApplyTicket(applicationId, pending.requested_by, pending.key, null, true);
+  if (pending) await routeAiApplyTicket(applicationId, pending.requested_by, pending.key, null, true,
+    undefined, undefined, undefined, "system");
 }
 
 // The claims endpoint authenticates the PC and validates its advertised registry first.
@@ -390,7 +408,7 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
   if (!pending) return false;
   try {
     const result = await routeAiApplyTicket(pending.applicationId, pending.actor, "reset-pickup:" + pending.runId,
-      pending.workerId, false, false, undefined, { runId: pending.runId, createdAt: pending.createdAt, dispatching: true });
+      pending.workerId, false, false, undefined, { runId: pending.runId, createdAt: pending.createdAt, dispatching: true }, "system");
     return Boolean(result.requestId && result.reason === null);
   } catch (error) {
     // Another eligible PC or a staff action may have consumed this exact intent.

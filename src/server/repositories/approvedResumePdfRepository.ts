@@ -3,6 +3,7 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 import { applicationUpdateStatement, type ApplicationRow, type UpdateApplicationInput } from "./applicationsRepository";
 import { approvedPdfArchiveSql } from "./applicationResumeExportsRepository";
+import { isTicketEventRecordingAvailable } from "@/server/services/aiApplyAgents/ticketEvents";
 
 export function resumePdfJobsAvailable() {
   return queryOne<{ installed: boolean }>(
@@ -78,10 +79,11 @@ export async function publishStagedResumePdf(input: PublishPdf) {
     return { published: Boolean(receipt), retained: receipt?.retained === true, application: undefined };
   }
 
+  const recordTicketEvents = await isTicketEventRecordingAvailable();
   const next = applicationUpdateStatement(input.applicationId, input.advance.updates, {
     stage: input.stage, reviewStatus: input.advance.previousReviewStatus,
     approvedPdf: { versionId: input.versionId, revision: input.revision, hash: input.hash },
-  });
+  }, recordTicketEvents);
   const connection = sql();
   const guardManualApply = isAiApplyQueueEnabled() && input.advance.updates.ae_stage === "applied";
   const outputs = await connection.transaction<any>([

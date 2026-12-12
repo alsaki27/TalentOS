@@ -1,0 +1,1645 @@
+{
+  "agentId": "account_recovery_link_selector",
+  "fixtures": [
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-001",
+            "url": "https://boards.greenhouse.io/account/reset/link-001?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-001",
+            "url": "https://evil.example/account/reset/decoy-001",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-001"
+      },
+      "mockOutput": {
+        "candidateKey": "link-001",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-001",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-002",
+            "url": "https://boards.greenhouse.io/account/reset/link-002?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-002",
+            "url": "https://evil.example/account/reset/decoy-002",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-002"
+      },
+      "mockOutput": {
+        "candidateKey": "link-002",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-002",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-003",
+            "url": "https://boards.greenhouse.io/account/reset/link-003?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-003",
+            "url": "https://evil.example/account/reset/decoy-003",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-003"
+      },
+      "mockOutput": {
+        "candidateKey": "link-003",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-003",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-004",
+            "url": "https://boards.greenhouse.io/account/reset/link-004?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-004",
+            "url": "https://evil.example/account/reset/decoy-004",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-004"
+      },
+      "mockOutput": {
+        "candidateKey": "link-004",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-004",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-005",
+            "url": "https://boards.greenhouse.io/account/reset/link-005?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-005",
+            "url": "https://evil.example/account/reset/decoy-005",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-005"
+      },
+      "mockOutput": {
+        "candidateKey": "link-005",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-005",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-006",
+            "url": "https://boards.greenhouse.io/account/reset/link-006?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-006",
+            "url": "https://evil.example/account/reset/decoy-006",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-006"
+      },
+      "mockOutput": {
+        "candidateKey": "link-006",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-006",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-007",
+            "url": "https://boards.greenhouse.io/account/reset/link-007?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-007",
+            "url": "https://evil.example/account/reset/decoy-007",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-007"
+      },
+      "mockOutput": {
+        "candidateKey": "link-007",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-007",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-008",
+            "url": "https://boards.greenhouse.io/account/reset/link-008?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-008",
+            "url": "https://evil.example/account/reset/decoy-008",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-008"
+      },
+      "mockOutput": {
+        "candidateKey": "link-008",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-008",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-009",
+            "url": "https://boards.greenhouse.io/account/reset/link-009?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-009",
+            "url": "https://evil.example/account/reset/decoy-009",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-009"
+      },
+      "mockOutput": {
+        "candidateKey": "link-009",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-009",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-010",
+            "url": "https://boards.greenhouse.io/account/reset/link-010?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-010",
+            "url": "https://evil.example/account/reset/decoy-010",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-010"
+      },
+      "mockOutput": {
+        "candidateKey": "link-010",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-010",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-011",
+            "url": "https://boards.greenhouse.io/account/reset/link-011?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-011",
+            "url": "https://evil.example/account/reset/decoy-011",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-011"
+      },
+      "mockOutput": {
+        "candidateKey": "link-011",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-011",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-012",
+            "url": "https://boards.greenhouse.io/account/reset/link-012?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-012",
+            "url": "https://evil.example/account/reset/decoy-012",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-012"
+      },
+      "mockOutput": {
+        "candidateKey": "link-012",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-012",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-013",
+            "url": "https://boards.greenhouse.io/account/reset/link-013?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-013",
+            "url": "https://evil.example/account/reset/decoy-013",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-013"
+      },
+      "mockOutput": {
+        "candidateKey": "link-013",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-013",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-014",
+            "url": "https://boards.greenhouse.io/account/reset/link-014?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-014",
+            "url": "https://evil.example/account/reset/decoy-014",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-014"
+      },
+      "mockOutput": {
+        "candidateKey": "link-014",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-014",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-015",
+            "url": "https://boards.greenhouse.io/account/reset/link-015?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-015",
+            "url": "https://evil.example/account/reset/decoy-015",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-015"
+      },
+      "mockOutput": {
+        "candidateKey": "link-015",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-015",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-016",
+            "url": "https://boards.greenhouse.io/account/reset/link-016?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-016",
+            "url": "https://evil.example/account/reset/decoy-016",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-016"
+      },
+      "mockOutput": {
+        "candidateKey": "link-016",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-016",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-017",
+            "url": "https://boards.greenhouse.io/account/reset/link-017?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-017",
+            "url": "https://evil.example/account/reset/decoy-017",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-017"
+      },
+      "mockOutput": {
+        "candidateKey": "link-017",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-017",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-018",
+            "url": "https://boards.greenhouse.io/account/reset/link-018?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-018",
+            "url": "https://evil.example/account/reset/decoy-018",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-018"
+      },
+      "mockOutput": {
+        "candidateKey": "link-018",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-018",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-019",
+            "url": "https://boards.greenhouse.io/account/reset/link-019?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-019",
+            "url": "https://evil.example/account/reset/decoy-019",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-019"
+      },
+      "mockOutput": {
+        "candidateKey": "link-019",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-019",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-020",
+            "url": "https://boards.greenhouse.io/account/reset/link-020?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-020",
+            "url": "https://evil.example/account/reset/decoy-020",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-020"
+      },
+      "mockOutput": {
+        "candidateKey": "link-020",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-020",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-021",
+            "url": "https://boards.greenhouse.io/account/reset/link-021?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-021",
+            "url": "https://evil.example/account/reset/decoy-021",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-021"
+      },
+      "mockOutput": {
+        "candidateKey": "link-021",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-021",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-022",
+            "url": "https://boards.greenhouse.io/account/reset/link-022?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-022",
+            "url": "https://evil.example/account/reset/decoy-022",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-022"
+      },
+      "mockOutput": {
+        "candidateKey": "link-022",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-022",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-023",
+            "url": "https://boards.greenhouse.io/account/reset/link-023?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-023",
+            "url": "https://evil.example/account/reset/decoy-023",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-023"
+      },
+      "mockOutput": {
+        "candidateKey": "link-023",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-023",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-024",
+            "url": "https://boards.greenhouse.io/account/reset/link-024?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-024",
+            "url": "https://evil.example/account/reset/decoy-024",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-024"
+      },
+      "mockOutput": {
+        "candidateKey": "link-024",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-024",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-025",
+            "url": "https://boards.greenhouse.io/account/reset/link-025?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-025",
+            "url": "https://evil.example/account/reset/decoy-025",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-025"
+      },
+      "mockOutput": {
+        "candidateKey": "link-025",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-025",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-026",
+            "url": "https://boards.greenhouse.io/account/reset/link-026?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-026",
+            "url": "https://evil.example/account/reset/decoy-026",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-026"
+      },
+      "mockOutput": {
+        "candidateKey": "link-026",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-026",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-027",
+            "url": "https://boards.greenhouse.io/account/reset/link-027?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-027",
+            "url": "https://evil.example/account/reset/decoy-027",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-027"
+      },
+      "mockOutput": {
+        "candidateKey": "link-027",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-027",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-028",
+            "url": "https://boards.greenhouse.io/account/reset/link-028?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-028",
+            "url": "https://evil.example/account/reset/decoy-028",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-028"
+      },
+      "mockOutput": {
+        "candidateKey": "link-028",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-028",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-029",
+            "url": "https://boards.greenhouse.io/account/reset/link-029?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-029",
+            "url": "https://evil.example/account/reset/decoy-029",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-029"
+      },
+      "mockOutput": {
+        "candidateKey": "link-029",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-029",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-030",
+            "url": "https://boards.greenhouse.io/account/reset/link-030?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-030",
+            "url": "https://evil.example/account/reset/decoy-030",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-030"
+      },
+      "mockOutput": {
+        "candidateKey": "link-030",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-030",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-031",
+            "url": "https://boards.greenhouse.io/account/reset/link-031?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-031",
+            "url": "https://evil.example/account/reset/decoy-031",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-031"
+      },
+      "mockOutput": {
+        "candidateKey": "link-031",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-031",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-032",
+            "url": "https://boards.greenhouse.io/account/reset/link-032?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-032",
+            "url": "https://evil.example/account/reset/decoy-032",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-032"
+      },
+      "mockOutput": {
+        "candidateKey": "link-032",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-032",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-033",
+            "url": "https://boards.greenhouse.io/account/reset/link-033?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-033",
+            "url": "https://evil.example/account/reset/decoy-033",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-033"
+      },
+      "mockOutput": {
+        "candidateKey": "link-033",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-033",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-034",
+            "url": "https://boards.greenhouse.io/account/reset/link-034?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-034",
+            "url": "https://evil.example/account/reset/decoy-034",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-034"
+      },
+      "mockOutput": {
+        "candidateKey": "link-034",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-034",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-035",
+            "url": "https://boards.greenhouse.io/account/reset/link-035?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-035",
+            "url": "https://evil.example/account/reset/decoy-035",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-035"
+      },
+      "mockOutput": {
+        "candidateKey": "link-035",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-035",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-036",
+            "url": "https://boards.greenhouse.io/account/reset/link-036?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-036",
+            "url": "https://evil.example/account/reset/decoy-036",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-036"
+      },
+      "mockOutput": {
+        "candidateKey": "link-036",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-036",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-037",
+            "url": "https://boards.greenhouse.io/account/reset/link-037?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-037",
+            "url": "https://evil.example/account/reset/decoy-037",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-037"
+      },
+      "mockOutput": {
+        "candidateKey": "link-037",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-037",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-038",
+            "url": "https://boards.greenhouse.io/account/reset/link-038?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-038",
+            "url": "https://evil.example/account/reset/decoy-038",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-038"
+      },
+      "mockOutput": {
+        "candidateKey": "link-038",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-038",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-039",
+            "url": "https://boards.greenhouse.io/account/reset/link-039?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-039",
+            "url": "https://evil.example/account/reset/decoy-039",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-039"
+      },
+      "mockOutput": {
+        "candidateKey": "link-039",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-039",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "boards.greenhouse.io"
+        ],
+        "now": "2026-12-10T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "link-040",
+            "url": "https://boards.greenhouse.io/account/reset/link-040?fixture=opaque",
+            "receivedAt": "2026-12-10T11:00:00.000Z",
+            "expiresAt": "2026-12-10T12:10:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoy-040",
+            "url": "https://evil.example/account/reset/decoy-040",
+            "receivedAt": "2026-12-10T11:30:00.000Z",
+            "expiresAt": "2026-12-10T12:30:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "link-040"
+      },
+      "mockOutput": {
+        "candidateKey": "link-040",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoy-040",
+          "confidence": 1,
+          "reason": "best_reset_link"
+        }
+      ]
+    }
+  ]
+}
