@@ -5,7 +5,6 @@ import { backgroundDispatch } from "@/server/lib/waitUntil";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
-import { isAutomationEffective } from "./automationControls";
 import { buildAppliedApplicationUpdates } from "./applicationAppliedStage";
 import { BOUND, BOUND_JOINS, BrowserWorkerQueueError, leaseHash, workerHash } from "./browserWorkerQueueService";
 import { resolveBrowserSubmissionFacts, signSubmissionGrant, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider,
@@ -26,8 +25,10 @@ const bindingColumns = `s.id AS "attemptId", s.request_id AS "requestId", s.appl
 // Optional pilot scope. With the flag on and no IDs configured, every PC must
 // present a resolved AE review. UUID validation makes this SQL fragment inert
 // to malformed configuration instead of interpolating arbitrary environment text.
-function aeReviewScopeSql(alias: string, liveEnabled: boolean): string | null {
-  if (process.env.AE_LIVE_HANDOFF_ENABLED !== "true" || !liveEnabled) return null;
+// The review requirement is a safety gate: it follows the environment flag only,
+// so switching the live-help control off can never remove it.
+function aeReviewScopeSql(alias: string): string | null {
+  if (process.env.AE_LIVE_HANDOFF_ENABLED !== "true") return null;
   const raw = process.env.AE_LIVE_HANDOFF_WORKER_IDS?.trim();
   if (!raw) return "TRUE";
   const ids = raw.split(",").map(value => value.trim().toLowerCase());
@@ -77,7 +78,7 @@ export async function reserveEmployerBrowserAttempt(request: Request, requestId:
   // Recheck that exact raw snapshot inside the locked reservation statement.
   const checkedDigest = facts && (body.factsDigest === facts.factsDigest || body.factsDigest === facts.rawDigest)
     ? facts.rawDigest : null;
-  const aeScope = aeReviewScopeSql("q", await isAutomationEffective("ae_live_handoff"));
+  const aeScope = aeReviewScopeSql("q");
   const aeReviewGate = aeScope
     ? `WHEN (${aeScope}) AND NOT EXISTS (SELECT 1 FROM browser_handoff_tickets t WHERE t.request_id=q.id
         AND t.phase='review' AND t.status='resolved') THEN 'ae_review_required'` : "";
@@ -151,7 +152,7 @@ export async function reserveBrowserSubmission(request: Request, requestId: stri
   const worker = workerHash(request);
   const lease = leaseHash(request);
   const body = submissionSnapshot(requestId, input);
-  const aeScope = aeReviewScopeSql("q", await isAutomationEffective("ae_live_handoff"));
+  const aeScope = aeReviewScopeSql("q");
   const aeReviewGate = aeScope
     ? `AND (NOT (${aeScope}) OR EXISTS (SELECT 1 FROM browser_handoff_tickets t WHERE t.request_id=q.id
         AND t.phase='review' AND t.status='resolved'))` : "";
