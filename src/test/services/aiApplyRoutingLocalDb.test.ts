@@ -334,6 +334,15 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally { await client.query("ROLLBACK"); }
   });
 
+  it("records the routing event without dispatching an unsupported handler", async () => {
+    const fixture = await resetFixture("unsupported_open_control", false);
+    const event = (await db.client!.query(`SELECT id,event_type FROM ai_apply_ticket_events
+      WHERE application_id=$1 AND request_id=$2`, [fixture.ticket, fixture.run])).rows[0];
+    expect(event?.event_type).toBe("ticket_routed");
+    expect((await db.client!.query(`SELECT automation_id,status FROM ai_apply_outbox WHERE event_id=$1`, [event.id])).rows)
+      .toEqual([]);
+  });
+
   it("keeps a reviewed ticket visible when no PC has offered its candidate, then isolates a retried ticket and restores a real blocker", async () => {
     const manager=randomUUID(), grunter=randomUUID(), secondGrunter=randomUUID(), other=randomUUID(), inactive=randomUUID();
     await db.client!.query("INSERT INTO profiles(user_id,role,role_variant,is_active) VALUES($1,'manager',null,true),($2,'application_engineer','application_engineer_grunter',true),($3,'application_engineer','application_engineer_grunter',true),($4,'admin',null,true),($5,'application_engineer','application_engineer_grunter',false)",[manager,grunter,secondGrunter,other,inactive]);

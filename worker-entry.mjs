@@ -113,7 +113,7 @@ export default {
     })());
     // Durable AI Apply work is processed from the outbox, awaited in this Cron
     // invocation, and isolated from other minute tasks by Promise.allSettled.
-    if (isMinuteTick) tasks.push((async () => {
+    if (isMinuteTick && env?.AI_APPLY_AGENTS_ENABLED === "true") tasks.push((async () => {
       const response = await fetch(`${baseUrl}/api/cron/ai-apply-agents`, {
         method: "POST", signal: AbortSignal.timeout(75_000),
         headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },

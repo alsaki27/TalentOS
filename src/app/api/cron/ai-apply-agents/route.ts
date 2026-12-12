@@ -8,6 +8,10 @@ export async function POST(request: Request) {
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (process.env.AI_APPLY_AGENTS_ENABLED !== "true") {
+    return NextResponse.json({ status: "disabled", claimed: 0, done: 0, skipped: 0, retried: 0, failed: 0 },
+      { headers: { "Cache-Control": "no-store" } });
+  }
   try {
     const result = await dispatchAiApplyOutbox();
     return NextResponse.json({ status: "ok", ...result }, { headers: { "Cache-Control": "no-store" } });

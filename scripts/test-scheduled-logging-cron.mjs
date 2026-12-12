@@ -22,8 +22,8 @@ const context=vm.createContext({module,exports:module.exports,Request,Response,H
 });
 vm.runInContext(built.outputFiles[0].text,context);
 const worker=module.exports.default;
-const env={CRON_SECRET:"fixture-cron-secret",TALENTOS_BASE_URL:"https://talentos.test"};
-const invoke=async(cron,time)=>{calls.length=0;await worker.scheduled({cron,scheduledTime:Date.parse(time)},env);};
+const env={CRON_SECRET:"fixture-cron-secret",TALENTOS_BASE_URL:"https://talentos.test",AI_APPLY_AGENTS_ENABLED:"true"};
+const invoke=async(cron,time,callEnv=env)=>{calls.length=0;await worker.scheduled({cron,scheduledTime:Date.parse(time)},callEnv);};
 await invoke("0 23 * * *","2026-11-03T23:00:00Z");
 assert.equal(calls.length,1);
 assert.equal(calls[0].options.headers["X-Scheduled-Logging-Trigger"],"daily");
@@ -40,6 +40,9 @@ assert.ok(calls.some(c=>c.url.endsWith("/api/application-ai-workflows/dispatch")
 assert.ok(calls.some(c=>c.url.endsWith("/api/cron/job-agent-poll")),"existing Apify poll must remain scheduled");
 assert.equal(calls.filter(c=>c.url.endsWith("/api/cron/candidate-review-ai")).length,1,"extension AI recovery has an independent minute tick");
 assert.equal(calls.find(c=>c.url.endsWith("scheduled-candidate-logging")).options.headers["X-Scheduled-Logging-Trigger"],"tick");
+await invoke("* * * * *","2026-11-04T02:10:00Z",{...env,AI_APPLY_AGENTS_ENABLED:"false"});
+assert.ok(!calls.some(c=>c.url.endsWith("/api/cron/ai-apply-agents")),"AI Apply dispatch stays off until the owner enables it");
+assert.ok(calls.some(c=>c.url.endsWith("/api/cron/browser-handoffs")),"the independent browser-handoff expiry task remains scheduled");
 await invoke("0 18 * * *","2026-11-03T18:00:00Z");
 assert.ok(calls.some(c=>c.url.endsWith("/api/cron/job-agent")));
 assert.ok(!calls.some(c=>c.url.endsWith("scheduled-candidate-logging")));

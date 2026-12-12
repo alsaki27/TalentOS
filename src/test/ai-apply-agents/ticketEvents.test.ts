@@ -21,13 +21,13 @@ describe("AI Apply ticket timeline emitter", () => {
     expect(query.text).toContain("setting.mode <> 'off'");
     expect(query.text).toContain("ON CONFLICT (event_id, automation_id) DO NOTHING");
     expect(query.params[0]).toBe(event.applicationId);
-    expect(JSON.parse(String(query.params[9]))).toEqual(["ai_apply_answer_matcher", "ai_apply_answer_drafter", "ai_apply_blocker_triage"]);
+    expect(JSON.parse(String(query.params[9]))).toEqual(["ai_apply_answer_matcher", "ai_apply_blocker_triage"]);
   });
 
-  it("queues the posting screener only for a newly routed ticket", async () => {
+  it("records routing events before a supported agent subscription exists", async () => {
     const tx = { query: vi.fn(async (text: string, params: unknown[]) => ({ text, params })) } as unknown as TicketEventTransaction;
     const query = await emitTicketEvent(tx, { ...event, stage: "queued", eventType: "ticket_routed", payload: { source: "ai_apply_queue" } }) as unknown as { params: unknown[] };
-    expect(JSON.parse(String(query.params[9]))).toEqual(["ai_apply_posting_screener"]);
+    expect(JSON.parse(String(query.params[9]))).toEqual([]);
   });
 
   it("still appends events with no subscribers but queues no agent ids", async () => {
