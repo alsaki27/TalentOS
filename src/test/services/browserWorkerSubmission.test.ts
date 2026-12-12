@@ -130,7 +130,7 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
   let admin: Pool;
   beforeAll(async () => {
     const options = { host: "127.0.0.1", port: Number(process.env.AI_APPLY_TEST_PG_PORT ?? 55581),
-      database: "postgres", user: "talentos_queue_fixture", password: process.env.AI_APPLY_TEST_PG_PASSWORD, ssl: false };
+      database: process.env.AI_APPLY_TEST_PG_DATABASE ?? "postgres", user: "talentos_queue_fixture", password: process.env.AI_APPLY_TEST_PG_PASSWORD, ssl: false };
     admin = new Pool(options);
     expect((await admin.query("SHOW cluster_name")).rows[0].cluster_name).toBe("ai_queue_fixture");
     await admin.query("CREATE SCHEMA " + schema);
@@ -841,7 +841,7 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
       expect((await db.pool!.query("SELECT metadata->>'evidenceType' AS evidence FROM audit_logs WHERE entity_id=$1",[job.applicationId])).rows).toEqual([{evidence:"worker_browser"}]);
     } finally {vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES","[]");}
   });
-  it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT)("connects the built PC worker to the real receipt services through a synthetic partner", async () => {
+  it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT)("keeps the built PC worker at manual Review without calling the synthetic submission partner", async () => {
     const root = process.env.AI_APPLY_WORKER_TEST_ROOT!;
     const requireWorker = createRequire(join(root, "package.json"));
     const { createDedicatedBrowserWorker } = requireWorker("./dist/applications/dedicated-browser-worker");
@@ -886,14 +886,14 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD)("submission lifecycle on
       TALENTOS_DEDICATED_WORKER_KEY:bearer,TALENTOS_APPROVED_SUBMISSION_ENDPOINT:endpoint},{fetch:transport});
     const prepare = Object.assign(async (_profile:unknown,_job:unknown,bytes:Uint8Array) => {
       expect(Buffer.from(bytes).toString()).toBe(pdf);
-      return {status:"prepared",reason:"final_review_ready",resumeSelected:true,missingQuestions:[]};
+      return {status:"prepared",reason:"final_review_ready",resumeSelected:true,reviewTabRetained:true,missingQuestions:[]};
     },{managesExistingChromeLock:true});
     const events: {status:string}[] = [];
     await runDedicatedWorker({worker:pc,registry:{profiles:[profile]},mode:"linkedin",once:true,prepare,emit:(e:{status:string})=>events.push(e)});
-    expect(events.at(-1)?.status).toBe("submitted");
-    expect([sends,recordings]).toEqual([1,2]);
+    expect(events.at(-1)?.status).toBe("prepared");
+    expect([sends,recordings]).toEqual([0,0]);
     expect((await db.pool!.query("SELECT changed_by_name,source FROM application_stage_history WHERE application_id=$1",[job.applicationId])).rows)
-      .toEqual([{changed_by_name:"AI Auto Apply",source:"ai_auto_apply"}]);
+      .toEqual([]);
   });
   it("preserves ordinary preparation and returns an old worker's AI ticket for staff", async () => {
     const manual=await fixture("manual");

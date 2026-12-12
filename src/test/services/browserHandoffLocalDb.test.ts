@@ -23,13 +23,13 @@ it.skipIf(!explicitlyLocal)("claims, focuses, resumes a gate, and audits a real 
     await client.query(`CREATE SCHEMA ${schema}; SET search_path=${schema};
       CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text);
       CREATE TABLE candidates(id uuid PRIMARY KEY,name text);
-      CREATE TABLE jobs(id uuid PRIMARY KEY,title text,company text);
+      CREATE TABLE jobs(id uuid PRIMARY KEY,title text,company text,is_active boolean DEFAULT true);
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,assigned_to_user_id uuid,
         ae_stage text,application_stage text,applied_at timestamptz,ae_applied_at timestamptz,app_number integer,updated_at timestamptz DEFAULT now());
       CREATE TABLE browser_worker_queue_workers(id uuid PRIMARY KEY,credential_hash text,revoked_at timestamptz,label text);
       CREATE TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY,worker_id uuid,application_id uuid,candidate_id uuid,job_id uuid,
         status text,lease_token_hash text,lease_expires_at timestamptz,profile_version text,queue_lane text,
-        job_url text,browser_policy jsonb,attempt integer);`);
+        job_url text,browser_policy jsonb,attempt integer,result jsonb,created_at timestamptz DEFAULT now());`);
     await client.query(readFileSync("sql/neon_fixes/165_ae_live_browser_handoff.sql", "utf8"));
     const [aeId, otherAeId, candidateId, jobId, applicationId, workerId, requestId, gateKey] =
       Array.from({ length: 8 }, () => randomUUID());
