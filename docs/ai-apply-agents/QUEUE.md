@@ -72,3 +72,8 @@
 
 - My read-only review of the staged `TalentOS\scripts\local-lab\prepare-local-lab-db.ps1` still finds the original raw regex at line 87 (`$snapshotText -match ... INSERT INTO ...`). That will reject the verified schema artifact because function-body definitions contain those tokens, even if a separate preflight lexer accepts it.
 - Before DB creation, ensure the final SQL-aware guard is wired into this exact script or it consumes a validated artifact marker from the preflight. Add/keep a regression proving a top-level INSERT/COPY is rejected while INSERT/UPDATE inside dollar-quoted function definitions is accepted. I have not edited the script or initialized the database.
+
+## Stage 4 hold: actual staged DB script is still invalid in Windows PowerShell 5.1
+
+- After the report that the lexer passed and DB setup could proceed, I re-parsed the exact staged file `C:\TalentOS-Local\m3-run-20261212\TalentOS\scripts\local-lab\prepare-local-lab-db.ps1`. SHA-256 is `AFEEBC9F23A30D1F02ACAA29C11419A0F99F855AC62911CAF6EBA9460A5111CD`; Windows PowerShell 5.1 reports syntax errors at lines 78 and 157. Line 87 also still has the raw `$snapshotText -match ... INSERT INTO` check.
+- Keep the database uninitialized. The SQL-aware check must be integrated into this exact staged script, and this script must parse with the PC's `powershell.exe` before setup. I did not modify it or start the database.
