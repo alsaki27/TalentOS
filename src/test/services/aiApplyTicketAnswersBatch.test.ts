@@ -53,7 +53,7 @@ it("batches current runs, profiles, facts, and global answers while preserving q
 
   expect(result.get(app1)).toEqual({ candidateId: candidate1, questions: [choiceQuestion], runId: run1,
     missingQuestionChoices: [{ question: choiceQuestion, choices: ["Morning", "Evening"], ambiguousChoices: ["Evening"] }] });
-  expect(result.get(app2)).toEqual({ candidateId: candidate2, questions: [plainQuestion] });
+  expect(result.get(app2)).toEqual({ candidateId: candidate2, questions: [plainQuestion], runId: run2 });
   expect(fixtures.query).toHaveBeenCalledTimes(1);
   expect(fixtures.query.mock.calls[0][0]).toContain("a.id = ANY($1::uuid[])");
   expect(fixtures.query.mock.calls[0][0]).toContain("q.status = 'needs_human'");

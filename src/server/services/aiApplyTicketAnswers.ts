@@ -3,7 +3,7 @@ import {
   isApplicationFactUuid, parseApplicationFactDraft,
 } from "@/lib/candidateApplicationFacts";
 import { isGlobalApplicationAnswerQuestion } from "@/lib/globalApplicationAnswers";
-import { exactReportedOption, parseReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
+import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
 import { noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
@@ -13,6 +13,16 @@ import {
   listCandidateApplicationFacts, listCandidateApplicationFactsForCandidates, listGlobalApplicationAnswers,
   loadApplicationFactProfile, loadApplicationFactProfiles, pendingReportedQuestions,
 } from "./candidateApplicationFactsService";
+import { getAnswerMatcherSuggestionsForBatch, type AnswerMatcherBatchTask, type AnswerMatcherSourceValue } from "./aiApplyAgents/answerMatcherBatch";
+import type { AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
+
+export type AiTicketQuestionsResult = {
+  candidateId: string | null;
+  questions: string[];
+  runId?: string;
+  missingQuestionChoices?: ReportedQuestionChoices[];
+  answerMatches?: AiApplyAnswerMatchSuggestion[];
+};
 
 // Choose the latest attempt before testing its status. An old block must not grant
 // write access after a different PC takes the ticket or the posting changes.
@@ -67,14 +77,15 @@ export async function getAiTicketQuestions(applicationId: string) {
   const data = await ticketQuestions(applicationId);
   const choices = data?.choiceReports.filter(report => data.pending.includes(report.question)) ?? [];
   return { candidateId: data?.run.candidate_id ?? null, questions: data?.pending ?? [],
-    ...(data && choices.length ? { runId: data.run.id, missingQuestionChoices: choices } : {}),
+    ...(data && data.pending.length ? { runId: data.run.id } : {}),
+    ...(data && choices.length ? { missingQuestionChoices: choices } : {}),
   };
 }
 
 /** Return current answer-needed questions for many applications with bounded batch DB reads. */
 export async function getAiTicketQuestionsForApplications(applicationIds: readonly string[]) {
   const ids = [...new Set(applicationIds.filter(id => typeof id === "string" && id.trim()))];
-  if (!ids.length) return new Map<string, Awaited<ReturnType<typeof getAiTicketQuestions>>>();
+  if (!ids.length) return new Map<string, AiTicketQuestionsResult>();
   const batchCurrentBlock = currentBlock.replace("WHERE a.id = $1", "WHERE a.id = ANY($1::uuid[])");
   const runs = await query<{
     application_id: string; candidate_id: string; job_id: string; id: string; completed_at: string | Date;
@@ -83,7 +94,7 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
   }>(`${batchCurrentBlock.replace("SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,",
     "SELECT a.id AS application_id, a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,")}`,
   [ids]);
-  const results = new Map<string, Awaited<ReturnType<typeof getAiTicketQuestions>>>();
+  const results = new Map<string, AiTicketQuestionsResult>();
   if (!runs.length) return results;
 
   const candidateIds = [...new Set(runs.map(run => run.candidate_id))];
@@ -92,6 +103,7 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
     listCandidateApplicationFactsForCandidates(candidateIds),
     listGlobalApplicationAnswers(),
   ]);
+  const matcherTasks: AnswerMatcherBatchTask[] = [];
   for (const run of runs) {
     const profile = profiles.get(run.candidate_id);
     const candidateFacts = factsByCandidate.get(run.candidate_id) ?? [];
@@ -100,9 +112,43 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
     if (!questionData) continue;
     const choices = questionData.choiceReports.filter(report => questionData.pending.includes(report.question));
     if (!questionData.pending.length) continue;
-    results.set(run.application_id, { candidateId: run.candidate_id, questions: questionData.pending,
-      ...(choices.length ? { runId: run.id, missingQuestionChoices: choices } : {}),
+    results.set(run.application_id, { candidateId: run.candidate_id, questions: questionData.pending, runId: run.id,
+      ...(choices.length ? { missingQuestionChoices: choices } : {}),
     });
+
+    const now = Date.now();
+    const approvedFacts = candidateFacts.filter(fact => fact.reviewState === "approved" && fact.disposition === "known" &&
+      fact.section !== APPLICATION_PROFILE_NOTES_SECTION && fact.value !== null &&
+      (!fact.expiresAt || Date.parse(fact.expiresAt) > now)).slice(0, 200);
+    const activeGlobals = globalAnswers.filter(answer => answer.state === "active" && answer.value !== null).slice(0, 200);
+    if (!approvedFacts.length && !activeGlobals.length) continue;
+    const answerValues = new Map<string, AnswerMatcherSourceValue>();
+    for (const fact of approvedFacts) answerValues.set(fact.id, { value: fact.value!, valueKind: fact.valueKind,
+      question: fact.question, sourceType: "candidate_fact" });
+    for (const answer of activeGlobals) answerValues.set(answer.id, { value: answer.value!, valueKind: answer.valueKind,
+      question: answer.question, sourceType: "global_answer" });
+    matcherTasks.push({
+      applicationId: run.application_id,
+      candidateId: run.candidate_id,
+      runId: run.id,
+      input: {
+        questions: questionData.pending.map(question => {
+          const report = questionData.choiceReports.find(item => item.question === question);
+          return { question, ...(report ? { options: report.choices } : {}) };
+        }),
+        facts: approvedFacts.map(fact => ({ id: fact.id, question: fact.question, revision: fact.revision,
+          valueKind: fact.valueKind, value: fact.value! })),
+        globalAnswers: activeGlobals.map(answer => ({ id: answer.id, question: answer.question,
+          valueKind: answer.valueKind, revision: answer.revision })),
+      },
+      choices,
+      answerValues,
+    });
+  }
+  const answerMatches = await getAnswerMatcherSuggestionsForBatch(matcherTasks);
+  for (const [applicationId, matches] of answerMatches) {
+    const ticket = results.get(applicationId);
+    if (ticket && matches.length) results.set(applicationId, { ...ticket, answerMatches: matches });
   }
   return results;
 }

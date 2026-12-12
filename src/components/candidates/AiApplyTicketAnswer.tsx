@@ -9,6 +9,7 @@ import { APPLICATION_FACT_KINDS, type ApplicationFactValueKind } from "@/lib/can
 import { isGlobalApplicationAnswerQuestion } from "@/lib/globalApplicationAnswers";
 import { selectPendingTicketQuestion } from "@/lib/candidateAnswerNavigation";
 import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
+import { aiApplyAnswerMatcherRequest, type AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
 import { isSelectablePortalChoice, PortalAnswerChoices } from "./PortalAnswerChoices";
 
 const kindLabels: Record<ApplicationFactValueKind, string> = {
@@ -21,6 +22,7 @@ type InitialAnswerData = {
   runId: string | null;
   missingQuestionChoices: ReportedQuestionChoices[];
   canApplyGlobally: boolean;
+  answerMatches: AiApplyAnswerMatchSuggestion[];
 };
 
 type AiApplyTicketAnswerProps = {
@@ -33,27 +35,31 @@ type AiApplyTicketAnswerProps = {
   initialRunId?: string | null;
   initialMissingQuestionChoices?: ReportedQuestionChoices[];
   initialCanApplyGlobally?: boolean;
+  initialAnswerMatches?: AiApplyAnswerMatchSuggestion[];
 };
 
 export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, requestedQuestion,
   initialCandidateId, initialQuestions, initialRunId, initialMissingQuestionChoices, initialCanApplyGlobally,
+  initialAnswerMatches,
 }: AiApplyTicketAnswerProps) {
   const headingId = useId();
   const initialAnswerData = useRef<InitialAnswerData | null>(initialCandidateId !== undefined && initialQuestions !== undefined
     ? {
       candidateId: initialCandidateId, questions: initialQuestions, runId: initialRunId ?? null,
       missingQuestionChoices: initialMissingQuestionChoices ?? [], canApplyGlobally: initialCanApplyGlobally === true,
+      answerMatches: initialAnswerMatches ?? [],
     }
     : null);
   const hasInitialAnswerData = initialAnswerData.current !== null;
   const [questions, setQuestions] = useState<string[]>(() => initialAnswerData.current?.questions ?? []);
   const [portalOptions, setPortalOptions] = useState<ReportedQuestionChoices[]>(() => initialAnswerData.current?.missingQuestionChoices ?? []);
   const [runId, setRunId] = useState<string | null>(() => initialAnswerData.current?.runId ?? null);
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(() => selectPendingTicketQuestion(initialAnswerData.current?.questions ?? [], requestedQuestion));
   const [valueType, setValueType] = useState<ApplicationFactValueKind>("text");
   const [value, setValue] = useState("");
   const [reuseGlobally, setReuseGlobally] = useState(false);
   const [canApplyGlobally, setCanApplyGlobally] = useState(() => initialAnswerData.current?.canApplyGlobally === true);
+  const [answerMatches, setAnswerMatches] = useState<AiApplyAnswerMatchSuggestion[]>(() => initialAnswerData.current?.answerMatches ?? []);
   const [loading, setLoading] = useState(() => !hasInitialAnswerData);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -76,6 +82,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       setCanApplyGlobally(initial.canApplyGlobally);
       if (initial.candidateId !== candidateId) {
         setQuestions([]); setQuestion(""); setPortalOptions([]); setRunId(null);
+        setAnswerMatches([]);
         setError("The linked ticket belongs to a different candidate.");
         setLoading(false);
         return () => controller.abort();
@@ -84,6 +91,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       setQuestions(pending);
       setPortalOptions([...initial.missingQuestionChoices]);
       setRunId(initial.runId);
+      setAnswerMatches([...initial.answerMatches]);
       setQuestion(selectPendingTicketQuestion(pending, requestedQuestion));
       setValue(""); setValueType("text"); setReuseGlobally(false);
       setNotice(requestedQuestion && !pending.includes(requestedQuestion)
@@ -94,7 +102,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
     setLoading(true); setError("");
     setCanApplyGlobally(false);
     setQuestions([]); setQuestion("");
-    setPortalOptions([]); setRunId(null);
+    setPortalOptions([]); setRunId(null); setAnswerMatches([]);
     async function load() {
       try {
         const res = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
@@ -106,6 +114,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
         setQuestions(pending);
         setPortalOptions(Array.isArray(body.missingQuestionChoices) ? body.missingQuestionChoices : []);
         setRunId(typeof body.runId === "string" ? body.runId : null);
+        setAnswerMatches(Array.isArray(body.answerMatches) ? body.answerMatches : []);
         setCanApplyGlobally(body.canApplyGlobally === true);
         const selected = selectPendingTicketQuestion(pending,requestedQuestion);
         setQuestion(selected);
@@ -156,6 +165,25 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
     finally { sending.current = false; setSaving(false); }
   }
 
+  async function reuseApprovedMatch(match: AiApplyAnswerMatchSuggestion) {
+    if (sending.current || saving || !questions.includes(match.question) || match.question !== question ||
+      !runId || match.runId !== runId || (observed && (match.valueKind !== "option" ||
+        typeof match.answer !== "string" || !isSelectablePortalChoice(observed, match.answer)))) return;
+    sending.current = true; setSaving(true); setError(""); setNotice("");
+    try {
+      const requestBody = aiApplyAnswerMatcherRequest({ ...match, runId });
+      const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody) });
+      const body = await res.json();
+      if (!res.ok || body.approved !== true) throw new Error(body.error || "Could not reuse the approved answer.");
+      setQuestions(previous => previous.filter(item => item !== match.question));
+      setAnswerMatches(previous => previous.filter(item => item.question !== match.question));
+      setQuestion(""); setValue(""); setValueType("text"); setReuseGlobally(false);
+      setNotice(aiApplyTicketAnswerNotice(body, false));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not reuse the approved answer."); }
+    finally { sending.current = false; setSaving(false); }
+  }
+
   return <section ref={panel} tabIndex={-1} className="card" style={{ marginBottom: 16, scrollMarginTop: 80 }} aria-labelledby={headingId}>
     <h3 id={headingId}>AI Auto Apply questions{appNumber ? ` · A#${appNumber}` : ""}</h3>
     {loading && <p role="status">Loading questions…</p>}
@@ -169,6 +197,13 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
           setQuestion(e.target.value); setValue(""); setValueType("text"); setReuseGlobally(false); setError(""); setNotice("");
         }}><option value="">Select a question</option>{questions.map(q => <option key={q} value={q}>{q}</option>)}</select>
       </label>
+      {answerMatches.filter(match => match.question === question).map(match => <div key={`${match.question}:${match.sourceType}:${match.sourceQuestion}`}
+        style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
+        <strong>Approved answer match</strong>
+        <p>{String(match.answer)} <span className="muted">· from {match.sourceType === "global_answer" ? "the approved global answer library" : "this candidate’s approved facts"}</span></p>
+        <button type="button" className="btn-outline btn-sm" disabled={saving || !runId || match.runId !== runId}
+          onClick={() => void reuseApprovedMatch(match)}>Reuse approved answer</button>
+      </div>)}
       {question && <>
         {!observed && <label>Value type <select className="input" aria-label="Value type" value={valueType} disabled={saving} onChange={e => {
           setValueType(e.target.value as ApplicationFactValueKind); setValue("");

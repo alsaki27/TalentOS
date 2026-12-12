@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./page.module.css";
 import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
 import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
+import type { AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
 
 type Handoff = {
   id: string; phase: "gate"; reason: string; origin: string;
@@ -23,6 +24,7 @@ type AnswerTicket = {
   candidate_name: string; job_title: string; company_name: string;
   assigned_to_user_id: string | null; assignee_name?: string | null; questions?: string[];
   runId?: string; missingQuestionChoices?: ReportedQuestionChoices[];
+  answerMatches?: AiApplyAnswerMatchSuggestion[];
 };
 type Desk = { enabled: boolean; viewerId: string; canManageAssignments: boolean;
   handoffs: Handoff[]; reviewTickets: ReviewTicket[]; answerTickets: AnswerTicket[] };
@@ -142,7 +144,7 @@ export default function AeAssistPage() {
               appNumber={ticket.app_number} requestedQuestion={null}
               initialCandidateId={ticket.candidate_id} initialQuestions={ticket.questions ?? []}
               initialRunId={ticket.runId ?? null} initialMissingQuestionChoices={ticket.missingQuestionChoices ?? []}
-              initialCanApplyGlobally={desk.canManageAssignments} />}
+              initialCanApplyGlobally={desk.canManageAssignments} initialAnswerMatches={ticket.answerMatches ?? []} />}
       </article>)}
     </section>
     <section className={styles.section} aria-label="Live help tickets">

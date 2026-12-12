@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/applications/[id]/ai-apply-answer/route";
 
 const mocks = vi.hoisted(() => ({
-  requireCurrentUser: vi.fn(), queryOne: vi.fn(), getQuestions: vi.fn(), approve: vi.fn(),
+  requireCurrentUser: vi.fn(), queryOne: vi.fn(), execute: vi.fn(), getQuestions: vi.fn(), approve: vi.fn(),
 }));
 vi.mock("@/lib/auth", () => ({
   APPLICATION_WORKER_ROLES: ["admin", "manager", "application_engineer"],
@@ -10,7 +10,7 @@ vi.mock("@/lib/auth", () => ({
   hasRole: (profile: { role: string }, roles: string[]) => roles.includes(profile.role),
   requireCurrentUser: mocks.requireCurrentUser,
 }));
-vi.mock("@/server/db/neon", () => ({ queryOne: mocks.queryOne }));
+vi.mock("@/server/db/neon", () => ({ queryOne: mocks.queryOne, execute: mocks.execute }));
 vi.mock("@/server/services/aiApplyTicketAnswers", () => ({
   getAiTicketQuestions: mocks.getQuestions, approveAiTicketAnswer: mocks.approve,
 }));
@@ -34,6 +34,7 @@ beforeEach(() => {
   vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
   mocks.requireCurrentUser.mockResolvedValue(userContext(assignedAe, "application_engineer"));
   mocks.queryOne.mockResolvedValue({ assigned_to_user_id: assignedAe });
+  mocks.execute.mockResolvedValue({ rowCount: 1 });
   mocks.getQuestions.mockResolvedValue({ candidateId: "candidate", questions: ["Can work onsite?"] });
   mocks.approve.mockResolvedValue({ approved: true });
 });
@@ -78,4 +79,29 @@ it("allows candidate-scoped answers for the assigned AE and reserves global reus
   mocks.queryOne.mockResolvedValueOnce({ assigned_to_user_id: assignedAe });
   expect((await post({ question: "Can work onsite?", valueType: "boolean", answer: true, applyGlobally: true })).status).toBe(200);
   expect(mocks.approve).toHaveBeenCalledTimes(2);
+});
+
+it("accepts a matched-answer click only when its suggestion belongs to the same application and run", async () => {
+  const runId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const suggestionId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+  mocks.getQuestions.mockResolvedValue({ candidateId: "candidate", questions: ["Can work onsite?"], runId });
+  const response = await post({ question: "Can work onsite?", valueType: "boolean", answer: true,
+    runId, applyGlobally: false, answerMatchSuggestionId: suggestionId });
+
+  expect(response.status).toBe(200);
+  expect(mocks.queryOne).toHaveBeenNthCalledWith(2, expect.stringContaining("automation_id='ai_apply_answer_matcher'"),
+    [suggestionId, applicationId, runId]);
+  expect(mocks.approve).toHaveBeenCalledWith(applicationId, assignedAe,
+    { question: "Can work onsite?", valueType: "boolean", answer: true, runId, applyGlobally: false });
+  expect(mocks.execute).toHaveBeenCalledWith(expect.stringContaining("status='accepted'"),
+    [suggestionId, applicationId, runId, assignedAe]);
+});
+
+it("rejects stale matcher suggestions before saving the answer", async () => {
+  mocks.queryOne.mockResolvedValueOnce({ assigned_to_user_id: assignedAe }).mockResolvedValueOnce(null);
+  const response = await post({ question: "Can work onsite?", valueType: "boolean", answer: true,
+    runId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", applyGlobally: false,
+    answerMatchSuggestionId: "ffffffff-ffff-4fff-8fff-ffffffffffff" });
+  expect(response.status).toBe(409);
+  expect(mocks.approve).not.toHaveBeenCalled();
 });

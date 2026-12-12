@@ -23,9 +23,41 @@ real candidate data, mailboxes, browser portals, or password resets are used by 
 
 ## WP0 Harness, baseline and invariants — done
 
-- Commit(s): pending.
+- Commit(s): `83e8d0f9` (`ai-agents: WP0 harness and final-action invariant`); the remaining package work is uncommitted.
 - Files: `scripts/verify-ai-agents.sh`, `scripts/secret-scan-ai-agents.sh`, `scripts/eval-ai-apply-agents.ts`, `src/lib/ai/ai-apply-agents/navigationGuard.ts`, `src/test/ai-apply-agents/finalApplyInvariant.test.ts`.
 - Commands run: `npx vitest run src/test/ai-apply-agents/finalApplyInvariant.test.ts` → 1 file, 2 tests passed; `bash -n scripts/verify-ai-agents.sh scripts/secret-scan-ai-agents.sh` → passed; `bash scripts/verify-ai-agents.sh` (with a Bash `node` shim for this Windows-hosted shell) → exit 0; typecheck passed, lint passed with existing warnings, 1 test file/2 tests passed, cron fixture passed, offline evaluation passed with 0 fixtures, secret scan passed.
 - Eval: no AI fixtures yet; no provider calls made.
 - Not verified: loopback database integration and remote-URL rejection branch; no local disposable DB configured.
 - Notes / decisions: baseline and owner decisions recorded above. Graphify query of the existing 3,489-node graph identified AI routing/provider abstractions; source inspection remains authoritative for implementation. `tsx` is now a dev dependency so the offline evaluator is reproducible without `npx` downloading packages.
+
+## Implementation snapshot — 2026-12-12
+
+The requested agent packages are implemented on the two feature branches. All agent settings are seeded to `shadow`; no production migration, live provider call, Gmail access, live candidate data, portal account change, or application submission occurred.
+
+| Package | State | Runtime boundary |
+| --- | --- | --- |
+| WP0 harness and final-action invariant | Done | Offline verification; never calls a provider. |
+| WP1 catalog, routes, settings, run/suggestion store, admin settings API | Done | Migrations 173/174 are additive and idempotent; all eleven agents seed as `shadow`. Auto requires both an environment allowlist and an explicitly permitted agent. |
+| A1 posting screener | Done | Evaluates a pinned posting against approved candidate constraints; no queue hold or application action. |
+| A2 answer matcher | Done | Suggestion only; AE must click the existing answer reuse action. Poll refreshes share a bounded cache/in-flight request. |
+| A3 answer drafter | Done | Sourced draft only; personal questions require candidate input. |
+| A4 question writer / A5 reply parser | Done | Synthetic question/reply handling only; no Gmail read/send integration and no automatic fact approval. |
+| A6 blocker triage | Done | Classifies a stop and suggests a lane; does not close, retry, or resume a ticket. |
+| A7 form navigator | Done, shadow only | Lease-bound, redacted page model and guarded proposal. Server rejects LinkedIn/Indeed hosts, including country domains and subdomains. Worker never executes a proposal, including if the server says `auto`. |
+| A8 pre-Apply review checker | Done | Display-only discrepancy checks; no route to final Apply. |
+| A9 receipt matcher | Done | Evidence-only and bound to the selected application/company/portal; never changes application status. |
+| A10 lab digest | Done | Bounded workstation identifiers and aggregate counters only; deterministic AE-attention ordering, no live lab feed. |
+| A11 recovery link selector | Partial, non-executable | Suggests an opaque key among deterministic HTTPS/allowlisted/single-use/expiry-filtered links. LinkedIn/Indeed are hard-blocked. No Gmail fetch, redemption, password change, vault write, or verified sign-in. A one-use 10-minute redemption gate must be built before any reset execution. |
+
+### Verification on feature branches
+
+- TalentOS: `bash scripts/verify-ai-agents.sh` passed with a Windows Node shim and the loopback-only `AI_APPLY_TICKET_TEST_DB`. Typecheck passed; lint exited 0 with existing repository warnings; 22 test files / 123 tests passed; scheduled-cron fixture passed; secret scan passed. Migrations 173 and 174 were applied twice in a disposable loopback schema and verified to seed eleven shadow agents and twenty-two routes.
+- Worker: `npm run build` passed; Jest passed 83/83; synthetic form-navigator tests passed 8/8. The navigator tests confirm zero page mutations and no submit/final-Apply action, even when the server response says `auto`. The worker validator now also mirrors the server’s fill-fact role/state, select-control, sensitive resume-control, and submit-like-control checks.
+- Cross-review found no final-Apply path. The worker remains shadow-only; any later execution enablement still needs a separately reviewed implementation and lab validation.
+- Offline evaluation currently has zero fixtures. The parser/guard behavior is covered by unit tests, but there is not yet a scored golden-set evaluation for model quality. No provider was called.
+
+### Branch and rollout state
+
+- TalentOS: `codex/ai-agents-glm-20261212`, based on PR #168; WP0 is committed and the feature packages are uncommitted.
+- Worker: `codex/ai-agents-worker-20261212`, based on worker PR #8; the navigator package is uncommitted.
+- Neither branch has been pushed or opened as a new PR. Production still needs migrations 173/174, web deployment, and worker installation in that order. The real forwarded-mail test, lab-PC focus check, real-portal pilot, and end-to-end reset execution remain outstanding.

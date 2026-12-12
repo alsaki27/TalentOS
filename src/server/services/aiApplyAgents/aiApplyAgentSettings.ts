@@ -1,0 +1,89 @@
+import { queryOne, execute } from "@/server/db/neon";
+
+export const AI_APPLY_AGENT_IDS = [
+  "ai_apply_posting_screener",
+  "ai_apply_answer_matcher",
+  "ai_apply_answer_drafter",
+  "ai_apply_fact_request_writer",
+  "ai_apply_fact_reply_parser",
+  "ai_apply_blocker_triage",
+  "ai_apply_form_navigator",
+  "ai_apply_review_checker",
+  "ai_apply_receipt_matcher",
+  "ai_apply_lab_digest",
+  "account_recovery_link_selector",
+] as const;
+
+export type AiApplyAgentId = (typeof AI_APPLY_AGENT_IDS)[number];
+export type AiApplyAgentMode = "off" | "shadow" | "suggest" | "auto";
+
+const AUTO_ALLOWED = new Set<AiApplyAgentId>([
+  "ai_apply_posting_screener",
+  "ai_apply_answer_matcher",
+  "ai_apply_fact_request_writer",
+  "ai_apply_fact_reply_parser",
+  "ai_apply_blocker_triage",
+  "ai_apply_form_navigator",
+  "ai_apply_receipt_matcher",
+  "ai_apply_lab_digest",
+  "account_recovery_link_selector",
+]);
+
+export interface AiApplyAgentSetting {
+  automation_id: AiApplyAgentId;
+  mode: AiApplyAgentMode;
+  auto_min_confidence: number | null;
+}
+
+export function isAiApplyAgentId(value: string): value is AiApplyAgentId {
+  return (AI_APPLY_AGENT_IDS as readonly string[]).includes(value);
+}
+
+export function isAutoAllowed(id: AiApplyAgentId): boolean {
+  return AUTO_ALLOWED.has(id);
+}
+
+/** Deployment owner controls this allowlist; admin UI changes cannot activate auto mode by themselves. */
+export function isAutoModeApproved(id: AiApplyAgentId): boolean {
+  const approved = (process.env.AI_APPLY_AGENT_AUTO_APPROVED_IDS ?? "")
+    .split(",").map((value) => value.trim()).filter(Boolean);
+  return approved.includes(id);
+}
+
+export function validateAgentMode(id: AiApplyAgentId, mode: AiApplyAgentMode): string | null {
+  if (mode === "auto" && !isAutoAllowed(id)) return "This agent is not allowed to run in auto mode.";
+  if (mode === "auto" && !isAutoModeApproved(id)) return "Auto mode requires owner approval in AI_APPLY_AGENT_AUTO_APPROVED_IDS.";
+  return null;
+}
+
+export async function getAiApplyAgentSetting(id: AiApplyAgentId): Promise<AiApplyAgentSetting> {
+  const row = await queryOne<AiApplyAgentSetting>(
+    `SELECT automation_id, mode, auto_min_confidence
+       FROM ai_apply_agent_settings WHERE automation_id = $1`,
+    [id],
+  );
+  // Fail closed if migration 174 has not been applied or a row is missing.
+  return row ?? { automation_id: id, mode: "off", auto_min_confidence: null };
+}
+
+export async function setAiApplyAgentSetting(
+  id: AiApplyAgentId,
+  mode: AiApplyAgentMode,
+  autoMinConfidence: number | null,
+  updatedBy: string,
+): Promise<AiApplyAgentSetting> {
+  const invalidMode = validateAgentMode(id, mode);
+  if (invalidMode) throw new Error(invalidMode);
+  if (autoMinConfidence !== null && (!Number.isFinite(autoMinConfidence) || autoMinConfidence < 0 || autoMinConfidence > 1)) {
+    throw new Error("auto_min_confidence must be between 0 and 1.");
+  }
+  await execute(
+    `INSERT INTO ai_apply_agent_settings (automation_id, mode, auto_min_confidence, updated_by, updated_at)
+     VALUES ($1, $2, $3, $4, now())
+     ON CONFLICT (automation_id) DO UPDATE
+       SET mode = EXCLUDED.mode, auto_min_confidence = EXCLUDED.auto_min_confidence,
+           updated_by = EXCLUDED.updated_by, updated_at = now()`,
+    [id, mode, autoMinConfidence, updatedBy],
+  );
+  return { automation_id: id, mode, auto_min_confidence: autoMinConfidence };
+}

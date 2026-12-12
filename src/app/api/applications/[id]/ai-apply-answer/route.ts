@@ -3,7 +3,7 @@ import { APPLICATION_WORKER_ROLES, DESTRUCTIVE_MANAGER_ROLES, hasRole, requireCu
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { isApplicationFactUuid } from "@/lib/candidateApplicationFacts";
 import { assertQueueOperatorOrigin, queueResponse } from "@/app/api/browser-worker/v3/_http";
-import { queryOne } from "@/server/db/neon";
+import { execute, queryOne } from "@/server/db/neon";
 import { BrowserWorkerQueueError } from "@/server/services/browserWorkerQueueService";
 import { readPrepareJson } from "@/server/services/browserWorkerPrepareService";
 import { approveAiTicketAnswer, getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
@@ -45,10 +45,40 @@ export function POST(request: Request, { params }: Params) {
     checkTicket(params.id);
     const canApplyGlobally = await assertAnswerAccess(params.id, context.user.id, context.profile);
     const input = await readPrepareJson(request);
+    let answerInput = input;
+    let matchSuggestionId: string | null = null;
+    if (input && typeof input === "object" && !Array.isArray(input) &&
+        Object.prototype.hasOwnProperty.call(input, "answerMatchSuggestionId")) {
+      const body = input as Record<string, unknown>;
+      if (body.applyGlobally === true) throw new BrowserWorkerQueueError(400, "A matched answer can only be saved for this candidate.");
+      if (!isApplicationFactUuid(body.answerMatchSuggestionId) || !isApplicationFactUuid(body.runId)) {
+        throw new BrowserWorkerQueueError(400, "The answer match is not bound to a valid current run.");
+      }
+      const currentSuggestion = await queryOne<{ id: string }>(
+        `SELECT id FROM ai_apply_agent_suggestions
+          WHERE id=$1 AND application_id=$2 AND run_id=$3
+            AND automation_id='ai_apply_answer_matcher' AND status='proposed'`,
+        [body.answerMatchSuggestionId, params.id, body.runId],
+      );
+      if (!currentSuggestion) throw new BrowserWorkerQueueError(409, "This answer suggestion is no longer available. Refresh the ticket.");
+      matchSuggestionId = body.answerMatchSuggestionId;
+      const { answerMatchSuggestionId: _suggestionId, ...stripped } = body;
+      answerInput = stripped;
+    }
     if (input && typeof input === "object" && !Array.isArray(input) &&
         (input as Record<string, unknown>).applyGlobally === true && !canApplyGlobally) {
       throw new BrowserWorkerQueueError(403, "Only managers and admins can save an answer for global reuse.");
     }
-    return NextResponse.json(await approveAiTicketAnswer(params.id, context.user.id, input));
+    const result = await approveAiTicketAnswer(params.id, context.user.id, answerInput);
+    if (matchSuggestionId && result.approved === true && answerInput && typeof answerInput === "object" &&
+        typeof (answerInput as Record<string, unknown>).runId === "string") {
+      await execute(
+        `UPDATE ai_apply_agent_suggestions SET status='accepted',decided_by=$4,decided_at=now()
+          WHERE id=$1 AND application_id=$2 AND run_id=$3
+            AND automation_id='ai_apply_answer_matcher' AND status='proposed'`,
+        [matchSuggestionId, params.id, (answerInput as Record<string, unknown>).runId, context.user.id],
+      ).catch(() => undefined);
+    }
+    return NextResponse.json(result);
   });
 }
