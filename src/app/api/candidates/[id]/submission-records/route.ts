@@ -3,6 +3,7 @@ import { ALL_USER_ROLES, MASTER_DATA_MANAGER_ROLES, requireCurrentUser } from "@
 import { assertStaffOperatorOrigin } from "@/app/api/browser-worker/v2/_http";
 import { SUBMISSION_UUID, type SubmissionView } from "@/lib/submissionRecords";
 import { listCandidateSubmissionRecords, rejectSubmissionAnswer } from "@/server/services/submissionRecordService";
+import { DismissalMigrationMissing } from "@/server/services/submissionSchema";
 import { approveSubmissionAnswer } from "@/server/services/candidateApplicationFactsService";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +46,10 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       error: "Could not verify this entry. Refresh and check for an existing answer or a full answer library in Overview.",
     }, { status: 409 });
     return NextResponse.json({ result }, { headers: { "Cache-Control": "private, no-store" } });
-  } catch {
+  } catch (cause) {
+    if (cause instanceof DismissalMigrationMissing) {
+      return NextResponse.json({ error: "Removing entries is not available until database migration 185 is applied." }, { status: 503 });
+    }
     return NextResponse.json({ error: "Could not review this entry. Refresh and try again." }, { status: 500 });
   }
 }

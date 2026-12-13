@@ -4,7 +4,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({ pool:null as Pool | null }));
 vi.mock("@/server/db/neon", () => ({ query:async (statement:string, values:unknown[]) =>
-  (await db.pool!.query(statement, values)).rows }));
+  (await db.pool!.query(statement, values)).rows,
+  queryOne:async (statement:string, values:unknown[]) => (await db.pool!.query(statement, values)).rows[0] ?? null }));
 import { auditSubmissionRecordObservations } from "@/server/services/submissionRecordAuditService";
 
 const url = process.env.SUBMISSION_AUDIT_TEST_DB;

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, PATCH } from "@/app/api/candidates/[id]/submission-records/route";
+import { DismissalMigrationMissing } from "@/server/services/submissionSchema";
 
 const mocks = vi.hoisted(() => ({
   requireCurrentUser: vi.fn(), approveSubmissionAnswer: vi.fn(), rejectSubmissionAnswer: vi.fn(),
@@ -9,6 +10,7 @@ vi.mock("@/lib/auth", () => ({ requireCurrentUser: mocks.requireCurrentUser,
   MASTER_DATA_MANAGER_ROLES: ["admin", "manager"], ALL_USER_ROLES: ["staff", "manager", "admin"] }));
 vi.mock("@/server/services/candidateApplicationFactsService", () => mocks);
 vi.mock("@/server/services/submissionRecordService", () => mocks);
+vi.mock("@/server/services/submissionSchema", () => ({ DismissalMigrationMissing: class extends Error {} }));
 const id = crypto.randomUUID(), recordId = crypto.randomUUID(), reviewer = crypto.randomUUID();
 const url = `http://localhost/api/candidates/${id}/submission-records`;
 const params = { params: { id } };
@@ -40,6 +42,12 @@ describe("review API", () => {
     mocks.rejectSubmissionAnswer.mockResolvedValue(null);
     expect((await patch({ recordId, action:"reject" })).status).toBe(409);
     expect(mocks.rejectSubmissionAnswer).toHaveBeenCalledWith(id, recordId, reviewer);
+  });
+  it("explains that removal needs the migration instead of failing blindly", async () => {
+    mocks.rejectSubmissionAnswer.mockRejectedValue(new DismissalMigrationMissing());
+    const response = await patch({ recordId, action:"reject" });
+    expect(response.status).toBe(503);
+    expect((await response.json()).error).toMatch(/migration 185/);
   });
   it("validates review status filters", async () => {
     expect((await GET(new Request(url+"?status=bogus"), params)).status).toBe(400);

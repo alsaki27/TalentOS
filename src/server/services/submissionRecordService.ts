@@ -1,4 +1,5 @@
 import { query, queryOne } from "@/server/db/neon";
+import { DismissalMigrationMissing, dismissalColumnsReady } from "./submissionSchema";
 import { SENSITIVE_SUBMISSION_FIELD, submissionRecordHash, type SubmissionRecord, type SubmissionRecordInput, type SubmissionView } from "@/lib/submissionRecords";
 
 export const RECORDABLE_CANDIDATE_SQL = "status = 'active' AND COALESCE(pipeline_stage, 'not_started') NOT IN ('paused','placed','dropped')";
@@ -60,8 +61,8 @@ const SENSITIVE_PATTERN = SENSITIVE_SUBMISSION_FIELD.source.replaceAll("\\b", "\
 //  - duplicate:  the same question and answer (newest is shown; a verified one always wins)
 //  - dismissed:  removed by staff
 // Verified events are never hidden.
-const CLASSIFIED_SQL = String.raw`WITH base AS (
-    SELECT s.id, s.received_at, s.recorded_at, s.approved_at, s.dismissed_at, s.field_type,
+const classifiedSql = (dismissal: boolean) => String.raw`WITH base AS (
+    SELECT s.id, s.received_at, s.recorded_at, s.approved_at, ${dismissal ? "s.dismissed_at" : "NULL::timestamptz"} AS dismissed_at, s.field_type,
       md5(s.instance_id::text || '|' || s.page_url || '|' || s.page_title || '|' || s.field_key) AS field_ref,
       md5(${NORMALIZED_QUESTION("s")}) AS question_ref, md5(s.answer) AS answer_ref, ${UNUSED_SQL} AS unused
     FROM candidate_submission_records s WHERE s.candidate_id = $1
@@ -82,6 +83,7 @@ const CLASSIFIED_SQL = String.raw`WITH base AS (
 
 /** Hide an unverified entry and its exact duplicates. Nothing is deleted. */
 export async function rejectSubmissionAnswer(candidateId: string, recordId: string, userId: string) {
+  if (!(await dismissalColumnsReady())) throw new DismissalMigrationMissing();
   const rows = await query<{ id: string }>(
     String.raw`UPDATE candidate_submission_records s SET dismissed_at = now(), dismissed_by = $3::uuid
       FROM candidate_submission_records t
@@ -98,6 +100,8 @@ export async function listCandidateSubmissionRecords(candidateId: string, search
   status: "all" | "pending" | "verified" = "all", view: SubmissionView = "clean") {
   const candidate = await queryOne<{ id: string }>("SELECT id FROM candidates WHERE id=$1", [candidateId]);
   if (!candidate) return null;
+  const dismissal = await dismissalColumnsReady();
+  const CLASSIFIED_SQL = classifiedSql(dismissal);
   const filter = `($3='' OR s.question ILIKE $4 OR s.answer ILIKE $4 OR s.page_title ILIKE $4 OR s.page_url ILIKE $4)
     ${view === "clean" ? "AND c.hidden_reason IS NULL" : ""}
     ${status === "all" ? "" : status === "pending" ? "AND s.approved_at IS NULL" : "AND s.approved_at IS NOT NULL"}`;
@@ -108,7 +112,7 @@ export async function listCandidateSubmissionRecords(candidateId: string, search
     queryOne<{ total: string }>(`${CLASSIFIED_SQL} SELECT count(*)::text AS total ${join} WHERE ${filter}`, base),
     query<SubmissionRecord>(`${CLASSIFIED_SQL} SELECT s.id,s.event_id,s.candidate_id,s.instance_id,s.instance_name,s.question,s.answer,
       s.page_url,s.page_title,s.field_key,s.field_type,s.event_type,s.recorded_at,s.received_at,
-      s.approved_at,s.approved_by_name,s.approved_by_user_id,s.dismissed_at,c.hidden_reason,
+      s.approved_at,s.approved_by_name,s.approved_by_user_id,${dismissal ? "s.dismissed_at" : "NULL::timestamptz AS dismissed_at"},c.hidden_reason,
       p.display_name AS recorded_by_name ${join} LEFT JOIN profiles p ON p.user_id=s.recorded_by
       WHERE ${filter} ORDER BY s.received_at DESC,s.id DESC LIMIT $5 OFFSET $6`, [...base, pageSize, (page - 1) * pageSize]),
   ]);

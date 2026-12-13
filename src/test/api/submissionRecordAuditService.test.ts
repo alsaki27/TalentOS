@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("@/server/db/neon", () => mocks);
+vi.mock("@/server/services/submissionSchema", () => ({ dismissalColumnsReady: async () => true }));
 import { auditSubmissionRecordObservations } from "@/server/services/submissionRecordAuditService";
 
 describe("read-only submission history audit", () => {
@@ -23,6 +24,7 @@ describe("read-only submission history audit", () => {
     const [statement, params] = mocks.query.mock.calls[3];
     expect(statement).toContain("c.status='active'");
     expect(statement).toContain("length(s.answer) BETWEEN 1 AND 1500");
+    expect(statement).toContain("s.dismissed_at IS NULL");
     expect(statement).not.toMatch(/\b(?:INSERT|UPDATE|DELETE)\b/i);
     expect(params[0]).toBe("00000000-0000-4000-8000-000000000001");
   });

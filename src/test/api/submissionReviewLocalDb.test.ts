@@ -31,6 +31,7 @@ vi.mock("@/server/services/aiApplyStaffRecovery", () => ({ afterAiAnswerApproval
 import { approveSubmissionAnswer, listCandidateApplicationFacts } from "@/server/services/candidateApplicationFactsService";
 import { listCandidateSubmissionRecords, rejectSubmissionAnswer } from "@/server/services/submissionRecordService";
 import { resolveApplicationFacts } from "@/lib/candidateApplicationFacts";
+import { DismissalMigrationMissing, resetDismissalCheckForTests } from "@/server/services/submissionSchema";
 
 const candidate = crypto.randomUUID(), tidy = crypto.randomUUID(), reviewer = crypto.randomUUID(), other = crypto.randomUUID();
 const schema = "review_" + crypto.randomUUID().replaceAll("-", "");
@@ -203,6 +204,18 @@ describe.skipIf(process.env.RECORDER_LOCAL_DB_TEST !== "1")("staff review on Pos
       const count = Number((await db.pool!.query("SELECT count(*) FROM candidate_submission_records WHERE candidate_id=$1", [tidy])).rows[0].count);
       expect((await raw("")).total).toBe(count);
       expect((await clean("")).total).toBeLessThan(count);
+    });
+  });
+  describe("before migration 185 is applied", () => {
+    it("keeps reviewing and filtering, and refuses removal without touching data", async () => {
+      const id = await add("Pre-migration question", "text", "Kept");
+      await db.pool!.query("ALTER TABLE candidate_submission_records DROP COLUMN dismissed_at, DROP COLUMN dismissed_by");
+      resetDismissalCheckForTests();
+      const listed = await listCandidateSubmissionRecords(candidate, "Pre-migration", 1, 25, "all", "clean");
+      expect(listed?.records.map(r => [r.answer, r.dismissed_at, r.hidden_reason])).toEqual([["Kept", null, null]]);
+      await expect(rejectSubmissionAnswer(candidate, id, reviewer)).rejects.toBeInstanceOf(DismissalMigrationMissing);
+      expect(await approveSubmissionAnswer(candidate, id, reviewer)).toBe("approved");
+      expect((await db.pool!.query("SELECT 1 FROM candidate_submission_records WHERE id=$1", [id])).rowCount).toBe(1);
     });
   });
 });

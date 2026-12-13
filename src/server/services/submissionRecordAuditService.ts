@@ -1,5 +1,6 @@
 import { summarizeSubmissionObservations, type AuditedSubmissionEvent, type CandidateAuditIdentity } from "@/lib/submissionRecordAudit";
 import { query } from "@/server/db/neon";
+import { dismissalColumnsReady } from "./submissionSchema";
 
 const pageSize = 1000;
 const maxEvents = 50000;
@@ -35,6 +36,7 @@ export async function auditSubmissionRecordObservations(candidateId: string | nu
   }
   const events: AuditedSubmissionEvent[] = [];
   let cursor: string | null = null;
+  const removed = (await dismissalColumnsReady()) ? "AND s.dismissed_at IS NULL" : "";
   for (;;) {
     const batch: AuditedSubmissionEvent[] = await query<AuditedSubmissionEvent>(
       `SELECT s.id,s.candidate_id AS "candidateId",s.instance_id AS "instanceId",
@@ -45,7 +47,7 @@ export async function auditSubmissionRecordObservations(candidateId: string | nu
           AND ($1::uuid IS NULL OR s.candidate_id=$1::uuid)
           AND ($2::uuid IS NULL OR s.id>$2::uuid)
           AND length(s.answer) BETWEEN 1 AND 1500
-          AND s.dismissed_at IS NULL
+          ${removed}
         ORDER BY s.id LIMIT $3`, [candidateId, cursor, pageSize]);
     events.push(...batch);
     if (batch.length < pageSize) break;
