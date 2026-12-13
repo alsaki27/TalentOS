@@ -9,6 +9,9 @@ export interface SubmissionRecordInput {
 }
 export interface SubmissionRecord extends Omit<SubmissionRecordInput, "id"> {
   id: string; event_id: string; received_at: string; recorded_by_name: string | null;
+  approved_by_user_id: string | null;
+  approved_by_name: string | null;
+  approved_at: string | null;
 }
 
 export function parseSubmissionRecord(value: unknown): SubmissionRecordInput | null {

@@ -40,15 +40,24 @@ export async function saveSubmissionRecords(records: SubmissionRecordInput[], ac
   return { accepted, conflicts };
 }
 
-export async function listCandidateSubmissionRecords(candidateId: string, search: string, page: number, pageSize: number) {
+export async function rejectSubmissionAnswer(candidateId: string, recordId: string) {
+  return queryOne<{ id: string }>(
+    "DELETE FROM candidate_submission_records WHERE candidate_id=$1 AND id=$2 AND approved_at IS NULL RETURNING id",
+    [candidateId, recordId]);
+}
+
+export async function listCandidateSubmissionRecords(candidateId: string, search: string, page: number, pageSize: number,
+  status: "all" | "pending" | "verified" = "all") {
   const candidate = await queryOne<{ id: string }>("SELECT id FROM candidates WHERE id=$1", [candidateId]);
   if (!candidate) return null;
-  const filter = `candidate_id=$1 AND ($2='' OR question ILIKE $3 OR answer ILIKE $3 OR page_title ILIKE $3 OR page_url ILIKE $3)`;
+  const filter = `s.candidate_id=$1 AND ($2='' OR s.question ILIKE $3 OR s.answer ILIKE $3 OR s.page_title ILIKE $3 OR s.page_url ILIKE $3)
+    ${status === "all" ? "" : status === "pending" ? "AND s.approved_at IS NULL" : "AND s.approved_at IS NOT NULL"}`;
   const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
   const [counts, records] = await Promise.all([
-    queryOne<{ total: string }>(`SELECT count(*)::text AS total FROM candidate_submission_records WHERE ${filter}`, [candidateId, search, pattern]),
+    queryOne<{ total: string }>(`SELECT count(*)::text AS total FROM candidate_submission_records s WHERE ${filter}`, [candidateId, search, pattern]),
     query<SubmissionRecord>(`SELECT s.id,s.event_id,s.candidate_id,s.instance_id,s.instance_name,s.question,s.answer,
       s.page_url,s.page_title,s.field_key,s.field_type,s.event_type,s.recorded_at,s.received_at,
+      s.approved_at,s.approved_by_name,s.approved_by_user_id,
       p.display_name AS recorded_by_name FROM candidate_submission_records s LEFT JOIN profiles p ON p.user_id=s.recorded_by
       WHERE ${filter} ORDER BY s.received_at DESC,s.id DESC LIMIT $4 OFFSET $5`, [candidateId, search, pattern, pageSize, (page - 1) * pageSize]),
   ]);

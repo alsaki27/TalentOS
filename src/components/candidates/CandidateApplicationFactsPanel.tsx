@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
+import { fieldTypeLabel } from "@/lib/submissionAnswer";
 import {
   APPLICATION_FACT_DISPOSITIONS,
   APPLICATION_FACT_KINDS,
@@ -405,6 +406,11 @@ export function CandidateApplicationFactsPanel({
                             <p className={styles.answerText}>
                               {fact.value === null ? (fact.disposition === "declined" ? "Declined" : "Unknown") : formatApplicationFactValue(fact.value)}
                             </p>
+                            {fact.submissionReviews?.map(review => (
+                              <p key={review.fieldType} className={styles.answerMeta}>
+                                {fieldTypeLabel(review.fieldType)} · Verified by {review.approvedBy} · {new Date(review.approvedAt).toLocaleDateString()}
+                              </p>
+                            ))}
                             {warnings.length > 0 && <p className={styles.answerMeta}>{warnings.join(" · ")}</p>}
                             <details className={styles.answerMeta}>
                               <summary>Source and review</summary>

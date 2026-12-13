@@ -50,7 +50,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const candidateId = params.id.toLowerCase();
     const profile = await loadApplicationFactProfile(candidateId);
     if (!profile) return error("Candidate not found.", 404);
-    const facts = await listCandidateApplicationFacts(candidateId);
+    const facts = await listCandidateApplicationFacts(candidateId, undefined, true);
     const missingQuestions = await listMissingApplicationQuestions(candidateId, profile, facts);
     return NextResponse.json({ facts, missingQuestions }, { headers });
   } catch (cause) {

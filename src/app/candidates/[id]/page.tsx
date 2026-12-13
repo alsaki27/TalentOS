@@ -1260,7 +1260,7 @@ export default function CandidateProfilePage() {
       )}
 
       {activeTab === "Submission Records" && (
-        <CandidateSubmissionRecords key={id} candidateId={id} canManageKeys={me?.profile?.role === "admin"} />
+        <CandidateSubmissionRecords key={id} candidateId={id} canReview={isManager} canManageKeys={me?.profile?.role === "admin"} />
       )}
 
       {activeTab === "Training Audit" && (

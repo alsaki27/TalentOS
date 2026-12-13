@@ -19,6 +19,9 @@ describe.skipIf(process.env.RECORDER_LOCAL_DB_TEST !== "1")("recorder real local
       CREATE TABLE extension_api_keys(id uuid PRIMARY KEY,owner_user_id uuid,candidate_id uuid,scopes text[],revoked_at timestamptz);`);
     const migration=await readFile("sql/neon_fixes/148_candidate_submission_records.sql","utf8");
     await local.pool.query(migration); await local.pool.query(migration);
+    await local.pool.query("CREATE TABLE jobs(id uuid PRIMARY KEY)");
+    await local.pool.query(await readFile("sql/neon_fixes/136_candidate_application_facts.sql","utf8"));
+    await local.pool.query(await readFile("sql/neon_fixes/184_submission_answer_reviews.sql","utf8"));
     await local.pool.query("INSERT INTO candidates VALUES($1,'Synthetic candidate','active','not_started')",[candidate]);
     await local.pool.query("INSERT INTO profiles VALUES($1,'Synthetic staff',true)",[actor]);
     await local.pool.query("INSERT INTO extension_api_keys VALUES($1,$2,$3,ARRAY['extension:submission-records:write'],NULL)",[key,actor,candidate]);
