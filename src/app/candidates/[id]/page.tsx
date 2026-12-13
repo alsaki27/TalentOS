@@ -18,7 +18,7 @@ import { CANDIDATE_CITIZENSHIP_FIELDS, optTrackingEnabled, readCitizenship, type
 import { CandidateTimezoneCard } from "@/components/candidates/CandidateTimezoneCard";
 import { CandidateOptStatusPanel } from "@/components/candidates/CandidateOptStatusPanel";
 import { CandidateContractsPanel } from "@/components/candidates/CandidateContractsPanel";
-import { isCandidateContractRoleKey } from "@/lib/auth-edge";
+import { ALL_USER_ROLES, isCandidateContractRoleKey } from "@/lib/auth-edge";
 import { CandidateResumeParseSummary } from "@/components/candidates/CandidateResumeParseSummary";
 import { CandidateParsedResumeDetails as ParsedResults } from "@/components/candidates/CandidateParsedResumeDetails";
 import { getCandidateResumePreview } from "@/lib/candidateResumePreview";
@@ -444,6 +444,7 @@ export default function CandidateProfilePage() {
   const [markitdownAvailable, setMarkitdownAvailable] = useState<boolean | null>(null);
   const [me, setMe] = useState<{ profile?: { role?: string; role_key?: string } } | null>(null);
   const isManager = ["admin", "manager"].includes(me?.profile?.role ?? "");
+  const canReviewSubmissionRecords = ALL_USER_ROLES.includes(me?.profile?.role as (typeof ALL_USER_ROLES)[number]);
   const trackOpt = optTrackingEnabled(candidate?.is_citizen);
   const canAccessContractTab = isCandidateContractRoleKey(me?.profile?.role_key);
 
@@ -1260,7 +1261,7 @@ export default function CandidateProfilePage() {
       )}
 
       {activeTab === "Submission Records" && (
-        <CandidateSubmissionRecords key={id} candidateId={id} canReview={isManager} canManageKeys={me?.profile?.role === "admin"} />
+        <CandidateSubmissionRecords key={id} candidateId={id} canReview={canReviewSubmissionRecords} canManageKeys={me?.profile?.role === "admin"} />
       )}
 
       {activeTab === "Training Audit" && (
