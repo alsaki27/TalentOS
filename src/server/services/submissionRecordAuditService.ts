@@ -45,6 +45,7 @@ export async function auditSubmissionRecordObservations(candidateId: string | nu
           AND ($1::uuid IS NULL OR s.candidate_id=$1::uuid)
           AND ($2::uuid IS NULL OR s.id>$2::uuid)
           AND length(s.answer) BETWEEN 1 AND 1500
+          AND s.dismissed_at IS NULL
         ORDER BY s.id LIMIT $3`, [candidateId, cursor, pageSize]);
     events.push(...batch);
     if (batch.length < pageSize) break;

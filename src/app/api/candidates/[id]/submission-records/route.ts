@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ALL_USER_ROLES, MASTER_DATA_MANAGER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { assertStaffOperatorOrigin } from "@/app/api/browser-worker/v2/_http";
-import { SUBMISSION_UUID } from "@/lib/submissionRecords";
+import { SUBMISSION_UUID, type SubmissionView } from "@/lib/submissionRecords";
 import { listCandidateSubmissionRecords, rejectSubmissionAnswer } from "@/server/services/submissionRecordService";
 import { approveSubmissionAnswer } from "@/server/services/candidateApplicationFactsService";
 
@@ -15,10 +15,12 @@ export async function GET(request: Request, { params }: { params: { id: string }
   if (status !== "all" && status !== "pending" && status !== "verified") {
     return NextResponse.json({ error: "Invalid review status." }, { status: 400 });
   }
+  const view = search.get("view") ?? "clean";
+  if (view !== "clean" && view !== "all") return NextResponse.json({ error: "Invalid record view." }, { status: 400 });
   const page = Number(search.get("page") || 1), pageSize = Number(search.get("pageSize") || 25), q = search.get("q")?.trim() || "";
   if (!Number.isSafeInteger(page) || page < 1 || page > 100000 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100 || q.length > 200) return NextResponse.json({ error: "Invalid record filters." }, { status: 400 });
   try {
-    const result = await listCandidateSubmissionRecords(params.id, q, page, pageSize, status);
+    const result = await listCandidateSubmissionRecords(params.id, q, page, pageSize, status, view as SubmissionView);
     return result ? NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } }) : NextResponse.json({ error: "Candidate not found." }, { status: 404 });
   } catch { return NextResponse.json({ error: "Could not load submission records." }, { status: 500 }); }
 }
@@ -36,7 +38,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   try {
     const result = body.action === "approve"
       ? await approveSubmissionAnswer(params.id, body.recordId, context.profile.user_id)
-      : await rejectSubmissionAnswer(params.id, body.recordId) ? "deleted" : "unavailable";
+      : await rejectSubmissionAnswer(params.id, body.recordId, context.profile.user_id) ? "removed" : "unavailable";
     if (result === "unavailable") return NextResponse.json({ error: "This record is no longer pending. Refresh to see recent reviews." }, { status: 409 });
     if (result === "invalid") return NextResponse.json({ error: "This entry has no usable answer for the library." }, { status: 422 });
     if (result === "conflict") return NextResponse.json({

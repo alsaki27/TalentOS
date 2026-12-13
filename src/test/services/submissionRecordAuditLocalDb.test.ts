@@ -21,7 +21,7 @@ describe.skipIf(!url)("recorder audit on disposable loopback PostgreSQL", () => 
       CREATE TABLE jobs (id uuid PRIMARY KEY,is_active boolean,apply_url text,source_url text);
       CREATE TABLE candidate_application_facts (id uuid,candidate_id uuid,question_key text,review_state text,revision int);
       CREATE TABLE candidate_submission_records (id uuid,candidate_id uuid,instance_id uuid,question text,answer text,
-        page_url text,field_key text,field_type text,event_type text,recorded_at timestamptz);`);
+        page_url text,field_key text,field_type text,event_type text,recorded_at timestamptz,dismissed_at timestamptz);`);
     await db.pool.query("INSERT INTO candidates VALUES($1,'active','applying','right@example.com',NULL)",[candidate]);
     await db.pool.query("INSERT INTO jobs VALUES($1,true,'https://jobs.example.com/posting/1',NULL)",[job]);
     await db.pool.query(`INSERT INTO candidate_submission_records VALUES

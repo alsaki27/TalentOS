@@ -444,7 +444,7 @@ export async function approveSubmissionAnswer(candidateId: string, recordId: str
   const record = await queryOne<{
     id: string; question: string; answer: string; field_type: string; field_key: string; content_hash: string;
   }>(`SELECT id, question, answer, field_type, field_key, content_hash
-      FROM candidate_submission_records WHERE candidate_id=$1 AND id=$2 AND approved_at IS NULL`,
+      FROM candidate_submission_records WHERE candidate_id=$1 AND id=$2 AND approved_at IS NULL AND dismissed_at IS NULL`,
     [candidateId, recordId]);
   if (!record) return "unavailable";
   const { draft } = submissionAnswer(record);
@@ -456,7 +456,7 @@ export async function approveSubmissionAnswer(candidateId: string, recordId: str
   const statement = `WITH pending AS (
       SELECT s.id, s.field_type, COALESCE(NULLIF(trim(p.display_name), ''), p.user_id::text) AS reviewer
       FROM candidate_submission_records s JOIN profiles p ON p.user_id=$12::uuid AND p.is_active
-      WHERE s.candidate_id=$1 AND s.id=$14 AND s.content_hash=$15 AND s.approved_at IS NULL
+      WHERE s.candidate_id=$1 AND s.id=$14 AND s.content_hash=$15 AND s.approved_at IS NULL AND s.dismissed_at IS NULL
       FOR UPDATE OF s
     ), active AS (
       SELECT f.* FROM candidate_application_facts f

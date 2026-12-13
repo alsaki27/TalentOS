@@ -22,6 +22,7 @@ describe.skipIf(process.env.RECORDER_LOCAL_DB_TEST !== "1")("recorder real local
     await local.pool.query("CREATE TABLE jobs(id uuid PRIMARY KEY)");
     await local.pool.query(await readFile("sql/neon_fixes/136_candidate_application_facts.sql","utf8"));
     await local.pool.query(await readFile("sql/neon_fixes/184_submission_answer_reviews.sql","utf8"));
+    await local.pool.query(await readFile("sql/neon_fixes/185_submission_record_dismissal.sql","utf8"));
     await local.pool.query("INSERT INTO candidates VALUES($1,'Synthetic candidate','active','not_started')",[candidate]);
     await local.pool.query("INSERT INTO profiles VALUES($1,'Synthetic staff',true)",[actor]);
     await local.pool.query("INSERT INTO extension_api_keys VALUES($1,$2,$3,ARRAY['extension:submission-records:write'],NULL)",[key,actor,candidate]);
@@ -34,13 +35,14 @@ describe.skipIf(process.env.RECORDER_LOCAL_DB_TEST !== "1")("recorder real local
     expect(await saveSubmissionRecords([{...entry,answer:"Collision"}],actor,key)).toEqual({accepted:[],conflicts:[entry.id]});
     const second={...entry,instance_id:"ffffffff-ffff-4fff-8fff-ffffffffffff",instance_name:"Browser two",answer:""};
     expect((await saveSubmissionRecords([second],actor,key)).accepted).toEqual([entry.id]);
-    const result=await listCandidateSubmissionRecords(candidate,"",1,25);
+    const result=await listCandidateSubmissionRecords(candidate,"",1,25,"all","all");
     expect(result?.total).toBe(2);
     expect(result?.records.map(r=>r.answer).sort()).toEqual(["","Five years"]);
+    expect((await listCandidateSubmissionRecords(candidate,"",1,25))?.records.map(r=>r.answer)).toEqual(["Five years"]);
     expect((await listCandidateSubmissionRecords(candidate,"Five",1,25))?.total).toBe(1);
     await local.pool!.query("UPDATE extension_api_keys SET revoked_at=now() WHERE id=$1",[key]);
     const denied={...entry,id:"11111111-1111-4111-8111-111111111111"};
     expect(await saveSubmissionRecords([denied],actor,key)).toEqual({accepted:[],conflicts:[denied.id]});
-    expect((await listCandidateSubmissionRecords(candidate,"",1,25))?.total).toBe(2);
+    expect((await listCandidateSubmissionRecords(candidate,"",1,25,"all","all"))?.total).toBe(2);
   });
 });

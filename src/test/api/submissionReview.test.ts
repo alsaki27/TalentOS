@@ -39,12 +39,15 @@ describe("review API", () => {
   it("does not report a stale rejection as a success", async () => {
     mocks.rejectSubmissionAnswer.mockResolvedValue(null);
     expect((await patch({ recordId, action:"reject" })).status).toBe(409);
-    expect(mocks.rejectSubmissionAnswer).toHaveBeenCalledWith(id, recordId);
+    expect(mocks.rejectSubmissionAnswer).toHaveBeenCalledWith(id, recordId, reviewer);
   });
   it("validates review status filters", async () => {
     expect((await GET(new Request(url+"?status=bogus"), params)).status).toBe(400);
     mocks.listCandidateSubmissionRecords.mockResolvedValue({ records:[], total:0 });
     expect((await GET(new Request(url+"?status=verified"), params)).status).toBe(200);
-    expect(mocks.listCandidateSubmissionRecords).toHaveBeenCalledWith(id,"",1,25,"verified");
+    expect(mocks.listCandidateSubmissionRecords).toHaveBeenCalledWith(id,"",1,25,"verified","clean");
+    expect((await GET(new Request(url+"?view=all"), params)).status).toBe(200);
+    expect(mocks.listCandidateSubmissionRecords).toHaveBeenLastCalledWith(id,"",1,25,"all","all");
+    expect((await GET(new Request(url+"?view=bogus"), params)).status).toBe(400);
   });
 });
