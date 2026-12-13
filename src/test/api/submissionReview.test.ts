@@ -28,7 +28,7 @@ describe("review API", () => {
   it("uses the authenticated reviewer and stored values", async () => {
     mocks.approveSubmissionAnswer.mockResolvedValue("approved");
     expect((await patch({ recordId, action:"approve", userId:"forged", answer:"forged" })).status).toBe(200);
-    expect(mocks.requireCurrentUser).toHaveBeenCalledWith(["admin","manager"]);
+    expect(mocks.requireCurrentUser).toHaveBeenCalledWith(["staff","manager","admin"]);
     expect(mocks.approveSubmissionAnswer).toHaveBeenCalledWith(id, recordId, reviewer, undefined);
   });
   it("checks access, origin and valid IDs before mutations", async () => {
