@@ -17,6 +17,7 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
 import { noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
 import { query, queryOne, sql } from "@/server/db/neon";
+import { submissionAnswer } from "@/lib/submissionAnswer";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 
 const maxFacts = 500;
@@ -106,9 +107,22 @@ export async function loadApplicationFactProfiles(candidateIds: readonly string[
 export async function listCandidateApplicationFacts(
   candidateId: string,
   _jobId?: string,
+  includeSubmissionReviews = false,
 ): Promise<CandidateApplicationFact[]> {
+  // Review history is staff-only. Keep it out of worker and batch lookups.
+  const reviews = includeSubmissionReviews ? `, (
+    SELECT jsonb_agg(jsonb_build_object('fieldType', field_type, 'approvedBy', approved_by_name,
+      'approvedAt', approved_at) ORDER BY approved_at DESC)
+    FROM (
+      SELECT DISTINCT ON (field_type) field_type, approved_by_name, approved_at
+      FROM candidate_submission_records s
+      WHERE s.candidate_id = $1 AND s.application_fact_id = current_facts.id
+        AND s.application_fact_revision = current_facts.revision AND s.approved_at IS NOT NULL
+      ORDER BY field_type, approved_at DESC, s.id
+    ) latest_per_control
+  ) AS "submissionReviews"` : "";
   const facts = await query<FactRow>(
-    `SELECT * FROM (
+    `SELECT current_facts.*${reviews} FROM (
       SELECT DISTINCT ON (id) ${columns}
       FROM candidate_application_facts WHERE candidate_id = $1
       ORDER BY id, revision DESC
@@ -422,6 +436,73 @@ async function notifyApprovedFacts(candidateId: string,actor: string) {
   await deliverAiApplyStaffNotices({candidates:[candidateId], answersChanged:true});
   const { afterAiAnswerApproval } = await import('./aiApplyStaffRecovery');
   await afterAiAnswerApproval(candidateId,actor);
+}
+
+/** Link each observed control to the exact revision staff approved. Serialize
+ * with ordinary edits and lock the pending record against concurrent deletion. */
+export async function approveSubmissionAnswer(candidateId: string, recordId: string, userId: string) {
+  const record = await queryOne<{
+    id: string; question: string; answer: string; field_type: string; field_key: string; content_hash: string;
+  }>(`SELECT id, question, answer, field_type, field_key, content_hash
+      FROM candidate_submission_records WHERE candidate_id=$1 AND id=$2 AND approved_at IS NULL`,
+    [candidateId, recordId]);
+  if (!record) return "unavailable";
+  const { draft } = submissionAnswer(record);
+  if (!draft) return "invalid";
+
+  // Matching answers share a fact even when one came from a dropdown. Distinct
+  // answers from different controls remain separate and the existing resolver
+  // blocks ambiguous answers from automatic use. Never replace a staff edit.
+  const statement = `WITH pending AS (
+      SELECT s.id, s.field_type, COALESCE(NULLIF(trim(p.display_name), ''), p.user_id::text) AS reviewer
+      FROM candidate_submission_records s JOIN profiles p ON p.user_id=$12::uuid AND p.is_active
+      WHERE s.candidate_id=$1 AND s.id=$14 AND s.content_hash=$15 AND s.approved_at IS NULL
+      FOR UPDATE OF s
+    ), active AS (
+      SELECT f.* FROM candidate_application_facts f
+      WHERE f.candidate_id=$1 AND f.question_key=ANY($13::text[])
+        AND f.section <> '${APPLICATION_PROFILE_NOTES_SECTION}' AND f.review_state <> 'revoked'
+        AND NOT EXISTS (SELECT 1 FROM candidate_application_facts n WHERE n.id=f.id AND n.revision>f.revision)
+    ), matching AS (
+      SELECT f.id, f.revision FROM active f
+      WHERE f.review_state='approved' AND f.disposition='known' AND f.answer_value=$8::jsonb
+        AND (f.expires_at IS NULL OR f.expires_at>now())
+        AND (f.source_kind <> 'profile' OR EXISTS (
+          SELECT 1 FROM candidates c WHERE c.id=$1 AND btrim(to_jsonb(c)->>f.source_ref)=(f.answer_value #>> '{}')))
+      ORDER BY f.id LIMIT 1
+    ), created AS (
+      INSERT INTO candidate_application_facts (${writeColumns}, review_state, reviewed_by_user_id, reviewed_at)
+      SELECT ${writeValues}, 'approved', $12::uuid, now() FROM pending r
+      WHERE NOT EXISTS (SELECT 1 FROM matching)
+        AND (SELECT count(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$1) < ${maxFacts}
+        AND NOT EXISTS (
+          SELECT 1 FROM active f WHERE f.review_state <> 'approved' OR f.source_ref NOT LIKE 'submission-record:%'
+            OR NOT EXISTS (SELECT 1 FROM candidate_submission_records s
+              WHERE s.candidate_id=$1 AND s.application_fact_id=f.id AND s.application_fact_revision=f.revision
+                AND s.approved_at IS NOT NULL)
+            OR EXISTS (SELECT 1 FROM candidate_submission_records s
+              WHERE s.candidate_id=$1 AND s.application_fact_id=f.id AND s.application_fact_revision=f.revision
+                AND s.approved_at IS NOT NULL AND s.field_type=r.field_type)
+        )
+      RETURNING id, revision
+    ), selected AS (
+      SELECT id, revision FROM matching UNION ALL SELECT id, revision FROM created
+    )
+    UPDATE candidate_submission_records s SET approved_by_user_id=$12, approved_by_name=r.reviewer,
+      approved_at=now(), application_fact_id=f.id, application_fact_revision=f.revision
+    FROM pending r CROSS JOIN selected f WHERE s.id=r.id AND s.candidate_id=$1
+    RETURNING EXISTS(SELECT 1 FROM created) AS created`;
+  const [, rows] = await sql().transaction<{ created: boolean }[]>(tx => [
+    tx.query("SELECT id FROM candidates WHERE id=$1 FOR UPDATE", [candidateId]),
+    tx.query(statement, [...draftValues(candidateId, draft, userId), applicationQuestionAliases(draft.question),
+      recordId, record.content_hash]),
+  ]);
+  if (!rows.length) return "conflict";
+  if (rows[0].created) {
+    // Approval has committed. A downstream notification failure must not invite a duplicate review.
+    await notifyApprovedFacts(candidateId, userId).catch(() => console.error("[Submission review] Answer notification failed."));
+  }
+  return "approved";
 }
 
 export async function createApplicationFactDraft(

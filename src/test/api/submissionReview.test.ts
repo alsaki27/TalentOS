@@ -1,0 +1,50 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET, PATCH } from "@/app/api/candidates/[id]/submission-records/route";
+
+const mocks = vi.hoisted(() => ({
+  requireCurrentUser: vi.fn(), approveSubmissionAnswer: vi.fn(), rejectSubmissionAnswer: vi.fn(),
+  listCandidateSubmissionRecords: vi.fn(),
+}));
+vi.mock("@/lib/auth", () => ({ requireCurrentUser: mocks.requireCurrentUser,
+  MASTER_DATA_MANAGER_ROLES: ["admin", "manager"], ALL_USER_ROLES: ["staff", "manager", "admin"] }));
+vi.mock("@/server/services/candidateApplicationFactsService", () => mocks);
+vi.mock("@/server/services/submissionRecordService", () => mocks);
+const id = crypto.randomUUID(), recordId = crypto.randomUUID(), reviewer = crypto.randomUUID();
+const url = `http://localhost/api/candidates/${id}/submission-records`;
+const params = { params: { id } };
+function patch(body: object, origin = "http://localhost") {
+  return PATCH(new Request(url, { method: "PATCH", body: JSON.stringify(body), headers: { origin } }), params);
+}
+
+describe("review API", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("TALENTOS_BASE_URL", "http://localhost");
+    mocks.requireCurrentUser.mockResolvedValue({ context: { profile: { user_id: reviewer } } });
+  });
+  it("uses the authenticated reviewer and stored values", async () => {
+    mocks.approveSubmissionAnswer.mockResolvedValue("approved");
+    expect((await patch({ recordId, action:"approve", userId:"forged", answer:"forged" })).status).toBe(200);
+    expect(mocks.requireCurrentUser).toHaveBeenCalledWith(["admin","manager"]);
+    expect(mocks.approveSubmissionAnswer).toHaveBeenCalledWith(id, recordId, reviewer);
+  });
+  it("checks access, origin and valid IDs before mutations", async () => {
+    mocks.requireCurrentUser.mockResolvedValueOnce({ response:new Response(null,{status:403}) });
+    expect((await patch({ recordId, action:"reject" })).status).toBe(403);
+    expect((await patch({ recordId, action:"reject" }, "https://other.test")).status).toBe(403);
+    expect((await patch({ recordId:"invalid", action:"reject" })).status).toBe(400);
+    expect(mocks.rejectSubmissionAnswer).not.toHaveBeenCalled();
+  });
+  it("does not report a stale rejection as a success", async () => {
+    mocks.rejectSubmissionAnswer.mockResolvedValue(null);
+    expect((await patch({ recordId, action:"reject" })).status).toBe(409);
+    expect(mocks.rejectSubmissionAnswer).toHaveBeenCalledWith(id, recordId);
+  });
+  it("validates review status filters", async () => {
+    expect((await GET(new Request(url+"?status=bogus"), params)).status).toBe(400);
+    mocks.listCandidateSubmissionRecords.mockResolvedValue({ records:[], total:0 });
+    expect((await GET(new Request(url+"?status=verified"), params)).status).toBe(200);
+    expect(mocks.listCandidateSubmissionRecords).toHaveBeenCalledWith(id,"",1,25,"verified");
+  });
+});

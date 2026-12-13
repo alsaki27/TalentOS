@@ -38,6 +38,7 @@ export interface CandidateApplicationFact extends ApplicationFactDraft {
   reviewState: "draft" | "approved" | "revoked";
   reviewedBy: string | null;
   reviewedAt: string | null;
+  submissionReviews?: { fieldType: string; approvedBy: string; approvedAt: string }[] | null;
 }
 
 export type ApplicationFactBlockReason = "unknown" | "declined" | "expired" | "conflict" | "unreviewed";
