@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ALL_USER_ROLES, MASTER_DATA_MANAGER_ROLES, requireCurrentUser } from "@/lib/auth";
+import { ALL_USER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { assertStaffOperatorOrigin } from "@/app/api/browser-worker/v2/_http";
 import { SUBMISSION_RESOLUTIONS, SUBMISSION_UUID, type SubmissionResolution } from "@/lib/submissionRecords";
 import { listCandidateSubmissionRecords, rejectSubmissionAnswer } from "@/server/services/submissionRecordService";
@@ -25,7 +25,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
 }
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
-  const { context, response } = await requireCurrentUser(MASTER_DATA_MANAGER_ROLES);
+  const { context, response } = await requireCurrentUser(ALL_USER_ROLES);
   if (response) return response;
   try { assertStaffOperatorOrigin(request); }
   catch { return NextResponse.json({ error: "Same-origin operator request required." }, { status: 403 }); }
