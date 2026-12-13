@@ -43,13 +43,14 @@ const CODE = /^[a-z][a-z0-9_:-]{0,99}$/i;
 const SENSITIVE_KEY = /password|secret|token|email|phone|address|resume|answer|value|url|link|body|message|content|text|name|quote/i;
 const MAX_PAYLOAD_BYTES = 4096;
 const TABLE_CHECK_TTL_MS = 5 * 60 * 1000;
-let tableCheckAt = 0;
-let tableCheckKey = "";
-let tableCheckPromise: Promise<boolean> | null = null;
+interface TableCheck {
+  key: string;
+  at: number;
+  available: boolean;
+}
+let tableCheck: TableCheck | null = null;
 let warnedTableState = false;
-let candidateThreadCheckAt = 0;
-let candidateThreadCheckKey = "";
-let candidateThreadCheckPromise: Promise<boolean> | null = null;
+let candidateThreadCheck: TableCheck | null = null;
 let warnedCandidateThreadTable = false;
 
 /**
@@ -64,42 +65,40 @@ export async function isTicketEventRecordingAvailable(): Promise<boolean> {
   // Include DATABASE_URL because the local integration suites isolate a schema
   // through its URL search_path; production isolates use one stable URL.
   const cacheKey = process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL ?? "default";
-  if (tableCheckPromise && tableCheckKey === cacheKey && Date.now() - tableCheckAt < TABLE_CHECK_TTL_MS) {
-    return tableCheckPromise;
+  if (tableCheck?.key === cacheKey && Date.now() - tableCheck.at < TABLE_CHECK_TTL_MS) {
+    return tableCheck.available;
   }
-  tableCheckKey = cacheKey;
-  tableCheckAt = Date.now();
-  tableCheckPromise = (async () => {
-    try {
-      const row = await queryOne<{ events: string | null; outbox: string | null; settings: string | null;
-        idempotencyColumn: boolean; idempotencyIndex: boolean }>(
-        `SELECT to_regclass('ai_apply_ticket_events')::text AS events,
-                to_regclass('ai_apply_outbox')::text AS outbox,
-                to_regclass('ai_apply_agent_settings')::text AS settings,
-                EXISTS (SELECT 1 FROM pg_attribute
-                         WHERE attrelid=to_regclass('ai_apply_ticket_events')
-                           AND attname='idempotency_key' AND NOT attisdropped) AS "idempotencyColumn",
-                EXISTS (SELECT 1 FROM pg_index
-                         WHERE indexrelid=to_regclass('ai_apply_ticket_events_idempotency_key_idx')
-                           AND indrelid=to_regclass('ai_apply_ticket_events')
-                           AND indisunique AND indpred IS NOT NULL) AS "idempotencyIndex"`,
-      );
-      const available = Boolean(row?.events && row.outbox && row.settings && row.idempotencyColumn && row.idempotencyIndex);
-      if (!available && !warnedTableState) {
-        warnedTableState = true;
-        console.error("[AI Apply] Ticket event recording is enabled but required tables are missing; continuing without events.");
-      }
-      if (available) warnedTableState = false;
-      return available;
-    } catch {
-      if (!warnedTableState) {
-        warnedTableState = true;
-        console.error("[AI Apply] Ticket event table check failed; continuing without events.");
-      }
-      return false;
+  // Store only the result. A different Worker request must be able to run
+  // this check even if the request that started an earlier one was cancelled.
+  let available = false;
+  try {
+    const row = await queryOne<{ events: string | null; outbox: string | null; settings: string | null;
+      idempotencyColumn: boolean; idempotencyIndex: boolean }>(
+      `SELECT to_regclass('ai_apply_ticket_events')::text AS events,
+              to_regclass('ai_apply_outbox')::text AS outbox,
+              to_regclass('ai_apply_agent_settings')::text AS settings,
+              EXISTS (SELECT 1 FROM pg_attribute
+                       WHERE attrelid=to_regclass('ai_apply_ticket_events')
+                         AND attname='idempotency_key' AND NOT attisdropped) AS "idempotencyColumn",
+              EXISTS (SELECT 1 FROM pg_index
+                       WHERE indexrelid=to_regclass('ai_apply_ticket_events_idempotency_key_idx')
+                         AND indrelid=to_regclass('ai_apply_ticket_events')
+                         AND indisunique AND indpred IS NOT NULL) AS "idempotencyIndex"`,
+    );
+    available = Boolean(row?.events && row.outbox && row.settings && row.idempotencyColumn && row.idempotencyIndex);
+    if (!available && !warnedTableState) {
+      warnedTableState = true;
+      console.error("[AI Apply] Ticket event recording is enabled but required tables are missing; continuing without events.");
     }
-  })();
-  return tableCheckPromise;
+    if (available) warnedTableState = false;
+  } catch {
+    if (!warnedTableState) {
+      warnedTableState = true;
+      console.error("[AI Apply] Ticket event table check failed; continuing without events.");
+    }
+  }
+  tableCheck = { key: cacheKey, at: Date.now(), available };
+  return available;
 }
 
 /**
@@ -109,31 +108,28 @@ export async function isTicketEventRecordingAvailable(): Promise<boolean> {
 export async function isCandidateQuestionThreadStoreAvailable(): Promise<boolean> {
   if (!await isTicketEventRecordingAvailable()) return false;
   const cacheKey = process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL ?? "default";
-  if (candidateThreadCheckPromise && candidateThreadCheckKey === cacheKey &&
-      Date.now() - candidateThreadCheckAt < TABLE_CHECK_TTL_MS) return candidateThreadCheckPromise;
-  candidateThreadCheckKey = cacheKey;
-  candidateThreadCheckAt = Date.now();
-  candidateThreadCheckPromise = (async () => {
-    try {
-      const row = await queryOne<{ threads: string | null }>(
-        `SELECT to_regclass('ai_apply_candidate_question_threads')::text AS threads`,
-      );
-      const available = Boolean(row?.threads);
-      if (!available && !warnedCandidateThreadTable) {
-        warnedCandidateThreadTable = true;
-        console.error("[AI Apply] Candidate reply capture is enabled but its thread table is missing; continuing without reply events.");
-      }
-      if (available) warnedCandidateThreadTable = false;
-      return available;
-    } catch {
-      if (!warnedCandidateThreadTable) {
-        warnedCandidateThreadTable = true;
-        console.error("[AI Apply] Candidate reply thread table check failed; continuing without reply events.");
-      }
-      return false;
+  if (candidateThreadCheck?.key === cacheKey && Date.now() - candidateThreadCheck.at < TABLE_CHECK_TTL_MS) {
+    return candidateThreadCheck.available;
+  }
+  let available = false;
+  try {
+    const row = await queryOne<{ threads: string | null }>(
+      `SELECT to_regclass('ai_apply_candidate_question_threads')::text AS threads`,
+    );
+    available = Boolean(row?.threads);
+    if (!available && !warnedCandidateThreadTable) {
+      warnedCandidateThreadTable = true;
+      console.error("[AI Apply] Candidate reply capture is enabled but its thread table is missing; continuing without reply events.");
     }
-  })();
-  return candidateThreadCheckPromise;
+    if (available) warnedCandidateThreadTable = false;
+  } catch {
+    if (!warnedCandidateThreadTable) {
+      warnedCandidateThreadTable = true;
+      console.error("[AI Apply] Candidate reply thread table check failed; continuing without reply events.");
+    }
+  }
+  candidateThreadCheck = { key: cacheKey, at: Date.now(), available };
+  return available;
 }
 
 /**

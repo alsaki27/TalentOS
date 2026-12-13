@@ -59,6 +59,25 @@ describe("AI Apply ticket event feature gate", () => {
     expect(mocks.queryOne.mock.calls[0][0]).toContain("ai_apply_ticket_events_idempotency_key_idx");
   });
 
+  it("lets a stage save check the event tables while an earlier request's check is pending", async () => {
+    vi.stubEnv("AI_APPLY_TICKET_EVENTS_ENABLED", "true");
+    const tables = { events: "events", outbox: "outbox", settings: "settings", idempotencyColumn: true, idempotencyIndex: true };
+    const firstRead = Promise.withResolvers<typeof tables>();
+    mocks.queryOne.mockReturnValueOnce(firstRead.promise).mockResolvedValue(tables);
+    const { isTicketEventRecordingAvailable } = await freshAvailabilityModule();
+    const earlierRequest = isTicketEventRecordingAvailable();
+    try {
+      await expect(Promise.race([
+        isTicketEventRecordingAvailable(),
+        new Promise(resolve => setTimeout(() => resolve("blocked by earlier request"), 100)),
+      ])).resolves.toBe(true);
+      expect(mocks.queryOne).toHaveBeenCalledTimes(2);
+    } finally {
+      firstRead.resolve(tables);
+      await earlierRequest;
+    }
+  });
+
   it("fails open when migration 180 has not added the event idempotency column", async () => {
     vi.stubEnv("AI_APPLY_TICKET_EVENTS_ENABLED", "true");
     mocks.queryOne.mockResolvedValue({ events: "ai_apply_ticket_events", outbox: "ai_apply_outbox", settings: "ai_apply_agent_settings", idempotencyColumn: false, idempotencyIndex: false });

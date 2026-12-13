@@ -85,8 +85,9 @@ interface Snapshot {
 
 const CACHE_TTL_MS = 30_000;
 let snapshot: Snapshot | null = null;
-let inflight: Promise<Snapshot> | null = null;
-let inflightKey = "";
+let refreshId = 0;
+let publishedRefreshId = 0;
+let lastWarmup: Pick<Snapshot, "cacheKey" | "at"> | null = null;
 
 const currentCacheKey = () => process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL ?? "default";
 const isKey = (value: unknown): value is AutomationControlKey =>
@@ -94,7 +95,8 @@ const isKey = (value: unknown): value is AutomationControlKey =>
 
 export function clearAutomationControlCache(): void {
   snapshot = null;
-  inflight = null;
+  lastWarmup = null;
+  publishedRefreshId = ++refreshId;
 }
 
 async function loadSnapshot(cacheKey: string): Promise<Snapshot> {
@@ -139,14 +141,16 @@ export async function refreshAutomationSnapshot(force = false): Promise<void> {
 async function getSnapshot(force = false): Promise<Snapshot> {
   const key = currentCacheKey();
   if (!force && snapshot && snapshot.cacheKey === key && Date.now() - snapshot.at < CACHE_TTL_MS) return snapshot;
-  if (!force && inflight && inflightKey === key) return inflight;
-  inflightKey = key;
-  const pending = loadSnapshot(key).then(loaded => {
-    if (inflight === pending) { snapshot = loaded; inflight = null; }
-    return loaded;
-  });
-  inflight = pending;
-  return pending;
+  // A Worker request can end while its database I/O is pending. Other
+  // requests may reuse the completed value, but must be able to read on
+  // their own connection if the request that started a refresh is gone.
+  const id = ++refreshId;
+  const loaded = await loadSnapshot(key);
+  if (id > publishedRefreshId) {
+    snapshot = loaded;
+    publishedRefreshId = id;
+  }
+  return loaded;
 }
 
 function computeState(controlKey: AutomationControlKey, snap: Snapshot): AutomationControlState {
@@ -189,7 +193,12 @@ export async function isAiApplyPaused(): Promise<boolean> {
  */
 function peekSnapshot(): Snapshot | null {
   const key = currentCacheKey();
-  if (!snapshot || snapshot.cacheKey !== key || Date.now() - snapshot.at >= CACHE_TTL_MS) {
+  const now = Date.now();
+  if ((!snapshot || snapshot.cacheKey !== key || now - snapshot.at >= CACHE_TTL_MS) &&
+      (!lastWarmup || lastWarmup.cacheKey !== key || now - lastWarmup.at >= CACHE_TTL_MS)) {
+    // A best-effort warmup for synchronous callers only. Even if the Worker
+    // cancels it, an explicit refresh will start its own read.
+    lastWarmup = { cacheKey: key, at: now };
     void getSnapshot().catch(() => undefined);
   }
   return snapshot && snapshot.cacheKey === key ? snapshot : null;

@@ -4,7 +4,7 @@ const db = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("@/server/db/neon", () => ({ query: db.query }));
 import {
   AutomationControlError, clearAutomationControlCache, isAiApplyPaused, isAutomationEffective,
-  listAutomationControlStates, setAutomationControl,
+  dbPilotEnrollmentActiveCached, listAutomationControlStates, refreshAutomationSnapshot, setAutomationControl,
 } from "@/server/services/automationControls";
 
 const ACTOR = "11111111-1111-4111-8111-111111111111";
@@ -79,6 +79,33 @@ describe("automation control service", () => {
       await isAutomationEffective("ats_preparation");
       expect(db.query.mock.calls.length).toBeGreaterThan(calls);
     } finally { vi.useRealTimers(); }
+  });
+
+  it("lets queue reads and stage saves finish when an earlier request's database read is still pending", async () => {
+    install({ ai_apply_pause_all: true });
+    const firstRead = Promise.withResolvers<unknown[]>();
+    db.query.mockReturnValueOnce(firstRead.promise);
+    const earlierRequest = refreshAutomationSnapshot();
+    try {
+      await expect(Promise.race([
+        Promise.all([refreshAutomationSnapshot(), isAiApplyPaused()]),
+        new Promise(resolve => setTimeout(() => resolve("blocked by earlier request"), 100)),
+      ])).resolves.toEqual([undefined, true]);
+    } finally {
+      firstRead.resolve([{ controls: null, pilots: null }]);
+      await earlierRequest;
+    }
+    await expect(isAiApplyPaused()).resolves.toBe(true);
+  });
+
+  it("shares at most one best-effort warmup across repeated cached enrollment checks", async () => {
+    install({});
+    const warmup = Promise.withResolvers<unknown[]>();
+    db.query.mockReturnValueOnce(warmup.promise);
+    for (let i = 0; i < 50; i++) expect(dbPilotEnrollmentActiveCached()).toBe(false);
+    expect(db.query).toHaveBeenCalledTimes(1);
+    await refreshAutomationSnapshot();
+    warmup.resolve([]);
   });
 
   it("refuses to enable a control when the environment ceiling is off", async () => {
