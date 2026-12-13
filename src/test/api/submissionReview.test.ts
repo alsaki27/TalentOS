@@ -29,7 +29,7 @@ describe("review API", () => {
     mocks.approveSubmissionAnswer.mockResolvedValue("approved");
     expect((await patch({ recordId, action:"approve", userId:"forged", answer:"forged" })).status).toBe(200);
     expect(mocks.requireCurrentUser).toHaveBeenCalledWith(["admin","manager"]);
-    expect(mocks.approveSubmissionAnswer).toHaveBeenCalledWith(id, recordId, reviewer);
+    expect(mocks.approveSubmissionAnswer).toHaveBeenCalledWith(id, recordId, reviewer, undefined);
   });
   it("checks access, origin and valid IDs before mutations", async () => {
     mocks.requireCurrentUser.mockResolvedValueOnce({ response:new Response(null,{status:403}) });
@@ -49,13 +49,30 @@ describe("review API", () => {
     expect(response.status).toBe(503);
     expect((await response.json()).error).toMatch(/migration 185/);
   });
+  it("passes the reviewer's resolution through and returns the prompt without saving", async () => {
+    mocks.approveSubmissionAnswer.mockResolvedValue({ result: "exists", question: "City", incoming: "Leeds", identical: false,
+      existing: [{ value: "London", state: "approved" }] });
+    const response = await patch({ recordId, action: "approve" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ result: "exists", incoming: "Leeds" });
+    expect(mocks.approveSubmissionAnswer).toHaveBeenLastCalledWith(id, recordId, reviewer, undefined);
+    mocks.approveSubmissionAnswer.mockResolvedValue("approved");
+    expect((await patch({ recordId, action: "approve", resolution: "overlap" })).status).toBe(200);
+    expect(mocks.approveSubmissionAnswer).toHaveBeenLastCalledWith(id, recordId, reviewer, "overlap");
+    mocks.approveSubmissionAnswer.mockResolvedValue("kept");
+    expect(await (await patch({ recordId, action: "approve", resolution: "keep_previous" })).json()).toEqual({ result: "kept" });
+  });
+  it("rejects unknown resolutions and resolutions on a removal", async () => {
+    mocks.approveSubmissionAnswer.mockClear();
+    expect((await patch({ recordId, action: "approve", resolution: "merge" })).status).toBe(400);
+    expect((await patch({ recordId, action: "reject", resolution: "overlap" })).status).toBe(400);
+    expect(mocks.approveSubmissionAnswer).not.toHaveBeenCalled();
+    expect(mocks.rejectSubmissionAnswer).not.toHaveBeenCalled();
+  });
   it("validates review status filters", async () => {
     expect((await GET(new Request(url+"?status=bogus"), params)).status).toBe(400);
     mocks.listCandidateSubmissionRecords.mockResolvedValue({ records:[], total:0 });
     expect((await GET(new Request(url+"?status=verified"), params)).status).toBe(200);
-    expect(mocks.listCandidateSubmissionRecords).toHaveBeenCalledWith(id,"",1,25,"verified","clean");
-    expect((await GET(new Request(url+"?view=all"), params)).status).toBe(200);
-    expect(mocks.listCandidateSubmissionRecords).toHaveBeenLastCalledWith(id,"",1,25,"all","all");
-    expect((await GET(new Request(url+"?view=bogus"), params)).status).toBe(400);
+    expect(mocks.listCandidateSubmissionRecords).toHaveBeenCalledWith(id,"",1,25,"verified");
   });
 });

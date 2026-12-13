@@ -12,12 +12,21 @@ export interface SubmissionRecord extends Omit<SubmissionRecordInput, "id"> {
   approved_by_user_id: string | null;
   approved_by_name: string | null;
   approved_at: string | null;
-  dismissed_at: string | null;
-  /** Why the default view hides this event; null when it is shown. */
-  hidden_reason: SubmissionHiddenReason | null;
 }
-export type SubmissionHiddenReason = "duplicate" | "superseded" | "unused" | "dismissed";
-export type SubmissionView = "clean" | "all";
+
+/** How staff resolve a verified entry whose question the answer library already covers. */
+export type SubmissionResolution = "overlap" | "keep_both" | "keep_previous";
+export const SUBMISSION_RESOLUTIONS: readonly SubmissionResolution[] = ["overlap", "keep_both", "keep_previous"];
+
+/** Returned instead of changing anything when the library already holds an answer for the question. */
+export interface ExistingAnswerPrompt {
+  result: "exists";
+  question: string;
+  incoming: string;
+  /** The library already holds exactly this value as an approved answer. */
+  identical: boolean;
+  existing: { value: string; state: "approved" | "draft" }[];
+}
 
 export function parseSubmissionRecord(value: unknown): SubmissionRecordInput | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid record.");

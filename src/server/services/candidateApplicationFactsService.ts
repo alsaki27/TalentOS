@@ -18,6 +18,7 @@ import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
 import { noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { submissionAnswer } from "@/lib/submissionAnswer";
+import type { ExistingAnswerPrompt, SubmissionResolution } from "@/lib/submissionRecords";
 import { dismissalColumnsReady } from "./submissionSchema";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 
@@ -439,9 +440,40 @@ async function notifyApprovedFacts(candidateId: string,actor: string) {
   await afterAiAnswerApproval(candidateId,actor);
 }
 
-/** Link each observed control to the exact revision staff approved. Serialize
- * with ordinary edits and lock the pending record against concurrent deletion. */
-export async function approveSubmissionAnswer(candidateId: string, recordId: string, userId: string) {
+export type SubmissionApproval = "approved" | "kept" | "unavailable" | "invalid" | "conflict" | ExistingAnswerPrompt;
+
+const latestActiveFact = (alias: string, candidate: string, aliases: string) =>
+  `${alias}.candidate_id=${candidate} AND ${alias}.question_key=ANY(${aliases}::text[])
+     AND ${alias}.section <> '${APPLICATION_PROFILE_NOTES_SECTION}' AND ${alias}.review_state <> 'revoked'
+     AND NOT EXISTS (SELECT 1 FROM candidate_application_facts n WHERE n.id=${alias}.id AND n.revision>${alias}.revision)`;
+// An approved, current answer whose value equals the incoming one.
+const identicalFact = (alias: string, candidate: string, value: string) =>
+  `${alias}.review_state='approved' AND ${alias}.disposition='known' AND ${alias}.answer_value=${value}::jsonb
+     AND (${alias}.expires_at IS NULL OR ${alias}.expires_at>now())
+     AND (${alias}.source_kind <> 'profile' OR EXISTS (
+       SELECT 1 FROM candidates c WHERE c.id=${candidate} AND btrim(to_jsonb(c)->>${alias}.source_ref)=(${alias}.answer_value #>> '{}')))`;
+const pendingRecord = (candidate: string, user: string, record: string, hash: string, removed: string) =>
+  `pending AS (
+      SELECT s.id, s.field_type, COALESCE(NULLIF(trim(p.display_name), ''), p.user_id::text) AS reviewer
+      FROM candidate_submission_records s JOIN profiles p ON p.user_id=${user}::uuid AND p.is_active
+      WHERE s.candidate_id=${candidate} AND s.id=${record} AND s.content_hash=${hash} AND s.approved_at IS NULL${removed}
+      FOR UPDATE OF s
+    )`;
+const linkRecord = (candidate: string, user: string, fact: string) =>
+  `UPDATE candidate_submission_records s SET approved_by_user_id=${user}::uuid, approved_by_name=r.reviewer,
+      approved_at=now(), application_fact_id=f.id, application_fact_revision=f.revision
+    FROM pending r CROSS JOIN ${fact} f WHERE s.id=r.id AND s.candidate_id=${candidate}
+    RETURNING s.id`;
+
+/**
+ * Verify one recorded entry. If the library already answers the question nothing is written until
+ * staff choose how to resolve it: overlap (replace), keep both, or keep the previous answer.
+ * Every write runs in one statement under the candidate lock, so a stale choice cannot corrupt
+ * the library; it reports "conflict" and the screen asks again.
+ */
+export async function approveSubmissionAnswer(
+  candidateId: string, recordId: string, userId: string, resolution?: SubmissionResolution,
+): Promise<SubmissionApproval> {
   // Entries removed through migration 185 can no longer be verified; before it exists none are removed.
   const removable = await dismissalColumnsReady();
   const notRemoved = (alias: string) => removable ? ` AND ${alias}dismissed_at IS NULL` : "";
@@ -452,60 +484,89 @@ export async function approveSubmissionAnswer(candidateId: string, recordId: str
     [candidateId, recordId]);
   if (!record) return "unavailable";
   const { draft } = submissionAnswer(record);
-  if (!draft) return "invalid";
+  if (!draft || draft.value === null) return "invalid";
 
-  // Matching answers share a fact even when one came from a dropdown. Distinct
-  // answers from different controls remain separate and the existing resolver
-  // blocks ambiguous answers from automatic use. Never replace a staff edit.
-  const statement = `WITH pending AS (
-      SELECT s.id, s.field_type, COALESCE(NULLIF(trim(p.display_name), ''), p.user_id::text) AS reviewer
-      FROM candidate_submission_records s JOIN profiles p ON p.user_id=$12::uuid AND p.is_active
-      WHERE s.candidate_id=$1 AND s.id=$14 AND s.content_hash=$15 AND s.approved_at IS NULL${notRemoved("s.")}
-      FOR UPDATE OF s
-    ), active AS (
-      SELECT f.* FROM candidate_application_facts f
-      WHERE f.candidate_id=$1 AND f.question_key=ANY($13::text[])
-        AND f.section <> '${APPLICATION_PROFILE_NOTES_SECTION}' AND f.review_state <> 'revoked'
-        AND NOT EXISTS (SELECT 1 FROM candidate_application_facts n WHERE n.id=f.id AND n.revision>f.revision)
-    ), matching AS (
-      SELECT f.id, f.revision FROM active f
-      WHERE f.review_state='approved' AND f.disposition='known' AND f.answer_value=$8::jsonb
-        AND (f.expires_at IS NULL OR f.expires_at>now())
-        AND (f.source_kind <> 'profile' OR EXISTS (
-          SELECT 1 FROM candidates c WHERE c.id=$1 AND btrim(to_jsonb(c)->>f.source_ref)=(f.answer_value #>> '{}')))
-      ORDER BY f.id LIMIT 1
-    ), created AS (
-      INSERT INTO candidate_application_facts (${writeColumns}, review_state, reviewed_by_user_id, reviewed_at)
-      SELECT ${writeValues}, 'approved', $12::uuid, now() FROM pending r
-      WHERE NOT EXISTS (SELECT 1 FROM matching)
-        AND (SELECT count(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$1) < ${maxFacts}
-        AND NOT EXISTS (
-          SELECT 1 FROM active f WHERE f.review_state <> 'approved' OR f.source_ref NOT LIKE 'submission-record:%'
-            OR NOT EXISTS (SELECT 1 FROM candidate_submission_records s
-              WHERE s.candidate_id=$1 AND s.application_fact_id=f.id AND s.application_fact_revision=f.revision
-                AND s.approved_at IS NOT NULL)
-            OR EXISTS (SELECT 1 FROM candidate_submission_records s
-              WHERE s.candidate_id=$1 AND s.application_fact_id=f.id AND s.application_fact_revision=f.revision
-                AND s.approved_at IS NOT NULL AND s.field_type=r.field_type)
-        )
-      RETURNING id, revision
-    ), selected AS (
-      SELECT id, revision FROM matching UNION ALL SELECT id, revision FROM created
-    )
-    UPDATE candidate_submission_records s SET approved_by_user_id=$12, approved_by_name=r.reviewer,
-      approved_at=now(), application_fact_id=f.id, application_fact_revision=f.revision
-    FROM pending r CROSS JOIN selected f WHERE s.id=r.id AND s.candidate_id=$1
-    RETURNING EXISTS(SELECT 1 FROM created) AS created`;
-  const [, rows] = await sql().transaction<{ created: boolean }[]>(tx => [
-    tx.query("SELECT id FROM candidates WHERE id=$1 FOR UPDATE", [candidateId]),
-    tx.query(statement, [...draftValues(candidateId, draft, userId), applicationQuestionAliases(draft.question),
-      recordId, record.content_hash]),
-  ]);
-  if (!rows.length) return "conflict";
-  if (rows[0].created) {
-    // Approval has committed. A downstream notification failure must not invite a duplicate review.
-    await notifyApprovedFacts(candidateId, userId).catch(() => console.error("[Submission review] Answer notification failed."));
+  const aliases = applicationQuestionAliases(draft.question);
+  const value = JSON.stringify(draft.value);
+  const existing = await query<FactRow & { identical: boolean }>(
+    `SELECT ${columns}, (${identicalFact("f", "$1", "$2")}) AS identical
+       FROM candidate_application_facts f WHERE ${latestActiveFact("f", "$1", "$3")}
+       ORDER BY f.id`, [candidateId, value, aliases]);
+  const identical = existing.some(fact => fact.identical);
+  if (existing.length && !resolution) {
+    return {
+      result: "exists", question: draft.question, incoming: formatApplicationFactValue(draft.value), identical,
+      existing: existing.map(fact => ({
+        value: fact.disposition === "known" && fact.value !== null ? formatApplicationFactValue(fact.value)
+          : fact.disposition === "declined" ? "Declined" : "Unknown",
+        state: fact.reviewState === "approved" ? "approved" : "draft",
+      })),
+    };
   }
+
+  let changed = false;
+  if (resolution === "keep_previous" && !identical) {
+    // The library stays as it is and the entry leaves the list (kept in the history).
+    if (!existing.length) return "conflict";
+    const { rejectSubmissionAnswer } = await import("./submissionRecordService");
+    return (await rejectSubmissionAnswer(candidateId, recordId, userId)) ? "kept" : "unavailable";
+  }
+  if (identical && (resolution === "overlap" || resolution === "keep_previous")) {
+    // Same value: link the entry to the answer that already exists.
+    const rows = await query<{ id: string }>(
+      `WITH ${pendingRecord("$1", "$3", "$5", "$6", notRemoved("s."))},
+        matching AS (SELECT f.id, f.revision FROM candidate_application_facts f
+          WHERE ${latestActiveFact("f", "$1", "$4")} AND ${identicalFact("f", "$1", "$2")} ORDER BY f.id LIMIT 1)
+       ${linkRecord("$1", "$3", "matching")}`,
+      [candidateId, value, userId, aliases, recordId, record.content_hash]);
+    if (!rows.length) return "conflict";
+  } else if (resolution === "overlap" && existing.length) {
+    // Replace: the new value becomes the next revision of the existing answer. Other duplicates are revoked.
+    const [, rows] = await sql().transaction<{ id: string }[]>(tx => [
+      tx.query("SELECT id FROM candidates WHERE id=$1 FOR UPDATE", [candidateId]),
+      tx.query(
+        `WITH ${pendingRecord("$1", "$5", "$7", "$8", notRemoved("s."))},
+          active AS (SELECT f.* FROM candidate_application_facts f WHERE ${latestActiveFact("f", "$1", "$6")}),
+          target AS (SELECT * FROM active ORDER BY (review_state='approved' AND disposition='known') DESC, id LIMIT 1),
+          revoked AS (
+            UPDATE candidate_application_facts f SET review_state='revoked', revoked_by_user_id=$5::uuid, revoked_at=now()
+            FROM active a WHERE f.candidate_id=$1 AND f.id=a.id AND f.revision=a.revision
+              AND a.id <> (SELECT id FROM target) RETURNING f.id
+          ), revised AS (
+            INSERT INTO candidate_application_facts (id, revision, candidate_id, job_id, section, question, question_key,
+              value_kind, disposition, answer_value, source_kind, source_ref, expires_at, created_by_user_id,
+              review_state, reviewed_by_user_id, reviewed_at)
+            SELECT t.id, t.revision + 1, $1::uuid, t.job_id, t.section, t.question, t.question_key,
+              $2, 'known', $3::jsonb, $4, $9, NULL, $5::uuid, 'approved', $5::uuid, now()
+            FROM target t CROSS JOIN pending r RETURNING id, revision
+          )
+         ${linkRecord("$1", "$5", "revised")}`,
+        [candidateId, draft.valueKind, value, draft.sourceKind, userId, aliases, recordId, record.content_hash, draft.sourceRef]),
+    ]);
+    if (!rows.length) return "conflict";
+    changed = true;
+  } else {
+    // A new answer: the only one for the question (also when the answer to overlap has since gone), or kept beside the existing ones.
+    const [, rows] = await sql().transaction<{ id: string }[]>(tx => [
+      tx.query("SELECT id FROM candidates WHERE id=$1 FOR UPDATE", [candidateId]),
+      tx.query(
+        `WITH ${pendingRecord("$1", "$12", "$14", "$15", notRemoved("s."))},
+          active AS (SELECT f.* FROM candidate_application_facts f WHERE ${latestActiveFact("f", "$1", "$13")}),
+          created AS (
+            INSERT INTO candidate_application_facts (${writeColumns}, review_state, reviewed_by_user_id, reviewed_at)
+            SELECT ${writeValues}, 'approved', $12::uuid, now() FROM pending r
+            WHERE (SELECT count(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$1) < ${maxFacts}
+              ${existing.length ? "" : "AND NOT EXISTS (SELECT 1 FROM active)"}
+            RETURNING id, revision
+          )
+         ${linkRecord("$1", "$12", "created")}`,
+        [...draftValues(candidateId, draft, userId), aliases, recordId, record.content_hash]),
+    ]);
+    if (!rows.length) return "conflict";
+    changed = true;
+  }
+  // The decision has committed. A failed notification must not invite a duplicate review.
+  if (changed) await notifyApprovedFacts(candidateId, userId).catch(() => console.error("[Submission review] Answer notification failed."));
   return "approved";
 }
 

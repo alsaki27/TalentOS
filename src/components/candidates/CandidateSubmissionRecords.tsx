@@ -5,14 +5,12 @@ import Link from "next/link";
 import { Check, CircleCheck, RefreshCw, X } from "lucide-react";
 import { formatApplicationFactValue } from "@/lib/candidateApplicationFacts";
 import { fieldTypeLabel, submissionAnswer } from "@/lib/submissionAnswer";
-import type { SubmissionHiddenReason, SubmissionRecord } from "@/lib/submissionRecords";
+import type { SubmissionRecord, SubmissionResolution } from "@/lib/submissionRecords";
+import { ExistingAnswerDialog, type ExistingAnswer } from "./ExistingAnswerDialog";
 import styles from "./CandidateSubmissionRecords.module.css";
 
 const filters = { all: "All", pending: "Pending", verified: "Verified" };
 const pageSize = 25;
-const hiddenLabels: Record<SubmissionHiddenReason, string> = {
-  duplicate: "Duplicate", superseded: "Earlier edit", unused: "Unused", dismissed: "Removed",
-};
 function date(value: string) { return new Date(value).toLocaleString(); }
 
 interface Props {
@@ -27,13 +25,13 @@ export function CandidateSubmissionRecords({ candidateId, canManageKeys, canRevi
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
-  const [showAll, setShowAll] = useState(false);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [version, setVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [confirmId, setConfirmId] = useState("");
+  const [conflict, setConflict] = useState<{ recordId: string; answer: ExistingAnswer } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -42,7 +40,7 @@ export function CandidateSubmissionRecords({ candidateId, canManageKeys, canRevi
     setLoading(true);
     setError("");
     setConfirmId("");
-    const params = new URLSearchParams({ q: query, status, view: showAll ? "all" : "clean", page: String(page), pageSize: String(pageSize) });
+    const params = new URLSearchParams({ q: query, status, page: String(page), pageSize: String(pageSize) });
     fetch(`${endpoint}?${params}`, { cache: "no-store", signal: controller.signal })
       .then(async response => {
         const data = await response.json();
@@ -58,9 +56,9 @@ export function CandidateSubmissionRecords({ candidateId, canManageKeys, canRevi
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [endpoint, query, status, showAll, page, version]);
+  }, [endpoint, query, status, page, version]);
 
-  async function review(recordId: string, action: "approve" | "reject") {
+  async function review(recordId: string, action: "approve" | "reject", resolution?: SubmissionResolution) {
     if (busy) return;
     setBusy(recordId);
     setNotice("");
@@ -68,14 +66,26 @@ export function CandidateSubmissionRecords({ candidateId, canManageKeys, canRevi
     try {
       const response = await fetch(endpoint, {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recordId, action }),
+        body: JSON.stringify({ recordId, action, ...(resolution ? { resolution } : {}) }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Review failed. Refresh and try again.");
-      setNotice(action === "approve" ? "Verified and saved in Application Readiness and Answers." : "Entry removed. Its duplicates are hidden and the raw history is kept.");
+      if (body.result === "exists") {
+        // Nothing was saved yet: ask how to resolve before anything changes.
+        const { result: _result, ...answer } = body;
+        setConflict({ recordId, answer });
+        return;
+      }
+      setConflict(null);
+      setNotice(action === "reject" ? "Entry removed. Its duplicates are hidden and the raw history is kept."
+        : body.result === "kept" ? "Kept the existing answer. This entry was removed from the list."
+        : resolution === "overlap" ? "Replaced the existing answer. Saved in Application Readiness and Answers."
+        : resolution === "keep_both" ? "Saved as an additional answer in Application Readiness and Answers."
+        : "Verified and saved in Application Readiness and Answers.");
       setLoading(true);
       setVersion(v => v + 1);
     } catch (cause) {
+      setConflict(null);
       setError(cause instanceof Error ? cause.message : "Could not review this entry.");
     } finally {
       setConfirmId("");
@@ -99,11 +109,6 @@ export function CandidateSubmissionRecords({ candidateId, canManageKeys, canRevi
           <button key={key} aria-pressed={key === status} disabled={!!busy}
             onClick={() => { setPage(1); setStatus(key); setNotice(""); }}>{title}</button>)}
       </div>
-      <label className={styles.toggle}>
-        <input type="checkbox" checked={showAll} disabled={!!busy}
-          onChange={e => { setPage(1); setShowAll(e.target.checked); setNotice(""); }} />
-        Show duplicates &amp; unused
-      </label>
       <form onSubmit={e => { e.preventDefault(); setPage(1); setQuery(search.trim()); setNotice(""); }} className={styles.search}>
         <input type="search" className="input" aria-label="Search submission records" value={search}
           onChange={e => setSearch(e.target.value)} maxLength={200} placeholder="Question, answer or website" />
@@ -115,7 +120,7 @@ export function CandidateSubmissionRecords({ candidateId, canManageKeys, canRevi
     {loading && !records.length ? <p role="status">Loading submission records…</p> : !records.length ? !error &&
       <div className={styles.empty}>{query ? "No matching records." : status === "verified" ? "No verified answers yet." :
         status === "pending" ? "No entries waiting for review." : "No submission records yet."}</div> : <>
-      <div className={styles.note}>{total.toLocaleString()} {total === 1 ? "entry" : "entries"} · {showAll ? "Showing every recorded event. " : "Duplicates and unused events are hidden, not deleted. "}A form event does not confirm a successful application.</div>
+      <div className={styles.note}>{total.toLocaleString()} {total === 1 ? "entry" : "entries"} · A form event does not confirm a successful application.</div>
       <ul className={styles.list} aria-busy={loading}>
         {records.map(record => {
           const { answer, draft } = submissionAnswer(record);
@@ -128,7 +133,6 @@ export function CandidateSubmissionRecords({ candidateId, canManageKeys, canRevi
                 <span className={styles.type}>{label}</span>
                 <span>{record.event_type === "submit" ? "Submit event" : "Form edit"}</span>
                 <span>{new URL(record.page_url).hostname}</span>
-                {record.hidden_reason && <span className={styles.hidden}>{hiddenLabels[record.hidden_reason]}</span>}
               </div>
               <h3>{question}</h3>
               <div className={styles.answer}>{value || <em>No usable answer</em>}</div>
@@ -150,7 +154,7 @@ export function CandidateSubmissionRecords({ candidateId, canManageKeys, canRevi
               <strong><CircleCheck size={16} aria-hidden /> Verified</strong>
               <span>{record.approved_by_name}</span>
               <time dateTime={record.approved_at}>{date(record.approved_at)}</time>
-            </div> : record.dismissed_at ? <span className={styles.note}>Removed</span> : !canReview ? <span className={styles.note}>Pending</span> :
+            </div> : !canReview ? <span className={styles.note}>Pending</span> :
               confirmId === record.id ? <div className={styles.confirm}>
                 <strong>Remove this entry?</strong>
                 <div className={styles.actions}>
@@ -177,5 +181,7 @@ export function CandidateSubmissionRecords({ candidateId, canManageKeys, canRevi
       </nav>}
     </>}
     {canManageKeys && <Link href="/admin/extension-keys" className={styles.keys}>Manage recorder API keys</Link>}
+    {conflict && <ExistingAnswerDialog answer={conflict.answer} busy={!!busy}
+      onChoose={resolution => review(conflict.recordId, "approve", resolution)} onCancel={() => setConflict(null)} />}
   </section>;
 }
