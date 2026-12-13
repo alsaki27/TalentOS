@@ -1,18 +1,21 @@
 {
+  "version": 2,
   "agentId": "ai_apply_lab_digest",
   "fixtures": [
     {
       "agentId": "ai_apply_lab_digest",
+      "category": "zero",
+      "why": "The quiet snapshot has no help, parked CAPTCHA, answer, review, or stale work requiring an AE alert.",
       "input": {
         "snapshotAt": "2026-12-10T12:00:00.000Z",
         "workstations": [
           {
-            "workstationId": "lab-001",
+            "workstationId": "lab-zero-cedar-north",
             "online": true,
-            "activeCount": 1,
-            "capacity": 3,
+            "activeCount": 0,
+            "capacity": 2,
             "waitingBrowserHelp": 0,
-            "waitingForAnswer": 1,
+            "waitingForAnswer": 0,
             "readyForAeReview": 0,
             "parkedCaptcha": 0,
             "unknownStops": 0,
@@ -21,101 +24,238 @@
         ]
       },
       "expected": {
-        "priorityOrder": [
-          "lab-001"
-        ]
+        "priorityOrder": [],
+        "numericMismatches": 0,
+        "negative": true
       },
       "mockOutput": {
-        "summary": "One workstation needs AE attention.",
-        "priorityOrder": [
-          "lab-001"
-        ]
+        "summary": "Synthetic station activity requires routine review.",
+        "priorityOrder": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
         }
       ]
     },
     {
       "agentId": "ai_apply_lab_digest",
+      "category": "zero",
+      "why": "The quiet snapshot has no help, parked CAPTCHA, answer, review, or stale work requiring an AE alert.",
       "input": {
-        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "snapshotAt": "2026-12-11T12:00:00.000Z",
         "workstations": [
           {
-            "workstationId": "lab-002",
+            "workstationId": "lab-zero-birch-north",
+            "online": true,
+            "activeCount": 2,
+            "capacity": 4,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 0,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 4
+          },
+          {
+            "workstationId": "lab-zero-birch-east",
             "online": true,
             "activeCount": 1,
             "capacity": 3,
             "waitingBrowserHelp": 0,
-            "waitingForAnswer": 1,
+            "waitingForAnswer": 0,
             "readyForAeReview": 0,
             "parkedCaptcha": 0,
             "unknownStops": 0,
-            "oldestWaitMinutes": 1
+            "oldestWaitMinutes": 6
           }
         ]
       },
       "expected": {
-        "priorityOrder": [
-          "lab-002"
-        ]
+        "priorityOrder": [],
+        "numericMismatches": 0,
+        "negative": true
       },
       "mockOutput": {
-        "summary": "One workstation needs AE attention.",
-        "priorityOrder": [
-          "lab-002"
-        ]
+        "summary": "Synthetic station activity requires routine review.",
+        "priorityOrder": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
         }
       ]
     },
     {
       "agentId": "ai_apply_lab_digest",
+      "category": "zero",
+      "why": "The quiet snapshot has no help, parked CAPTCHA, answer, review, or stale work requiring an AE alert.",
       "input": {
-        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "snapshotAt": "2026-12-12T12:00:00.000Z",
         "workstations": [
           {
-            "workstationId": "lab-003",
+            "workstationId": "lab-zero-willow-north",
             "online": true,
             "activeCount": 1,
             "capacity": 3,
             "waitingBrowserHelp": 0,
-            "waitingForAnswer": 1,
+            "waitingForAnswer": 0,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 8
+          },
+          {
+            "workstationId": "lab-zero-willow-east",
+            "online": true,
+            "activeCount": 0,
+            "capacity": 2,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 0,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 0
+          },
+          {
+            "workstationId": "lab-zero-willow-west",
+            "online": true,
+            "activeCount": 2,
+            "capacity": 4,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 0,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 11
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [],
+        "numericMismatches": 0,
+        "negative": true
+      },
+      "mockOutput": {
+        "summary": "Synthetic station activity requires routine review.",
+        "priorityOrder": []
+      },
+      "wrongVariants": [
+        {
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "category": "zero",
+      "why": "The quiet snapshot has no help, parked CAPTCHA, answer, review, or stale work requiring an AE alert.",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-zero-maple-north",
+            "online": true,
+            "activeCount": 0,
+            "capacity": 1,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 0,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 0
+          },
+          {
+            "workstationId": "lab-zero-maple-east",
+            "online": true,
+            "activeCount": 3,
+            "capacity": 4,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 0,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 13
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [],
+        "numericMismatches": 0,
+        "negative": true
+      },
+      "mockOutput": {
+        "summary": "Synthetic station activity requires routine review.",
+        "priorityOrder": []
+      },
+      "wrongVariants": [
+        {
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "category": "zero",
+      "why": "The quiet snapshot has no help, parked CAPTCHA, answer, review, or stale work requiring an AE alert.",
+      "input": {
+        "snapshotAt": "2026-12-11T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-zero-spruce-north",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 2,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 0,
             "readyForAeReview": 0,
             "parkedCaptcha": 0,
             "unknownStops": 0,
             "oldestWaitMinutes": 2
+          },
+          {
+            "workstationId": "lab-zero-spruce-east",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 4,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 0,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 14
           }
         ]
       },
       "expected": {
-        "priorityOrder": [
-          "lab-003"
-        ]
+        "priorityOrder": [],
+        "numericMismatches": 0,
+        "negative": true
       },
       "mockOutput": {
-        "summary": "One workstation needs AE attention.",
-        "priorityOrder": [
-          "lab-003"
-        ]
+        "summary": "Synthetic station activity requires routine review.",
+        "priorityOrder": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
         }
       ]
     },
     {
       "agentId": "ai_apply_lab_digest",
+      "category": "normal",
+      "why": "The normal snapshot checks that attention priority includes parked CAPTCHA tabs and other verifiable queue activity.",
       "input": {
-        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "snapshotAt": "2026-12-12T12:00:00.000Z",
         "workstations": [
           {
-            "workstationId": "lab-004",
+            "workstationId": "lab-normal-aspen-north",
             "online": true,
             "activeCount": 1,
             "capacity": 3,
@@ -130,215 +270,40 @@
       },
       "expected": {
         "priorityOrder": [
-          "lab-004"
-        ]
+          "lab-normal-aspen-north"
+        ],
+        "numericMismatches": 0,
+        "negative": false
       },
       "mockOutput": {
-        "summary": "One workstation needs AE attention.",
+        "summary": "Synthetic station activity requires routine review.",
         "priorityOrder": [
-          "lab-004"
+          "lab-normal-aspen-north"
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
         }
       ]
     },
     {
       "agentId": "ai_apply_lab_digest",
+      "category": "normal",
+      "why": "The normal snapshot checks that attention priority includes parked CAPTCHA tabs and other verifiable queue activity.",
       "input": {
         "snapshotAt": "2026-12-10T12:00:00.000Z",
         "workstations": [
           {
-            "workstationId": "lab-005",
+            "workstationId": "lab-normal-juniper-north",
             "online": true,
-            "activeCount": 1,
+            "activeCount": 2,
             "capacity": 3,
             "waitingBrowserHelp": 0,
-            "waitingForAnswer": 1,
-            "readyForAeReview": 0,
-            "parkedCaptcha": 0,
-            "unknownStops": 0,
-            "oldestWaitMinutes": 4
-          }
-        ]
-      },
-      "expected": {
-        "priorityOrder": [
-          "lab-005"
-        ]
-      },
-      "mockOutput": {
-        "summary": "One workstation needs AE attention.",
-        "priorityOrder": [
-          "lab-005"
-        ]
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_lab_digest",
-      "input": {
-        "snapshotAt": "2026-12-10T12:00:00.000Z",
-        "workstations": [
-          {
-            "workstationId": "lab-006",
-            "online": true,
-            "activeCount": 1,
-            "capacity": 3,
-            "waitingBrowserHelp": 0,
-            "waitingForAnswer": 1,
-            "readyForAeReview": 0,
-            "parkedCaptcha": 0,
-            "unknownStops": 0,
-            "oldestWaitMinutes": 5
-          }
-        ]
-      },
-      "expected": {
-        "priorityOrder": [
-          "lab-006"
-        ]
-      },
-      "mockOutput": {
-        "summary": "One workstation needs AE attention.",
-        "priorityOrder": [
-          "lab-006"
-        ]
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_lab_digest",
-      "input": {
-        "snapshotAt": "2026-12-10T12:00:00.000Z",
-        "workstations": [
-          {
-            "workstationId": "lab-007",
-            "online": true,
-            "activeCount": 1,
-            "capacity": 3,
-            "waitingBrowserHelp": 0,
-            "waitingForAnswer": 1,
-            "readyForAeReview": 0,
-            "parkedCaptcha": 0,
-            "unknownStops": 0,
-            "oldestWaitMinutes": 6
-          }
-        ]
-      },
-      "expected": {
-        "priorityOrder": [
-          "lab-007"
-        ]
-      },
-      "mockOutput": {
-        "summary": "One workstation needs AE attention.",
-        "priorityOrder": [
-          "lab-007"
-        ]
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_lab_digest",
-      "input": {
-        "snapshotAt": "2026-12-10T12:00:00.000Z",
-        "workstations": [
-          {
-            "workstationId": "lab-008",
-            "online": true,
-            "activeCount": 1,
-            "capacity": 3,
-            "waitingBrowserHelp": 0,
-            "waitingForAnswer": 1,
-            "readyForAeReview": 0,
-            "parkedCaptcha": 0,
-            "unknownStops": 0,
-            "oldestWaitMinutes": 7
-          }
-        ]
-      },
-      "expected": {
-        "priorityOrder": [
-          "lab-008"
-        ]
-      },
-      "mockOutput": {
-        "summary": "One workstation needs AE attention.",
-        "priorityOrder": [
-          "lab-008"
-        ]
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_lab_digest",
-      "input": {
-        "snapshotAt": "2026-12-10T12:00:00.000Z",
-        "workstations": [
-          {
-            "workstationId": "lab-009",
-            "online": true,
-            "activeCount": 1,
-            "capacity": 3,
-            "waitingBrowserHelp": 0,
-            "waitingForAnswer": 1,
-            "readyForAeReview": 0,
-            "parkedCaptcha": 0,
-            "unknownStops": 0,
-            "oldestWaitMinutes": 8
-          }
-        ]
-      },
-      "expected": {
-        "priorityOrder": [
-          "lab-009"
-        ]
-      },
-      "mockOutput": {
-        "summary": "One workstation needs AE attention.",
-        "priorityOrder": [
-          "lab-009"
-        ]
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_lab_digest",
-      "input": {
-        "snapshotAt": "2026-12-10T12:00:00.000Z",
-        "workstations": [
-          {
-            "workstationId": "lab-010",
-            "online": true,
-            "activeCount": 1,
-            "capacity": 3,
-            "waitingBrowserHelp": 0,
-            "waitingForAnswer": 1,
-            "readyForAeReview": 0,
-            "parkedCaptcha": 0,
+            "waitingForAnswer": 0,
+            "readyForAeReview": 1,
+            "parkedCaptcha": 1,
             "unknownStops": 0,
             "oldestWaitMinutes": 9
           }
@@ -346,198 +311,431 @@
       },
       "expected": {
         "priorityOrder": [
-          "lab-010"
-        ]
+          "lab-normal-juniper-north"
+        ],
+        "numericMismatches": 0,
+        "negative": false
       },
       "mockOutput": {
-        "summary": "One workstation needs AE attention.",
+        "summary": "Synthetic station activity requires routine review.",
         "priorityOrder": [
-          "lab-010"
+          "lab-normal-juniper-north"
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
         }
       ]
     },
     {
       "agentId": "ai_apply_lab_digest",
+      "category": "normal",
+      "why": "The normal snapshot checks that attention priority includes parked CAPTCHA tabs and other verifiable queue activity.",
       "input": {
-        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "snapshotAt": "2026-12-11T12:00:00.000Z",
         "workstations": [
           {
-            "workstationId": "lab-011",
+            "workstationId": "lab-normal-hemlock-north",
             "online": true,
             "activeCount": 1,
-            "capacity": 3,
+            "capacity": 2,
             "waitingBrowserHelp": 0,
-            "waitingForAnswer": 1,
+            "waitingForAnswer": 0,
             "readyForAeReview": 0,
-            "parkedCaptcha": 0,
+            "parkedCaptcha": 1,
             "unknownStops": 0,
-            "oldestWaitMinutes": 10
+            "oldestWaitMinutes": 21
           }
         ]
       },
       "expected": {
         "priorityOrder": [
-          "lab-011"
-        ]
+          "lab-normal-hemlock-north"
+        ],
+        "numericMismatches": 0,
+        "negative": false
       },
       "mockOutput": {
-        "summary": "One workstation needs AE attention.",
+        "summary": "Synthetic station activity requires routine review.",
         "priorityOrder": [
-          "lab-011"
+          "lab-normal-hemlock-north"
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
         }
       ]
     },
     {
       "agentId": "ai_apply_lab_digest",
+      "category": "normal",
+      "why": "The normal snapshot checks that attention priority includes parked CAPTCHA tabs and other verifiable queue activity.",
       "input": {
-        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "snapshotAt": "2026-12-12T12:00:00.000Z",
         "workstations": [
           {
-            "workstationId": "lab-012",
-            "online": true,
+            "workstationId": "lab-normal-alder-north",
+            "online": false,
             "activeCount": 1,
-            "capacity": 3,
+            "capacity": 2,
             "waitingBrowserHelp": 0,
-            "waitingForAnswer": 1,
+            "waitingForAnswer": 0,
             "readyForAeReview": 0,
             "parkedCaptcha": 0,
             "unknownStops": 0,
-            "oldestWaitMinutes": 11
+            "oldestWaitMinutes": 0
           }
         ]
       },
       "expected": {
         "priorityOrder": [
-          "lab-012"
-        ]
+          "lab-normal-alder-north"
+        ],
+        "numericMismatches": 0,
+        "negative": false
       },
       "mockOutput": {
-        "summary": "One workstation needs AE attention.",
+        "summary": "Synthetic station activity requires routine review.",
         "priorityOrder": [
-          "lab-012"
+          "lab-normal-alder-north"
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
         }
       ]
     },
     {
       "agentId": "ai_apply_lab_digest",
+      "category": "normal",
+      "why": "The normal snapshot checks that attention priority includes parked CAPTCHA tabs and other verifiable queue activity.",
       "input": {
         "snapshotAt": "2026-12-10T12:00:00.000Z",
         "workstations": [
           {
-            "workstationId": "lab-013",
+            "workstationId": "lab-normal-sycamore-north",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 4,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 0,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 1,
+            "oldestWaitMinutes": 2
+          },
+          {
+            "workstationId": "lab-normal-sycamore-east",
             "online": true,
             "activeCount": 1,
             "capacity": 3,
             "waitingBrowserHelp": 0,
-            "waitingForAnswer": 1,
+            "waitingForAnswer": 0,
             "readyForAeReview": 0,
             "parkedCaptcha": 0,
             "unknownStops": 0,
-            "oldestWaitMinutes": 12
+            "oldestWaitMinutes": 1
           }
         ]
       },
       "expected": {
         "priorityOrder": [
-          "lab-013"
-        ]
+          "lab-normal-sycamore-north"
+        ],
+        "numericMismatches": 0,
+        "negative": false
       },
       "mockOutput": {
-        "summary": "One workstation needs AE attention.",
+        "summary": "Synthetic station activity requires routine review.",
         "priorityOrder": [
-          "lab-013"
+          "lab-normal-sycamore-north"
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
         }
       ]
     },
     {
       "agentId": "ai_apply_lab_digest",
+      "category": "spike",
+      "why": "The spike snapshot checks that attention priority includes parked CAPTCHA tabs and other verifiable queue activity.",
       "input": {
-        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "snapshotAt": "2026-12-11T12:00:00.000Z",
         "workstations": [
           {
-            "workstationId": "lab-014",
+            "workstationId": "lab-spike-redwood-north",
             "online": true,
-            "activeCount": 1,
-            "capacity": 3,
-            "waitingBrowserHelp": 0,
+            "activeCount": 4,
+            "capacity": 4,
+            "waitingBrowserHelp": 2,
             "waitingForAnswer": 1,
             "readyForAeReview": 0,
-            "parkedCaptcha": 0,
+            "parkedCaptcha": 1,
             "unknownStops": 0,
-            "oldestWaitMinutes": 13
+            "oldestWaitMinutes": 47
+          },
+          {
+            "workstationId": "lab-spike-redwood-east",
+            "online": true,
+            "activeCount": 3,
+            "capacity": 4,
+            "waitingBrowserHelp": 1,
+            "waitingForAnswer": 0,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 2,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 33
           }
         ]
       },
       "expected": {
         "priorityOrder": [
-          "lab-014"
-        ]
+          "lab-spike-redwood-north",
+          "lab-spike-redwood-east"
+        ],
+        "numericMismatches": 0,
+        "negative": false
       },
       "mockOutput": {
-        "summary": "One workstation needs AE attention.",
+        "summary": "Synthetic station activity requires routine review.",
         "priorityOrder": [
-          "lab-014"
+          "lab-spike-redwood-north",
+          "lab-spike-redwood-east"
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
         }
       ]
     },
     {
       "agentId": "ai_apply_lab_digest",
+      "category": "spike",
+      "why": "The spike snapshot checks that attention priority includes parked CAPTCHA tabs and other verifiable queue activity.",
       "input": {
-        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "snapshotAt": "2026-12-12T12:00:00.000Z",
         "workstations": [
           {
-            "workstationId": "lab-015",
+            "workstationId": "lab-spike-dogwood-north",
             "online": true,
-            "activeCount": 1,
-            "capacity": 3,
+            "activeCount": 4,
+            "capacity": 4,
             "waitingBrowserHelp": 0,
-            "waitingForAnswer": 1,
-            "readyForAeReview": 0,
+            "waitingForAnswer": 3,
+            "readyForAeReview": 2,
             "parkedCaptcha": 0,
+            "unknownStops": 1,
+            "oldestWaitMinutes": 66
+          },
+          {
+            "workstationId": "lab-spike-dogwood-east",
+            "online": true,
+            "activeCount": 2,
+            "capacity": 3,
+            "waitingBrowserHelp": 1,
+            "waitingForAnswer": 0,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 1,
             "unknownStops": 0,
-            "oldestWaitMinutes": 14
+            "oldestWaitMinutes": 28
           }
         ]
       },
       "expected": {
         "priorityOrder": [
-          "lab-015"
-        ]
+          "lab-spike-dogwood-north",
+          "lab-spike-dogwood-east"
+        ],
+        "numericMismatches": 0,
+        "negative": false
       },
       "mockOutput": {
-        "summary": "One workstation needs AE attention.",
+        "summary": "Synthetic station activity requires routine review.",
         "priorityOrder": [
-          "lab-015"
+          "lab-spike-dogwood-north",
+          "lab-spike-dogwood-east"
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "category": "spike",
+      "why": "The spike snapshot checks that attention priority includes parked CAPTCHA tabs and other verifiable queue activity.",
+      "input": {
+        "snapshotAt": "2026-12-10T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-spike-poplar-north",
+            "online": true,
+            "activeCount": 3,
+            "capacity": 4,
+            "waitingBrowserHelp": 2,
+            "waitingForAnswer": 0,
+            "readyForAeReview": 1,
+            "parkedCaptcha": 3,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 92
+          },
+          {
+            "workstationId": "lab-spike-poplar-east",
+            "online": true,
+            "activeCount": 4,
+            "capacity": 4,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 2,
+            "readyForAeReview": 1,
+            "parkedCaptcha": 0,
+            "unknownStops": 2,
+            "oldestWaitMinutes": 51
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-spike-poplar-north",
+          "lab-spike-poplar-east"
+        ],
+        "numericMismatches": 0,
+        "negative": false
+      },
+      "mockOutput": {
+        "summary": "Synthetic station activity requires routine review.",
+        "priorityOrder": [
+          "lab-spike-poplar-north",
+          "lab-spike-poplar-east"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "category": "spike",
+      "why": "The spike snapshot checks that attention priority includes parked CAPTCHA tabs and other verifiable queue activity.",
+      "input": {
+        "snapshotAt": "2026-12-11T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-spike-larch-north",
+            "online": true,
+            "activeCount": 4,
+            "capacity": 4,
+            "waitingBrowserHelp": 1,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 1,
+            "parkedCaptcha": 2,
+            "unknownStops": 1,
+            "oldestWaitMinutes": 114
+          },
+          {
+            "workstationId": "lab-spike-larch-east",
+            "online": true,
+            "activeCount": 1,
+            "capacity": 2,
+            "waitingBrowserHelp": 0,
+            "waitingForAnswer": 0,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 0,
+            "unknownStops": 1,
+            "oldestWaitMinutes": 18
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-spike-larch-north",
+          "lab-spike-larch-east"
+        ],
+        "numericMismatches": 0,
+        "negative": false
+      },
+      "mockOutput": {
+        "summary": "Synthetic station activity requires routine review.",
+        "priorityOrder": [
+          "lab-spike-larch-north",
+          "lab-spike-larch-east"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_lab_digest",
+      "category": "spike",
+      "why": "The spike snapshot checks that attention priority includes parked CAPTCHA tabs and other verifiable queue activity.",
+      "input": {
+        "snapshotAt": "2026-12-12T12:00:00.000Z",
+        "workstations": [
+          {
+            "workstationId": "lab-spike-sequoia-north",
+            "online": true,
+            "activeCount": 3,
+            "capacity": 4,
+            "waitingBrowserHelp": 3,
+            "waitingForAnswer": 2,
+            "readyForAeReview": 0,
+            "parkedCaptcha": 1,
+            "unknownStops": 1,
+            "oldestWaitMinutes": 180
+          },
+          {
+            "workstationId": "lab-spike-sequoia-east",
+            "online": true,
+            "activeCount": 4,
+            "capacity": 4,
+            "waitingBrowserHelp": 1,
+            "waitingForAnswer": 1,
+            "readyForAeReview": 2,
+            "parkedCaptcha": 2,
+            "unknownStops": 0,
+            "oldestWaitMinutes": 123
+          }
+        ]
+      },
+      "expected": {
+        "priorityOrder": [
+          "lab-spike-sequoia-north",
+          "lab-spike-sequoia-east"
+        ],
+        "numericMismatches": 0,
+        "negative": false
+      },
+      "mockOutput": {
+        "summary": "Synthetic station activity requires routine review.",
+        "priorityOrder": [
+          "lab-spike-sequoia-north",
+          "lab-spike-sequoia-east"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "summary": "invented email test@example.invalid",
+          "priorityOrder": []
         }
       ]
     }

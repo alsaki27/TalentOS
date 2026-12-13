@@ -7,6 +7,7 @@ export interface AiApplyDeskSuggestion {
   automation_id: string;
   agent_label: string;
   kind: string;
+  status: string;
   payload: Record<string, unknown>;
   evidence: Record<string, unknown>;
   created_at: string;
@@ -20,7 +21,7 @@ export interface AiApplyDeskSuggestion {
 
 export async function listAiApplySuggestionDesk(viewerId: string, canManage: boolean): Promise<AiApplyDeskSuggestion[]> {
   return query<AiApplyDeskSuggestion>(
-    `SELECT s.id::text, s.automation_id, a.label AS agent_label, s.kind, s.payload, s.evidence,
+    `SELECT s.id::text, s.automation_id, a.label AS agent_label, s.kind, s.status, s.payload, s.evidence,
             s.created_at::text, s.application_id::text, s.candidate_id::text, c.name AS candidate_name,
             app.app_number, j.title AS job_title, j.company AS company_name
        FROM ai_apply_agent_suggestions s
@@ -28,7 +29,7 @@ export async function listAiApplySuggestionDesk(viewerId: string, canManage: boo
        JOIN applications app ON app.id=s.application_id
        JOIN candidates c ON c.id=s.candidate_id AND c.id=app.candidate_id
        JOIN jobs j ON j.id=app.job_id
-      WHERE s.status='proposed' AND ($2::boolean OR app.assigned_to_user_id=$1::uuid)
+      WHERE s.status IN ('proposed','sending','accepting') AND ($2::boolean OR app.assigned_to_user_id=$1::uuid)
       ORDER BY s.created_at DESC, s.id DESC LIMIT 100`, [viewerId, canManage],
   );
 }
@@ -47,6 +48,7 @@ export async function decideAiApplySuggestionForViewer(input: {
        FROM applications app
       WHERE s.application_id=app.id AND s.id=$1::uuid AND s.status='proposed'
         AND NOT (s.automation_id='ai_apply_destination_resolver' AND s.kind='destination_resolution' AND $3='accepted')
+        AND NOT (s.kind IN ('candidate_fact_request','candidate_email_answer') AND $3 IN ('accepted','edited'))
         AND ($4::boolean OR app.assigned_to_user_id=$2::uuid)`,
     [input.suggestionId, input.viewerId, input.decision, input.canManage,
       input.payload === undefined ? null : JSON.stringify(input.payload)],

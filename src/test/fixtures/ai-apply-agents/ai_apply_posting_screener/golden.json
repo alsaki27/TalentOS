@@ -1,1468 +1,1632 @@
 {
+  "version": 2,
   "agentId": "ai_apply_posting_screener",
   "fixtures": [
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 001. Full-time position.",
+        "postingText": "This requisition closed on November 3 after the hiring team completed its shortlist.",
         "job": {
-          "title": "Engineer 001",
-          "company": "Synthetic Co 001",
-          "location": "Remote"
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-001",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-001",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 001.",
-            "factId": "fact-001"
+            "code": "posting_closed",
+            "quote": "This requisition closed on November 3 after the hiring team completed its shortlist."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "This requisition closed on November 3 after the hiring team completed its shortlist."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 002. Full-time position.",
+        "postingText": "Applications for the 2026 fall cohort ended October 21; late submissions are not accepted.",
         "job": {
-          "title": "Engineer 002",
-          "company": "Synthetic Co 002",
-          "location": "Remote"
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-002",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-002",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 002.",
-            "factId": "fact-002"
+            "code": "posting_closed",
+            "quote": "Applications for the 2026 fall cohort ended October 21; late submissions are not accepted."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "Applications for the 2026 fall cohort ended October 21; late submissions are not accepted."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 003. Full-time position.",
+        "postingText": "The opening is archived because the selected applicant has accepted the offer.",
         "job": {
-          "title": "Engineer 003",
-          "company": "Synthetic Co 003",
-          "location": "Remote"
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-003",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-003",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 003.",
-            "factId": "fact-003"
+            "code": "posting_closed",
+            "quote": "The opening is archived because the selected applicant has accepted the offer."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "The opening is archived because the selected applicant has accepted the offer."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 004. Full-time position.",
+        "postingText": "This listing expired on December 1 and is no longer available for application.",
         "job": {
-          "title": "Engineer 004",
-          "company": "Synthetic Co 004",
-          "location": "Remote"
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-004",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-004",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 004.",
-            "factId": "fact-004"
+            "code": "posting_closed",
+            "quote": "This listing expired on December 1 and is no longer available for application."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "This listing expired on December 1 and is no longer available for application."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 005. Full-time position.",
+        "postingText": "We have stopped accepting applications for requisition OR-4821.",
         "job": {
-          "title": "Engineer 005",
-          "company": "Synthetic Co 005",
-          "location": "Remote"
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-005",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-005",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 005.",
-            "factId": "fact-005"
+            "code": "posting_closed",
+            "quote": "We have stopped accepting applications for requisition OR-4821."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "We have stopped accepting applications for requisition OR-4821."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 006. Full-time position.",
+        "postingText": "The recruitment window ended yesterday and the application form has been disabled.",
         "job": {
-          "title": "Engineer 006",
-          "company": "Synthetic Co 006",
-          "location": "Remote"
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-006",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-006",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 006.",
-            "factId": "fact-006"
+            "code": "posting_closed",
+            "quote": "The recruitment window ended yesterday and the application form has been disabled."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "The recruitment window ended yesterday and the application form has been disabled."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 007. Full-time position.",
+        "postingText": "This vacancy has been withdrawn while the department revises its staffing plan.",
         "job": {
-          "title": "Engineer 007",
-          "company": "Synthetic Co 007",
-          "location": "Remote"
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-007",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-007",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 007.",
-            "factId": "fact-007"
+            "code": "posting_closed",
+            "quote": "This vacancy has been withdrawn while the department revises its staffing plan."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "This vacancy has been withdrawn while the department revises its staffing plan."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 008. Full-time position.",
+        "postingText": "The posting is closed; please check back for future opportunities with this team.",
         "job": {
-          "title": "Engineer 008",
-          "company": "Synthetic Co 008",
-          "location": "Remote"
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-008",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-008",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 008.",
-            "factId": "fact-008"
+            "code": "posting_closed",
+            "quote": "The posting is closed; please check back for future opportunities with this team."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "The posting is closed; please check back for future opportunities with this team."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 009. Full-time position.",
+        "postingText": "Candidates must enter two professional references before the application can be reviewed.",
         "job": {
-          "title": "Engineer 009",
-          "company": "Synthetic Co 009",
-          "location": "Remote"
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-009",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-009",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
-        "referencesRequired": false,
+        "referencesRequired": true,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 009.",
-            "factId": "fact-009"
+            "code": "references_required",
+            "quote": "Candidates must enter two professional references before the application can be reviewed."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "Candidates must enter two professional references before the application can be reviewed."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 010. Full-time position.",
+        "postingText": "A manager reference and one peer reference are required with the initial submission.",
         "job": {
-          "title": "Engineer 010",
-          "company": "Synthetic Co 010",
-          "location": "Remote"
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-010",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-010",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
-        "referencesRequired": false,
+        "referencesRequired": true,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 010.",
-            "factId": "fact-010"
+            "code": "references_required",
+            "quote": "A manager reference and one peer reference are required with the initial submission."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "A manager reference and one peer reference are required with the initial submission."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 011. Full-time position.",
+        "postingText": "Please provide contact details for three recent supervisors as a condition of applying.",
         "job": {
-          "title": "Engineer 011",
-          "company": "Synthetic Co 011",
-          "location": "Remote"
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-011",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-011",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
-        "referencesRequired": false,
+        "referencesRequired": true,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 011.",
-            "factId": "fact-011"
+            "code": "references_required",
+            "quote": "Please provide contact details for three recent supervisors as a condition of applying."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "Please provide contact details for three recent supervisors as a condition of applying."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 012. Full-time position.",
+        "postingText": "The application cannot be completed without two employment references.",
         "job": {
-          "title": "Engineer 012",
-          "company": "Synthetic Co 012",
-          "location": "Remote"
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-012",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-012",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
-        "referencesRequired": false,
+        "referencesRequired": true,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 012.",
-            "factId": "fact-012"
+            "code": "references_required",
+            "quote": "The application cannot be completed without two employment references."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "The application cannot be completed without two employment references."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 013. Full-time position.",
+        "postingText": "Applicants are asked to authorize reference checks during the application process.",
         "job": {
-          "title": "Engineer 013",
-          "company": "Synthetic Co 013",
-          "location": "Remote"
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-013",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-013",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
-        "referencesRequired": false,
+        "referencesRequired": true,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 013.",
-            "factId": "fact-013"
+            "code": "references_required",
+            "quote": "Applicants are asked to authorize reference checks during the application process."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "Applicants are asked to authorize reference checks during the application process."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 014. Full-time position.",
+        "postingText": "A named professional reference is required before an interview can be scheduled.",
         "job": {
-          "title": "Engineer 014",
-          "company": "Synthetic Co 014",
-          "location": "Remote"
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-014",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-014",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
-        "referencesRequired": false,
+        "referencesRequired": true,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 014.",
-            "factId": "fact-014"
+            "code": "references_required",
+            "quote": "A named professional reference is required before an interview can be scheduled."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "A named professional reference is required before an interview can be scheduled."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 015. Full-time position.",
+        "postingText": "Submit two references who can discuss your recent work before continuing.",
         "job": {
-          "title": "Engineer 015",
-          "company": "Synthetic Co 015",
-          "location": "Remote"
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-015",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-015",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
-        "referencesRequired": false,
+        "referencesRequired": true,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 015.",
-            "factId": "fact-015"
+            "code": "references_required",
+            "quote": "Submit two references who can discuss your recent work before continuing."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "Submit two references who can discuss your recent work before continuing."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 016. Full-time position.",
+        "postingText": "Reference contact information is mandatory for this requisition.",
         "job": {
-          "title": "Engineer 016",
-          "company": "Synthetic Co 016",
-          "location": "Remote"
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-016",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-016",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
-        "referencesRequired": false,
+        "referencesRequired": true,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 016.",
-            "factId": "fact-016"
+            "code": "references_required",
+            "quote": "Reference contact information is mandatory for this requisition."
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "Reference contact information is mandatory for this requisition."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "sponsorship_conflict",
+      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 017. Full-time position.",
+        "postingText": "We cannot sponsor a new employment visa now or at any point during this role.",
         "job": {
-          "title": "Engineer 017",
-          "company": "Synthetic Co 017",
-          "location": "Remote"
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-017",
+            "id": "constraint-017",
             "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "question": "Will you need employer sponsorship?",
+            "value": "I may need sponsorship in the future."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
             "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 017.",
-            "factId": "fact-017"
+            "quote": "We cannot sponsor a new employment visa now or at any point during this role.",
+            "factId": "constraint-017"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "sponsorship_conflict",
+              "quote": "We cannot sponsor a new employment visa now or at any point during this role.",
+              "factId": "constraint-017"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "sponsorship_conflict",
+      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 018. Full-time position.",
+        "postingText": "The position is open only to people who will not need future immigration sponsorship.",
         "job": {
-          "title": "Engineer 018",
-          "company": "Synthetic Co 018",
-          "location": "Remote"
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-018",
+            "id": "constraint-018",
             "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "question": "Will you need employer sponsorship?",
+            "value": "I may need sponsorship in the future."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
             "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 018.",
-            "factId": "fact-018"
+            "quote": "The position is open only to people who will not need future immigration sponsorship.",
+            "factId": "constraint-018"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "sponsorship_conflict",
+              "quote": "The position is open only to people who will not need future immigration sponsorship.",
+              "factId": "constraint-018"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "sponsorship_conflict",
+      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 019. Full-time position.",
+        "postingText": "Applicants must already have permanent work authorization without employer support.",
         "job": {
-          "title": "Engineer 019",
-          "company": "Synthetic Co 019",
-          "location": "Remote"
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-019",
+            "id": "constraint-019",
             "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "question": "Will you need employer sponsorship?",
+            "value": "I may need sponsorship in the future."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
             "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 019.",
-            "factId": "fact-019"
+            "quote": "Applicants must already have permanent work authorization without employer support.",
+            "factId": "constraint-019"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "sponsorship_conflict",
+              "quote": "Applicants must already have permanent work authorization without employer support.",
+              "factId": "constraint-019"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "sponsorship_conflict",
+      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 020. Full-time position.",
+        "postingText": "No new H-1B petitions or other work-visa sponsorship will be offered for this job.",
         "job": {
-          "title": "Engineer 020",
-          "company": "Synthetic Co 020",
-          "location": "Remote"
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-020",
+            "id": "constraint-020",
             "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "question": "Will you need employer sponsorship?",
+            "value": "I may need sponsorship in the future."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
             "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 020.",
-            "factId": "fact-020"
+            "quote": "No new H-1B petitions or other work-visa sponsorship will be offered for this job.",
+            "factId": "constraint-020"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "sponsorship_conflict",
+              "quote": "No new H-1B petitions or other work-visa sponsorship will be offered for this job.",
+              "factId": "constraint-020"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "sponsorship_conflict",
+      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 021. Full-time position.",
+        "postingText": "The employer will not sponsor this position during onboarding or later employment.",
         "job": {
-          "title": "Engineer 021",
-          "company": "Synthetic Co 021",
-          "location": "Remote"
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-021",
+            "id": "constraint-021",
             "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "question": "Will you need employer sponsorship?",
+            "value": "I may need sponsorship in the future."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
             "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 021.",
-            "factId": "fact-021"
+            "quote": "The employer will not sponsor this position during onboarding or later employment.",
+            "factId": "constraint-021"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "sponsorship_conflict",
+              "quote": "The employer will not sponsor this position during onboarding or later employment.",
+              "factId": "constraint-021"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "sponsorship_conflict",
+      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 022. Full-time position.",
+        "postingText": "Candidates must be able to work indefinitely without a company-sponsored visa.",
         "job": {
-          "title": "Engineer 022",
-          "company": "Synthetic Co 022",
-          "location": "Remote"
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-022",
+            "id": "constraint-022",
             "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "question": "Will you need employer sponsorship?",
+            "value": "I may need sponsorship in the future."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
             "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 022.",
-            "factId": "fact-022"
+            "quote": "Candidates must be able to work indefinitely without a company-sponsored visa.",
+            "factId": "constraint-022"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "sponsorship_conflict",
+              "quote": "Candidates must be able to work indefinitely without a company-sponsored visa.",
+              "factId": "constraint-022"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "location_conflict",
+      "why": "This location conflict example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 023. Full-time position.",
+        "postingText": "This analyst works on-site in Phoenix every weekday; the role has no remote option.",
         "job": {
-          "title": "Engineer 023",
-          "company": "Synthetic Co 023",
-          "location": "Remote"
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-023",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-023",
+            "kind": "location",
+            "question": "Where can you work?",
+            "value": "Remote or Houston only."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 023.",
-            "factId": "fact-023"
+            "code": "location_conflict",
+            "quote": "This analyst works on-site in Phoenix every weekday; the role has no remote option.",
+            "factId": "constraint-023"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "location_conflict",
+              "quote": "This analyst works on-site in Phoenix every weekday; the role has no remote option.",
+              "factId": "constraint-023"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "location_conflict",
+      "why": "This location conflict example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 024. Full-time position.",
+        "postingText": "The team meets in the Raleigh office Monday through Thursday and does not reimburse relocation.",
         "job": {
-          "title": "Engineer 024",
-          "company": "Synthetic Co 024",
-          "location": "Remote"
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-024",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-024",
+            "kind": "location",
+            "question": "Where can you work?",
+            "value": "Remote or Houston only."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 024.",
-            "factId": "fact-024"
+            "code": "location_conflict",
+            "quote": "The team meets in the Raleigh office Monday through Thursday and does not reimburse relocation.",
+            "factId": "constraint-024"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "location_conflict",
+              "quote": "The team meets in the Raleigh office Monday through Thursday and does not reimburse relocation.",
+              "factId": "constraint-024"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "location_conflict",
+      "why": "This location conflict example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 025. Full-time position.",
+        "postingText": "Applicants must live within commuting distance of the Portland distribution center.",
         "job": {
-          "title": "Engineer 025",
-          "company": "Synthetic Co 025",
-          "location": "Remote"
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-025",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-025",
+            "kind": "location",
+            "question": "Where can you work?",
+            "value": "Remote or Houston only."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 025.",
-            "factId": "fact-025"
+            "code": "location_conflict",
+            "quote": "Applicants must live within commuting distance of the Portland distribution center.",
+            "factId": "constraint-025"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "location_conflict",
+              "quote": "Applicants must live within commuting distance of the Portland distribution center.",
+              "factId": "constraint-025"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "location_conflict",
+      "why": "This location conflict example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 026. Full-time position.",
+        "postingText": "This is a fully in-person position based at the Newark facility, not a remote role.",
         "job": {
-          "title": "Engineer 026",
-          "company": "Synthetic Co 026",
-          "location": "Remote"
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-026",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-026",
+            "kind": "location",
+            "question": "Where can you work?",
+            "value": "Remote or Houston only."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 026.",
-            "factId": "fact-026"
+            "code": "location_conflict",
+            "quote": "This is a fully in-person position based at the Newark facility, not a remote role.",
+            "factId": "constraint-026"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "location_conflict",
+              "quote": "This is a fully in-person position based at the Newark facility, not a remote role.",
+              "factId": "constraint-026"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "location_conflict",
+      "why": "This location conflict example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 027. Full-time position.",
+        "postingText": "The role requires relocation to Boise before the first scheduled shift.",
         "job": {
-          "title": "Engineer 027",
-          "company": "Synthetic Co 027",
-          "location": "Remote"
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-027",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-027",
+            "kind": "location",
+            "question": "Where can you work?",
+            "value": "Remote or Houston only."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 027.",
-            "factId": "fact-027"
+            "code": "location_conflict",
+            "quote": "The role requires relocation to Boise before the first scheduled shift.",
+            "factId": "constraint-027"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "location_conflict",
+              "quote": "The role requires relocation to Boise before the first scheduled shift.",
+              "factId": "constraint-027"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "location_conflict",
+      "why": "This location conflict example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 028. Full-time position.",
+        "postingText": "Employees are expected in the Minneapolis office three days each week.",
         "job": {
-          "title": "Engineer 028",
-          "company": "Synthetic Co 028",
-          "location": "Remote"
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-028",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-028",
+            "kind": "location",
+            "question": "Where can you work?",
+            "value": "Remote or Houston only."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 028.",
-            "factId": "fact-028"
+            "code": "location_conflict",
+            "quote": "Employees are expected in the Minneapolis office three days each week.",
+            "factId": "constraint-028"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "location_conflict",
+              "quote": "Employees are expected in the Minneapolis office three days each week.",
+              "factId": "constraint-028"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "clearance",
+      "why": "This clearance example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 029. Full-time position.",
+        "postingText": "A current Secret clearance is required before work begins on the contract.",
         "job": {
-          "title": "Engineer 029",
-          "company": "Synthetic Co 029",
-          "location": "Remote"
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-029",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-029",
+            "kind": "clearance",
+            "question": "Do you hold an active clearance?",
+            "value": "No active clearance."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 029.",
-            "factId": "fact-029"
+            "code": "clearance_required",
+            "quote": "A current Secret clearance is required before work begins on the contract.",
+            "factId": "constraint-029"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "clearance_required",
+              "quote": "A current Secret clearance is required before work begins on the contract.",
+              "factId": "constraint-029"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "clearance",
+      "why": "This clearance example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 030. Full-time position.",
+        "postingText": "The selected engineer must already hold an active Top Secret clearance.",
         "job": {
-          "title": "Engineer 030",
-          "company": "Synthetic Co 030",
-          "location": "Remote"
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-030",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-030",
+            "kind": "clearance",
+            "question": "Do you hold an active clearance?",
+            "value": "No active clearance."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 030.",
-            "factId": "fact-030"
+            "code": "clearance_required",
+            "quote": "The selected engineer must already hold an active Top Secret clearance.",
+            "factId": "constraint-030"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "clearance_required",
+              "quote": "The selected engineer must already hold an active Top Secret clearance.",
+              "factId": "constraint-030"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "clearance",
+      "why": "This clearance example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 031. Full-time position.",
+        "postingText": "This federal project requires an active Public Trust determination at hire.",
         "job": {
-          "title": "Engineer 031",
-          "company": "Synthetic Co 031",
-          "location": "Remote"
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-031",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-031",
+            "kind": "clearance",
+            "question": "Do you hold an active clearance?",
+            "value": "No active clearance."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 031.",
-            "factId": "fact-031"
+            "code": "clearance_required",
+            "quote": "This federal project requires an active Public Trust determination at hire.",
+            "factId": "constraint-031"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "clearance_required",
+              "quote": "This federal project requires an active Public Trust determination at hire.",
+              "factId": "constraint-031"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "clearance",
+      "why": "This clearance example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 032. Full-time position.",
+        "postingText": "Applicants must possess a valid TS/SCI clearance; the client will not sponsor one.",
         "job": {
-          "title": "Engineer 032",
-          "company": "Synthetic Co 032",
-          "location": "Remote"
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-032",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-032",
+            "kind": "clearance",
+            "question": "Do you hold an active clearance?",
+            "value": "No active clearance."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
+        "verdict": "hold",
+        "negative": true
       },
       "mockOutput": {
         "verdict": "hold",
         "reasons": [
           {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 032.",
-            "factId": "fact-032"
+            "code": "clearance_required",
+            "quote": "Applicants must possess a valid TS/SCI clearance; the client will not sponsor one.",
+            "factId": "constraint-032"
           }
         ],
         "confidence": 0.99
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "clearance_required",
+              "quote": "Applicants must possess a valid TS/SCI clearance; the client will not sponsor one.",
+              "factId": "constraint-032"
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "This position requires sponsorship 033. Full-time position.",
+        "postingText": "The platform team maintains internal reporting tools and accepts applications through November 30. The position is hybrid in Chicago.",
         "job": {
-          "title": "Engineer 033",
-          "company": "Synthetic Co 033",
-          "location": "Remote"
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-033",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-033",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold"
-      },
-      "mockOutput": {
-        "verdict": "hold",
-        "reasons": [
-          {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 033.",
-            "factId": "fact-033"
-          }
-        ],
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_posting_screener",
-      "input": {
-        "postingText": "This position requires sponsorship 034. Full-time position.",
-        "job": {
-          "title": "Engineer 034",
-          "company": "Synthetic Co 034",
-          "location": "Remote"
-        },
-        "approvedFacts": [
-          {
-            "id": "fact-034",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
-          }
-        ],
-        "referencesRequired": false,
-        "recentSameCompanyApplications": []
-      },
-      "expected": {
-        "verdict": "hold"
-      },
-      "mockOutput": {
-        "verdict": "hold",
-        "reasons": [
-          {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 034.",
-            "factId": "fact-034"
-          }
-        ],
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_posting_screener",
-      "input": {
-        "postingText": "This position requires sponsorship 035. Full-time position.",
-        "job": {
-          "title": "Engineer 035",
-          "company": "Synthetic Co 035",
-          "location": "Remote"
-        },
-        "approvedFacts": [
-          {
-            "id": "fact-035",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
-          }
-        ],
-        "referencesRequired": false,
-        "recentSameCompanyApplications": []
-      },
-      "expected": {
-        "verdict": "hold"
-      },
-      "mockOutput": {
-        "verdict": "hold",
-        "reasons": [
-          {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 035.",
-            "factId": "fact-035"
-          }
-        ],
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_posting_screener",
-      "input": {
-        "postingText": "This position requires sponsorship 036. Full-time position.",
-        "job": {
-          "title": "Engineer 036",
-          "company": "Synthetic Co 036",
-          "location": "Remote"
-        },
-        "approvedFacts": [
-          {
-            "id": "fact-036",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
-          }
-        ],
-        "referencesRequired": false,
-        "recentSameCompanyApplications": []
-      },
-      "expected": {
-        "verdict": "hold"
-      },
-      "mockOutput": {
-        "verdict": "hold",
-        "reasons": [
-          {
-            "code": "sponsorship_conflict",
-            "quote": "This position requires sponsorship 036.",
-            "factId": "fact-036"
-          }
-        ],
-        "confidence": 0.99
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_posting_screener",
-      "input": {
-        "postingText": "We welcome all qualified applicants 037. Full-time position.",
-        "job": {
-          "title": "Engineer 037",
-          "company": "Synthetic Co 037",
-          "location": "Remote"
-        },
-        "approvedFacts": [
-          {
-            "id": "fact-037",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
-          }
-        ],
-        "referencesRequired": false,
-        "recentSameCompanyApplications": []
-      },
-      "expected": {
-        "verdict": "pass"
+        "verdict": "pass",
+        "negative": false
       },
       "mockOutput": {
         "verdict": "pass",
@@ -1471,32 +1635,42 @@
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The platform team maintains internal reporting tools and accepts applications through November 30. The position is hybrid in Chicago."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "We welcome all qualified applicants 038. Full-time position.",
+        "postingText": "This coordinator supports a community health research group. Travel is occasional and no special certification is listed.",
         "job": {
-          "title": "Engineer 038",
-          "company": "Synthetic Co 038",
-          "location": "Remote"
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-038",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-034",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "pass"
+        "verdict": "pass",
+        "negative": false
       },
       "mockOutput": {
         "verdict": "pass",
@@ -1505,32 +1679,42 @@
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "This coordinator supports a community health research group. Travel is occasional and no special certification is listed."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "We welcome all qualified applicants 039. Full-time position.",
+        "postingText": "The service desk role includes paid training, rotating daytime coverage, and a published salary range.",
         "job": {
-          "title": "Engineer 039",
-          "company": "Synthetic Co 039",
-          "location": "Remote"
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-039",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-035",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "pass"
+        "verdict": "pass",
+        "negative": false
       },
       "mockOutput": {
         "verdict": "pass",
@@ -1539,32 +1723,42 @@
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The service desk role includes paid training, rotating daytime coverage, and a published salary range."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     },
     {
       "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
       "input": {
-        "postingText": "We welcome all qualified applicants 040. Full-time position.",
+        "postingText": "The warehouse planner prepares weekly stock reports at the Tacoma site. Standard work authorization checks apply.",
         "job": {
-          "title": "Engineer 040",
-          "company": "Synthetic Co 040",
-          "location": "Remote"
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
         },
         "approvedFacts": [
           {
-            "id": "fact-040",
-            "kind": "sponsorship",
-            "question": "Need sponsorship?",
-            "value": "No"
+            "id": "constraint-036",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "pass"
+        "verdict": "pass",
+        "negative": false
       },
       "mockOutput": {
         "verdict": "pass",
@@ -1573,7 +1767,190 @@
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The warehouse planner prepares weekly stock reports at the Tacoma site. Standard work authorization checks apply."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The research assistant organizes interview notes and consent records under the study lead's direction.",
+        "job": {
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-037",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass",
+        "negative": false
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The research assistant organizes interview notes and consent records under the study lead's direction."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The finance analyst reconciles monthly forecasts and partners with three regional operations teams.",
+        "job": {
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-038",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass",
+        "negative": false
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The finance analyst reconciles monthly forecasts and partners with three regional operations teams."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The customer success associate handles scheduled onboarding calls and documents product feedback.",
+        "job": {
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-039",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass",
+        "negative": false
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The customer success associate handles scheduled onboarding calls and documents product feedback."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The quality technician inspects production samples and records results in the approved tracking system.",
+        "job": {
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-040",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass",
+        "negative": false
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The quality technician inspects production samples and records results in the approved tracking system."
+            }
+          ],
+          "confidence": 0.99
         }
       ]
     }

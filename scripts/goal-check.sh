@@ -147,7 +147,12 @@ check_t10() { npx vitest run src/test/ai-apply-agents/finalApplyInvariant.test.t
 check_t11() { node scripts/test-scheduled-logging-cron.mjs; }
 check_t12() { npx vitest run src/test/ai-apply-agents/migrations.localDb.test.ts; }
 check_t13() {
-  local head remote_head gh_command git_windows
+  local head pr_number pr_metadata remote_head remote_base remote_state gh_command git_windows
+  pr_number="$(printenv AI_APPLY_M3_PR_NUMBER || true)"
+  if [[ ! "$pr_number" =~ ^[0-9]+$ ]]; then
+    echo "Set AI_APPLY_M3_PR_NUMBER to the open M3 pull request number"
+    return 2
+  fi
   if command -v gh >/dev/null 2>&1; then gh_command="$(command -v gh)"
   elif command -v gh.exe >/dev/null 2>&1; then gh_command="$(command -v gh.exe)"
   elif [[ -x "/mnt/c/Program Files/GitHub CLI/gh.exe" ]]; then gh_command="/mnt/c/Program Files/GitHub CLI/gh.exe"
@@ -156,12 +161,33 @@ check_t13() {
   elif [[ -x "/mnt/c/Program Files/Git/cmd/git.exe" ]]; then git_windows="/mnt/c/Program Files/Git/cmd/git.exe"
   else return 127; fi
   head="$("$git_windows" -C "$(wslpath -w "$ROOT")" rev-parse HEAD | tr -d '\r')" || return $?
-  remote_head="$("$gh_command" pr view 168 --repo alsaki27/TalentOS --json headRefOid --jq .headRefOid)" || return $?
-  [[ -n "$head" && "$head" == "$remote_head" ]] || { echo "PR #168 head $remote_head does not match local $head"; return 1; }
-  "$gh_command" pr checks 168 --repo alsaki27/TalentOS
+  pr_metadata="$("$gh_command" pr view "$pr_number" --repo alsaki27/TalentOS --json headRefOid,baseRefName,state --jq '[.headRefOid,.baseRefName,.state] | @tsv')" || return $?
+  IFS=$'\t' read -r remote_head remote_base remote_state <<< "$pr_metadata"
+  [[ "$remote_state" == "OPEN" && "$remote_base" == "neon-cloudflare-migration" ]] || {
+    echo "PR #$pr_number must be open against neon-cloudflare-migration (state=$remote_state base=$remote_base)"
+    return 1
+  }
+  [[ -n "$head" && "$head" == "$remote_head" ]] || { echo "PR #$pr_number head $remote_head does not match local $head"; return 1; }
+  "$gh_command" pr checks "$pr_number" --repo alsaki27/TalentOS
 }
 check_t14() {
   node -e 'const fs=require("node:fs"); const p=fs.readFileSync("docs/ai-apply-agents/PROGRESS.md","utf8"); process.exit(fs.existsSync("docs/ai-apply-agents/BLOCKERS.md") && p.includes("Goal-loop checkpoint") && p.includes("W8 90-day ATS-family counts:") ? 0 : 1)'
+}
+
+check_t15() {
+  node scripts/check-ai-apply-agent-fixture-quality.mjs || return $?
+  local evaluation_log="$DETAILS/T15-eval.log"
+  if ! npx tsx scripts/eval-ai-apply-agents.ts >"$evaluation_log" 2>&1; then
+    cat "$evaluation_log"
+    return 1
+  fi
+  cat "$evaluation_log"
+  node scripts/check-ai-apply-agent-eval-output.mjs "$evaluation_log"
+}
+check_t16() {
+  local head
+  head="$(git rev-parse HEAD)" || return $?
+  node scripts/check-ai-apply-m2-evidence.mjs "$head"
 }
 
 check T1 "typecheck and lint" check_t1
@@ -178,5 +204,7 @@ check T11 "outbox and recovery-expiry scheduler fixture" check_t11
 check T12 "migration sequence applied twice on a clean schema" check_t12
 check T13 "GitHub CI green for this pushed HEAD" check_t13
 check T14 "goal output, W8 counts, and blockers record" check_t14
-if [[ "$FAILURES" -gt 0 ]]; then printf 'GOAL FAIL: %s/14 checks failed; output %s\n' "$FAILURES" "$SUMMARY"; exit 1; fi
-printf 'GOAL PASS: all 14 checks passed; output %s\n' "$SUMMARY"
+check T15 "golden fixture quality and per-category offline eval" check_t15
+check T16 "full local lab evidence for current HEAD" check_t16
+if [[ "$FAILURES" -gt 0 ]]; then printf 'GOAL FAIL: %s/16 checks failed; output %s\n' "$FAILURES" "$SUMMARY"; exit 1; fi
+printf 'GOAL PASS: all 16 checks passed; output %s\n' "$SUMMARY"

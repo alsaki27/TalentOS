@@ -29,7 +29,7 @@ export async function runAiApplyDestinationResolver(
     const runId = await recordAiApplyAgentRun({ automationId: AUTOMATION_ID,
       applicationId: context.applicationId, candidateId: context.candidateId, mode: setting.mode,
       promptVersion: "destination-resolver-v1", outcome: "skipped",
-      summary: { status: resolution.status, method: resolution.method, candidateCount: 0 },
+      summary: { status: resolution.status, method: resolution.method, diagnostic: resolution.diagnostic, candidateCount: 0 },
       provider: "deterministic", model: "destination-resolver-v1", latencyMs: Date.now() - startedAt });
     return { mode: setting.mode, outcome: "skipped" as const, runId, selected: null };
   }

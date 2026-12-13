@@ -3,6 +3,7 @@ import { portalKey } from "@/lib/employerAccountObservation";
 import { queryOne } from "@/server/db/neon";
 import { getDecryptedGmailAccount, listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
 import { ensureFreshAccessToken } from "@/server/services/gmailSyncService";
+import { isLocalFakeSharedMailboxId, localFakeGmailFetch, localFakeGmailRequested, localFakeGmailToken, localFakeSharedMailboxAccount } from "@/server/services/localFakeGmailMailbox";
 
 type Header = { name: string; value: string };
 export type RecoveryEmailTarget = { ticketId: string; sourceObservationId: string; mailboxAccountId: string };
@@ -205,8 +206,13 @@ export async function locateEmployerAccountRecoveryEmail(target: RecoveryEmailTa
       portalKey(url) !== row.portal_key || row.portal_key.endsWith("/unmapped")) return { status: "unverified" };
   const recipient = email(row.login_email);
   if (!recipient || recipient !== row.login_email) return { status: "unverified" };
-  const account = await getDecryptedGmailAccount(target.mailboxAccountId);
-  const sharedAccount = account?.candidate_id === null && (await listActiveSharedGmailAccount())?.id === account.id;
+  const fakeMode = localFakeGmailRequested();
+  const account = fakeMode
+    ? (isLocalFakeSharedMailboxId(target.mailboxAccountId) ? localFakeSharedMailboxAccount() : null)
+    : await getDecryptedGmailAccount(target.mailboxAccountId);
+  const sharedAccount = fakeMode
+    ? account?.candidate_id === null && account.id === target.mailboxAccountId
+    : account?.candidate_id === null && (await listActiveSharedGmailAccount())?.id === account.id;
   if (!account || account.status !== "active" ||
       (account.candidate_id === row.candidate_id ? email(account.email ?? "") !== recipient : !sharedAccount)) return { status: "unverified" };
   const mailbox = email(account.email ?? "");
@@ -215,12 +221,13 @@ export async function locateEmployerAccountRecoveryEmail(target: RecoveryEmailTa
     portalDomain: url.hostname.toLowerCase(), requestedAt: row.occurred_at,
     kind: row.event_type === "reset_submitted" ? "password_reset" : "email_verification" };
   try {
-    const token = await ensureFreshAccessToken(account);
+    const token = fakeMode ? localFakeGmailToken() : await ensureFreshAccessToken(account);
     const requested = Date.parse(scope.requestedAt);
     if (!Number.isFinite(requested)) return { status: "unverified" };
     const senderFilter = `{${[scope.portalDomain, ...recoverySenderDomains].map(domain => `from:${domain}`).join(" ")}}`;
     const q = `to:${recipient} ${senderFilter} after:${Math.floor((requested - 60_000) / 1000) - 1} before:${Math.ceil((requested + windowMs) / 1000) + 1}`;
-    const list = await (await gmailFetch(`/messages?${new URLSearchParams({ q, maxResults: String(maxMessages), fields: "messages/id,nextPageToken" })}`, token,
+    const recoveryFetch = fakeMode ? localFakeGmailFetch : (path: string, accessToken: string, init?: RequestInit) => gmailFetch(path,accessToken,init);
+    const list = await (await recoveryFetch(`/messages?${new URLSearchParams({ q, maxResults: String(maxMessages), fields: "messages/id,nextPageToken" })}`, token,
       { signal: AbortSignal.timeout(8_000) })).json() as { messages?: { id?: unknown }[]; nextPageToken?: unknown };
     if (list.nextPageToken || !Array.isArray(list.messages) || list.messages.length > maxMessages) return { status: "unverified" };
     const matches: RecoveryEmailEvidence[] = [];
@@ -228,7 +235,7 @@ export async function locateEmployerAccountRecoveryEmail(target: RecoveryEmailTa
       if (typeof item.id !== "string" || !messageIdPattern.test(item.id)) return { status: "unverified" };
       const params = new URLSearchParams({ format: "metadata", metadataHeaders: "From" });
       for (const name of ["To", "Subject", "Date", "Delivered-To", "Received", "Authentication-Results", "DKIM-Signature", "X-Forwarded-To", "Resent-To", "ARC-Authentication-Results", "ARC-Seal", "ARC-Message-Signature"]) params.append("metadataHeaders", name);
-      const message = await (await gmailFetch(`/messages/${encodeURIComponent(item.id)}?${params}`, token,
+      const message = await (await recoveryFetch(`/messages/${encodeURIComponent(item.id)}?${params}`, token,
         { signal: AbortSignal.timeout(8_000) })).json() as MetadataMessage;
       if (message.id !== item.id) return { status: "unverified" };
       const evidence = matchRecoveryEmail(scope, message, mailbox);
@@ -248,13 +255,19 @@ export async function readVerifiedEmployerAccountRecoveryMessage(
 ): Promise<RecoveryMessageContent> {
   if (evidence.gmailMessageId.length > 128 || evidence.mailboxAccountId !== target.mailboxAccountId ||
       evidence.ticketId !== target.ticketId || evidence.sourceObservationId !== target.sourceObservationId) return { status: "unverified" };
-  const account = await getDecryptedGmailAccount(target.mailboxAccountId);
-  const shared = account?.candidate_id === null && (await listActiveSharedGmailAccount())?.id === account.id;
+  const fakeMode = localFakeGmailRequested();
+  const account = fakeMode
+    ? (isLocalFakeSharedMailboxId(target.mailboxAccountId) ? localFakeSharedMailboxAccount() : null)
+    : await getDecryptedGmailAccount(target.mailboxAccountId);
+  const shared = fakeMode
+    ? account?.candidate_id === null && account.id === target.mailboxAccountId
+    : account?.candidate_id === null && (await listActiveSharedGmailAccount())?.id === account.id;
   if (!account || account.status !== "active" || !shared) return { status: "unverified" };
   try {
-    const token = await ensureFreshAccessToken(account);
+    const token = fakeMode ? localFakeGmailToken() : await ensureFreshAccessToken(account);
     const params = new URLSearchParams({ format: "full" });
-    const message = await (await gmailFetch(`/messages/${encodeURIComponent(evidence.gmailMessageId)}?${params}`, token,
+    const recoveryFetch = fakeMode ? localFakeGmailFetch : (path: string, accessToken: string, init?: RequestInit) => gmailFetch(path,accessToken,init);
+    const message = await (await recoveryFetch(`/messages/${encodeURIComponent(evidence.gmailMessageId)}?${params}`, token,
       { signal: AbortSignal.timeout(8_000) })).json() as { id?: unknown; payload?: unknown };
     if (message.id !== evidence.gmailMessageId || !message.payload || typeof message.payload !== "object") return { status: "unverified" };
     const chunks: { mimeType: string; data: string }[] = [];

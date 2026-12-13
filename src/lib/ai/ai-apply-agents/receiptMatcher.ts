@@ -9,6 +9,8 @@ export interface ReceiptMatcherApplication {
   portalOrigin: string;
   reviewReachedAt: string;
   applyClickedAt: string | null;
+  /** Server-derived employer/ATS sender allowlist; never supplied by the email body. */
+  approvedSenderDomains?: string[];
 }
 
 export interface ReceiptMatcherInput {
@@ -81,6 +83,7 @@ export function buildReceiptMatcherInput(input: ReceiptMatcherInput): ReceiptMat
       portalOrigin: sanitizeOrigin(app.portalOrigin),
       reviewReachedAt: app.reviewReachedAt,
       applyClickedAt: app.applyClickedAt,
+      ...(app.approvedSenderDomains ? { approvedSenderDomains: app.approvedSenderDomains.slice(0, 20).map(sanitizeDomain) } : {}),
     })),
   };
 }
@@ -118,6 +121,12 @@ export function guardReceiptMatch(
   }
   if (!matchedFields.has("company") || (!matchedFields.has("job_title") && !matchedFields.has("portal"))) {
     return { reject: "insufficient_independent_evidence" };
+  }
+  const senderDomain = sanitizeDomain(input.senderDomain);
+  const allowedSenderDomains = application.approvedSenderDomains?.map(sanitizeDomain).filter((domain) => domain !== "unknown") ??
+    defaultApprovedSenderDomains(application.portalOrigin);
+  if (senderDomain === "unknown" || !allowedSenderDomains.some((domain) => senderDomain === domain || senderDomain.endsWith(`.${domain}`))) {
+    return { reject: "sender_domain_not_bound_to_application" };
   }
   return output;
 }
@@ -167,6 +176,19 @@ function sanitizeOrigin(value: string): string {
     const url = new URL(value);
     return url.protocol === "https:" && !url.username && !url.password ? url.origin : "unknown";
   } catch { return "unknown"; }
+}
+
+function defaultApprovedSenderDomains(portalOrigin: string): string[] {
+  const host = portalHost(portalOrigin);
+  if (!host) return [];
+  const known: Array<[string, string[]]> = [
+    ["greenhouse.io", ["greenhouse.io"]], ["lever.co", ["lever.co"]], ["ashbyhq.com", ["ashbyhq.com"]],
+    ["myworkdayjobs.com", ["myworkdayjobs.com", "myworkdaysite.com", "workday.com"]],
+    ["myworkdaysite.com", ["myworkdayjobs.com", "myworkdaysite.com", "workday.com"]],
+    ["paycomonline.net", ["paycomonline.net"]], ["paylocity.com", ["paylocity.com"]],
+  ];
+  for (const [root, domains] of known) if (host === root || host.endsWith(`.${root}`)) return [...new Set([host, ...domains])];
+  return [host];
 }
 
 function portalHost(value: string): string {

@@ -179,7 +179,10 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
   matchIndex: number;
   sourceType: "candidate_fact" | "global_answer";
   sourceId: string;
-}) {
+}, internalProvenance?: { sourceKind: "candidate_attested"; sourceRef: string }) {
+  if (internalProvenance && !/^candidate-reply:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(internalProvenance.sourceRef)) {
+    throw new BrowserWorkerQueueError(400,"Candidate-attested provenance must bind one inbound message ID.");
+  }
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       Object.keys(input).some(key => !["question", "valueType", "answer", "runId", "applyGlobally"].includes(key))) {
     throw new BrowserWorkerQueueError(400, "Provide a question and a typed answer.");
@@ -208,7 +211,8 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
   const defaultSection = run.reason === "missing_verified_contact" ? "Contact" : "Screening";
   const draft = parseApplicationFactDraft({ section: defaultSection, question: body.question, disposition: "known",
     valueKind: body.valueType, value: selectedOption ?? body.answer,
-    sourceKind: "document", sourceRef: `staff-entry:${actor}:worker-request:${run.id}` });
+    sourceKind: internalProvenance?.sourceKind ?? "document",
+    sourceRef: internalProvenance?.sourceRef ?? `staff-entry:${actor}:worker-request:${run.id}` });
   if (!draft) throw new BrowserWorkerQueueError(400, "The answer does not match the selected value type.");
   const aliases = applicationQuestionAliases(draft.question);
   const active = data.facts.filter(f => f.section !== APPLICATION_PROFILE_NOTES_SECTION && f.reviewState !== "revoked" &&
@@ -223,8 +227,8 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
       ), active AS (SELECT * FROM latest WHERE review_state <> 'revoked'), candidate_insert AS (
       INSERT INTO candidate_application_facts (id, revision, candidate_id, job_id, section, question, question_key,
         value_kind, disposition, answer_value, source_kind, source_ref, created_by_user_id, review_state, reviewed_by_user_id, reviewed_at)
-      SELECT COALESCE($8::uuid,gen_random_uuid()), COALESCE($9::integer,0)+1, ticket.candidate_id, NULL,
-        $16,$15,$5,$6,'known',$7::jsonb,'document',$10,$13::uuid,'approved',$13::uuid,now()
+        SELECT COALESCE($8::uuid,gen_random_uuid()), COALESCE($9::integer,0)+1, ticket.candidate_id, NULL,
+        $16,$15,$5,$6,'known',$7::jsonb,$21,$10,$13::uuid,'approved',$13::uuid,now()
       FROM ticket WHERE ticket.candidate_id=$2 AND ticket.id=$3 AND ticket.questions ? $4
         AND ticket.choice_reports IS NOT DISTINCT FROM $14::jsonb
         AND ($17::uuid IS NULL OR NOT EXISTS (SELECT FROM ai_apply_answer_match_decisions
@@ -252,8 +256,8 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
       ), candidate_insert AS (
       INSERT INTO candidate_application_facts (id, revision, candidate_id, job_id, section, question, question_key,
         value_kind, disposition, answer_value, source_kind, source_ref, created_by_user_id, review_state, reviewed_by_user_id, reviewed_at)
-      SELECT COALESCE($8::uuid,gen_random_uuid()), COALESCE($9::integer,0)+1, ticket.candidate_id, NULL,
-        $16,$15,$5,$6,'known',$7::jsonb,'document',$10,$13::uuid,'approved',$13::uuid,now()
+        SELECT COALESCE($8::uuid,gen_random_uuid()), COALESCE($9::integer,0)+1, ticket.candidate_id, NULL,
+        $16,$15,$5,$6,'known',$7::jsonb,$22,$10,$13::uuid,'approved',$13::uuid,now()
       FROM ticket WHERE ticket.candidate_id=$2 AND ticket.id=$3 AND ticket.questions ? $4
         AND ticket.choice_reports IS NOT DISTINCT FROM $14::jsonb
         AND ($18::uuid IS NULL OR NOT EXISTS (SELECT FROM ai_apply_answer_match_decisions
@@ -294,8 +298,8 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
     previous?.question ?? draft.question, previous?.section ?? draft.section];
   const matchParams = [matchDecision?.suggestionId ?? null, matchDecision?.matchIndex ?? null,
     matchDecision?.sourceType ?? null, matchDecision?.sourceId ?? null];
-  const candidateSaveParams = [...saveParams, ...matchParams];
-  const globalSaveParams = [...saveParams, applicationQuestionKey(draft.question), ...matchParams];
+  const candidateSaveParams = [...saveParams, ...matchParams, draft.sourceKind];
+  const globalSaveParams = [...saveParams, applicationQuestionKey(draft.question), ...matchParams, draft.sourceKind];
   const save = (queryText: string, params: unknown[]) => sql().transaction<{ id: string | null; globalApplied: boolean; globalConflict: boolean; matchDecisionSaved: boolean }[]>(tx => [
     tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0)) WHERE $2::boolean",
       [`answer-match:${matchDecision?.suggestionId ?? ""}:${matchDecision?.matchIndex ?? ""}`, !!matchDecision]),

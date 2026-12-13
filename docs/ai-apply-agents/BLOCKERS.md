@@ -1,10 +1,7 @@
-# AI Apply goal blockers
+# M3 blockers
 
-This is a live blocker register, not a completion report. Technical work remains in progress; do not treat an item as owner-blocked until the corresponding implementation and local checks have been attempted.
+The W8 aggregate has an unresolved one-row arithmetic discrepancy: family counts sum to 11,103 while the reported joined-ticket total is 11,102. The retained evidence does not show which row is wrong. No second production query was run; recovering the original raw aggregate or getting owner approval for a follow-up is required to reconcile it.
 
-## W8 — 90-day ATS-family counts
+The latest lab-test chat found TCP port 22 reachable, but SSH stopped with `Host key verification failed`. No verification bypass or remote command was used. The disposable lab database was last confirmed stopped, with no schema restore or migrations applied. Resume only after the PC's SSH host-key SHA256 fingerprint is verified from its console or another trusted channel and recorded in the lab-test chat.
 
-- **Status:** waiting on data source/authorization decision after the connected TalentOS MCP schema audit.
-- **Evidence:** the approved MCP reports **11,155** application rows in the 90-day window beginning 2026-09-13 and more than **700 distinct job IDs**. Reads are capped at 100 groups per page; `applications` and `jobs` are exposed separately, with no join, batch-ID filter, or arbitrary SQL. Mapping every job ID to ATS families would require 700+ individual job reads and could not provide a reliable complete aggregate. The active goal allows production reads only for a schema-only dump, so a direct production data query is out of scope.
-- **Needed from owner:** provide a sanitized read-only aggregate export with application date, job ID and apply/source URL (no candidate identifiers), or explicitly authorize a bounded read-only aggregate query on the production database. Do not proceed with either until the owner chooses.
-- **Next attempt:** MCP pagination/filter limits have been exhausted; no local sanitized snapshot contains the needed application-to-job mapping. Keep W8 blocked until the owner provides the sanitized aggregate or explicitly authorizes the bounded read-only production aggregate.
+Track any scenario-specific failure here after five attempts on the same task, with its check ID, error, attempts, hypothesis, and exact owner decision required. Do not mark an item complete without Verifier sign-off.

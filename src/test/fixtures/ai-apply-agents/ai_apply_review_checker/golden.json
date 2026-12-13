@@ -1,3043 +1,4324 @@
 {
+  "version": 2,
   "agentId": "ai_apply_review_checker",
   "fixtures": [
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 001"
+              "label": "Position",
+              "displayedValue": "Quality Operations Analyst"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 001"
+              "label": "Employer",
+              "displayedValue": "Willow Creek Diagnostics"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 001.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Quality-Operations-Analyst-Resume.pdf"
             },
             {
-              "label": "Question 001",
-              "displayedValue": "Wrong 001"
+              "label": "Process improvement",
+              "displayedValue": "Matched invoice lines to approved purchase orders and sent duplicate charges back for correction."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 001",
-          "company": "Synthetic Co 001",
-          "pinnedPdfFilename": "Resume 001.pdf",
+          "jobTitle": "Quality Operations Analyst",
+          "company": "Willow Creek Diagnostics",
+          "pinnedPdfFilename": "Approved-Quality-Operations-Analyst-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-001",
-              "question": "Question 001",
-              "value": "Approved 001"
+              "question": "How did you improve an accounts-payable process?",
+              "value": "Matched invoice lines to approved purchase orders and sent duplicate charges back for correction."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-001"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-001",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-001",
-            "displayedLabel": "Question 001",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-001",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 002"
+              "label": "Position",
+              "displayedValue": "Clinical Research Coordinator"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 002"
+              "label": "Employer",
+              "displayedValue": "Stonebridge Food Cooperative"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 002.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Clinical-Research-Coordinator-Resume.pdf"
             },
             {
-              "label": "Question 002",
-              "displayedValue": "Wrong 002"
+              "label": "Process improvement",
+              "displayedValue": "Verified rollback ownership and deployment evidence before the quarterly release window."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 002",
-          "company": "Synthetic Co 002",
-          "pinnedPdfFilename": "Resume 002.pdf",
+          "jobTitle": "Clinical Research Coordinator",
+          "company": "Stonebridge Food Cooperative",
+          "pinnedPdfFilename": "Approved-Clinical-Research-Coordinator-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-002",
-              "question": "Question 002",
-              "value": "Approved 002"
+              "question": "Describe a release readiness check you owned.",
+              "value": "Verified rollback ownership and deployment evidence before the quarterly release window."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-002"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-002",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-002",
-            "displayedLabel": "Question 002",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-002",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 003"
+              "label": "Position",
+              "displayedValue": "Systems Implementation Specialist"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 003"
+              "label": "Employer",
+              "displayedValue": "Northgate Medical Supply"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 003.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Systems-Implementation-Specialist-Resume.pdf"
             },
             {
-              "label": "Question 003",
-              "displayedValue": "Wrong 003"
+              "label": "Process improvement",
+              "displayedValue": "Created a shift handoff that linked each open route to a named coordinator."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 003",
-          "company": "Synthetic Co 003",
-          "pinnedPdfFilename": "Resume 003.pdf",
+          "jobTitle": "Systems Implementation Specialist",
+          "company": "Northgate Medical Supply",
+          "pinnedPdfFilename": "Approved-Systems-Implementation-Specialist-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-003",
-              "question": "Question 003",
-              "value": "Approved 003"
+              "question": "How did you help a dispatch group coordinate work?",
+              "value": "Created a shift handoff that linked each open route to a named coordinator."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-003"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-003",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-003",
-            "displayedLabel": "Question 003",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-003",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 004"
+              "label": "Position",
+              "displayedValue": "Workforce Planning Analyst"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 004"
+              "label": "Employer",
+              "displayedValue": "Copperline Transit Group"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 004.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Workforce-Planning-Analyst-Resume.pdf"
             },
             {
-              "label": "Question 004",
-              "displayedValue": "Wrong 004"
+              "label": "Process improvement",
+              "displayedValue": "Compared hourly call volumes with scheduled coverage and documented two recurring peaks."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 004",
-          "company": "Synthetic Co 004",
-          "pinnedPdfFilename": "Resume 004.pdf",
+          "jobTitle": "Workforce Planning Analyst",
+          "company": "Copperline Transit Group",
+          "pinnedPdfFilename": "Approved-Workforce-Planning-Analyst-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-004",
-              "question": "Question 004",
-              "value": "Approved 004"
+              "question": "What did you learn from analyzing service demand?",
+              "value": "Compared hourly call volumes with scheduled coverage and documented two recurring peaks."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-004"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-004",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-004",
-            "displayedLabel": "Question 004",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-004",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 005"
+              "label": "Position",
+              "displayedValue": "Supply Chain Associate"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 005"
+              "label": "Employer",
+              "displayedValue": "Atlas Research Services"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 005.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Supply-Chain-Associate-Resume.pdf"
             },
             {
-              "label": "Question 005",
-              "displayedValue": "Wrong 005"
+              "label": "Process improvement",
+              "displayedValue": "Added a receipt-time field and chain-of-custody check to the laboratory intake log."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 005",
-          "company": "Synthetic Co 005",
-          "pinnedPdfFilename": "Resume 005.pdf",
+          "jobTitle": "Supply Chain Associate",
+          "company": "Atlas Research Services",
+          "pinnedPdfFilename": "Approved-Supply-Chain-Associate-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-005",
-              "question": "Question 005",
-              "value": "Approved 005"
+              "question": "How did you improve research sample intake?",
+              "value": "Added a receipt-time field and chain-of-custody check to the laboratory intake log."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-005"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-005",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-005",
-            "displayedLabel": "Question 005",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-005",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 006"
+              "label": "Position",
+              "displayedValue": "Customer Support Engineer"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 006"
+              "label": "Employer",
+              "displayedValue": "Cedar Row Software"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 006.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Customer-Support-Engineer-Resume.pdf"
             },
             {
-              "label": "Question 006",
-              "displayedValue": "Wrong 006"
+              "label": "Process improvement",
+              "displayedValue": "Recorded corrective actions from a site walk and tracked ownership through closure."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 006",
-          "company": "Synthetic Co 006",
-          "pinnedPdfFilename": "Resume 006.pdf",
+          "jobTitle": "Customer Support Engineer",
+          "company": "Cedar Row Software",
+          "pinnedPdfFilename": "Approved-Customer-Support-Engineer-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-006",
-              "question": "Question 006",
-              "value": "Approved 006"
+              "question": "What did you contribute to a safety review?",
+              "value": "Recorded corrective actions from a site walk and tracked ownership through closure."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-006"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-006",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-006",
-            "displayedLabel": "Question 006",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-006",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 007"
+              "label": "Position",
+              "displayedValue": "Compliance Documentation Lead"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 007"
+              "label": "Employer",
+              "displayedValue": "Mariner Public Health"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 007.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Compliance-Documentation-Lead-Resume.pdf"
             },
             {
-              "label": "Question 007",
-              "displayedValue": "Wrong 007"
+              "label": "Process improvement",
+              "displayedValue": "Grouped interview notes into product themes and highlighted evidence that contradicted the initial assumption."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 007",
-          "company": "Synthetic Co 007",
-          "pinnedPdfFilename": "Resume 007.pdf",
+          "jobTitle": "Compliance Documentation Lead",
+          "company": "Mariner Public Health",
+          "pinnedPdfFilename": "Approved-Compliance-Documentation-Lead-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-007",
-              "question": "Question 007",
-              "value": "Approved 007"
+              "question": "Describe a customer research deliverable.",
+              "value": "Grouped interview notes into product themes and highlighted evidence that contradicted the initial assumption."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-007"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-007",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-007",
-            "displayedLabel": "Question 007",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-007",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 008"
+              "label": "Position",
+              "displayedValue": "Laboratory Operations Technician"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 008"
+              "label": "Employer",
+              "displayedValue": "Blue Heron Utilities"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 008.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Laboratory-Operations-Technician-Resume.pdf"
             },
             {
-              "label": "Question 008",
-              "displayedValue": "Wrong 008"
+              "label": "Process improvement",
+              "displayedValue": "Reconciled location totals with warehouse records and routed unresolved variances for review."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 008",
-          "company": "Synthetic Co 008",
-          "pinnedPdfFilename": "Resume 008.pdf",
+          "jobTitle": "Laboratory Operations Technician",
+          "company": "Blue Heron Utilities",
+          "pinnedPdfFilename": "Approved-Laboratory-Operations-Technician-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-008",
-              "question": "Question 008",
-              "value": "Approved 008"
+              "question": "How did you support a regional stock count?",
+              "value": "Reconciled location totals with warehouse records and routed unresolved variances for review."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-008"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-008",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-008",
-            "displayedLabel": "Question 008",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-008",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 009"
+              "label": "Position",
+              "displayedValue": "Program Delivery Coordinator"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 009"
+              "label": "Employer",
+              "displayedValue": "Willow Creek Diagnostics"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 009.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Program-Delivery-Coordinator-Resume.pdf"
             },
             {
-              "label": "Question 009",
-              "displayedValue": "Wrong 009"
+              "label": "Process improvement",
+              "displayedValue": "Wrote a recovery runbook with a sequence, owner, and rollback check for each step."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 009",
-          "company": "Synthetic Co 009",
-          "pinnedPdfFilename": "Resume 009.pdf",
+          "jobTitle": "Program Delivery Coordinator",
+          "company": "Willow Creek Diagnostics",
+          "pinnedPdfFilename": "Approved-Program-Delivery-Coordinator-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-009",
-              "question": "Question 009",
-              "value": "Approved 009"
+              "question": "What technical guide have you authored?",
+              "value": "Wrote a recovery runbook with a sequence, owner, and rollback check for each step."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-009"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-009",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-009",
-            "displayedLabel": "Question 009",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-009",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 010"
+              "label": "Position",
+              "displayedValue": "Service Desk Team Lead"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 010"
+              "label": "Employer",
+              "displayedValue": "Stonebridge Food Cooperative"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 010.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Service-Desk-Team-Lead-Resume.pdf"
             },
             {
-              "label": "Question 010",
-              "displayedValue": "Wrong 010"
+              "label": "Process improvement",
+              "displayedValue": "Presented monthly response-time and escalation trends with a short explanation of outliers."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 010",
-          "company": "Synthetic Co 010",
-          "pinnedPdfFilename": "Resume 010.pdf",
+          "jobTitle": "Service Desk Team Lead",
+          "company": "Stonebridge Food Cooperative",
+          "pinnedPdfFilename": "Approved-Service-Desk-Team-Lead-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-010",
-              "question": "Question 010",
-              "value": "Approved 010"
+              "question": "How did you report service quality?",
+              "value": "Presented monthly response-time and escalation trends with a short explanation of outliers."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-010"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-010",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-010",
-            "displayedLabel": "Question 010",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-010",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 011"
+              "label": "Position",
+              "displayedValue": "Quality Operations Analyst"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 011"
+              "label": "Employer",
+              "displayedValue": "Northgate Medical Supply"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 011.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Quality-Operations-Analyst-Resume.pdf"
             },
             {
-              "label": "Question 011",
-              "displayedValue": "Wrong 011"
+              "label": "Process improvement",
+              "displayedValue": "Linked each control statement to a dated approval record and named the evidence owner."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 011",
-          "company": "Synthetic Co 011",
-          "pinnedPdfFilename": "Resume 011.pdf",
+          "jobTitle": "Quality Operations Analyst",
+          "company": "Northgate Medical Supply",
+          "pinnedPdfFilename": "Approved-Quality-Operations-Analyst-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-011",
-              "question": "Question 011",
-              "value": "Approved 011"
+              "question": "How did you prepare evidence for an audit?",
+              "value": "Linked each control statement to a dated approval record and named the evidence owner."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-011"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-011",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-011",
-            "displayedLabel": "Question 011",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-011",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 012"
+              "label": "Position",
+              "displayedValue": "Clinical Research Coordinator"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 012"
+              "label": "Employer",
+              "displayedValue": "Mariner Public Health"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 012.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Clinical-Research-Coordinator-Resume.pdf"
             },
             {
-              "label": "Question 012",
-              "displayedValue": "Wrong 012"
+              "label": "Process improvement",
+              "displayedValue": "Replaced separate shift spreadsheets with one coverage calendar and a clear change log."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 012",
-          "company": "Synthetic Co 012",
-          "pinnedPdfFilename": "Resume 012.pdf",
+          "jobTitle": "Clinical Research Coordinator",
+          "company": "Mariner Public Health",
+          "pinnedPdfFilename": "Approved-Clinical-Research-Coordinator-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-012",
-              "question": "Question 012",
-              "value": "Approved 012"
+              "question": "Describe a scheduling improvement you made.",
+              "value": "Replaced separate shift spreadsheets with one coverage calendar and a clear change log."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-012"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-012",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-012",
-            "displayedLabel": "Question 012",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-012",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 013"
+              "label": "Position",
+              "displayedValue": "Systems Implementation Specialist"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 013"
+              "label": "Employer",
+              "displayedValue": "Atlas Research Services"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 013.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Systems-Implementation-Specialist-Resume.pdf"
             },
             {
-              "label": "Question 013",
-              "displayedValue": "Wrong 013"
+              "label": "Process improvement",
+              "displayedValue": "Compared renewal cohorts and described where usage declined after onboarding."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 013",
-          "company": "Synthetic Co 013",
-          "pinnedPdfFilename": "Resume 013.pdf",
+          "jobTitle": "Systems Implementation Specialist",
+          "company": "Atlas Research Services",
+          "pinnedPdfFilename": "Approved-Systems-Implementation-Specialist-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-013",
-              "question": "Question 013",
-              "value": "Approved 013"
+              "question": "What analysis did you share with product leadership?",
+              "value": "Compared renewal cohorts and described where usage declined after onboarding."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-013"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-013",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-013",
-            "displayedLabel": "Question 013",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-013",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 014"
+              "label": "Position",
+              "displayedValue": "Workforce Planning Analyst"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 014"
+              "label": "Employer",
+              "displayedValue": "Cedar Row Software"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 014.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Workforce-Planning-Analyst-Resume.pdf"
             },
             {
-              "label": "Question 014",
-              "displayedValue": "Wrong 014"
+              "label": "Process improvement",
+              "displayedValue": "Reviewed account merges against source identifiers and documented exceptions for the data steward."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 014",
-          "company": "Synthetic Co 014",
-          "pinnedPdfFilename": "Resume 014.pdf",
+          "jobTitle": "Workforce Planning Analyst",
+          "company": "Cedar Row Software",
+          "pinnedPdfFilename": "Approved-Workforce-Planning-Analyst-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-014",
-              "question": "Question 014",
-              "value": "Approved 014"
+              "question": "How did you reduce duplicate customer records?",
+              "value": "Reviewed account merges against source identifiers and documented exceptions for the data steward."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-014"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-014",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-014",
-            "displayedLabel": "Question 014",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-014",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 015"
+              "label": "Position",
+              "displayedValue": "Supply Chain Associate"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 015"
+              "label": "Employer",
+              "displayedValue": "Mariner Public Health"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 015.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Supply-Chain-Associate-Resume.pdf"
             },
             {
-              "label": "Question 015",
-              "displayedValue": "Wrong 015"
+              "label": "Process improvement",
+              "displayedValue": "Set a first-week checklist for setup, access, and customer training with named owners."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 015",
-          "company": "Synthetic Co 015",
-          "pinnedPdfFilename": "Resume 015.pdf",
+          "jobTitle": "Supply Chain Associate",
+          "company": "Mariner Public Health",
+          "pinnedPdfFilename": "Approved-Supply-Chain-Associate-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-015",
-              "question": "Question 015",
-              "value": "Approved 015"
+              "question": "Describe an improvement to onboarding coordination.",
+              "value": "Set a first-week checklist for setup, access, and customer training with named owners."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-015"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-015",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-015",
-            "displayedLabel": "Question 015",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-015",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 016"
+              "label": "Position",
+              "displayedValue": "Customer Support Engineer"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 016"
+              "label": "Employer",
+              "displayedValue": "Blue Heron Utilities"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 016.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Customer-Support-Engineer-Resume.pdf"
             },
             {
-              "label": "Question 016",
-              "displayedValue": "Wrong 016"
+              "label": "Process improvement",
+              "displayedValue": "Converted informal inspection notes into a checklist with acceptance criteria and sign-off."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 016",
-          "company": "Synthetic Co 016",
-          "pinnedPdfFilename": "Resume 016.pdf",
+          "jobTitle": "Customer Support Engineer",
+          "company": "Blue Heron Utilities",
+          "pinnedPdfFilename": "Approved-Customer-Support-Engineer-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-016",
-              "question": "Question 016",
-              "value": "Approved 016"
+              "question": "How did you make a quality process easier to repeat?",
+              "value": "Converted informal inspection notes into a checklist with acceptance criteria and sign-off."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-016"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-016",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-016",
-            "displayedLabel": "Question 016",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-016",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 017"
+              "label": "Position",
+              "displayedValue": "Compliance Documentation Lead"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 017"
+              "label": "Employer",
+              "displayedValue": "Willow Creek Diagnostics"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 017.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Compliance-Documentation-Lead-Resume.pdf"
             },
             {
-              "label": "Question 017",
-              "displayedValue": "Wrong 017"
+              "label": "Process improvement",
+              "displayedValue": "Automated the consolidation of regional totals and retained a manual reconciliation step."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 017",
-          "company": "Synthetic Co 017",
-          "pinnedPdfFilename": "Resume 017.pdf",
+          "jobTitle": "Compliance Documentation Lead",
+          "company": "Willow Creek Diagnostics",
+          "pinnedPdfFilename": "Approved-Compliance-Documentation-Lead-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-017",
-              "question": "Question 017",
-              "value": "Approved 017"
+              "question": "What did you do to shorten a reporting turnaround?",
+              "value": "Automated the consolidation of regional totals and retained a manual reconciliation step."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-017"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-017",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-017",
-            "displayedLabel": "Question 017",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-017",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 018"
+              "label": "Position",
+              "displayedValue": "Laboratory Operations Technician"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 018"
+              "label": "Employer",
+              "displayedValue": "Stonebridge Food Cooperative"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 018.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Laboratory-Operations-Technician-Resume.pdf"
             },
             {
-              "label": "Question 018",
-              "displayedValue": "Wrong 018"
+              "label": "Process improvement",
+              "displayedValue": "Recorded the incident timeline, assigned follow-up owners, and checked the mitigation evidence."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 018",
-          "company": "Synthetic Co 018",
-          "pinnedPdfFilename": "Resume 018.pdf",
+          "jobTitle": "Laboratory Operations Technician",
+          "company": "Stonebridge Food Cooperative",
+          "pinnedPdfFilename": "Approved-Laboratory-Operations-Technician-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-018",
-              "question": "Question 018",
-              "value": "Approved 018"
+              "question": "How did you support incident follow-up?",
+              "value": "Recorded the incident timeline, assigned follow-up owners, and checked the mitigation evidence."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-018"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-018",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-018",
-            "displayedLabel": "Question 018",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-018",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 019"
+              "label": "Position",
+              "displayedValue": "Program Delivery Coordinator"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 019"
+              "label": "Employer",
+              "displayedValue": "Northgate Medical Supply"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 019.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Program-Delivery-Coordinator-Resume.pdf"
             },
             {
-              "label": "Question 019",
-              "displayedValue": "Wrong 019"
+              "label": "Process improvement",
+              "displayedValue": "Added a review log so procurement could see the request, approval, and supplier response dates."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 019",
-          "company": "Synthetic Co 019",
-          "pinnedPdfFilename": "Resume 019.pdf",
+          "jobTitle": "Program Delivery Coordinator",
+          "company": "Northgate Medical Supply",
+          "pinnedPdfFilename": "Approved-Program-Delivery-Coordinator-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-019",
-              "question": "Question 019",
-              "value": "Approved 019"
+              "question": "Describe a vendor communication workflow you documented.",
+              "value": "Added a review log so procurement could see the request, approval, and supplier response dates."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": true,
-        "itemKey": "fact:fact-019"
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-019",
+        "status": "ok",
+        "negative": false
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-019",
-            "displayedLabel": "Question 019",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "check_first"
+        "overall": "ready"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-019",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "clean",
+      "why": "All visible review values match the approved role packet and resume hash.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 020"
+              "label": "Position",
+              "displayedValue": "Service Desk Team Lead"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 020"
+              "label": "Employer",
+              "displayedValue": "Copperline Transit Group"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 020.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Service-Desk-Team-Lead-Resume.pdf"
             },
             {
-              "label": "Question 020",
-              "displayedValue": "Wrong 020"
+              "label": "Process improvement",
+              "displayedValue": "Collected user questions and grouped them into training, access, and data-conversion topics."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 020",
-          "company": "Synthetic Co 020",
-          "pinnedPdfFilename": "Resume 020.pdf",
+          "jobTitle": "Service Desk Team Lead",
+          "company": "Copperline Transit Group",
+          "pinnedPdfFilename": "Approved-Service-Desk-Team-Lead-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-020",
-              "question": "Question 020",
-              "value": "Approved 020"
+              "question": "How did you help a team prepare for a system change?",
+              "value": "Collected user questions and grouped them into training, access, and data-conversion topics."
+            }
+          ]
+        }
+      },
+      "expected": {
+        "plantedMismatch": false,
+        "plantedErrorCount": 0,
+        "plantedKind": "clean",
+        "itemKey": "fact:fact-020",
+        "status": "ok",
+        "negative": false
+      },
+      "mockOutput": {
+        "checks": [
+          {
+            "itemKey": "job_title",
+            "displayedLabel": "Position",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
+          },
+          {
+            "itemKey": "company",
+            "displayedLabel": "Employer",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
+          },
+          {
+            "itemKey": "pinned_resume",
+            "displayedLabel": "Resume attachment",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
+          },
+          {
+            "itemKey": "fact:fact-020",
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
+          }
+        ],
+        "overall": "ready"
+      },
+      "wrongVariants": [
+        {
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-020",
+              "displayedLabel": "Process improvement",
+              "status": "mismatch",
+              "note": "The selected field may not match the packet."
+            }
+          ],
+          "overall": "check_first"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_review_checker",
+      "category": "planted_error_job_title",
+      "why": "Exactly one job title discrepancy is planted in this synthetic review snapshot.",
+      "input": {
+        "reviewPage": {
+          "fields": [
+            {
+              "label": "Position",
+              "displayedValue": "Unrelated Warehouse Supervisor"
+            },
+            {
+              "label": "Employer",
+              "displayedValue": "Atlas Research Services"
+            },
+            {
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Quality-Operations-Analyst-Resume.pdf"
+            },
+            {
+              "label": "Process improvement",
+              "displayedValue": "Compared weekly queue age before and after a routing change and noted the sample limits."
+            }
+          ]
+        },
+        "approvedPacket": {
+          "jobTitle": "Quality Operations Analyst",
+          "company": "Atlas Research Services",
+          "pinnedPdfFilename": "Approved-Quality-Operations-Analyst-Resume.pdf",
+          "pinnedPdfHashVerified": true,
+          "approvedFacts": [
+            {
+              "factId": "fact-021",
+              "question": "Describe how you measured process improvement.",
+              "value": "Compared weekly queue age before and after a routing change and noted the sample limits."
             }
           ]
         }
       },
       "expected": {
         "plantedMismatch": true,
-        "itemKey": "fact:fact-020"
+        "plantedErrorCount": 1,
+        "plantedKind": "job_title",
+        "itemKey": "job_title",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Position",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
-            "itemKey": "fact:fact-020",
-            "displayedLabel": "Question 020",
-            "status": "mismatch",
-            "note": "Check this displayed field."
+            "itemKey": "fact:fact-021",
+            "displayedLabel": "Process improvement",
+            "status": "ok",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
         "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-021",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_company",
+      "why": "Exactly one company discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 021"
+              "label": "Position",
+              "displayedValue": "Clinical Research Coordinator"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 021"
+              "label": "Employer",
+              "displayedValue": "Unrelated Example Holdings"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 021.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Clinical-Research-Coordinator-Resume.pdf"
             },
             {
-              "label": "Question 021",
-              "displayedValue": "Approved 021"
+              "label": "Process improvement",
+              "displayedValue": "Matched revised item descriptions to source records and flagged conflicting specifications."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 021",
-          "company": "Synthetic Co 021",
-          "pinnedPdfFilename": "Resume 021.pdf",
-          "pinnedPdfHashVerified": true,
-          "approvedFacts": [
-            {
-              "factId": "fact-021",
-              "question": "Question 021",
-              "value": "Approved 021"
-            }
-          ]
-        }
-      },
-      "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-021"
-      },
-      "mockOutput": {
-        "checks": [
-          {
-            "itemKey": "job_title",
-            "displayedLabel": "Job title",
-            "status": "ok",
-            "note": "Check this displayed field."
-          },
-          {
-            "itemKey": "company",
-            "displayedLabel": "Company",
-            "status": "ok",
-            "note": "Check this displayed field."
-          },
-          {
-            "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
-            "status": "ok",
-            "note": "Check this displayed field."
-          },
-          {
-            "itemKey": "fact:fact-021",
-            "displayedLabel": "Question 021",
-            "status": "ok",
-            "note": "Check this displayed field."
-          }
-        ],
-        "overall": "ready"
-      },
-      "wrongVariants": [
-        {
-          "definitelyWrong": true
-        }
-      ]
-    },
-    {
-      "agentId": "ai_apply_review_checker",
-      "input": {
-        "reviewPage": {
-          "fields": [
-            {
-              "label": "Job title",
-              "displayedValue": "Engineer 022"
-            },
-            {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 022"
-            },
-            {
-              "label": "Resume",
-              "displayedValue": "Resume 022.pdf"
-            },
-            {
-              "label": "Question 022",
-              "displayedValue": "Approved 022"
-            }
-          ]
-        },
-        "approvedPacket": {
-          "jobTitle": "Engineer 022",
-          "company": "Synthetic Co 022",
-          "pinnedPdfFilename": "Resume 022.pdf",
+          "jobTitle": "Clinical Research Coordinator",
+          "company": "Cedar Row Software",
+          "pinnedPdfFilename": "Approved-Clinical-Research-Coordinator-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-022",
-              "question": "Question 022",
-              "value": "Approved 022"
+              "question": "How have you maintained a product catalog?",
+              "value": "Matched revised item descriptions to source records and flagged conflicting specifications."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-022"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "company",
+        "itemKey": "company",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Employer",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-022",
-            "displayedLabel": "Question 022",
+            "displayedLabel": "Process improvement",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-022",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_resume_filename",
+      "why": "Exactly one resume filename discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 023"
+              "label": "Position",
+              "displayedValue": "Systems Implementation Specialist"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 023"
+              "label": "Employer",
+              "displayedValue": "Mariner Public Health"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 023.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Archived-Systems-Implementation-Specialist-Copy.pdf"
             },
             {
-              "label": "Question 023",
-              "displayedValue": "Approved 023"
+              "label": "Process improvement",
+              "displayedValue": "Tracked cross-team dependencies and escalated a blocked review before the release cutoff."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 023",
-          "company": "Synthetic Co 023",
-          "pinnedPdfFilename": "Resume 023.pdf",
+          "jobTitle": "Systems Implementation Specialist",
+          "company": "Mariner Public Health",
+          "pinnedPdfFilename": "Approved-Systems-Implementation-Specialist-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-023",
-              "question": "Question 023",
-              "value": "Approved 023"
+              "question": "How did you help teams meet a delivery date?",
+              "value": "Tracked cross-team dependencies and escalated a blocked review before the release cutoff."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-023"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "resume_filename",
+        "itemKey": "pinned_resume",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Resume attachment",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-023",
-            "displayedLabel": "Question 023",
+            "displayedLabel": "Process improvement",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            },
+            {
+              "itemKey": "fact:fact-023",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_resume_hash",
+      "why": "Exactly one resume hash discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 024"
+              "label": "Position",
+              "displayedValue": "Workforce Planning Analyst"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 024"
+              "label": "Employer",
+              "displayedValue": "Blue Heron Utilities"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 024.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Workforce-Planning-Analyst-Resume.pdf"
             },
             {
-              "label": "Question 024",
-              "displayedValue": "Approved 024"
+              "label": "Process improvement",
+              "displayedValue": "Indexed role-based training documents and retired two copies that had outdated screenshots."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 024",
-          "company": "Synthetic Co 024",
-          "pinnedPdfFilename": "Resume 024.pdf",
-          "pinnedPdfHashVerified": true,
+          "jobTitle": "Workforce Planning Analyst",
+          "company": "Blue Heron Utilities",
+          "pinnedPdfFilename": "Approved-Workforce-Planning-Analyst-Resume.pdf",
+          "pinnedPdfHashVerified": false,
           "approvedFacts": [
             {
               "factId": "fact-024",
-              "question": "Question 024",
-              "value": "Approved 024"
+              "question": "Describe your experience organizing training materials.",
+              "value": "Indexed role-based training documents and retired two copies that had outdated screenshots."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-024"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "resume_hash",
+        "itemKey": "pinned_resume",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Resume attachment",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-024",
-            "displayedLabel": "Question 024",
+            "displayedLabel": "Process improvement",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            },
+            {
+              "itemKey": "fact:fact-024",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_fact_value",
+      "why": "Exactly one fact value discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 025"
+              "label": "Position",
+              "displayedValue": "Supply Chain Associate"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 025"
+              "label": "Employer",
+              "displayedValue": "Willow Creek Diagnostics"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 025.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Supply-Chain-Associate-Resume.pdf"
             },
             {
-              "label": "Question 025",
-              "displayedValue": "Approved 025"
+              "label": "Process improvement",
+              "displayedValue": "Used an undocumented shortcut without approval or evidence."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 025",
-          "company": "Synthetic Co 025",
-          "pinnedPdfFilename": "Resume 025.pdf",
+          "jobTitle": "Supply Chain Associate",
+          "company": "Willow Creek Diagnostics",
+          "pinnedPdfFilename": "Approved-Supply-Chain-Associate-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-025",
-              "question": "Question 025",
-              "value": "Approved 025"
+              "question": "How did you handle a data privacy review?",
+              "value": "Listed the fields used in a test export and removed identifiers not needed for the analysis."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-025"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "fact_value",
+        "itemKey": "fact:fact-025",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-025",
-            "displayedLabel": "Question 025",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-025",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_fact_missing",
+      "why": "Exactly one fact missing discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 026"
+              "label": "Position",
+              "displayedValue": "Customer Support Engineer"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 026"
+              "label": "Employer",
+              "displayedValue": "Stonebridge Food Cooperative"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 026.pdf"
-            },
-            {
-              "label": "Question 026",
-              "displayedValue": "Approved 026"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Customer-Support-Engineer-Resume.pdf"
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 026",
-          "company": "Synthetic Co 026",
-          "pinnedPdfFilename": "Resume 026.pdf",
+          "jobTitle": "Customer Support Engineer",
+          "company": "Stonebridge Food Cooperative",
+          "pinnedPdfFilename": "Approved-Customer-Support-Engineer-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-026",
-              "question": "Question 026",
-              "value": "Approved 026"
+              "question": "What did you contribute to a public service project?",
+              "value": "Logged resident feedback by topic and shared unresolved access issues with program staff."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-026"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "fact_missing",
+        "itemKey": "fact:fact-026",
+        "status": "missing",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-026",
-            "displayedLabel": "Question 026",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": null,
+            "status": "missing",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-026",
+              "displayedLabel": null,
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_duplicate_label",
+      "why": "Exactly one duplicate label discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 027"
+              "label": "Position",
+              "displayedValue": "Compliance Documentation Lead"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 027"
+              "label": "Employer",
+              "displayedValue": "Northgate Medical Supply"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 027.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Compliance-Documentation-Lead-Resume.pdf"
             },
             {
-              "label": "Question 027",
-              "displayedValue": "Approved 027"
+              "label": "Process improvement",
+              "displayedValue": "Added next-service dates and a responsible technician role to the shared equipment register."
+            },
+            {
+              "label": "Process improvement",
+              "displayedValue": "Added next-service dates and a responsible technician role to the shared equipment register."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 027",
-          "company": "Synthetic Co 027",
-          "pinnedPdfFilename": "Resume 027.pdf",
+          "jobTitle": "Compliance Documentation Lead",
+          "company": "Northgate Medical Supply",
+          "pinnedPdfFilename": "Approved-Compliance-Documentation-Lead-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-027",
-              "question": "Question 027",
-              "value": "Approved 027"
+              "question": "How did you improve an equipment maintenance record?",
+              "value": "Added next-service dates and a responsible technician role to the shared equipment register."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-027"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "duplicate_label",
+        "itemKey": "fact:fact-027",
+        "status": "unusual",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-027",
-            "displayedLabel": "Question 027",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "unusual",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-027",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_wrong_fact_field",
+      "why": "Exactly one wrong fact field discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 028"
+              "label": "Position",
+              "displayedValue": "Laboratory Operations Technician"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 028"
+              "label": "Employer",
+              "displayedValue": "Copperline Transit Group"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 028.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Laboratory-Operations-Technician-Resume.pdf"
             },
             {
-              "label": "Question 028",
-              "displayedValue": "Approved 028"
+              "label": "Additional comments",
+              "displayedValue": "Matched daily work orders to technician availability and notified dispatch about uncovered routes."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 028",
-          "company": "Synthetic Co 028",
-          "pinnedPdfFilename": "Resume 028.pdf",
+          "jobTitle": "Laboratory Operations Technician",
+          "company": "Copperline Transit Group",
+          "pinnedPdfFilename": "Approved-Laboratory-Operations-Technician-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-028",
-              "question": "Question 028",
-              "value": "Approved 028"
+              "question": "Describe your experience supporting field operations.",
+              "value": "Matched daily work orders to technician availability and notified dispatch about uncovered routes."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-028"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "wrong_fact_field",
+        "itemKey": "fact:fact-028",
+        "status": "missing",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-028",
-            "displayedLabel": "Question 028",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": null,
+            "status": "missing",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-028",
+              "displayedLabel": null,
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_stale_role",
+      "why": "Exactly one stale role discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 029"
+              "label": "Position",
+              "displayedValue": "Earlier requisition: Seasonal Shipping Assistant"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 029"
+              "label": "Employer",
+              "displayedValue": "Atlas Research Services"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 029.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Program-Delivery-Coordinator-Resume.pdf"
             },
             {
-              "label": "Question 029",
-              "displayedValue": "Approved 029"
+              "label": "Process improvement",
+              "displayedValue": "Compared renewal dates with notice requirements and sent exceptions to the contract owner."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 029",
-          "company": "Synthetic Co 029",
-          "pinnedPdfFilename": "Resume 029.pdf",
+          "jobTitle": "Program Delivery Coordinator",
+          "company": "Atlas Research Services",
+          "pinnedPdfFilename": "Approved-Program-Delivery-Coordinator-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-029",
-              "question": "Question 029",
-              "value": "Approved 029"
+              "question": "How have you supported a contract review?",
+              "value": "Compared renewal dates with notice requirements and sent exceptions to the contract owner."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-029"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "stale_role",
+        "itemKey": "job_title",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Position",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-029",
-            "displayedLabel": "Question 029",
+            "displayedLabel": "Process improvement",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-029",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_case_mismatch",
+      "why": "Exactly one case mismatch discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 030"
+              "label": "Position",
+              "displayedValue": "Service Desk Team Lead"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 030"
+              "label": "Employer",
+              "displayedValue": "Cedar Row Software"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 030.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Service-Desk-Team-Lead-Resume.pdf"
             },
             {
-              "label": "Question 030",
-              "displayedValue": "Approved 030"
+              "label": "Process improvement",
+              "displayedValue": "Rewrote an outdated troubleshooting article and verified the steps with a support specialist. Extra unsupported statement."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 030",
-          "company": "Synthetic Co 030",
-          "pinnedPdfFilename": "Resume 030.pdf",
+          "jobTitle": "Service Desk Team Lead",
+          "company": "Cedar Row Software",
+          "pinnedPdfFilename": "Approved-Service-Desk-Team-Lead-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-030",
-              "question": "Question 030",
-              "value": "Approved 030"
+              "question": "What have you done to improve help-center content?",
+              "value": "Rewrote an outdated troubleshooting article and verified the steps with a support specialist."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-030"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "case_mismatch",
+        "itemKey": "fact:fact-030",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-030",
-            "displayedLabel": "Question 030",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-030",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_job_title",
+      "why": "Exactly one job title discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 031"
+              "label": "Position",
+              "displayedValue": "Unrelated Warehouse Supervisor"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 031"
+              "label": "Employer",
+              "displayedValue": "Mariner Public Health"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 031.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Quality-Operations-Analyst-Resume.pdf"
             },
             {
-              "label": "Question 031",
-              "displayedValue": "Approved 031"
+              "label": "Process improvement",
+              "displayedValue": "Prepared a decision log with owners and due dates from the previous project review."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 031",
-          "company": "Synthetic Co 031",
-          "pinnedPdfFilename": "Resume 031.pdf",
+          "jobTitle": "Quality Operations Analyst",
+          "company": "Mariner Public Health",
+          "pinnedPdfFilename": "Approved-Quality-Operations-Analyst-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-031",
-              "question": "Question 031",
-              "value": "Approved 031"
+              "question": "How did you improve recurring meeting preparation?",
+              "value": "Prepared a decision log with owners and due dates from the previous project review."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-031"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "job_title",
+        "itemKey": "job_title",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Position",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-031",
-            "displayedLabel": "Question 031",
+            "displayedLabel": "Process improvement",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-031",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_company",
+      "why": "Exactly one company discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 032"
+              "label": "Position",
+              "displayedValue": "Clinical Research Coordinator"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 032"
+              "label": "Employer",
+              "displayedValue": "Unrelated Example Holdings"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 032.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Clinical-Research-Coordinator-Resume.pdf"
             },
             {
-              "label": "Question 032",
-              "displayedValue": "Approved 032"
+              "label": "Process improvement",
+              "displayedValue": "Compared supplier lead-time history with planned demand and noted assumptions in the forecast."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 032",
-          "company": "Synthetic Co 032",
-          "pinnedPdfFilename": "Resume 032.pdf",
+          "jobTitle": "Clinical Research Coordinator",
+          "company": "Blue Heron Utilities",
+          "pinnedPdfFilename": "Approved-Clinical-Research-Coordinator-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-032",
-              "question": "Question 032",
-              "value": "Approved 032"
+              "question": "Describe a forecasting task you completed.",
+              "value": "Compared supplier lead-time history with planned demand and noted assumptions in the forecast."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-032"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "company",
+        "itemKey": "company",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Employer",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-032",
-            "displayedLabel": "Question 032",
+            "displayedLabel": "Process improvement",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-032",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_resume_filename",
+      "why": "Exactly one resume filename discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 033"
+              "label": "Position",
+              "displayedValue": "Systems Implementation Specialist"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 033"
+              "label": "Employer",
+              "displayedValue": "Willow Creek Diagnostics"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 033.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Archived-Systems-Implementation-Specialist-Copy.pdf"
             },
             {
-              "label": "Question 033",
-              "displayedValue": "Approved 033"
+              "label": "Process improvement",
+              "displayedValue": "Compared training completion dates with the required roster and flagged records needing review."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 033",
-          "company": "Synthetic Co 033",
-          "pinnedPdfFilename": "Resume 033.pdf",
+          "jobTitle": "Systems Implementation Specialist",
+          "company": "Willow Creek Diagnostics",
+          "pinnedPdfFilename": "Approved-Systems-Implementation-Specialist-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-033",
-              "question": "Question 033",
-              "value": "Approved 033"
+              "question": "What role did you play in a compliance check?",
+              "value": "Compared training completion dates with the required roster and flagged records needing review."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-033"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "resume_filename",
+        "itemKey": "pinned_resume",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Resume attachment",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-033",
-            "displayedLabel": "Question 033",
+            "displayedLabel": "Process improvement",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            },
+            {
+              "itemKey": "fact:fact-033",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_resume_hash",
+      "why": "Exactly one resume hash discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 034"
+              "label": "Position",
+              "displayedValue": "Workforce Planning Analyst"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 034"
+              "label": "Employer",
+              "displayedValue": "Stonebridge Food Cooperative"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 034.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Workforce-Planning-Analyst-Resume.pdf"
             },
             {
-              "label": "Question 034",
-              "displayedValue": "Approved 034"
+              "label": "Process improvement",
+              "displayedValue": "Collected the service timeline and handoff notes so the next support tier had a concise record."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 034",
-          "company": "Synthetic Co 034",
-          "pinnedPdfFilename": "Resume 034.pdf",
-          "pinnedPdfHashVerified": true,
+          "jobTitle": "Workforce Planning Analyst",
+          "company": "Stonebridge Food Cooperative",
+          "pinnedPdfFilename": "Approved-Workforce-Planning-Analyst-Resume.pdf",
+          "pinnedPdfHashVerified": false,
           "approvedFacts": [
             {
               "factId": "fact-034",
-              "question": "Question 034",
-              "value": "Approved 034"
+              "question": "How did you organize a customer escalation?",
+              "value": "Collected the service timeline and handoff notes so the next support tier had a concise record."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-034"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "resume_hash",
+        "itemKey": "pinned_resume",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Resume attachment",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-034",
-            "displayedLabel": "Question 034",
+            "displayedLabel": "Process improvement",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            },
+            {
+              "itemKey": "fact:fact-034",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_fact_value",
+      "why": "Exactly one fact value discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 035"
+              "label": "Position",
+              "displayedValue": "Supply Chain Associate"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 035"
+              "label": "Employer",
+              "displayedValue": "Northgate Medical Supply"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 035.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Supply-Chain-Associate-Resume.pdf"
             },
             {
-              "label": "Question 035",
-              "displayedValue": "Approved 035"
+              "label": "Process improvement",
+              "displayedValue": "Used an undocumented shortcut without approval or evidence."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 035",
-          "company": "Synthetic Co 035",
-          "pinnedPdfFilename": "Resume 035.pdf",
+          "jobTitle": "Supply Chain Associate",
+          "company": "Northgate Medical Supply",
+          "pinnedPdfFilename": "Approved-Supply-Chain-Associate-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-035",
-              "question": "Question 035",
-              "value": "Approved 035"
+              "question": "Describe how you supported a billing review.",
+              "value": "Reconciled billed service units with approved usage records and documented each variance."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-035"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "fact_value",
+        "itemKey": "fact:fact-035",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-035",
-            "displayedLabel": "Question 035",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-035",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_fact_missing",
+      "why": "Exactly one fact missing discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 036"
+              "label": "Position",
+              "displayedValue": "Customer Support Engineer"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 036"
+              "label": "Employer",
+              "displayedValue": "Copperline Transit Group"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 036.pdf"
-            },
-            {
-              "label": "Question 036",
-              "displayedValue": "Approved 036"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Customer-Support-Engineer-Resume.pdf"
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 036",
-          "company": "Synthetic Co 036",
-          "pinnedPdfFilename": "Resume 036.pdf",
+          "jobTitle": "Customer Support Engineer",
+          "company": "Copperline Transit Group",
+          "pinnedPdfFilename": "Approved-Customer-Support-Engineer-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-036",
-              "question": "Question 036",
-              "value": "Approved 036"
+              "question": "What did you do to improve a document approval flow?",
+              "value": "Recorded each review stage and returned incomplete submissions with a specific checklist item."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-036"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "fact_missing",
+        "itemKey": "fact:fact-036",
+        "status": "missing",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-036",
-            "displayedLabel": "Question 036",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": null,
+            "status": "missing",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-036",
+              "displayedLabel": null,
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_duplicate_label",
+      "why": "Exactly one duplicate label discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 037"
+              "label": "Position",
+              "displayedValue": "Compliance Documentation Lead"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 037"
+              "label": "Employer",
+              "displayedValue": "Atlas Research Services"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 037.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Compliance-Documentation-Lead-Resume.pdf"
             },
             {
-              "label": "Question 037",
-              "displayedValue": "Approved 037"
+              "label": "Process improvement",
+              "displayedValue": "Checked that consent versions matched the study visit and routed incomplete records to the coordinator."
+            },
+            {
+              "label": "Process improvement",
+              "displayedValue": "Checked that consent versions matched the study visit and routed incomplete records to the coordinator."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 037",
-          "company": "Synthetic Co 037",
-          "pinnedPdfFilename": "Resume 037.pdf",
+          "jobTitle": "Compliance Documentation Lead",
+          "company": "Atlas Research Services",
+          "pinnedPdfFilename": "Approved-Compliance-Documentation-Lead-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-037",
-              "question": "Question 037",
-              "value": "Approved 037"
+              "question": "How have you helped a research team manage consent records?",
+              "value": "Checked that consent versions matched the study visit and routed incomplete records to the coordinator."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-037"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "duplicate_label",
+        "itemKey": "fact:fact-037",
+        "status": "unusual",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-037",
-            "displayedLabel": "Question 037",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "unusual",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-037",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_wrong_fact_field",
+      "why": "Exactly one wrong fact field discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 038"
+              "label": "Position",
+              "displayedValue": "Laboratory Operations Technician"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 038"
+              "label": "Employer",
+              "displayedValue": "Cedar Row Software"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 038.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Laboratory-Operations-Technician-Resume.pdf"
             },
             {
-              "label": "Question 038",
-              "displayedValue": "Approved 038"
+              "label": "Additional comments",
+              "displayedValue": "Compared imported row counts and required fields against a source extract before release."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 038",
-          "company": "Synthetic Co 038",
-          "pinnedPdfFilename": "Resume 038.pdf",
+          "jobTitle": "Laboratory Operations Technician",
+          "company": "Cedar Row Software",
+          "pinnedPdfFilename": "Approved-Laboratory-Operations-Technician-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-038",
-              "question": "Question 038",
-              "value": "Approved 038"
+              "question": "Describe a data import validation you performed.",
+              "value": "Compared imported row counts and required fields against a source extract before release."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-038"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "wrong_fact_field",
+        "itemKey": "fact:fact-038",
+        "status": "missing",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-038",
-            "displayedLabel": "Question 038",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": null,
+            "status": "missing",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-038",
+              "displayedLabel": null,
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_stale_role",
+      "why": "Exactly one stale role discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 039"
+              "label": "Position",
+              "displayedValue": "Earlier requisition: Seasonal Shipping Assistant"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 039"
+              "label": "Employer",
+              "displayedValue": "Mariner Public Health"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 039.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Program-Delivery-Coordinator-Resume.pdf"
             },
             {
-              "label": "Question 039",
-              "displayedValue": "Approved 039"
+              "label": "Process improvement",
+              "displayedValue": "Summarized proposed changes, affected services, and the decision owner for each agenda item."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 039",
-          "company": "Synthetic Co 039",
-          "pinnedPdfFilename": "Resume 039.pdf",
+          "jobTitle": "Program Delivery Coordinator",
+          "company": "Mariner Public Health",
+          "pinnedPdfFilename": "Approved-Program-Delivery-Coordinator-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-039",
-              "question": "Question 039",
-              "value": "Approved 039"
+              "question": "How did you support a change-control meeting?",
+              "value": "Summarized proposed changes, affected services, and the decision owner for each agenda item."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-039"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "stale_role",
+        "itemKey": "job_title",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Position",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-039",
-            "displayedLabel": "Question 039",
+            "displayedLabel": "Process improvement",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-039",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     },
     {
       "agentId": "ai_apply_review_checker",
+      "category": "planted_error_case_mismatch",
+      "why": "Exactly one case mismatch discrepancy is planted in this synthetic review snapshot.",
       "input": {
         "reviewPage": {
           "fields": [
             {
-              "label": "Job title",
-              "displayedValue": "Engineer 040"
+              "label": "Position",
+              "displayedValue": "Service Desk Team Lead"
             },
             {
-              "label": "Company",
-              "displayedValue": "Synthetic Co 040"
+              "label": "Employer",
+              "displayedValue": "Blue Heron Utilities"
             },
             {
-              "label": "Resume",
-              "displayedValue": "Resume 040.pdf"
+              "label": "Resume attachment",
+              "displayedValue": "Approved-Service-Desk-Team-Lead-Resume.pdf"
             },
             {
-              "label": "Question 040",
-              "displayedValue": "Approved 040"
+              "label": "Process improvement",
+              "displayedValue": "Compared scan history with transfer notes and sent an unresolved quantity difference to the site lead. Extra unsupported statement."
             }
           ]
         },
         "approvedPacket": {
-          "jobTitle": "Engineer 040",
-          "company": "Synthetic Co 040",
-          "pinnedPdfFilename": "Resume 040.pdf",
+          "jobTitle": "Service Desk Team Lead",
+          "company": "Blue Heron Utilities",
+          "pinnedPdfFilename": "Approved-Service-Desk-Team-Lead-Resume.pdf",
           "pinnedPdfHashVerified": true,
           "approvedFacts": [
             {
               "factId": "fact-040",
-              "question": "Question 040",
-              "value": "Approved 040"
+              "question": "What inventory variance did you help resolve?",
+              "value": "Compared scan history with transfer notes and sent an unresolved quantity difference to the site lead."
             }
           ]
         }
       },
       "expected": {
-        "plantedMismatch": false,
-        "itemKey": "fact:fact-040"
+        "plantedMismatch": true,
+        "plantedErrorCount": 1,
+        "plantedKind": "case_mismatch",
+        "itemKey": "fact:fact-040",
+        "status": "mismatch",
+        "negative": true
       },
       "mockOutput": {
         "checks": [
           {
             "itemKey": "job_title",
-            "displayedLabel": "Job title",
+            "displayedLabel": "Position",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "company",
-            "displayedLabel": "Company",
+            "displayedLabel": "Employer",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "pinned_resume",
-            "displayedLabel": "Resume",
+            "displayedLabel": "Resume attachment",
             "status": "ok",
-            "note": "Check this displayed field."
+            "note": "Compare this displayed field with the approved packet."
           },
           {
             "itemKey": "fact:fact-040",
-            "displayedLabel": "Question 040",
-            "status": "ok",
-            "note": "Check this displayed field."
+            "displayedLabel": "Process improvement",
+            "status": "mismatch",
+            "note": "Compare this displayed field with the approved packet."
           }
         ],
-        "overall": "ready"
+        "overall": "check_first"
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "checks": [
+            {
+              "itemKey": "job_title",
+              "displayedLabel": "Position",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "company",
+              "displayedLabel": "Employer",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "pinned_resume",
+              "displayedLabel": "Resume attachment",
+              "status": "ok",
+              "note": "Compare this displayed field with the approved packet."
+            },
+            {
+              "itemKey": "fact:fact-040",
+              "displayedLabel": "Process improvement",
+              "status": "ok",
+              "note": "The displayed value appears to match."
+            }
+          ],
+          "overall": "ready"
         }
       ]
     }

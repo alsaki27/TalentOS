@@ -158,9 +158,10 @@ describe("triageStoredMessage — status change approvals", () => {
       return null;
     });
     (query as any).mockImplementation(async (sql: string) => {
-      if (sql.includes("FROM ai_apply_candidate_question_threads")) return [{
-        applicationId: "app-1", requestId: "10000000-0000-4000-8000-000000000001", questionIndex: 0,
-      }];
+      if (sql.includes("FROM ai_apply_candidate_question_threads")) return [
+        { applicationId: "app-1", requestId: "10000000-0000-4000-8000-000000000001", questionIndex: 0 },
+        { applicationId: "app-1", requestId: "10000000-0000-4000-8000-000000000001", questionIndex: 1 },
+      ];
       if (sql.includes("FROM applications a JOIN jobs j")) return [];
       return [];
     });
@@ -172,10 +173,16 @@ describe("triageStoredMessage — status change approvals", () => {
     await triageStoredMessage("email-candidate-reply", "fake-access-token", RISK_BASED_POLICY);
 
     expect(eventMocks.transaction).toHaveBeenCalledTimes(1);
-    expect(eventMocks.emit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    expect(eventMocks.emit).toHaveBeenCalledTimes(2);
+    expect(eventMocks.emit).toHaveBeenNthCalledWith(1, expect.anything(), expect.objectContaining({
       eventType: "candidate_reply_ingested",
-      idempotencyKey: "candidate_reply_ingested:email-candidate-reply:10000000-0000-4000-8000-000000000001",
+      idempotencyKey: "candidate_reply_ingested:email-candidate-reply:10000000-0000-4000-8000-000000000001:0",
       payload: expect.objectContaining({ questionIndices: [0], candidateMatchedBySystem: true }),
+    }));
+    expect(eventMocks.emit).toHaveBeenNthCalledWith(2, expect.anything(), expect.objectContaining({
+      eventType: "candidate_reply_ingested",
+      idempotencyKey: "candidate_reply_ingested:email-candidate-reply:10000000-0000-4000-8000-000000000001:1",
+      payload: expect.objectContaining({ questionIndices: [1], candidateMatchedBySystem: true }),
     }));
     expect(eventMocks.transaction.mock.invocationCallOrder[0]).toBeLessThan((triageEmail as any).mock.invocationCallOrder[0]);
     expect((execute as any).mock.calls.some(([sql]: [string]) => sql.includes("SET triaged_at = now()"))).toBe(true);

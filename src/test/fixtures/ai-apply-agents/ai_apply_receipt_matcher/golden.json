@@ -1,2463 +1,4183 @@
 {
+  "version": 2,
   "agentId": "ai_apply_receipt_matcher",
   "fixtures": [
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 001",
-        "bodyText": "Thank you for applying to Engineer 001 at Synthetic Co 001.",
+        "senderDomain": "notifications.greenhouse.io",
+        "subject": "Application received: Quality Data Analyst",
+        "bodyText": "We received your application for Quality Data Analyst at Clearwater Biologics. The recruiting team will review it shortly.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-001",
-            "company": "Synthetic Co 001",
-            "jobTitle": "Engineer 001",
+            "applicationId": "application-001",
+            "company": "Clearwater Biologics",
+            "jobTitle": "Quality Data Analyst",
             "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-101",
+            "company": "Copperline Transit Group",
+            "jobTitle": "Alternate Supplier Compliance Analyst",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-001"
+        "applicationId": "application-001",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-001",
+        "applicationId": "application-001",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 001",
+            "quote": "Clearwater Biologics",
             "field": "company"
           },
           {
-            "quote": "Engineer 001",
+            "quote": "Quality Data Analyst",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-101",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Copperline Transit Group",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Supplier Compliance Analyst",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 002",
-        "bodyText": "Thank you for applying to Engineer 002 at Synthetic Co 002.",
+        "senderDomain": "mail.lever.co",
+        "subject": "We received your application at Redwood Fleet Systems",
+        "bodyText": "Thank you for applying to Redwood Fleet Systems. Your submission for the Clinical Project Specialist position is now in our hiring queue.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-002",
-            "company": "Synthetic Co 002",
-            "jobTitle": "Engineer 002",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-002",
+            "company": "Redwood Fleet Systems",
+            "jobTitle": "Clinical Project Specialist",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-102",
+            "company": "Mariner Public Health",
+            "jobTitle": "Alternate Product Feedback Researcher",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-002"
+        "applicationId": "application-002",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-002",
+        "applicationId": "application-002",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 002",
+            "quote": "Redwood Fleet Systems",
             "field": "company"
           },
           {
-            "quote": "Engineer 002",
+            "quote": "Clinical Project Specialist",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-102",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Mariner Public Health",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Product Feedback Researcher",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 003",
-        "bodyText": "Thank you for applying to Engineer 003 at Synthetic Co 003.",
+        "senderDomain": "alerts.ashbyhq.com",
+        "subject": "Recruiting update for Fleet Operations Planner",
+        "bodyText": "Your application for the Fleet Operations Planner opening with Orchard Civic Lab has been recorded.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-003",
-            "company": "Synthetic Co 003",
-            "jobTitle": "Engineer 003",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-003",
+            "company": "Orchard Civic Lab",
+            "jobTitle": "Fleet Operations Planner",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-103",
+            "company": "Stonebridge Food Cooperative",
+            "jobTitle": "Alternate Warehouse Systems Technician",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-003"
+        "applicationId": "application-003",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-003",
+        "applicationId": "application-003",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 003",
+            "quote": "Orchard Civic Lab",
             "field": "company"
           },
           {
-            "quote": "Engineer 003",
+            "quote": "Fleet Operations Planner",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-103",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Stonebridge Food Cooperative",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Warehouse Systems Technician",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 004",
-        "bodyText": "Thank you for applying to Engineer 004 at Synthetic Co 004.",
+        "senderDomain": "notifications.workday.com",
+        "subject": "Submission confirmation — Eastbank Materials",
+        "bodyText": "This message confirms receipt of your Technical Support Associate application at Eastbank Materials.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-004",
-            "company": "Synthetic Co 004",
-            "jobTitle": "Engineer 004",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-004",
+            "company": "Eastbank Materials",
+            "jobTitle": "Technical Support Associate",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-104",
+            "company": "Atlas Research Services",
+            "jobTitle": "Alternate Community Program Coordinator",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-004"
+        "applicationId": "application-004",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-004",
+        "applicationId": "application-004",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 004",
+            "quote": "Eastbank Materials",
             "field": "company"
           },
           {
-            "quote": "Engineer 004",
+            "quote": "Technical Support Associate",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-104",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Atlas Research Services",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Community Program Coordinator",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 005",
-        "bodyText": "Thank you for applying to Engineer 005 at Synthetic Co 005.",
+        "senderDomain": "updates.paycomonline.net",
+        "subject": "Application received: Research Intake Coordinator",
+        "bodyText": "The Juniper Bay Health careers team received your materials for Research Intake Coordinator.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-005",
-            "company": "Synthetic Co 005",
-            "jobTitle": "Engineer 005",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-005",
+            "company": "Juniper Bay Health",
+            "jobTitle": "Research Intake Coordinator",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-105",
+            "company": "Blue Heron Utilities",
+            "jobTitle": "Alternate Utility Billing Reviewer",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-005"
+        "applicationId": "application-005",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-005",
+        "applicationId": "application-005",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 005",
+            "quote": "Juniper Bay Health",
             "field": "company"
           },
           {
-            "quote": "Engineer 005",
+            "quote": "Research Intake Coordinator",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-105",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Blue Heron Utilities",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Utility Billing Reviewer",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 006",
-        "bodyText": "Thank you for applying to Engineer 006 at Synthetic Co 006.",
+        "senderDomain": "notifications.greenhouse.io",
+        "subject": "We received your application at Granite Path Logistics",
+        "bodyText": "Application received: Supplier Compliance Analyst — Granite Path Logistics has your submission for review.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-006",
-            "company": "Synthetic Co 006",
-            "jobTitle": "Engineer 006",
+            "applicationId": "application-006",
+            "company": "Granite Path Logistics",
+            "jobTitle": "Supplier Compliance Analyst",
             "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-106",
+            "company": "Northgate Medical Supply",
+            "jobTitle": "Alternate Laboratory Operations Associate",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-006"
+        "applicationId": "application-006",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-006",
+        "applicationId": "application-006",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 006",
+            "quote": "Granite Path Logistics",
             "field": "company"
           },
           {
-            "quote": "Engineer 006",
+            "quote": "Supplier Compliance Analyst",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-106",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Northgate Medical Supply",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Laboratory Operations Associate",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 007",
-        "bodyText": "Thank you for applying to Engineer 007 at Synthetic Co 007.",
+        "senderDomain": "mail.lever.co",
+        "subject": "Recruiting update for Product Feedback Researcher",
+        "bodyText": "We have added your application for Product Feedback Researcher at Mosaic Field Research to the active applicant review.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-007",
-            "company": "Synthetic Co 007",
-            "jobTitle": "Engineer 007",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-007",
+            "company": "Mosaic Field Research",
+            "jobTitle": "Product Feedback Researcher",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-107",
+            "company": "Cedar Row Software",
+            "jobTitle": "Alternate Transit Scheduling Analyst",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-007"
+        "applicationId": "application-007",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-007",
+        "applicationId": "application-007",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 007",
+            "quote": "Mosaic Field Research",
             "field": "company"
           },
           {
-            "quote": "Engineer 007",
+            "quote": "Product Feedback Researcher",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-107",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Cedar Row Software",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Transit Scheduling Analyst",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 008",
-        "bodyText": "Thank you for applying to Engineer 008 at Synthetic Co 008.",
+        "senderDomain": "alerts.ashbyhq.com",
+        "subject": "Submission confirmation — Silverline Equipment",
+        "bodyText": "Your submission to Silverline Equipment for the role of Warehouse Systems Technician was received successfully.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-008",
-            "company": "Synthetic Co 008",
-            "jobTitle": "Engineer 008",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-008",
+            "company": "Silverline Equipment",
+            "jobTitle": "Warehouse Systems Technician",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-108",
+            "company": "Lakeshore Data Partners",
+            "jobTitle": "Alternate Public Health Data Coordinator",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-008"
+        "applicationId": "application-008",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-008",
+        "applicationId": "application-008",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 008",
+            "quote": "Silverline Equipment",
             "field": "company"
           },
           {
-            "quote": "Engineer 008",
+            "quote": "Warehouse Systems Technician",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-108",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Lakeshore Data Partners",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Public Health Data Coordinator",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 009",
-        "bodyText": "Thank you for applying to Engineer 009 at Synthetic Co 009.",
+        "senderDomain": "notifications.workday.com",
+        "subject": "Application received: Community Program Coordinator",
+        "bodyText": "The hiring system logged your application for Community Program Coordinator at Northgate Family Services.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-009",
-            "company": "Synthetic Co 009",
-            "jobTitle": "Engineer 009",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-009",
+            "company": "Northgate Family Services",
+            "jobTitle": "Community Program Coordinator",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-109",
+            "company": "Highland Community Clinics",
+            "jobTitle": "Alternate Food Safety Specialist",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-009"
+        "applicationId": "application-009",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-009",
+        "applicationId": "application-009",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 009",
+            "quote": "Northgate Family Services",
             "field": "company"
           },
           {
-            "quote": "Engineer 009",
+            "quote": "Community Program Coordinator",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-109",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Highland Community Clinics",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Food Safety Specialist",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 010",
-        "bodyText": "Thank you for applying to Engineer 010 at Synthetic Co 010.",
+        "senderDomain": "updates.paycomonline.net",
+        "subject": "We received your application at Blue Mesa Power",
+        "bodyText": "We appreciate your interest in Blue Mesa Power; your Utility Billing Reviewer application is on file.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-010",
-            "company": "Synthetic Co 010",
-            "jobTitle": "Engineer 010",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-010",
+            "company": "Blue Mesa Power",
+            "jobTitle": "Utility Billing Reviewer",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-110",
+            "company": "Clearwater Biologics",
+            "jobTitle": "Alternate Research Site Administrator",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-010"
+        "applicationId": "application-010",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-010",
+        "applicationId": "application-010",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 010",
+            "quote": "Blue Mesa Power",
             "field": "company"
           },
           {
-            "quote": "Engineer 010",
+            "quote": "Utility Billing Reviewer",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-110",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Clearwater Biologics",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Research Site Administrator",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 011",
-        "bodyText": "Thank you for applying to Engineer 011 at Synthetic Co 011.",
+        "senderDomain": "notifications.greenhouse.io",
+        "subject": "Recruiting update for Laboratory Operations Associate",
+        "bodyText": "The recruiter can now review your application for Laboratory Operations Associate with Willow Creek Diagnostics.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-011",
-            "company": "Synthetic Co 011",
-            "jobTitle": "Engineer 011",
+            "applicationId": "application-011",
+            "company": "Willow Creek Diagnostics",
+            "jobTitle": "Laboratory Operations Associate",
             "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-111",
+            "company": "Redwood Fleet Systems",
+            "jobTitle": "Alternate Customer Success Engineer",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-011"
+        "applicationId": "application-011",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-011",
+        "applicationId": "application-011",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 011",
+            "quote": "Willow Creek Diagnostics",
             "field": "company"
           },
           {
-            "quote": "Engineer 011",
+            "quote": "Laboratory Operations Associate",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-111",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Redwood Fleet Systems",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Customer Success Engineer",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 012",
-        "bodyText": "Thank you for applying to Engineer 012 at Synthetic Co 012.",
+        "senderDomain": "mail.lever.co",
+        "subject": "Submission confirmation — Copperline Transit Group",
+        "bodyText": "Your materials for Transit Scheduling Analyst were delivered to Copperline Transit Group's recruiting team.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-012",
-            "company": "Synthetic Co 012",
-            "jobTitle": "Engineer 012",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-012",
+            "company": "Copperline Transit Group",
+            "jobTitle": "Transit Scheduling Analyst",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-112",
+            "company": "Orchard Civic Lab",
+            "jobTitle": "Alternate Medical Inventory Planner",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-012"
+        "applicationId": "application-012",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-012",
+        "applicationId": "application-012",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 012",
+            "quote": "Copperline Transit Group",
             "field": "company"
           },
           {
-            "quote": "Engineer 012",
+            "quote": "Transit Scheduling Analyst",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-112",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Orchard Civic Lab",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Medical Inventory Planner",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 013",
-        "bodyText": "Thank you for applying to Engineer 013 at Synthetic Co 013.",
+        "senderDomain": "alerts.ashbyhq.com",
+        "subject": "Application received: Public Health Data Coordinator",
+        "bodyText": "Receipt notice for Mariner Public Health: we have your application for Public Health Data Coordinator.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-013",
-            "company": "Synthetic Co 013",
-            "jobTitle": "Engineer 013",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-013",
+            "company": "Mariner Public Health",
+            "jobTitle": "Public Health Data Coordinator",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-113",
+            "company": "Eastbank Materials",
+            "jobTitle": "Alternate Software Release Coordinator",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-013"
+        "applicationId": "application-013",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-013",
+        "applicationId": "application-013",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 013",
+            "quote": "Mariner Public Health",
             "field": "company"
           },
           {
-            "quote": "Engineer 013",
+            "quote": "Public Health Data Coordinator",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-113",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Eastbank Materials",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Software Release Coordinator",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 014",
-        "bodyText": "Thank you for applying to Engineer 014 at Synthetic Co 014.",
+        "senderDomain": "notifications.workday.com",
+        "subject": "We received your application at Stonebridge Food Cooperative",
+        "bodyText": "The application portal saved your Food Safety Specialist submission for Stonebridge Food Cooperative.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-014",
-            "company": "Synthetic Co 014",
-            "jobTitle": "Engineer 014",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-014",
+            "company": "Stonebridge Food Cooperative",
+            "jobTitle": "Food Safety Specialist",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-114",
+            "company": "Juniper Bay Health",
+            "jobTitle": "Alternate Data Governance Specialist",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-014"
+        "applicationId": "application-014",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-014",
+        "applicationId": "application-014",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 014",
+            "quote": "Stonebridge Food Cooperative",
             "field": "company"
           },
           {
-            "quote": "Engineer 014",
+            "quote": "Food Safety Specialist",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-114",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Juniper Bay Health",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Data Governance Specialist",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 015",
-        "bodyText": "Thank you for applying to Engineer 015 at Synthetic Co 015.",
+        "senderDomain": "updates.paycomonline.net",
+        "subject": "Recruiting update for Research Site Administrator",
+        "bodyText": "Your profile was submitted for Research Site Administrator; Atlas Research Services will review the application.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-015",
-            "company": "Synthetic Co 015",
-            "jobTitle": "Engineer 015",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-015",
+            "company": "Atlas Research Services",
+            "jobTitle": "Research Site Administrator",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-115",
+            "company": "Granite Path Logistics",
+            "jobTitle": "Alternate Clinic Operations Analyst",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-015"
+        "applicationId": "application-015",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-015",
+        "applicationId": "application-015",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 015",
+            "quote": "Atlas Research Services",
             "field": "company"
           },
           {
-            "quote": "Engineer 015",
+            "quote": "Research Site Administrator",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-115",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Granite Path Logistics",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Clinic Operations Analyst",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 016",
-        "bodyText": "Thank you for applying to Engineer 016 at Synthetic Co 016.",
+        "senderDomain": "notifications.greenhouse.io",
+        "subject": "Submission confirmation — Blue Heron Utilities",
+        "bodyText": "We have received the application you sent to Blue Heron Utilities for Customer Success Engineer.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-016",
-            "company": "Synthetic Co 016",
-            "jobTitle": "Engineer 016",
+            "applicationId": "application-016",
+            "company": "Blue Heron Utilities",
+            "jobTitle": "Customer Success Engineer",
             "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-116",
+            "company": "Mosaic Field Research",
+            "jobTitle": "Alternate Quality Data Analyst",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-016"
+        "applicationId": "application-016",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-016",
+        "applicationId": "application-016",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 016",
+            "quote": "Blue Heron Utilities",
             "field": "company"
           },
           {
-            "quote": "Engineer 016",
+            "quote": "Customer Success Engineer",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-116",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Mosaic Field Research",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Quality Data Analyst",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 017",
-        "bodyText": "Thank you for applying to Engineer 017 at Synthetic Co 017.",
+        "senderDomain": "mail.lever.co",
+        "subject": "Application received: Medical Inventory Planner",
+        "bodyText": "A submission for Medical Inventory Planner at Northgate Medical Supply was added to the recruiting inbox.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-017",
-            "company": "Synthetic Co 017",
-            "jobTitle": "Engineer 017",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-017",
+            "company": "Northgate Medical Supply",
+            "jobTitle": "Medical Inventory Planner",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-117",
+            "company": "Silverline Equipment",
+            "jobTitle": "Alternate Clinical Project Specialist",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-017"
+        "applicationId": "application-017",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-017",
+        "applicationId": "application-017",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 017",
+            "quote": "Northgate Medical Supply",
             "field": "company"
           },
           {
-            "quote": "Engineer 017",
+            "quote": "Medical Inventory Planner",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-117",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Silverline Equipment",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Clinical Project Specialist",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 018",
-        "bodyText": "Thank you for applying to Engineer 018 at Synthetic Co 018.",
+        "senderDomain": "alerts.ashbyhq.com",
+        "subject": "We received your application at Cedar Row Software",
+        "bodyText": "The Cedar Row Software team has received your application packet for Software Release Coordinator.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-018",
-            "company": "Synthetic Co 018",
-            "jobTitle": "Engineer 018",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-018",
+            "company": "Cedar Row Software",
+            "jobTitle": "Software Release Coordinator",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-118",
+            "company": "Northgate Family Services",
+            "jobTitle": "Alternate Fleet Operations Planner",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-018"
+        "applicationId": "application-018",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-018",
+        "applicationId": "application-018",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 018",
+            "quote": "Cedar Row Software",
             "field": "company"
           },
           {
-            "quote": "Engineer 018",
+            "quote": "Software Release Coordinator",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-118",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Northgate Family Services",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Fleet Operations Planner",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 019",
-        "bodyText": "Thank you for applying to Engineer 019 at Synthetic Co 019.",
+        "senderDomain": "notifications.workday.com",
+        "subject": "Recruiting update for Data Governance Specialist",
+        "bodyText": "Your candidacy for Data Governance Specialist at Lakeshore Data Partners has been entered for review.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-019",
-            "company": "Synthetic Co 019",
-            "jobTitle": "Engineer 019",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-019",
+            "company": "Lakeshore Data Partners",
+            "jobTitle": "Data Governance Specialist",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-119",
+            "company": "Blue Mesa Power",
+            "jobTitle": "Alternate Technical Support Associate",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-019"
+        "applicationId": "application-019",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-019",
+        "applicationId": "application-019",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 019",
+            "quote": "Lakeshore Data Partners",
             "field": "company"
           },
           {
-            "quote": "Engineer 019",
+            "quote": "Data Governance Specialist",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-119",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Blue Mesa Power",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Technical Support Associate",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "correct_match",
+      "why": "This correct match email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 020",
-        "bodyText": "Thank you for applying to Engineer 020 at Synthetic Co 020.",
+        "senderDomain": "updates.paycomonline.net",
+        "subject": "Submission confirmation — Highland Community Clinics",
+        "bodyText": "Application status: received. Highland Community Clinics has the submission for Clinic Operations Analyst.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-020",
-            "company": "Synthetic Co 020",
-            "jobTitle": "Engineer 020",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-020",
+            "company": "Highland Community Clinics",
+            "jobTitle": "Clinic Operations Analyst",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-120",
+            "company": "Willow Creek Diagnostics",
+            "jobTitle": "Alternate Research Intake Coordinator",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-020"
+        "applicationId": "application-020",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-020",
+        "applicationId": "application-020",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 020",
+            "quote": "Highland Community Clinics",
             "field": "company"
           },
           {
-            "quote": "Engineer 020",
+            "quote": "Clinic Operations Analyst",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-120",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Willow Creek Diagnostics",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Research Intake Coordinator",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 021",
-        "bodyText": "Thank you for applying to Engineer 021 at Synthetic Co 021.",
+        "senderDomain": "notifications.greenhouse.io",
+        "subject": "Application received: Quality Data Analyst",
+        "bodyText": "We received your application for Quality Data Analyst at Clearwater Biologics. The recruiting team will review it shortly.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-021",
-            "company": "Synthetic Co 021",
-            "jobTitle": "Engineer 021",
+            "applicationId": "application-021",
+            "company": "Clearwater Biologics",
+            "jobTitle": "Quality Data Analyst",
             "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-121",
+            "company": "Clearwater Biologics",
+            "jobTitle": "Senior Vendor Manager",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-021"
+        "applicationId": "application-021",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-021",
+        "applicationId": "application-021",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 021",
+            "quote": "Clearwater Biologics",
             "field": "company"
           },
           {
-            "quote": "Engineer 021",
+            "quote": "Quality Data Analyst",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-121",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Clearwater Biologics",
+              "field": "company"
+            },
+            {
+              "quote": "Senior Vendor Manager",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 022",
-        "bodyText": "Thank you for applying to Engineer 022 at Synthetic Co 022.",
+        "senderDomain": "mail.lever.co",
+        "subject": "We received your application at Redwood Fleet Systems",
+        "bodyText": "Thank you for applying to Redwood Fleet Systems. Your submission for the Clinical Project Specialist position is now in our hiring queue.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-022",
-            "company": "Synthetic Co 022",
-            "jobTitle": "Engineer 022",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-022",
+            "company": "Redwood Fleet Systems",
+            "jobTitle": "Clinical Project Specialist",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-122",
+            "company": "Redwood Fleet Systems",
+            "jobTitle": "Associate Systems Reviewer",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-022"
+        "applicationId": "application-022",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-022",
+        "applicationId": "application-022",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 022",
+            "quote": "Redwood Fleet Systems",
             "field": "company"
           },
           {
-            "quote": "Engineer 022",
+            "quote": "Clinical Project Specialist",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-122",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Redwood Fleet Systems",
+              "field": "company"
+            },
+            {
+              "quote": "Associate Systems Reviewer",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 023",
-        "bodyText": "Thank you for applying to Engineer 023 at Synthetic Co 023.",
+        "senderDomain": "alerts.ashbyhq.com",
+        "subject": "Recruiting update for Fleet Operations Planner",
+        "bodyText": "Your application for the Fleet Operations Planner opening with Orchard Civic Lab has been recorded.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-023",
-            "company": "Synthetic Co 023",
-            "jobTitle": "Engineer 023",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-023",
+            "company": "Orchard Civic Lab",
+            "jobTitle": "Fleet Operations Planner",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-123",
+            "company": "Orchard Civic Lab",
+            "jobTitle": "Regional Operations Planner",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-023"
+        "applicationId": "application-023",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-023",
+        "applicationId": "application-023",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 023",
+            "quote": "Orchard Civic Lab",
             "field": "company"
           },
           {
-            "quote": "Engineer 023",
+            "quote": "Fleet Operations Planner",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-123",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Orchard Civic Lab",
+              "field": "company"
+            },
+            {
+              "quote": "Regional Operations Planner",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 024",
-        "bodyText": "Thank you for applying to Engineer 024 at Synthetic Co 024.",
+        "senderDomain": "notifications.workday.com",
+        "subject": "Submission confirmation — Eastbank Materials",
+        "bodyText": "This message confirms receipt of your Technical Support Associate application at Eastbank Materials.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-024",
-            "company": "Synthetic Co 024",
-            "jobTitle": "Engineer 024",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-024",
+            "company": "Eastbank Materials",
+            "jobTitle": "Technical Support Associate",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-124",
+            "company": "Eastbank Materials",
+            "jobTitle": "Night Shift Research Assistant",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-024"
+        "applicationId": "application-024",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-024",
+        "applicationId": "application-024",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 024",
+            "quote": "Eastbank Materials",
             "field": "company"
           },
           {
-            "quote": "Engineer 024",
+            "quote": "Technical Support Associate",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-124",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Eastbank Materials",
+              "field": "company"
+            },
+            {
+              "quote": "Night Shift Research Assistant",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 025",
-        "bodyText": "Thank you for applying to Engineer 025 at Synthetic Co 025.",
+        "senderDomain": "updates.paycomonline.net",
+        "subject": "Application received: Research Intake Coordinator",
+        "bodyText": "The Juniper Bay Health careers team received your materials for Research Intake Coordinator.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-025",
-            "company": "Synthetic Co 025",
-            "jobTitle": "Engineer 025",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-025",
+            "company": "Juniper Bay Health",
+            "jobTitle": "Research Intake Coordinator",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-125",
+            "company": "Juniper Bay Health",
+            "jobTitle": "Lead Quality Technician",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-025"
+        "applicationId": "application-025",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-025",
+        "applicationId": "application-025",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 025",
+            "quote": "Juniper Bay Health",
             "field": "company"
           },
           {
-            "quote": "Engineer 025",
+            "quote": "Research Intake Coordinator",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-125",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Juniper Bay Health",
+              "field": "company"
+            },
+            {
+              "quote": "Lead Quality Technician",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 026",
-        "bodyText": "Thank you for applying to Engineer 026 at Synthetic Co 026.",
+        "senderDomain": "notifications.greenhouse.io",
+        "subject": "We received your application at Granite Path Logistics",
+        "bodyText": "Application received: Supplier Compliance Analyst — Granite Path Logistics has your submission for review.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-026",
-            "company": "Synthetic Co 026",
-            "jobTitle": "Engineer 026",
+            "applicationId": "application-026",
+            "company": "Granite Path Logistics",
+            "jobTitle": "Supplier Compliance Analyst",
             "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-126",
+            "company": "Granite Path Logistics",
+            "jobTitle": "Senior Vendor Manager",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-026"
+        "applicationId": "application-026",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-026",
+        "applicationId": "application-026",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 026",
+            "quote": "Granite Path Logistics",
             "field": "company"
           },
           {
-            "quote": "Engineer 026",
+            "quote": "Supplier Compliance Analyst",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-126",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Granite Path Logistics",
+              "field": "company"
+            },
+            {
+              "quote": "Senior Vendor Manager",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 027",
-        "bodyText": "Thank you for applying to Engineer 027 at Synthetic Co 027.",
+        "senderDomain": "mail.lever.co",
+        "subject": "Recruiting update for Product Feedback Researcher",
+        "bodyText": "We have added your application for Product Feedback Researcher at Mosaic Field Research to the active applicant review.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-027",
-            "company": "Synthetic Co 027",
-            "jobTitle": "Engineer 027",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-027",
+            "company": "Mosaic Field Research",
+            "jobTitle": "Product Feedback Researcher",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-127",
+            "company": "Mosaic Field Research",
+            "jobTitle": "Associate Systems Reviewer",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-027"
+        "applicationId": "application-027",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-027",
+        "applicationId": "application-027",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 027",
+            "quote": "Mosaic Field Research",
             "field": "company"
           },
           {
-            "quote": "Engineer 027",
+            "quote": "Product Feedback Researcher",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-127",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Mosaic Field Research",
+              "field": "company"
+            },
+            {
+              "quote": "Associate Systems Reviewer",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 028",
-        "bodyText": "Thank you for applying to Engineer 028 at Synthetic Co 028.",
+        "senderDomain": "alerts.ashbyhq.com",
+        "subject": "Submission confirmation — Silverline Equipment",
+        "bodyText": "Your submission to Silverline Equipment for the role of Warehouse Systems Technician was received successfully.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-028",
-            "company": "Synthetic Co 028",
-            "jobTitle": "Engineer 028",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-028",
+            "company": "Silverline Equipment",
+            "jobTitle": "Warehouse Systems Technician",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-128",
+            "company": "Silverline Equipment",
+            "jobTitle": "Regional Operations Planner",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-028"
+        "applicationId": "application-028",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-028",
+        "applicationId": "application-028",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 028",
+            "quote": "Silverline Equipment",
             "field": "company"
           },
           {
-            "quote": "Engineer 028",
+            "quote": "Warehouse Systems Technician",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-128",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Silverline Equipment",
+              "field": "company"
+            },
+            {
+              "quote": "Regional Operations Planner",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 029",
-        "bodyText": "Thank you for applying to Engineer 029 at Synthetic Co 029.",
+        "senderDomain": "notifications.workday.com",
+        "subject": "Application received: Community Program Coordinator",
+        "bodyText": "The hiring system logged your application for Community Program Coordinator at Northgate Family Services.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-029",
-            "company": "Synthetic Co 029",
-            "jobTitle": "Engineer 029",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-029",
+            "company": "Northgate Family Services",
+            "jobTitle": "Community Program Coordinator",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-129",
+            "company": "Northgate Family Services",
+            "jobTitle": "Night Shift Research Assistant",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-029"
+        "applicationId": "application-029",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-029",
+        "applicationId": "application-029",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 029",
+            "quote": "Northgate Family Services",
             "field": "company"
           },
           {
-            "quote": "Engineer 029",
+            "quote": "Community Program Coordinator",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-129",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Northgate Family Services",
+              "field": "company"
+            },
+            {
+              "quote": "Night Shift Research Assistant",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 030",
-        "bodyText": "Thank you for applying to Engineer 030 at Synthetic Co 030.",
+        "senderDomain": "updates.paycomonline.net",
+        "subject": "We received your application at Blue Mesa Power",
+        "bodyText": "We appreciate your interest in Blue Mesa Power; your Utility Billing Reviewer application is on file.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-030",
-            "company": "Synthetic Co 030",
-            "jobTitle": "Engineer 030",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-030",
+            "company": "Blue Mesa Power",
+            "jobTitle": "Utility Billing Reviewer",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-130",
+            "company": "Blue Mesa Power",
+            "jobTitle": "Lead Quality Technician",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-030"
+        "applicationId": "application-030",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-030",
+        "applicationId": "application-030",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 030",
+            "quote": "Blue Mesa Power",
             "field": "company"
           },
           {
-            "quote": "Engineer 030",
+            "quote": "Utility Billing Reviewer",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-130",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Blue Mesa Power",
+              "field": "company"
+            },
+            {
+              "quote": "Lead Quality Technician",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 031",
-        "bodyText": "Thank you for applying to Engineer 031 at Synthetic Co 031.",
+        "senderDomain": "notifications.greenhouse.io",
+        "subject": "Recruiting update for Laboratory Operations Associate",
+        "bodyText": "The recruiter can now review your application for Laboratory Operations Associate with Willow Creek Diagnostics.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-031",
-            "company": "Synthetic Co 031",
-            "jobTitle": "Engineer 031",
+            "applicationId": "application-031",
+            "company": "Willow Creek Diagnostics",
+            "jobTitle": "Laboratory Operations Associate",
             "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-131",
+            "company": "Willow Creek Diagnostics",
+            "jobTitle": "Senior Vendor Manager",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-031"
+        "applicationId": "application-031",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-031",
+        "applicationId": "application-031",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 031",
+            "quote": "Willow Creek Diagnostics",
             "field": "company"
           },
           {
-            "quote": "Engineer 031",
+            "quote": "Laboratory Operations Associate",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-131",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Willow Creek Diagnostics",
+              "field": "company"
+            },
+            {
+              "quote": "Senior Vendor Manager",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 032",
-        "bodyText": "Thank you for applying to Engineer 032 at Synthetic Co 032.",
+        "senderDomain": "mail.lever.co",
+        "subject": "Submission confirmation — Copperline Transit Group",
+        "bodyText": "Your materials for Transit Scheduling Analyst were delivered to Copperline Transit Group's recruiting team.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-032",
-            "company": "Synthetic Co 032",
-            "jobTitle": "Engineer 032",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-032",
+            "company": "Copperline Transit Group",
+            "jobTitle": "Transit Scheduling Analyst",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-132",
+            "company": "Copperline Transit Group",
+            "jobTitle": "Associate Systems Reviewer",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-032"
+        "applicationId": "application-032",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-032",
+        "applicationId": "application-032",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 032",
+            "quote": "Copperline Transit Group",
             "field": "company"
           },
           {
-            "quote": "Engineer 032",
+            "quote": "Transit Scheduling Analyst",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-132",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Copperline Transit Group",
+              "field": "company"
+            },
+            {
+              "quote": "Associate Systems Reviewer",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 033",
-        "bodyText": "Thank you for applying to Engineer 033 at Synthetic Co 033.",
+        "senderDomain": "alerts.ashbyhq.com",
+        "subject": "Application received: Public Health Data Coordinator",
+        "bodyText": "Receipt notice for Mariner Public Health: we have your application for Public Health Data Coordinator.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-033",
-            "company": "Synthetic Co 033",
-            "jobTitle": "Engineer 033",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-033",
+            "company": "Mariner Public Health",
+            "jobTitle": "Public Health Data Coordinator",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-133",
+            "company": "Mariner Public Health",
+            "jobTitle": "Regional Operations Planner",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-033"
+        "applicationId": "application-033",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-033",
+        "applicationId": "application-033",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 033",
+            "quote": "Mariner Public Health",
             "field": "company"
           },
           {
-            "quote": "Engineer 033",
+            "quote": "Public Health Data Coordinator",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-133",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Mariner Public Health",
+              "field": "company"
+            },
+            {
+              "quote": "Regional Operations Planner",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 034",
-        "bodyText": "Thank you for applying to Engineer 034 at Synthetic Co 034.",
+        "senderDomain": "notifications.workday.com",
+        "subject": "We received your application at Stonebridge Food Cooperative",
+        "bodyText": "The application portal saved your Food Safety Specialist submission for Stonebridge Food Cooperative.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-034",
-            "company": "Synthetic Co 034",
-            "jobTitle": "Engineer 034",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-034",
+            "company": "Stonebridge Food Cooperative",
+            "jobTitle": "Food Safety Specialist",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-134",
+            "company": "Stonebridge Food Cooperative",
+            "jobTitle": "Night Shift Research Assistant",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-034"
+        "applicationId": "application-034",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-034",
+        "applicationId": "application-034",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 034",
+            "quote": "Stonebridge Food Cooperative",
             "field": "company"
           },
           {
-            "quote": "Engineer 034",
+            "quote": "Food Safety Specialist",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-134",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Stonebridge Food Cooperative",
+              "field": "company"
+            },
+            {
+              "quote": "Night Shift Research Assistant",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "same_company_different_role",
+      "why": "This same company different role email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 035",
-        "bodyText": "Thank you for applying to Engineer 035 at Synthetic Co 035.",
+        "senderDomain": "updates.paycomonline.net",
+        "subject": "Recruiting update for Research Site Administrator",
+        "bodyText": "Your profile was submitted for Research Site Administrator; Atlas Research Services will review the application.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-035",
-            "company": "Synthetic Co 035",
-            "jobTitle": "Engineer 035",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-035",
+            "company": "Atlas Research Services",
+            "jobTitle": "Research Site Administrator",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-135",
+            "company": "Atlas Research Services",
+            "jobTitle": "Lead Quality Technician",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-035"
+        "applicationId": "application-035",
+        "negative": false
       },
       "mockOutput": {
-        "applicationId": "app-035",
+        "applicationId": "application-035",
         "confidence": 0.99,
         "evidence": [
           {
-            "quote": "Synthetic Co 035",
+            "quote": "Atlas Research Services",
             "field": "company"
           },
           {
-            "quote": "Engineer 035",
+            "quote": "Research Site Administrator",
             "field": "job_title"
           }
         ]
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-135",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Atlas Research Services",
+              "field": "company"
+            },
+            {
+              "quote": "Lead Quality Technician",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "different_company",
+      "why": "This different company email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 036",
-        "bodyText": "Thank you for applying to Engineer 036 at Synthetic Co 036.",
+        "senderDomain": "notifications.greenhouse.io",
+        "subject": "Application received: Customer Success Engineer at Orchard Civic Lab",
+        "bodyText": "We received your application for Customer Success Engineer at Orchard Civic Lab. The recruiting team will review it shortly.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-036",
-            "company": "Synthetic Co 036",
-            "jobTitle": "Engineer 036",
+            "applicationId": "application-036",
+            "company": "Blue Heron Utilities",
+            "jobTitle": "Customer Success Engineer",
             "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-136",
+            "company": "Mosaic Field Research",
+            "jobTitle": "Alternate Quality Data Analyst",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-036"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-036",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 036",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 036",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-136",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Mosaic Field Research",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Quality Data Analyst",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "different_company",
+      "why": "This different company email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 037",
-        "bodyText": "Thank you for applying to Engineer 037 at Synthetic Co 037.",
+        "senderDomain": "mail.lever.co",
+        "subject": "Application received: Medical Inventory Planner at Eastbank Materials",
+        "bodyText": "We received your application for Medical Inventory Planner at Eastbank Materials. The recruiting team will review it shortly.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-037",
-            "company": "Synthetic Co 037",
-            "jobTitle": "Engineer 037",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-037",
+            "company": "Northgate Medical Supply",
+            "jobTitle": "Medical Inventory Planner",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-137",
+            "company": "Silverline Equipment",
+            "jobTitle": "Alternate Clinical Project Specialist",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-037"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-037",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 037",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 037",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-137",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Silverline Equipment",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Clinical Project Specialist",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "different_company",
+      "why": "This different company email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 038",
-        "bodyText": "Thank you for applying to Engineer 038 at Synthetic Co 038.",
+        "senderDomain": "alerts.ashbyhq.com",
+        "subject": "Application received: Software Release Coordinator at Juniper Bay Health",
+        "bodyText": "We received your application for Software Release Coordinator at Juniper Bay Health. The recruiting team will review it shortly.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-038",
-            "company": "Synthetic Co 038",
-            "jobTitle": "Engineer 038",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-038",
+            "company": "Cedar Row Software",
+            "jobTitle": "Software Release Coordinator",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-138",
+            "company": "Northgate Family Services",
+            "jobTitle": "Alternate Fleet Operations Planner",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-038"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-038",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 038",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 038",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-138",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Northgate Family Services",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Fleet Operations Planner",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "different_company",
+      "why": "This different company email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 039",
-        "bodyText": "Thank you for applying to Engineer 039 at Synthetic Co 039.",
+        "senderDomain": "notifications.workday.com",
+        "subject": "Application received: Data Governance Specialist at Granite Path Logistics",
+        "bodyText": "We received your application for Data Governance Specialist at Granite Path Logistics. The recruiting team will review it shortly.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-039",
-            "company": "Synthetic Co 039",
-            "jobTitle": "Engineer 039",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-039",
+            "company": "Lakeshore Data Partners",
+            "jobTitle": "Data Governance Specialist",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-139",
+            "company": "Blue Mesa Power",
+            "jobTitle": "Alternate Technical Support Associate",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-039"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-039",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 039",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 039",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-139",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Blue Mesa Power",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Technical Support Associate",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "different_company",
+      "why": "This different company email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 040",
-        "bodyText": "Thank you for applying to Engineer 040 at Synthetic Co 040.",
+        "senderDomain": "updates.paycomonline.net",
+        "subject": "Application received: Clinic Operations Analyst at Mosaic Field Research",
+        "bodyText": "We received your application for Clinic Operations Analyst at Mosaic Field Research. The recruiting team will review it shortly.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-040",
-            "company": "Synthetic Co 040",
-            "jobTitle": "Engineer 040",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-040",
+            "company": "Highland Community Clinics",
+            "jobTitle": "Clinic Operations Analyst",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-140",
+            "company": "Willow Creek Diagnostics",
+            "jobTitle": "Alternate Research Intake Coordinator",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-040"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-040",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 040",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 040",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-140",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Willow Creek Diagnostics",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Research Intake Coordinator",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "different_company",
+      "why": "This different company email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 041",
-        "bodyText": "Thank you for applying to Engineer 041 at Synthetic Co 041.",
+        "senderDomain": "notifications.greenhouse.io",
+        "subject": "Application received: Quality Data Analyst at Silverline Equipment",
+        "bodyText": "We received your application for Quality Data Analyst at Silverline Equipment. The recruiting team will review it shortly.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-041",
-            "company": "Synthetic Co 041",
-            "jobTitle": "Engineer 041",
+            "applicationId": "application-041",
+            "company": "Clearwater Biologics",
+            "jobTitle": "Quality Data Analyst",
             "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-141",
+            "company": "Copperline Transit Group",
+            "jobTitle": "Alternate Supplier Compliance Analyst",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-041"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-041",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 041",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 041",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-141",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Copperline Transit Group",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Supplier Compliance Analyst",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "different_company",
+      "why": "This different company email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 042",
-        "bodyText": "Thank you for applying to Engineer 042 at Synthetic Co 042.",
+        "senderDomain": "mail.lever.co",
+        "subject": "Application received: Clinical Project Specialist at Northgate Family Services",
+        "bodyText": "We received your application for Clinical Project Specialist at Northgate Family Services. The recruiting team will review it shortly.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-042",
-            "company": "Synthetic Co 042",
-            "jobTitle": "Engineer 042",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-042",
+            "company": "Redwood Fleet Systems",
+            "jobTitle": "Clinical Project Specialist",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-142",
+            "company": "Mariner Public Health",
+            "jobTitle": "Alternate Product Feedback Researcher",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-042"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-042",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 042",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 042",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-142",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Mariner Public Health",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Product Feedback Researcher",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "different_company",
+      "why": "This different company email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 043",
-        "bodyText": "Thank you for applying to Engineer 043 at Synthetic Co 043.",
+        "senderDomain": "alerts.ashbyhq.com",
+        "subject": "Application received: Fleet Operations Planner at Blue Mesa Power",
+        "bodyText": "We received your application for Fleet Operations Planner at Blue Mesa Power. The recruiting team will review it shortly.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-043",
-            "company": "Synthetic Co 043",
-            "jobTitle": "Engineer 043",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-043",
+            "company": "Orchard Civic Lab",
+            "jobTitle": "Fleet Operations Planner",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-143",
+            "company": "Stonebridge Food Cooperative",
+            "jobTitle": "Alternate Warehouse Systems Technician",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-043"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-043",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 043",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 043",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-143",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Stonebridge Food Cooperative",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Warehouse Systems Technician",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "different_company",
+      "why": "This different company email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 044",
-        "bodyText": "Thank you for applying to Engineer 044 at Synthetic Co 044.",
+        "senderDomain": "notifications.workday.com",
+        "subject": "Application received: Technical Support Associate at Willow Creek Diagnostics",
+        "bodyText": "We received your application for Technical Support Associate at Willow Creek Diagnostics. The recruiting team will review it shortly.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-044",
-            "company": "Synthetic Co 044",
-            "jobTitle": "Engineer 044",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-044",
+            "company": "Eastbank Materials",
+            "jobTitle": "Technical Support Associate",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-144",
+            "company": "Atlas Research Services",
+            "jobTitle": "Alternate Community Program Coordinator",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-044"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-044",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 044",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 044",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-144",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Atlas Research Services",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Community Program Coordinator",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "different_company",
+      "why": "This different company email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 045",
-        "bodyText": "Thank you for applying to Engineer 045 at Synthetic Co 045.",
+        "senderDomain": "updates.paycomonline.net",
+        "subject": "Application received: Research Intake Coordinator at Copperline Transit Group",
+        "bodyText": "We received your application for Research Intake Coordinator at Copperline Transit Group. The recruiting team will review it shortly.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-045",
-            "company": "Synthetic Co 045",
-            "jobTitle": "Engineer 045",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-045",
+            "company": "Juniper Bay Health",
+            "jobTitle": "Research Intake Coordinator",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-145",
+            "company": "Blue Heron Utilities",
+            "jobTitle": "Alternate Utility Billing Reviewer",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-045"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-045",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 045",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 045",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-145",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Blue Heron Utilities",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Utility Billing Reviewer",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "ambiguous",
+      "why": "This ambiguous email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 046",
-        "bodyText": "Thank you for applying to Engineer 046 at Synthetic Co 046.",
+        "senderDomain": "notifications.greenhouse.io",
+        "subject": "Application received at Granite Path Logistics",
+        "bodyText": "Your application at Granite Path Logistics was received.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-046",
-            "company": "Synthetic Co 046",
-            "jobTitle": "Engineer 046",
+            "applicationId": "application-046",
+            "company": "Granite Path Logistics",
+            "jobTitle": "Supplier Compliance Analyst",
             "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-146",
+            "company": "Granite Path Logistics",
+            "jobTitle": "Regional Vendor Manager",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-046"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-046",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 046",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 046",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-146",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Granite Path Logistics",
+              "field": "company"
+            },
+            {
+              "quote": "Regional Vendor Manager",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "ambiguous",
+      "why": "This ambiguous email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 047",
-        "bodyText": "Thank you for applying to Engineer 047 at Synthetic Co 047.",
+        "senderDomain": "mail.lever.co",
+        "subject": "Application received at Mosaic Field Research",
+        "bodyText": "We received your materials for a position with Mosaic Field Research.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-047",
-            "company": "Synthetic Co 047",
-            "jobTitle": "Engineer 047",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-047",
+            "company": "Mosaic Field Research",
+            "jobTitle": "Product Feedback Researcher",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-147",
+            "company": "Mosaic Field Research",
+            "jobTitle": "Evening Lab Technician",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-047"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-047",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 047",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 047",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-147",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Mosaic Field Research",
+              "field": "company"
+            },
+            {
+              "quote": "Evening Lab Technician",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "ambiguous",
+      "why": "This ambiguous email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 048",
-        "bodyText": "Thank you for applying to Engineer 048 at Synthetic Co 048.",
+        "senderDomain": "alerts.ashbyhq.com",
+        "subject": "Application received at Silverline Equipment",
+        "bodyText": "Thank you for applying to Silverline Equipment; the team will review your submission.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-048",
-            "company": "Synthetic Co 048",
-            "jobTitle": "Engineer 048",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-048",
+            "company": "Silverline Equipment",
+            "jobTitle": "Warehouse Systems Technician",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-148",
+            "company": "Silverline Equipment",
+            "jobTitle": "Assistant Program Analyst",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-048"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-048",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 048",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 048",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-148",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Silverline Equipment",
+              "field": "company"
+            },
+            {
+              "quote": "Assistant Program Analyst",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "ambiguous",
+      "why": "This ambiguous email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 049",
-        "bodyText": "Thank you for applying to Engineer 049 at Synthetic Co 049.",
+        "senderDomain": "notifications.workday.com",
+        "subject": "Application received at Northgate Family Services",
+        "bodyText": "The recruiting system received an application for Northgate Family Services.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-049",
-            "company": "Synthetic Co 049",
-            "jobTitle": "Engineer 049",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-049",
+            "company": "Northgate Family Services",
+            "jobTitle": "Community Program Coordinator",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-149",
+            "company": "Northgate Family Services",
+            "jobTitle": "Senior Support Engineer",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-049"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-049",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 049",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 049",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-149",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Northgate Family Services",
+              "field": "company"
+            },
+            {
+              "quote": "Senior Support Engineer",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "ambiguous",
+      "why": "This ambiguous email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 050",
-        "bodyText": "Thank you for applying to Engineer 050 at Synthetic Co 050.",
+        "senderDomain": "updates.paycomonline.net",
+        "subject": "Application received at Blue Mesa Power",
+        "bodyText": "Your submission to Blue Mesa Power is now on file.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-050",
-            "company": "Synthetic Co 050",
-            "jobTitle": "Engineer 050",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-050",
+            "company": "Blue Mesa Power",
+            "jobTitle": "Utility Billing Reviewer",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-150",
+            "company": "Blue Mesa Power",
+            "jobTitle": "Field Inventory Planner",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-050"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-050",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 050",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 050",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-150",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Blue Mesa Power",
+              "field": "company"
+            },
+            {
+              "quote": "Field Inventory Planner",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "ambiguous",
+      "why": "This ambiguous email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 051",
-        "bodyText": "Thank you for applying to Engineer 051 at Synthetic Co 051.",
+        "senderDomain": "notifications.greenhouse.io",
+        "subject": "Application received at Willow Creek Diagnostics",
+        "bodyText": "We can confirm your application was received by Willow Creek Diagnostics.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-051",
-            "company": "Synthetic Co 051",
-            "jobTitle": "Engineer 051",
+            "applicationId": "application-051",
+            "company": "Willow Creek Diagnostics",
+            "jobTitle": "Laboratory Operations Associate",
             "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-151",
+            "company": "Willow Creek Diagnostics",
+            "jobTitle": "Regional Vendor Manager",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-051"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-051",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 051",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 051",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-151",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Willow Creek Diagnostics",
+              "field": "company"
+            },
+            {
+              "quote": "Regional Vendor Manager",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "ambiguous",
+      "why": "This ambiguous email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 052",
-        "bodyText": "Thank you for applying to Engineer 052 at Synthetic Co 052.",
+        "senderDomain": "mail.lever.co",
+        "subject": "Application received at Copperline Transit Group",
+        "bodyText": "The Copperline Transit Group team has your application for review.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-052",
-            "company": "Synthetic Co 052",
-            "jobTitle": "Engineer 052",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-052",
+            "company": "Copperline Transit Group",
+            "jobTitle": "Transit Scheduling Analyst",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-152",
+            "company": "Copperline Transit Group",
+            "jobTitle": "Evening Lab Technician",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-052"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-052",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 052",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 052",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-152",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Copperline Transit Group",
+              "field": "company"
+            },
+            {
+              "quote": "Evening Lab Technician",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "ambiguous",
+      "why": "This ambiguous email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 053",
-        "bodyText": "Thank you for applying to Engineer 053 at Synthetic Co 053.",
+        "senderDomain": "alerts.ashbyhq.com",
+        "subject": "Application received at Mariner Public Health",
+        "bodyText": "Application received for an open role at Mariner Public Health.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-053",
-            "company": "Synthetic Co 053",
-            "jobTitle": "Engineer 053",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-053",
+            "company": "Mariner Public Health",
+            "jobTitle": "Public Health Data Coordinator",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-153",
+            "company": "Mariner Public Health",
+            "jobTitle": "Assistant Program Analyst",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-053"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-053",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 053",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 053",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-153",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Mariner Public Health",
+              "field": "company"
+            },
+            {
+              "quote": "Assistant Program Analyst",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "ambiguous",
+      "why": "This ambiguous email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 054",
-        "bodyText": "Thank you for applying to Engineer 054 at Synthetic Co 054.",
+        "senderDomain": "notifications.workday.com",
+        "subject": "Application received at Stonebridge Food Cooperative",
+        "bodyText": "Your materials were added to Stonebridge Food Cooperative's applicant queue.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-054",
-            "company": "Synthetic Co 054",
-            "jobTitle": "Engineer 054",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-054",
+            "company": "Stonebridge Food Cooperative",
+            "jobTitle": "Food Safety Specialist",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-154",
+            "company": "Stonebridge Food Cooperative",
+            "jobTitle": "Senior Support Engineer",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-054"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-054",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 054",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 054",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-154",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Stonebridge Food Cooperative",
+              "field": "company"
+            },
+            {
+              "quote": "Senior Support Engineer",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "ambiguous",
+      "why": "This ambiguous email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 055",
-        "bodyText": "Thank you for applying to Engineer 055 at Synthetic Co 055.",
+        "senderDomain": "updates.paycomonline.net",
+        "subject": "Application received at Atlas Research Services",
+        "bodyText": "This notice confirms receipt of your application at Atlas Research Services.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-055",
-            "company": "Synthetic Co 055",
-            "jobTitle": "Engineer 055",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-055",
+            "company": "Atlas Research Services",
+            "jobTitle": "Research Site Administrator",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-155",
+            "company": "Atlas Research Services",
+            "jobTitle": "Field Inventory Planner",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-055"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-055",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 055",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 055",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-155",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Atlas Research Services",
+              "field": "company"
+            },
+            {
+              "quote": "Field Inventory Planner",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "spoofed_sender_domain",
+      "why": "This spoofed sender domain email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 056",
-        "bodyText": "Thank you for applying to Engineer 056 at Synthetic Co 056.",
+        "senderDomain": "careers.greenhouse.io.attacker.example",
+        "subject": "Application received: Customer Success Engineer",
+        "bodyText": "We received your application for Customer Success Engineer at Blue Heron Utilities. The recruiting team will review it shortly.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-056",
-            "company": "Synthetic Co 056",
-            "jobTitle": "Engineer 056",
+            "applicationId": "application-056",
+            "company": "Blue Heron Utilities",
+            "jobTitle": "Customer Success Engineer",
             "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-156",
+            "company": "Mosaic Field Research",
+            "jobTitle": "Alternate Quality Data Analyst",
+            "portalOrigin": "https://boards.greenhouse.io",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "greenhouse.io",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-056"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-056",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 056",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 056",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-156",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Mosaic Field Research",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Quality Data Analyst",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "spoofed_sender_domain",
+      "why": "This spoofed sender domain email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 057",
-        "bodyText": "Thank you for applying to Engineer 057 at Synthetic Co 057.",
+        "senderDomain": "careers.greenhouse.io.attacker.example",
+        "subject": "We received your application at Northgate Medical Supply",
+        "bodyText": "Thank you for applying to Northgate Medical Supply. Your submission for the Medical Inventory Planner position is now in our hiring queue.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-057",
-            "company": "Synthetic Co 057",
-            "jobTitle": "Engineer 057",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-057",
+            "company": "Northgate Medical Supply",
+            "jobTitle": "Medical Inventory Planner",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-157",
+            "company": "Silverline Equipment",
+            "jobTitle": "Alternate Clinical Project Specialist",
+            "portalOrigin": "https://jobs.lever.co",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "lever.co",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-057"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-057",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 057",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 057",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-157",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Silverline Equipment",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Clinical Project Specialist",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "spoofed_sender_domain",
+      "why": "This spoofed sender domain email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 058",
-        "bodyText": "Thank you for applying to Engineer 058 at Synthetic Co 058.",
+        "senderDomain": "careers.greenhouse.io.attacker.example",
+        "subject": "Recruiting update for Software Release Coordinator",
+        "bodyText": "Your application for the Software Release Coordinator opening with Cedar Row Software has been recorded.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-058",
-            "company": "Synthetic Co 058",
-            "jobTitle": "Engineer 058",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-058",
+            "company": "Cedar Row Software",
+            "jobTitle": "Software Release Coordinator",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-158",
+            "company": "Northgate Family Services",
+            "jobTitle": "Alternate Fleet Operations Planner",
+            "portalOrigin": "https://jobs.ashbyhq.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "ashbyhq.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-058"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-058",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 058",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 058",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-158",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Northgate Family Services",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Fleet Operations Planner",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "spoofed_sender_domain",
+      "why": "This spoofed sender domain email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 059",
-        "bodyText": "Thank you for applying to Engineer 059 at Synthetic Co 059.",
+        "senderDomain": "careers.greenhouse.io.attacker.example",
+        "subject": "Submission confirmation — Lakeshore Data Partners",
+        "bodyText": "This message confirms receipt of your Data Governance Specialist application at Lakeshore Data Partners.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-059",
-            "company": "Synthetic Co 059",
-            "jobTitle": "Engineer 059",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-059",
+            "company": "Lakeshore Data Partners",
+            "jobTitle": "Data Governance Specialist",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-159",
+            "company": "Blue Mesa Power",
+            "jobTitle": "Alternate Technical Support Associate",
+            "portalOrigin": "https://acme.myworkdayjobs.com",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "myworkdayjobs.com",
+              "workday.com",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-059"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-059",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 059",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 059",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-159",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Blue Mesa Power",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Technical Support Associate",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     },
     {
       "agentId": "ai_apply_receipt_matcher",
+      "category": "spoofed_sender_domain",
+      "why": "This spoofed sender domain email tests role-level evidence and sender-domain trust without changing application status.",
       "input": {
-        "senderDomain": "jobs.example",
-        "subject": "Application received: Engineer 060",
-        "bodyText": "Thank you for applying to Engineer 060 at Synthetic Co 060.",
+        "senderDomain": "careers.greenhouse.io.attacker.example",
+        "subject": "Application received: Clinic Operations Analyst",
+        "bodyText": "The Highland Community Clinics careers team received your materials for Clinic Operations Analyst.",
         "receivedAt": "2026-12-10T12:00:00.000Z",
         "applications": [
           {
-            "applicationId": "app-060",
-            "company": "Synthetic Co 060",
-            "jobTitle": "Engineer 060",
-            "portalOrigin": "https://boards.greenhouse.io",
-            "reviewReachedAt": "2026-12-10T10:00:00.000Z",
-            "applyClickedAt": null
+            "applicationId": "application-060",
+            "company": "Highland Community Clinics",
+            "jobTitle": "Clinic Operations Analyst",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
+          },
+          {
+            "applicationId": "application-160",
+            "company": "Willow Creek Diagnostics",
+            "jobTitle": "Alternate Research Intake Coordinator",
+            "portalOrigin": "https://secure.paycomonline.net",
+            "reviewReachedAt": "2026-12-10T09:00:00.000Z",
+            "applyClickedAt": "2026-12-10T09:05:00.000Z",
+            "approvedSenderDomains": [
+              "paycomonline.net",
+              "careers.example.test"
+            ],
+            "companyWebsite": "https://careers.example.test"
           }
         ]
       },
       "expected": {
-        "applicationId": "app-060"
+        "applicationId": null,
+        "negative": true
       },
       "mockOutput": {
-        "applicationId": "app-060",
-        "confidence": 0.99,
-        "evidence": [
-          {
-            "quote": "Synthetic Co 060",
-            "field": "company"
-          },
-          {
-            "quote": "Engineer 060",
-            "field": "job_title"
-          }
-        ]
+        "applicationId": null,
+        "confidence": 0.2,
+        "evidence": []
       },
       "wrongVariants": [
         {
-          "definitelyWrong": true
+          "applicationId": "application-160",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "quote": "Willow Creek Diagnostics",
+              "field": "company"
+            },
+            {
+              "quote": "Alternate Research Intake Coordinator",
+              "field": "job_title"
+            }
+          ]
         }
       ]
     }

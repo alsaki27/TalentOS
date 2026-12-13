@@ -31,6 +31,12 @@ export interface RunAiApplyAgentOptions<I, O> {
   suggestionKind?: string;
   suggestionPayload?(output: O): Record<string, unknown>;
   evidence?(output: O): Record<string, unknown>;
+  /** Trusted event/message linkage; callers must derive these values from database rows. */
+  suggestionSource?: {
+    requestId?: string | null;
+    emailCommunicationId?: string | null;
+    questionIndex?: number | null;
+  };
   maxTokens: number;
   timeoutMs: number;
   autoAllowed?: boolean;
@@ -152,9 +158,15 @@ export async function runAiApplyAgent<I, O>(
       automationId: options.automationId,
       applicationId: options.context?.applicationId ?? null,
       candidateId: options.candidateId ?? null,
+      sourceRequestId: options.suggestionSource?.requestId,
+      sourceEmailCommunicationId: options.suggestionSource?.emailCommunicationId,
+      sourceQuestionIndex: options.suggestionSource?.questionIndex,
       kind: options.suggestionKind,
-      payload: safeSuggestionRecord(options.suggestionPayload(output)),
-      evidence: safeSuggestionRecord(options.evidence?.(output) ?? {}),
+      // The reply parser's reviewed answer and quote records are deliberately
+      // one-level objects inside arrays. Preserve only their bounded primitive
+      // fields; other agents retain the stricter primitive-array contract.
+      payload: safeSuggestionRecord(options.suggestionPayload(output), options.automationId === "ai_apply_fact_reply_parser"),
+      evidence: safeSuggestionRecord(options.evidence?.(output) ?? {}, options.automationId === "ai_apply_fact_reply_parser"),
     });
     return { mode: setting.mode, output, outcome, runId, suggestionId, provider: latest?.providerName, model: latest?.model };
   }
@@ -188,13 +200,24 @@ function safeSummary(summary: Record<string, unknown>): Record<string, unknown> 
   return redactAiApplySummary(summary);
 }
 
-function safeSuggestionRecord(record: Record<string, unknown>): Record<string, unknown> {
+function safeSuggestionRecord(record: Record<string, unknown>, allowObjectArrays = false): Record<string, unknown> {
   const safe: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record).slice(0, 32)) {
     if (/password|token|secret|reset.?link|credential/i.test(key)) continue;
     if (typeof value === "string") safe[key] = value.slice(0, 1200);
     else if (typeof value === "number" || typeof value === "boolean" || value === null) safe[key] = value;
-    else if (Array.isArray(value)) safe[key] = value.slice(0, 32).filter((entry) => ["string", "number", "boolean"].includes(typeof entry)).map((entry) => typeof entry === "string" ? entry.slice(0, 1200) : entry);
+    else if (Array.isArray(value)) safe[key] = value.slice(0, 32).flatMap((entry) => {
+      if (["string", "number", "boolean"].includes(typeof entry)) return [typeof entry === "string" ? entry.slice(0, 1200) : entry];
+      if (!allowObjectArrays || !entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+      const item: Record<string, string | number | boolean | null> = {};
+      for (const [field, fieldValue] of Object.entries(entry as Record<string, unknown>).slice(0, 12)) {
+        if (!/^[A-Za-z][A-Za-z0-9_]{0,47}$/.test(field) || /password|token|secret|reset.?link|credential/i.test(field)) continue;
+        if (typeof fieldValue === "string") item[field] = fieldValue.slice(0, 1200);
+        else if (typeof fieldValue === "number" && Number.isFinite(fieldValue)) item[field] = fieldValue;
+        else if (typeof fieldValue === "boolean" || fieldValue === null) item[field] = fieldValue;
+      }
+      return [item];
+    });
   }
   return safe;
 }
