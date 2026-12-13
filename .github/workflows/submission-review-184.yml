@@ -1,0 +1,71 @@
+name: TalentOS submission reviews migration 184
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate production, snapshot schema, apply 184 and verify
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          echo 'd51e858d7f48091dcef2e81f247a9101a0accb470e48fbe205414e8c8eace483  sql/neon_fixes/184_submission_answer_reviews.sql' | sha256sum -c -
+          python3 - <<'PY'
+          import os, subprocess, urllib.parse
+          db = urllib.parse.urlsplit(os.environ['DATABASE_URL'])
+          if (db.hostname, db.port or 5432, db.path) != ('40.160.139.188', 5432, '/talentos'):
+              raise SystemExit('Unexpected production target')
+          env = dict(os.environ, PGHOST=db.hostname, PGPORT='5432', PGDATABASE='talentos',
+                     PGUSER=urllib.parse.unquote(db.username), PGPASSWORD=urllib.parse.unquote(db.password),
+                     PGSSLMODE='require', PGCONNECT_TIMEOUT='10', PGAPPNAME='talentos-migration-184',
+                     PGOPTIONS='-c lock_timeout=5s -c statement_timeout=45s -c search_path=public')
+          def sql(*args, output=None, script=None):
+              subprocess.run(['psql', '-X', '-v', 'ON_ERROR_STOP=1', *args], env=env, stdout=output, check=True, input=script, text=True)
+          sql('-c', 'SELECT current_database(), current_schema(), ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()',
+              '-c', 'SELECT id,candidate_id,field_type,field_key,content_hash FROM candidate_submission_records LIMIT 0',
+              '-c', 'SELECT id,revision,candidate_id,question_key,review_state FROM candidate_application_facts LIMIT 0',
+              '-c', 'SELECT user_id,display_name,is_active FROM profiles LIMIT 0')
+          with open('schema-before-184.txt','w') as out:
+              sql('-c', r'\d+ public.candidate_submission_records', output=out)
+          if 'candidate_submission_records' not in open('schema-before-184.txt').read():
+              raise SystemExit('Missing pre-migration schema snapshot')
+          sql('-f', '-', script=r"""
+          SELECT count(*) AS records_before FROM candidate_submission_records;
+          \i sql/neon_fixes/184_submission_answer_reviews.sql
+          SELECT approved_by_user_id, approved_by_name, approved_at, application_fact_id,
+                 application_fact_revision FROM candidate_submission_records LIMIT 0;
+          DO $$
+          BEGIN
+            IF (SELECT count(*) FROM pg_constraint
+                WHERE conrelid = 'public.candidate_submission_records'::regclass AND convalidated
+                  AND conname IN ('submission_review_complete','submission_review_fact')) <> 2
+               OR NOT EXISTS (SELECT 1 FROM pg_index WHERE indexrelid = 'public.submission_review_fact_idx'::regclass AND indisvalid)
+            THEN RAISE EXCEPTION 'Migration 184 verification failed'; END IF;
+          END $$;
+          SELECT count(*) AS records_after, count(approved_at) AS verified FROM candidate_submission_records;
+          """)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('Migration 184 verified on TalentOS. Five columns, two validated constraints and one index.\n')
+          PY
+      - name: Preserve pre-migration schema metadata only
+        if: always() && hashFiles('schema-before-184.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-before-184
+          path: schema-before-184.txt
+          if-no-files-found: error
+          retention-days: 7
