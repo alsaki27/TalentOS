@@ -23,3 +23,7 @@ No production data, switch, rollout, profile registry, migration or deployment w
 - **K6 CI gate:** `gh` is unavailable in this environment, and `scripts/goal-check-worker.sh` hardcodes PR #8. No CI result for the new local setup commit is established. A future verification-tooling chunk must select and verify the actual pushed HEAD/PR rather than repurposing old evidence.
 
 Worker detail: `talent-os-ai/docs/ai-apply-agents/DAY12_WORKER_BASELINE_2026-12-14.md`. Full synthetic probe output remains under that checkout's ignored `tmp/day12-baseline/`.
+
+## Current disposition after local delivery and main migration
+
+2026-12-14: upload passed unchanged twice; original cause remains unverified. K5metadata and K6PRselection tooling defects repaired and verified locally. Native focus and actual3x5Brave qualification remain owner-deferred due observed low RAM; liveCI is BLOCKED2 becausegh is unavailable/no local push. Existing worker formatter debt is explicitly recorded. C0.1 remains unqualified; no historical failure evidence was erased. MainDBprecheck independently found one obsolete parked-state CHECK; migration186 was backup-tested/applied/post-commit verified with627rows/allotherguards/controlsoff unchanged. See DAY12_LOCAL_DELIVERY_2026-12-14.md and MAIN_DB_M186_2026-12-14.md.

@@ -18,3 +18,9 @@ This repository is the TalentOS web/API system of record. The separate talent-os
 - New automation excludes LinkedIn/Indeed. CAPTCHA, phone/SMS and authenticator challenges require human handling. Keep consent, portal scope and non-shadow navigator decisions unresolved until answered.
 - Preserve existing recruiting stages and review gates. Respect env ceilings, DB controls and Pause all. Keep credentials out of prompts/logs and candidate values out of navigator page models; use throwaway databases for DB tests.
 - Update the relevant architecture/context reference when a verified change alters workflow. Frameworks are development tools, not application runtime dependencies.
+
+## Current owner request (14 December 2026)
+
+The owner now requested completing remaining Day 1-2 work in this turn, superseding the earlier stop-after-one-chunk preference. Continue in bounded verified changes. One available physical PC hosts three logical synthetic lab groups of five profiles; all groups share one active job slot. This does not qualify three physical PCs or a live pilot. Preserve no-push/no-deployment, default-off production controls and unanswered architecture decisions. Original D: product edits remain untouched.
+
+The owner subsequently authorized main-DB migration with affected-portion backup and specified the original TalentOS .env connection. Verified migration186 was applied as recorded in TalentOS talentos-docs/MAIN_DB_M186_2026-12-14.md/json. This is a completed narrow schema exception; no general production write, feature activation, push or deployment is authorized. Actual Brave qualification remains deferred by the owner’s RAM decision.
