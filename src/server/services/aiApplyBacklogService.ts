@@ -6,7 +6,7 @@ import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { dispatchReviewedAiTicket } from "./aiApplyRoutingService";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { browserPolicySiteJoin, configuredBrowserRoutePolicies, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
-import { browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, workerHash } from "./browserWorkerQueueService";
+import { browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, isAtsPreparationOnly, registeredAtsPreparationOrigins, workerHash } from "./browserWorkerQueueService";
 
 // Only pre-claim routing problems may be revisited without a new staff decision.
 const recoverable = "('candidate_profile_not_registered','linkedin_submit_worker_unavailable','employer_worker_unavailable','linkedin_browser_submission_unavailable','multiple_candidate_workers','approved_pdf_unavailable','review_incomplete','reviewer_unavailable','ticket_not_ready','candidate_not_applying','candidate_inactive','posting_closed','posting_url_missing','posting_company_unverified')";
@@ -18,6 +18,8 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
   const body = input as { profiles?: { candidateId: string }[] };
   if (!body?.profiles?.length) return false;
   const candidateIds = body.profiles.map(p => p.candidateId);
+  const atsOnly = isAtsPreparationOnly(input);
+  const atsOrigins = atsOnly ? registeredAtsPreparationOrigins(input) : [];
   const linkedinEnabled = linkedInBrowserEnabled();
   const prioritizeLinkedInEasyApply = linkedinEnabled && isEasyApplyTagsEnabled();
   const discovered = await queryOne<{ application_id: string | null; reported_ids: string[] }>(`
@@ -29,6 +31,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
         AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs busy
           WHERE busy.worker_id=w.id AND (busy.status='leased' OR (busy.status='queued'
             AND busy.candidate_id=ANY($2::uuid[]) AND (busy.pickup_after IS NULL OR busy.pickup_after<=now())
+            ${atsOnly ? "AND busy.queue_lane='ai_apply' AND busy.browser_policy->>'kind'='ats_preparation' AND busy.browser_policy->>'origin'=ANY($4::text[])" : ""}
             AND (busy.browser_policy IS NULL OR
               (busy.browser_policy->>'kind'='ats_preparation' AND (busy.browser_policy->>'origin')=ANY(w.ats_preparation_origins)) OR
               (busy.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND
@@ -57,6 +60,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
             (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(pc.browser_submission_origins)))
       ) pcs
       WHERE ${enrollment} AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
+        ${atsOnly ? "AND site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY($4::text[])" : ""}
         AND NOT EXISTS (SELECT FROM browser_worker_queue_routing_events m WHERE m.application_id=a.id AND m.reason='manual_takeover')
         AND a.status IN ('assigned','in_progress','stacked') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
         AND coalesce(a.source_type,'')<>'custom_interview'
@@ -114,10 +118,10 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       RETURNING application_id
     ) SELECT (SELECT application_id FROM created UNION ALL SELECT id FROM locked WHERE pending IS TRUE LIMIT 1) AS application_id,
       ARRAY(SELECT application_id FROM reported) AS reported_ids`,
-    [workerHash(request),candidateIds,JSON.stringify(configuredBrowserRoutePolicies())]);
+    [workerHash(request),candidateIds,JSON.stringify(configuredBrowserRoutePolicies()),...(atsOnly ? [atsOrigins] : [])]);
   if (discovered?.reported_ids?.length) await deliverAiApplyStaffNotices({applications:discovered.reported_ids});
   if (!discovered?.application_id) return false;
   // Recheck the staff decision, current policy, candidate, PDF and PC under the canonical ticket lock.
-  await dispatchReviewedAiTicket(discovered.application_id);
+  await dispatchReviewedAiTicket(discovered.application_id, atsOnly ? atsOrigins : undefined);
   return true;
 }

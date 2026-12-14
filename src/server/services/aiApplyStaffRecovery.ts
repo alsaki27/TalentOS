@@ -6,15 +6,15 @@ import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql } from "./ai
 import { routeAiApplyTicket } from "./aiApplyRoutingService";
 import { isAiRunAnswerSetReady } from "./aiApplyTicketAnswers";
 import { configuredEmployerPolicies, currentBrowserPolicySql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
-import { BrowserWorkerQueueError, browserQueueSnapshotSql, pcCompletingAiSubmissionSql, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
+import { BrowserWorkerQueueError, browserQueueSnapshotSql, pcCompletingAiSubmissionSql, isAtsPreparationOnly, registeredAtsPreparationOrigins, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
 
 type Block = { application_id: string; candidate_id: string; job_id: string; worker_id: string | null; status: string; reason: string; run_id: string; requester: string };
 type StaffAction = 'take_over' | 'sign_in_completed' | 'prerequisite_completed';
 const conflict = () => new BrowserWorkerQueueError(409, 'This action is unavailable on the current ticket. Refresh its activity.');
 
-async function resume(block: Block, actor: string, answerEvidence?: string, eventActorType: "ae" | "system" = "ae") {
+async function resume(block: Block, actor: string, answerEvidence?: string, eventActorType: "ae" | "system" = "ae", atsOrigins?: readonly string[]) {
   return routeAiApplyTicket(block.application_id, actor, 'resume:' + block.run_id, block.worker_id, false,
-    block.reason === 'linkedin_submit_worker_unavailable', {runId:block.run_id, reason:block.reason, answerEvidence}, undefined, eventActorType);
+    block.reason === 'linkedin_submit_worker_unavailable', {runId:block.run_id, reason:block.reason, answerEvidence}, undefined, eventActorType, atsOrigins);
 }
 
 export async function completeAiApplyHandoff(runId: string, actor: string, action: StaffAction) {
@@ -57,20 +57,21 @@ export async function completeAiApplyHandoff(runId: string, actor: string, actio
 // Resolve the exact reported questions against current candidate facts. Only a subsequent
 // approval can resume a held run. The registry, original posting and proof are checked again
 // under the same application lock that protects staff takeover and submission reservation.
-export async function resumeAnsweredAiRuns(candidateId: string, workerId?: string, actor?: string) {
+export async function resumeAnsweredAiRuns(candidateId: string, workerId?: string, actor?: string, atsOrigins?: string[]) {
   if (!isAiApplyQueueEnabled() || aiApplyEnrollmentSql('a') === 'FALSE') return false;
   const blocks = await query<Block & {evidence:string}>(`SELECT b.*,${answerEvidenceSql('b.candidate_id')} AS evidence
     FROM (${currentAiBlockSql()} AND a.candidate_id=$1 AND ${aiApplyEnrollmentSql('a')}) b
     JOIN browser_worker_queue_jobs reported ON reported.id=b.run_id
     WHERE b.reason IN ('missing_required_answers','missing_verified_contact') AND ($2::uuid IS NULL OR b.worker_id=$2)
+      ${atsOrigins ? "AND reported.queue_lane='ai_apply' AND reported.browser_policy->>'kind'='ats_preparation' AND reported.browser_policy->>'origin'=ANY($3::text[])" : ""}
       AND jsonb_array_length(coalesce(reported.result->'missingQuestions','[]'))>0
       AND EXISTS (SELECT FROM candidate_application_facts f WHERE f.candidate_id=b.candidate_id
         AND f.review_state='approved' AND f.reviewed_at>reported.completed_at)
-    ORDER BY reported.completed_at,b.run_id`,[candidateId,workerId ?? null]);
+    ORDER BY reported.completed_at,b.run_id`,[candidateId,workerId ?? null,...(atsOrigins ? [atsOrigins] : [])]);
   let queued = false;
   for (const block of blocks) {
     if (!await isAiRunAnswerSetReady(block.application_id,block.run_id)) continue;
-    const result = await resume(block, actor ?? block.requester, block.evidence, actor ? "ae" : "system");
+    const result = await resume(block, actor ?? block.requester, block.evidence, actor ? "ae" : "system", atsOrigins);
     queued ||= result.status === 'queued';
     if (queued && workerId) break;
   }
@@ -114,16 +115,19 @@ async function recoverExpiredBrowserGrant(request: Request, input: unknown) {
 
 export async function recoverForPollingPc(request: Request, input: unknown) {
   if (!isAiApplyQueueEnabled() || aiApplyEnrollmentSql('a') === 'FALSE') return false;
+  const atsOnly = isAtsPreparationOnly(input);
+  const atsOrigins = atsOnly ? registeredAtsPreparationOrigins(input) : undefined;
   const workers = await query<{id:string; candidate_id:string}>(`SELECT DISTINCT w.id,q.candidate_id
     FROM browser_worker_queue_workers w JOIN browser_worker_queue_jobs q ON q.worker_id=w.id
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
       AND q.candidate_id=ANY(w.advertised_candidate_ids) AND q.queue_lane='ai_apply' AND ${aiApplyEnrollmentSql('q')}
+      ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($2::text[])" : ""}
       AND q.status='needs_human' AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
       AND EXISTS (SELECT FROM candidate_application_facts f WHERE f.candidate_id=q.candidate_id AND f.review_state='approved' AND f.reviewed_at>q.completed_at)
       AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id AND (newer.created_at,newer.id)>(q.created_at,q.id))
       AND NOT EXISTS (SELECT FROM browser_worker_queue_handoffs h WHERE h.application_id=q.application_id)
-      AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=q.application_id)`, [workerHash(request)]);
-  for (const worker of workers) if (await resumeAnsweredAiRuns(worker.candidate_id,worker.id)) return true;
+      AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=q.application_id)`, [workerHash(request),...(atsOnly ? [atsOrigins] : [])]);
+  for (const worker of workers) if (await resumeAnsweredAiRuns(worker.candidate_id,worker.id,undefined,atsOrigins)) return true;
   // The claim handler has already authenticated the PC and validated its advertised profile versions.
   // Repeated heartbeats with the same profile or PDF provide no new evidence.
   const profiles = (input as {profiles: {candidateId:string;profileVersion:string}[]}).profiles;
@@ -133,11 +137,12 @@ export async function recoverForPollingPc(request: Request, input: unknown) {
     JOIN LATERAL (${currentAiBlockSql()} AND a.id=q.application_id) b ON b.run_id=q.id
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
       AND q.queue_lane='ai_apply' AND q.status IN ('needs_human','failed') AND q.candidate_id=ANY(w.advertised_candidate_ids)
+      ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($3::text[])" : ""}
       AND ((q.result->>'reason' IN ('chrome_connection_required','chrome_profile_not_active','candidate_profile_busy')
         AND q.profile_version IS NOT NULL AND q.profile_version<>p."profileVersion") OR
         (q.result->>'reason'='approved_pdf_unavailable' AND EXISTS (SELECT FROM applications a ${browserQueueSnapshotSql.sourceJoins}
           WHERE a.id=q.application_id AND ${browserQueueSnapshotSql.ready} AND x.id<>q.export_id)))
-    ORDER BY q.completed_at,q.id`,[workerHash(request),JSON.stringify(profiles)]);
-  for (const block of changed) if ((await resume(block,block.requester,undefined,"system")).status === 'queued') return true;
-  return recoverExpiredBrowserGrant(request,input);
+    ORDER BY q.completed_at,q.id`,[workerHash(request),JSON.stringify(profiles),...(atsOnly ? [atsOrigins] : [])]);
+  for (const block of changed) if ((await resume(block,block.requester,undefined,"system",atsOrigins)).status === 'queued') return true;
+  return atsOnly ? false : recoverExpiredBrowserGrant(request,input);
 }

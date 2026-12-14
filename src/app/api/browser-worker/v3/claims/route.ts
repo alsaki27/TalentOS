@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readPrepareJson } from "@/server/services/browserWorkerPrepareService";
-import { claimBrowserQueueJob } from "@/server/services/browserWorkerQueueService";
+import { claimBrowserQueueJob, isAtsPreparationOnly } from "@/server/services/browserWorkerQueueService";
 import { queueResponse } from "../_http";
 import { dispatchPendingAiReset, recoverPendingAiHandoff } from "@/server/services/aiApplyRoutingService";
 import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService";
@@ -14,7 +14,7 @@ export function POST(request: Request) {
     const input = await readPrepareJson(request, 64);
     let claim = await claimBrowserQueueJob(request, input);
     if (!claim && (await dispatchPendingAiReset(request,input) || await recoverForPollingPc(request,input) ||
-        await discoverReviewedTicket(request, input) || await recoverPendingAiHandoff())) {
+        await discoverReviewedTicket(request, input) || (!isAtsPreparationOnly(input) && await recoverPendingAiHandoff()))) {
       claim = await claimBrowserQueueJob(request, input);
     }
     return claim ? NextResponse.json(claim) : new Response(null, { status: 204 });

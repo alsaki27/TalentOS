@@ -4,6 +4,8 @@ This repository is the TalentOS web/API system of record. The separate talent-os
 
 ## AI Auto Apply
 
+- Execute and report one focused chunk at a time; the owner explicitly requested separate chunks rather than completing all Day 1-2 work in one prompt. Verify and save the current chunk before starting the next.
+
 - Keep all code changes and commits local; the owner explicitly said not to push code. Do not deploy or activate production features from these steps.
 
 - Preserve the existing working TalentOS architecture and workflows. Apply the frameworks to focused incremental enhancements within the saved Auto Apply plan; do not replace or redesign the whole system.

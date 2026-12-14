@@ -8,7 +8,7 @@ import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
 import { browserPolicySiteJoin, configuredBrowserRoutePolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { query, queryOne, sql } from "@/server/db/neon";
-import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, registeredAtsPreparationOrigins, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
+import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, isAtsPreparationOnly, registeredAtsPreparationOrigins, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
 import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention } from "../repositories/aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "../repositories/jobEasyApplyRepository";
 import { aiApplyQueueFilterSql } from "../repositories/aiApplyQueueFiltersSql";
@@ -150,7 +150,7 @@ export async function resetAllAiApplyActivities(actor: string, cursor: string | 
 // or records a specific explanation for the regular queue, all in the same commit.
 export async function routeAiApplyTicket(applicationId: string, actor: string, key: string, workerId: string | null = null,
   pendingOnly = false, requireLinkedInSubmission = false, recovery?: AiApplyRecovery, reset?: ResetRouteContext,
-  eventActorType: "ae" | "system" = "ae"): Promise<RouteResult> {
+  eventActorType: "ae" | "system" = "ae", atsOrigins?: readonly string[]): Promise<RouteResult> {
   checkTicket(applicationId);
   if (requireLinkedInSubmission && !linkedInBrowserEnabled()) throw new BrowserWorkerQueueError(409, "LinkedIn browser submission is disabled");
   if (!/^[a-z0-9][a-z0-9._:-]{0,110}$/i.test(key) || !uuid.test(actor) || (workerId !== null && !uuid.test(workerId))) {
@@ -221,6 +221,10 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
             ELSE old.export_id=s.export_id AND old.content_sha256=s.content_sha256 END)))
       THEN 'staff_handoff_changed'`;
   }
+  // Poll-only scope survives selection-to-routing races. Default staff/background routing is unchanged.
+  const atsScope = atsOrigins ? (employerEnabled
+    ? `(site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY($${params.push(atsOrigins)}::text[]))`
+    : "FALSE") : null;
   const statement = `WITH candidate_workers AS MATERIALIZED (
       SELECT w.id FROM applications a JOIN browser_worker_queue_workers w ON
         w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
@@ -243,7 +247,8 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         v.id AS version_id, x.content_sha256, x.file_size_bytes FROM applications a ${snapshot.sourceJoins}
       ${siteJoin} WHERE a.id=$1 AND ${aiApplyEnrollmentSql("a")} AND ${snapshot.ready} AND ${url} IS NOT NULL
     ), decision AS MATERIALIZED (
-      SELECT a.id, CASE
+      SELECT a.id, CASE${atsScope ? `
+        WHEN (${atsScope}) IS NOT TRUE THEN 'staff_handoff_changed'` : ""}
         WHEN NOT (${aiApplyEnrollmentSql("a")}) THEN 'pilot_not_enrolled'
         ${reset ? `WHEN NOT EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active) THEN 'reviewer_unavailable'
           WHEN EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=a.id) THEN 'submission_already_reserved'
@@ -337,21 +342,36 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         ELSE (SELECT id FROM enqueued) END AS "requestId", CASE WHEN reason IN ('duplicate','duplicate_reset') THEN NULL ELSE reason END AS reason
       ${poolReset ? `,CASE WHEN reason='duplicate_reset' THEN (SELECT id FROM existing_reset) ELSE (SELECT id FROM pool_logged) END AS "resetEventId"` : ''}
       FROM outcome`;
+  const cleanupParams: unknown[] = reset ? [applicationId,reset.runId,reset.createdAt,actor] : [applicationId];
+  let cleanupScope = "";
+  if (atsOrigins) {
+    if (!employerEnabled) cleanupScope = "AND FALSE";
+    else {
+      const policies = "$" + cleanupParams.push(JSON.stringify(employerSites));
+      const origins = "$" + cleanupParams.push(atsOrigins);
+      cleanupScope = `AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY(${origins}::text[])
+        AND EXISTS (SELECT 1 FROM applications a JOIN jobs j ON j.id=a.job_id ${browserPolicySiteJoin(policies)}
+          WHERE a.id=$1 AND site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY(${origins}::text[]))`;
+    }
+  }
   const results = await connection.transaction<RouteResult[]>([
     connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE", [applicationId]),
+    // Stabilize the posting from the scope recheck through cleanup and the canonical decision.
+    ...(atsOrigins ? [connection.query("SELECT j.id FROM jobs j JOIN applications a ON a.job_id=j.id WHERE a.id=$1 FOR SHARE OF j", [applicationId])] : []),
     ...(recovery?.answerEvidence ? [connection.query("SELECT c.id FROM candidates c JOIN applications a ON a.candidate_id=c.id WHERE a.id=$1 FOR UPDATE OF c", [applicationId])] : []),
     ...(recovery || bulkReset ? [] : [connection.query(`UPDATE browser_worker_queue_jobs q SET status='failed',completed_at=now(),
       result=jsonb_build_object('status','failed','reason',CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),
       result_hash=encode(sha256(convert_to((CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),'UTF8')),'hex')
       FROM browser_worker_queue_workers w WHERE q.application_id=$1 AND q.queue_lane='ai_apply' AND q.worker_id=w.id
-        AND ${aiApplyEnrollmentSql("q")}
+        AND ${aiApplyEnrollmentSql("q")}${cleanupScope ? `
+        ${cleanupScope}` : ""}
         AND ((q.status='leased' AND q.lease_expires_at<=now()) OR
           (q.status='queued' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes'))
         AND NOT EXISTS (SELECT 1 FROM browser_worker_submission_attempts t WHERE t.application_id=q.application_id)
         ${reset ? `AND EXISTS (${resetSelection("$2", "$3")})
           AND EXISTS (SELECT FROM profiles p WHERE p.user_id=$4 AND p.is_active)
           AND EXISTS (SELECT FROM applications a WHERE a.id=$1 AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
-            AND a.applied_at IS NULL AND a.ae_applied_at IS NULL)` : ''}`, reset ? [applicationId,reset.runId,reset.createdAt,actor] : [applicationId])]),
+            AND a.applied_at IS NULL AND a.ae_applied_at IS NULL)` : ''}`, cleanupParams)]),
     connection.query(statement, params),
   ]);
   const rows = results[results.length - 1];
@@ -361,6 +381,8 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     throw new BrowserWorkerQueueError(403, "This ticket is outside the AI Apply pilot");
   }
   if (rows[0].reason === "idempotency_conflict") throw new BrowserWorkerQueueError(409, "Request ID belongs to a different ticket or worker");
+  // A scoped poll losing its selection is a quiet no-op, before notices as well as queue/audit writes.
+  if (atsOrigins && rows[0].reason === 'staff_handoff_changed') return rows[0];
   if (rows[0].reason === 'staff_handoff_changed' && !recovery) {
     throw new BrowserWorkerQueueError(409, reset ? "This activity changed. Refresh before resetting it." : "Open the current handoff to resolve this ticket.");
   }
@@ -370,13 +392,13 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   return rows[0];
 }
 
-export async function dispatchReviewedAiTicket(applicationId: string) {
+export async function dispatchReviewedAiTicket(applicationId: string, atsOrigins?: readonly string[]) {
   if (!isAiApplyQueueEnabled()) return;
   const pending = await queryOne<{ requested_by: string; key: string }>(
     `SELECT requested_by, application_id::text || ':' || extract(epoch from created_at)::text AS key
        FROM browser_worker_queue_handoffs WHERE application_id=$1 AND reason='review_handoff_pending'`, [applicationId]);
   if (pending) await routeAiApplyTicket(applicationId, pending.requested_by, pending.key, null, true,
-    undefined, undefined, undefined, "system");
+    undefined, undefined, undefined, "system", atsOrigins);
 }
 
 // The claims endpoint authenticates the PC and validates its advertised registry first.
@@ -387,6 +409,7 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
   if (!Array.isArray(profiles) || !profiles.length || profiles.some(profile => !uuid.test(profile.candidateId))) return false;
   const origins = registeredBrowserOrigins(input);
   const atsOrigins = registeredAtsPreparationOrigins(input);
+  const atsOnly = isAtsPreparationOnly(input);
   const pending = await queryOne<{ applicationId: string; actor: string; workerId: string; runId: string; createdAt: string }>(`
     SELECT a.id AS "applicationId", h.requested_by AS actor, w.id AS "workerId", e.id AS "runId",
       h.created_at::text AS "createdAt"
@@ -400,6 +423,7 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
         AND r.reason=h.reason AND r.created_at=h.created_at ORDER BY r.id DESC LIMIT 1) e ON true
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND ${aiApplyEnrollmentSql("a")}
       AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
+      ${atsOnly ? "AND site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY($5::text[])" : ""}
       AND (site.policy IS NULL OR
         (site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY($5::text[]) AND
           site.policy->>'origin'=ANY(w.ats_preparation_origins)) OR
@@ -412,7 +436,7 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
   if (!pending) return false;
   try {
     const result = await routeAiApplyTicket(pending.applicationId, pending.actor, "reset-pickup:" + pending.runId,
-      pending.workerId, false, false, undefined, { runId: pending.runId, createdAt: pending.createdAt, dispatching: true }, "system");
+      pending.workerId, false, false, undefined, { runId: pending.runId, createdAt: pending.createdAt, dispatching: true }, "system", atsOnly ? atsOrigins : undefined);
     return Boolean(result.requestId && result.reason === null);
   } catch (error) {
     // Another eligible PC or a staff action may have consumed this exact intent.

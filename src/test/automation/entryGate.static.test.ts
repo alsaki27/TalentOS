@@ -117,7 +117,7 @@ describe("entry gate: statements that select work for a worker", () => {
     expect(discover).toMatch(/FROM locked_blockers/);
     expect(discover).not.toMatch(/INSERT INTO browser_worker_queue_jobs|UPDATE applications/i);
     // The final dispatch re-enters the gated route.
-    expect(discover).toMatch(/await dispatchReviewedAiTicket\(discovered\.application_id\)/);
+    expect(discover).toMatch(/await dispatchReviewedAiTicket\(\s*discovered\.application_id,\s*atsOnly\s*\?\s*atsOrigins\s*:\s*undefined\s*\)/);
   });
 
   it("staff recovery blocks are scoped to ready, unapplied tickets", () => {

@@ -311,7 +311,7 @@ export function leaseHash(request: Request) {
 }
 
 function registeredProfiles(input: unknown) {
-  const { profiles } = queueObject(input, ["profiles", "browserSubmissionOrigins", "atsPreparationOrigins"]);
+  const { profiles } = queueObject(input, ["profiles", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly"]);
   if (!Array.isArray(profiles) || profiles.length === 0 || profiles.length > 100) {
     throw new BrowserWorkerQueueError(400, "Supply between 1 and 100 registered candidate profiles");
   }
@@ -332,10 +332,11 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
   if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
   const credential = workerHash(request);
   const { profiles, timeZone, acceptingClaims, nextOpenAt } = queueObject(input,
-    ["profiles", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins", "atsPreparationOrigins"]);
+    ["profiles", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly"]);
   const candidateIds = registeredProfiles({ profiles }).map(profile => profile.candidateId).sort();
   const origins = registeredBrowserOrigins(input);
   const atsOrigins = registeredAtsPreparationOrigins(input);
+  const atsOnly = isAtsPreparationOnly(input);
   const browserEnabled = configuredEmployerPolicies().length > 0 || linkedInBrowserEnabled();
   const atsEnabled = configuredAtsPreparationPolicies().length > 0;
   if (typeof timeZone !== "string" || !timeZone.length || timeZone.length > 100 || typeof acceptingClaims !== "boolean") {
@@ -362,8 +363,9 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
     connection.query(`UPDATE browser_worker_queue_jobs q SET pickup_after=COALESCE($3::timestamptz,now())
       FROM browser_worker_queue_workers w WHERE q.worker_id=w.id AND w.credential_hash=$1 AND w.revoked_at IS NULL
         AND q.candidate_id=ANY($2::uuid[]) AND q.queue_lane='ai_apply' AND q.status='queued' AND ${aiApplyEnrollmentSql("q")}
+        ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($4::text[])" : ""}
         AND COALESCE(q.pickup_after,q.created_at)>now()-interval '15 minutes'
-        AND q.pickup_after IS DISTINCT FROM COALESCE($3::timestamptz,now())`, [credential,candidateIds,nextOpenAt]),
+        AND q.pickup_after IS DISTINCT FROM COALESCE($3::timestamptz,now())`, [credential,candidateIds,nextOpenAt,...(atsOnly ? [atsOrigins] : [])]),
   ]);
   if (!workers.length) throw new BrowserWorkerQueueError(401, "Worker credential is invalid or revoked");
 }
@@ -376,10 +378,20 @@ export function registeredBrowserOrigins(input: unknown): string[] {
   return origins as string[];
 }
 
+/** Explicit per-poll isolation; origins alone retain legacy mixed/manual behavior. */
+export function isAtsPreparationOnly(input: unknown): boolean {
+  const value = (input as { atsPreparationOnly?: unknown } | null)?.atsPreparationOnly;
+  if (value !== undefined && typeof value !== "boolean") {
+    throw new BrowserWorkerQueueError(400, "ATS preparation only must be a boolean");
+  }
+  return value === true;
+}
+
 export function registeredAtsPreparationOrigins(input: unknown): string[] {
   const origins = (input as { atsPreparationOrigins?: unknown }).atsPreparationOrigins ?? [];
   const allowed = new Set(configuredAtsPreparationPolicies().map(site => site.origin));
-  if (!Array.isArray(origins) || origins.length > 64 || origins.some(o => typeof o !== "string" || !allowed.has(o)) ||
+  const atsOnly = isAtsPreparationOnly(input);
+  if (!Array.isArray(origins) || (atsOnly && origins.length === 0) || origins.length > 64 || origins.some(o => typeof o !== "string" || !allowed.has(o)) ||
       new Set(origins).size !== origins.length) {
     throw new BrowserWorkerQueueError(400, "Invalid ATS preparation origins");
   }
@@ -396,6 +408,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
   const profiles = registeredProfiles(input);
   const origins = registeredBrowserOrigins(input);
   const atsOrigins = registeredAtsPreparationOrigins(input);
+  const atsOnly = isAtsPreparationOnly(input);
   const sites = configuredBrowserRoutePolicies();
   const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
   const submitEnabled = configuredEmployerPolicies().length > 0 || linkedInBrowserEnabled();
@@ -428,6 +441,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
        JOIN profiles p ON p."candidateId" = q.candidate_id ${BOUND_JOINS}
        WHERE q.status IN ('queued','leased') AND (q.profile_version IS NULL OR q.profile_version = p."profileVersion") AND ${BOUND}
          AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiPaused ? "q.status = 'leased'" : aiApplyEnrollmentSql("q")})
+         ${atsOnly ? "AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($12::text[])" : ""}
          ${browserEnabled ? `AND (q.browser_policy IS NULL OR ${currentBrowserPolicySql("$11")})` : "AND to_jsonb(q)->>'browser_policy' IS NULL"}
          ${aiQueue ? "AND (q.queue_lane <> 'ai_apply' OR (q.status <> 'leased' AND COALESCE(q.pickup_after,q.created_at)>now()-interval '15 minutes'))" : ""}
      ), candidate AS (
@@ -435,7 +449,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
          q.parked_resume_pending AS resumed_from_park FROM browser_worker_queue_jobs q
        JOIN worker w ON w.id = q.worker_id LEFT JOIN profiles p ON p."candidateId" = q.candidate_id
        LEFT JOIN eligible e ON e.id = q.id
-       WHERE (q.status = 'leased' AND q.lease_expires_at <= now())
+       WHERE ((q.status = 'leased' AND q.lease_expires_at <= now())
           OR (q.status = 'queued' ${aiPaused ? "AND to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply'" : ""}
             AND p."profileVersion" IS NOT NULL
             AND (to_jsonb(q)->>'browser_policy' IS NULL ${browserEnabled ? `OR (q.browser_policy->>'kind'='ats_preparation'
@@ -443,7 +457,8 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
               AND q.browser_policy->>'origin'=ANY($10::text[]))` : ""})
             ${aiQueue ? "AND (q.pickup_after IS NULL OR q.pickup_after<=now())" : ""} AND NOT EXISTS (
             SELECT 1 FROM browser_worker_queue_jobs leased WHERE leased.worker_id = w.id AND leased.status = 'leased'
-          ) ${aiQueue ? `AND NOT ${pcCompletingAiSubmissionSql}` : ""})
+          ) ${aiQueue ? `AND NOT ${pcCompletingAiSubmissionSql}` : ""}))
+         ${atsOnly ? "AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($12::text[])" : ""}
        ORDER BY (q.status = 'leased') DESC,
          (e.id IS NOT NULL) DESC, q.created_at, q.id
        FOR UPDATE OF q SKIP LOCKED LIMIT 1

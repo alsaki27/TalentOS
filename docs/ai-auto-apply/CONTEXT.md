@@ -72,3 +72,7 @@ See [C0.1 baseline](../../talentos-docs/C0.1_BASELINE_2026-12-14.md) and [record
 The owner explicitly requested Days 1-2 step by step before the three resume-upload, Windows browser and CI reliability repairs. Continue independent engineering/coverage steps in that order; do not change those deferred paths. C0.1 remains an incomplete qualification gate, and proceeding with isolated coverage is not permission for deployment, a pilot, or feature activation. Keep all unresolved product/architecture decisions open.
 
 The owner also explicitly requested no code push. Keep changes and commits local; no remote publication or deployment is authorized by this execution order.
+
+## Pickup-isolation follow-up (2026-12-14)
+
+The initial owner answer retained the NULL-policy manual pickup exception. The later owner request, "if possible fixes the recording its limitation also", authorizes a bounded fix. The new explicit per-poll `atsPreparationOnly` option and worker `TALENTOS_ATS_PREPARATION_ONLY=true` preserve existing absent/false behavior and add both server selection and local response validation. See [contract and operational limits](PREPARATION_ONLY_PICKUP.md). This supersedes the earlier record-only direction; it does not authorize a persisted mode/schema redesign or live activation. Final verification/commit evidence is recorded separately.

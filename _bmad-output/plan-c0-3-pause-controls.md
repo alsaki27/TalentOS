@@ -2,7 +2,7 @@
 title: C0.3 preserve approved Pause-all behavior
 type: fix
 created: '2026-12-14'
-status: in-review
+status: done
 baseline_revision: 'f0fd0bce'
 route: full
 risk: medium
@@ -20,8 +20,10 @@ The saved architecture chunk and current owner instruction authorize step-by-ste
 - [x] Verify affected current source and preserve meaningful failing tests before the source repair.
 - [x] Implement the bounded change and run focused tests without DB skips.
 - [x] Independently review the final diff and triage concrete findings.
-- [ ] Run consolidated repository checks and save a scoped local commit/evidence.
+- [x] Run consolidated repository checks and save a scoped local commit/evidence.
 
 See the corresponding OpenSpec proposal, design, scenarios and tasks; raw RED/GREEN evidence is under tmp/day12-steps/. A scoped pass does not close C0.1 or establish operational readiness.
 
 Root combined verification: 499 passed, zero skipped/failed. C0.3 independent review: no findings. C0.4 findings were corrected by raw-Git provenance validation and conservative copy. Keep whole-repository checks separate from this scoped pass.
+
+Final serial unit/type/lint/config/build gates passed on the completed local enhancements. See C0.2 follow-up for exact counts and retained timeout evidence.
