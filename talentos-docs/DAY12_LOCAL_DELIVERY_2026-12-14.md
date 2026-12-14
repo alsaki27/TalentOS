@@ -6,8 +6,8 @@ Recorded2026-12-14, Asia/Dhaka. Local implementation is delivered for C2.2, C3.1
 
 | Check | Actual result |
 |---|---|
-| TalentOS complete unit run |3041 passed,437 conditional skips,0 failed; final-unit.json |
-| Discovered26 PostgreSQL suites |375 passed,1 skipped,0 failed; the skip is the actual Brave scenario under the owner's RAM decision |
+| TalentOS complete unit run |3041 passed,452 conditional skips,0 failed; post-crossflow-unit.json |
+| Discovered27 PostgreSQL suites |390 passed,1 skipped,0 failed; the skip is the actual Brave scenario under the owner's RAM decision |
 | New migration186 PostgreSQL suite |14 passed,0 skipped/failed, independently re-run by root after review |
 | TalentOS final typecheck |Exit0, includes the newly added migration test |
 | TalentOS full lint/config/types/wiring/fixture-quality/secret scan/Next build |All exit0; existing lint warnings retained |
@@ -19,7 +19,7 @@ Recorded2026-12-14, Asia/Dhaka. Local implementation is delivered for C2.2, C3.1
 | OpenSpec strict all changes, both repositories |Exit0 |
 | C3 wiring/fixtures/offline evaluator |6 required flows,12 agents,585 deterministic synthetic fixtures; no live model/provider calls |
 
-Raw logs/JSON remain ignored under each checkout's tmp/day12-remainder. They are separate evidence sets, not a summed unique-test claim. The full TalentOS unit/Next build ran before the new migration-only test was added; root then ran all14 migration cases and final typecheck. Runtime code did not change between those gates. Independent review cleared scoped C2.2/C3/lab logic; C4's retention and concurrent-delete findings and M186's quoted-whitespace guard finding were reproduced and fixed.
+Raw logs/JSON remain ignored under each checkout's tmp/day12-remainder. They are separate evidence sets, not a summed unique-test claim. The original full Next build preceded migration-only tests and the final pruning correction. The corrected runtime was then covered by full unit/all27DB/typecheck/scoped-lint gates; no repeated Next build is claimed. Independent review cleared scoped C2.2/C3/lab logic; C4's retention and concurrent-delete findings and M186's quoted-whitespace guard finding were reproduced and fixed.
 
 ## Existing formatter/tooling limitation
 
@@ -38,3 +38,13 @@ Owned disposable PostgreSQL was stopped and independently verified (status3); da
 ## Local source closure commits
 
 TalentOS source closure: `6161a02f8aaf47e2d540d266fdd8e962af1defc4`. Worker source closure: `238a2393c3854a982d5c1f6e983d53e1e77a78fc`. Focused source commits precede the final documentation-only closure. All commits remain local on codex/ai-apply-day12-20261214; no push or code deployment. Main DB186 is the separate owner-authorized verified schema exception.
+
+## Final cross-flow and supply closure
+
+A final source review found the introduced served-identity pruning preference could delete a newer verified worker_reset and NULL its completed recovery link. That preference was removed. Original latest-confirmed-plus-two-other pruning is preserved; a stale legacy identity pruned in favor of newer verified history yields controlled409 before decryption. No reset-selection/Day3/portal policy was added. Real migration177/FK tests first failed for history deletion/link NULL, then13 focused cases passed after correction.
+
+The exact corrected source was reverified serially: complete unit3041passed/452conditional skips/0failed; all27discovered database suites390passed/1owner-deferred actual-Brave skip/0failed (includes the14migration186 cases); final typecheck and scoped lint passed. New reports are post-crossflow-unit.json, post-crossflow-db.json, post-crossflow-typecheck.log and post-crossflow-lint.log. Earlier full Nextbuild/config/security and worker gates passed; no Nextbuild repeat was claimed after the two-line same-module pruning/import correction, which final typecheck/unit/DB covered. Worker runtime source stayed unchanged.
+
+The C1.1 live read-only recount is now complete:90-day joined cohort10954; separately observed all-time joined pool19877; each twelve-bucket sum reconciles (delta0). All six code-recognized ATS families have0stage-Ready and0exact structural READY/PDF tickets in both snapshots. The all-time frame has401ATS-classified application tickets, not distinct jobs. Configured dispatch eligibility/pilot choice is still not inferred; ATSDBdialoff in both snapshots. See TalentOS talentos-docs/C1.1_SUPPLY_COUNTS_2026-12-14.md and its separate aggregate/query artifacts. No URL/data/stage/config write occurred during recount.
+
+Main DB186 remains applied/verified after the627-row scoped backup; no further main write occurred. Seven DB controls were verified off and preserved. Actual Brave/profile/three-PC qualification remains owner-deferred; liveCI and full worker formatter qualification remain as recorded. The owned disposable cluster has again been stopped/verified, with data/logs retained. No push or code deployment.

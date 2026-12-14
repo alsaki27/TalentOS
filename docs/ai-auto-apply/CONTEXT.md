@@ -102,3 +102,13 @@ The owned disposable local PostgreSQL cluster is stopped/verified with data/logs
 ## Local source closure commits
 
 TalentOS source closure: `6161a02f8aaf47e2d540d266fdd8e962af1defc4`. Worker source closure: `238a2393c3854a982d5c1f6e983d53e1e77a78fc`. Focused source commits precede the final documentation-only closure. All commits remain local on codex/ai-apply-day12-20261214; no push or code deployment. Main DB186 is the separate owner-authorized verified schema exception.
+
+## Final cross-flow and supply closure
+
+A final source review found the introduced served-identity pruning preference could delete a newer verified worker_reset and NULL its completed recovery link. That preference was removed. Original latest-confirmed-plus-two-other pruning is preserved; a stale legacy identity pruned in favor of newer verified history yields controlled409 before decryption. No reset-selection/Day3/portal policy was added. Real migration177/FK tests first failed for history deletion/link NULL, then13 focused cases passed after correction.
+
+The exact corrected source was reverified serially: complete unit3041passed/452conditional skips/0failed; all27discovered database suites390passed/1owner-deferred actual-Brave skip/0failed (includes the14migration186 cases); final typecheck and scoped lint passed. New reports are post-crossflow-unit.json, post-crossflow-db.json, post-crossflow-typecheck.log and post-crossflow-lint.log. Earlier full Nextbuild/config/security and worker gates passed; no Nextbuild repeat was claimed after the two-line same-module pruning/import correction, which final typecheck/unit/DB covered. Worker runtime source stayed unchanged.
+
+The C1.1 live read-only recount is now complete:90-day joined cohort10954; separately observed all-time joined pool19877; each twelve-bucket sum reconciles (delta0). All six code-recognized ATS families have0stage-Ready and0exact structural READY/PDF tickets in both snapshots. The all-time frame has401ATS-classified application tickets, not distinct jobs. Configured dispatch eligibility/pilot choice is still not inferred; ATSDBdialoff in both snapshots. See TalentOS talentos-docs/C1.1_SUPPLY_COUNTS_2026-12-14.md and its separate aggregate/query artifacts. No URL/data/stage/config write occurred during recount.
+
+Main DB186 remains applied/verified after the627-row scoped backup; no further main write occurred. Seven DB controls were verified off and preserved. Actual Brave/profile/three-PC qualification remains owner-deferred; liveCI and full worker formatter qualification remain as recorded. The owned disposable cluster has again been stopped/verified, with data/logs retained. No push or code deployment.

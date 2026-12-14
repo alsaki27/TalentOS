@@ -10,10 +10,12 @@ Updated2026-12-14, Asia/Dhaka. Remaining unblocked implementation is delivered a
 | Upload original failure |Two unchanged scoped rechecks passed. No deterministic cause/reliability fix claimed; original observation retained. |
 | Live GitHub CI |Checker is repaired/fixture-tested; missinggh produces BLOCKED2. Local commits have no remote CI evidence and push is prohibited. |
 | Worker full format lint |Pre-existing formatter debt/legacy ESLint configuration prevents full formatter-inclusive pass. Logic lint and new file full lint passed without reformatting old files. |
-| Supply /OD-13 |Main DB is now reachable via the owner-specified .env; only schema/backup/migration scope was queried. Live supported READY supply and pilot selection are not inferred from queue backup counts. |
+| Supply /OD-13 |Live recount complete:90-day10954/all-time19877joined tickets; all six code-recognized ATS families have0Ready/structuralReady in both snapshots. A suitable Ready ATS ticket and OD-13pilot choice are still needed; no dispatch eligibility inferred. |
 | Rollout /OD-10 |Seven DB switches verified off and unchanged. Secret rollout value remains unreadable/unverified; no pilot activation. |
 | Active navigation /OD-3 |Runtime budgets0/off-shadow only. Positive values, executor, telemetry/budget loop and promotion/evaluation remain future work. |
 | C3.5-F1 |Actual matcher caller supplies no applyAuto callback; automatic matching integration remains a separately recorded follow-up as the saved plan directs. |
 | Credentials |Day1-2 rejection/reuse boundaries verified. Version retention is one confirmed+two nonconfirmed and legacy materialization on retrieval, not reconstructed full worker/recovery history or Day3 policy expansion. |
 
 C2.1/C2.2 are locally verified; the owner-accepted missing_required_answers reason stays unchanged. No reminder/expiry/rebind or semantic-ambiguity policy was invented. Main migration186 is complete, not pending:627-row backup verified, exact obsolete check removed, all data/other guards and seven off DB controls preserved. See ../../talentos-docs/MAIN_DB_M186_2026-12-14.md. No synthetic production job/restore was inserted.
+
+Final corrected-source gates:3041unitpass/452conditional skips;390DBpass/1owner-deferred Brave skip; typecheck/scopedlintpass. C4retention uses original latest-confirmed ranking and409beforedecrypt for stale legacy, preserving newer reset/history/link.

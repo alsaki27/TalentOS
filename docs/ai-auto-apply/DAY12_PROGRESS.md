@@ -13,8 +13,10 @@ Updated2026-12-14, Asia/Dhaka. The owner's latest request authorizes all remaini
 | Deferred reliability |K5 path metadata and current-PR CI checker repaired. Upload passed unchanged twice; actual native focus remains unqualified |
 | Main migration186 |Applied/verified at16:28:21Dhaka after627-row scoped backup. Only obsolete parked-state check removed; all row contents/other guards unchanged |
 | Production DB controls |All seven enabled values observed false and unchanged by migration; no activation |
-| Final local gates |TalentOS3041 unit passes;375 database passes+1owner-blocked browser skip;14new migration passes; worker165Jest/100runtime passes; builds/type/config/security checks pass |
+| Final local gates |TalentOS3041 unit passes/452conditional skips;390 database passes+1owner-blocked browser skip (includes14migration cases); worker165Jest/100runtime passes; builds/type/config/security checks pass |
 
 Full qualification is still incomplete: actual Brave/profile/three-PC testing, native focus and live GitHub CI remain blocked/deferred; live supply/pilot choice/rollout and active navigator decisions remain unresolved. Existing worker formatting debt is recorded, not hidden as a full lint pass. The owner explicitly chose to finish setup and record the RAM-blocked browser run; staged profiles do not prove actual browser qualification.
 
 Canonical [delivery/gates/limits](../../talentos-docs/DAY12_LOCAL_DELIVERY_2026-12-14.md), [main DB repair and backup](../../talentos-docs/MAIN_DB_M186_2026-12-14.md), [remaining qualification](DAY12_REMAINING.md). Detailed C2.2/C3/C4 and worker C1/reliability records are linked from the delivery evidence. Earlier baseline history remains in BLOCKERS.md.
+
+Live C1.1 recount complete:90-day10954/all-time19877joined application tickets; mutually exclusive family totals reconcile. Six code-recognized ATS families currently have0Ready/structuralReady tickets in both snapshots. OD-13/pilot choice remains open. Final C4follow-up preserves newer verified reset/history/link and refuses stale legacy retrieval409, under original latest-confirmed pruning. See C1.1_SUPPLY_COUNTS_2026-12-14.md and updated C4evidence.
