@@ -60,9 +60,10 @@ function envEnrollmentSql(alias: "a" | "changed" | "q" | "r" | "ai_job"): string
 // always comes from the stored row, including during the reservation transaction.
 // When the DB pilot control is effective, active pilot candidates are OR-ed in
 // through a subquery so additions apply without a redeploy.
-export function aiApplyEnrollmentSql(alias: "a" | "changed" | "q" | "r" | "ai_job"): string {
+// Paused DB scope is reserved for an authenticated result on an existing lease.
+export function aiApplyEnrollmentSql(alias: "a" | "changed" | "q" | "r" | "ai_job", allowPausedDbPilot = false): string {
   const env = envEnrollmentSql(alias);
-  if (env === "TRUE" || !isAiApplyQueueEnabled() || process.env.AI_APPLY_ROLLOUT !== "pilot" || !dbPilotEnrollmentActiveCached()) return env;
+  if (env === "TRUE" || !isAiApplyQueueEnabled() || process.env.AI_APPLY_ROLLOUT !== "pilot" || !dbPilotEnrollmentActiveCached(allowPausedDbPilot)) return env;
   const db = `${alias}.candidate_id IN (SELECT candidate_id FROM ai_apply_pilot_candidates WHERE active)`;
   return env === "FALSE" ? `(${db})` : `(${env} OR ${db})`;
 }

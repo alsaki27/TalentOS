@@ -216,10 +216,12 @@ export function dbPilotCandidateIdsCached(): string[] | null {
   return snap.pilotIds;
 }
 
-/** True when the pilot table exists and the control is effective (for SQL subqueries). */
-export function dbPilotEnrollmentActiveCached(): boolean {
+/** New-work scope stays pause-gated. Only existing leased results may ignore pause, never the ceiling or DB dial. */
+export function dbPilotEnrollmentActiveCached(ignorePause = false): boolean {
   const snap = peekSnapshot();
-  return Boolean(snap && snap.pilotTable && computeState("ai_apply_db_pilot_enrollment", snap).effective);
+  if (!snap || !snap.pilotTable) return false;
+  const state = computeState("ai_apply_db_pilot_enrollment", snap);
+  return ignorePause ? state.envAllows && state.dbEnabled : state.effective;
 }
 
 export async function setAutomationControl(

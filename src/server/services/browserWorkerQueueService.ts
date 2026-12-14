@@ -436,7 +436,8 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
        JOIN worker w ON w.id = q.worker_id LEFT JOIN profiles p ON p."candidateId" = q.candidate_id
        LEFT JOIN eligible e ON e.id = q.id
        WHERE (q.status = 'leased' AND q.lease_expires_at <= now())
-          OR (q.status = 'queued' AND p."profileVersion" IS NOT NULL
+          OR (q.status = 'queued' ${aiPaused ? "AND to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply'" : ""}
+            AND p."profileVersion" IS NOT NULL
             AND (to_jsonb(q)->>'browser_policy' IS NULL ${browserEnabled ? `OR (q.browser_policy->>'kind'='ats_preparation'
               AND q.browser_policy->>'origin'=ANY($12::text[])) OR (q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'
               AND q.browser_policy->>'origin'=ANY($10::text[]))` : ""})
@@ -807,6 +808,8 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
     result.reason === "missing_verified_contact";
   const fallback = result.manualReview || result.browserReview ? null : !submissionProvider() ? "submission_provider_unavailable" :
     !result.submissionReady ? result.submissionBlocker ?? "submission_worker_update_required" : null;
+  // A result request can arrive in a fresh isolate even when timeline recording is off.
+  await refreshAutomationSnapshot();
   const recordTicketEvents = await isTicketEventRecordingAvailable();
   const eventCtes = recordTicketEvents ? emitTicketEventFromRows("event_source", {
     stage: "worker",
@@ -823,7 +826,7 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
          ELSE $5::jsonb END, result_hash = $6, completed_at = now()
      FROM browser_worker_queue_workers w WHERE w.id = q.worker_id AND w.credential_hash = $2 AND w.revoked_at IS NULL
      AND q.id = $1 AND q.status = 'leased' AND q.lease_token_hash = $3 AND q.lease_expires_at > now()
-     ${requireReady ? `AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiApplyEnrollmentSql("q")})` : ""}
+     ${requireReady ? `AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiApplyEnrollmentSql("q", true)})` : ""}
      ${result.browserReview ? "AND to_jsonb(q)->>'queue_lane'='ai_apply' AND to_jsonb(q)->>'browser_policy' IS NOT NULL AND q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'" : ""}
      ${result.missingQuestionChoices?.length ? "AND to_jsonb(q)->>'queue_lane'='ai_apply'" : ""}
      ${requireReady ? `AND EXISTS (SELECT 1 FROM applications a ${SOURCE_JOINS} WHERE a.id = q.application_id AND ${BOUND})` : ""}

@@ -4,7 +4,7 @@ const db = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("@/server/db/neon", () => ({ query: db.query }));
 import {
   AutomationControlError, clearAutomationControlCache, isAiApplyPaused, isAutomationEffective,
-  dbPilotEnrollmentActiveCached, listAutomationControlStates, refreshAutomationSnapshot, setAutomationControl,
+  dbPilotCandidateIdsCached, dbPilotEnrollmentActiveCached, listAutomationControlStates, refreshAutomationSnapshot, setAutomationControl,
 } from "@/server/services/automationControls";
 
 const ACTOR = "11111111-1111-4111-8111-111111111111";
@@ -65,6 +65,28 @@ describe("automation control service", () => {
     expect(states.find(state => state.key === "ae_live_handoff")).toMatchObject({ envAllows: true, dbEnabled: true, effective: false });
     expect(states.find(state => state.key === "ai_apply_pause_all")?.effective).toBe(true);
     await expect(isAiApplyPaused()).resolves.toBe(true);
+  });
+
+  it("keeps paused DB pilot new work off while permitting an explicit ceiling-bound in-flight scope", async () => {
+    install({ ai_apply_pause_all: true, ai_apply_db_pilot_enrollment: true });
+    vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
+    vi.stubEnv("AI_APPLY_PILOT_SOURCE", "database");
+    await refreshAutomationSnapshot();
+    expect(dbPilotEnrollmentActiveCached()).toBe(false);
+    expect(dbPilotCandidateIdsCached()).toBeNull();
+    expect(dbPilotEnrollmentActiveCached(true)).toBe(true);
+  });
+
+  it("never restores an in-flight DB pilot scope when its switch, ceiling or table is unavailable", async () => {
+    for (const missing of ["switch", "ceiling", "table"] as const) {
+      clearAutomationControlCache();
+      vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
+      vi.stubEnv("AI_APPLY_PILOT_SOURCE", missing === "ceiling" ? undefined : "database");
+      install({ ai_apply_pause_all: true, ai_apply_db_pilot_enrollment: missing !== "switch" });
+      if (missing === "table") db.query.mockResolvedValue([{ controls: null, pilots: null }]);
+      await refreshAutomationSnapshot();
+      expect(dbPilotEnrollmentActiveCached(true)).toBe(false);
+    }
   });
 
   it("caches for 30 seconds", async () => {
