@@ -62,3 +62,7 @@ Start C0.1 on both verified heads: fresh checks, test/build outputs and agent wi
 OD-14 installation targets are resolved by the current user: both repositories, Codex project-local integration. BMAD runtime was initialized with an empty design-system path after user confirmation and the verified `polyrepo` topology; see [setup status](FRAMEWORK_SETUP.md). Other decisions are not resolved by that authorization. Dated lab access/profile/supply gaps and EC-104 pause/live-help conflict require current verification.
 
 M6 gate: ten consecutive tickets reach Review or a correct named blocker, zero wrong-candidate actions, zero automated final submits, zero secret leaks. Scaling and non-shadow promotion retain their separate decisions/evidence. Never use production for DB tests or local-lab mode on a real pilot PC.
+
+## Current verification records
+
+See [C0.1 baseline](../../talentos-docs/C0.1_BASELINE_2026-12-14.md) and [recorded blockers](../../talentos-docs/BLOCKERS.md). Framework setup success does not close these application, lab or CI checks.
