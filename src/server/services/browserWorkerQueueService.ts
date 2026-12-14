@@ -20,6 +20,7 @@ import { getApprovedApplicationAnswers } from "./candidateApplicationFactsServic
 import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
+import { getAiApplyNavigatorClaimContract } from "./aiApplyAgents/aiApplyAgentSettings";
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -505,7 +506,13 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
   if (!job) return null;
   const candidateName = resumeNamingLabel(job.candidate_name);
   const jobTitle = resumeNamingLabel(job.job_title);
+  const navigator = await getAiApplyNavigatorClaimContract({
+    eligible: job.queue_lane === "ai_apply" && !!job.browser_policy && "kind" in job.browser_policy && job.browser_policy.kind === "ats_preparation" &&
+      !!currentBrowserPolicy(job.browser_policy, job.job_url),
+    paused: aiPaused,
+  });
   return {
+    ...navigator,
     requestId: job.id, attempt: job.attempt, leaseToken,
     leaseExpiresAt: new Date(job.lease_expires_at).toISOString(), jobUrl: job.job_url,
     ...(job.resumed_from_park ? { resumedFromPark: true as const } : {}),

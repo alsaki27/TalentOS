@@ -96,3 +96,31 @@ export async function setAiApplyAgentSetting(
     FROM ai_apply_agent_settings WHERE automation_id=$1`, [id]);
   return row ?? { automation_id: id, mode, auto_min_confidence: autoMinConfidence, max_calls_per_hour: maxCallsPerHour ?? 60 };
 }
+
+
+export interface AiApplyNavigatorClaimContract {
+  navigatorMode: "off" | "shadow";
+  navigatorBudget: { maxRounds: number; maxMinutes: number; minConfidence: number | null };
+}
+
+/** C3.1 groundwork only: OD-3 has not supplied operational rounds or minutes. */
+export async function getAiApplyNavigatorClaimContract(input: {
+  eligible: boolean;
+  paused: boolean;
+}): Promise<AiApplyNavigatorClaimContract> {
+  const off: AiApplyNavigatorClaimContract = {
+    navigatorMode: "off", navigatorBudget: { maxRounds: 0, maxMinutes: 0, minConfidence: null },
+  };
+  if (!input.eligible || input.paused || process.env.TALENTOS_FORM_NAVIGATOR_ENABLED !== "true") return off;
+  try {
+    const setting = await getAiApplyAgentSetting("ai_apply_form_navigator");
+    const confidence = setting.auto_min_confidence;
+    // Non-shadow modes require the unanswered OD-3 decision. Malformed settings
+    // affect navigation only; they must not fail a valid preparation claim.
+    if (setting.mode !== "shadow" || (confidence !== null &&
+        (typeof confidence !== "number" || !Number.isFinite(confidence) || confidence < 0 || confidence > 1))) return off;
+    return { navigatorMode: "shadow", navigatorBudget: { maxRounds: 0, maxMinutes: 0, minConfidence: confidence } };
+  } catch {
+    return off;
+  }
+}

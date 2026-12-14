@@ -1,0 +1,46 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ queryOne: vi.fn() }));
+vi.mock("@/server/db/neon", () => ({ queryOne: mocks.queryOne, execute: vi.fn() }));
+import { getAiApplyNavigatorClaimContract } from "@/server/services/aiApplyAgents/aiApplyAgentSettings";
+
+const off = { navigatorMode: "off", navigatorBudget: { maxRounds: 0, maxMinutes: 0, minConfidence: null } };
+const context = { eligible: true, paused: false };
+
+describe("default-off navigator claim contract", () => {
+  beforeEach(() => {
+    vi.stubEnv("TALENTOS_FORM_NAVIGATOR_ENABLED", "true");
+    mocks.queryOne.mockReset();
+    mocks.queryOne.mockResolvedValue({ automation_id: "ai_apply_form_navigator", mode: "shadow", auto_min_confidence: 0.9, max_calls_per_hour: 60 });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("carries shadow settings with zero rounds and minutes until OD-3 is resolved", async () => {
+    expect(await getAiApplyNavigatorClaimContract(context)).toEqual({ navigatorMode: "shadow", navigatorBudget: { maxRounds: 0, maxMinutes: 0, minConfidence: 0.9 } });
+  });
+  it("uses null for an unset confidence without choosing an operational threshold", async () => {
+    mocks.queryOne.mockResolvedValue({ automation_id: "ai_apply_form_navigator", mode: "shadow", auto_min_confidence: null, max_calls_per_hour: 60 });
+    expect(await getAiApplyNavigatorClaimContract(context)).toEqual({ navigatorMode: "shadow", navigatorBudget: { maxRounds: 0, maxMinutes: 0, minConfidence: null } });
+  });
+  it.each([null, { mode: "unknown" }, { mode: "shadow", auto_min_confidence: -0.1 }, { mode: "shadow", auto_min_confidence: 1.1 }, { mode: "shadow", auto_min_confidence: NaN }, { mode: "shadow", auto_min_confidence: Infinity }, { mode: "shadow", auto_min_confidence: "0.9" }])("keeps missing or malformed settings off: %j", async (setting) => {
+    mocks.queryOne.mockResolvedValue(setting);
+    expect(await getAiApplyNavigatorClaimContract(context)).toEqual(off);
+  });
+  it("keeps an unreadable settings table off while allowing the caller to continue", async () => {
+    mocks.queryOne.mockRejectedValue(new Error("settings unavailable"));
+    expect(await getAiApplyNavigatorClaimContract(context)).toEqual(off);
+  });
+  it.each(["off", "suggest", "auto"])("keeps %s mode disabled in the shadow-only contract", async (mode) => {
+    mocks.queryOne.mockResolvedValue({ mode, auto_min_confidence: 0.9 });
+    expect(await getAiApplyNavigatorClaimContract(context)).toEqual(off);
+  });
+  it.each([{ eligible: true, paused: true }, { eligible: false, paused: false }])("keeps paused or ineligible claims off: %j", async (input) => {
+    expect(await getAiApplyNavigatorClaimContract(input)).toEqual(off);
+    expect(mocks.queryOne).not.toHaveBeenCalled();
+  });
+  it("keeps the absent environment ceiling off without querying settings", async () => {
+    vi.stubEnv("TALENTOS_FORM_NAVIGATOR_ENABLED", "");
+    expect(await getAiApplyNavigatorClaimContract(context)).toEqual(off);
+    expect(mocks.queryOne).not.toHaveBeenCalled();
+  });
+});

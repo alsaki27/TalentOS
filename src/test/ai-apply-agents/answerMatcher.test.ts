@@ -13,6 +13,21 @@ function output(match: Partial<AnswerMatcherOutput["matches"][number]>): AnswerM
 }
 
 describe("answer matcher code guard", () => {
+  it.each([
+    "What is your full name?",
+    "Are you legally authorized to work in the United States?",
+    "Do you require visa sponsorship?",
+    "What is your gender identity?",
+    "Do you have a disability?",
+    "What is your expected salary?",
+  ])("refuses a global answer for a sensitive candidate question even at confidence 1: %s", (question) => {
+    const personalInput: AnswerMatcherInput = { questions: [{ question }], facts: [],
+      globalAnswers: [{ id: "global-sensitive", question, valueKind: "text" }] };
+    const personalOutput: AnswerMatcherOutput = { matches: [{ question, factId: null,
+      globalAnswerId: "global-sensitive", sameMeaning: true, confidence: 1, reason: "Exact question." }] };
+    expect(guardAnswerMatches(personalOutput, personalInput)).toEqual({ reject: "global_answer_not_allowed" });
+  });
+
   it("parses only the strict output shape", () => {
     expect(parseAnswerMatcherOutput(JSON.stringify(output({})))).not.toHaveProperty("error");
     expect(parseAnswerMatcherOutput(JSON.stringify({ ...output({}), extra: true }))).toHaveProperty("error");

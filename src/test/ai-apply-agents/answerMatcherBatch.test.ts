@@ -36,6 +36,22 @@ beforeEach(() => {
 });
 
 describe("answer matcher batch integration", () => {
+  it.each([{ confidence: 0.919, count: 0 }, { confidence: 0.92, count: 1 }])("requires at least 0.92 before offering an AE reuse proposal: $confidence", async ({ confidence, count }) => {
+    mocks.run.mockResolvedValue({ mode: "suggest", outcome: "ok", runId: "run-threshold", suggestionId: "suggest-threshold",
+      output: { matches: [{ question: "Can you work evenings?", factId: "fact-evening", globalAnswerId: null,
+        sameMeaning: true, confidence, reason: "Same shift availability." }] } });
+    const result = await getAnswerMatcherSuggestionsForBatch([task]);
+    expect(result.get(task.applicationId) ?? []).toHaveLength(count);
+  });
+
+  it("does not expose an auto-mode match as an applied answer or AE reuse proposal", async () => {
+    mocks.setting.mockResolvedValue({ automation_id: "ai_apply_answer_matcher", mode: "auto", auto_min_confidence: 0.92, max_calls_per_hour: 60 });
+    mocks.run.mockResolvedValue({ mode: "auto", outcome: "ok", runId: "run-auto", suggestionId: "suggest-auto",
+      output: { matches: [{ question: "Can you work evenings?", factId: "fact-evening", globalAnswerId: null,
+        sameMeaning: true, confidence: 1, reason: "Same shift availability." }] } });
+    expect((await getAnswerMatcherSuggestionsForBatch([task])).size).toBe(0);
+  });
+
   it("turns a suggest-mode match into an exact candidate-scoped reuse proposal", async () => {
     const result = await getAnswerMatcherSuggestionsForBatch([task]);
     expect(result.get(task.applicationId)).toEqual([{
