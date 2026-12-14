@@ -15,3 +15,8 @@
 
 - [x] 3.1 Review the repository baseline report against every C0.1 gate; leave missing, failed or skipped required checks incomplete and record exact blockers for later chunks.
 - [x] 3.2 Run `openspec.cmd validate ai-apply-day12-baseline --type change --strict` and review the combined guidance/evidence diff for product changes, secret exposure and silently resolved OD decisions.
+
+## 4. Release-verification test follow-up
+- [x] Preserve newer production contact-field work and explicitly retain both failed aggregate Windows observations.
+- [x] Preserve all13nativeDOMfixture/assertion tuples while reporting meaningful individual cases under bounded lifecycle/case deadlines; verify19real/mocked checks,0fail/skip plus scoped lint/diff.
+- [x] Record that full normal GitHubCI, exact-head publication/deployment and automation-off reread remain the parent release gate, not a green claim for the earlier failed runs.

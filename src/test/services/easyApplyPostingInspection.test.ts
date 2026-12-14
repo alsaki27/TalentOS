@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import type { Browser } from "@cloudflare/puppeteer";
-import { chromium } from "@playwright/test";
-import { describe, expect, it, vi } from "vitest";
+import { chromium, type Browser as PlaywrightBrowser, type Page } from "@playwright/test";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { inspectScheduledEasyApplyPosting, inspectScheduledPostingDom } from "@/server/services/easyApplyPostingInspection";
 
 const base = "https://www.linkedin.com";
@@ -87,28 +87,45 @@ const localExecutable = process.env.TEST_BRAVE_EXECUTABLE ?? [
   chromium.executablePath(),
 ].find(existsSync);
 
-it.skipIf(!localExecutable)("inspects the actual Chromium DOM across supported portal layouts without operating the page", async () => {
-  const browser = await chromium.launch({ executablePath: localExecutable, headless: true });
-  try {
-    const page = await browser.newPage({ javaScriptEnabled: false });
-    const domCases = [
-      ["linkedin", '<header><h1>Fixture role</h1><button type="button">Easy Apply</button></header>', "native", "native_easy_apply_visible"],
-      ["linkedin", '<section aria-label="Primary content"><button type="button" aria-label="Easy Apply to this job">Apply</button><button type="button">Save the job</button><h2>Related jobs</h2><button type="button">Easy Apply</button></section>', "native", "native_easy_apply_visible"],
-      ["linkedin", '<section aria-label="Primary content"><button type="button" aria-label="Easy Apply to this job">Apply</button></section>', "unknown", "posting_scope_unverified"],
-      ["linkedin", '<header><h1>Fixture role</h1><a href="https://employer.example.test/jobs/1">Apply</a></header>', "external", "external_apply_link"],
-      ["linkedin", '<header><h1>Fixture role</h1><button><svg data-svg-class-name="apply-button__offsite-apply-icon-svg"></svg>Apply</button><button><svg data-svg-class-name="apply-button__offsite-apply-icon-svg"></svg>Apply</button></header>', "external", "external_apply_link"],
-      ["linkedin", '<header><h1>Fixture role</h1><button type="button">Easy Apply</button><a href="https://employer.example.test/jobs/1">Apply</a></header>', "unknown", "apply_controls_ambiguous"],
-      ["indeed", '<section><h1>Fixture role</h1><button type="button">Apply now</button><span>Easily apply</span></section>', "native", "native_easy_apply_visible"],
-      ["indeed", '<section><h1>Fixture role</h1><a href="https://smartapply.indeed.com/start">Apply with Indeed</a></section>', "native", "native_easy_apply_visible"],
-      ["indeed", '<section><h1>Fixture role</h1><a href="https://employer.example.test/jobs/1">Apply on company site</a></section>', "external", "external_apply_marker"],
-      ["glassdoor", '<section><h1>Fixture role</h1><button type="button">Easy Apply</button></section>', "native", "native_easy_apply_visible"],
-      ["glassdoor", '<section><h1>Fixture role</h1><button type="button">Easy Apply</button></section><aside><h2>Verify you are human</h2></aside>', "unknown", "posting_human_verification_required"],
-      ["simplyhired", '<section><h1>Fixture role</h1><a href="/opaque">Quick Apply</a></section>', "unknown", "quick_apply_destination_unverified"],
-      ["indeed", '<section><h1>Fixture role</h1><p>This job has expired.</p></section>', "closed", "posting_closed"],
-    ] as const;
-    for (const [platform, html, mode, reason] of domCases) {
-      await page.setContent(`<main>${html}</main>`);
-      await expect(page.evaluate(inspectScheduledPostingDom, platform)).resolves.toEqual({ mode, reason });
+const domCases = [
+  ["LinkedIn native header", "linkedin", '<header><h1>Fixture role</h1><button type="button">Easy Apply</button></header>', "native", "native_easy_apply_visible"],
+  ["LinkedIn scoped native control", "linkedin", '<section aria-label="Primary content"><button type="button" aria-label="Easy Apply to this job">Apply</button><button type="button">Save the job</button><h2>Related jobs</h2><button type="button">Easy Apply</button></section>', "native", "native_easy_apply_visible"],
+  ["LinkedIn unverified scope", "linkedin", '<section aria-label="Primary content"><button type="button" aria-label="Easy Apply to this job">Apply</button></section>', "unknown", "posting_scope_unverified"],
+  ["LinkedIn external link", "linkedin", '<header><h1>Fixture role</h1><a href="https://employer.example.test/jobs/1">Apply</a></header>', "external", "external_apply_link"],
+  ["LinkedIn duplicate offsite markers", "linkedin", '<header><h1>Fixture role</h1><button><svg data-svg-class-name="apply-button__offsite-apply-icon-svg"></svg>Apply</button><button><svg data-svg-class-name="apply-button__offsite-apply-icon-svg"></svg>Apply</button></header>', "external", "external_apply_link"],
+  ["LinkedIn ambiguous controls", "linkedin", '<header><h1>Fixture role</h1><button type="button">Easy Apply</button><a href="https://employer.example.test/jobs/1">Apply</a></header>', "unknown", "apply_controls_ambiguous"],
+  ["Indeed native marker", "indeed", '<section><h1>Fixture role</h1><button type="button">Apply now</button><span>Easily apply</span></section>', "native", "native_easy_apply_visible"],
+  ["Indeed native destination", "indeed", '<section><h1>Fixture role</h1><a href="https://smartapply.indeed.com/start">Apply with Indeed</a></section>', "native", "native_easy_apply_visible"],
+  ["Indeed external destination", "indeed", '<section><h1>Fixture role</h1><a href="https://employer.example.test/jobs/1">Apply on company site</a></section>', "external", "external_apply_marker"],
+  ["Glassdoor native control", "glassdoor", '<section><h1>Fixture role</h1><button type="button">Easy Apply</button></section>', "native", "native_easy_apply_visible"],
+  ["Glassdoor human verification", "glassdoor", '<section><h1>Fixture role</h1><button type="button">Easy Apply</button></section><aside><h2>Verify you are human</h2></aside>', "unknown", "posting_human_verification_required"],
+  ["SimplyHired unverified destination", "simplyhired", '<section><h1>Fixture role</h1><a href="/opaque">Quick Apply</a></section>', "unknown", "quick_apply_destination_unverified"],
+  ["Indeed closed posting", "indeed", '<section><h1>Fixture role</h1><p>This job has expired.</p></section>', "closed", "posting_closed"],
+] as const;
+
+describe.skipIf(!localExecutable)("scheduled posting DOM classifications", () => {
+  let browser: PlaywrightBrowser | undefined;
+  let page: Page;
+
+  beforeAll(async () => {
+    browser = await chromium.launch({ executablePath: localExecutable, headless: true });
+    try {
+      page = await browser.newPage({ javaScriptEnabled: false });
+    } catch (error) {
+      await browser.close();
+      browser = undefined;
+      throw error;
     }
-  } finally { await browser.close(); }
-}, 30_000);
+  }, 30_000);
+
+  afterAll(async () => {
+    await browser?.close();
+  }, 30_000);
+
+  // Each semantic fixture has its own deadline and failure name. Browser startup
+  // and thirteen independent classifications are not one aggregate performance SLO.
+  it.each(domCases)("%s without operating the page", async (_name, platform, html, mode, reason) => {
+    await page.setContent(`<main>${html}</main>`);
+    await expect(page.evaluate(inspectScheduledPostingDom, platform)).resolves.toEqual({ mode, reason });
+  }, 30_000);
+});

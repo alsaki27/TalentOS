@@ -26,3 +26,7 @@ See proposal.md for motivation and specs/baseline-evidence/spec.md for the evide
 ## Migration Plan
 
 No product deployment or data migration. Review and retain the repository guidance/evidence artifacts. Rollback removes only these development artifacts; it does not reset existing work or production state.
+
+## Owner-authorized release verification follow-up
+
+After Day1–2 engineering, the owner explicitly requested publishing the verified changes while keeping automation off. A pre-existing test combined13realDOM semantic scenarios and browser lifecycle into one30second deadline; two merged runs reached that deadline despite an unchanged isolated pass. Test-only parameterization preserves all13fixture tuples, JavaScript-disabled page and classification assertions with bounded30second lifecycle/cases. No runtime, public behavior or CI change. Focused19tests pass with0skips, but full CI remains the production publication gate. See ../../../../talentos-docs/RELEASE_VERIFICATION_2026-12-14.md. This does not rewrite dated C0.1 evidence, close unrelated qualifications, enable any feature or resolve OD choices.
