@@ -42,4 +42,15 @@ Two deterministic RED cases proved that the served-identity priority deleted new
 
 - [x] Reproduce newer-history/reset-link regression, restore original latest-confirmed pruning and verify 13 focused cases.
 - [x] Parent scoped review and corrected-source serial gates: unit 3,041 passed/452 skipped/0 failed; 27 local DB suites 390 passed/1 owner-blocked browser skip/0 failed; typecheck and scoped lint exit 0. Logs: post-crossflow-unit, post-crossflow-db, post-crossflow-typecheck.log, post-crossflow-lint.log.
-- [ ] Parent records the separate local follow-up commit. No push/deploy or main database writes.
+- [x] Parent recorded the separate local follow-up commit 29f917d. No push/deploy or main database writes.
+
+## Credential transport compatibility follow-up (14 December 2026)
+
+The owner explicitly requests fixing the known compatibility issue before they deploy/test the main site, and asks for an updated worker ZIP and team test instructions. This is a bounded correction to C4, preserving the existing system. Earlier no-push/no-code-deployment remains; this step prepares verified local code and instructions, not a main-site activation.
+
+Reproduced root cause: getBrowserWorkerCredential returned worker_signup, outside old/current transport allowlists. The server omits only that optional wire source, preserving versionId, stored provenance and audit. Existing AE sources must remain because pending AE promotion uses them. The new worker additionally accepts explicit worker_signup and rejects non-string source coercion. No schema, credential-selection/pruning, consent, stage, final-submit or portal policy change.
+
+- [x] Capture service RED for pending and confirmed legacy credentials; worker RED for worker_signup and non-string source.
+- [x] Apply the minimal API/client correction and pass service/route plus real loopback SQL regressions.
+- [x] Pin exact old source and import closure; compare old/current public transports against synthetic actual-service captures with version-bound outcomes.
+- [x] Finish fresh combined gates, independent review, checksum-verified ZIP and team test guide; scoped local commit records this follow-up, no push/deployment.

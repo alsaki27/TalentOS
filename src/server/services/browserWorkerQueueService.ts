@@ -696,7 +696,10 @@ export async function getBrowserWorkerCredential(request: Request, requestId: un
     if (!audited) throw new BrowserWorkerQueueError(409,"Credential changed before retrieval; retry this ticket");
     const password = await decryptSecret(record.encrypted_password);
     return { credential: { portalOrigin, loginEmail: record.login_email, password, state: record.state,
-      accountCreated: record.state === "confirmed", versionId:record.id,source:record.source }, accountState: account?.state ?? null };
+      accountCreated: record.state === "confirmed", versionId:record.id,
+      // Older v3 workers reject worker_signup; keep its provenance in storage/audit
+      // and omit only this optional wire field while retaining version-bound outcomes.
+      ...(record.source === "worker_signup" ? {} : { source:record.source }) }, accountState: account?.state ?? null };
   });
 }
 

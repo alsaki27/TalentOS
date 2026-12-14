@@ -82,7 +82,10 @@ describe.skipIf(!local)("C4 credential state SQL under an injected active lease 
     await state.client!.query(`INSERT INTO candidate_employer_credentials(candidate_id,portal_origin,login_email,encrypted_password,state,confirmed_at,created_by_worker_id)
       VALUES($1,$2,'candidate@example.test','enc:synthetic-ciphertext','confirmed',now(),$3)`,[candidate,origin,worker]);
     const first = await getBrowserWorkerCredential(request, requestId, origin);
-    expect(first.credential).toMatchObject({ source: "worker_signup", versionId: expect.any(String), state: "confirmed" });
+    expect(first.credential).toMatchObject({ versionId: expect.any(String), state: "confirmed" });
+    expect(first.credential).not.toHaveProperty("source");
+    expect((await state.client!.query("SELECT source FROM candidate_employer_credential_versions WHERE id=$1", [first.credential!.versionId])).rows)
+      .toEqual([{ source: "worker_signup" }]);
     const version = first.credential!.versionId;
     expect((await getBrowserWorkerCredential(request, requestId, origin)).credential?.versionId).toBe(version);
     await recordBrowserWorkerCredentialOutcome(request, requestId, { versionId: version, outcome: "invalid_password" });

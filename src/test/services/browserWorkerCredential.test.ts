@@ -1,3 +1,6 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { GET } from "@/app/api/browser-worker/v3/jobs/[id]/credential/route";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({ query: vi.fn(), queryOne: vi.fn() }));
@@ -60,20 +63,48 @@ describe("browser worker employer credentials", () => {
     expect(sql).toContain("FROM saved WHERE $5");
   });
 
-  it("retrieves only the candidate/site credential under the active ticket lease", async () => {
+  it.each(["pending", "confirmed"] as const)("returns a versioned %s worker credential compatible with older transports", async state => {
     db.queryOne.mockImplementation(async (sql: string) => {
       if (sql.startsWith("INSERT INTO candidate_employer_credential_version_events")) return { version_id: requestId };
-      if (sql.startsWith("INSERT INTO candidate_employer_credential_versions")) return { id: requestId, source: "worker_signup", state: "confirmed", login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
+      if (sql.startsWith("INSERT INTO candidate_employer_credential_versions")) return { id: requestId, source: "worker_signup", state, login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
       if (sql.includes("candidate_employer_credential_versions")) return null;
-      if (sql.includes("candidate_employer_credentials")) return { state: "confirmed", login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
+      if (sql.includes("candidate_employer_credentials")) return { state, login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
       if (sql.includes("candidate_employer_accounts")) return { state: "signup_confirmed" };
       return leasedJob;
     });
     const result = await getBrowserWorkerCredential(workerRequest, requestId, "https://jobs.example.test");
     expect(result).toEqual({ credential: { portalOrigin: "https://jobs.example.test", loginEmail: "candidate@example.test",
-      password: "synthetic-password", state: "confirmed", accountCreated: true, versionId: requestId, source: "worker_signup" }, accountState: "signup_confirmed" });
+      password: "synthetic-password", state, accountCreated: state === "confirmed", versionId: requestId }, accountState: "signup_confirmed" });
+    expect(result.credential).not.toHaveProperty("source");
+    const response = await GET(new Request("https://talentos.test/credential?portalOrigin=https%3A%2F%2Fjobs.example.test", { headers: workerRequest.headers }), { params: { id: requestId } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store, private");
+    const wireResponse = await response.json();
+    expect(wireResponse).toEqual(result);
+    const fixtureDir = process.env.TALENTOS_CREDENTIAL_COMPAT_RESPONSE_DIR;
+    if (fixtureDir) {
+      // Opt-in, synthetic-only paired-repository transport qualification artifacts.
+      await mkdir(fixtureDir, { recursive: true });
+      await writeFile(join(fixtureDir, `service-response-${state}.json`), JSON.stringify(wireResponse, null, 2) + "\n", "utf8");
+    }
+
+    expect(db.queryOne.mock.calls.find(call => String(call[0]).startsWith("INSERT INTO candidate_employer_credential_versions"))?.[0]).toContain("'worker_signup'");
     expect(crypto.decryptSecret).toHaveBeenCalledWith("enc:ciphertext-only");
     expect(db.queryOne.mock.calls.some(call => call[1]?.[0] === candidateId && call[1]?.[1] === "https://jobs.example.test")).toBe(true);
+  });
+
+  it.each(["ae_signup", "ae_reset", "ae_login"])("preserves %s provenance used by pending AE promotion", async source => {
+    db.queryOne.mockImplementation(async (sql: string) => {
+      if (sql.startsWith("INSERT INTO candidate_employer_credential_version_events")) return { version_id: requestId };
+      if (sql.includes("SELECT id,source,login_email")) return { id: requestId, source, state: "pending",
+        login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
+      if (sql.includes("candidate_employer_accounts")) return { state: "signup_submitted" };
+      return leasedJob;
+    });
+    const result = await getBrowserWorkerCredential(workerRequest, requestId, "https://jobs.example.test");
+    expect(result).toEqual({ credential: { portalOrigin: "https://jobs.example.test", loginEmail: "candidate@example.test",
+      password: "synthetic-password", state: "pending", accountCreated: false, versionId: requestId, source }, accountState: "signup_submitted" });
+    expect(db.queryOne.mock.calls.some(call => String(call[0]).startsWith("INSERT INTO candidate_employer_credential_versions"))).toBe(false);
   });
 
   it("rejects non-HTTPS or path-bearing sites and non-AI queue leases", async () => {
