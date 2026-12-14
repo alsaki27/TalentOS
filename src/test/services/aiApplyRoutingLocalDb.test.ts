@@ -1014,6 +1014,27 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     return body as NonNullable<Awaited<ReturnType<typeof claimBrowserQueueJob>>>;
   }
 
+  it.each(["employer_account_not_found", "employer_account_credential_missing", "employer_account_history_requires_review",
+    "employer_account_verification_required", "employer_account_sign_in_required", "stored_password_failed"])(
+    "C4 EC-51 account reason %s reaches the AE attention path without submitting or changing stage", async reason => {
+      const client = db.client!;
+      await client.query("BEGIN");
+      try {
+        vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+        vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{portal:"ashby",origin:"https://jobs.ashbyhq.com"}]));
+        const f = await resetFixture("unused", false, "https://jobs.ashbyhq.com/example/c4-role", true);
+        const claim = await pollResetPool(f.workerKey, f.owner, "https://jobs.ashbyhq.com", "c4-profile", true);
+        expect(claim?.requestId).toBe(f.run);
+        await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+          Authorization: "Bearer " + f.workerKey, "X-Browser-Worker-Lease": claim!.leaseToken,
+        }}), f.run, { status: "needs_human", reason });
+        expect((await read(f.ticket)).details).toMatchObject({ status: "needs_human", reason });
+        expect((await client.query("SELECT ae_stage,application_stage,applied_at,ae_applied_at FROM applications WHERE id=$1",[f.ticket])).rows[0])
+          .toMatchObject({ ae_stage: "ready_for_application", application_stage: "ready_for_application", applied_at: null, ae_applied_at: null });
+        expect((await client.query("SELECT count(*)::int n FROM browser_worker_submission_attempts WHERE application_id=$1",[f.ticket])).rows[0].n).toBe(0);
+      } finally { await client.query("ROLLBACK"); vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED",undefined); vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",undefined); }
+    });
+
   async function browserGrantFixture() {
     const f = await resetFixture("unused",false);
     const client = db.client!;

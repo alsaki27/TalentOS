@@ -62,6 +62,8 @@ describe("browser worker employer credentials", () => {
 
   it("retrieves only the candidate/site credential under the active ticket lease", async () => {
     db.queryOne.mockImplementation(async (sql: string) => {
+      if (sql.startsWith("INSERT INTO candidate_employer_credential_version_events")) return { version_id: requestId };
+      if (sql.startsWith("INSERT INTO candidate_employer_credential_versions")) return { id: requestId, source: "worker_signup", state: "confirmed", login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
       if (sql.includes("candidate_employer_credential_versions")) return null;
       if (sql.includes("candidate_employer_credentials")) return { state: "confirmed", login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
       if (sql.includes("candidate_employer_accounts")) return { state: "signup_confirmed" };
@@ -69,7 +71,7 @@ describe("browser worker employer credentials", () => {
     });
     const result = await getBrowserWorkerCredential(workerRequest, requestId, "https://jobs.example.test");
     expect(result).toEqual({ credential: { portalOrigin: "https://jobs.example.test", loginEmail: "candidate@example.test",
-      password: "synthetic-password", state: "confirmed", accountCreated: true }, accountState: "signup_confirmed" });
+      password: "synthetic-password", state: "confirmed", accountCreated: true, versionId: requestId, source: "worker_signup" }, accountState: "signup_confirmed" });
     expect(crypto.decryptSecret).toHaveBeenCalledWith("enc:ciphertext-only");
     expect(db.queryOne.mock.calls.some(call => call[1]?.[0] === candidateId && call[1]?.[1] === "https://jobs.example.test")).toBe(true);
   });
