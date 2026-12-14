@@ -1,0 +1,1130 @@
+{
+  "workerRepository": "skarion-dev/talent-os-ai",
+  "workerRevision": "0a92e89aef7d2c0e0ee9f0709f55ec2993612214",
+  "scope": "Dated terminal-stop inventory of the listed application-preparation producers, including account/recovery forwarding and TypeScript phase failures. Legacy entries describe existing behavior and do not enable a portal. This is not an exhaustive inventory of worker SDK, destination-verifier or server-projection states.",
+  "staffPathContext": "A current completed needs_human/failed result with no submission or receipt; live-help interception and protected outcomes retain their separate existing rules.",
+  "producers": [
+    {
+      "path": "scripts/ats-preparation.cjs",
+      "sha256": "2539765e9ad3975ef497f566c62a3a7f39d8a7f9d754ea56376d31658ce89c61"
+    },
+    {
+      "path": "scripts/dedicated-preparation.cjs",
+      "sha256": "c70fabaa6204b9d9ec23cae4669bf9c9dd332753892282ad189eafe9cc361a84"
+    },
+    {
+      "path": "scripts/employer-account-adapter.cjs",
+      "sha256": "05efa29a3f6a02f76b48b477c8aefa6879efb85530a4bc0082c9fa612389d7e0"
+    },
+    {
+      "path": "scripts/employer-preparation.cjs",
+      "sha256": "408dca30fa55d0849a2e497cdc6c47060d766c6858b290b48305e326c5ecfe1a"
+    },
+    {
+      "path": "scripts/run-dedicated-worker.cjs",
+      "sha256": "7183ce8563a88314b0d6d039382f0c28842b6caaa7ed78c0e1de7a53f528c35b"
+    },
+    {
+      "path": "src/applications/linkedin-easy-apply-preparer.ts",
+      "sha256": "f6fe2b0a1f4717e2d81d84cea110a9294f0225c35f56231bb9ee3a2c4f59d0ed"
+    }
+  ],
+  "exclusions": [
+    {
+      "reason": "final_review_ready / employer_*_verified / employer_account_created / employer_account_signed_in",
+      "why": "Prepared/ready outcomes are not terminal blocker reasons."
+    },
+    {
+      "reason": "brave_in_use / no_work / waiting_for_request",
+      "why": "Local process statuses without an application result reason.",
+      "source": {
+        "path": "scripts/run-dedicated-worker.cjs",
+        "line": 412
+      }
+    },
+    {
+      "reason": "fixture_*",
+      "why": "Explicit fixture-only result namespace, rejected by the ordinary preparation result validator.",
+      "source": {
+        "path": "scripts/run-dedicated-worker.cjs",
+        "line": 209
+      }
+    },
+    {
+      "reason": "handoff_park_unconfirmed",
+      "why": "Local diagnostic deliberately not sent using an invalidated job lease.",
+      "source": {
+        "path": "scripts/run-dedicated-worker.cjs",
+        "line": 534
+      }
+    },
+    {
+      "reason": "operation_failed / chooser_ambiguous / upload_ownership_changed",
+      "why": "Upload diagnostic details, not the terminal preparation reason; resume_upload_failed is included instead."
+    },
+    {
+      "reason": "external_apply_*",
+      "why": "Dynamic destination family covered separately by existing queue-display tests; no destination classification or routing behavior changes here.",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 580
+      }
+    }
+  ],
+  "reasons": [
+    {
+      "reason": "account_creation_required",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 315
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "account_recovery_unavailable",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 173
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "account_terms_approval_required",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 88
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "advance_control_failed",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 242
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "application_controls_unreadable",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 236
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "application_dialog_unreadable",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 235
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "apply_dialog_not_visible",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 233
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "apply_open_failed",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 232
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "approved_answers_changed",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 206
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "approved_answers_load_failed",
+      "source": {
+        "path": "scripts/run-dedicated-worker.cjs",
+        "line": 472
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "ats_entry_navigation_required",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 385
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "ats_form_unverified",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 347
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "ats_preparation_failed",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 403
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "ats_submit_unverified",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 412
+      },
+      "staffPath": "protected",
+      "category": null,
+      "takeover": false,
+      "policy": "The existing submit-related reason guard forbids takeover; staff may inspect the recorded ticket."
+    },
+    {
+      "reason": "cancelled",
+      "source": {
+        "path": "scripts/run-dedicated-worker.cjs",
+        "line": 527
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "candidate_email_not_verified",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 756
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "candidate_identity_not_verified",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 750
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "candidate_profile_busy",
+      "source": {
+        "path": "scripts/run-dedicated-worker.cjs",
+        "line": 188
+      },
+      "staffPath": "category",
+      "category": "prerequisite",
+      "takeover": true
+    },
+    {
+      "reason": "captcha_or_mfa_requires_human",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 175
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "captcha_required",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 551
+      },
+      "staffPath": "category",
+      "category": "prerequisite",
+      "takeover": true
+    },
+    {
+      "reason": "challenge_handoff_unverified",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 398
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "chrome_cleanup_unconfirmed",
+      "source": {
+        "path": "scripts/run-dedicated-worker.cjs",
+        "line": 526
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "chrome_connection_required",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 352
+      },
+      "staffPath": "category",
+      "category": "prerequisite",
+      "takeover": true
+    },
+    {
+      "reason": "claude_auth_required",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 909
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "claude_call_limit",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 909
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "claude_response_invalid",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 910
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "claude_timeout",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 910
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "claude_unavailable",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 910
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "claude_usage_limit",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 909
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "contact_fields_failed",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 237
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "contact_screen_not_visible",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 234
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "email_verification_code_unavailable",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 289
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "email_verification_form_unverified",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 270
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "email_verification_required",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 313
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "employer_account_credential_missing",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 61
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_account_history_requires_review",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 61
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_account_not_found",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 74
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_account_sign_in_required",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 64
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_account_state_unverified",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 51
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_account_success_unverified",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 143
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_account_unexpected_redirect",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 125
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_account_unverified",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 29
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_account_verification_required",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 135
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_form_unverified",
+      "source": {
+        "path": "scripts/employer-preparation.cjs",
+        "line": 200
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "employer_password_policy_unsupported",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 109
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_reset_form_unverified",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 177
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_reset_success_unverified",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 253
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_sign_in_required",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 370
+      },
+      "staffPath": "category",
+      "category": "sign_in",
+      "takeover": true
+    },
+    {
+      "reason": "employer_signup_pending",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 57
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_unverified_prefill",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 278
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_verification_success_unverified",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 297
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "employer_verification_unverified",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 257
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "existing_chrome_required",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 337
+      },
+      "staffPath": "category",
+      "category": "prerequisite",
+      "takeover": true
+    },
+    {
+      "reason": "existing_draft_needs_contact",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 724
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "fields_changed_during_preparation",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 1836
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "filled_value_not_verified",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 316
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "final_review_not_verified",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 220
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "human_verification_required",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 492
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "invalid_approved_answer",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 283
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "linkedin_selectors_not_initialized",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 346
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "linkedin_sign_in_required",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 304
+      },
+      "staffPath": "category",
+      "category": "sign_in",
+      "takeover": true
+    },
+    {
+      "reason": "mfa_required",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 314
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "missing_identity_configuration",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 338
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "missing_required_answers",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 301
+      },
+      "staffPath": "category",
+      "category": "answers",
+      "takeover": true
+    },
+    {
+      "reason": "missing_verified_contact",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 820
+      },
+      "staffPath": "category",
+      "category": "answers",
+      "takeover": true
+    },
+    {
+      "reason": "next_step_unreadable",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 243
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "password_reset_required",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 316
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "posting_controls_unreadable",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 231
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "posting_unavailable",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 494
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "preparation_failed",
+      "source": {
+        "path": "scripts/run-dedicated-worker.cjs",
+        "line": 476
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "recovery_email_ambiguous",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 198
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "recovery_email_not_verified",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 204
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "recovery_link_invalid",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 206
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "recovery_link_portal_mismatch",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 207
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "recovery_link_rejected",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 230
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "references_required",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 250
+      },
+      "staffPath": "protected",
+      "category": null,
+      "takeover": false,
+      "policy": "Current policy excludes reference-required roles; only the ticket/exclusion path is offered."
+    },
+    {
+      "reason": "resume_download_or_verification_failed",
+      "source": {
+        "path": "scripts/run-dedicated-worker.cjs",
+        "line": 460
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "resume_handoff_unverified",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 369
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "resume_not_verified",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 258
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "resume_unavailable",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 198
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "resume_upload_failed",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 238
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "review_artifact_capacity_reached",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 264
+      },
+      "staffPath": "category",
+      "category": "prerequisite",
+      "takeover": true
+    },
+    {
+      "reason": "review_screen_unreadable",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 241
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "screening_answer_resolution_failed",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 239
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "screening_fields_failed",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 240
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "step_advance_unverified",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 335
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "step_controls_changed",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 304
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "step_limit",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 340
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "step_validation_blocked",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 322
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "stored_password_failed",
+      "source": {
+        "path": "scripts/employer-account-adapter.cjs",
+        "line": 131
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "tab_status_extension_unavailable",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 413
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "unexpected_dialog",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 585
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "unexpected_navigation",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 205
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "unsupported_advance_control",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 328
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "unsupported_application_step",
+      "source": {
+        "path": "scripts/employer-preparation.cjs",
+        "line": 265
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "unsupported_attachment_step",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 254
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "unsupported_location_selection",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 763
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "unsupported_platform",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 362
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "unsupported_portal_step",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 245
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "unsupported_question_control",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 266
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "unsupported_resume_step",
+      "source": {
+        "path": "scripts/ats-preparation.cjs",
+        "line": 256
+      },
+      "staffPath": "category",
+      "category": "manual",
+      "takeover": true
+    },
+    {
+      "reason": "unsupported_step",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 765
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "verified_candidate_email_required",
+      "source": {
+        "path": "scripts/dedicated-preparation.cjs",
+        "line": 434
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    },
+    {
+      "reason": "worker_lease_expired",
+      "source": {
+        "path": "scripts/run-dedicated-worker.cjs",
+        "line": 527
+      },
+      "staffPath": "protected",
+      "category": null,
+      "takeover": false,
+      "policy": "The existing lease-related reason guard forbids takeover; inspect the worker and recorded ticket."
+    },
+    {
+      "reason": "wrong_linkedin_posting",
+      "source": {
+        "path": "src/applications/linkedin-easy-apply-preparer.ts",
+        "line": 341
+      },
+      "staffPath": "manual_fallback",
+      "category": null,
+      "takeover": true
+    }
+  ],
+  "hashBasis": "SHA-256 of raw Git blob bytes at workerRevision, independent of checkout line endings; verified during the dated source audit, not dynamically by TalentOS tests."
+}
