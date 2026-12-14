@@ -1,18 +1,20 @@
 import { query, queryOne } from "@/server/db/neon";
 import { BrowserWorkerQueueError, leaseHash, workerHash } from "./browserWorkerQueueService";
 import { getAiTicketQuestionsForApplications } from "./aiApplyTicketAnswers";
-import { isAutomationEffective } from "./automationControls";
+import { isAutomationEffective, isAutomationEnabledIgnoringPause } from "./automationControls";
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const REASON = /^[a-z0-9_]{1,100}$/;
 const ACTIVE = "('queued','claimed','focus_requested','focused','resume_requested')";
+const TICKET_BOUND = "t.worker_id=q.worker_id AND t.attempt=q.attempt AND t.profile_version=q.profile_version";
 type Phase = "gate";
 type AeAction = "claim" | "focus" | "resume" | "unresolved" | "cancel" | "release" | "heartbeat";
 type WorkerAction = "focused" | "resolved" | "verification_failed" | "closed" | "park";
 
-async function enabled() {
-  // Environment is the ceiling; the automation control (and pause) is the dial.
-  if (process.env.AE_LIVE_HANDOFF_ENABLED !== "true" || !await isAutomationEffective("ae_live_handoff")) {
+async function enabled(inFlight = false) {
+  // Pause blocks new work; an existing bound lease may finish while the dial remains on.
+  const allowed = inFlight ? isAutomationEnabledIgnoringPause : isAutomationEffective;
+  if (process.env.AE_LIVE_HANDOFF_ENABLED !== "true" || !await allowed("ae_live_handoff")) {
     throw new BrowserWorkerQueueError(404, "Live AE handoff is disabled");
   }
 }
@@ -44,7 +46,7 @@ export async function expireHandoffs() {
            WHERE prior.request_id=t.request_id AND e.action='park')>=3) AS exhausted
       FROM browser_handoff_tickets t
       JOIN browser_worker_queue_jobs q ON q.id=t.request_id
-      WHERE t.status='parked' AND q.status='parked' AND
+      WHERE t.status='parked' AND q.status='parked' AND ${TICKET_BOUND} AND
         (t.deadline_at<=now() OR t.created_at<=now()-interval '48 hours' OR
          (SELECT count(*) FROM browser_handoff_events e JOIN browser_handoff_tickets prior ON prior.id=e.ticket_id
            WHERE prior.request_id=t.request_id AND e.action='park')>=3)
@@ -64,8 +66,11 @@ export async function expireHandoffs() {
       SELECT id,'system','expired','expired' FROM changed`);
   await query(`WITH changed AS (
       UPDATE browser_handoff_tickets t SET status='expired',resolved_at=now(),updated_at=now()
-      FROM browser_worker_queue_jobs q WHERE q.id=t.request_id AND t.status IN ${ACTIVE}
-        AND (t.deadline_at<=now() OR q.status<>'leased' OR q.lease_expires_at<=now())
+      FROM browser_worker_queue_jobs q WHERE q.id=t.request_id
+        AND (t.status IN ${ACTIVE} OR (t.status='parked' AND NOT COALESCE((${TICKET_BOUND}),false)))
+        AND (t.deadline_at<=now() OR q.status<>'leased' OR q.lease_expires_at<=now()
+          OR NOT COALESCE((${TICKET_BOUND}),false)
+          OR NOT EXISTS (SELECT 1 FROM browser_worker_queue_workers w WHERE w.id=q.worker_id AND w.revoked_at IS NULL))
       RETURNING t.id
     ) INSERT INTO browser_handoff_events(ticket_id,actor_type,action,from_status,to_status)
       SELECT id,'system','expired',NULL,'expired' FROM changed`);
@@ -119,7 +124,7 @@ export async function reportBrowserHandoff(request: Request, requestId: string, 
 }
 
 export async function pollBrowserHandoff(request: Request, ticketId: string) {
-  await enabled();
+  await enabled(true);
   workerHash(request); leaseHash(request);
   await expireHandoffs();
   const row = await queryOne<{ id: string; status: string; phase: Phase; deadline_at: string; lease_expires_at: string }>(
@@ -129,7 +134,7 @@ export async function pollBrowserHandoff(request: Request, ticketId: string) {
        WHERE t.id=$1 AND q.id=t.request_id AND q.worker_id=w.id
          AND w.credential_hash=$2 AND w.revoked_at IS NULL AND q.lease_token_hash=$3
          AND q.status='leased' AND q.lease_expires_at>now() AND t.deadline_at>now()
-         AND t.status IN ${ACTIVE}
+         AND t.status IN ${ACTIVE} AND ${TICKET_BOUND}
        RETURNING q.lease_expires_at,t.id AS ticket_id
      ) SELECT t.id,t.status,t.phase,t.deadline_at,lease.lease_expires_at
        FROM lease JOIN browser_handoff_tickets t ON t.id=lease.ticket_id`,
@@ -140,12 +145,14 @@ export async function pollBrowserHandoff(request: Request, ticketId: string) {
 }
 
 export async function workerHandoffAction(request: Request, ticketId: string, input: unknown) {
-  await enabled();
   const body = bodyObject(input, ["action"]);
   const action = body.action as WorkerAction;
   if (!["focused", "resolved", "verification_failed", "closed", "park"].includes(action)) {
     throw new BrowserWorkerQueueError(400, "Invalid worker handoff action");
   }
+  // Hard-off still permits authenticated cleanup; it never grants a new browser action or renews a lease.
+  if (action !== "park" && action !== "closed") await enabled(true);
+  workerHash(request); leaseHash(request);
   if (action === "park") {
     await expireHandoffs();
     const row = await queryOne<{ id: string; status: string }>(`WITH parked AS (
@@ -155,6 +162,7 @@ export async function workerHandoffAction(request: Request, ticketId: string, in
           AND w.credential_hash=$2 AND w.revoked_at IS NULL AND q.lease_token_hash=$3
           AND q.status='leased' AND q.lease_expires_at>now() AND q.queue_lane='ai_apply'
           AND t.reason='captcha_required' AND t.status IN ${ACTIVE} AND t.deadline_at>now()
+          AND ${TICKET_BOUND}
           AND q.created_at>now()-interval '48 hours'
           AND (SELECT count(*) FROM browser_handoff_events e JOIN browser_handoff_tickets prior ON prior.id=e.ticket_id
             WHERE prior.request_id=q.id AND e.action='park')<3
@@ -174,6 +182,7 @@ export async function workerHandoffAction(request: Request, ticketId: string, in
         FROM browser_handoff_tickets t JOIN browser_worker_queue_jobs q ON q.id=t.request_id
         JOIN browser_worker_queue_workers w ON w.id=q.worker_id
         WHERE t.id=$1 AND t.status='parked' AND q.status='parked'
+          AND ${TICKET_BOUND} AND t.deadline_at>now()
           AND t.park_lease_token_hash=$3 AND w.credential_hash=$2 AND w.revoked_at IS NULL`,
         [uuid(ticketId, "handoff ticket"), workerHash(request), leaseHash(request)]);
       if (replay) return { ticketId: replay.id, status: replay.status, duplicate: true };
@@ -193,6 +202,7 @@ export async function workerHandoffAction(request: Request, ticketId: string, in
        WHERE t.id=$1 AND q.id=t.request_id AND q.worker_id=w.id
          AND w.credential_hash=$2 AND w.revoked_at IS NULL AND q.lease_token_hash=$3
          AND q.status='leased' AND q.lease_expires_at>now() AND t.deadline_at>now()
+         AND ${TICKET_BOUND}
          AND (($5='focused' AND t.status='focus_requested')
            OR ($5='resolved' AND t.status='resume_requested')
            OR ($5='verification_failed' AND t.status='resume_requested')
@@ -211,6 +221,7 @@ export async function workerHandoffAction(request: Request, ticketId: string, in
        JOIN browser_worker_queue_jobs q ON q.id=t.request_id
        JOIN browser_worker_queue_workers w ON w.id=q.worker_id
        WHERE t.id=$1 AND t.status=$4 AND q.status='leased'
+         AND ${TICKET_BOUND} AND q.lease_expires_at>now() AND t.deadline_at>now()
          AND q.lease_token_hash=$3 AND w.credential_hash=$2 AND w.revoked_at IS NULL`,
       [uuid(ticketId, "handoff ticket"), workerHash(request), leaseHash(request), next]);
     if (!replay) throw new BrowserWorkerQueueError(409, "The handoff state changed");
@@ -221,9 +232,10 @@ export async function workerHandoffAction(request: Request, ticketId: string, in
 
 export async function listAeAssist(actor: string, manager: boolean) {
   const liveEnabled = process.env.AE_LIVE_HANDOFF_ENABLED === "true" && await isAutomationEffective("ae_live_handoff");
-  if (liveEnabled) await expireHandoffs();
+  const existingEnabled = process.env.AE_LIVE_HANDOFF_ENABLED === "true" && await isAutomationEnabledIgnoringPause("ae_live_handoff");
+  if (existingEnabled) await expireHandoffs();
   const [handoffs, reviewTickets, answerCandidates] = await Promise.all([
-    liveEnabled ? query(`SELECT t.id,t.phase,t.reason,t.origin,t.status,t.ae_user_id,t.ae_lease_expires_at,
+    existingEnabled ? query(`SELECT t.id,t.phase,t.reason,t.origin,t.status,t.ae_user_id,t.ae_lease_expires_at,
         t.deadline_at,t.created_at,t.updated_at,t.focused_at,t.verification_note,
         q.application_id,q.candidate_id,q.job_id,q.worker_id,q.attempt,
         c.name AS candidate_name,j.title AS job_title,j.company AS company_name,
@@ -277,13 +289,16 @@ export async function listAeAssist(actor: string, manager: boolean) {
 }
 
 export async function aeHandoffAction(ticketId: string, actor: string, manager: boolean, input: unknown) {
-  await enabled();
-  await expireHandoffs();
   const body = bodyObject(input, ["action"]);
   const action = body.action as AeAction;
   if (!["claim","focus","resume","unresolved","cancel","release","heartbeat"].includes(action)) {
     throw new BrowserWorkerQueueError(400, "Invalid AE action");
   }
+  if (action === "claim") await enabled();
+  else if (action !== "cancel" && action !== "unresolved") await enabled(true);
+  uuid(ticketId, "handoff ticket"); uuid(actor, "AE");
+  await expireHandoffs();
+  const newResumeEnabled = action === "resume" && await isAutomationEffective("ae_live_handoff");
   if (action === "cancel" || action === "unresolved") {
     const reason = action === "cancel" ? "parked_cancelled" : "parked_unresolved";
     const parked = await queryOne<{ id: string; status: string }>(`WITH closed AS (
@@ -293,6 +308,7 @@ export async function aeHandoffAction(ticketId: string, actor: string, manager: 
         FROM browser_handoff_tickets t,applications a
         WHERE t.id=$1 AND t.request_id=q.id AND a.id=q.application_id
           AND t.status='parked' AND t.reason='captcha_required' AND q.status='parked'
+          AND ${TICKET_BOUND}
           AND ($3::boolean OR a.assigned_to_user_id IS NULL OR a.assigned_to_user_id=$2)
         RETURNING t.id,q.id AS request_id
       ), changed AS (
@@ -307,14 +323,15 @@ export async function aeHandoffAction(ticketId: string, actor: string, manager: 
   }
   // A parked CAPTCHA is resumed only by a staff action. The old worker lease
   // stays invalid; the next claim receives a new token for the same snapshot.
-  if (action === "resume") {
+  if (newResumeEnabled) {
     const parked = await queryOne<{ id: string; status: string }>(`WITH resumed_job AS (
         UPDATE browser_worker_queue_jobs q SET status='queued',parked_resume_pending=true,
           pickup_after=now(),lease_token_hash=NULL,lease_expires_at=NULL
         FROM browser_handoff_tickets t,applications a
         WHERE t.id=$1 AND t.request_id=q.id AND a.id=q.application_id
           AND t.status='parked' AND t.reason='captcha_required' AND t.deadline_at>now()
-          AND q.status='parked' AND q.queue_lane='ai_apply'
+          AND q.status='parked' AND q.queue_lane='ai_apply' AND ${TICKET_BOUND}
+          AND EXISTS (SELECT 1 FROM browser_worker_queue_workers w WHERE w.id=q.worker_id AND w.revoked_at IS NULL)
           AND ($3::boolean OR a.assigned_to_user_id IS NULL OR a.assigned_to_user_id=$2)
           AND NOT EXISTS (SELECT 1 FROM browser_worker_submission_attempts s WHERE s.application_id=a.id)
         RETURNING q.id
@@ -341,6 +358,8 @@ export async function aeHandoffAction(ticketId: string, actor: string, manager: 
        FROM browser_worker_queue_jobs q,applications a
        WHERE t.id=$1 AND q.id=t.request_id AND a.id=q.application_id
          AND q.status='leased' AND q.lease_expires_at>now() AND t.deadline_at>now()
+         AND ${TICKET_BOUND}
+         AND EXISTS (SELECT 1 FROM browser_worker_queue_workers w WHERE w.id=q.worker_id AND w.revoked_at IS NULL)
          AND ($3::boolean OR a.assigned_to_user_id IS NULL OR a.assigned_to_user_id=$2)
          AND ($5='claim' OR (t.ae_lease_expires_at IS NOT NULL AND t.ae_lease_expires_at>now()))
          AND (($5='claim' AND t.status='queued')
@@ -355,6 +374,8 @@ export async function aeHandoffAction(ticketId: string, actor: string, manager: 
        SELECT id,'ae',$2,$5,status FROM changed RETURNING id
      ) SELECT id,status FROM changed`,
     [uuid(ticketId, "handoff ticket"), uuid(actor, "AE"), manager, target, action]);
-  if (!row) throw new BrowserWorkerQueueError(409, "Ticket is no longer available to you. Refresh the desk.");
+  if (!row) throw new BrowserWorkerQueueError(409, action === "resume" && !newResumeEnabled
+    ? "New handoffs and parked resumes are disabled or paused. Existing owned live work may finish or park."
+    : "Ticket is no longer available to you. Refresh the desk.");
   return { ticketId: row.id, status: row.status };
 }

@@ -266,7 +266,7 @@ export default function AeAssistPage() {
     {error && <p className={styles.error} role="alert">{error}</p>}
     {notice && <p className={styles.notice} role="status">{notice}</p>}
     {suggestionError && <p className={styles.error} role="alert">{suggestionError}</p>}
-    {desk && !desk.enabled && <p className={styles.notice} role="status">Live browser assistance is disabled here. Assigned AE review and application tickets remain available below.</p>}
+    {desk && !desk.enabled && <p className={styles.notice} role="status">New live browser assistance is disabled or paused. Existing sessions can still close or park; paused sessions may finish. Assigned AE review and application tickets remain available below.</p>}
     <section className={styles.section} aria-label="AI Apply agent suggestions">
       <div className={styles.heading}><h2>Agent suggestions</h2><span>{suggestions.length} waiting</span></div>
       <p className={styles.help}>Accepting an answer match saves that candidate-scoped answer and rechecks its ticket. Accepting a draft opens the existing answer form with its sources for review. Final Apply remains manual.</p>
@@ -354,10 +354,10 @@ export default function AeAssistPage() {
           {held && <p className={styles.meta}>Claimed by {ticket.ae_name || "another AE"}.</p>}
           <div className={styles.actions}>
             <Link href={`/application-queue?applicationId=${encodeURIComponent(ticket.application_id)}`}>Review application</Link>
-            {ticket.status === "parked" && !held && <button disabled={busyRow} onClick={() => void action(ticket,"resume")}>Challenge done, resume ticket</button>}
+            {ticket.status === "parked" && !held && <button disabled={busyRow || !desk.enabled} onClick={() => void action(ticket,"resume")}>Challenge done, resume ticket</button>}
             {ticket.status === "parked" && !held && <button className={styles.secondary} disabled={busyRow} onClick={() => void action(ticket,"unresolved")}>Mark unresolved</button>}
             {ticket.status === "parked" && !held && <button className={styles.secondary} disabled={busyRow} onClick={() => void action(ticket,"cancel")}>Move to manual application</button>}
-            {!ticket.ae_user_id && ticket.status === "queued" && <button disabled={busyRow} onClick={() => void action(ticket,"claim")}>Claim & open live tab</button>}
+            {!ticket.ae_user_id && ticket.status === "queued" && <button disabled={busyRow || !desk.enabled} onClick={() => void action(ticket,"claim")}>Claim & open live tab</button>}
             {mine && ticket.status === "claimed" && <button disabled={busyRow} onClick={() => void action(ticket,"focus")}>Open live tab</button>}
             {mine && ticket.status === "focused" && ticket.phase === "gate" && <button disabled={busyRow} onClick={() => void action(ticket,"resume")}>Done, verify & resume</button>}
             {mine && ticket.status === "claimed" && <button className={styles.secondary} disabled={busyRow} onClick={() => void action(ticket,"release")}>Release</button>}
