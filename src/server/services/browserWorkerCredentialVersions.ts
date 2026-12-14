@@ -1,5 +1,5 @@
 import { query, queryOne } from "@/server/db/neon";
-import { pruneEmployerCredentialHistoryKeepingVersionSql } from "./employerCredentialHistory";
+import { pruneEmployerCredentialHistorySql } from "./employerCredentialHistory";
 
 type LeaseIdentity = { id: string; candidate_id: string; application_id: string; worker_id: string };
 type LegacyCredential = { login_email: string; encrypted_password: string; state: "pending" | "confirmed" };
@@ -7,6 +7,8 @@ type VersionedCredential = LegacyCredential & { id: string; source: string };
 
 /** Give the existing worker vault entry an opaque version identity before exposing it to a lease.
  * The idempotency key hashes ciphertext, never plaintext. Repeated reads preserve rejection state.
+ * Existing latest-confirmed history pruning remains authoritative. The caller
+ * refuses decryption if this legacy identity is pruned in favor of newer history.
  * Existing worker save/sign-up and account ledger behavior stays unchanged.
  */
 export async function materializeWorkerCredentialVersion(job: LeaseIdentity, origin: string, record: LegacyCredential) {
@@ -25,6 +27,6 @@ export async function materializeWorkerCredentialVersion(job: LeaseIdentity, ori
      RETURNING id,source,login_email,encrypted_password,state`,
     [job.candidate_id,job.application_id,job.worker_id,job.id,origin,record.login_email,record.encrypted_password,record.state]);
   if (!version || !["pending","confirmed"].includes(version.state)) return null;
-  await query(pruneEmployerCredentialHistoryKeepingVersionSql,[job.candidate_id,origin,version.id]);
+  await query(pruneEmployerCredentialHistorySql,[job.candidate_id,origin]);
   return version as VersionedCredential;
 }

@@ -12,11 +12,3 @@ export const pruneEmployerCredentialHistorySql = `
     (r.state='confirmed' AND r.state_rank>1) OR
     (r.state<>'confirmed' AND r.state_rank>2)
   )`;
-
-// The legacy worker vault is authoritative for the entry being served now.
-// Keep that version within the same one-confirmed/two-other cap so a read cannot
-// delete its own returned identity before recording retrieval evidence.
-export const pruneEmployerCredentialHistoryKeepingVersionSql = pruneEmployerCredentialHistorySql.replace(
-  "ORDER BY CASE WHEN state='confirmed'",
-  "ORDER BY CASE WHEN id=$3::uuid THEN 0 ELSE 1 END, CASE WHEN state='confirmed'",
-);

@@ -20,7 +20,11 @@ The system SHALL provide a stable legacy worker version identity and SHALL fail 
 
 #### Scenario: Historical confirmed versions exist
 - **WHEN** the currently selected legacy credential is materialized
-- **THEN** retention keeps its returned version within the one-confirmed/two-other cap
+- **THEN** retention keeps the latest confirmed version and two other versions; stale legacy retrieval returns a controlled conflict before decryption instead of deleting newer confirmed history
+
+#### Scenario: Verified reset conflicts with legacy vault
+- **WHEN** an older legacy credential is retrieved after a newer confirmed worker reset with a completed recovery link exists
+- **THEN** the reset credential and recovery link remain unchanged, and stale legacy retrieval returns a controlled conflict before decryption
 
 #### Scenario: Version removed before retrieval audit
 - **WHEN** concurrent history pruning deletes the selected version

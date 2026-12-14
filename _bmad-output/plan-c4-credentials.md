@@ -2,7 +2,7 @@
 title: C4 credential reuse and explicit rejection
 type: fix
 created: '2026-12-14'
-status: done
+status: in-progress
 baseline_revision: d5f7b0267ffa26bd7cfa10f01d9c0dfe67f7139e
 worker_baseline_revision: 249aa6880ae3bea27152063c46397f81887ba732
 route: full
@@ -18,7 +18,7 @@ The owner requested all remaining Day 1-2 engineering and local synthetic labs i
 
 Only pending AE credentials were invalidated. Confirmed versions and the legacy worker vault did not participate. Keep existing sign-up/save/ledger behavior. Materialize the current legacy ciphertext as an opaque worker_signup version on retrieval, with a ciphertext-derived idempotency key, then return the existing optional versionId/source fields. Require current request/worker/candidate/site retrieval evidence before accepting an outcome, including reuse from an older application. Invalidation clears confirmed_at, records an audit and deletes only an exactly matching legacy mirror. Missing/changed versions fail closed before decryption. No passwords enter list/save responses, logs, prompts or notices; the private no-store active-lease GET intentionally supplies the worker password.
 
-The existing retention rule is one confirmed plus two nonconfirmed versions, not indiscriminately the newest three. Legacy materialization retains the currently served version within that cap. Worker/recovery capture history is not retroactively reconstructed; materialization is on retrieval. An older server that omits versionId cannot support version invalidation through this client; it still stops on explicit rejection.
+The existing retention rule is one confirmed plus two nonconfirmed versions, not indiscriminately the newest three. Legacy materialization uses the original latest-confirmed ranking. A stale legacy version pruned in favor of newer confirmed history produces controlled 409 before decryption; newer history is not deleted to serve it. Worker/recovery capture history is not retroactively reconstructed; materialization is on retrieval. An older server that omits versionId cannot support version invalidation through this client; it still stops on explicit rejection.
 
 ## Tests and acceptance
 
@@ -30,8 +30,16 @@ The existing retention rule is one confirmed plus two nonconfirmed versions, not
 
 ## Review log
 
-Independent review found P1: pruning could remove the returned legacy version before its audit. A deterministic PostgreSQL test failed with FK violation. The preserving-retention variant now keeps that identity within the existing cap. Review also identified a concurrent-pruner window. A second deterministic hook deletes the version before audit; audit now selects/locks the current version while inserting, and missing/invalidated versions return controlled409 before decryption. Both regressions passed after repair. A concurrent deletion after a successful read can still cause a later outcome to conflict; that is a safe retry/escalation, never silent invalidation of a different version.
+Independent review found P1: pruning could remove the returned legacy version before its audit. A deterministic PostgreSQL test failed with FK violation. An initial served-identity prioritizing variant was added, but final cross-flow review proved it could delete a newer verified worker_reset and NULL its completed recovery link. The variant is now removed; the original latest-confirmed policy remains, with a controlled 409 for stale legacy retrieval. Review also identified a concurrent-pruner window. A second deterministic hook deletes the version before audit; audit now selects/locks the current version while inserting, and missing/invalidated versions return controlled 409 before decryption. Both regressions passed after repair. A concurrent deletion after a successful read can still cause a later outcome to conflict; that is a safe retry/escalation, never silent invalidation of a different version.
 
 ## Verification boundaries
 
 browserWorkerCredentialRejectionLocalDb uses actual PostgreSQL credential SQL with an explicitly injected active-lease boundary, so it is not READY/BOUND qualification. Existing queue/routing suites separately verify real lease/Ready/PDF/profile checks. EC-51 cases use real route/claim/result/projection services against throwaway PostgreSQL. Worker DOM tests intercept all traffic and exercise the real adapter. Root coordinates serial broad gates after source freeze. Raw evidence lives in tmp/day12-remainder/c4-*.
+
+## Final cross-flow correction
+
+Two deterministic RED cases proved that the served-identity priority deleted newer confirmed worker history and a verified worker_reset with a completed recovery link. The test fixture loads real migration 177 and its ON DELETE SET NULL foreign key; lease/crypto injection remains explicit. Restore only original pruning; leave getter selection and Day 3 recovery policy unchanged. Both conflict cases now assert 409 before decrypt and preserve the newer credential/link. Full changed SQL file 11 plus old vault 2 passed, zero skips/failures; logs c4-crossflow-red.log and c4-crossflow-green.log.
+
+- [x] Reproduce newer-history/reset-link regression, restore original latest-confirmed pruning and verify 13 focused cases.
+- [x] Parent scoped review and corrected-source serial gates: unit 3,041 passed/452 skipped/0 failed; 27 local DB suites 390 passed/1 owner-blocked browser skip/0 failed; typecheck and scoped lint exit 0. Logs: post-crossflow-unit, post-crossflow-db, post-crossflow-typecheck.log, post-crossflow-lint.log.
+- [ ] Parent records the separate local follow-up commit. No push/deploy or main database writes.

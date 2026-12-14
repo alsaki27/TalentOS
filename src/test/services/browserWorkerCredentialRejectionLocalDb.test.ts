@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Client } from "pg";
 import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from "vitest";
-const state = vi.hoisted(() => ({ client: null as Client | null, job: {} as Record<string, unknown>, beforeAudit: null as (() => Promise<void>) | null }));
+const state = vi.hoisted(() => ({ client: null as Client | null, job: {} as Record<string, unknown>, beforeAudit: null as (() => Promise<void>) | null, decrypt: vi.fn() }));
 vi.mock("@/server/db/neon", () => ({
   query: async (s: string, v: unknown[]) => {
     if (s.includes("INSERT INTO candidate_employer_credential_version_events") && state.beforeAudit) {
@@ -21,7 +21,7 @@ vi.mock("@/server/db/neon", () => ({
 }));
 vi.mock("@/server/security/secretCrypto", () => ({
   isEncryptionAvailable: () => true, encryptSecret: async () => "enc:synthetic-ciphertext",
-  decryptSecret: async () => "Synthetic!Password-42",
+  decryptSecret: state.decrypt,
 }));
 import { getBrowserWorkerCredential, recordBrowserWorkerCredentialOutcome } from "@/server/services/browserWorkerQueueService";
 
@@ -40,7 +40,7 @@ describe.skipIf(!local)("C4 credential state SQL under an injected active lease 
       CREATE TABLE profiles(user_id uuid PRIMARY KEY); CREATE TABLE extension_api_keys(id uuid PRIMARY KEY);
       CREATE TABLE candidates(id uuid PRIMARY KEY); CREATE TABLE applications(id uuid PRIMARY KEY);
       CREATE TABLE browser_worker_queue_workers(id uuid PRIMARY KEY); CREATE TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY);`);
-    for (const file of ["163_candidate_employer_account_ledger", "168_candidate_employer_credentials", "171_ae_employer_credential_versions"])
+    for (const file of ["163_candidate_employer_account_ledger", "168_candidate_employer_credentials", "171_ae_employer_credential_versions", "177_employer_account_recovery"])
       await state.client.query(await readFile("sql/neon_fixes/"+file+".sql", "utf8"));
     await state.client.query("INSERT INTO profiles VALUES($1);", [actor]);
     await state.client.query("INSERT INTO candidates VALUES($1);", [candidate]);
@@ -52,7 +52,9 @@ describe.skipIf(!local)("C4 credential state SQL under an injected active lease 
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
   });
   beforeEach(async () => {
-    await state.client!.query("DELETE FROM candidate_employer_credential_version_events; DELETE FROM candidate_employer_credential_versions; DELETE FROM candidate_employer_credentials; DELETE FROM candidate_employer_credential_events;");
+    state.decrypt.mockReset().mockResolvedValue("Synthetic!Password-42");
+    state.beforeAudit=null;
+    await state.client!.query("DELETE FROM employer_account_recovery_requests; DELETE FROM candidate_employer_credential_version_events; DELETE FROM candidate_employer_credential_versions; DELETE FROM candidate_employer_credentials; DELETE FROM candidate_employer_credential_events;");
   });
   afterAll(async () => {
     if (state.client) { await state.client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await state.client.end(); }
@@ -88,18 +90,39 @@ describe.skipIf(!local)("C4 credential state SQL under an injected active lease 
     expect((await state.client!.query("SELECT state FROM candidate_employer_credential_versions WHERE id=$1", [version])).rows[0].state).toBe("invalid");
     expect((await state.client!.query("SELECT count(*)::int n FROM candidate_employer_credential_version_events WHERE version_id=$1 AND action='credential_invalidated'", [version])).rows[0].n).toBe(1);
   });
-  it("retains the returned legacy version when newer confirmed worker history exists", async () => {
+  it("refuses stale legacy retrieval while preserving newer confirmed worker history", async () => {
     await state.client!.query(`INSERT INTO candidate_employer_credentials(candidate_id,portal_origin,login_email,encrypted_password,state,confirmed_at,created_by_worker_id)
       VALUES($1,$2,'candidate@example.test','enc:synthetic-ciphertext','confirmed',now()-interval '2 days',$3)`,[candidate,origin,worker]);
-    await state.client!.query(`INSERT INTO candidate_employer_credential_versions
+    const newer=(await state.client!.query(`INSERT INTO candidate_employer_credential_versions
       (candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,created_by_worker_id,worker_request_id,idempotency_key,confirmed_at)
-      VALUES($1,$2,$3,'candidate@example.test','enc:newer-history','worker_signup','confirmed',$4,$5,$6,now())`,
-      [candidate,application,origin,worker,requestId,randomUUID()]);
-    const read = await getBrowserWorkerCredential(request, requestId, origin);
-    expect(read.credential).toMatchObject({versionId: expect.any(String),source:"worker_signup",state:"confirmed"});
-    expect((await state.client!.query("SELECT encrypted_password FROM candidate_employer_credential_versions WHERE id=$1",[read.credential!.versionId])).rows)
-      .toEqual([{encrypted_password:"enc:synthetic-ciphertext"}]);
+      VALUES($1,$2,$3,'candidate@example.test','enc:newer-history','worker_signup','confirmed',$4,$5,$6,now()) RETURNING id`,
+      [candidate,application,origin,worker,requestId,randomUUID()])).rows[0].id;
+    let rejected: unknown;
+    try { await getBrowserWorkerCredential(request,requestId,origin); } catch(error) { rejected=error; }
+    expect((await state.client!.query("SELECT id,encrypted_password,state FROM candidate_employer_credential_versions WHERE id=$1",[newer])).rows)
+      .toEqual([{id:newer,encrypted_password:"enc:newer-history",state:"confirmed"}]);
+    expect(rejected).toMatchObject({status:409});
+    expect(state.decrypt).not.toHaveBeenCalled();
     expect((await state.client!.query("SELECT count(*)::int n FROM candidate_employer_credential_versions WHERE candidate_id=$1 AND state='confirmed'",[candidate])).rows[0].n).toBe(1);
+  });
+  it("preserves a verified worker reset and completed recovery link when legacy vault retrieval conflicts", async () => {
+    await state.client!.query(`INSERT INTO candidate_employer_credentials(candidate_id,portal_origin,login_email,encrypted_password,state,confirmed_at,created_by_worker_id)
+      VALUES($1,$2,'candidate@example.test','enc:legacy-before-reset','confirmed',now()-interval '2 days',$3)`,[candidate,origin,worker]);
+    // Seed the persisted post-verification state produced by accountRecoveryBroker.
+    // The active lease remains injected; this is not a Day 3 recovery/READY qualification.
+    const reset=await seedVersion("worker_reset","confirmed");
+    await state.client!.query("UPDATE candidate_employer_credential_versions SET encrypted_password='enc:verified-reset' WHERE id=$1",[reset]);
+    const recovery=(await state.client!.query(`INSERT INTO employer_account_recovery_requests
+      (candidate_id,application_id,request_id,worker_id,portal_origin,login_email,kind,state,lease_token_hash,credential_version_id,completed_at)
+      VALUES($1,$2,$3,$4,$5,'candidate@example.test','password_reset','completed',repeat('a',64),$6,now()) RETURNING id`,
+      [candidate,application,requestId,worker,origin,reset])).rows[0].id;
+    let rejected: unknown;
+    try { await getBrowserWorkerCredential(request,requestId,origin); } catch(error) { rejected=error; }
+    const retained=(await state.client!.query(`SELECT r.credential_version_id,v.state,v.encrypted_password
+      FROM employer_account_recovery_requests r LEFT JOIN candidate_employer_credential_versions v ON v.id=r.credential_version_id WHERE r.id=$1`,[recovery])).rows[0];
+    expect(retained).toEqual({credential_version_id:reset,state:"confirmed",encrypted_password:"enc:verified-reset"});
+    expect(rejected).toMatchObject({status:409});
+    expect(state.decrypt).not.toHaveBeenCalled();
   });
   it("allows same-candidate/site reuse from an older ticket only with current worker retrieval evidence", async () => {
     const priorApp = randomUUID(); await state.client!.query("INSERT INTO applications VALUES($1)", [priorApp]);

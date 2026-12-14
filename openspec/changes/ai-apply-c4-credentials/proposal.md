@@ -4,7 +4,7 @@ Explicit password rejection currently invalidates only pending AE credentials. C
 
 # What Changes
 
-Use existing version storage to identify legacy worker credentials on retrieval. Bind outcomes to current lease retrieval evidence, invalidate only the returned candidate/site/version on explicit rejection, and preserve the three-version cap without deleting the served version. Add named account-reason routing tests.
+Use existing version storage to identify legacy worker credentials on retrieval. Bind outcomes to current lease retrieval evidence, invalidate only the returned candidate/site/version on explicit rejection, and preserve the original latest-confirmed plus two-other cap and refuse stale legacy retrieval before decryption when its version is pruned. Add named account-reason routing tests.
 
 # Capabilities
 
