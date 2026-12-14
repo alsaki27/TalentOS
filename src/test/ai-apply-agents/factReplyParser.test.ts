@@ -53,6 +53,12 @@ describe("candidate email fact reply parser", () => {
       .toEqual({ reject: "missing_question_status" });
   });
 
+  it("accepts a reply that explicitly leaves every pending question unanswered", () => {
+    const unanswered = { answers:[],unanswered:["work_auth","start_date"] };
+    expect(parseFactReply(JSON.stringify(unanswered))).toEqual(unanswered);
+    expect(guardFactReply(unanswered, { ...input,replyText:"I am not sure yet." })).toEqual(unanswered);
+  });
+
   it("parses strict JSON and strips quoted history before the model input", () => {
     expect(parseFactReply("{}" )).toEqual({ error: "invalid_shape" });
     const raw = "I can start May 1.\n\nOn Tuesday, someone wrote:\n> I can start April 1.\n> Are you authorized?";

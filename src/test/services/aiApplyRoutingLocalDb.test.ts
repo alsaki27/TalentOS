@@ -14,7 +14,7 @@ vi.mock("@/server/services/automationControls", () => ({
   dbPilotEnrollmentActiveCached: () => false,
 }));
 import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService";
-import { browserQueueSnapshotSql, claimBrowserQueueJob, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
+import { browserQueueSnapshotSql, claimBrowserQueueJob, getBrowserQueueFacts, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
 import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, resetAiApplyActivity, resetAllAiApplyActivities, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { applicationUpdateStatement, APPROVED_RESUME_PDF_JOIN, updateApplication } from "@/server/repositories/applicationsRepository";
 import { aiApplyDetails, aiApplyDetailsJoins, aiApplyHistoryVisible, aiApplyOwnsTicket, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
@@ -22,6 +22,7 @@ import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
 import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
 import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { applicationQuestionKey } from "@/lib/candidateApplicationFacts";
 import { approveAiTicketAnswer, getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
 import { getApprovedApplicationAnswers, listCandidateApplicationFacts, listMissingApplicationQuestions } from "@/server/services/candidateApplicationFactsService";
 import { completeAiApplyHandoff, recoverForPollingPc, resumeAnsweredAiRuns } from "@/server/services/aiApplyStaffRecovery";
@@ -965,12 +966,13 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }
   });
 
-  async function resetFixture(reason = "unsupported_open_control", terminal = true, jobUrl = "https://www.linkedin.com/jobs/view/12345/", ats = false) {
+  async function resetFixture(reason = "unsupported_open_control", terminal = true, jobUrl = "https://www.linkedin.com/jobs/view/12345/", ats = false,
+    existing?: { owner: string; pc: string; workerKey: string }) {
     const client = db.client!;
-    const owner = randomUUID(), posting = randomUUID(), ticket = randomUUID(), pc = randomUUID();
+    const owner = existing?.owner ?? randomUUID(), posting = randomUUID(), ticket = randomUUID(), pc = existing?.pc ?? randomUUID();
     const version = randomUUID(), exportId = randomUUID(), lane = randomUUID();
-    const workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
-    await client.query("INSERT INTO candidates VALUES($1,'active','applying','Reset candidate')", [owner]);
+    const workerKey = existing?.workerKey ?? "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+    if (!existing) await client.query("INSERT INTO candidates VALUES($1,'active','applying','Reset candidate')", [owner]);
     await client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Reset employer','Engineer',$2,null,true)", [posting,jobUrl]);
     await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
         tailored_resume_version_id,ae_reviewed_at,ae_reviewed_by_user_id)
@@ -979,7 +981,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await client.query("INSERT INTO target_jobs VALUES($1,$2,$3)", [lane,owner,posting]);
     await client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')", [version,owner,ticket,posting,lane]);
     await client.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'reset.pdf',now(),now())", [exportId,ticket,version,"c".repeat(64)]);
-    await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
+    if (!existing) await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
         advertised_candidate_ids,browser_submission_origins,ats_preparation_origins)
       VALUES($1,'Reset PC',$2,$3,ARRAY[$4::uuid],$5::text[],$6::text[])`,
     [pc,createHash("sha256").update(workerKey).digest("hex"),actor,owner,
@@ -1241,6 +1243,173 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", undefined);
       vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", undefined);
     }
+  });
+
+  const questionLoopOrigin = "https://job-boards.greenhouse.io";
+  const questionLoopQuestion = "Can you work weekends?";
+  type QuestionLoopFixture = Awaited<ReturnType<typeof resetFixture>>;
+  const questionLoopRequest = (f: QuestionLoopFixture, leaseToken?: string) => new Request("http://127.0.0.1/question-loop", {
+    headers: { Authorization: "Bearer " + f.workerKey, ...(leaseToken ? { "x-browser-worker-lease": leaseToken } : {}) },
+  });
+  const questionLoopInput = (f: QuestionLoopFixture) => ({
+    profiles: [{ candidateId: f.owner, profileRef: f.owner, profileVersion: "question-loop-profile" }],
+    browserSubmissionOrigins: [], atsPreparationOrigins: [questionLoopOrigin], atsPreparationOnly: true,
+  });
+  const reportQuestionLoop = (f: QuestionLoopFixture, claim: NonNullable<Awaited<ReturnType<typeof pollResetPool>>>) =>
+    recordBrowserQueueResult(questionLoopRequest(f, claim.leaseToken), claim.requestId, {
+      status: "needs_human", reason: "missing_required_answers", missingQuestions: [questionLoopQuestion],
+    });
+  const questionLoopPoll = (f: QuestionLoopFixture) => claimBrowserQueueJob(questionLoopRequest(f), questionLoopInput(f));
+  const questionLoopState = async (tickets: string[]) => (await db.client!.query(`SELECT id,application_stage,ae_stage,applied_at,ae_applied_at,
+    (SELECT count(*)::int FROM browser_worker_submission_attempts t WHERE t.application_id=a.id) AS submissions
+    FROM applications a WHERE id=ANY($1::uuid[]) ORDER BY id`, [tickets])).rows;
+  async function withQuestionLoopAts(run: (fixtures: QuestionLoopFixture[]) => Promise<void>) {
+    const fixtures: QuestionLoopFixture[] = [];
+    const unrelated = async () => (await db.client!.query(`SELECT to_jsonb(a) AS application,
+      (SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY q.id),'[]'::jsonb) FROM browser_worker_queue_jobs q WHERE q.application_id=a.id) AS runs
+      FROM applications a WHERE a.id=$1`, [app])).rows;
+    const untouched = await unrelated();
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal: "greenhouse", origin: questionLoopOrigin }]));
+    try { await run(fixtures); expect(await unrelated()).toEqual(untouched); }
+    finally {
+      // These scenarios must not become input to the later shared bulk-reset fixtures.
+      for (const f of fixtures) {
+        await db.client!.query("DELETE FROM applications WHERE id=$1", [f.ticket]);
+        await db.client!.query("DELETE FROM notifications WHERE entity_id=$1", [f.ticket]);
+        await db.client!.query("DELETE FROM application_resume_exports WHERE application_id=$1", [f.ticket]);
+        await db.client!.query("DELETE FROM application_resume_versions WHERE id=$1", [f.version]);
+        await db.client!.query("DELETE FROM target_jobs WHERE id=$1", [f.lane]);
+        await db.client!.query("DELETE FROM jobs WHERE id=$1", [f.posting]);
+      }
+      for (const f of fixtures) {
+        await db.client!.query("DELETE FROM browser_worker_queue_workers WHERE id=$1", [f.pc]);
+        await db.client!.query("DELETE FROM candidates WHERE id=$1", [f.owner]);
+      }
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", undefined);
+    }
+  }
+  const seedQuestionLoopAnswer = (f: QuestionLoopFixture, reviewedAt: string) => db.client!.query(`INSERT INTO candidate_application_facts
+    (candidate_id,section,question,question_key,value_kind,disposition,answer_value,source_kind,source_ref,
+      created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
+    VALUES($1,'Screening',$2,$3,'boolean','known','true'::jsonb,'document','synthetic-question-loop',$4,'approved',$4,$5::timestamptz)`,
+  [f.owner, questionLoopQuestion, applicationQuestionKey(questionLoopQuestion), actor, reviewedAt]);
+
+  it.each([
+    ["older than", -1000],
+    ["equal to", 0],
+  ])("EC-62 refuses an approved answer %s the stop report without a fresh request or lease", async (_relation, offsetMs) => {
+    await withQuestionLoopAts(async fixtures => {
+      const f = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/62", true);
+      fixtures.push(f);
+      const claim = (await questionLoopPoll(f))!;
+      expect(await reportQuestionLoop(f, claim)).toMatchObject({ duplicate: false });
+      // Approved historical facts are deliberately seeded before/equal to the later worker report.
+      // PostgreSQL text preserves microseconds, so the equality case is exactly equal, not Date-truncated.
+      const reviewedAt = (await db.client!.query(`SELECT (completed_at+$2::integer*interval '1 millisecond')::text AS at
+        FROM browser_worker_queue_jobs WHERE id=$1`, [f.run, offsetMs])).rows[0].at;
+      await seedQuestionLoopAnswer(f, reviewedAt);
+      expect((await db.client!.query(`SELECT f.reviewed_at=q.completed_at AS equal,f.reviewed_at<q.completed_at AS older
+        FROM candidate_application_facts f JOIN browser_worker_queue_jobs q ON q.candidate_id=f.candidate_id WHERE q.id=$1`, [f.run])).rows)
+        .toEqual([{ equal: offsetMs === 0, older: offsetMs < 0 }]);
+      const original = await f.oldRun(), state = await questionLoopState([f.ticket]);
+      expect(await getApprovedApplicationAnswers(f.owner, f.posting, [questionLoopQuestion]))
+        .toMatchObject({ answers: { [questionLoopQuestion]: "Yes" } });
+      expect(await resumeAnsweredAiRuns(f.owner, f.pc, undefined, [questionLoopOrigin])).toBe(false);
+      expect(await recoverForPollingPc(questionLoopRequest(f), questionLoopInput(f))).toBe(false);
+      expect(await questionLoopPoll(f)).toBeNull();
+      expect(await f.oldRun()).toEqual(original);
+      expect((await db.client!.query("SELECT id,status FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows)
+        .toEqual([{ id: f.run, status: "needs_human" }]);
+      expect(await questionLoopState([f.ticket])).toEqual(state);
+      expect(state[0]).toMatchObject({ application_stage: "ready_for_application", ae_stage: "ready_for_application", submissions: 0 });
+    });
+  });
+
+  it("EC-62 resumes once after a strictly newer canonical approval and returns its approved answer on the fresh lease", async () => {
+    await withQuestionLoopAts(async fixtures => {
+      const f = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/620", true);
+      fixtures.push(f);
+      const stopped = (await questionLoopPoll(f))!;
+      await reportQuestionLoop(f, stopped);
+      const original = await f.oldRun(), state = await questionLoopState([f.ticket]);
+      expect(await recoverForPollingPc(questionLoopRequest(f), questionLoopInput(f))).toBe(false);
+      // This calls the real approval service and its real afterAiAnswerApproval recovery, not a callback mock.
+      expect(await approveAiTicketAnswer(f.ticket, actor, { question: questionLoopQuestion, valueType: "boolean", answer: true }))
+        .toEqual({ approved: true });
+      const facts = await listCandidateApplicationFacts(f.owner);
+      expect(facts).toHaveLength(1);
+      expect((await db.client!.query(`SELECT f.reviewed_at>q.completed_at AS newer FROM candidate_application_facts f,
+        browser_worker_queue_jobs q WHERE f.id=$1 AND q.id=$2`, [facts[0].id, f.run])).rows).toEqual([{ newer: true }]);
+      const queued = (await db.client!.query("SELECT id,status,worker_id,attempt FROM browser_worker_queue_jobs WHERE application_id=$1 AND id<>$2", [f.ticket, f.run])).rows;
+      expect(queued).toEqual([{ id: expect.any(String), status: "queued", worker_id: f.pc, attempt: 0 }]);
+      expect(await resumeAnsweredAiRuns(f.owner, f.pc, undefined, [questionLoopOrigin])).toBe(false);
+      const fresh = (await questionLoopPoll(f))!;
+      expect(fresh).toMatchObject({ requestId: queued[0].id, manifest: { applicationId: f.ticket, candidateId: f.owner } });
+      expect(fresh.requestId).not.toBe(f.run);
+      expect(fresh.leaseToken).not.toBe(stopped.leaseToken);
+      expect(await getBrowserQueueFacts(questionLoopRequest(f, fresh.leaseToken), fresh.requestId)).toMatchObject({
+        answers: { [questionLoopQuestion]: "Yes" }, evidence: { [questionLoopQuestion]: { factId: facts[0].id, revision: 1 } },
+      });
+      expect(await questionLoopPoll(f)).toBeNull();
+      expect(await f.oldRun()).toEqual(original);
+      expect(await questionLoopState([f.ticket])).toEqual(state);
+      expect(state[0]).toMatchObject({ application_stage: "ready_for_application", ae_stage: "ready_for_application", submissions: 0 });
+    });
+  });
+
+  it("EC-63 recovers the oldest report before insertion order and queues only one held run per worker-scoped request", async () => {
+    await withQuestionLoopAts(async fixtures => {
+      const insertedFirst = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/631", true);
+      fixtures.push(insertedFirst);
+      // Keep the first inserted run queued until after the second run reports its stop.
+      await db.client!.query("UPDATE browser_worker_queue_jobs SET pickup_after=now()+interval '1 day' WHERE id=$1", [insertedFirst.run]);
+      const oldestReport = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/632", true, insertedFirst);
+      fixtures.push(oldestReport);
+      // Both held runs belong to the same registered candidate/PC, with distinct job/PDF bindings.
+      const olderClaim = (await questionLoopPoll(insertedFirst))!;
+      expect(olderClaim.requestId).toBe(oldestReport.run);
+      await reportQuestionLoop(insertedFirst, olderClaim);
+      await db.client!.query("UPDATE browser_worker_queue_jobs SET pickup_after=now() WHERE id=$1", [insertedFirst.run]);
+      const laterClaim = (await questionLoopPoll(insertedFirst))!;
+      expect(laterClaim.requestId).toBe(insertedFirst.run);
+      await reportQuestionLoop(insertedFirst, laterClaim);
+      expect((await db.client!.query(`SELECT first.created_at<oldest.created_at AS inserted_first,
+        oldest.completed_at<first.completed_at AS reported_first FROM browser_worker_queue_jobs first,
+        browser_worker_queue_jobs oldest WHERE first.id=$1 AND oldest.id=$2`, [insertedFirst.run, oldestReport.run])).rows)
+        .toEqual([{ inserted_first: true, reported_first: true }]);
+      const reviewedAt = (await db.client!.query("SELECT (completed_at+interval '1 second')::text AS at FROM browser_worker_queue_jobs WHERE id=$1", [insertedFirst.run])).rows[0].at;
+      await seedQuestionLoopAnswer(insertedFirst, reviewedAt);
+      const originalFirst = await insertedFirst.oldRun(), originalOldest = await oldestReport.oldRun();
+      const ticketIds = fixtures.map(f => f.ticket), oldIds = fixtures.map(f => f.run);
+      const state = await questionLoopState(ticketIds);
+      const freshRuns = async () => (await db.client!.query(`SELECT id,application_id,status FROM browser_worker_queue_jobs
+        WHERE application_id=ANY($1::uuid[]) AND id<>ALL($2::uuid[]) ORDER BY created_at,id`, [ticketIds, oldIds])).rows;
+      expect(await recoverForPollingPc(questionLoopRequest(insertedFirst), questionLoopInput(insertedFirst))).toBe(true);
+      expect(await freshRuns()).toEqual([{ id: expect.any(String), application_id: oldestReport.ticket, status: "queued" }]);
+      expect(await insertedFirst.oldRun()).toEqual(originalFirst);
+      expect(await oldestReport.oldRun()).toEqual(originalOldest);
+      const firstLease = (await questionLoopPoll(insertedFirst))!;
+      expect(firstLease.manifest).toMatchObject({ applicationId: oldestReport.ticket, candidateId: insertedFirst.owner });
+      expect(await questionLoopPoll(insertedFirst)).toBeNull();
+      expect((await freshRuns()).filter(run => run.status === "leased")).toHaveLength(1);
+      // The terminal report frees the PC; a later recovery request can now queue the other held job.
+      await recordBrowserQueueResult(questionLoopRequest(insertedFirst, firstLease.leaseToken), firstLease.requestId,
+        { status: "needs_human", reason: "unsupported_portal_step" });
+      expect(await recoverForPollingPc(questionLoopRequest(insertedFirst), questionLoopInput(insertedFirst))).toBe(true);
+      expect((await freshRuns()).map(run => ({ application_id: run.application_id, status: run.status })))
+        .toEqual([{ application_id: oldestReport.ticket, status: "needs_human" }, { application_id: insertedFirst.ticket, status: "queued" }]);
+      const secondLease = (await questionLoopPoll(insertedFirst))!;
+      expect(secondLease.manifest).toMatchObject({ applicationId: insertedFirst.ticket, candidateId: insertedFirst.owner });
+      expect(secondLease.requestId).not.toBe(firstLease.requestId);
+      expect(await getBrowserQueueFacts(questionLoopRequest(insertedFirst, secondLease.leaseToken), secondLease.requestId))
+        .toMatchObject({ answers: { [questionLoopQuestion]: "Yes" } });
+      expect(await insertedFirst.oldRun()).toEqual(originalFirst);
+      expect(await oldestReport.oldRun()).toEqual(originalOldest);
+      expect(await questionLoopState(ticketIds)).toEqual(state);
+      expect(state.every(row => row.application_stage === "ready_for_application" && row.ae_stage === "ready_for_application" && row.submissions === 0)).toBe(true);
+    });
   });
 
   it("clears a reset ticket’s current questions while retaining old reports and accepting a new report", async () => {

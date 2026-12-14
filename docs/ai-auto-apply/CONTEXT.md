@@ -76,3 +76,9 @@ The owner also explicitly requested no code push. Keep changes and commits local
 ## Pickup-isolation follow-up (2026-12-14)
 
 The initial owner answer retained the NULL-policy manual pickup exception. The later owner request, "if possible fixes the recording its limitation also", authorizes a bounded fix. The new explicit per-poll `atsPreparationOnly` option and worker `TALENTOS_ATS_PREPARATION_ONLY=true` preserve existing absent/false behavior and add both server selection and local response validation. See [contract and operational limits](PREPARATION_ONLY_PICKUP.md). This supersedes the earlier record-only direction; it does not authorize a persisted mode/schema redesign or live activation. Final verification/commit evidence is recorded separately.
+
+## Current separate chunk: C2.1
+
+The owner explicitly started C2.1 question-loop coverage after the pickup chunk closed. Work is limited to named stale/equal approval and report-order regressions, synthetic worker stop/next-job/fresh-facts coverage, and existing no-reply/ambiguous-reply documentation. A real ATS contact probe stopped safely with missing_required_answers for Email address; the plan expects missing_verified_contact, the owner explicitly chose to keep it unchanged and document the distinction. Current runtime is preserved. No upload/Windows/CI repair, later chunk, push, deployment or live activation.
+
+C2.1 implementation/gates are now verified locally with test-only changes. Complete locally; owner explicitly chose to preserve the current ATS reason and document the distinction. See talentos-docs/C2.1_QUESTION_LOOP_2026-12-14.md. No later chunk started and no runtime/code was pushed or deployed.

@@ -154,6 +154,55 @@ describe("candidate question loop", () => {
     expect(mocks.execute.mock.calls[1][0]).toContain("status='accepted'");
   });
 
+  it("refuses an unanswered-only candidate reply before claiming approval or saving facts", async () => {
+    const parserPayload = { answers:[],unanswered:["worker-question-0"],sourceRequestId:requestId,
+      sourceEmailCommunicationId:inboundId,questionIndices:[0] };
+    mocks.queryOne.mockResolvedValueOnce(suggestionRow({ automation_id:"ai_apply_fact_reply_parser",kind:"candidate_email_answer",
+      payload:parserPayload,source_email_communication_id:inboundId }))
+      .mockResolvedValueOnce({ body:"I am not sure yet.",sender:"sam@candidate.local.test",
+        email:"sam@candidate.local.test",requestId,questionIndex:0 });
+
+    await expect(approveCandidateReplySuggestion({ suggestionId,viewerId:actor,canManage:false }))
+      .rejects.toMatchObject({ status:409,message:expect.stringMatching(/exactly one answer/) });
+    expect(mocks.execute).not.toHaveBeenCalled();
+    expect(mocks.approveAnswer).not.toHaveBeenCalled();
+  });
+
+  it("refuses a below-threshold candidate answer before claiming approval or saving facts", async () => {
+    const parserPayload = { answers:[{ questionKey:"worker-question-0",value:"Boston",valueKind:"text",
+      quote:"Boston",confidence:0.799 }],unanswered:[],sourceRequestId:requestId,
+      sourceEmailCommunicationId:inboundId,questionIndices:[0] };
+    mocks.queryOne.mockResolvedValueOnce(suggestionRow({ automation_id:"ai_apply_fact_reply_parser",kind:"candidate_email_answer",
+      payload:parserPayload,source_email_communication_id:inboundId }))
+      .mockResolvedValueOnce({ body:"Boston works for me.",sender:"sam@candidate.local.test",
+        email:"sam@candidate.local.test",requestId,questionIndex:0 });
+
+    await expect(approveCandidateReplySuggestion({ suggestionId,viewerId:actor,canManage:false }))
+      .rejects.toMatchObject({ status:409,message:expect.stringMatching(/too uncertain/) });
+    expect(mocks.execute).not.toHaveBeenCalled();
+    expect(mocks.approveAnswer).not.toHaveBeenCalled();
+  });
+
+  it("refuses an ambiguous boolean candidate reply and releases its approval reservation", async () => {
+    const parserPayload = { answers:[{ questionKey:"worker-question-0",value:"Sometimes",valueKind:"boolean",
+      quote:"Sometimes",confidence:0.99 }],unanswered:[],sourceRequestId:requestId,
+      sourceEmailCommunicationId:inboundId,questionIndices:[0] };
+    mocks.queryOne.mockResolvedValueOnce(suggestionRow({ automation_id:"ai_apply_fact_reply_parser",kind:"candidate_email_answer",
+      payload:parserPayload,source_email_communication_id:inboundId }))
+      .mockResolvedValueOnce({ body:"Sometimes, depending on the week.",sender:"sam@candidate.local.test",
+        email:"sam@candidate.local.test",requestId,questionIndex:0 });
+    mocks.currentDetails.mockResolvedValueOnce({ question:"Can you work onsite?",rawIndex:0,options:[],valueKind:"boolean" });
+
+    await expect(approveCandidateReplySuggestion({ suggestionId,viewerId:actor,canManage:false }))
+      .rejects.toMatchObject({ status:409,message:expect.stringMatching(/yes\/no answer is ambiguous/) });
+    expect(mocks.approveAnswer).not.toHaveBeenCalled();
+    expect(mocks.execute).toHaveBeenCalledTimes(2);
+    expect(mocks.execute).toHaveBeenNthCalledWith(1,expect.stringContaining("SET status='accepting'"),
+      [suggestionId,actor,false]);
+    expect(mocks.execute).toHaveBeenNthCalledWith(2,
+      expect.stringContaining("SET status='proposed',decided_by=NULL,decided_at=NULL"),[suggestionId]);
+  });
+
   it("withholds secret-bearing replies before learning or requeue", async () => {
     const parserPayload = { answers:[{ questionKey:"worker-question-0",value:"548911",valueKind:"text",
       quote:"verification code is 548911",confidence:0.99 }],unanswered:[] };
