@@ -1,2 +1,8 @@
 # Bash runners must keep Unix line endings in Windows/Git Bash checkouts.
 *.sh text eol=lf
+
+# Preserve pinned framework and owner-reference bytes across Windows checkouts.
+.agents/** -text -whitespace
+_bmad/** -text -whitespace
+docs/ai-auto-apply/reference/** -text -whitespace
+talentos-docs/framework-attribution/** -text -whitespace

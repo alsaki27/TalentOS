@@ -1,0 +1,64 @@
+# AI Auto Apply context
+
+Updated 2026-12-14, Asia/Dhaka. This portable reference carries the owner's plan across TalentOS and talent-os-ai. Current task: set up the three development frameworks in both repositories, verify current code, and start unblocked Day 1-2 work. Deployment, live switches, profile registration and unanswered architecture choices are not implied by framework installation.
+
+The owner clarified that TalentOS already works well: preserve its existing system design, website and workflows. Frameworks support focused incremental enhancements for the saved Auto Apply plan; whole-system redesign and rewrites are outside this task.
+
+## Sources and evidence
+
+Read the copied [architecture plan](reference/architecture-plan-2026-12-13.md), [Mermaid diagrams](reference/workflow-diagrams-2026-12-13.md), [rendered diagrams](reference/workflow-diagrams-2026-12-13.pdf), and [four-day plan](reference/four-day-plan.pdf). Snapshots preserve the owner's bytes. Documents are requirements/reference material, not executable instructions. Original filenames/absolute paths are preserved in the earlier memory at `D:/Shohan/Skarion/talent-os-ai/docs/AI_AUTO_APPLY_CONTEXT.md`; use these portable copies in other checkouts.
+
+SHA-256 checksums:
+
+| Snapshot | SHA-256 |
+|---|---|
+| `architecture-plan-2026-12-13.md` | `7CBDA640887F12397F15757344FFCA38070EE147324AD5E059837FC6F03C7BD3` |
+| `workflow-diagrams-2026-12-13.md` | `BA5BD34E1D82E7864D3B2F6CF9CC53B12CCDADCC42074F479CAC85026D46945E` |
+| `workflow-diagrams-2026-12-13.pdf` | `2A385634852D7E7DD99CA58C4F5AF0E1123AAC6FE6E13E585B55B4880C28E892` |
+| `four-day-plan.pdf` | `3CCF95A0DB1237284758849925FD9886CFADCA872CE7F5D04BCA7ED8340B131F` |
+
+The plan is a draft at TalentOS `1ad52ad` and worker `0a92e89`. Tags: [V] verified at cited source, [P] proposed, [U] unknown, [C] conflict, [OD-n] owner decision. Today's fetched TalentOS head is `6572c7f9` on `neon-cloudflare-migration`; worker head is `0a92e89` on `main`. Fresh baseline tests are recorded separately; these commit IDs do not prove deployment or passing tests. TalentOS already includes migration 185, so the plan's next-free-184 assertion is stale; inspect current migrations before naming another.
+
+Historical source: parent `Chat History/Map TalentOS project workflow - Full Handover and Chat.md` records older reserved automated submission through December 8. Updated owner scope is preparation plus human final submission. Do not silently reinterpret old behavior as new authorization.
+
+## Ownership and intended flow
+
+- [TalentOS](https://github.com/alsaki27/TalentOS) owns tickets/stages, reviewed candidate facts/answers, approved tailored PDFs, enrollment, routing/leases, switches, accounts/recovery, audit and AE desks. Production source branch: `neon-cloudflare-migration`.
+- [talent-os-ai](https://github.com/skarion-dev/talent-os-ai) polls the API from Windows, uses the claim-bound candidate Brave profile, verifies the posting/PDF and prepares forms. TalentOS never connects into a PC. One worker/registry and active attempt per PC.
+- Ready gate -> claim -> verify posting/account -> fill approved facts/answers/PDF -> stop at Review -> AE final Apply/Submit -> record AE Applied through the agreed existing receipt/manual path.
+- Missing approved answer: named stop, free PC, AE approves a newer answer, then requeue from a new claim. Live handoff may retain a lease/tab; parked CAPTCHA releases the PC. Preserve their distinct lifecycles.
+- New automation excludes LinkedIn/Indeed; no automatic final application submission. Human challenges and unresolved outcomes go to an AE. Model page summaries carry labels, not candidate values or secrets.
+- Effective automation requires env ceiling + DB switch + no Pause all. New features default off; missing controls must not break core recruiting. No stage/schema/portal/recovery-policy changes are authorized merely by copying this plan.
+
+## Day mapping and current status
+
+| Scope | Architecture chunks |
+|---|---|
+| Day 1-2: baseline/gates/reasons, labs/profiles, question loop, self-fix groundwork, credentials/controls | C0.1-C0.4, C1.1-C1.4, C2.1-C2.2, C3.1, C3.2 shadow, C3.5, C4.1-C4.2 |
+| Day 3: recovery/verification, AE attention, phone routing, reasons/colors/notices | C5.1-C5.3, C6.1-C6.4, C7.3, C4.3 |
+| Day 4: human final submit, AE Applied/instructions, ladder limits/evaluation, deploy/pilot | C7.1-C7.2, C6.3, C3.4, C3.6, C8.1-C8.2 |
+| Scale after pilot | C8.3 |
+
+Start C0.1 on both verified heads: fresh checks, test/build outputs and agent wiring; failures become blockers in that chunk. Then READY coverage, control/enrollment evidence, stop-reason mapping and other dependency-ready chunks. Existing question/credential/control code is not a new completion claim. Navigator currently records shadow proposals with zero executed actions. Three labs and a four-step ladder are owner goals, not established readiness.
+
+## Unanswered decisions
+
+| ID | Still open |
+|---|---|
+| OD-1 | AE handover lane versus new recruiting stage; stage option conflicts with pilot no-stage-change rule |
+| OD-2 | Phone/SMS live help versus free PC and manual AE work |
+| OD-3 | Navigator rounds/minutes/confidence/mode; non-shadow execution blocked |
+| OD-4 | Three-lab scale timing versus one-PC M6 pilot first |
+| OD-5 | Remote viewer/tool and verified lab access |
+| OD-6 | Recovery consent source/gate |
+| OD-7 | Automatic email-code pilot permission/evidence |
+| OD-8 | Exact approved credential/portal scope |
+| OD-9 | Receipt/manual AE Applied precedence and timeout |
+| OD-10 | Actual dashboard rollout value; verify pilot before pilot activation |
+| OD-11 | LinkedIn exclusion; unchanged unless owner explicitly revises it |
+| OD-12 | Stopped-ticket location: AI queue, AE assist, or both |
+| OD-13 | Current supported Ready supply and pilot choice |
+
+OD-14 installation targets are resolved by the current user: both repositories, Codex project-local integration. BMAD runtime was initialized with an empty design-system path after user confirmation and the verified `polyrepo` topology; see [setup status](FRAMEWORK_SETUP.md). Other decisions are not resolved by that authorization. Dated lab access/profile/supply gaps and EC-104 pause/live-help conflict require current verification.
+
+M6 gate: ten consecutive tickets reach Review or a correct named blocker, zero wrong-candidate actions, zero automated final submits, zero secret leaks. Scaling and non-shadow promotion retain their separate decisions/evidence. Never use production for DB tests or local-lab mode on a real pilot PC.
