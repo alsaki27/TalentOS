@@ -13,7 +13,8 @@ vi.mock("@/server/services/automationControls", () => ({
   dbPilotEnrollmentActiveCached: () => false,
 }));
 import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService";
-import { claimBrowserQueueJob } from "@/server/services/browserWorkerQueueService";
+import { claimBrowserQueueJob, enqueueBrowserQueueJob } from "@/server/services/browserWorkerQueueService";
+import { linkedInBrowserEnabled } from "@/server/services/browserWorkerEmployerPolicy";
 import { dispatchPendingAiReset, dispatchReviewedAiTicket, recoverPendingAiHandoff, resetAiApplyActivity, resetAllAiApplyActivities, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { updateApplication } from "@/server/repositories/applicationsRepository";
 import { currentAiBlockSql } from "@/server/services/aiApplyRecoveryEvidence";
@@ -187,6 +188,190 @@ describe.skipIf(!url)("AI Apply entry gate in PostgreSQL", () => {
       .toEqual(only(before, ["applications", "jobs", "application_resume_versions", "application_resume_exports", "target_jobs", "candidates"]));
     expect(await count("browser_worker_queue_jobs", "application_id=$1 AND queue_lane='ai_apply' AND status='queued'", [t.app])).toBe(1);
     expect(await count("ai_apply_ticket_events", "application_id=$1 AND event_type='ticket_routed'", [t.app])).toBe(1);
+  });
+
+  const BUSINESS_RECORDS = ["applications", "jobs", "candidates", "application_resume_versions", "application_resume_exports", "target_jobs"];
+  // The bulk-reset fixtures share one staff actor. Clean only this scenario's queue
+  // and routing artifacts after its assertions so later cases cannot reset them.
+  async function withIsolatedRouting(applicationId: string | string[], run: () => Promise<void>) {
+    const ids = Array.isArray(applicationId) ? applicationId : [applicationId];
+    try { await run(); }
+    finally {
+      await db.client!.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=ANY($1::uuid[])", [ids]);
+      await db.client!.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=ANY($1::uuid[])", [ids]);
+      await db.client!.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=ANY($1::uuid[])", [ids]);
+    }
+  }
+
+  describe("C0.2 remaining READY prerequisites", () => {
+    const prerequisites: Array<{ name: string; target: "app" | "candidate" | "job" | "resume"; statement: string; values?: unknown[]; reason: string }> = [
+      { name: "EC-03 pending review", target: "app", statement: "UPDATE applications SET review_status='pending' WHERE id=$1", reason: "review_incomplete" },
+      { name: "EC-03 rejected review", target: "app", statement: "UPDATE applications SET review_status='rejected' WHERE id=$1", reason: "review_incomplete" },
+      { name: "EC-03 missing review", target: "app", statement: "UPDATE applications SET review_status=NULL WHERE id=$1", reason: "review_incomplete" },
+      { name: "EC-04 inactive candidate", target: "candidate", statement: "UPDATE candidates SET status='inactive' WHERE id=$1", reason: "candidate_inactive" },
+      { name: "EC-04 candidate outside applying pipeline", target: "candidate", statement: "UPDATE candidates SET pipeline_stage=NULL WHERE id=$1", reason: "candidate_not_applying" },
+      { name: "EC-05 inactive job", target: "job", statement: "UPDATE jobs SET is_active=false WHERE id=$1", reason: "posting_closed" },
+      { name: "EC-05 unapproved resume", target: "resume", statement: "UPDATE application_resume_versions SET status='draft' WHERE id=$1", reason: "approved_pdf_unavailable" },
+      { name: "EC-05 missing approved resume", target: "app", statement: "UPDATE applications SET tailored_resume_version_id=NULL WHERE id=$1", reason: "approved_pdf_unavailable" },
+      { name: "EC-06 empty company", target: "job", statement: "UPDATE jobs SET company=$2 WHERE id=$1", values: [""], reason: "posting_company_unverified" },
+      { name: "EC-06 whitespace-only company", target: "job", statement: "UPDATE jobs SET company=$2 WHERE id=$1", values: ["   "], reason: "posting_company_unverified" },
+      { name: "EC-06 missing company", target: "job", statement: "UPDATE jobs SET company=NULL WHERE id=$1", reason: "posting_company_unverified" },
+      { name: "EC-06 company exceeds 160 ASCII bytes", target: "job", statement: "UPDATE jobs SET company=$2 WHERE id=$1", values: ["x".repeat(161)], reason: "posting_company_unverified" },
+      { name: "EC-06 company exceeds 160 UTF-8 bytes", target: "job", statement: "UPDATE jobs SET company=$2 WHERE id=$1", values: ["é".repeat(81)], reason: "posting_company_unverified" },
+      { name: "EC-06 company contains a control character", target: "job", statement: "UPDATE jobs SET company=$2 WHERE id=$1", values: ["Gate\ncompany"], reason: "posting_company_unverified" },
+      { name: "EC-07 missing posting URL", target: "job", statement: "UPDATE jobs SET apply_url=NULL,source_url=NULL WHERE id=$1", reason: "posting_url_missing" },
+      { name: "EC-07 blank posting URLs", target: "job", statement: "UPDATE jobs SET apply_url='   ',source_url='   ' WHERE id=$1", reason: "posting_url_missing" },
+    ];
+
+    it.each([
+      { name: "approved review and one-byte company", reviewStatus: "approved", company: "G" },
+      { name: "review not required and exactly 160 UTF-8 bytes", reviewStatus: "not_required", company: "é".repeat(80) },
+    ])("manual Ready control remains claimable: $name", async ({ reviewStatus, company }) => {
+      const w = await world();
+      const t = await ticket(w, { reviewStatus });
+      await db.client!.query("UPDATE jobs SET company=$2 WHERE id=$1", [t.job, company]);
+      await withIsolatedRouting(t.app, async () => {
+        const queued = await enqueueBrowserQueueJob({ applicationId: t.app, workerId: w.workerId }, actor, "c02:" + randomUUID());
+        expect(queued.job).toMatchObject({ applicationId: t.app, status: "queued" });
+        expect(await poll(w)).toMatchObject({ manifest: { applicationId: t.app, effectiveStage: "ready_for_application" } });
+      });
+    });
+
+    it.each(prerequisites)("$name prevents manual enqueue, AI routing and a claim", async ({ target, statement, values, reason }) => {
+      const w = await world();
+      const t = await ticket(w);
+      const ids = { ...t, candidate: w.candidate };
+      await db.client!.query(statement, [ids[target], ...(values ?? [])]);
+      await withIsolatedRouting(t.app, async () => {
+        const before = await snapshot();
+
+        await expect(enqueueBrowserQueueJob({ applicationId: t.app, workerId: w.workerId }, actor, "c02:" + randomUUID()))
+          .rejects.toMatchObject({ status: 409 });
+        expect(await routeAiApplyTicket(t.app, actor, "c02:" + randomUUID()))
+          .toMatchObject({ status: "routing_blocked", requestId: null, reason });
+        expect(await poll(w)).toBeNull();
+        expect(await count("browser_worker_queue_jobs", "application_id=$1", [t.app])).toBe(0);
+        // Named routing/handoff explanations are allowed; the recruiting rows and automation work are not changed.
+        const protectedTables = ["applications", "jobs", "candidates", "application_resume_versions", "application_resume_exports",
+          "target_jobs", "browser_worker_queue_jobs", "browser_worker_submission_attempts", "ai_apply_ticket_events", "ai_apply_outbox"];
+        expect(only(await snapshot(), protectedTables)).toEqual(only(before, protectedTables));
+      });
+    });
+
+    it.each(prerequisites.filter(({ name }) => /^EC-0[3-6]/.test(name)))("$name revoked after queueing prevents a lease and attempt", async ({ target, statement, values }) => {
+      const w = await world();
+      const t = await ticket(w);
+      await withIsolatedRouting(t.app, async () => {
+        const routed = await routeAiApplyTicket(t.app, actor, "c02:" + randomUUID());
+        expect(routed).toMatchObject({ status: "queued", reason: null });
+        const ids = { ...t, candidate: w.candidate };
+        await db.client!.query(statement, [ids[target], ...(values ?? [])]);
+        const before = only(await snapshot(), BUSINESS_RECORDS);
+
+        expect(await poll(w)).toBeNull();
+        expect((await db.client!.query("SELECT status,attempt,lease_token_hash,lease_expires_at,started_at,result FROM browser_worker_queue_jobs WHERE id=$1", [routed.requestId])).rows)
+          .toEqual([{ status: "failed", attempt: 0, lease_token_hash: null, lease_expires_at: null, started_at: null,
+            result: { status: "failed", reason: "application_no_longer_ready" } }]);
+        expect(only(await snapshot(), BUSINESS_RECORDS)).toEqual(before);
+      });
+    });
+  });
+
+  describe("C0.2 EC-08 advertised ATS capabilities and legacy manual pickup", () => {
+    const LEVER = "https://jobs.lever.co";
+    async function withAdvertisedAtsCapabilities(w: World, run: () => Promise<void>) {
+      const settings: Record<string, string> = {
+        AI_APPLY_ATS_PREPARATION_ENABLED: "true",
+        AI_APPLY_ATS_PREPARATION_SITES: JSON.stringify([{ portal: "lever", origin: LEVER }]),
+      };
+      const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
+      try {
+        for (const [key, value] of Object.entries(settings)) process.env[key] = value;
+        expect(linkedInBrowserEnabled()).toBe(true);
+        await db.client!.query("UPDATE browser_worker_queue_workers SET browser_submission_origins='{}',ats_preparation_origins=ARRAY[$2]::text[] WHERE id=$1", [w.workerId, LEVER]);
+        await run();
+      } finally {
+        for (const [key, value] of Object.entries(previous)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+    }
+    const pollWithAtsCapabilities = (w: World) => claimBrowserQueueJob(pollRequest(w), {
+      profiles: [{ candidateId: w.candidate, profileRef: w.candidate, profileVersion: "gate-profile" }],
+      browserSubmissionOrigins: [], atsPreparationOrigins: [LEVER],
+    });
+
+    it.each([
+      { name: "LinkedIn", posting: "https://www.linkedin.com/jobs/view/123456789/", reason: "linkedin_submit_worker_unavailable" },
+      { name: "Indeed", posting: "https://www.indeed.com/viewjob?jk=0123456789abcdef", reason: "unsupported_platform" },
+    ])("new AI route does not queue a $name posting for a worker advertising only ATS origins", async ({ posting, reason }) => {
+      const w = await world();
+      const t = await ticket(w);
+      await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [t.job, posting]);
+      await withAdvertisedAtsCapabilities(w, async () => {
+        await withIsolatedRouting(t.app, async () => {
+          const before = await snapshot();
+          expect(await routeAiApplyTicket(t.app, actor, "c02:" + randomUUID()))
+            .toMatchObject({ status: "routing_blocked", requestId: null, reason });
+          expect(await pollWithAtsCapabilities(w)).toBeNull();
+          expect(await count("browser_worker_queue_jobs", "application_id=$1", [t.app])).toBe(0);
+          expect(only(await snapshot(), ["applications", "jobs", "candidates", "application_resume_versions", "application_resume_exports"]))
+            .toEqual(only(before, ["applications", "jobs", "candidates", "application_resume_versions", "application_resume_exports"]));
+        });
+      });
+    });
+
+    it("claims an allowed ATS posting while skipping a policy-bearing LinkedIn AI request", async () => {
+      const w = await world();
+      const linkedIn = await ticket(w);
+      const ats = await ticket(w);
+      const posting = LEVER + "/gate-fixture/" + randomUUID();
+      await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [ats.job, posting]);
+      const before = only(await snapshot(), BUSINESS_RECORDS);
+      await withIsolatedRouting([linkedIn.app, ats.app], async () => {
+        expect(await routeAiApplyTicket(linkedIn.app, actor, "c02:" + randomUUID())).toMatchObject({ status: "queued" });
+        await withAdvertisedAtsCapabilities(w, async () => {
+          expect(await routeAiApplyTicket(ats.app, actor, "c02:" + randomUUID())).toMatchObject({ status: "queued" });
+          expect(await pollWithAtsCapabilities(w)).toMatchObject({
+            manifest: { applicationId: ats.app, effectiveStage: "ready_for_application" },
+            browserPolicy: { kind: "ats_preparation", portal: "lever", origin: LEVER, jobUrl: posting },
+          });
+          expect((await db.client!.query("SELECT status,attempt,lease_token_hash FROM browser_worker_queue_jobs WHERE application_id=$1", [linkedIn.app])).rows)
+            .toEqual([{ status: "queued", attempt: 0, lease_token_hash: null }]);
+          expect(only(await snapshot(), BUSINESS_RECORDS)).toEqual(before);
+        });
+      });
+    });
+
+    it("preserves owner-approved manual LinkedIn pickup without advertised submission origins", async () => {
+      const w = await world();
+      const t = await ticket(w);
+      const posting = LINKEDIN + "/jobs/view/123456789";
+      await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [t.job, posting]);
+      await withIsolatedRouting(t.app, async () => {
+        const before = only(await snapshot(), BUSINESS_RECORDS);
+        const queued = await enqueueBrowserQueueJob({ applicationId: t.app, workerId: w.workerId }, actor, "c02:" + randomUUID());
+        expect(queued.job).toMatchObject({ applicationId: t.app, candidateId: w.candidate, workerId: w.workerId, status: "queued" });
+        expect((await db.client!.query("SELECT queue_lane,browser_policy,status,attempt FROM browser_worker_queue_jobs WHERE id=$1", [queued.job.requestId])).rows)
+          .toEqual([{ queue_lane: "manual", browser_policy: null, status: "queued", attempt: 0 }]);
+        await withAdvertisedAtsCapabilities(w, async () => {
+          const claim = await pollWithAtsCapabilities(w);
+          // Owner decision: retain explicit manual pickup; advertised ATS origins are not a manual-lane filter.
+          expect(claim && { requestId: claim.requestId, applicationId: claim.manifest.applicationId,
+            candidateId: claim.manifest.candidateId, jobId: claim.manifest.jobId, profileRef: claim.manifest.profileRef,
+            profileVersion: claim.manifest.profileVersion, jobUrl: claim.jobUrl, attempt: claim.attempt,
+            browserPolicy: claim.browserPolicy ?? null })
+            .toEqual({ requestId: queued.job.requestId, applicationId: t.app, candidateId: w.candidate, jobId: t.job,
+              profileRef: w.candidate, profileVersion: "gate-profile", jobUrl: posting, attempt: 1, browserPolicy: null });
+          // Verify the granted lease without printing either its token or stored hash.
+          expect(/^tblq_[a-f0-9]{64}$/.test(claim?.leaseToken ?? "")).toBe(true);
+          expect((await db.client!.query("SELECT queue_lane,browser_policy,status,attempt,(lease_token_hash IS NOT NULL) AS has_lease,(lease_expires_at > now()) AS lease_active FROM browser_worker_queue_jobs WHERE id=$1", [queued.job.requestId])).rows)
+            .toEqual([{ queue_lane: "manual", browser_policy: null, status: "leased", attempt: 1, has_lease: true, lease_active: true }]);
+          expect(only(await snapshot(), BUSINESS_RECORDS)).toEqual(before);
+        });
+      });
+    });
   });
 
   describe.each(NOT_ELIGIBLE)("ticket not eligible: $name", ({ name, seed }) => {

@@ -66,3 +66,9 @@ M6 gate: ten consecutive tickets reach Review or a correct named blocker, zero w
 ## Current verification records
 
 See [C0.1 baseline](../../talentos-docs/C0.1_BASELINE_2026-12-14.md) and [recorded blockers](../../talentos-docs/BLOCKERS.md). Framework setup success does not close these application, lab or CI checks.
+
+## Owner execution order (2026-12-14)
+
+The owner explicitly requested Days 1-2 step by step before the three resume-upload, Windows browser and CI reliability repairs. Continue independent engineering/coverage steps in that order; do not change those deferred paths. C0.1 remains an incomplete qualification gate, and proceeding with isolated coverage is not permission for deployment, a pilot, or feature activation. Keep all unresolved product/architecture decisions open.
+
+The owner also explicitly requested no code push. Keep changes and commits local; no remote publication or deployment is authorized by this execution order.
