@@ -12,6 +12,7 @@ import { queryOne, execute } from "@/server/db/neon";
 import { generateBaseResumeJobSearchProfile } from "@/server/services/baseResumeJobSearchKeywordService";
 import { backgroundDispatch } from "@/server/lib/waitUntil";
 import { isResumeDataEffectivelyEmpty } from "@/lib/falood/resumeEmptyCheck";
+import { synchronizeResumeContactHeader } from "@/lib/falood/resumeDocumentAdapters";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const { response } = await requireCurrentUser(APPLICATION_WORKER_ROLES);
@@ -60,6 +61,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const updates: Record<string, unknown> = { updated_by: context!.profile.user_id, updated_at: new Date().toISOString() };
   for (const f of allowedFields) {
     if (f in body) updates[f] = body[f];
+  }
+  if (body.content?.personalInfo && typeof body.content.personalInfo === "object") {
+    updates.content = synchronizeResumeContactHeader(body.content);
   }
   if (body.status === "approved") updates.approved_by = context!.profile.user_id;
 

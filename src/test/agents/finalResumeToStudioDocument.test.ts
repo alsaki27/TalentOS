@@ -28,6 +28,34 @@ it.each(["Exact.Case@example.test", ""])("takes the email shown in the base edit
   expect(studioDocumentToResumeData(generated).personalInfo.email).toBe(email);
 });
 
+it.each(["", undefined, null, "https://www.linkedin.com/in/saved-profile"])(
+  "uses the saved Studio LinkedIn value (%j) through generation, PDF export and reopening",
+  async (linkedin) => {
+    const staleLink = "https://www.linkedin.com/in/old-profile";
+    const base = {
+      header: { fullName: "Test Candidate", linkedin: staleLink, phone: "Old phone" },
+      personalInfo: { fullName: "Test Candidate", linkedin, phone: "Saved phone" },
+    };
+    const before = JSON.stringify(base);
+    const expected = linkedin ?? "";
+    const generated = finalResumeToStudioDocument(minimalFinal, base);
+    expect(generated.header.linkedin ?? "").toBe(expected);
+    expect(generated.header.phone).toBe("Saved phone");
+    expect(studioDocumentToResumeData(generated).personalInfo.linkedin ?? "").toBe(expected);
+    const pdf = new TextDecoder().decode((await renderEvidenceReleasePdf(generated, 2)).bytes);
+    expect(pdf).not.toContain(staleLink);
+    if (expected) expect(pdf).toContain(expected);
+    expect(JSON.stringify(base)).toBe(before);
+  },
+);
+
+it("preserves a saved LinkedIn link on older resumes that only have a header", () => {
+  const base = { header: { fullName: "Test Candidate", linkedin: "https://www.linkedin.com/in/legacy-profile" } };
+  const generated = finalResumeToStudioDocument(minimalFinal, base);
+  expect(generated.header.linkedin).toBe(base.header.linkedin);
+  expect(studioDocumentToResumeData(generated).personalInfo.linkedin).toBe(base.header.linkedin);
+});
+
 it("preserves each role's description style and each section's year through generation and reopening", async () => {
   const roles = [
     { title: "Designer", company: "Example", startDate: "2020", endDate: "2021", isCurrent: false, description: "Plain narrative", descriptionStyle: "normal", bullets: [] },

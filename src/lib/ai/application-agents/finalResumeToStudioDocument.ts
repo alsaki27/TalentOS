@@ -18,7 +18,7 @@ import { pickResumePresentation, type ResumePresentation } from "@/lib/falood/re
 import { studioDocumentToResumeData } from "@/lib/falood/studioDocumentToResumeData";
 import type { Education, Skills } from "@/components/falood/resumify/types/resume";
 import type { ExperienceBlock, ResumeCustomSection } from "@/lib/falood/types";
-import { readResumeEmail } from "@/lib/falood/resumeEmail";
+import { readResumeContact, readResumeEmail } from "@/lib/falood/resumeEmail";
 import { readCustomSectionDates, readExperienceDescriptionStyle, readProjectPresentation, type ResumeCertification, type ResumeProjectPresentation, type ResumeSectionDates } from "@/lib/falood/resumeSectionOptions";
 
 // FinalResumeV1's QA-only fields (appliedIssueIds, rejectedIssueIds,
@@ -71,28 +71,17 @@ function uid(prefix: string): string {
 }
 
 function readHeader(baseContent: any): ResumeDocumentHeader {
-  const raw = baseContent?.header ?? {};
-  if (raw && typeof raw === "object" && typeof raw.fullName === "string") {
-    return {
-      fullName: raw.fullName,
-      jobTitle: raw.jobTitle,
-      location: raw.location ?? undefined,
-      phone: raw.phone ?? undefined,
-      email: readResumeEmail(baseContent),
-      linkedin: raw.linkedin ?? undefined,
-      github: raw.github ?? undefined,
-      portfolio: raw.portfolio ?? raw.website ?? undefined,
-    };
-  }
+  const raw = readResumeContact(baseContent) as
+    (Partial<ResumeDocumentHeader> & { website?: string }) | undefined;
   return {
-    fullName: baseContent?.personalInfo?.fullName ?? "",
-    jobTitle: baseContent?.personalInfo?.jobTitle,
+    fullName: raw?.fullName ?? "",
+    jobTitle: raw?.jobTitle,
     email: readResumeEmail(baseContent),
-    phone: baseContent?.personalInfo?.phone ?? undefined,
-    location: baseContent?.personalInfo?.location ?? undefined,
-    linkedin: baseContent?.personalInfo?.linkedin ?? undefined,
-    github: baseContent?.personalInfo?.github ?? undefined,
-    portfolio: baseContent?.personalInfo?.website ?? baseContent?.personalInfo?.portfolio ?? undefined,
+    phone: raw?.phone ?? undefined,
+    location: raw?.location ?? undefined,
+    linkedin: raw?.linkedin ?? undefined,
+    github: raw?.github ?? undefined,
+    portfolio: raw?.portfolio ?? raw?.website ?? undefined,
   };
 }
 

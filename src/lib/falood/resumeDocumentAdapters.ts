@@ -176,6 +176,16 @@ export function resumifyResumeDataToExportDocument(data: any): ResumeDocument {
   });
 }
 
+/** Keep an imported header aligned with the contact fields saved in Studio. */
+export function synchronizeResumeContactHeader(content: Record<string, unknown>): Record<string, unknown> {
+  if (!content.personalInfo || typeof content.personalInfo !== "object" || Array.isArray(content.personalInfo) ||
+      !content.header || typeof content.header !== "object" || Array.isArray(content.header)) return content;
+  return {
+    ...content,
+    header: { ...content.header, ...resumifyResumeDataToExportDocument(content).header },
+  };
+}
+
 /**
  * Applies the Resumify editor's full, current state to a base resume without
  * leaving an older representation of the same editable data behind.
@@ -217,11 +227,11 @@ export function mergeResumifyEditorIntoBaseResume(
   // canonical experience/skills into a document that still has personalInfo
   // makes the loader choose the native parser and then read the wrong keys.
   if (existing.personalInfo && typeof existing.personalInfo === "object") {
-    return {
+    return synchronizeResumeContactHeader({
       ...existing,
       ...rawResumeData,
       ...(hasCustomSections ? { customSections: rawCustomSections, certifications: [] } : {}),
-    };
+    });
   }
 
   const converted = resumifyResumeDataToExportDocument(rawResumeData);
