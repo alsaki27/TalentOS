@@ -21,7 +21,7 @@
 
 import { queryOne, execute } from "@/server/db/neon";
 import { logActivity } from "@/lib/activity";
-import { readResumeEmail, withResumeEmail } from "@/lib/falood/resumeEmail";
+import { readResumeContact, readResumeEmail, withResumeEmail } from "@/lib/falood/resumeEmail";
 
 export interface IdentityAuditResult {
   checked: boolean;
@@ -49,12 +49,6 @@ function readText(v: unknown): string {
 
 function sameText(a: string, b: string): boolean {
   return a.trim().toLocaleLowerCase("en-US") === b.trim().toLocaleLowerCase("en-US");
-}
-
-function baseHeader(baseContent: any): Rec {
-  if (isRec(baseContent?.header) && readText((baseContent.header as Rec).fullName)) return baseContent.header as Rec;
-  if (isRec(baseContent?.personalInfo)) return baseContent.personalInfo as Rec;
-  return {};
 }
 
 /**
@@ -95,20 +89,20 @@ export async function auditAndRepairResumeVersionIdentity(
     mismatches.push("Resume email restored from the linked base resume");
     changed = true;
   }
-  const base = baseHeader(baseContent);
+  const base = readResumeContact(baseContent);
   const correctHeader: Rec = {
-    fullName: readText(base.fullName ?? base.name),
-    phone: readText(base.phone),
-    github: readText(base.github),
-    linkedin: readText(base.linkedin),
-    location: readText(base.location),
+    fullName: readText(base?.fullName ?? base?.name),
+    phone: readText(base?.phone),
+    github: readText(base?.github),
+    linkedin: readText(base?.linkedin),
+    location: readText(base?.location),
   };
   const docHeader: Rec = isRec(doc.header) ? doc.header : {};
   const nextHeader: Rec = { ...docHeader };
   for (const field of ["fullName", "phone", "github", "linkedin", "location"] as const) {
     const want = readText(correctHeader[field]);
     const have = readText(docHeader[field]);
-    if (want && !sameText(want, have)) {
+    if (base && (field !== "fullName" || want) && !sameText(want, have)) {
       mismatches.push(`header.${field}: had "${have}", restored "${want}"`);
       nextHeader[field] = want;
       changed = true;

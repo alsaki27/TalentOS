@@ -13,10 +13,15 @@ function document(value: unknown): JsonObject | undefined {
   }
 }
 
+/** Studio contact fields are authoritative, including intentionally empty values. */
+export function readResumeContact(content: unknown): JsonObject | undefined {
+  const resume = document(content);
+  return object(resume?.personalInfo) ?? object(resume?.header);
+}
+
 /** Use the same contact shape as the Studio editor. An empty email on a saved header stays empty. */
 export function readResumeEmail(content: unknown): string | undefined {
-  const resume = document(content);
-  const contact = object(resume?.personalInfo) ?? object(resume?.header);
+  const contact = readResumeContact(content);
   if (!contact) return undefined;
   return typeof contact.email === "string" ? contact.email : "";
 }

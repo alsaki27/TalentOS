@@ -161,6 +161,27 @@ describe("saving page fit from a linked Tailor Studio", () => {
     expect(mocks.measureResumePageFitMetrics).not.toHaveBeenCalled();
   });
 
+  it.each(["", "https://www.linkedin.com/in/saved-profile"])(
+    "keeps the linked base's native and legacy LinkedIn fields in sync (%j)",
+    async linkedin => {
+      const source = {
+        ...RESUME,
+        header: { fullName: "Test Candidate", linkedin: "https://www.linkedin.com/in/old-profile", importedTag: "keep" },
+      };
+      const edited = { ...RESUME, personalInfo: { ...RESUME.personalInfo, linkedin } };
+      mocks.queryOne.mockReset()
+        .mockResolvedValueOnce({ id: VERSION, content: source, source: "base_resume" })
+        .mockResolvedValueOnce({ id: SESSION, name: `base_resume:${VERSION}` });
+      expect((await patch({ resumeData: edited })).status).toBe(200);
+      const [, parameters] = mocks.queryOne.mock.calls[1];
+      const saved = JSON.parse(parameters.at(-2));
+      expect(saved.header).toMatchObject({ linkedin, importedTag: "keep" });
+      expect(saved.personalInfo.linkedin).toBe(linkedin);
+      expect(saved.projects).toEqual(RESUME.projects);
+      expect(saved.customSections).toEqual(RESUME.customSections);
+    },
+  );
+
   it("returns a conflict if the linked base write cannot be applied", async () => {
     mocks.queryOne.mockReset().mockResolvedValueOnce({ id: VERSION, content: EXISTING, source: "base_resume" })
       .mockResolvedValueOnce(null);
