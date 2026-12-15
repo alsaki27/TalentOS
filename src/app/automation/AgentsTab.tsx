@@ -1,3 +1,4 @@
+import { publicPostingOrigin } from "@/lib/publicPosting";
 import { browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import styles from "./page.module.css";
 import { useState } from "react";
@@ -12,13 +13,15 @@ export function navigatorConfidence(saved: number | null | undefined, edit: Agen
 }
 
 type Preparation = NonNullable<AutomationOverview["preparation"]>;
-export function postingSiteStatus(raw: string, sites: Preparation["sites"]) {
+export function postingSiteStatus(raw: string, sites: Preparation["sites"], publicHttps = false) {
   if (!raw) return "";
   const invalid = "Enter a complete HTTPS job URL without credentials or a fragment.";
   try {
     const url = new URL(raw);
     if (raw.length > 2048 || url.href !== raw || url.protocol !== "https:" || url.port || url.username ||
         url.password || url.pathname === "/" || /[\s\p{Cc}\p{Cf}#\\]/u.test(raw)) return invalid;
+    if (publicHttps && !sites.some(s=>s.host===url.hostname) && publicPostingOrigin(raw))
+      return "Public HTTPS preparation enabled. The worker must verify the application form before filling.";
     if (/(^|\.)(linkedin|indeed|glassdoor)\./.test(url.hostname) && !browserQueueJobUrl(raw)) return "Excluded from assisted preparation.";
     const site = sites.find(item=>item.host === url.hostname);
     return site ? `Configured on the server for ${site.portal} preparation. Check the same site on the lab PC.` :
@@ -36,8 +39,9 @@ function PreparationPanel({policy, mode}: {policy:Preparation; mode:AutomationAg
         <input type="url" aria-label="Job posting URL" placeholder="Paste a job posting URL" autoComplete="off"
           spellCheck={false} maxLength={2048} value={url} onChange={e=>setUrl(e.target.value.trim())} />
       </div>
-      <p role="status" className={styles.help}>{postingSiteStatus(url,policy.sites) ||
+      <p role="status" className={styles.help}>{postingSiteStatus(url,policy.sites,policy.publicHttps) ||
         "Checks the site locally. No page is opened and no ticket is started."}</p>
+      {policy.publicHttps && <p>Public HTTPS job links are enabled for preparation on compatible workers.</p>}
       <details><summary>Configured sites ({policy.sites.length})</summary>
         <ul>{policy.sites.map(site=><li key={site.host}>{site.host} · {site.portal}</li>)}</ul>
       </details>

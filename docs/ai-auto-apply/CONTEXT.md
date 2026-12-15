@@ -161,3 +161,7 @@ The owner requested fixing the review blocker before their main-site deployment/
 ### LinkedIn preparation on Lab 1
 
 A registered linkedin preparation site accepts canonical LinkedIn job IDs through the existing posting normalizer. The PC must advertise the same origin in preparation-only mode. The worker uses the dedicated Easy Apply preparer with no final action callback. Employer redirects require their own approval. This grants neither submission nor navigator access.
+
+## Public HTTPS preparation (December 15, 2026)
+
+With AI_APPLY_PUBLIC_HTTPS_PREPARATION enabled and existing preparation controls effective, a preparation-only PC can advertise the literal public-https capability alongside its exact entries in TALENTOS_ATS_PREPARATION_ORIGINS. Existing explicit sites keep their policies. LinkedIn stays on its jobs-only route. A new public job link must match the ticket and origin throughout preparation. The worker checks DNS before opening, verifies visible employer text and checks form structure and destination. This does not establish employer ownership. Redirects to external application sites require updating the saved posting link. No submission or account recovery is granted by the public route. Omit the capability for a site-restricted launcher.

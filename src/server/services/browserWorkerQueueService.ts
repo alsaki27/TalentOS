@@ -1,3 +1,4 @@
+import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { materializeWorkerCredentialVersion } from "./browserWorkerCredentialVersions";
 import { pruneEmployerCredentialHistorySql } from "./employerCredentialHistory";
 import { createHash, randomBytes } from "node:crypto";
@@ -9,7 +10,8 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection";
-import { configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
+import { PUBLIC_PREPARATION } from "@/lib/publicPosting";
+import { publicPreparationEnabled, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
   LINKEDIN_ORIGIN, pinnedJobUrlSql, type BrowserSubmissionPolicy } from "./browserWorkerEmployerPolicy";
 import { downloadResumeFile } from "@/lib/resumeStorage";
 import { query, queryOne, sql } from "@/server/db/neon";
@@ -388,7 +390,7 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
     connection.query(`UPDATE browser_worker_queue_jobs q SET pickup_after=COALESCE($3::timestamptz,now())
       FROM browser_worker_queue_workers w WHERE q.worker_id=w.id AND w.credential_hash=$1 AND w.revoked_at IS NULL
         AND q.candidate_id=ANY($2::uuid[]) AND q.queue_lane='ai_apply' AND q.status='queued' AND ${aiApplyEnrollmentSql("q")}
-        ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($4::text[])" : ""}
+        ${atsOnly ? `AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($4::text[])` : ""}
         AND COALESCE(q.pickup_after,q.created_at)>now()-interval '15 minutes'
         AND q.pickup_after IS DISTINCT FROM COALESCE($3::timestamptz,now())`, [credential,candidateIds,nextOpenAt,...(atsOnly ? [atsOrigins] : [])]),
   ]);
@@ -416,6 +418,7 @@ export function registeredAtsPreparationOrigins(input: unknown): string[] {
   const origins = (input as { atsPreparationOrigins?: unknown }).atsPreparationOrigins ?? [];
   const allowed = new Set(configuredAtsPreparationPolicies().map(site => site.origin));
   const atsOnly = isAtsPreparationOnly(input);
+  if (atsOnly && publicPreparationEnabled()) allowed.add(PUBLIC_PREPARATION);
   if (!Array.isArray(origins) || (atsOnly && origins.length === 0) || origins.length > 64 || origins.some(o => typeof o !== "string" || !allowed.has(o)) ||
       new Set(origins).size !== origins.length) {
     throw new BrowserWorkerQueueError(400, "Invalid ATS preparation origins");
@@ -466,7 +469,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
        JOIN profiles p ON p."candidateId" = q.candidate_id ${BOUND_JOINS}
        WHERE q.status IN ('queued','leased') AND (q.profile_version IS NULL OR q.profile_version = p."profileVersion") AND ${BOUND}
          AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiPaused ? "q.status = 'leased'" : aiApplyEnrollmentSql("q")})
-         ${atsOnly ? "AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($12::text[])" : ""}
+         ${atsOnly ? `AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($12::text[])` : ""}
          ${browserEnabled ? `AND (q.browser_policy IS NULL OR ${currentBrowserPolicySql("$11")})` : "AND to_jsonb(q)->>'browser_policy' IS NULL"}
          ${aiQueue ? "AND (q.queue_lane <> 'ai_apply' OR (q.status <> 'leased' AND COALESCE(q.pickup_after,q.created_at)>now()-interval '15 minutes'))" : ""}
      ), candidate AS (
@@ -478,12 +481,12 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
           OR (q.status = 'queued' ${aiPaused ? "AND to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply'" : ""}
             AND p."profileVersion" IS NOT NULL
             AND (to_jsonb(q)->>'browser_policy' IS NULL ${browserEnabled ? `OR (q.browser_policy->>'kind'='ats_preparation'
-              AND q.browser_policy->>'origin'=ANY($12::text[])) OR (q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'
+              AND ${preparationCapabilitySql("q.browser_policy")}=ANY($12::text[])) OR (q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'
               AND q.browser_policy->>'origin'=ANY($10::text[]))` : ""})
             ${aiQueue ? "AND (q.pickup_after IS NULL OR q.pickup_after<=now())" : ""} AND NOT EXISTS (
             SELECT 1 FROM browser_worker_queue_jobs leased WHERE leased.worker_id = w.id AND leased.status = 'leased'
           ) ${aiQueue ? `AND NOT ${pcCompletingAiSubmissionSql}` : ""}))
-         ${atsOnly ? "AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($12::text[])" : ""}
+         ${atsOnly ? `AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($12::text[])` : ""}
        ORDER BY (q.status = 'leased') DESC,
          (e.id IS NOT NULL) DESC, q.created_at, q.id
        FOR UPDATE OF q SKIP LOCKED LIMIT 1

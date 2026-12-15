@@ -1,3 +1,4 @@
+import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { createHash } from "node:crypto";
 import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
@@ -32,7 +33,7 @@ export async function listAiApplyCandidateWorkers(applicationId: string) {
      JOIN jobs j ON j.id=a.job_id
      ${browserEnabled ? browserPolicySiteJoin("$2") : ""}
      WHERE a.id = $1 AND ${aiApplyEnrollmentSql("a")} ${browserEnabled ? `AND ((${linkedInBrowserEnabled() ? `site.policy IS NULL AND ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL` : "FALSE"})
-       OR (site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY(w.ats_preparation_origins))
+       OR (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins))
        OR (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(w.browser_submission_origins)))` : ""}
      ORDER BY w.label,w.id`, [applicationId,...(browserEnabled ? [JSON.stringify(sites)] : [])]) };
 }
@@ -225,7 +226,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   }
   // Poll-only scope survives selection-to-routing races. Default staff/background routing is unchanged.
   const atsScope = atsOrigins ? (employerEnabled
-    ? `(site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY($${params.push(atsOrigins)}::text[]))`
+    ? `(site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($${params.push(atsOrigins)}::text[]))`
     : "FALSE") : null;
   const statement = `WITH candidate_workers AS MATERIALIZED (
       SELECT w.id FROM applications a JOIN browser_worker_queue_workers w ON
@@ -233,7 +234,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       JOIN jobs j ON j.id=a.job_id ${siteJoin}
       WHERE a.id = $1 AND ${aiApplyEnrollmentSql("a")} AND ($4::uuid IS NULL OR w.id = $4)
         ${employerEnabled ? `AND (site.policy IS NULL OR
-          (site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY(w.ats_preparation_origins)) OR
+          (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins)) OR
           (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(w.browser_submission_origins)))` : ""}
       ORDER BY w.id LIMIT 2 FOR SHARE OF w
     ), existing AS MATERIALIZED (
@@ -351,9 +352,9 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     else {
       const policies = "$" + cleanupParams.push(JSON.stringify(employerSites));
       const origins = "$" + cleanupParams.push(atsOrigins);
-      cleanupScope = `AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY(${origins}::text[])
+      cleanupScope = `AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY(${origins}::text[])
         AND EXISTS (SELECT 1 FROM applications a JOIN jobs j ON j.id=a.job_id ${browserPolicySiteJoin(policies)}
-          WHERE a.id=$1 AND site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY(${origins}::text[]))`;
+          WHERE a.id=$1 AND site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(${origins}::text[]))`;
     }
   }
   const results = await connection.transaction<RouteResult[]>([
@@ -425,10 +426,10 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
         AND r.reason=h.reason AND r.created_at=h.created_at ORDER BY r.id DESC LIMIT 1) e ON true
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND ${aiApplyEnrollmentSql("a")}
       AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
-      ${atsOnly ? "AND site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY($5::text[])" : ""}
+      ${atsOnly ? `AND site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($5::text[])` : ""}
       AND (site.policy IS NULL OR
-        (site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY($5::text[]) AND
-          site.policy->>'origin'=ANY(w.ats_preparation_origins)) OR
+        (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($5::text[]) AND
+          ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins)) OR
         (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY($3::text[]) AND
           site.policy->>'origin'=ANY(w.browser_submission_origins)))
       AND NOT ${pcCompletingAiSubmissionSql}

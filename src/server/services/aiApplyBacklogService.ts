@@ -1,3 +1,4 @@
+import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
 import { isEasyApplyTagsEnabled } from "@/lib/easyApply";
 import { queryOne } from "@/server/db/neon";
@@ -31,9 +32,9 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
         AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs busy
           WHERE busy.worker_id=w.id AND (busy.status='leased' OR (busy.status='queued'
             AND busy.candidate_id=ANY($2::uuid[]) AND (busy.pickup_after IS NULL OR busy.pickup_after<=now())
-            ${atsOnly ? "AND busy.queue_lane='ai_apply' AND busy.browser_policy->>'kind'='ats_preparation' AND busy.browser_policy->>'origin'=ANY($4::text[])" : ""}
+            ${atsOnly ? `AND busy.queue_lane='ai_apply' AND busy.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("busy.browser_policy")}=ANY($4::text[])` : ""}
             AND (busy.browser_policy IS NULL OR
-              (busy.browser_policy->>'kind'='ats_preparation' AND (busy.browser_policy->>'origin')=ANY(w.ats_preparation_origins)) OR
+              (busy.browser_policy->>'kind'='ats_preparation' AND (${preparationCapabilitySql("busy.browser_policy")})=ANY(w.ats_preparation_origins)) OR
               (busy.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND
                 (busy.browser_policy->>'origin')=ANY(w.browser_submission_origins))))))
       FOR NO KEY UPDATE OF w SKIP LOCKED
@@ -56,11 +57,11 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       CROSS JOIN LATERAL (
         SELECT count(*) AS total,bool_or(pc.id=w.id) AS this_pc FROM browser_worker_queue_workers pc
         WHERE pc.revoked_at IS NULL AND a.candidate_id=ANY(pc.advertised_candidate_ids)
-          AND ((site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY(pc.ats_preparation_origins)) OR
+          AND ((site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(pc.ats_preparation_origins)) OR
             (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(pc.browser_submission_origins)))
       ) pcs
       WHERE ${enrollment} AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
-        ${atsOnly ? "AND site.policy->>'kind'='ats_preparation' AND site.policy->>'origin'=ANY($4::text[])" : ""}
+        ${atsOnly ? `AND site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($4::text[])` : ""}
         AND NOT EXISTS (SELECT FROM browser_worker_queue_routing_events m WHERE m.application_id=a.id AND m.reason='manual_takeover')
         AND a.status IN ('assigned','in_progress','stacked') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
         AND coalesce(a.source_type,'')<>'custom_interview'

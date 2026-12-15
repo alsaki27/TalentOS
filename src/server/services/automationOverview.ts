@@ -247,6 +247,7 @@ export async function buildAutomationOverview(deps: AutomationOverviewDeps): Pro
   return {
     generatedAt: new Date().toISOString(),
     preparation: {
+      publicHttps: process.env.AI_APPLY_PUBLIC_HTTPS_PREPARATION==="true" && registeredPreparationSites().length>0,
       sites: registeredPreparationSites().map(site => ({host:new URL(site.origin).hostname, portal:site.portal})),
       serverEnabled: !paused && controls.some(c=>c.key==="ats_preparation" && c.effective) &&
         process.env.BROWSER_WORKER_QUEUE_ENABLED==="true" && process.env.AI_APPLY_QUEUE_ENABLED==="true" &&

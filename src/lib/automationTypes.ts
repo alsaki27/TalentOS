@@ -45,6 +45,7 @@ export interface AutomationAgentState {
 
 export interface AutomationOverview {
   preparation?: {
+    publicHttps?: boolean;
     sites: { host: string; portal: string }[];
     serverEnabled: boolean;
     rounds: number;

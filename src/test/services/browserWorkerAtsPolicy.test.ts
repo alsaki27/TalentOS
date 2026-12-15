@@ -121,3 +121,23 @@ it("limits LinkedIn preparation to canonical job IDs without granting submission
   }
   expect(parseBrowserPolicy({...policy,portal:"generic"},jobUrl)).toBeNull();
 });
+
+it("requires public HTTPS capability on both ends and pins the ticket URL", () => {
+  enable([{origin:greenhouse,portal:"greenhouse"}]);
+  const origin = "https://hiringcafe.com";
+  const jobUrl = origin + "/job/engineer";
+  const policy = {kind:"ats_preparation",portal:"public",origin,jobUrl};
+  const poll = {atsPreparationOnly:true,atsPreparationOrigins:["public-https"]};
+  expect(currentBrowserPolicy(policy,jobUrl)).toBeNull();
+  expect(()=>registeredAtsPreparationOrigins(poll)).toThrow();
+  vi.stubEnv("AI_APPLY_PUBLIC_HTTPS_PREPARATION","true");
+  expect(registeredAtsPreparationOrigins(poll)).toEqual(["public-https"]);
+  expect(()=>registeredAtsPreparationOrigins({...poll,atsPreparationOnly:false})).toThrow();
+  expect(currentBrowserPolicy(policy,jobUrl)).toEqual(policy);
+  expect(currentBrowserPolicy(policy,jobUrl+"2")).toBeNull();
+  for (const base of [greenhouse,"http://jobs.org","https://www.linkedin.com","https://foo.internal",
+    "https://127.0.0.1","https://foo.local","https://user@foo.org","https://jobs.org:444"]) {
+    const url = base + "/job/1";
+    expect(currentBrowserPolicy({...policy,origin:base,jobUrl:url},url)).toBeNull();
+  }
+});

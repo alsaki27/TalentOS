@@ -1,3 +1,4 @@
+import { PUBLIC_PREPARATION, publicPostingOrigin, publicHostPattern, reservedHostPattern } from "@/lib/publicPosting";
 import { isAutomationEffectiveCached } from "./automationControls";
 import { BROWSER_QUEUE_JOB_URL_SQL, MANUAL_QUEUE_JOB_URL_SQL, browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 
@@ -18,7 +19,7 @@ interface LinkedInPolicy {
   receiptUrl: string;
   submitLabel: "Submit application";
 }
-const atsPortals = ["greenhouse","lever","ashby","workday","paycom","paylocity","generic","linkedin"] as const;
+const atsPortals = ["greenhouse","lever","ashby","workday","paycom","paylocity","generic","linkedin","public"] as const;
 export type AtsPortal = typeof atsPortals[number];
 export const isAtsPortal = (value: unknown): value is AtsPortal => atsPortals.includes(value as AtsPortal);
 export interface AtsPreparationPolicy {
@@ -47,6 +48,11 @@ export function parseBrowserPolicy(value: unknown, jobUrl: string | undefined): 
   if (value && typeof value === "object" && "kind" in value) {
     const p = value as Record<string, unknown>;
     if (p.kind === "ats_preparation") {
+      if (p.portal === "public") {
+        if (!jobUrl || p.jobUrl !== jobUrl || Object.keys(p).length !== 4 || typeof p.origin !== "string" ||
+            publicPostingOrigin(jobUrl) !== p.origin) return null;
+        return {kind:"ats_preparation",portal:"public",origin:p.origin,jobUrl};
+      }
       const site = parseAtsPreparationSite({ kind:p.kind, origin:p.origin, portal:p.portal });
       if (!site || !jobUrl || p.jobUrl !== jobUrl || Object.keys(p).length !== 4 ||
           (site.portal === "linkedin" && browserQueueJobUrl(jobUrl) !== jobUrl) || !exactAtsJobUrl(jobUrl, site.origin)) return null;
@@ -62,6 +68,7 @@ const labels = ["submitLabel", "confirmationHeading", "referenceLabel", "posting
 
 function atsPortalMatchesOrigin(portal: AtsPortal, hostname: string): boolean {
   switch (portal) {
+    case "public": return false; // Dynamic claims only, never an explicit site.
     case "linkedin": return hostname === "www.linkedin.com";
     case "generic": return !/(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|myworkdaysite\.com|paycomonline\.net|paylocity\.com)$/.test(hostname);
     case "greenhouse": return ["boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io"].includes(hostname);
@@ -174,6 +181,8 @@ export function currentBrowserPolicy(value: unknown, jobUrl: string) {
   const pinned = parseBrowserPolicy(value, jobUrl);
   if (pinned && "kind" in pinned && pinned.kind === "linkedin_easy_apply") return linkedInBrowserEnabled() ? pinned : null;
   if (pinned && "kind" in pinned && pinned.kind === "ats_preparation") {
+    if (pinned.portal === "public") return publicPreparationEnabled() &&
+      !configuredBrowserRoutePolicies().some(site => site.origin === pinned.origin) ? pinned : null;
     return configuredAtsPreparationPolicies().some(site => site.origin === pinned.origin && site.portal === pinned.portal) ? pinned : null;
   }
   return pinned && configuredEmployerPolicies().find(p => JSON.stringify(p) === JSON.stringify(pinned));
@@ -182,6 +191,29 @@ export function currentBrowserPolicy(value: unknown, jobUrl: string) {
 // The original URL is retained for the entire attempt. No resolving a redirect
 // into another site's authority. Use the same expression for routing and leasing.
 const source = "coalesce(nullif(btrim(j.apply_url),''),btrim(j.source_url))";
+export function publicPreparationEnabled() {
+  return process.env.AI_APPLY_PUBLIC_HTTPS_PREPARATION === "true" && configuredAtsPreparationPolicies().length > 0;
+}
+
+export function preparationCapabilitySql(policy: string) {
+  const origin = policy + "->>'origin'";
+  return publicPreparationEnabled()
+    ? `(CASE WHEN ${policy}->>'portal'='public' THEN '${PUBLIC_PREPARATION}' ELSE ${origin} END)`
+    : origin;
+}
+
+// Recompute from the saved posting for both routing and leasing. Explicit sites always take precedence.
+function publicPolicySql(binding: string) {
+  const host = `split_part(${source},'/',3)`;
+  const origin = `('https://'||${host})`;
+  return `(CASE WHEN ${source} LIKE 'https://%/_%' AND length(${origin})<=253
+    AND octet_length(${source})<=2048 AND ${source} !~ '[[:space:][:cntrl:]#]' AND strpos(${source},chr(92))=0
+    AND split_part(substr(${source},length(${origin})+2),'?',1)<>''
+    AND ${host} COLLATE "C" ~ '${publicHostPattern}' AND ${host} COLLATE "C" !~ '${reservedHostPattern}'
+    AND NOT EXISTS (SELECT FROM jsonb_array_elements(${binding}::jsonb) explicit_site WHERE explicit_site->>'origin'=${origin})
+    THEN jsonb_build_object('kind','ats_preparation','portal','public','origin',${origin},'jobUrl',${source}) END)`;
+}
+
 export function employerJobUrlSql(policy: string) {
   return `(CASE WHEN ${policy}->>'portal'='linkedin' THEN ${BROWSER_QUEUE_JOB_URL_SQL}
      WHEN left(${source},length(${policy}->>'origin')+1)=(${policy}->>'origin')||'/'
@@ -205,6 +237,7 @@ export function browserPolicySiteJoin(binding: string) {
         'jobUrl',${employerJobUrlSql("policy")}) ELSE policy END AS policy
     FROM jsonb_array_elements(${binding}::jsonb) policy WHERE ${employerJobUrlSql("policy")} IS NOT NULL
     ${linkedInBrowserEnabled() ? `UNION ALL SELECT ${linkedInPolicySql()} WHERE ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL` : ""}
+    ${publicPreparationEnabled() ? `UNION ALL SELECT ${publicPolicySql(binding)}` : ""}
     LIMIT 1) site ON true`;
 }
 
@@ -212,6 +245,7 @@ export function currentBrowserPolicySql(binding: string) {
   return `(q.browser_policy IN (SELECT CASE WHEN value->>'kind'='ats_preparation' THEN
       jsonb_build_object('kind','ats_preparation','origin',value->>'origin','portal',value->>'portal','jobUrl',q.job_url)
       ELSE value END FROM jsonb_array_elements(${binding}::jsonb))
+    ${publicPreparationEnabled() ? `OR (q.browser_policy->>'portal'='public' AND q.browser_policy=${publicPolicySql(binding)} AND q.job_url=q.browser_policy->>'jobUrl')` : ""}
     ${linkedInBrowserEnabled() ? `OR (q.job_url=${BROWSER_QUEUE_JOB_URL_SQL} AND q.browser_policy=${linkedInPolicySql()})` : ""})`;
 }
 

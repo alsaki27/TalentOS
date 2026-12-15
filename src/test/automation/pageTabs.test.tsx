@@ -81,6 +81,9 @@ describe("agents tab", () => {
     const sites=[{host:"careers.example.org",portal:"generic"}];
     const url="https://careers.example.org/jobs/1?ref=private";
     expect(postingSiteStatus(url,sites)).toContain("Configured on the server");
+    expect(postingSiteStatus("https://hiringcafe.com/job/engineer",sites,true)).toContain("Public HTTPS preparation enabled");
+    expect(postingSiteStatus("https://jobs.indeed.com/jobs/1",sites,true)).toContain("Public HTTPS preparation enabled");
+    expect(postingSiteStatus("https://x.local/job",sites,true)).not.toContain("preparation enabled");
     expect(postingSiteStatus(url,sites)).not.toContain("private");
     expect(postingSiteStatus(url.replace(".org",".org.other.net"),sites)).toContain("needs approval");
     expect(postingSiteStatus("https://jobs.indeed.com/jobs/1",sites)).toContain("Excluded");
