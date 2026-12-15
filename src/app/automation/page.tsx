@@ -10,7 +10,7 @@ import type { PilotReadiness } from "@/lib/automationReadinessTypes";
 import { aiApplyAnswerMatcherRequest, findAiApplyAnswerMatchForSuggestion } from "@/lib/aiApplyAnswerMatcher";
 import { parseAiApplyAnswerDraftPrefill, type AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
 import { ActivityTab, type ActivityFilters } from "./ActivityTab";
-import { AgentsTab, type AgentEdit } from "./AgentsTab";
+import { AgentsTab, navigatorConfidence, type AgentEdit } from "./AgentsTab";
 import { ControlsTab, type PilotFormState } from "./ControlsTab";
 import { HeaderBar } from "./HeaderBar";
 import { LabPcsTab } from "./LabPcsTab";
@@ -200,12 +200,21 @@ export default function AutomationPage() {
     if (edit.cap.trim() !== "" && (!Number.isSafeInteger(cap) || cap < 1 || cap > 1000)) {
       setError("Hourly cap must be a whole number from 1 to 1000."); return;
     }
+    const matching = automationId === "ai_apply_form_navigator" && edit.mode === "suggest";
+    if (matching && !Object.hasOwn(confidences, automationId)) {
+      setError("Reload agent settings before saving the navigator."); return;
+    }
+    const autoMinConfidence = matching ? navigatorConfidence(confidences[automationId], edit) : confidences[automationId] ?? null;
+    if (matching && (autoMinConfidence === null || !Number.isFinite(autoMinConfidence) || autoMinConfidence < 0.95 || autoMinConfidence > 1)) {
+      setError("Navigator confidence must be between 95% and 100%."); return;
+    }
     busy.current = true; setSavingAgent(automationId); setError(""); setNotice("");
     try {
       await send("/api/admin/ai-apply-agents", "PATCH", {
-        automationId, mode: edit.mode, autoMinConfidence: confidences[automationId] ?? null,
+        automationId, mode: edit.mode, autoMinConfidence,
         ...(edit.cap.trim() !== "" ? { maxCallsPerHour: cap } : {}),
       });
+      setConfidences(current => ({ ...current, [automationId]:autoMinConfidence }));
       setAgentEdits(current => { const next = { ...current }; delete next[automationId]; return next; });
       setNotice("Agent setting saved.");
       busy.current = false;
@@ -281,7 +290,7 @@ export default function AutomationPage() {
       {tab === "Controls" && overview && <ControlsTab controls={overview.controls} canEdit={canEdit} prompt={promptProps}
         pilot={pilot} pilotError={pilotError} pilotForm={pilotForm} onPilotForm={setPilotForm}
         readiness={readiness} readinessError={readinessError} />}
-      {tab === "Agents" && overview && <AgentsTab agents={overview.agents} canEdit={canEdit} edits={agentEdits}
+      {tab === "Agents" && overview && <AgentsTab agents={overview.agents} canEdit={canEdit} edits={agentEdits} confidences={confidences}
         savingId={savingAgent} onEdit={(id, edit) => setAgentEdits(current => ({ ...current, [id]: edit }))}
         onSave={id => void saveAgent(id)} />}
       {tab === "Lab PCs" && overview && <LabPcsTab workers={overview.workers} />}

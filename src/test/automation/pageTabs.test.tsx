@@ -5,7 +5,7 @@ import type {
   AutomationActivityEvent, AutomationControlState, AutomationOverview, AutomationPilotCandidate,
 } from "@/lib/automationTypes";
 import { ActivityTab } from "@/app/automation/ActivityTab";
-import { AgentsTab } from "@/app/automation/AgentsTab";
+import { AgentsTab, navigatorConfidence } from "@/app/automation/AgentsTab";
 import { ControlsTab } from "@/app/automation/ControlsTab";
 import { HeaderBar, automationStatus } from "@/app/automation/HeaderBar";
 import { LabPcsTab } from "@/app/automation/LabPcsTab";
@@ -77,6 +77,17 @@ describe("controls tab", () => {
 });
 
 describe("agents tab", () => {
+  it("offers 95% for navigator suggestions and retains stricter existing thresholds", () => {
+    const edit = { mode:"suggest" as const, cap:"60" };
+    expect(navigatorConfidence(null,edit)).toBe(0.95);
+    expect(navigatorConfidence(0.98,edit)).toBe(0.98);
+    expect(navigatorConfidence(null,{ ...edit,confidence:"97" })).toBe(0.97);
+    const id = "ai_apply_form_navigator";
+    const html = render(createElement(AgentsTab, { agents:[{ ...overview.agents![0], automationId:id }],
+      canEdit:true, edits:{ [id]:edit }, savingId:null, onEdit:noop, onSave:noop }));
+    expect(html).toContain("Minimum confidence (%)");
+    expect(html).toContain('value="95"');
+  });
   const edits = {};
   it("disables the mode dropdown for application engineers", () => {
     const html = render(createElement(AgentsTab, { agents: overview.agents, canEdit: canWrite("application_engineer"), edits, savingId: null, onEdit: noop, onSave: noop }));
