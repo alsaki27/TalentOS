@@ -60,7 +60,7 @@ export function validateAgentMode(id: AiApplyAgentId, mode: AiApplyAgentMode): s
 
 export async function getAiApplyAgentSetting(id: AiApplyAgentId): Promise<AiApplyAgentSetting> {
   const row = await queryOne<AiApplyAgentSetting>(
-    `SELECT automation_id, mode, auto_min_confidence, max_calls_per_hour
+    `SELECT automation_id, mode, auto_min_confidence::float8 AS auto_min_confidence, max_calls_per_hour
        FROM ai_apply_agent_settings WHERE automation_id = $1`,
     [id],
   );
@@ -99,14 +99,15 @@ export async function setAiApplyAgentSetting(
 
 
 export interface AiApplyNavigatorClaimContract {
-  navigatorMode: "off" | "shadow";
+  navigatorMode: "off" | "shadow" | "suggest";
   navigatorBudget: { maxRounds: number; maxMinutes: number; minConfidence: number | null };
 }
 
-/** C3.1 groundwork only: OD-3 has not supplied operational rounds or minutes. */
+/** No implicit budget. Only explicit, bounded label matching can use suggest mode. */
 export async function getAiApplyNavigatorClaimContract(input: {
   eligible: boolean;
   paused: boolean;
+  portal?: string;
 }): Promise<AiApplyNavigatorClaimContract> {
   const off: AiApplyNavigatorClaimContract = {
     navigatorMode: "off", navigatorBudget: { maxRounds: 0, maxMinutes: 0, minConfidence: null },
@@ -115,8 +116,16 @@ export async function getAiApplyNavigatorClaimContract(input: {
   try {
     const setting = await getAiApplyAgentSetting("ai_apply_form_navigator");
     const confidence = setting.auto_min_confidence;
-    // Non-shadow modes require the unanswered OD-3 decision. Malformed settings
-    // affect navigation only; they must not fail a valid preparation claim.
+    if (setting.mode === "suggest") {
+      if (!input.portal || !["greenhouse", "lever", "ashby"].includes(input.portal)) return off;
+      const rounds = process.env.TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS ?? "";
+      const minutes = process.env.TALENTOS_FORM_NAVIGATOR_MAX_MINUTES ?? "";
+      if (!/^[1-3]$/.test(rounds) || !/^[1-5]$/.test(minutes) ||
+          typeof confidence !== "number" || !Number.isFinite(confidence) || confidence < 0.95 || confidence > 1) return off;
+      return { navigatorMode: "suggest", navigatorBudget: {
+        maxRounds: Number(rounds), maxMinutes: Number(minutes), minConfidence: confidence,
+      } };
+    }
     if (setting.mode !== "shadow" || (confidence !== null &&
         (typeof confidence !== "number" || !Number.isFinite(confidence) || confidence < 0 || confidence > 1))) return off;
     return { navigatorMode: "shadow", navigatorBudget: { maxRounds: 0, maxMinutes: 0, minConfidence: confidence } };

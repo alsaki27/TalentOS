@@ -1,5 +1,11 @@
 # AI Auto Apply context
 
+## Opt-in fact matching during preparation
+
+The leased navigator route can match an empty form label to a current, candidate-owned fact on Greenhouse, Lever or Ashby. The model sees redacted form labels, options and approved question references. It may return only `fill_fact` with the control ID and fact ID or `stop`. The worker independently checks the match, resolves the approved value locally and verifies the displayed result. Missing answers follow the existing `missing_required_answers` path into TalentOS. No adviser can choose an option value, click, submit, provide credentials or invent an answer.
+
+This path stays off without both PC and server opt-in, an eligible ATS preparation lease, no pause, `ai_apply_form_navigator` in `suggest` with confidence between 0.95 and 1, and explicit server limits `TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS` (1–3) and `TALENTOS_FORM_NAVIGATOR_MAX_MINUTES` (1–5). The feature flag on each side is `TALENTOS_FORM_NAVIGATOR_ENABLED`. No values or settings are provisioned here. Shadow retains its zero budget. Auto mode remains unavailable. The worker enforces a deadline and serial round count. The server also checks completed runs against ticket and hourly limits and rechecks permission and candidate fact revisions after inference. The completed-run check does not reserve capacity across simultaneous requests.
+
 ## Browser window retry
 
 For `resume_not_verified`, the same staff retry path requires the original Application Queue export ID and PDF checksum. A changed résumé requires a new reviewed attempt.

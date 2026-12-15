@@ -36,6 +36,15 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("claim-bound navigator contract", () => {
+  it("advertises an explicit real-time fact matching budget on an eligible claim", async () => {
+    vi.stubEnv("TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS", "2");
+    vi.stubEnv("TALENTOS_FORM_NAVIGATOR_MAX_MINUTES", "1");
+    mocks.queryOne.mockImplementation(async (statement: string) => isSettings(statement)
+      ? { automation_id: "ai_apply_form_navigator", mode: "suggest", auto_min_confidence: 0.98, max_calls_per_hour: 60 }
+      : { authorized: true, job });
+    expect(await claim()).toMatchObject({ requestId: job.id, navigatorMode: "suggest",
+      navigatorBudget: { maxRounds: 2, maxMinutes: 1, minConfidence: 0.98 } });
+  });
   it("attaches a disabled shadow budget only to a current supported ATS AI claim", async () => {
     expect(await claim()).toMatchObject({ requestId: job.id, navigatorMode: "shadow",
       navigatorBudget: { maxRounds: 0, maxMinutes: 0, minConfidence: 0.9 } });

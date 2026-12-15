@@ -5,7 +5,7 @@ vi.mock("@/server/db/neon", () => ({ queryOne: mocks.queryOne, execute: vi.fn() 
 import { getAiApplyNavigatorClaimContract } from "@/server/services/aiApplyAgents/aiApplyAgentSettings";
 
 const off = { navigatorMode: "off", navigatorBudget: { maxRounds: 0, maxMinutes: 0, minConfidence: null } };
-const context = { eligible: true, paused: false };
+const context = { eligible: true, paused: false, portal: "greenhouse" };
 
 describe("default-off navigator claim contract", () => {
   beforeEach(() => {
@@ -30,9 +30,31 @@ describe("default-off navigator claim contract", () => {
     mocks.queryOne.mockRejectedValue(new Error("settings unavailable"));
     expect(await getAiApplyNavigatorClaimContract(context)).toEqual(off);
   });
-  it.each(["off", "suggest", "auto"])("keeps %s mode disabled in the shadow-only contract", async (mode) => {
+  it.each(["off", "suggest", "auto"])("keeps %s mode disabled without explicit limits", async (mode) => {
     mocks.queryOne.mockResolvedValue({ mode, auto_min_confidence: 0.9 });
     expect(await getAiApplyNavigatorClaimContract(context)).toEqual(off);
+  });
+  it("requires explicit bounded budgets and a high threshold before exposing fact matching", async () => {
+    mocks.queryOne.mockResolvedValue({ mode: "suggest", auto_min_confidence: 0.95 });
+    vi.stubEnv("TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS", "2");
+    vi.stubEnv("TALENTOS_FORM_NAVIGATOR_MAX_MINUTES", "3");
+    expect(await getAiApplyNavigatorClaimContract(context)).toEqual({
+      navigatorMode: "suggest", navigatorBudget: { maxRounds: 2, maxMinutes: 3, minConfidence: 0.95 },
+    });
+    for (const portal of [undefined, "workday", "linkedin", "indeed", "unknown"]) {
+      expect(await getAiApplyNavigatorClaimContract({ ...context, portal })).toEqual(off);
+    }
+    for (const [rounds, minutes] of [["0","1"], ["1",""], ["2.0","1"], ["4","1"], ["1","6"], ["1","-1"]]) {
+      vi.stubEnv("TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS", rounds);
+      vi.stubEnv("TALENTOS_FORM_NAVIGATOR_MAX_MINUTES", minutes);
+      expect(await getAiApplyNavigatorClaimContract(context)).toEqual(off);
+    }
+    vi.stubEnv("TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS", "1");
+    vi.stubEnv("TALENTOS_FORM_NAVIGATOR_MAX_MINUTES", "1");
+    for (const confidence of [null, 0.949, 1.1, "0.95", NaN]) {
+      mocks.queryOne.mockResolvedValue({ mode: "suggest", auto_min_confidence: confidence });
+      expect(await getAiApplyNavigatorClaimContract(context)).toEqual(off);
+    }
   });
   it.each([{ eligible: true, paused: true }, { eligible: false, paused: false }])("keeps paused or ineligible claims off: %j", async (input) => {
     expect(await getAiApplyNavigatorClaimContract(input)).toEqual(off);

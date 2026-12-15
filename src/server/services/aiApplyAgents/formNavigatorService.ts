@@ -1,10 +1,15 @@
-import { query } from "@/server/db/neon";
+import { query, queryOne } from "@/server/db/neon";
+import { getAiApplyNavigatorClaimContract } from "./aiApplyAgentSettings";
+import { getApprovedApplicationAnswers } from "@/server/services/candidateApplicationFactsService";
+import { isAiApplyPaused, refreshAutomationSnapshot } from "@/server/services/automationControls";
 import { runAiApplyAgent } from "@/lib/ai/ai-apply-agents/runAiApplyAgent";
 import { isExcludedLinkedInOrIndeedHost } from "@/lib/ai/ai-apply-agents/excludedPortals";
 import {
   buildFormNavigatorSystemPrompt,
   buildFormNavigatorUserText,
   FORM_NAVIGATOR_RESPONSE_SCHEMA,
+  FACT_MATCH_RESPONSE_SCHEMA,
+  FACT_MATCH_SYSTEM,
   guardFormNavigator,
   parseFormNavigatorOutput,
   type FormNavigatorInput,
@@ -14,6 +19,38 @@ import {
 import { BrowserWorkerQueueError, withQueueLease } from "@/server/services/browserWorkerQueueService";
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+// Use the same approved answer bank as the worker's answers route. Never pass
+// answer values, source references or revision details to the model.
+async function currentReferences(candidateId: string, jobId: string, ids: string[]) {
+  const { evidence } = await getApprovedApplicationAnswers(candidateId, jobId);
+  const rows = Object.entries(evidence);
+  return ids.map(factId => {
+    const matches = rows.filter(([, item]) => item.factId.toLowerCase() === factId &&
+      item.sourceRef !== "global_application_answer");
+    if (matches.length !== 1) throw new BrowserWorkerQueueError(409, "Approved facts changed before navigation");
+    const [question, { revision }] = matches[0];
+    return { factId, question: redactPageText(question), revision };
+  });
+}
+
+// The worker serializes rounds and tracks its own monotonic deadline. Also
+// refuse repeat calls once the recorded ticket budget or hourly cap is spent.
+async function hasBudget(requestId: string, rounds: number, minutes: number) {
+  const row = await queryOne<{ allowed: boolean }>(
+    `SELECT (SELECT count(*) FROM ai_apply_agent_runs h WHERE h.automation_id = s.automation_id
+              AND h.created_at >= now() - interval '1 hour') < s.max_calls_per_hour
+        AND (SELECT count(*) < $2::int
+               AND coalesce(min(r.created_at - coalesce(r.latency_ms, 0) * interval '1 millisecond')
+                 > now() - $3::int * interval '1 minute', true)
+             FROM ai_apply_agent_runs r WHERE r.automation_id = s.automation_id
+               AND r.application_id = q.application_id AND r.candidate_id = q.candidate_id
+               AND r.created_at >= q.started_at) AS allowed
+      FROM browser_worker_queue_jobs q JOIN ai_apply_agent_settings s ON s.automation_id = 'ai_apply_form_navigator'
+      WHERE q.id = $1::uuid AND q.started_at IS NOT NULL AND q.status = 'leased' AND s.mode = 'suggest'`,
+    [requestId, rounds, minutes]);
+  return row?.allowed === true;
+}
 
 export async function proposeAiApplyFormNavigation(request: Request, requestId: unknown, raw: unknown) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).some((key) => key !== "pageModel")) {
@@ -33,8 +70,22 @@ export async function proposeAiApplyFormNavigation(request: Request, requestId: 
       return { mode: "off" as const, actions: [], reason: "feature_disabled", confidence: 0 };
     }
 
+    const off = { mode: "off" as const, actions: [], reason: "navigator_unavailable", confidence: 0 };
+    // withQueueLease already validates the pinned policy against the current posting.
+    const permission = async () => getAiApplyNavigatorClaimContract({
+      portal: job.browser_policy && "portal" in job.browser_policy ? job.browser_policy.portal : undefined,
+      eligible: !!job.browser_policy && "kind" in job.browser_policy && job.browser_policy.kind === "ats_preparation",
+      paused: await isAiApplyPaused(),
+    });
+    await refreshAutomationSnapshot(true);
+    const contract = await permission();
+    if (contract.navigatorMode === "off") return off;
+    const matching = contract.navigatorMode === "suggest";
+    const { maxRounds, maxMinutes, minConfidence } = contract.navigatorBudget;
     const requestedIds = [...new Set(pageModel.approvedFacts.map((fact) => fact.factId.toLowerCase()))];
-    const approvedFacts = requestedIds.length
+    if (matching && (!requestedIds.length || minConfidence === null || !(await hasBudget(job.id, maxRounds, maxMinutes)))) return off;
+    const refs = matching ? await currentReferences(job.candidate_id, job.job_id, requestedIds) : null;
+    const approvedFacts = refs ? refs.map(({ factId, question }) => ({ factId, question })) : requestedIds.length
       ? await query<{ factId: string; question: string }>(
           `SELECT f.id::text AS "factId", f.question
              FROM candidate_application_facts f
@@ -55,15 +106,15 @@ export async function proposeAiApplyFormNavigation(request: Request, requestId: 
     const input: FormNavigatorInput = { ...pageModel, approvedFacts };
     const result = await runAiApplyAgent<FormNavigatorInput, FormNavigatorOutput>({
       automationId: "ai_apply_form_navigator",
-      promptVersion: "form-navigator-v1",
+      promptVersion: matching ? "form-fact-match-v1" : "form-navigator-v1",
       input,
       candidateId: job.candidate_id,
       context: { applicationId: job.application_id },
-      system: buildFormNavigatorSystemPrompt(),
+      system: matching ? FACT_MATCH_SYSTEM : buildFormNavigatorSystemPrompt(),
       buildUserText: buildFormNavigatorUserText,
-      responseSchema: FORM_NAVIGATOR_RESPONSE_SCHEMA,
+      responseSchema: matching ? FACT_MATCH_RESPONSE_SCHEMA : FORM_NAVIGATOR_RESPONSE_SCHEMA,
       parse: parseFormNavigatorOutput,
-      guard: guardFormNavigator,
+      guard: (output, model) => guardFormNavigator(output, model, matching ? minConfidence ?? 1 : undefined),
       summarize: (output) => ({ actionCount: output.actions.length, confidence: output.confidence }),
       confidence: (output) => output.confidence,
       suggestionKind: "form_navigation",
@@ -73,6 +124,16 @@ export async function proposeAiApplyFormNavigation(request: Request, requestId: 
       timeoutMs: 30000,
     });
 
+    if (result.mode !== contract.navigatorMode) return off;
+    if (matching) {
+      await refreshAutomationSnapshot(true);
+      const fresh = await permission();
+      if (fresh.navigatorMode !== "suggest" || fresh.navigatorBudget.minConfidence !== minConfidence ||
+          fresh.navigatorBudget.maxRounds !== maxRounds || fresh.navigatorBudget.maxMinutes !== maxMinutes ||
+          result.rejected || !result.output || result.outcome !== "ok") return off;
+      if (JSON.stringify(refs) !== JSON.stringify(await currentReferences(job.candidate_id, job.job_id, requestedIds)))
+        throw new BrowserWorkerQueueError(409, "Approved facts changed during navigation");
+    }
     return {
       mode: result.mode,
       actions: result.output?.actions ?? [],
@@ -117,6 +178,8 @@ export function parsePageModel(raw: unknown): FormNavigatorInput {
     };
   });
 
+  if (new Set(controls.map(item => item.controlId)).size !== controls.length)
+    throw new BrowserWorkerQueueError(400, "Duplicate control ID");
   const ids = new Set<string>();
   const approvedFacts = model.approvedFacts.map((rawFact) => {
     if (!rawFact || typeof rawFact !== "object" || Array.isArray(rawFact)) throw new BrowserWorkerQueueError(400, "Invalid approved fact reference");

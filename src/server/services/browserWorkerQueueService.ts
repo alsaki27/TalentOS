@@ -531,6 +531,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
   const candidateName = resumeNamingLabel(job.candidate_name);
   const jobTitle = resumeNamingLabel(job.job_title);
   const navigator = await getAiApplyNavigatorClaimContract({
+    portal: job.browser_policy && "portal" in job.browser_policy ? job.browser_policy.portal : undefined,
     eligible: job.queue_lane === "ai_apply" && !!job.browser_policy && "kind" in job.browser_policy && job.browser_policy.kind === "ats_preparation" &&
       !!currentBrowserPolicy(job.browser_policy, job.job_url),
     paused: aiPaused,
