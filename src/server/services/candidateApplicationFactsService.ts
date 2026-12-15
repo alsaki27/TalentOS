@@ -12,6 +12,7 @@ import {
   type CandidateApplicationFact,
 } from "@/lib/candidateApplicationFacts";
 import { isGlobalApplicationAnswerQuestion } from "@/lib/globalApplicationAnswers";
+import { clearancePair, clearanceConsistency } from "@/lib/clearancePair";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
@@ -430,6 +431,28 @@ export async function pendingReportedQuestions(
     if (reportedAt === undefined) continue;
     const approvedAt = fact?.reviewedAt;
     if (!approvedAt || !(Date.parse(approvedAt) > reportedAt)) pending.add(question);
+  }
+  // The worker reports both sides of one contradiction. A single correction
+  // can resolve it, but only within this run and with two current personal proofs.
+  const pair = clearancePair(questions);
+  if (pair) {
+    const [status, level] = pair;
+    const consistent = clearanceConsistency(answers[status], answers[level]);
+    if (consistent === false) {
+      for (const q of pair) pending.add(q);
+    } else if (consistent && pair.every(q => {
+      const key = applicationQuestionKey(q);
+      const proof = evidence[q];
+      const fact = proof && approvals.get(`${proof.factId}:${proof.revision}`);
+      const report = choiceReports.get(key);
+      return report?.question === q && exactReportedOption(report, answers[q]) &&
+        fact?.valueKind === "option" && fact.reviewState === "approved" && fact.reviewedAt &&
+        Number.isFinite(Date.parse(fact.reviewedAt)) && applicationQuestionKey(fact.question) === key &&
+        Number.isFinite(screeningReportedAt.get(key)) && !blocked.some(b => b.question === q);
+    }) && screeningReportedAt.get(applicationQuestionKey(status)) === screeningReportedAt.get(applicationQuestionKey(level)) &&
+      pair.some(q => !pending.has(q))) {
+      for (const q of pair) pending.delete(q);
+    }
   }
   return pending;
 }

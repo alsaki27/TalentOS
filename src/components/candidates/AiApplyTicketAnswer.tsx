@@ -13,6 +13,7 @@ import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { aiApplyAnswerMatcherRequest, type AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
 import { canSaveAiApplyAnswerDraft, type AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
 import { isSelectablePortalChoice, PortalAnswerChoices } from "./PortalAnswerChoices";
+import { clearanceGuidance, clearancePair } from "@/lib/clearancePair";
 
 const kindLabels: Record<ApplicationFactValueKind, string> = {
   text: "Text", boolean: "Yes or No", integer: "Whole number", decimal: "Decimal number", date: "Date", option: "Exact option label",
@@ -203,6 +204,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       setRequiresCandidateConfirmation(false); setCandidateConfirmed(false);
       setReuseGlobally(false);
       setNotice(aiApplyTicketAnswerNotice(body, reuseGlobally));
+      if (clearancePair(questions)?.includes(question)) setVersion(v => v + 1);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not approve the answer."); }
     finally { sending.current = false; setSaving(false); }
   }
@@ -224,6 +226,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       setAnswerMatches(previous => previous.filter(item => item.question !== match.question));
       setQuestion(""); setValue(""); setValueType("text"); setReuseGlobally(false);
       setNotice(aiApplyTicketAnswerNotice(body, false));
+      if (clearancePair(questions)?.includes(match.question)) setVersion(v => v + 1);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not reuse the approved answer."); }
     finally { sending.current = false; setSaving(false); }
   }
@@ -248,6 +251,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
 
   return <section ref={panel} tabIndex={-1} className="card" style={{ marginBottom: 16, scrollMarginTop: 80 }} aria-labelledby={headingId}>
     <h3 id={headingId}>AI Auto Apply questions{appNumber ? ` · A#${appNumber}` : ""}</h3>
+    {clearancePair(questions) && <p role="status">{clearanceGuidance}</p>}
     {loading && <p role="status">Loading questions…</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
@@ -260,7 +264,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
           setRequiresCandidateConfirmation(false); setCandidateConfirmed(false); setError(""); setNotice("");
         }}><option value="">Select a question</option>{questions.map(q => <option key={q} value={q}>{q}</option>)}</select>
       </label>
-      {answerMatches.filter(match => match.question === question).map(match => <div key={`${match.question}:${match.sourceType}:${match.sourceQuestion}`}
+      {answerMatches.filter(match => match.question === question && !clearancePair(questions)?.includes(question)).map(match => <div key={`${match.question}:${match.sourceType}:${match.sourceQuestion}`}
         style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
         <strong>Approved answer match</strong>
         <p>{String(match.answer)} <span className="muted">· from {match.sourceType === "global_answer" ? "the approved global answer library" : "this candidate’s approved facts"}</span></p>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { fieldTypeLabel } from "@/lib/submissionAnswer";
+import { clearancePair, clearanceGuidance } from "@/lib/clearancePair";
 import {
   APPLICATION_FACT_DISPOSITIONS,
   APPLICATION_FACT_KINDS,
@@ -333,6 +334,8 @@ export function CandidateApplicationFactsPanel({
                 {missingQuestions.length > 0 && (
                   <div className={styles.attention}>
                     <h4>Questions needing an approved answer</h4>
+                    {missingQuestions.some(item => item.runId && clearancePair(missingQuestions
+                      .filter(q => q.runId === item.runId).map(q => q.question))) && <p role="status">{clearanceGuidance}</p>}
                     <p className="muted">Resolve these questions so eligible tickets can return to the worker.</p>
                     <ul className={styles.attentionList}>
                       {pageQuestions.map((question) => {
@@ -344,6 +347,10 @@ export function CandidateApplicationFactsPanel({
                           <li key={pendingAnswerKey(question)} className={styles.attentionRow}>
                             <div>
                               <strong>{question.question}</strong>
+                              {observedChoices && question.runId && clearancePair(missingQuestions.filter(q => q.runId === question.runId)
+                                .map(q => q.question))?.includes(question.question) && existingAnswers.length === 1 && existingAnswers[0].reviewState === "approved" &&
+                                existingAnswers[0].valueKind === "option" && existingAnswers[0].value !== null &&
+                                <p className={styles.answerMeta}>Saved option · {String(existingAnswers[0].value)}</p>}
                               <p className={styles.answerMeta}>
                                 {job ? `Detected while preparing ${job.title}${job.company ? ` at ${job.company}` : ""}` :
                                   question.jobTitle ? `Detected while preparing ${question.jobTitle}` : "Detected during application preparation"}

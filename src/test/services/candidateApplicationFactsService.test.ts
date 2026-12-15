@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getApprovedApplicationAnswers, listCandidateApplicationFacts } from "@/server/services/candidateApplicationFactsService";
+import { pendingReportedQuestions } from "@/server/services/candidateApplicationFactsService";
+import { applicationQuestionKey, type CandidateApplicationFact } from "@/lib/candidateApplicationFacts";
 
 const mocks = vi.hoisted(() => ({ query: vi.fn(), queryOne: vi.fn() }));
 vi.mock("@/server/db/neon", () => ({ query: mocks.query, queryOne: mocks.queryOne, sql: vi.fn() }));
@@ -15,6 +17,29 @@ const approvedName = {
 };
 
 describe("candidate-wide application facts retrieval", () => {
+  it("keeps contradictory choices pending and accepts either verified correction without repeating the other", async () => {
+    const status = "Do you hold a current, active DoD or IC security clearance? Note: Confirm.";
+    const level = "If you hold an active DOD or IC security clearance, what level?";
+    const labels = [status, level];
+    const at = new Map(labels.map(q => [applicationQuestionKey(q), Date.parse("2026-12-15T12:00:00Z")]));
+    const choices = new Map(labels.map((question, i) => [applicationQuestionKey(question),
+      {question, choices: i ? ["Secret", "None"] : ["Yes", "No"]}]));
+    function check(values: string[], fresh: number[]) {
+      const facts: CandidateApplicationFact[] = labels.map((question, i) => ({
+        ...approvedName, id: i ? legacyJob : requestedJob, question, jobId: null, section: "Screening",
+        valueKind: "option", disposition: "known", value: values[i], reviewState: "approved",
+        sourceKind: "document", sourceRef: "staff-entry:test",
+        reviewedAt: fresh.includes(i) ? "2026-12-15T12:01:00Z" : approvedName.reviewedAt,
+      }));
+      return pendingReportedQuestions(candidateId, {}, facts, labels, at, choices, []);
+    }
+    expect(await check(["Yes","None"], [0,1])).toEqual(new Set(labels));
+    expect(await check(["No","Secret"], [0])).toEqual(new Set(labels));
+    expect(await check(["No","None"], [0])).toEqual(new Set());
+    expect(await check(["Yes","Secret"], [1])).toEqual(new Set());
+    expect(await check(["Yes","Secret"], [])).toEqual(new Set(labels));
+    expect(await check(["Yes","Top Secret"], [0])).toEqual(new Set([level]));
+  });
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.query.mockResolvedValue([approvedName]);

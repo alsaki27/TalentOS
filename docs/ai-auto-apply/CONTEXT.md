@@ -1,5 +1,12 @@
 # AI Auto Apply context
 
+## Paired clearance questions
+
+When active DoD or IC clearance and its level are reported together, keep
+contradictory answers pending even after repeated approval. One new approval
+can resolve the pair if both current personal facts match unambiguous options
+from that run and agree. Other questions retain their own approval requirements.
+
 ## Opt-in fact matching during preparation
 
 The leased navigator route can match an empty form label to a current, candidate-owned fact on Greenhouse, Lever or Ashby. The model sees redacted form labels, options and approved question references. It may return only `fill_fact` with the control ID and fact ID or `stop`. The worker independently checks the match, resolves the approved value locally and verifies the displayed result. Missing answers follow the existing `missing_required_answers` path into TalentOS. No adviser can choose an option value, click, submit, provide credentials or invent an answer.
