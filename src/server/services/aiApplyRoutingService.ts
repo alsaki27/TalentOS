@@ -290,7 +290,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         WHEN c.pipeline_stage IS DISTINCT FROM 'applying' THEN 'candidate_not_applying'
         WHEN j.is_active IS DISTINCT FROM TRUE THEN 'posting_closed'
         WHEN coalesce(nullif(btrim(j.apply_url),''),nullif(btrim(j.source_url),'')) IS NULL THEN 'posting_url_missing'
-        ${pendingOnly && !linkedInBrowserEnabled() ? `WHEN ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL THEN 'linkedin_browser_submission_unavailable'` : ""}
+        ${pendingOnly && !linkedInBrowserEnabled() && !employerSites.some(site => "portal" in site && site.portal === "linkedin") ? `WHEN ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL THEN 'linkedin_browser_submission_unavailable'` : ""}
         ${requireLinkedInSubmission ? "WHEN site.policy->>'kind' IS DISTINCT FROM 'linkedin_easy_apply' THEN 'linkedin_browser_submission_unavailable'" : ""}
         WHEN ${url} IS NULL THEN 'unsupported_platform'
         WHEN octet_length(BTRIM(j.company)) NOT BETWEEN 1 AND 160 OR j.company IS NULL OR j.company ~ '[[:cntrl:]]' THEN 'posting_company_unverified'

@@ -118,7 +118,7 @@ export async function getAiApplyNavigatorClaimContract(input: {
     const setting = await getAiApplyAgentSetting("ai_apply_form_navigator");
     const confidence = setting.auto_min_confidence;
     if (setting.mode === "suggest") {
-      if (!isAtsPortal(input.portal)) return off;
+      if (input.portal === "linkedin" || !isAtsPortal(input.portal)) return off;
       const rounds = process.env.TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS ?? "";
       const minutes = process.env.TALENTOS_FORM_NAVIGATOR_MAX_MINUTES ?? "";
       if (!/^[1-3]$/.test(rounds) || !/^[1-5]$/.test(minutes) ||

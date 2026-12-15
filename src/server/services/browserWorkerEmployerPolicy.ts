@@ -18,7 +18,7 @@ interface LinkedInPolicy {
   receiptUrl: string;
   submitLabel: "Submit application";
 }
-const atsPortals = ["greenhouse","lever","ashby","workday","paycom","paylocity","generic"] as const;
+const atsPortals = ["greenhouse","lever","ashby","workday","paycom","paylocity","generic","linkedin"] as const;
 export type AtsPortal = typeof atsPortals[number];
 export const isAtsPortal = (value: unknown): value is AtsPortal => atsPortals.includes(value as AtsPortal);
 export interface AtsPreparationPolicy {
@@ -49,7 +49,7 @@ export function parseBrowserPolicy(value: unknown, jobUrl: string | undefined): 
     if (p.kind === "ats_preparation") {
       const site = parseAtsPreparationSite({ kind:p.kind, origin:p.origin, portal:p.portal });
       if (!site || !jobUrl || p.jobUrl !== jobUrl || Object.keys(p).length !== 4 ||
-          !exactAtsJobUrl(jobUrl, site.origin)) return null;
+          (site.portal === "linkedin" && browserQueueJobUrl(jobUrl) !== jobUrl) || !exactAtsJobUrl(jobUrl, site.origin)) return null;
       return { ...site, jobUrl };
     }
     if (p.kind !== "linkedin_easy_apply" || p.origin !== LINKEDIN_ORIGIN || p.submitLabel !== "Submit application" ||
@@ -62,6 +62,7 @@ const labels = ["submitLabel", "confirmationHeading", "referenceLabel", "posting
 
 function atsPortalMatchesOrigin(portal: AtsPortal, hostname: string): boolean {
   switch (portal) {
+    case "linkedin": return hostname === "www.linkedin.com";
     case "generic": return !/(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|myworkdaysite\.com|paycomonline\.net|paylocity\.com)$/.test(hostname);
     case "greenhouse": return ["boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io"].includes(hostname);
     case "lever": return ["jobs.lever.co", "jobs.eu.lever.co"].includes(hostname);
@@ -75,7 +76,7 @@ function atsPortalMatchesOrigin(portal: AtsPortal, hostname: string): boolean {
 function parseAtsPreparationSite(value: unknown): AtsPreparationSite | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const p = value as Record<string, unknown>;
-  const origin = employerBrowserOrigin(p.origin);
+  const origin = p.portal === "linkedin" && p.origin === LINKEDIN_ORIGIN ? LINKEDIN_ORIGIN : employerBrowserOrigin(p.origin);
   if (p.kind !== "ats_preparation" || !origin || !isAtsPortal(p.portal) ||
       Object.keys(p).some(key => !["kind","origin","portal"].includes(key)) ||
       !atsPortalMatchesOrigin(p.portal as AtsPortal, new URL(origin).hostname)) return null;
@@ -182,7 +183,8 @@ export function currentBrowserPolicy(value: unknown, jobUrl: string) {
 // into another site's authority. Use the same expression for routing and leasing.
 const source = "coalesce(nullif(btrim(j.apply_url),''),btrim(j.source_url))";
 export function employerJobUrlSql(policy: string) {
-  return `(CASE WHEN left(${source},length(${policy}->>'origin')+1)=(${policy}->>'origin')||'/'
+  return `(CASE WHEN ${policy}->>'portal'='linkedin' THEN ${BROWSER_QUEUE_JOB_URL_SQL}
+     WHEN left(${source},length(${policy}->>'origin')+1)=(${policy}->>'origin')||'/'
      AND octet_length(${source}) BETWEEN 1 AND 2048 AND ${source} !~ '[[:space:][:cntrl:]#]' AND strpos(${source},chr(92))=0
      AND split_part(substr(${source},length(${policy}->>'origin')+2),'?',1) <> ''
      AND ((${policy}->>'kind')='ats_preparation' OR ${source} <> (${policy}->>'receiptUrl'))

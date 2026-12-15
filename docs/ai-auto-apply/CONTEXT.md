@@ -157,3 +157,7 @@ Main DB186 remains applied/verified after the627-row scoped backup; no further m
 ## Credential wire compatibility follow-up (14 December 2026)
 
 The owner requested fixing the review blocker before their main-site deployment/testing, plus an updated worker ZIP and team instructions. It is resolved locally: omit only optional worker_signup from the server response while preserving versionId and internal/audit provenance; new workers also accept that supported string with strict validation. Existing AE sources/promotion and all binding/selection/pruning/reset guards remain. Exact old/current public transport tests, service/route13, realSQL13, fullunit3045pass/452conditional skips, typecheck/scopedlint/Nextbuild and worker187/affected71 pass. ExtractedZIPbuild plus16offline checks pass; no real browser or main DB was touched. See ../../talentos-docs/C4_CREDENTIAL_TRANSPORT_COMPAT_2026-12-14.md and DAY12_TEAM_TEST_RUNBOOK_2026-12-14.md. No push/deployment; actual browser/three-PC/pilot, Ready supply/portal choice/rollout and liveCI remain separate. This correction does not resolve unanswered architecture decisions.
+
+### LinkedIn preparation on Lab 1
+
+A registered linkedin preparation site accepts canonical LinkedIn job IDs through the existing posting normalizer. The PC must advertise the same origin in preparation-only mode. The worker uses the dedicated Easy Apply preparer with no final action callback. Employer redirects require their own approval. This grants neither submission nor navigator access.

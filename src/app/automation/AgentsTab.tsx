@@ -1,3 +1,4 @@
+import { browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import styles from "./page.module.css";
 import { useState } from "react";
 import type { AutomationAgentState, AutomationOverview } from "@/lib/automationTypes";
@@ -18,7 +19,7 @@ export function postingSiteStatus(raw: string, sites: Preparation["sites"]) {
     const url = new URL(raw);
     if (raw.length > 2048 || url.href !== raw || url.protocol !== "https:" || url.port || url.username ||
         url.password || url.pathname === "/" || /[\s\p{Cc}\p{Cf}#\\]/u.test(raw)) return invalid;
-    if (/(^|\.)(linkedin|indeed|glassdoor)\./.test(url.hostname)) return "Excluded from assisted preparation.";
+    if (/(^|\.)(linkedin|indeed|glassdoor)\./.test(url.hostname) && !browserQueueJobUrl(raw)) return "Excluded from assisted preparation.";
     const site = sites.find(item=>item.host === url.hostname);
     return site ? `Configured on the server for ${site.portal} preparation. Check the same site on the lab PC.` :
       "This site needs approval on the server and lab PC before preparation.";

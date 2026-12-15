@@ -107,3 +107,17 @@ describe("preparation-only ATS policy", () => {
     expect(linkedInBrowserEnabled()).toBe(true);
   });
 });
+
+it("limits LinkedIn preparation to canonical job IDs without granting submission", () => {
+  const origin = "https://www.linkedin.com";
+  enable([{origin, portal:"linkedin"}]);
+  vi.stubEnv("AI_APPLY_SUBMISSION_ENABLED","false");
+  const jobUrl = origin + "/jobs/view/4491329911";
+  const policy = {kind:"ats_preparation", origin, portal:"linkedin", jobUrl};
+  expect(currentBrowserPolicy(policy,jobUrl)).toEqual(policy);
+  expect(linkedInBrowserEnabled()).toBe(false);
+  for (const path of ["/feed","/jobs/view/0","/jobs/view/1?redirect=x","/jobs/view/1/apply"]) {
+    expect(parseBrowserPolicy({...policy,jobUrl:origin+path},origin+path)).toBeNull();
+  }
+  expect(parseBrowserPolicy({...policy,portal:"generic"},jobUrl)).toBeNull();
+});
