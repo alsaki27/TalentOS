@@ -1,5 +1,13 @@
 # AI Auto Apply context
 
+## Preparation diagnostics
+
+Automation → Agents checks an entered posting URL against configured hostnames
+in the browser. A match indicates server configuration only. The lab must
+also authorize the same origin. No site is visited or added by the checker.
+The panel shows the server round and time limits shared by fact matching and
+listbox recovery. Missing answers remain with the AE and final submission is manual.
+
 ## Unfamiliar employer forms
 
 An administrator can register an exact HTTPS origin with portal `generic` in

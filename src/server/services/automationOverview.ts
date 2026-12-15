@@ -1,4 +1,5 @@
 import { query } from "@/server/db/neon";
+import { registeredPreparationSites } from "./browserWorkerEmployerPolicy";
 import type {
   AutomationAgentState,
   AutomationControlState,
@@ -245,6 +246,14 @@ export async function buildAutomationOverview(deps: AutomationOverviewDeps): Pro
     ]);
   return {
     generatedAt: new Date().toISOString(),
+    preparation: {
+      sites: registeredPreparationSites().map(site => ({host:new URL(site.origin).hostname, portal:site.portal})),
+      serverEnabled: !paused && controls.some(c=>c.key==="ats_preparation" && c.effective) &&
+        process.env.BROWSER_WORKER_QUEUE_ENABLED==="true" && process.env.AI_APPLY_QUEUE_ENABLED==="true" &&
+        process.env.AI_APPLY_AGENTS_ENABLED==="true" && process.env.TALENTOS_FORM_NAVIGATOR_ENABLED==="true",
+      rounds: /^[1-3]$/.test(process.env.TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS ?? "") ? Number(process.env.TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS) : 0,
+      minutes: /^[1-5]$/.test(process.env.TALENTOS_FORM_NAVIGATOR_MAX_MINUTES ?? "") ? Number(process.env.TALENTOS_FORM_NAVIGATOR_MAX_MINUTES) : 0,
+    },
     paused,
     controls,
     queue,

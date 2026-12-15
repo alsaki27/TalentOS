@@ -143,6 +143,11 @@ export function configuredAtsPreparationPolicies(): AtsPreparationSite[] {
   if (process.env.BROWSER_WORKER_QUEUE_ENABLED !== "true" || process.env.AI_APPLY_QUEUE_ENABLED !== "true" ||
       process.env.AI_APPLY_ATS_PREPARATION_ENABLED !== "true" ||
       !isAutomationEffectiveCached("ats_preparation")) return [];
+  return registeredPreparationSites();
+}
+
+// Configuration for the read-only site checker. This is never a routing grant.
+export function registeredPreparationSites(): AtsPreparationSite[] {
   try {
     const list = JSON.parse(process.env.AI_APPLY_ATS_PREPARATION_SITES ?? "[]");
     if (!Array.isArray(list) || list.length > 64) return [];

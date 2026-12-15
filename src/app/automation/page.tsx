@@ -290,7 +290,7 @@ export default function AutomationPage() {
       {tab === "Controls" && overview && <ControlsTab controls={overview.controls} canEdit={canEdit} prompt={promptProps}
         pilot={pilot} pilotError={pilotError} pilotForm={pilotForm} onPilotForm={setPilotForm}
         readiness={readiness} readinessError={readinessError} />}
-      {tab === "Agents" && overview && <AgentsTab agents={overview.agents} canEdit={canEdit} edits={agentEdits} confidences={confidences}
+      {tab === "Agents" && overview && <AgentsTab agents={overview.agents} preparation={overview.preparation} canEdit={canEdit} edits={agentEdits} confidences={confidences}
         savingId={savingAgent} onEdit={(id, edit) => setAgentEdits(current => ({ ...current, [id]: edit }))}
         onSave={id => void saveAgent(id)} />}
       {tab === "Lab PCs" && overview && <LabPcsTab workers={overview.workers} />}

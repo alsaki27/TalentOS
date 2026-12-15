@@ -5,7 +5,7 @@ import type {
   AutomationActivityEvent, AutomationControlState, AutomationOverview, AutomationPilotCandidate,
 } from "@/lib/automationTypes";
 import { ActivityTab } from "@/app/automation/ActivityTab";
-import { AgentsTab, navigatorConfidence } from "@/app/automation/AgentsTab";
+import { AgentsTab, navigatorConfidence, postingSiteStatus } from "@/app/automation/AgentsTab";
 import { ControlsTab } from "@/app/automation/ControlsTab";
 import { HeaderBar, automationStatus } from "@/app/automation/HeaderBar";
 import { LabPcsTab } from "@/app/automation/LabPcsTab";
@@ -77,6 +77,16 @@ describe("controls tab", () => {
 });
 
 describe("agents tab", () => {
+  it("checks exact destinations locally without echoing private query parameters",()=>{
+    const sites=[{host:"careers.example.org",portal:"generic"}];
+    const url="https://careers.example.org/jobs/1?ref=private";
+    expect(postingSiteStatus(url,sites)).toContain("Configured on the server");
+    expect(postingSiteStatus(url,sites)).not.toContain("private");
+    expect(postingSiteStatus(url.replace(".org",".org.other.net"),sites)).toContain("needs approval");
+    expect(postingSiteStatus("https://jobs.indeed.com/jobs/1",sites)).toContain("Excluded");
+    for(const value of [url+"#a",url.replace("https","http"),url.replace("careers","me@careers")])
+      expect(postingSiteStatus(value,sites)).toContain("complete HTTPS");
+  });
   it("offers 95% for navigator suggestions and retains stricter existing thresholds", () => {
     const edit = { mode:"suggest" as const, cap:"60" };
     expect(navigatorConfidence(null,edit)).toBe(0.95);
