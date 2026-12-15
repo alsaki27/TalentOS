@@ -233,6 +233,13 @@ describe("AI queue staff details", () => {
     expect(renderToStaticMarkup(createElement(RunDetails, { ...props, activity:{...props.activity, submissionStartedAt:run.startedAt} }))).not.toContain("Take over manually");
   });
 
+  it("shows the queue PDF retry for a completed résumé blocker", () => {
+    const activity = { ...run, reason: "resume_not_verified", missingQuestions: [] };
+    const html = renderToStaticMarkup(createElement(RunDetails, {activity, candidateId:"candidate", applicationId:"ticket"}));
+    expect(html).toContain("Retry AI Auto Apply");
+    expect(html).toContain("same approved PDF");
+  });
+
   it("offers a browser retry only for a current, completed, pre-submission window failure", () => {
     const activity = { ...run, reason: "chrome_window_not_ready", missingQuestions: [] };
     const render = (changes: Partial<AiApplyActivity> = {}, current = true, applied = false) =>

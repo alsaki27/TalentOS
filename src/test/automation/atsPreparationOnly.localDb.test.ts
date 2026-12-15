@@ -284,7 +284,7 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
       }));
     });
 
-    it("retries a window blocker once on the same ATS application without a profile change", async () => {
+    it.each(["chrome_window_not_ready","resume_not_verified"])("retries %s once on the same ATS application without a profile change", async reason => {
       const w = await world(), ats = await ticket(w);
       await clean([ats.app], () => scope(w, async () => {
         await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [ats.job, LEVER + "/fixture/" + randomUUID()]);
@@ -292,7 +292,7 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         const claim = (await claimBrowserQueueJob(post(w), input(w)))!;
         await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
           Authorization: "Bearer " + w.key, "X-Browser-Worker-Lease": claim.leaseToken,
-        } }), claim.requestId, { status: "needs_human", reason: "chrome_window_not_ready", missingQuestions: [] });
+        } }), claim.requestId, { status: "needs_human", reason, missingQuestions: [] });
         const retry = () => completeAiApplyHandoff(claim.requestId, actor, "prerequisite_completed");
         vi.mocked(isAiApplyPaused).mockResolvedValueOnce(true);
         await expect(retry()).rejects.toMatchObject({status:409});
@@ -302,6 +302,9 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         await expect(retry()).rejects.toMatchObject({status:409});
         const rows = await db.client!.query("SELECT id, worker_id FROM browser_worker_queue_jobs WHERE application_id=$1 AND status='queued'", [ats.app]);
         expect(rows.rows).toEqual([{id:result.requestId, worker_id:w.workerId}]);
+        const proof = await db.client!.query(`SELECT q.export_id=old.export_id AND q.content_sha256=old.content_sha256 AS same_pdf
+          FROM browser_worker_queue_jobs q JOIN browser_worker_queue_jobs old ON old.id=$1 WHERE q.id=$2`, [claim.requestId,result.requestId]);
+        expect(proof.rows).toEqual([{same_pdf:true}]);
       }));
     });
 

@@ -159,6 +159,7 @@ function prerequisiteLabel(reason: string) {
     case "chrome_profile_not_active": return "Candidate profile reopened";
     case "candidate_profile_busy": return "Candidate profile is available";
     case "chrome_connection_required": return "Browser reconnected";
+    case "resume_not_verified":
     case "chrome_window_not_ready": return "Retry AI Auto Apply";
     case "existing_chrome_required": return "Candidate browser opened";
     case "captcha_required": return "Challenge completed";
@@ -241,6 +242,7 @@ function StaffHandoffActions({ runId, kind, reason, disabled, onRefresh }: {
     {kind === "sign_in" && <p>Sign in, create, or reset the employer account in the candidate’s registered browser on the assigned PC. Confirm only after the account step is complete to resume this ticket.</p>}
     {kind === "prerequisite" && <p>{waitingForPdf
       ? "TalentOS checks this ticket again automatically when the PDF for the reviewed résumé is available."
+      : reason === "resume_not_verified" ? "Check the approved résumé in the Application Queue. Retry uses the same approved PDF on the assigned PC. If the PDF changed, the previous attempt cannot be retried."
       : reason === "chrome_window_not_ready" ? "When the PC is ready and automation is enabled, retry this ticket on the same worker. TalentOS will recheck eligibility before queuing a new attempt."
       : reason === "captcha_required" ? "Complete the site challenge in the candidate’s registered browser first. Confirm it here to resume the same ticket."
       : ["challenge_tab_closed_retry_required", "challenge_handoff_reset_retry_required"].includes(reason)
@@ -296,7 +298,8 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
   const blocked = current && staffActionsAllowed && !activity.submissionStartedAt && !activity.receiptConfirmedAt && !activity.receiptReference &&
     ["needs_human", "failed", "routing_blocked"].includes(activity.status);
   const terminalWorkerBlock = activity.requestId && activity.completedAt && canTakeOverAiWorkerBlock(activity.status, activity.reason);
-  const canRecover = blocked && (activity.reason !== "chrome_window_not_ready" || (!applied && terminalWorkerBlock));
+  const needsCompletedRun = activity.reason === "chrome_window_not_ready" || activity.reason === "resume_not_verified";
+  const canRecover = blocked && (!needsCompletedRun || (!applied && terminalWorkerBlock));
   const kind = canRecover ? aiApplyStaffHandoff(activity.reason) ?? (terminalWorkerBlock ? "manual" : null) : null;
   const runId = activity.requestId || activity.routingEventId || currentRunId;
   const ticketHref = `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;

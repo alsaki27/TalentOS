@@ -860,8 +860,8 @@
         "path": "scripts/ats-preparation.cjs",
         "line": 258
       },
-      "staffPath": "manual_fallback",
-      "category": null,
+      "staffPath": "category",
+      "category": "prerequisite",
       "takeover": true
     },
     {
