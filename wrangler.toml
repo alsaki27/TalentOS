@@ -41,10 +41,6 @@ EASY_APPLY_RECHECK_ALLOWED_ORIGINS = "https://www.linkedin.com,https://www.indee
 # the hard kill switch. Employer origins are exact; add Workday tenants per pilot.
 AI_APPLY_TICKET_EVENTS_ENABLED = "true"
 AI_APPLY_AGENTS_ENABLED = "true"
-# Verified fact matching still requires Suggest mode, a preparation-only PC and an unpaused queue.
-TALENTOS_FORM_NAVIGATOR_ENABLED = "true"
-TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS = "3"
-TALENTOS_FORM_NAVIGATOR_MAX_MINUTES = "5"
 AE_LIVE_HANDOFF_ENABLED = "true"
 AI_APPLY_ATS_PREPARATION_ENABLED = "true"
 AI_APPLY_ATS_PREPARATION_SITES = '[{"origin":"https://boards.greenhouse.io","portal":"greenhouse"},{"origin":"https://job-boards.greenhouse.io","portal":"greenhouse"},{"origin":"https://jobs.lever.co","portal":"lever"},{"origin":"https://jobs.ashbyhq.com","portal":"ashby"}]'
@@ -71,6 +67,10 @@ AI_APPLY_PILOT_SOURCE = "database"
 # low tens-of-milliseconds even for a large resume, not seconds) without
 # reaching for the 300_000ms (5min) max, which would mask genuinely
 # runaway code for minutes before Cloudflare ever intervened.
+[define]
+# Build-time approval for verified suggestions. The runtime pause always wins.
+TALENTOS_MATCHING_POLICY = '"suggest-3x5"'
+
 [limits]
 cpu_ms = 30_000
 

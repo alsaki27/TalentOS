@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyNavigatorRuntime } from "@/lib/navigatorRuntime";
 
 const mocks = vi.hoisted(() => ({ queryOne: vi.fn() }));
 vi.mock("@/server/db/neon", () => ({ queryOne: mocks.queryOne, execute: vi.fn() }));
@@ -14,6 +15,27 @@ describe("default-off navigator claim contract", () => {
     mocks.queryOne.mockResolvedValue({ automation_id: "ai_apply_form_navigator", mode: "shadow", auto_min_confidence: 0.9, max_calls_per_hour: 60 });
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it("applies the deployed budget only for an eligible unpaused Suggest claim", async () => {
+    vi.stubEnv("TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS", undefined);
+    vi.stubEnv("TALENTOS_FORM_NAVIGATOR_MAX_MINUTES", undefined);
+    const flags = { AI_APPLY_AGENTS_ENABLED:"true", AI_APPLY_ATS_PREPARATION_ENABLED:"true" };
+    mocks.queryOne.mockResolvedValue({mode:"suggest",auto_min_confidence:0.95,max_calls_per_hour:60});
+    applyNavigatorRuntime(flags, "");
+    expect(await getAiApplyNavigatorClaimContract(context)).toEqual(off);
+    applyNavigatorRuntime(flags, "suggest-3x5");
+    expect(await getAiApplyNavigatorClaimContract(context)).toEqual({
+      navigatorMode:"suggest",navigatorBudget:{maxRounds:3,maxMinutes:5,minConfidence:0.95},
+    });
+    expect(await getAiApplyNavigatorClaimContract({...context,paused:true})).toEqual(off);
+    applyNavigatorRuntime({...flags,TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS:"1"}, "suggest-3x5");
+    expect((await getAiApplyNavigatorClaimContract(context)).navigatorBudget.maxRounds).toBe(1);
+    for (const env of [{}, {...flags,TALENTOS_FORM_NAVIGATOR_ENABLED:"false"},
+      {...flags,TALENTOS_FORM_NAVIGATOR_MAX_MINUTES:"6"}, {...flags,AI_APPLY_AGENTS_ENABLED:"false"}]) {
+      applyNavigatorRuntime(env, "suggest-3x5");
+      expect(await getAiApplyNavigatorClaimContract(context)).toEqual(off);
+    }
+  });
 
   it("carries shadow settings with zero rounds and minutes until OD-3 is resolved", async () => {
     expect(await getAiApplyNavigatorClaimContract(context)).toEqual({ navigatorMode: "shadow", navigatorBudget: { maxRounds: 0, maxMinutes: 0, minConfidence: 0.9 } });

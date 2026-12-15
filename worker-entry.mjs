@@ -1,4 +1,5 @@
 import worker from "./.open-next/worker.js";
+import { applyNavigatorRuntime } from "./src/lib/navigatorRuntime.ts";
 import { getDueTeamActivityReportPeriods } from "./src/lib/teamActivityEmailSchedule.ts";
 import { getDueEmailReminderSlot } from "./src/lib/emailReminderSchedule.ts";
 import { isEasyApplyRecheckTick } from "./src/lib/easyApplyRecheckSchedule.ts";
@@ -27,6 +28,7 @@ function applyHyperdrive(env) {
 }
 
 function applyRuntimeSecrets(env) {
+  applyNavigatorRuntime(env, typeof TALENTOS_MATCHING_POLICY === "undefined" ? "" : TALENTOS_MATCHING_POLICY);
   const runtimeJwtSecret =
     env?.JWT_SECRET ??
     env?.AI_KEYS_ENCRYPTION_SECRET ??
