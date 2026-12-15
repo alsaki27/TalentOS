@@ -214,6 +214,8 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       ${facts} AND (${grantProfile ? "" : "b.worker_id IS NULL OR "}EXISTS (SELECT 1 FROM browser_worker_queue_jobs old JOIN source s ON s.id=old.application_id
         WHERE old.id=b.run_id AND old.candidate_id=s.candidate_id AND old.job_id=s.job_id AND old.job_url=s.url
           AND old.browser_policy IS NOT DISTINCT FROM ${employerEnabled ? 's.policy' : 'NULL::jsonb'}
+          AND (${reason}<>'chrome_window_not_ready' OR (old.browser_policy->>'kind'='ats_preparation'
+            AND old.status IN ('needs_human','failed') AND old.completed_at IS NOT NULL AND old.worker_id=$4))
           ${grant}
           AND (${reason}<>'employer_sign_in_required' OR (old.browser_policy IS NOT NULL AND old.browser_policy->>'kind' IS DISTINCT FROM 'linkedin_easy_apply'))
           AND (${reason}<>'linkedin_sign_in_required' OR old.browser_policy IS NULL OR old.browser_policy->>'kind'='linkedin_easy_apply')

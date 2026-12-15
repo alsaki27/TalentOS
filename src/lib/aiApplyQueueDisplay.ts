@@ -167,6 +167,7 @@ const reasons: Record<string, string> = {
   wrong_linkedin_posting: "The posting in the browser differs from the one on this ticket.",
   linkedin_sign_in_required: "Open this candidate’s registered profile on the worker PC and sign in to LinkedIn.",
   chrome_connection_required: "Check the connection to the registered browser profile on the worker PC.",
+  chrome_window_not_ready: "The worker could not verify a usable browser window for the candidate. Keep the assigned PC unlocked and check for browser prompts.",
   chrome_profile_not_active: "Open this candidate’s registered browser profile on the worker PC.",
   candidate_identity_not_verified: "The worker could not verify the LinkedIn account.",
   candidate_email_not_verified: "The LinkedIn email differs from the approved candidate email.",

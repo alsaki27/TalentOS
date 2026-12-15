@@ -4,7 +4,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("@/server/services/automationControls", () => ({
   isAutomationEffective: async () => true, isAutomationEnabledIgnoringPause: async () => true,
-  isAutomationEffectiveCached: () => true, isAiApplyPaused: async () => false,
+  isAutomationEffectiveCached: () => true, isAiApplyPaused: vi.fn(async () => false),
   refreshAutomationSnapshot: async () => undefined, dbPilotCandidateIdsCached: () => null,
   dbPilotEnrollmentActiveCached: () => false,
 }));
@@ -12,6 +12,8 @@ import { POST as publicClaim } from "@/app/api/browser-worker/v3/claims/route";
 import { POST as publicAvailability } from "@/app/api/browser-worker/v3/availability/route";
 import { claimBrowserQueueJob, enqueueBrowserQueueJob, recordBrowserQueueResult } from "@/server/services/browserWorkerQueueService";
 import { dispatchPendingAiReset, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
+import { completeAiApplyHandoff } from "@/server/services/aiApplyStaffRecovery";
+import { isAiApplyPaused } from "@/server/services/automationControls";
 
 type Statement = { text: string; values: unknown[] };
 type SelectionHook = (statement: string, rows: Record<string, unknown>[]) => Promise<void>;
@@ -279,6 +281,27 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         expect(response.status).toBe(200);
         expect(await response.json()).toMatchObject({ manifest: { applicationId: ats.app }, browserPolicy: { kind: "ats_preparation", origin: LEVER } });
         expect((await db.client!.query("SELECT to_jsonb(q) AS row FROM browser_worker_queue_jobs q WHERE id=$1", [id])).rows).toEqual(before);
+      }));
+    });
+
+    it("retries a window blocker once on the same ATS application without a profile change", async () => {
+      const w = await world(), ats = await ticket(w);
+      await clean([ats.app], () => scope(w, async () => {
+        await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [ats.job, LEVER + "/fixture/" + randomUUID()]);
+        expect(await routeAiApplyTicket(ats.app, actor, "scope:" + randomUUID())).toMatchObject({ status: "queued" });
+        const claim = (await claimBrowserQueueJob(post(w), input(w)))!;
+        await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+          Authorization: "Bearer " + w.key, "X-Browser-Worker-Lease": claim.leaseToken,
+        } }), claim.requestId, { status: "needs_human", reason: "chrome_window_not_ready", missingQuestions: [] });
+        const retry = () => completeAiApplyHandoff(claim.requestId, actor, "prerequisite_completed");
+        vi.mocked(isAiApplyPaused).mockResolvedValueOnce(true);
+        await expect(retry()).rejects.toMatchObject({status:409});
+        const result = await retry();
+        expect(result.status).toBe("queued");
+        expect(result.requestId).not.toBe(claim.requestId);
+        await expect(retry()).rejects.toMatchObject({status:409});
+        const rows = await db.client!.query("SELECT id, worker_id FROM browser_worker_queue_jobs WHERE application_id=$1 AND status='queued'", [ats.app]);
+        expect(rows.rows).toEqual([{id:result.requestId, worker_id:w.workerId}]);
       }));
     });
 

@@ -233,6 +233,24 @@ describe("AI queue staff details", () => {
     expect(renderToStaticMarkup(createElement(RunDetails, { ...props, activity:{...props.activity, submissionStartedAt:run.startedAt} }))).not.toContain("Take over manually");
   });
 
+  it("offers a browser retry only for a current, completed, pre-submission window failure", () => {
+    const activity = { ...run, reason: "chrome_window_not_ready", missingQuestions: [] };
+    const render = (changes: Partial<AiApplyActivity> = {}, current = true, applied = false) =>
+      renderToStaticMarkup(createElement(RunDetails, { activity: { ...activity, ...changes }, current,
+        candidateId: "candidate", applicationId: "ticket", applied }));
+    expect(aiApplyStaffHandoff(activity.reason)).toBe("prerequisite");
+    expect(aiApplyReason(activity.reason)).toContain("browser window");
+    for (const status of ["needs_human", "failed"]) {
+      expect(render({status})).toContain("Retry AI Auto Apply");
+    }
+    expect(render({}, false)).not.toContain("Retry AI Auto Apply");
+    expect(render({}, true, true)).not.toContain("Retry AI Auto Apply");
+    for (const changes of [{completedAt:null}, {requestId:null}, {status:"submission_unknown"},
+      {submissionStartedAt:run.startedAt}, {receiptReference:"receipt"}, {status:"queued"}]) {
+      expect(render(changes)).not.toContain("Retry AI Auto Apply");
+    }
+  });
+
   it("gives staff the manual ticket and job for a Handshake account page without a sign-in retry", () => {
     const html = renderToStaticMarkup(createElement(RunDetails, { activity:{...run,reason:"external_apply_handshake_account_page",missingQuestions:[]},
       candidateId:"candidate", applicationId:"ticket", jobId:"job" }));

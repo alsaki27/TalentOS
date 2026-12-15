@@ -1,5 +1,9 @@
 # AI Auto Apply context
 
+## Browser window retry
+
+For a current ATS preparation run stopped by `chrome_window_not_ready`, staff can select **Retry AI Auto Apply** in **AI run details** once the PC is ready. This uses the existing prerequisite handoff and keeps the application and worker binding. Pause, eligibility, posting, reviewed PDF and submission checks still apply. A heartbeat alone never retries this error. The previous attempt stays in history.
+
 ## Lab PC check-in
 
 For a connection check while AI Apply is paused, a registered PC can send a worker-authenticated `POST /api/browser-worker/v3/check-in` with its registered `label` and the same `profiles` bindings used for claims. A 204 records the last contact and advertised candidate IDs for that PC. Send once per minute while connected. This operation leaves ticket state, schedules, portal capabilities and automation controls untouched. The advertised candidates are visible to routing when automation resumes.

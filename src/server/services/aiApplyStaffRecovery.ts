@@ -49,6 +49,7 @@ export async function completeAiApplyHandoff(runId: string, actor: string, actio
     return {status:'manual_takeover' as const, requestId:null};
   }
   if (!(action === 'sign_in_completed' && kind === 'sign_in' || action === 'prerequisite_completed' && kind === 'prerequisite')) throw conflict();
+  if (block.reason === 'chrome_window_not_ready' && !block.worker_id) throw conflict();
   const result = await resume(block, actor);
   if (result.status !== 'queued' || !result.requestId) throw conflict();
   return {status:'queued' as const, requestId:result.requestId};

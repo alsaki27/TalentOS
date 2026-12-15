@@ -34,6 +34,7 @@ export function aiApplyStaffHandoff(reason: string | null | undefined): AiApplyS
     case "employer_sign_in_required":
       return "sign_in";
     case "chrome_connection_required":
+    case "chrome_window_not_ready":
     case "existing_chrome_required":
     case "challenge_tab_closed_retry_required":
     case "challenge_handoff_reset_retry_required":
