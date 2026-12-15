@@ -20,7 +20,7 @@ import {
 import { LegacyPageFitBatch, type LegacyPageFitResult } from "./components/LegacyPageFitBatch";
 import { LinkedInWorkerSetup, type RegisteredBrowserWorker } from "./components/LinkedInWorkerActions";
 import { QueueBrowserActions } from "./components/QueueBrowserActions";
-import { RunBadge, RunDetails, RunTime } from "../ai-apply-queue/AiApplyActivity";
+import { JobPostingLinks, RunBadge, RunDetails, RunTime } from "../ai-apply-queue/AiApplyActivity";
 import { aiApplyActivityReason, aiApplyRunHref, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 
 interface PageFitMetrics {
@@ -1692,7 +1692,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                               Restricted
                             </span>
                           )}
-                          {item.jobs.source_url && !item.jobs.source_url.includes("example.com") && <a href={item.jobs.source_url} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>Posting</a>}
+                          <JobPostingLinks job={item.jobs} compact preferApply />
                         </div>
                       </>
                     ) : <span className="text-muted">Ad-hoc</span>}
@@ -1948,7 +1948,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
             <div className="modal-body" style={{ display: "grid", gap: 12 }}>
               {editing.ai_apply && editing.candidates && <details className="card">
                 <summary>AI Auto Apply activity</summary>
-                <RunDetails activity={editing.ai_apply} applicationId={editing.id} jobId={editing.jobs?.id} candidateId={editing.candidates.id}
+                <RunDetails activity={editing.ai_apply} applicationId={editing.id} jobId={editing.jobs?.id} job={editing.jobs} candidateId={editing.candidates.id}
                   staffActionsAllowed={(editing.effective_application_stage ?? editing.ae_stage) === "ready_for_application" && !editing.applied_at && !editing.ae_applied_at}
                   onNavigate={() => setEditing(null)}
                   onHandoffChange={message => { setEditing(null); void refreshQueueInPlace(); if (message) setFeedback({kind:"success", text:message}); }}

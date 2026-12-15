@@ -36,18 +36,27 @@ export function canShowStaffActions(ticket: AiApplyQueueTicket) {
   return ticket.effective_application_stage === "ready_for_application" && !isAppliedTicket(ticket);
 }
 
-export function JobPostingLinks({ job, compact = false }: { job?: AiApplyQueueTicket["jobs"]; compact?: boolean }) {
+type ActivityJob = Pick<NonNullable<AiApplyQueueTicket["jobs"]>, "source" | "source_url" | "apply_url"> & { id?: string };
+
+export function JobPostingLinks({ job, compact = false, preferApply = false }: {
+  job?: ActivityJob | null;
+  compact?: boolean;
+  preferApply?: boolean;
+}) {
   const posting = safeActivityUrl(job?.source_url);
   const apply = safeActivityUrl(job?.apply_url);
   const postingHref = posting?.startsWith("/") ? null : posting;
-  const applyHref = apply?.startsWith("/") || apply === postingHref ? null : apply;
+  const applyHref = apply?.startsWith("/") ? null : apply;
+  const links = preferApply
+    ? [{ href: applyHref, label: "Apply link" }, { href: postingHref, label: "View posting" }]
+    : [{ href: postingHref, label: "View posting" }, { href: applyHref, label: "Apply link" }];
   if (!postingHref && !applyHref) return null;
   const className = compact ? styles.externalLink : styles.control;
   return <div className={styles.postingLinks}>
-    {postingHref && <a className={className} href={postingHref} target="_blank" rel="noopener noreferrer">
-      View posting<ArrowUpRight aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>}
-    {applyHref && <a className={className} href={applyHref} target="_blank" rel="noopener noreferrer">
-      Apply link<ArrowUpRight aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>}
+    {links.map(({ href, label }, index) => href && (index === 0 || href !== links[0].href) ?
+      <a key={label} className={className} href={href} target="_blank" rel="noopener noreferrer">
+        {label}<ArrowUpRight aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
+      </a> : null)}
   </div>;
 }
 
@@ -58,7 +67,7 @@ interface Props {
   title: string;
   contextLabel?: string;
   jobId?: string;
-  job?: AiApplyQueueTicket["jobs"];
+  job?: ActivityJob | null;
   current?: boolean;
   currentRunId?: string | null;
   staffActionsAllowed?: boolean;
