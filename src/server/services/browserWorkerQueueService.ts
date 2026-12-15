@@ -555,6 +555,9 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
 }
 
 async function getQueueLease(requestId: string, credential: string, lease: string) {
+  // A follow-up read may hit a different Worker instance from the claim.
+  // Both enrollment SQL and the pinned ATS policy read controls synchronously.
+  await refreshAutomationSnapshot();
   const job = await queryOne<JobClaim>(
     `SELECT q.* FROM browser_worker_queue_jobs q
      JOIN browser_worker_queue_workers w ON w.id = q.worker_id ${BOUND_JOINS}
