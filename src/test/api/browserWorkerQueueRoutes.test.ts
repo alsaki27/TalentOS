@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as list, POST as enqueue } from "@/app/api/browser-worker/v3/jobs/route";
 import { POST as register } from "@/app/api/browser-worker/v3/workers/route";
 import { POST as claim } from "@/app/api/browser-worker/v3/claims/route";
+import { POST as checkIn } from "@/app/api/browser-worker/v3/check-in/route";
 import { POST as availability } from "@/app/api/browser-worker/v3/availability/route";
 import { POST as record } from "@/app/api/browser-worker/v3/jobs/[id]/result/route";
 import { POST as authorize } from "@/app/api/browser-worker/v3/jobs/[id]/browser-attempt/route";
@@ -40,7 +41,7 @@ it("has room for 100 profile versions plus site origins and bounds streamed regi
   await expect(readPrepareJson(post("availability",body),64)).resolves.toEqual(body);
   vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true"); vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
   try {
-    for (const handler of [claim,availability]) {
+    for (const handler of [claim,availability,checkIn]) {
       expect((await handler(post("worker",{oversized:"x".repeat(65536)}))).status).toBe(413);
     }
   } finally { vi.unstubAllEnvs(); }
@@ -70,6 +71,55 @@ describe("dedicated browser worker queue routes", () => {
     mocks.requireCurrentUser.mockResolvedValue({ response: null, context: { user: { id: operatorId } } });
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  describe("lab PC check-in", () => {
+    const headers = { Authorization: workerHeaders.Authorization };
+    const profiles = [operatorId, applicationId].map(candidateId =>
+      ({ candidateId, profileRef: candidateId, profileVersion: "v1" }));
+    const registration = { label: "Lab PC", profiles };
+    beforeEach(() => { vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true"); });
+
+    it("authenticates the PC without a staff cookie and only updates presence and profiles", async () => {
+      const request = new NextRequest(post("check-in", registration, headers));
+      expect((await middleware(request)).headers.get("x-middleware-next")).toBe("1");
+      mocks.queryOne.mockResolvedValueOnce({ id: workerId });
+      const response = await checkIn(request);
+      expect(response.status).toBe(204);
+      expect(response.headers.get("cache-control")).toBe("no-store, private");
+      expect(mocks.queryOne).toHaveBeenCalledTimes(1);
+      const [statement, values] = mocks.queryOne.mock.calls[0];
+      expect(statement.replace(/\s+/g, " ")).toBe(
+        "UPDATE browser_worker_queue_workers SET last_seen_at = now(), advertised_candidate_ids = $2::uuid[] " +
+        "WHERE credential_hash = $1 AND revoked_at IS NULL AND label = $3 RETURNING id",
+      );
+      expect(values).toEqual([
+        createHash("sha256").update(headers.Authorization.slice(7)).digest("hex"),
+        [applicationId, operatorId], registration.label,
+      ]);
+      expect(mocks.query).not.toHaveBeenCalled();
+      expect(mocks.requireCurrentUser).not.toHaveBeenCalled();
+    });
+
+    it("requires an active registration and rejects pickup fields or duplicate mappings", async () => {
+      expect((await checkIn(post("check-in", registration))).status).toBe(401);
+      for (const body of [{ ...registration, acceptingClaims: true }, { ...registration, profiles: [] },
+        { ...registration, profiles: [profiles[0], profiles[0]] }, { ...registration, label: " " }]) {
+        expect((await checkIn(post("check-in", body, headers))).status).toBe(400);
+      }
+      expect(mocks.queryOne).not.toHaveBeenCalled();
+      mocks.queryOne.mockResolvedValueOnce(null);
+      expect((await checkIn(post("check-in", registration, headers))).status).toBe(401);
+      vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "false");
+      expect((await checkIn(post("check-in", registration, headers))).status).toBe(404);
+      expect(mocks.queryOne).toHaveBeenCalledTimes(1);
+    });
+
+    it("limits worker authentication to the exact check-in POST", async () => {
+      const url = origin + "/api/browser-worker/v3/check-in";
+      expect((await middleware(new NextRequest(url, { headers }))).status).toBe(401);
+      expect((await middleware(new NextRequest(post("check-in/extra", registration, headers)))).status).toBe(401);
+    });
+  });
 
   it.each([
     ["browser-attempt", authorize], ["browser-receipt", receipt], ["submission-observation", observe],

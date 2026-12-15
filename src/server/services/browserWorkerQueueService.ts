@@ -186,15 +186,20 @@ function publicJob(job: QueueJob) {
   };
 }
 
-export async function registerBrowserQueueWorker(input: unknown, actor: string) {
-  const { label } = queueObject(input, ["label"]);
+function workerLabel(label: unknown) {
   if (typeof label !== "string" || label.trim().length === 0 || label.trim().length > 100) {
     throw new BrowserWorkerQueueError(400, "Worker label must contain 1 to 100 characters");
   }
+  return label.trim();
+}
+
+export async function registerBrowserQueueWorker(input: unknown, actor: string) {
+  const { label } = queueObject(input, ["label"]);
+  const name = workerLabel(label);
   const credential = `tbwq_${randomBytes(32).toString("hex")}`;
   const row = await queryOne<{ id: string }>(
     `INSERT INTO browser_worker_queue_workers (label, credential_hash, registered_by)
-     VALUES ($1, $2, $3) RETURNING id`, [label.trim(), sha(credential), actor],
+     VALUES ($1, $2, $3) RETURNING id`, [name, sha(credential), actor],
   );
   if (!row) throw new BrowserWorkerQueueError(500, "Worker registration failed");
   return { workerId: row.id, credential };
@@ -329,6 +334,23 @@ function registeredProfiles(input: unknown) {
     seen.add(candidateId);
     return { candidateId, profileVersion };
   });
+}
+
+// Presence is independent of pickup. In particular a check-in while paused must
+// never run availability scheduling, claim a lease or change a ticket's pickup time.
+export async function checkInBrowserWorker(request: Request, input: unknown) {
+  if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
+  const credential = workerHash(request);
+  const { label, profiles } = queueObject(input, ["label", "profiles"]);
+  const candidateIds = registeredProfiles({ profiles }).map(profile => profile.candidateId).sort();
+  const worker = await queryOne<{ id: string }>(
+    `UPDATE browser_worker_queue_workers
+        SET last_seen_at = now(), advertised_candidate_ids = $2::uuid[]
+      WHERE credential_hash = $1 AND revoked_at IS NULL AND label = $3
+      RETURNING id`,
+    [credential, candidateIds, workerLabel(label)],
+  );
+  if (!worker) throw new BrowserWorkerQueueError(401, "Worker registration did not match");
 }
 
 export async function updateBrowserWorkerAvailability(request: Request, input: unknown) {

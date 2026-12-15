@@ -1,5 +1,9 @@
 # AI Auto Apply context
 
+## Lab PC check-in
+
+For a connection check while AI Apply is paused, a registered PC can send a worker-authenticated `POST /api/browser-worker/v3/check-in` with its registered `label` and the same `profiles` bindings used for claims. A 204 records the last contact and advertised candidate IDs for that PC. Send once per minute while connected. This operation leaves ticket state, schedules, portal capabilities and automation controls untouched. The advertised candidates are visible to routing when automation resumes.
+
 Updated 2026-12-14, Asia/Dhaka. This portable reference carries the owner's plan across TalentOS and talent-os-ai. Current task: set up the three development frameworks in both repositories, verify current code, and start unblocked Day 1-2 work. Deployment, live switches, profile registration and unanswered architecture choices are not implied by framework installation.
 
 The owner clarified that TalentOS already works well: preserve its existing system design, website and workflows. Frameworks support focused incremental enhancements for the saved Auto Apply plan; whole-system redesign and rewrites are outside this task.
