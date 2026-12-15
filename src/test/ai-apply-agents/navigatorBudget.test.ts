@@ -63,7 +63,10 @@ describe("default-off navigator claim contract", () => {
     expect(await getAiApplyNavigatorClaimContract(context)).toEqual({
       navigatorMode: "suggest", navigatorBudget: { maxRounds: 2, maxMinutes: 3, minConfidence: 0.95 },
     });
-    for (const portal of [undefined, "workday", "linkedin", "indeed", "unknown"]) {
+    for (const portal of ["generic","workday","lever","ashby"]) {
+      expect((await getAiApplyNavigatorClaimContract({ ...context, portal })).navigatorMode).toBe("suggest");
+    }
+    for (const portal of [undefined, "linkedin", "indeed", "unknown"]) {
       expect(await getAiApplyNavigatorClaimContract({ ...context, portal })).toEqual(off);
     }
     for (const [rounds, minutes] of [["0","1"], ["1",""], ["2.0","1"], ["4","1"], ["1","6"], ["1","-1"]]) {

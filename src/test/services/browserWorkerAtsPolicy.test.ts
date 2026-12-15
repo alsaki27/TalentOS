@@ -32,6 +32,20 @@ function enable(sites: unknown) {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("preparation-only ATS policy", () => {
+  it("pins unfamiliar forms to a configured destination without relabeling a known portal", () => {
+    const origin = "https://careers.example.org";
+    const jobUrl = origin + "/positions/12";
+    const policy = {kind:"ats_preparation", origin, jobUrl, portal:"generic"};
+    enable([{origin,portal:"generic"}]);
+    expect(currentBrowserPolicy(policy,jobUrl)).toEqual(policy);
+    expect(currentBrowserPolicy(policy,jobUrl+"3")).toBeNull();
+    for (const site of [greenhouse,workday,"https://www.linkedin.com","https://127.0.0.1","https://*.example.org"]) {
+      enable([{origin:site,portal:"generic"}]);
+      expect(configuredAtsPreparationPolicies()).toEqual([]);
+    }
+    enable([]);
+    expect(currentBrowserPolicy(policy,jobUrl)).toBeNull();
+  });
   it("accepts only exact configured portal origins and pins the ticket URL", () => {
     enable([
       { portal:"greenhouse", origin:greenhouse }, { portal:"lever", origin:lever },

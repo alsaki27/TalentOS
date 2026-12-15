@@ -1,4 +1,5 @@
 import { queryOne, execute } from "@/server/db/neon";
+import { isAtsPortal } from "../browserWorkerEmployerPolicy";
 
 export const AI_APPLY_AGENT_IDS = [
   "ai_apply_posting_screener",
@@ -117,7 +118,7 @@ export async function getAiApplyNavigatorClaimContract(input: {
     const setting = await getAiApplyAgentSetting("ai_apply_form_navigator");
     const confidence = setting.auto_min_confidence;
     if (setting.mode === "suggest") {
-      if (!input.portal || !["greenhouse", "lever", "ashby"].includes(input.portal)) return off;
+      if (!isAtsPortal(input.portal)) return off;
       const rounds = process.env.TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS ?? "";
       const minutes = process.env.TALENTOS_FORM_NAVIGATOR_MAX_MINUTES ?? "";
       if (!/^[1-3]$/.test(rounds) || !/^[1-5]$/.test(minutes) ||

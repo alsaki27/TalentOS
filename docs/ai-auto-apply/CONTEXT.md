@@ -1,5 +1,15 @@
 # AI Auto Apply context
 
+## Unfamiliar employer forms
+
+An administrator can register an exact HTTPS origin with portal `generic` in
+`AI_APPLY_ATS_PREPARATION_SITES`. The worker must independently list that origin
+and run in preparation-only mode. Existing destinations keep their adapters.
+Navigator suggestions use the same confidence, time and call limits across
+eligible preparation claims. Each suggestion refers to an approved fact ID.
+The worker verifies the actual option locally. Missing facts return to staff.
+Registering an origin is a separate operation from deploying this code.
+
 ## Paired clearance questions
 
 When active DoD or IC clearance and its level are reported together, keep
