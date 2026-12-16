@@ -163,4 +163,33 @@ suite("employer credential migration on disposable local Postgres", () => {
     const legacy = await db.query("SELECT encrypted_password,state FROM candidate_employer_credentials WHERE candidate_id=$1", [ticket.candidate]);
     expect(legacy.rows).toEqual([{ encrypted_password: `enc:${Buffer.from("synthetic-worker-password").toString("base64url")}`, state: "confirmed" }]);
   });
+
+  it("confirms AE and worker versions together, updates the legacy mirror, and prunes old confirmed versions", async () => {
+    const ticket = await createTicket();
+    await db.query(`INSERT INTO candidate_employer_credentials
+      (candidate_id,portal_origin,login_email,encrypted_password,state,created_by_worker_id)
+      VALUES($1,'https://jobs.example.test','candidate@example.test','enc:old-pending','pending',$2)`,
+      [ticket.candidate,ticket.worker]);
+    for (const source of ["ae_signup","ae_reset","ae_login"] as const) {
+      await db.query(`INSERT INTO candidate_employer_credential_versions
+        (candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,
+         created_by_worker_id,worker_request_id,idempotency_key)
+        VALUES($1,$2,'https://jobs.example.test','candidate@example.test','enc:synthetic-ae','${source}','pending',$3,$4,$5)`,
+        [ticket.candidate,ticket.application,ticket.worker,ticket.request,randomUUID()]);
+    }
+    await db.query(`INSERT INTO candidate_employer_credential_versions
+      (candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,
+       created_by_worker_id,worker_request_id,idempotency_key)
+      VALUES($1,$2,'https://jobs.example.test','candidate@example.test','enc:synthetic-worker','worker_signup','pending',$3,$4,$5)`,
+      [ticket.candidate,ticket.application,ticket.worker,ticket.request,randomUUID()]);
+
+    const result = await saveForTicket(ticket,"synthetic-confirmed-password",true);
+    expect(result).toEqual({ saved: true, state: "confirmed", accountCreated: true });
+    const legacy = await db.query("SELECT encrypted_password,state FROM candidate_employer_credentials WHERE candidate_id=$1",[ticket.candidate]);
+    expect(legacy.rows).toEqual([{ encrypted_password: `enc:${Buffer.from("synthetic-confirmed-password").toString("base64url")}`, state: "confirmed" }]);
+    const versions = await db.query(`SELECT source,state FROM candidate_employer_credential_versions
+      WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test'`,[ticket.candidate]);
+    expect(versions.rows).toHaveLength(1);
+    expect(versions.rows[0].state).toBe("confirmed");
+  });
 });

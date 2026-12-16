@@ -783,7 +783,7 @@ export async function saveBrowserWorkerCredential(request: Request, requestId: u
     if (job.queue_lane !== "ai_apply") throw new BrowserWorkerQueueError(403, "Credentials are limited to AI Apply tickets");
     if (new URL(job.job_url).origin !== portalOrigin) throw new BrowserWorkerQueueError(403, "Credential site does not match this leased ticket");
     if (body.signupConfirmed) {
-      const promoted = await queryOne<{ id: string }>(
+      await queryOne<{ id: string }>(
         `WITH changed AS (
            UPDATE candidate_employer_credential_versions SET state='confirmed',confirmed_at=now()
             WHERE candidate_id=$1::uuid AND application_id=$2::uuid AND portal_origin=$3
@@ -796,7 +796,6 @@ export async function saveBrowserWorkerCredential(request: Request, requestId: u
          ) SELECT id FROM changed LIMIT 1`,
         [job.candidate_id,job.application_id,portalOrigin,loginEmail,job.worker_id,job.id],
       );
-      if (promoted) return { saved: true, state: "confirmed", accountCreated: true };
       await queryOne<{ id: string }>(
         `WITH changed AS (
            UPDATE candidate_employer_credential_versions SET state='confirmed',confirmed_at=now()

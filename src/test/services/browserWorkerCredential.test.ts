@@ -86,6 +86,24 @@ describe("browser worker employer credentials", () => {
     expect(promotion).toContain("login_email=$4");
   });
 
+  it("promotes both pending AE and worker versions before mirroring and pruning a confirmed credential", async () => {
+    db.queryOne.mockImplementation(async (sql: string) => {
+      if (sql.includes("source IN ('ae_signup','ae_reset','ae_login')")) return { id: "ae-version-id" };
+      if (sql.includes("source='worker_signup'")) return { id: "worker-version-id" };
+      if (sql.includes("ledger_event")) return { state: "confirmed" };
+      if (sql.includes("candidate_employer_credentials")) return { state: "confirmed" };
+      return leasedJob;
+    });
+    const result = await saveBrowserWorkerCredential(workerRequest, requestId, {
+      portalOrigin: "https://jobs.example.test", loginEmail: "candidate@example.test", password: "synthetic-password", signupConfirmed: true,
+    });
+    expect(result).toEqual({ saved: true, state: "confirmed", accountCreated: true });
+    expect(db.queryOne.mock.calls.some(([sql]) => String(sql).includes("source IN ('ae_signup','ae_reset','ae_login')"))).toBe(true);
+    expect(db.queryOne.mock.calls.some(([sql]) => String(sql).includes("source='worker_signup'"))).toBe(true);
+    expect(db.queryOne.mock.calls.some(([sql]) => String(sql).includes("ledger_event"))).toBe(true);
+    expect(db.query.mock.calls.some(([sql]) => String(sql).includes("WITH ranked AS"))).toBe(true);
+  });
+
   it.each(["pending", "confirmed"] as const)("returns a versioned %s worker credential compatible with older transports", async state => {
     db.queryOne.mockImplementation(async (sql: string) => {
       if (sql.startsWith("INSERT INTO candidate_employer_credential_version_events")) return { version_id: requestId };
