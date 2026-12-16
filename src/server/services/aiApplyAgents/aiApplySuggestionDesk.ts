@@ -30,6 +30,16 @@ export async function listAiApplySuggestionDesk(viewerId: string, canManage: boo
        JOIN candidates c ON c.id=s.candidate_id AND c.id=app.candidate_id
        JOIN jobs j ON j.id=app.job_id
       WHERE s.status IN ('proposed','sending','accepting') AND ($2::boolean OR app.assigned_to_user_id=$1::uuid)
+        AND (s.kind <> 'recovery_plan' OR (
+          app.applied_at IS NULL AND app.ae_applied_at IS NULL AND j.is_active IS TRUE
+          AND COALESCE(app.application_stage,app.ae_stage)='ready_for_application'
+          AND app.status IN ('assigned','in_progress','stacked')
+          AND s.source_request_id=(SELECT q.id FROM browser_worker_queue_jobs q
+            WHERE q.application_id=app.id ORDER BY q.created_at DESC,q.id DESC LIMIT 1)
+          AND EXISTS (SELECT 1 FROM browser_worker_queue_jobs q WHERE q.id=s.source_request_id
+            AND q.status IN ('needs_human','failed') AND q.job_id=j.id AND q.candidate_id=app.candidate_id
+            AND q.job_url=COALESCE(NULLIF(BTRIM(j.apply_url),''),BTRIM(j.source_url))
+            AND q.result->>'reason'=s.payload->>'reason')))
       ORDER BY s.created_at DESC, s.id DESC LIMIT 100`, [viewerId, canManage],
   );
 }

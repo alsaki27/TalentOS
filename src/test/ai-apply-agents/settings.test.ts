@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { AI_APPLY_AGENT_IDS, isAutoAllowed, isAiApplyAgentId, isAutoModeApproved, validateAgentMode } from "@/server/services/aiApplyAgents/aiApplyAgentSettings";
 
 describe("AI Apply agent settings rules", () => {
-  it("defines exactly twelve known agent ids, including destination resolution", () => {
-    expect(AI_APPLY_AGENT_IDS).toHaveLength(12);
+  it("registers recovery with the other agents and disallows automatic execution", () => {
+    expect(AI_APPLY_AGENT_IDS).toHaveLength(13);
+    expect(isAiApplyAgentId("ai_apply_recovery_coordinator")).toBe(true);
+    expect(validateAgentMode("ai_apply_recovery_coordinator","auto")).toContain("not allowed");
     expect(isAiApplyAgentId("ai_apply_destination_resolver")).toBe(true);
     expect(isAiApplyAgentId("ai_apply_answer_matcher")).toBe(true);
     expect(isAiApplyAgentId("unknown_agent")).toBe(false);

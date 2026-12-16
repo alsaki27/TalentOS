@@ -8,6 +8,7 @@ export const AI_APPLY_AGENT_IDS = [
   "ai_apply_fact_request_writer",
   "ai_apply_fact_reply_parser",
   "ai_apply_blocker_triage",
+  "ai_apply_recovery_coordinator",
   "ai_apply_form_navigator",
   "ai_apply_review_checker",
   "ai_apply_receipt_matcher",

@@ -6,6 +6,7 @@ import { runAiApplyPostingScreener } from "./postingScreenerService";
 import { runAnswerDrafterAgent } from "@/lib/ai/ai-apply-agents/answerDrafter";
 import type { PostingScreenFactKind } from "@/lib/ai/ai-apply-agents/postingScreener";
 import { runAiApplyBlockerTriage } from "./blockerTriageService";
+import { runRecoveryCoordinator } from "./recoveryCoordinatorService";
 import { runAiApplyDestinationResolver } from "./destinationResolverService";
 import { runFactRequestWriter } from "./factRequestWriterService";
 import { proposeAiApplyReceiptMatch } from "./receiptMatcherService";
@@ -57,6 +58,7 @@ export const AI_APPLY_OUTBOX_HANDLERS: Partial<Record<AiApplyAgentId, AiApplyOut
   ai_apply_answer_matcher: handleAnswerMatcherWorkerResult,
   ai_apply_answer_drafter: handleAnswerDrafterAfterMatch,
   ai_apply_blocker_triage: handleBlockerTriageWorkerResult,
+  ai_apply_recovery_coordinator: handleRecoveryWorkerResult,
   ai_apply_fact_request_writer: handleCandidateQuestionRequested,
   ai_apply_receipt_matcher: handleEmailTriaged,
   ai_apply_fact_reply_parser: handleCandidateReplyIngested,
@@ -120,6 +122,7 @@ function expectedEventTypes(automationId: AiApplyAgentId): string[] {
     case "ai_apply_fact_request_writer": return ["candidate_question_requested"];
     case "ai_apply_fact_reply_parser": return ["candidate_reply_ingested"];
     case "ai_apply_review_checker":
+    case "ai_apply_recovery_coordinator":
     case "ai_apply_answer_matcher":
     case "ai_apply_blocker_triage": return ["worker_result_stored"];
     default: return [];
@@ -391,6 +394,21 @@ async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<A
 function numberArray(value: unknown, count: number): number[] {
   return Array.isArray(value) ? value.slice(0, count).filter((item): item is number =>
     typeof item === "number" && Number.isSafeInteger(item) && item >= 0 && item <= 1000) : [];
+}
+
+async function handleRecoveryWorkerResult(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  const payload = objectPayload(item.payload);
+  const reason = safeCode(payload.reasonCode);
+  const status = safeCode(payload.resultStatus);
+  if (item.actor_type !== "worker" || item.stage !== "worker" || !item.request_id || !reason || !status)
+    throw new IncompleteHandlerInput("Missing bound recovery result.");
+  const run = await runRecoveryCoordinator({ applicationId:item.application_id, candidateId:item.candidate_id,
+    requestId:item.request_id, status, reason });
+  if (!run) throw new IncompleteHandlerInput("No current technical stop for recovery.");
+  if (run.outcome === "route_error") throw new Error("Recovery coordinator route failed.");
+  return { eventType:"agent_recovery_planned", payload:{
+    outcome:run.outcome, step:run.output?.step ?? "unavailable", confidence:run.output?.confidence ?? 0,
+  } };
 }
 
 async function handleBlockerTriageWorkerResult(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {

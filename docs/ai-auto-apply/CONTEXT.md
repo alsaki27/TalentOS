@@ -1,5 +1,24 @@
 # AI Auto Apply context
 
+## Recovery Coordinator
+
+Migration 188 registers a separate, default-off agent in AI Apply Agents.
+Use the manual Register Recovery Coordinator workflow after CI. The regular
+code deploy does not apply SQL. Automation and Admin AI both expose Off,
+Shadow and Suggest with the existing hourly cap and audit. The initial routes
+are OpenCode glm-5.3-flash and qwen3.7-plus, subject to the normal model
+routing state. Existing routing and owner edits survive repeated registration.
+
+On worker_result_stored, the outbox checks the latest eligible ATS request,
+candidate, job, active posting and current URL. Only selected technical stops
+are eligible. Repeated identical stops at the same posting go to engineering.
+Known cases use fixed advice. Ambiguous cases use the shared runner to rank
+restricted options with a minimum confidence of 0.85. Only platform family,
+reason, repeat flag and choices go to the model. Shadow records telemetry.
+Suggest displays a reviewable plan under Needs You. Reviewing a plan does
+not navigate, update a destination, retry or submit. Missing answers stay
+with the existing answer workflow. Sign-in and verification stay with staff.
+
 ## Preparation diagnostics
 
 Automation → Agents checks an entered posting URL against configured hostnames

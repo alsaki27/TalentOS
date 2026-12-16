@@ -37,4 +37,11 @@ describe("destination resolver diagnostics", () => {
     expect(JSON.stringify(mocks.recordRun.mock.calls)).not.toContain("secret response token");
     expect(mocks.runAgent).not.toHaveBeenCalled();
   });
+  it("does not suggest approving the same posting again", async () => {
+    mocks.getSetting.mockResolvedValue({mode:"suggest"});
+    const result = await runAiApplyDestinationResolver({sourceUrl:"https://job-boards.greenhouse.io/vendor/jobs/321",
+      approvedEmployerDomains:[],redirectChain:[],pageHtml:""},{applicationId:"app",candidateId:"candidate"});
+    expect(result.selected).toBeNull();
+    expect(mocks.recordSuggestion).not.toHaveBeenCalled();
+  });
 });

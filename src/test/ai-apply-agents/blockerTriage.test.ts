@@ -12,6 +12,10 @@ const input: BlockerTriageInput = {
 const triage = (lane: BlockerTriageOutput["lane"]): BlockerTriageOutput => ({ lane, aeInstruction: "Review the safe next step.", confidence: 0.93 });
 
 describe("blocker triage guards", () => {
+  it("does not treat an unsupported control as a missing answer", () => {
+    expect(guardBlockerTriage(triage("answer"), input)).toEqual({reject:"answer_request_not_verified"});
+    expect(guardBlockerTriage(triage("answer"), {...input,reasonCode:"missing_required_answers"})).toEqual(triage("answer"));
+  });
   it.each(["captcha_required", "human_verification_required", "employer_sign_in_required", "linkedin_sign_in_required", "account_creation_required", "email_verification_required", "mfa_required", "password_reset_required"])(
     "forces %s to browser help", (reasonCode) => {
       const guarded = guardBlockerTriage(triage("retry"), { ...input, reasonCode });

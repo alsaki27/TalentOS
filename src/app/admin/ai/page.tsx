@@ -1477,7 +1477,8 @@ function AgentsTab({ onError }: { onError: (e: string) => void }) {
                 <tr key={control.automation_id}>
                   <td><div style={{ fontWeight: 500 }}>{control.label}</div><div className="text-muted" style={{ fontSize: 11 }}>{control.description}</div></td>
                   <td><select className="input" value={control.mode} onChange={event => setApplyControls(rows => rows.map(row => row.automation_id === control.automation_id ? { ...row, mode: event.target.value as AiApplyAgentControl["mode"] } : row))}>
-                    <option value="off">Off</option><option value="shadow">Shadow</option><option value="suggest">Suggest</option><option value="auto">Auto</option>
+                    <option value="off">Off</option><option value="shadow">Shadow</option><option value="suggest">Suggest</option>
+                    {control.automation_id !== "ai_apply_recovery_coordinator" && <option value="auto">Auto</option>}
                   </select></td>
                   <td><input className="input" type="number" min={1} max={1000} step={1} value={control.max_calls_per_hour} onChange={event => setApplyControls(rows => rows.map(row => row.automation_id === control.automation_id ? { ...row, max_calls_per_hour: Number(event.target.value) } : row))} style={{ width: 110 }} /></td>
                   <td style={{ fontSize: 12 }}>{relativeTime(control.updated_at)}</td>

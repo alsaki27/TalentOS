@@ -66,6 +66,8 @@ export function guardBlockerTriage(output: BlockerTriageOutput, input: BlockerTr
     };
   }
   const errorText = input.pageModel.errors.join(" ").normalize("NFKC").toLowerCase();
+  if (output.lane === "answer" && !["missing_required_answers", "missing_verified_contact"].includes(input.reasonCode))
+    return { reject: "answer_request_not_verified" };
   if (output.lane === "close_posting" && !/(?:closed|expired|no longer accepting applications)/i.test(errorText)) {
     return { reject: "close_posting_unverified" };
   }

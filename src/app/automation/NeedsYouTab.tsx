@@ -20,7 +20,11 @@ export function NeedsYouTab({ desk, suggestions, pending, draftPrefills, onClaim
         <strong>{suggestion.candidate_name}</strong>
         <p>{suggestion.app_number ? `A#${suggestion.app_number} · ` : ""}{suggestion.job_title} · {suggestion.company_name}</p>
         <p className={styles.help}>{suggestion.agent_label} · {readable(suggestion.kind)} · {formatTime(suggestion.created_at)}</p>
-        <pre className={styles.pre}>{JSON.stringify(suggestion.payload, null, 2)}</pre>
+        {suggestion.kind === "recovery_plan" ? <div>
+          <strong>{String(suggestion.payload.owner)} · {readable(String(suggestion.payload.reason))}</strong>
+          <p>{String(suggestion.payload.instruction)}</p>
+          <p className={styles.help}>Marking this reviewed leaves the ticket and application unchanged.</p>
+        </div> : <pre className={styles.pre}>{JSON.stringify(suggestion.payload, null, 2)}</pre>}
         <div className={styles.actions}>
           <button type="button" disabled={pending === suggestion.id} onClick={() => onDecide(suggestion, "accepted")}>
             {suggestion.automation_id === "ai_apply_answer_matcher" ? "Accept matched answer"

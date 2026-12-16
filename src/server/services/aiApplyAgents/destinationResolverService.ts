@@ -24,6 +24,15 @@ export async function runAiApplyDestinationResolver(
   if (setting.mode === "off") return { mode: "off" as const, outcome: "skipped" as const, selected: null };
   const resolution = await fetchDestinationSnapshot(input.sourceUrl, input.approvedEmployerDomains, options.fetchImpl);
   const startedAt = Date.now();
+  // A known ATS hostname alone does not demonstrate progress toward a form.
+  if (resolution.selected && resolution.selected.url === new URL(input.sourceUrl).href) {
+    const runId = await recordAiApplyAgentRun({ automationId: AUTOMATION_ID,
+      applicationId: context.applicationId, candidateId: context.candidateId, mode: setting.mode,
+      promptVersion: "destination-resolver-v1", outcome: "skipped",
+      summary: { diagnostic: "unchanged_destination", candidateCount: 0 },
+      provider: "deterministic", model: "destination-resolver-v1", latencyMs: Date.now() - startedAt });
+    return { mode: setting.mode, outcome: "skipped" as const, runId, selected: null };
+  }
 
   if (resolution.status === "unresolved" || !resolution.candidates.length) {
     const runId = await recordAiApplyAgentRun({ automationId: AUTOMATION_ID,
