@@ -139,6 +139,15 @@ schema as part of this procedure.
 
 ## 5. Postchecks and pilot
 
+- [ ] In the selected pilot, capture one full posting through the visible Job
+  Capture side panel. Confirm its observation reaches TalentOS with the exact
+  source observation ID and that an external destination remains in review
+  until verified. The local Chromium smoke opened a real side-panel context;
+  its automation could drive the same observation function only from an
+  inactive extension tab. With the exact fixture posting active, that function
+  followed a loopback-only Lever-to-Ashby redirect, sent the final URL to the
+  mock API, and received `needs_review`. A login redirect remained unresolved,
+  and both temporary tabs closed.
 - [ ] Reconcile schema, backups, approved digests, plan applied/skipped/conflict
   counts, route versions/cases, and active-worker capability from live data.
 - [ ] Verify unknown route → central case; approved route → exact source key,
