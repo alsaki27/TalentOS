@@ -5,7 +5,8 @@
  *
  *   npx tsx --env-file=.env.local scripts/backfill-job-platforms.ts --dry-run --plan=outputs/job-platform-backfill/run.json
  *   npx tsx --env-file=.env.local scripts/backfill-job-platforms.ts --apply --plan=outputs/job-platform-backfill/run.json --expected-sha256=<digest>
- *   npx tsx --env-file=.env.local scripts/backfill-job-platforms.ts --rollback --plan=outputs/job-platform-backfill/run.json
+ *   npx tsx --env-file=.env.local scripts/backfill-job-platforms.ts --rollback --plan=outputs/job-platform-backfill/run.json --expected-sha256=<digest>
+ * Remote/production DATABASE_URL or NEON_DATABASE_URL must use sslmode=verify-full.
  *
  * Plans contain stable IDs, platform metadata, and hashes of URL/tag inputs; they
  * never contain raw URLs. Default mode is read-only and never writes to DB.
@@ -13,7 +14,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { query } from "../src/server/db/neon";
+import { Client } from "pg";
 import { classifyJobPlatforms, JOB_PLATFORM_CLASSIFIER_VERSION } from "../src/lib/jobPlatformClassifier";
 
 type Inputs = { source_url: string | null; apply_url: string | null; source: string | null };
@@ -60,11 +61,11 @@ function stripRunMarker(value: PlatformFields): PlatformFields {
   };
 }
 
-async function readJobs(): Promise<ClassifiedJob[]> {
+async function readJobs(client: Client): Promise<ClassifiedJob[]> {
   const result: ClassifiedJob[] = [];
   let cursor: string | null = null;
   while (true) {
-    const page: ClassifiedJob[] = await query<ClassifiedJob>(cursor
+    const page: ClassifiedJob[] = (await client.query<ClassifiedJob>(cursor
       ? `SELECT id, source_url, apply_url, source, listing_platform_id, application_platform_id, listing_platform_source,
           listing_platform_status, listing_platform_evidence, application_platform_evidence, application_platform_status,
           classify_job_platform_fields(source_url, apply_url, source) AS canonical_platform_fields
@@ -72,7 +73,7 @@ async function readJobs(): Promise<ClassifiedJob[]> {
       : `SELECT id, source_url, apply_url, source, listing_platform_id, application_platform_id, listing_platform_source,
           listing_platform_status, listing_platform_evidence, application_platform_evidence, application_platform_status,
           classify_job_platform_fields(source_url, apply_url, source) AS canonical_platform_fields
-         FROM jobs ORDER BY id LIMIT $1`, cursor ? [cursor, BATCH_SIZE] : [BATCH_SIZE]);
+         FROM jobs ORDER BY id LIMIT $1`, cursor ? [cursor, BATCH_SIZE] : [BATCH_SIZE])).rows;
     if (!page.length) break;
     result.push(...page);
     cursor = page[page.length - 1].id;
@@ -140,15 +141,15 @@ function placeholders(batch: WriteEntry[], reverse: boolean): { sql: string; par
 // Raw inputs are held only in memory and used as compare-and-swap values. The
 // durable plan contains input_sha256 only, never their URL contents.
 type WriteEntry = Entry & { _source_url: string | null; _apply_url: string | null; _source: string | null };
-async function writeBatch(batch: WriteEntry[], reverse: boolean): Promise<string[]> {
+async function writeBatch(client: Client, batch: WriteEntry[], reverse: boolean): Promise<string[]> {
   const { sql, params } = placeholders(batch, reverse);
-  return (await query<{ id: string }>(sql, params as any[])).map((row) => row.id);
+  return (await client.query<{ id: string }>(sql, params as any[])).rows.map((row) => row.id);
 }
 
-async function buildPlan(path: string) {
+async function buildPlan(client: Client, path: string) {
   if (existsSync(resolve(path))) throw new Error(`Plan path already exists: ${resolve(path)}`);
   const runId = randomUUID();
-  const jobs = await readJobs();
+  const jobs = await readJobs(client);
   const entries: Entry[] = [];
   const counts: Record<string, number> = {};
   let skippedManual = 0;
@@ -182,11 +183,8 @@ async function buildPlan(path: string) {
       application_platform_id: entry.after.application_platform_id })) }, null, 2));
 }
 
-async function applyPlan(path: string) {
-  const plan = loadPlan(path);
-  const pinned = arg("--expected-sha256");
-  if (pinned && pinned !== plan.plan_sha256) throw new Error("Pinned expected SHA-256 does not match the plan");
-  const jobs = await readJobs();
+async function applyPlan(client: Client, path: string, plan: Plan) {
+  const jobs = await readJobs(client);
   const current = new Map(jobs.map((job) => [job.id, job]));
   const applied = new Set(plan.applied_ids);
   const conflicts = new Set(plan.conflict_ids);
@@ -201,7 +199,7 @@ async function applyPlan(path: string) {
   }
   for (let index = 0; index < pending.length; index += BATCH_SIZE) {
     const batch = pending.slice(index, index + BATCH_SIZE);
-    const changed = new Set(await writeBatch(batch, false));
+    const changed = new Set(await writeBatch(client, batch, false));
     for (const entry of batch) (changed.has(entry.id) ? applied : conflicts).add(entry.id);
     plan.applied_ids = [...applied].sort();
     plan.conflict_ids = [...conflicts].sort();
@@ -214,25 +212,34 @@ async function applyPlan(path: string) {
     applied: applied.size, conflicts: conflicts.size, conflict_ids: [...conflicts].slice(0, 50), plan: resolve(path) }, null, 2));
 }
 
-async function rollbackPlan(path: string) {
-  const plan = loadPlan(path);
-  const jobs = await readJobs();
+async function rollbackPlan(client: Client, path: string, plan: Plan) {
+  const jobs = await readJobs(client);
   const current = new Map(jobs.map((job) => [job.id, job]));
   const rolledBack = new Set(plan.rolled_back_ids);
   const conflicts = new Set(plan.rollback_conflict_ids);
-  const entries = new Map(plan.entries.map((entry) => [entry.id, entry]));
+  const applied = new Set(plan.applied_ids);
   const pending: WriteEntry[] = [];
-  for (const id of plan.applied_ids) {
+  // Progress arrays are resumability hints, not authorization. Derive rollback
+  // candidates from the immutable plan and the live run marker, then retain the
+  // exact before/after/input compare-and-swap below.
+  for (const entry of plan.entries) {
+    const id = entry.id;
     if (rolledBack.has(id) || conflicts.has(id)) continue;
-    const entry = entries.get(id);
     const job = current.get(id);
-    if (!entry || !job || inputDigest(job) !== entry.input_sha256 || !same(fields(job), entry.after)) { conflicts.add(id); continue; }
-    if (job.listing_platform_evidence?.backfill_run_id !== plan.run_id) { conflicts.add(id); continue; }
+    if (!job) {
+      if (applied.has(id)) conflicts.add(id);
+      continue;
+    }
+    if (job.listing_platform_evidence?.backfill_run_id !== plan.run_id) {
+      if (applied.has(id)) conflicts.add(id);
+      continue;
+    }
+    if (inputDigest(job) !== entry.input_sha256 || !same(fields(job), entry.after)) { conflicts.add(id); continue; }
     pending.push({ ...entry, _source_url: job.source_url, _apply_url: job.apply_url, _source: job.source });
   }
   for (let index = 0; index < pending.length; index += BATCH_SIZE) {
     const batch = pending.slice(index, index + BATCH_SIZE);
-    const changed = new Set(await writeBatch(batch, true));
+    const changed = new Set(await writeBatch(client, batch, true));
     for (const entry of batch) (changed.has(entry.id) ? rolledBack : conflicts).add(entry.id);
     plan.rolled_back_ids = [...rolledBack].sort();
     plan.rollback_conflict_ids = [...conflicts].sort();
@@ -248,9 +255,39 @@ async function rollbackPlan(path: string) {
 async function main() {
   const path = arg("--plan");
   if (!path) throw new Error("Specify --plan=<file>. Default invocation is dry-run plan creation.");
-  if (has("--rollback")) return rollbackPlan(path);
-  if (has("--apply")) return applyPlan(path);
-  return buildPlan(path);
+  const apply = has("--apply");
+  const rollback = has("--rollback");
+  if (apply && rollback) throw new Error("Choose either --apply or --rollback");
+  const approvedPlan = apply || rollback ? loadPlan(path) : null;
+  if (approvedPlan) requirePinnedDigest(approvedPlan);
+
+  const rawDatabaseUrl = process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL;
+  if (!rawDatabaseUrl) throw new Error("Set DATABASE_URL or NEON_DATABASE_URL to the intended PostgreSQL database");
+  const parsedDatabaseUrl = new URL(rawDatabaseUrl);
+  if (!["postgres:", "postgresql:"].includes(parsedDatabaseUrl.protocol)) throw new Error("Database URL must use PostgreSQL");
+  const isLocalDatabase = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(parsedDatabaseUrl.hostname);
+  // Direct pg connections do not use the web helper's permissive TLS override.
+  // Approved remote/production URLs must request CA and hostname validation.
+  const sslModes = parsedDatabaseUrl.searchParams.getAll("sslmode");
+  if (!isLocalDatabase && (sslModes.length !== 1 || sslModes[0] !== "verify-full")) {
+    throw new Error("Remote backfill connections require sslmode=verify-full");
+  }
+  const client = new Client({ connectionString: rawDatabaseUrl });
+  await client.connect();
+  try {
+    if (!approvedPlan) return await buildPlan(client, path);
+    return await (rollback ? rollbackPlan(client, path, approvedPlan) : applyPlan(client, path, approvedPlan));
+  } finally {
+    await client.end();
+  }
+}
+
+function requirePinnedDigest(plan: Plan) {
+  const pinned = arg("--expected-sha256");
+  if (!pinned || !/^[a-f0-9]{64}$/.test(pinned)) {
+    throw new Error("Writes require --expected-sha256=<approved plan digest>");
+  }
+  if (pinned !== plan.plan_sha256) throw new Error("Pinned expected SHA-256 does not match the plan");
 }
 
 main().catch((error) => { console.error("FATAL:", error instanceof Error ? error.message : String(error)); process.exitCode = 1; });
