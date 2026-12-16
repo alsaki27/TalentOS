@@ -198,6 +198,24 @@ CREATE TABLE IF NOT EXISTS job_application_route_cases (
 CREATE INDEX IF NOT EXISTS idx_job_application_route_cases_queue
   ON job_application_route_cases(status, updated_at DESC);
 
+CREATE TABLE IF NOT EXISTS job_application_route_case_ownership_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id uuid NOT NULL REFERENCES job_application_route_cases(id) ON DELETE CASCADE,
+  route_id uuid NOT NULL REFERENCES job_application_routes(id) ON DELETE CASCADE,
+  actor_user_id uuid REFERENCES profiles(user_id) ON DELETE SET NULL,
+  action text NOT NULL CHECK (action IN ('claim','release')),
+  previous_owner_user_id uuid REFERENCES profiles(user_id) ON DELETE SET NULL,
+  new_owner_user_id uuid REFERENCES profiles(user_id) ON DELETE SET NULL,
+  reason text NOT NULL CHECK (length(reason) BETWEEN 8 AND 500),
+  idempotency_key text NOT NULL CHECK (length(idempotency_key) BETWEEN 8 AND 200),
+  request_digest text NOT NULL CHECK (request_digest ~ '^[a-f0-9]{64}$'),
+  route_version bigint NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(case_id,idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS idx_job_application_route_case_ownership_events_case
+  ON job_application_route_case_ownership_events(case_id,created_at DESC);
+
 -- Aggregate unfamiliar application destinations into one durable staff task
 -- per known platform or normalized public host, while retaining the distinct
 -- route case for every affected posting.
@@ -241,6 +259,7 @@ CREATE TABLE IF NOT EXISTS job_application_platform_onboarding_events (
 ALTER TABLE job_application_routes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE job_application_route_observations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE job_application_route_cases ENABLE ROW LEVEL SECURITY;
+ALTER TABLE job_application_route_case_ownership_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE job_application_platform_onboarding ENABLE ROW LEVEL SECURITY;
 ALTER TABLE job_application_platform_onboarding_routes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE job_application_platform_onboarding_events ENABLE ROW LEVEL SECURITY;
@@ -327,6 +346,7 @@ BEGIN
   host := lower(regexp_replace(authority, ':443$', ''));
   IF host LIKE '.%' OR host LIKE '%.' OR host LIKE '%..%' OR host IN ('localhost','localhost.localdomain') OR
      host LIKE '%.localhost' OR host LIKE '%.local' OR host LIKE '%.internal' OR host ~ '^[0-9.]+$' THEN RETURN false; END IF;
+  IF host ~ '(^|\.)(local|internal|test|example|invalid)$' THEN RETURN false; END IF;
   RETURN url_value ~ '^https://[^/?#]+/[^[:space:]]*' AND url_value !~ '[@[:cntrl:]]';
 END;
 $$;
@@ -340,14 +360,14 @@ DECLARE stable_key text;
 DECLARE onboarding_id uuid;
 DECLARE created_id uuid;
 BEGIN
-  IF NEW.last_observation_id IS NULL OR NEW.destination_url IS NULL OR
-     NEW.route_kind NOT IN ('external','direct_site') OR NEW.destination_status='none' THEN RETURN NEW; END IF;
+  IF NEW.last_observation_id IS NULL OR NEW.destination_status='none' THEN RETURN NEW; END IF;
   SELECT * INTO observation FROM job_application_route_observations o WHERE o.id=NEW.last_observation_id;
-  IF NOT FOUND OR observation.candidate_destination_url IS NULL OR
+  IF NOT FOUND OR observation.route_kind NOT IN ('external','direct_site') OR
+     observation.candidate_destination_url IS NULL OR
      NOT job_application_https_url_is_valid(observation.candidate_destination_url) THEN RETURN NEW; END IF;
   host_value := lower(regexp_replace(substring(observation.candidate_destination_url from '^https://([^/?#]+)'), ':443$', ''));
   SELECT p.id INTO known_platform FROM job_platforms p
-   WHERE p.id=NEW.destination_platform_id AND p.is_fallback IS NOT TRUE;
+   WHERE p.id=observation.destination_platform_id AND p.is_fallback IS NOT TRUE;
   stable_key := CASE WHEN known_platform IS NOT NULL THEN 'platform:'||known_platform ELSE 'host:'||host_value END;
   INSERT INTO job_application_platform_onboarding(onboarding_key,destination_platform_id,observed_host,reason_code,
       representative_job_id,representative_route_id,evidence)
@@ -407,6 +427,167 @@ BEGIN
   INSERT INTO job_application_platform_onboarding_events(onboarding_id,actor_user_id,from_status,to_status,reason)
     VALUES(p_onboarding_id,p_actor_user_id,current_status,p_status,btrim(p_reason));
   RETURN true;
+END;
+$$;
+
+-- Case ownership is a self-claim/release operation. All writes lock in the
+-- common job -> route -> case order and compare both the displayed route
+-- version and displayed owner before mutating.
+CREATE OR REPLACE FUNCTION mutate_job_application_route_case_ownership(
+  p_case_id uuid,p_actor_user_id uuid,p_action text,p_expected_route_version bigint,
+  p_expected_owner_user_id uuid,p_reason text,p_idempotency_key text,p_request_digest text)
+RETURNS TABLE(outcome text,case_id uuid,route_id uuid,owner_user_id uuid,route_version bigint)
+LANGUAGE plpgsql AS $$
+DECLARE case_job_id uuid;
+DECLARE case_route_id uuid;
+DECLARE locked_job_id uuid;
+DECLARE current_route job_application_routes%ROWTYPE;
+DECLARE current_case job_application_route_cases%ROWTYPE;
+DECLARE prior_event job_application_route_case_ownership_events%ROWTYPE;
+DECLARE next_owner uuid;
+BEGIN
+  IF p_action NOT IN ('claim','release') OR p_actor_user_id IS NULL OR
+     p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 8 AND 500 OR
+     p_idempotency_key IS NULL OR p_idempotency_key !~ '^[A-Za-z0-9._:-]{8,200}$' OR
+     p_request_digest !~ '^[a-f0-9]{64}$' OR p_expected_route_version IS NULL OR p_expected_route_version < 0 THEN
+    RETURN QUERY SELECT 'rejected',p_case_id,NULL::uuid,NULL::uuid,NULL::bigint; RETURN;
+  END IF;
+  SELECT c.job_id,c.route_id INTO case_job_id,case_route_id
+    FROM job_application_route_cases c WHERE c.id=p_case_id;
+  IF NOT FOUND THEN RETURN QUERY SELECT 'rejected',p_case_id,NULL::uuid,NULL::uuid,NULL::bigint; RETURN; END IF;
+  SELECT j.id INTO locked_job_id FROM jobs j WHERE j.id=case_job_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN QUERY SELECT 'rejected',p_case_id,case_route_id,NULL::uuid,NULL::bigint; RETURN; END IF;
+  SELECT r.* INTO current_route FROM job_application_routes r
+   WHERE r.id=case_route_id AND r.job_id=case_job_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN QUERY SELECT 'rejected',p_case_id,case_route_id,NULL::uuid,NULL::bigint; RETURN; END IF;
+  SELECT c.* INTO current_case FROM job_application_route_cases c
+   WHERE c.id=p_case_id AND c.route_id=current_route.id AND c.job_id=case_job_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN QUERY SELECT 'rejected',p_case_id,current_route.id,NULL::uuid,current_route.route_version; RETURN; END IF;
+
+  SELECT e.* INTO prior_event FROM job_application_route_case_ownership_events e
+   WHERE e.case_id=p_case_id AND e.idempotency_key=p_idempotency_key FOR UPDATE;
+  IF FOUND THEN
+    IF prior_event.request_digest=p_request_digest AND prior_event.action=p_action AND prior_event.actor_user_id=p_actor_user_id THEN
+      RETURN QUERY SELECT 'idempotent',p_case_id,current_route.id,current_case.owner_user_id,current_route.route_version; RETURN;
+    END IF;
+    RETURN QUERY SELECT 'rejected',p_case_id,current_route.id,current_case.owner_user_id,current_route.route_version; RETURN;
+  END IF;
+
+  IF current_route.route_version IS DISTINCT FROM p_expected_route_version OR
+     current_case.owner_user_id IS DISTINCT FROM p_expected_owner_user_id OR
+     current_case.status NOT IN ('open','assigned') THEN
+    RETURN QUERY SELECT 'stale',p_case_id,current_route.id,current_case.owner_user_id,current_route.route_version; RETURN;
+  END IF;
+  IF p_action='claim' THEN
+    IF current_case.owner_user_id IS NOT NULL THEN
+      IF current_case.owner_user_id=p_actor_user_id THEN
+        RETURN QUERY SELECT 'idempotent',p_case_id,current_route.id,current_case.owner_user_id,current_route.route_version; RETURN;
+      END IF;
+      RETURN QUERY SELECT 'stale',p_case_id,current_route.id,current_case.owner_user_id,current_route.route_version; RETURN;
+    END IF;
+    next_owner := p_actor_user_id;
+  ELSE
+    IF current_case.owner_user_id IS DISTINCT FROM p_actor_user_id THEN
+      RETURN QUERY SELECT 'rejected',p_case_id,current_route.id,current_case.owner_user_id,current_route.route_version; RETURN;
+    END IF;
+    next_owner := NULL;
+  END IF;
+
+  UPDATE job_application_route_cases c SET owner_user_id=next_owner,
+      status=CASE WHEN p_action='claim' THEN 'assigned' ELSE 'open' END,
+      resolved_at=NULL,updated_at=now(),backfill_run_id=NULL
+   WHERE c.id=p_case_id;
+  INSERT INTO job_application_route_case_ownership_events(case_id,route_id,actor_user_id,action,
+      previous_owner_user_id,new_owner_user_id,reason,idempotency_key,request_digest,route_version)
+  VALUES(p_case_id,current_route.id,p_actor_user_id,p_action,current_case.owner_user_id,next_owner,
+      btrim(p_reason),p_idempotency_key,p_request_digest,current_route.route_version);
+  RETURN QUERY SELECT 'accepted',p_case_id,current_route.id,next_owner,current_route.route_version;
+END;
+$$;
+
+-- Staff corrections are proposals, never direct route writes. The proposed
+-- observation becomes the case's exact latest item and route_version advances
+-- immediately, which blocks dispatch/pinned attempts until a separate approval.
+CREATE OR REPLACE FUNCTION propose_job_application_route_correction(
+  p_case_id uuid,p_actor_user_id uuid,p_expected_route_version bigint,
+  p_expected_latest_observation_id uuid,p_route_kind text,p_destination_url text,
+  p_reason text,p_idempotency_key text,p_request_digest text)
+RETURNS TABLE(outcome text,case_id uuid,route_id uuid,observation_id uuid,posting_key text,
+  route_version bigint,destination_status text)
+LANGUAGE plpgsql AS $$
+DECLARE case_job_id uuid;
+DECLARE case_route_id uuid;
+DECLARE locked_job_id uuid;
+DECLARE current_route job_application_routes%ROWTYPE;
+DECLARE current_case job_application_route_cases%ROWTYPE;
+DECLARE prior_observation job_application_route_observations%ROWTYPE;
+DECLARE candidate_platform text;
+DECLARE new_observation_id uuid;
+DECLARE next_version bigint;
+BEGIN
+  IF p_actor_user_id IS NULL OR p_route_kind NOT IN ('external','direct_site') OR
+     p_destination_url IS NULL OR NOT job_application_https_url_is_valid(p_destination_url) OR
+     p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 8 AND 500 OR
+     p_idempotency_key IS NULL OR p_idempotency_key !~ '^[A-Za-z0-9._:-]{8,200}$' OR
+     p_request_digest !~ '^[a-f0-9]{64}$' OR p_expected_route_version IS NULL OR p_expected_route_version < 0 THEN
+    RETURN QUERY SELECT 'rejected',p_case_id,NULL::uuid,NULL::uuid,NULL::text,NULL::bigint,NULL::text; RETURN;
+  END IF;
+  SELECT c.job_id,c.route_id INTO case_job_id,case_route_id
+    FROM job_application_route_cases c WHERE c.id=p_case_id;
+  IF NOT FOUND THEN RETURN QUERY SELECT 'rejected',p_case_id,NULL::uuid,NULL::uuid,NULL::text,NULL::bigint,NULL::text; RETURN; END IF;
+  SELECT j.id INTO locked_job_id FROM jobs j WHERE j.id=case_job_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN QUERY SELECT 'rejected',p_case_id,case_route_id,NULL::uuid,NULL::text,NULL::bigint,NULL::text; RETURN; END IF;
+  SELECT r.* INTO current_route FROM job_application_routes r
+   WHERE r.id=case_route_id AND r.job_id=case_job_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN QUERY SELECT 'rejected',p_case_id,case_route_id,NULL::uuid,NULL::text,NULL::bigint,NULL::text; RETURN; END IF;
+  SELECT c.* INTO current_case FROM job_application_route_cases c
+   WHERE c.id=p_case_id AND c.route_id=current_route.id AND c.job_id=case_job_id FOR UPDATE;
+  IF NOT FOUND OR current_case.status NOT IN ('open','assigned') THEN
+    RETURN QUERY SELECT 'stale',p_case_id,current_route.id,NULL::uuid,current_route.posting_key,current_route.route_version,current_route.destination_status; RETURN;
+  END IF;
+  IF current_case.owner_user_id IS DISTINCT FROM p_actor_user_id THEN
+    RETURN QUERY SELECT 'rejected',p_case_id,current_route.id,NULL::uuid,current_route.posting_key,current_route.route_version,current_route.destination_status; RETURN;
+  END IF;
+
+  SELECT o.* INTO prior_observation FROM job_application_route_observations o
+   WHERE o.job_id=case_job_id AND o.posting_key=current_route.posting_key AND o.idempotency_key=p_idempotency_key FOR UPDATE;
+  IF FOUND THEN
+    IF prior_observation.request_digest=p_request_digest AND prior_observation.route_id=current_route.id AND
+       prior_observation.evidence_source='staff_correction' THEN
+      RETURN QUERY SELECT 'idempotent',p_case_id,current_route.id,prior_observation.id,current_route.posting_key,
+        current_route.route_version,current_route.destination_status; RETURN;
+    END IF;
+    RETURN QUERY SELECT 'rejected',p_case_id,current_route.id,NULL::uuid,current_route.posting_key,
+      current_route.route_version,current_route.destination_status; RETURN;
+  END IF;
+  IF current_route.route_version IS DISTINCT FROM p_expected_route_version OR
+     current_case.latest_observation_id IS DISTINCT FROM p_expected_latest_observation_id THEN
+    RETURN QUERY SELECT 'stale',p_case_id,current_route.id,NULL::uuid,current_route.posting_key,
+      current_route.route_version,current_route.destination_status; RETURN;
+  END IF;
+  IF p_route_kind='direct_site' AND
+     job_application_posting_key(p_destination_url,true) IS DISTINCT FROM current_route.posting_key THEN
+    RETURN QUERY SELECT 'rejected',p_case_id,current_route.id,NULL::uuid,current_route.posting_key,
+      current_route.route_version,current_route.destination_status; RETURN;
+  END IF;
+  candidate_platform := job_platform_match_host(job_platform_host(p_destination_url));
+  INSERT INTO job_application_route_observations(job_id,route_id,posting_key,idempotency_key,request_digest,
+      actor_user_id,route_kind,candidate_destination_url,destination_platform_id,destination_status,
+      observation_method,evidence_source,reason_code,observed_at,expected_route_version,outcome)
+  VALUES(case_job_id,current_route.id,current_route.posting_key,p_idempotency_key,p_request_digest,p_actor_user_id,
+      p_route_kind,p_destination_url,candidate_platform,'review','staff_correction','staff_correction',btrim(p_reason),now(),
+      p_expected_route_version,'needs_review')
+  RETURNING id INTO new_observation_id;
+  UPDATE job_application_routes r SET destination_status='review',route_version=r.route_version+1,
+      last_observation_id=new_observation_id,updated_at=now(),backfill_run_id=NULL
+   WHERE r.id=current_route.id RETURNING r.route_version INTO next_version;
+  UPDATE job_application_route_cases c SET status=CASE WHEN c.owner_user_id IS NULL THEN 'open' ELSE 'assigned' END,
+      reason_code='staff_proposed_route_correction',latest_observation_id=new_observation_id,
+      evidence=c.evidence||jsonb_build_object('proposed_route_kind',p_route_kind,'reason',btrim(p_reason)),
+      updated_at=now(),resolved_at=NULL,backfill_run_id=NULL
+   WHERE c.id=p_case_id;
+  RETURN QUERY SELECT 'needs_review',p_case_id,current_route.id,new_observation_id,current_route.posting_key,
+    next_version,'review'::text;
 END;
 $$;
 
@@ -477,10 +658,11 @@ BEGIN
       RETURN QUERY SELECT 'idempotent',url_key,current_route.id,current_route.route_version,current_route.destination_status; RETURN;
     END IF;
     IF FOUND THEN
-      INSERT INTO job_application_route_cases(route_id,job_id,posting_key,reason_code,evidence)
+      INSERT INTO job_application_route_cases AS existing_case(route_id,job_id,posting_key,reason_code,evidence)
       VALUES(current_route.id,p_job_id,url_key,'idempotency_payload_conflict',jsonb_build_object('idempotency_key',p_idempotency_key))
       ON CONFLICT ON CONSTRAINT job_application_route_cases_route_id_key DO UPDATE
-        SET status='open',reason_code=EXCLUDED.reason_code,evidence=EXCLUDED.evidence,updated_at=now(),resolved_at=NULL,backfill_run_id=NULL;
+        SET status=CASE WHEN existing_case.owner_user_id IS NULL THEN 'open' ELSE 'assigned' END,
+        reason_code=EXCLUDED.reason_code,evidence=EXCLUDED.evidence,updated_at=now(),resolved_at=NULL,backfill_run_id=NULL;
     END IF;
     RETURN QUERY SELECT 'needs_review',url_key,current_route.id,current_route.route_version,current_route.destination_status; RETURN;
   END IF;
@@ -536,10 +718,11 @@ BEGIN
     RETURNING id,job_application_routes.route_version,job_application_routes.destination_status INTO next_route_id,next_version,destination_status;
     UPDATE job_application_route_observations SET route_id=next_route_id WHERE id=observation_id;
     IF next_status IN ('unresolved','review') THEN
-      INSERT INTO job_application_route_cases(route_id,job_id,posting_key,reason_code,latest_observation_id,evidence)
+      INSERT INTO job_application_route_cases AS existing_case(route_id,job_id,posting_key,reason_code,latest_observation_id,evidence)
       VALUES(next_route_id,p_job_id,url_key,COALESCE(p_reason_code,'route_unresolved'),observation_id,jsonb_build_object('evidence_source',p_evidence_source))
       ON CONFLICT ON CONSTRAINT job_application_route_cases_route_id_key DO UPDATE
-        SET status='open',reason_code=EXCLUDED.reason_code,latest_observation_id=EXCLUDED.latest_observation_id,
+        SET status=CASE WHEN existing_case.owner_user_id IS NULL THEN 'open' ELSE 'assigned' END,
+        reason_code=EXCLUDED.reason_code,latest_observation_id=EXCLUDED.latest_observation_id,
         evidence=EXCLUDED.evidence,updated_at=now(),resolved_at=NULL,backfill_run_id=NULL;
       outcome := 'needs_review';
     ELSE
@@ -554,11 +737,20 @@ BEGIN
   END IF;
 
   IF stale THEN
-    INSERT INTO job_application_route_cases(route_id,job_id,posting_key,reason_code,latest_observation_id,evidence)
+    IF EXISTS(SELECT 1 FROM job_application_route_observations proposal
+       WHERE proposal.id=current_route.last_observation_id AND proposal.evidence_source='staff_correction'
+         AND proposal.outcome='needs_review') THEN
+      -- Automated/extension freshness or conflict observations cannot replace
+      -- a staff proposal currently awaiting its exact approve/reject action.
+      UPDATE job_application_route_observations SET route_id=current_route.id WHERE id=observation_id;
+      RETURN QUERY SELECT 'stale',url_key,current_route.id,current_route.route_version,current_route.destination_status; RETURN;
+    END IF;
+    INSERT INTO job_application_route_cases AS existing_case(route_id,job_id,posting_key,reason_code,latest_observation_id,evidence)
     VALUES(current_route.id,p_job_id,url_key,COALESCE(p_reason_code,'stale_or_conflicting_observation'),observation_id,
       jsonb_build_object('observed_route_version',current_route.route_version,'expected_route_version',p_expected_route_version))
     ON CONFLICT ON CONSTRAINT job_application_route_cases_route_id_key DO UPDATE
-      SET status='open',reason_code=EXCLUDED.reason_code,latest_observation_id=EXCLUDED.latest_observation_id,
+      SET status=CASE WHEN existing_case.owner_user_id IS NULL THEN 'open' ELSE 'assigned' END,
+      reason_code=EXCLUDED.reason_code,latest_observation_id=EXCLUDED.latest_observation_id,
       evidence=EXCLUDED.evidence,updated_at=now(),resolved_at=NULL,backfill_run_id=NULL;
     UPDATE job_application_route_observations SET route_id=current_route.id WHERE id=observation_id;
     RETURN QUERY SELECT 'stale',url_key,current_route.id,current_route.route_version,current_route.destination_status; RETURN;
@@ -571,11 +763,12 @@ BEGIN
      WHERE id=current_route.id
      RETURNING r.route_version,r.destination_status INTO next_version,destination_status;
     UPDATE job_application_route_observations SET route_id=current_route.id,outcome='needs_review' WHERE id=observation_id;
-    INSERT INTO job_application_route_cases(route_id,job_id,posting_key,reason_code,latest_observation_id,evidence)
+    INSERT INTO job_application_route_cases AS existing_case(route_id,job_id,posting_key,reason_code,latest_observation_id,evidence)
     VALUES(current_route.id,p_job_id,url_key,COALESCE(p_reason_code,'conflicting_route_observation'),observation_id,
       jsonb_build_object('previous_version',current_route.route_version,'candidate_version',next_version))
     ON CONFLICT ON CONSTRAINT job_application_route_cases_route_id_key DO UPDATE
-      SET status='open',reason_code=EXCLUDED.reason_code,latest_observation_id=EXCLUDED.latest_observation_id,
+      SET status=CASE WHEN existing_case.owner_user_id IS NULL THEN 'open' ELSE 'assigned' END,
+      reason_code=EXCLUDED.reason_code,latest_observation_id=EXCLUDED.latest_observation_id,
       evidence=EXCLUDED.evidence,updated_at=now(),resolved_at=NULL,backfill_run_id=NULL;
     RETURN QUERY SELECT 'needs_review',url_key,current_route.id,next_version,destination_status; RETURN;
   END IF;
@@ -654,15 +847,6 @@ BEGIN
   SELECT * INTO current_route FROM job_application_routes r
    WHERE r.id=observed.route_id AND r.job_id=p_job_id AND r.posting_key=observed.posting_key FOR UPDATE;
   IF NOT FOUND THEN RETURN QUERY SELECT 'rejected',NULL::uuid,NULL::bigint,NULL::text; RETURN; END IF;
-  PERFORM 1 FROM job_application_route_cases c
-   WHERE c.route_id=current_route.id AND c.latest_observation_id=p_observation_id AND c.status IN ('open','assigned')
-   FOR UPDATE;
-  IF NOT FOUND THEN
-    RETURN QUERY SELECT 'stale',current_route.id,current_route.route_version,current_route.destination_status; RETURN;
-  END IF;
-  IF p_expected_route_version IS DISTINCT FROM current_route.route_version THEN
-    RETURN QUERY SELECT 'stale',current_route.id,current_route.route_version,current_route.destination_status; RETURN;
-  END IF;
   IF EXISTS(SELECT 1 FROM job_application_route_observations o
       WHERE o.job_id=p_job_id AND o.posting_key=current_route.posting_key AND o.idempotency_key=p_idempotency_key) THEN
     SELECT o.id INTO review_id FROM job_application_route_observations o
@@ -671,6 +855,15 @@ BEGIN
       RETURN QUERY SELECT 'idempotent',current_route.id,current_route.route_version,current_route.destination_status; RETURN;
     END IF;
     RETURN QUERY SELECT 'needs_review',current_route.id,current_route.route_version,current_route.destination_status; RETURN;
+  END IF;
+  PERFORM 1 FROM job_application_route_cases c
+   WHERE c.route_id=current_route.id AND c.latest_observation_id=p_observation_id AND c.status IN ('open','assigned')
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'stale',current_route.id,current_route.route_version,current_route.destination_status; RETURN;
+  END IF;
+  IF p_expected_route_version IS DISTINCT FROM current_route.route_version THEN
+    RETURN QUERY SELECT 'stale',current_route.id,current_route.route_version,current_route.destination_status; RETURN;
   END IF;
   IF p_action='approve' THEN
     IF observed.route_kind NOT IN ('board_native','direct_site','external') OR
@@ -690,8 +883,10 @@ BEGIN
     UPDATE job_application_route_cases c SET status='resolved',reason_code='staff_approved_observation',
       latest_observation_id=p_observation_id,updated_at=now(),resolved_at=now(),backfill_run_id=NULL WHERE c.route_id=current_route.id;
   ELSE
-    next_status := 'none';
-    UPDATE job_application_routes r SET route_kind='closed',destination_url=NULL,destination_platform_id=NULL,
+    next_status := CASE WHEN observed.evidence_source='staff_correction' THEN 'unresolved' ELSE 'none' END;
+    UPDATE job_application_routes r SET
+      route_kind=CASE WHEN observed.evidence_source='staff_correction' THEN 'unknown' ELSE 'closed' END,
+      destination_url=NULL,destination_platform_id=NULL,
       destination_status=next_status,observation_method='staff_review',evidence_source='staff_review',observed_at=now(),
       route_version=r.route_version+1,updated_at=now(),backfill_run_id=NULL
      WHERE r.id=current_route.id RETURNING r.route_version INTO next_version;
@@ -702,7 +897,8 @@ BEGIN
       route_kind,candidate_destination_url,destination_platform_id,destination_status,observation_method,evidence_source,
       reason_code,observed_at,expected_route_version,outcome)
   VALUES(p_job_id,current_route.id,current_route.posting_key,p_idempotency_key,p_request_digest,p_actor_user_id,
-      CASE WHEN p_action='approve' THEN observed.route_kind ELSE 'closed' END,
+      CASE WHEN p_action='approve' THEN observed.route_kind
+        WHEN observed.evidence_source='staff_correction' THEN 'unknown' ELSE 'closed' END,
       CASE WHEN p_action='approve' THEN observed.candidate_destination_url ELSE NULL END,
       CASE WHEN p_action='approve' THEN observed.destination_platform_id ELSE NULL END,next_status,
       'staff_review','staff_review',btrim(p_reason),now(),p_expected_route_version,'accepted')

@@ -9,8 +9,10 @@ check the target database catalog directly and recalculate current counts.
 
 - [ ] Confirm target database/service, role, schema, deployment revision,
   maintenance window, and rollback owner. Check installed dependencies in
-  `information_schema`/`pg_catalog`: 189 platform registry prerequisites,
-  191 source-key and 189 prerequisites, and 192 browser-worker queue tables.
+  `information_schema`/`pg_catalog`: 189 platform registry prerequisites; 190
+  portal coverage prerequisites (`users`, `applications`, and existing
+  browser-worker queue tables); 191 source-key plus 189 prerequisites; and 192
+  queue-binding tables.
 - [ ] Record fresh counts for jobs, applications, workers, route rows, and
   queued/leased requests. Do not use historic totals as release criteria.
 - [ ] Back up the affected existing tables before DDL: `jobs`, existing
@@ -18,8 +20,9 @@ check the target database catalog directly and recalculate current counts.
   workers/jobs. Include only tables confirmed present; separately back up route
   tables on reruns. Verify archive checksum, row counts, and restore owner.
   Use a protected PostgreSQL service with verified TLS.
-- [ ] Obtain scoped approval naming exactly migrations 189, 191, 192, the
-  affected tables, target database, and verified backup ID.
+- [ ] Obtain scoped approval naming exactly migrations 189, 190, 191, 192,
+  affected tables (including portal profiles/playbooks/cases and queue tables),
+  target database, and verified backup ID.
 
 ## 2. Schema, gates off
 
@@ -28,21 +31,28 @@ Keep these unset or `false`:
 ```text
 JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED=false
 JOB_APPLICATION_ROUTES_ENABLED=false
+AI_APPLY_PORTAL_PLAYBOOKS_ENABLED=false
 ```
 
-After preflight, backup, and scoped approval, apply 189 → 191 → 192. Migration
-189 is run in one transaction; 191/192 contain their own `BEGIN`/`COMMIT`.
-Use `psql` and stop on the first error. Do not use `apply-migration-pg.mjs`
-for release DDL because it disables TLS certificate verification.
+After preflight, backup, and scoped approval, apply 189 → 190 → 191 → 192.
+Migration 190 adds portal coverage and queue pin support; it does not enable
+routing. It depends on existing user/application/queue tables, not route schema.
+Migration 189 is run in one transaction; run 190 in one transaction; 191/192
+contain their own `BEGIN`/`COMMIT`. Use `psql` and stop on the first error. Do
+not use `apply-migration-pg.mjs` for release DDL because it disables TLS
+certificate verification.
 
 ```powershell
 psql "service=<approved_service>" -X -v ON_ERROR_STOP=1 --single-transaction -f sql/neon_fixes/189_job_platform_registry.sql
+psql "service=<approved_service>" -X -v ON_ERROR_STOP=1 --single-transaction -f sql/neon_fixes/190_portal_coverage.sql
 psql "service=<approved_service>" -X -v ON_ERROR_STOP=1 -f sql/neon_fixes/191_job_application_routes.sql
 psql "service=<approved_service>" -X -v ON_ERROR_STOP=1 -f sql/neon_fixes/192_application_route_queue_binding.sql
 ```
 
 After each file, verify expected tables, columns, functions, triggers, and
-constraints in the catalog. Keep both switches off.
+constraints in the catalog. Migration 189 installs the source-tag trigger for
+new and updated jobs. Keep all three switches off for application routing and
+playbook dispatch.
 
 ## 3. Separate plan and digest approvals
 
@@ -83,11 +93,40 @@ schema as part of this procedure.
 
 ## 4. Web, switches, then Windows
 
-- [ ] Deploy the reviewed web revision with both route switches off. Check
-  legacy compatibility and that pinned work never falls back to `apply_url`.
+- [ ] Deploy the reviewed web revision with route and portal-playbook switches
+  off. Check legacy compatibility and verify pinned work holds with the switches
+  off.
+- [ ] In a disposable environment with the web playbook switch on, exercise
+  Portal Coverage before approving the live switch:
+  enroll the exact HTTPS origin/path and owner; import a local synthetic or
+  authorized attended fingerprint-only capture; review and approve that capture;
+  create a typed playbook proposal bound to it; inspect and independently approve
+  the proposal as the current version. On a synthetic discovery case, assign
+  ownership, propose the matching playbook, approve it, link the approved version
+  to the case, and verify the case and durable event history. Never approve
+  executable steps or applicant data.
+- [ ] Run the managed portal local fixture before any opt-in:
+  `npm test -- src/test/services/portalCoverage.localDb.test.ts src/test/automation/atsPreparationOnly.localDb.test.ts`
+  with `AI_APPLY_TICKET_TEST_DB` pointing only to the disposable loopback
+  PostgreSQL fixture. Confirm exact origin/path resolution, unknown-route case
+  dedupe, approved version lookup, assignment/link/resolve actions, exact managed
+  claim pin and revocation hold, and rejection of stale or cross-worker bindings.
+- [ ] With separate switch approval, enable web
+  `AI_APPLY_PORTAL_PLAYBOOKS_ENABLED=true` while every Windows
+  `TALENTOS_PORTAL_PLAYBOOKS_ENABLED` remains off. Confirm Portal Coverage shows
+  Off/Waiting/Ready accurately, unknown or ambiguous scopes hold, and a synthetic
+  approved route reaches preparation only with the exact profile/playbook pin.
+  Change a fixture fingerprint/version and confirm it holds and records a case.
+- [ ] Only after web compatibility and status checks, opt one approved Windows
+  PC into `TALENTOS_PORTAL_PLAYBOOKS_ENABLED=true`; verify check-in reports
+  `portal_playbook_support=true`, the exact approved profile/version is pinned,
+  and no credentials/account autofill or final Apply/Submit is performed.
 - [ ] With separate switch approval, enable
   `JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED=true`; keep route reads/dispatch
-  off. Verify sanitized capture, durable cases, and staff review.
+  off. Verify sanitized capture and durable cases. Have a staff reviewer claim
+  and release a case, then claim it again and propose a corrected link. Verify
+  the case retains the proposal and the canonical route stays in review until
+  the exact observation is approved.
 - [ ] Review route backlog. Only trusted verification or staff review may set
   `verified`; hints and host labels remain unresolved.
 - [ ] After route data and queue compatibility checks, approve and enable
@@ -113,9 +152,14 @@ schema as part of this procedure.
 ## Rollback order
 
 1. Stop Windows pickup: set `TALENTOS_APPLICATION_ROUTES_ENABLED=false`.
-2. Disable web dispatch: `JOB_APPLICATION_ROUTES_ENABLED=false`. Pinned work must
+2. Stop managed playbook pickup on every Windows PC:
+   `TALENTOS_PORTAL_PLAYBOOKS_ENABLED=false`.
+3. Disable web managed playbooks: `AI_APPLY_PORTAL_PLAYBOOKS_ENABLED=false`.
+   Pinned managed work must hold and never downgrade to a legacy route.
+4. Disable web dispatch: `JOB_APPLICATION_ROUTES_ENABLED=false`. Pinned work must
    hold; it must not downgrade to a legacy URL.
-3. Stop writes: `JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED=false`.
-4. Preserve plans, journals, backups, route rows/cases, and queue snapshots.
+5. Stop writes: `JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED=false`.
+6. Preserve plans, journals, backups, route rows/cases, portal profiles/playbooks,
+   and queue snapshots.
    Run only the approved digest/run-scoped rollback when its preconditions hold.
    Do not auto-resume held work; use the normal staff recovery workflow.
