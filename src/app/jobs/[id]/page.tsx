@@ -378,7 +378,7 @@ export default function JobDetailPage() {
               <Field label="Source" value={<span className="badge" style={{ padding: "4px 8px" }}>{job.source}</span>} />
               <Field label="Job platform" value={<div style={{ display: "grid", gap: 8 }}>
                 <JobPlatformBadge job={job} />
-                {isPlatformManager && <div style={{ display: "grid", gap: 6, minWidth: 220 }}>
+                {isPlatformManager && Object.hasOwn(job, "listing_platform_id") && <div style={{ display: "grid", gap: 6, minWidth: 220 }}>
                   <label htmlFor="job-platform-override">Correct listing platform</label>
                   <select id="job-platform-override" value={platformOverride} onChange={(event) => setPlatformOverride(event.target.value)}>
                     <option value="" disabled>Choose a platform</option>

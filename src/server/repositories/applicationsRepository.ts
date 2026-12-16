@@ -751,9 +751,11 @@ export async function listApplicationQueue(
     ? `AND a.id = $${params.push(queryParams.applicationId)}::uuid`
     : "";
   const platformFilterParam = aiEnabled && aiView || !queryParams.platform ? null : params.push(queryParams.platform);
+  const listingPlatform = jobApplicationRoutesEnabled() ? "j.listing_platform_id" : "(to_jsonb(j)->>'listing_platform_id')";
+  const applicationPlatform = jobApplicationRoutesEnabled() ? "j.application_platform_id" : "(to_jsonb(j)->>'application_platform_id')";
   const platformFilter = platformFilterParam === null ? "" : `AND (
-    ($${platformFilterParam} = '__unknown__' AND j.listing_platform_id IS NULL AND j.application_platform_id IS NULL) OR
-    (j.listing_platform_id = $${platformFilterParam} OR j.application_platform_id = $${platformFilterParam}))`;
+    ($${platformFilterParam} = '__unknown__' AND ${listingPlatform} IS NULL AND ${applicationPlatform} IS NULL) OR
+    (${listingPlatform} = $${platformFilterParam} OR ${applicationPlatform} = $${platformFilterParam}))`;
   const routeProjection = jobApplicationRouteProjectionSql("j");
   const routeFilters: string[] = [];
   if (queryParams.routeStatus) {

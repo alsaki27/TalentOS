@@ -94,6 +94,11 @@ schema as part of this procedure.
 
 ## 4. Web, switches, then Windows
 
+The web revision can land before the schema with the switches below off.
+Existing ingestion and queues use the legacy schema during that period.
+Platform overrides and Portal Coverage controls become available once their
+schema is installed.
+
 - [ ] Deploy the reviewed web revision with route and portal-playbook switches
   off. Check legacy compatibility and verify pinned work holds with the switches
   off.

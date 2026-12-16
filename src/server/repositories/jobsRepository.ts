@@ -6,7 +6,7 @@ import { computeApplyLinkFingerprint } from "@/lib/jobUrlFingerprint";
 import { computeContentIdentityKey, computeTitleLocationKey } from "@/lib/jobContentIdentity";
 import { detectJobEligibilityRestrictions } from "@/lib/jobEligibilityRestrictions";
 import { classifyJobPlatforms, isKnownJobPlatform } from "@/lib/jobPlatformClassifier";
-import { findJobSourceObservation, recordJobSourceObservation, recordJobSourceObservationsBatch } from "@/server/repositories/jobApplicationRouteRepository";
+import { findJobSourceObservation, markJobSourceObservationVerified, recordJobSourceObservation, recordJobSourceObservationsBatch } from "@/server/repositories/jobApplicationRouteRepository";
 import {
   checkJobDuplicate,
   checkJobDuplicatesBatch,
@@ -154,22 +154,14 @@ function applyContentDuplicateResult(row: Record<string, unknown>, check: Conten
   );
 }
 
-function withJobPlatformClassification(row: Record<string, unknown>): Record<string, unknown> {
-  const classification = classifyJobPlatforms({
-    sourceUrl: row.source_url as string | null | undefined,
-    applyUrl: row.apply_url as string | null | undefined,
-    listingTag: row.source as string | null | undefined,
-  });
-  return {
-    ...row,
-    listing_platform_id: classification.listingPlatformId,
-    listing_platform_source: classification.listingPlatformSource,
-    listing_platform_status: classification.listingPlatformStatus,
-    listing_platform_evidence: classification.listingPlatformEvidence,
-    application_platform_id: classification.applicationPlatformId,
-    application_platform_status: classification.applicationPlatformStatus,
-    application_platform_evidence: classification.applicationPlatformEvidence,
-  };
+const platformClassificationColumns = ["listing_platform_id", "application_platform_id", "listing_platform_source",
+  "listing_platform_status", "listing_platform_evidence", "application_platform_status", "application_platform_evidence",
+  "platform_override_audit"] as const;
+
+function withoutPlatformClassification(row: Record<string, unknown>): Record<string, unknown> {
+  const result = { ...row };
+  for (const field of platformClassificationColumns) delete result[field];
+  return result;
 }
 
 /**
@@ -507,31 +499,6 @@ export async function updateJob(
   // caller-supplied evidence, audit history and platform status fields.
   for (const field of ["listing_platform_id", "application_platform_id", "listing_platform_source", "listing_platform_status",
     "listing_platform_evidence", "application_platform_evidence", "application_platform_status", "platform_override_audit"]) delete next[field];
-  const urlOrTagChanged = ["source_url", "apply_url", "source"].some((key) => key in next);
-  if (urlOrTagChanged) {
-    const current = await queryOne<Pick<JobRow, "id" | "source_url" | "apply_url" | "source" | "listing_platform_id" | "listing_platform_source">>(
-      `SELECT id, source_url, apply_url, source, listing_platform_id, listing_platform_source FROM jobs WHERE id = $1`, [id]
-    );
-    if (!current) throw new Error("Update failed");
-    const nextSourceUrl = ("source_url" in next ? next.source_url : current.source_url) as string | null;
-    const nextApplyUrl = ("apply_url" in next ? next.apply_url : current.apply_url) as string | null;
-    const nextTag = ("source" in next ? next.source : current.source) as string | null;
-    const detected = classifyJobPlatforms({ sourceUrl: nextSourceUrl, applyUrl: nextApplyUrl, listingTag: nextTag });
-    if (current.listing_platform_source !== "manual_override") {
-      next.listing_platform_id = detected.listingPlatformId;
-      next.listing_platform_source = detected.listingPlatformSource;
-      next.listing_platform_status = detected.listingPlatformStatus;
-      next.listing_platform_evidence = detected.listingPlatformEvidence;
-    }
-    next.application_platform_id = detected.applicationPlatformId;
-    next.application_platform_evidence = detected.applicationPlatformEvidence;
-    next.application_platform_status = detected.applicationPlatformStatus;
-    // Prevent concurrent URL/tag edits from committing classification based on
-    // stale inputs. Caller can retry against the latest row after this conflict.
-    next.__classification_guard = [current.source_url, current.apply_url, current.source, current.listing_platform_source];
-  }
-  const guards = next.__classification_guard as (string | null)[] | undefined;
-  delete next.__classification_guard;
   const prepared = withEligibilityDetection(next);
   const keys = Object.keys(prepared).filter((k) => prepared[k] !== undefined);
   if (keys.length === 0) throw new Error("No fields to update");
@@ -539,13 +506,7 @@ export async function updateJob(
   const updateValues = keys.map((k) => prepared[k]) as (string | number | boolean | null | Date | object)[];
   const idParam = updateValues.length + 1;
   const queryValues = [...updateValues, id];
-  let where = `id = $${idParam}`;
-  if (guards) {
-    const guardParams: string[] = [];
-    guards.forEach((v, i) => { queryValues.push(v); guardParams.push(`$${idParam + i + 1}`); });
-    where += ` AND source_url IS NOT DISTINCT FROM ${guardParams[0]} AND apply_url IS NOT DISTINCT FROM ${guardParams[1]} AND source IS NOT DISTINCT FROM ${guardParams[2]} AND listing_platform_source IS NOT DISTINCT FROM ${guardParams[3]}`;
-  }
-  const result = await queryOne<JobRow>(`UPDATE jobs SET ${setClause} WHERE ${where} RETURNING *`, queryValues);
+  const result = await queryOne<JobRow>(`UPDATE jobs SET ${setClause} WHERE id = $${idParam} RETURNING *`, queryValues);
   if (!result) throw new Error("Update failed");
   return result;
 }
@@ -689,10 +650,14 @@ export async function createJob(
   const check = await checkJobDuplicate({ applyUrl, sourceUrl, identityUrls });
   if (check.isDuplicate) {
     const sourceObservation = await recordJobSourceObservation(check.existing.id, sourceUrl || applyUrl, String(row.source ?? "unknown"), meta?.sourcePageVerified === true);
-    return { status: "duplicate", existing: check.existing, fingerprint: check.fingerprint, sourceObservationId: sourceObservation?.id ?? null };
+    return { status: "duplicate", existing: check.existing, fingerprint: check.fingerprint,
+      ...(sourceObservation?.id ? { sourceObservationId: sourceObservation.id } : {}) };
   }
 
-  const enrichedRow: Record<string, unknown> = withJobPlatformClassification({ ...row });
+  // Migration 189's jobs trigger is the canonical classifier after it is
+  // installed. Omitting its columns keeps ingestion compatible before then;
+  // the same insert is classified automatically once the trigger exists.
+  const enrichedRow: Record<string, unknown> = withoutPlatformClassification(row);
   stampIdentityKeys(enrichedRow, meta);
 
   // TIER 3 - content identity. Never blocks; may mark the row hidden. Skipped
@@ -719,19 +684,19 @@ export async function createJob(
       new Map([[result.id, [applyUrl, sourceUrl, ...identityUrls]]]),
       new Map([[result.id, score]])
     );
-    let sourceObservation = sourceUrl || applyUrl
-      ? await findJobSourceObservation(result.id, String(sourceUrl || applyUrl))
-      : null;
-    if (meta?.sourcePageVerified && sourceUrl) {
-      sourceObservation = await recordJobSourceObservation(result.id, sourceUrl, String(row.source ?? "unknown"), true);
-    }
-    return { status: "created", job: result, sourceObservationId: sourceObservation?.id ?? null };
+    const observedSourceUrl = sourceUrl || applyUrl;
+    const sourceObservation = observedSourceUrl && meta?.sourcePageVerified
+      ? await markJobSourceObservationVerified(result.id, String(observedSourceUrl), String(row.source ?? "unknown"))
+        ?? await recordJobSourceObservation(result.id, String(observedSourceUrl), String(row.source ?? "unknown"), true)
+      : observedSourceUrl ? await findJobSourceObservation(result.id, String(observedSourceUrl)) : null;
+    return { status: "created", job: result, ...(sourceObservation?.id ? { sourceObservationId: sourceObservation.id } : {}) };
   } catch (err: any) {
     if (isUniqueViolation(err)) {
       const recheck = await checkJobDuplicate({ applyUrl, sourceUrl, identityUrls });
       if (recheck.isDuplicate) {
         const sourceObservation = await recordJobSourceObservation(recheck.existing.id, sourceUrl || applyUrl, String(row.source ?? "unknown"), meta?.sourcePageVerified === true);
-        return { status: "duplicate", existing: recheck.existing, fingerprint: recheck.fingerprint, sourceObservationId: sourceObservation?.id ?? null };
+        return { status: "duplicate", existing: recheck.existing, fingerprint: recheck.fingerprint,
+          ...(sourceObservation?.id ? { sourceObservationId: sourceObservation.id } : {}) };
       }
     }
     throw err;
@@ -800,7 +765,7 @@ export async function createJobs(rows: Record<string, any>[]): Promise<{
   // in-batch pair, mirroring the same accepted non-goal already documented
   // above for same-batch fingerprint collisions.
   toInsert.forEach((row, i) => {
-    toInsert[i] = withJobPlatformClassification(row);
+    toInsert[i] = withoutPlatformClassification(row);
     stampIdentityKeys(toInsert[i]);
     toInsert[i] = withEligibilityDetection(toInsert[i]);
   });

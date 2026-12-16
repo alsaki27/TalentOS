@@ -1,5 +1,13 @@
 import { query, queryOne } from "@/server/db/neon";
 
+async function hasJobSourceObservationSchema(): Promise<boolean> {
+  const [row] = await query<{ available: boolean }>(
+    `SELECT to_regclass('job_source_observations') IS NOT NULL
+          AND to_regprocedure('record_job_source_observation(uuid,text,text,boolean,uuid)') IS NOT NULL AS available`,
+  );
+  return row?.available === true;
+}
+
 export interface JobApplicationRouteRow {
   id: string;
   job_id: string;
@@ -70,10 +78,11 @@ export async function recordJobSourceObservation(
   sourceChannel?: string | null,
   verifiedJobPage = false,
 ): Promise<{ id: string; posting_key: string } | null> {
+  if (!await hasJobSourceObservationSchema()) return null;
   const row = await queryOne<{ id: string; posting_key: string }>(
     `SELECT source_observation_id::text AS id,observed_posting_key AS posting_key
-       FROM record_job_source_observation($1::uuid,$2::text,$3::text,$4::boolean)`,
-    [jobId, sourceUrl?.trim() || null, sourceChannel ?? null, verifiedJobPage],
+       FROM record_job_source_observation($1::uuid,$2::text,$3::text,$4::boolean,$5::uuid)`,
+    [jobId, sourceUrl?.trim() || null, sourceChannel ?? null, verifiedJobPage, null],
   );
   return row ?? null;
 }
@@ -85,6 +94,7 @@ export async function recordJobSourceObservationsBatch(items: Array<{
 }>): Promise<void> {
   const valid = items.filter(item => item.sourceUrl?.trim() && /^[0-9a-f-]{36}$/i.test(item.jobId));
   if (!valid.length) return;
+  if (!await hasJobSourceObservationSchema()) return;
   await query(
     `SELECT record_job_source_observation(i.job_id,i.source_url,i.source_channel,false)
        FROM jsonb_to_recordset($1::jsonb) AS i(job_id uuid,source_url text,source_channel text)`,
@@ -93,10 +103,28 @@ export async function recordJobSourceObservationsBatch(items: Array<{
 }
 
 export async function findJobSourceObservation(jobId: string, sourceUrl: string): Promise<{ id: string; posting_key: string } | null> {
+  if (!await hasJobSourceObservationSchema()) return null;
   return queryOne<{ id: string; posting_key: string }>(
     `SELECT id::text,posting_key FROM job_source_observations
       WHERE job_id=$1::uuid AND source_url_hash=md5($2::text) ORDER BY first_observed_at,id LIMIT 1`, [jobId, sourceUrl],
   );
+}
+
+/** Apply trusted full-page provenance to the observation created by the 191 trigger. */
+export async function markJobSourceObservationVerified(
+  jobId: string,
+  sourceUrl: string,
+  sourceChannel?: string | null,
+): Promise<{ id: string; posting_key: string } | null> {
+  if (!await hasJobSourceObservationSchema()) return null;
+  const row = await queryOne<{ id: string; posting_key: string }>(
+    `UPDATE job_source_observations SET source_page_verified=true,
+        source_channel=COALESCE($3::text,source_channel),last_observed_at=now()
+      WHERE job_id=$1::uuid AND source_url_hash=md5($2::text)
+      RETURNING id::text,posting_key`,
+    [jobId, sourceUrl.trim(), sourceChannel ?? null],
+  );
+  return row ?? null;
 }
 
 export async function readJobApplicationRoute(jobId: string, postingKey: string): Promise<JobApplicationRouteRow | null> {

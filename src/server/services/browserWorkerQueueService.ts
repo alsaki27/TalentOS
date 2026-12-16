@@ -387,14 +387,15 @@ export async function checkInBrowserWorker(request: Request, input: unknown) {
   const credential = workerHash(request);
   const { label, profiles } = queueObject(input, ["label", "profiles", "applicationRouteSupport"]);
   const candidateIds = registeredProfiles({ profiles }).map(profile => profile.candidateId).sort();
-  const routeSupport = jobApplicationRoutesEnabled() && applicationRouteSupport(input);
+  const routesEnabled = jobApplicationRoutesEnabled();
+  const routeSupport = routesEnabled && applicationRouteSupport(input);
   const worker = await queryOne<{ id: string }>(
     `UPDATE browser_worker_queue_workers
         SET last_seen_at = now(), advertised_candidate_ids = $2::uuid[]
-          ${jobApplicationRoutesEnabled() ? ",application_route_support=$4::boolean" : ""}
+          ${routesEnabled ? ",application_route_support=$4::boolean" : ""}
       WHERE credential_hash = $1 AND revoked_at IS NULL AND label = $3
       RETURNING id`,
-    [credential, candidateIds, workerLabel(label), routeSupport],
+    routesEnabled ? [credential, candidateIds, workerLabel(label), routeSupport] : [credential, candidateIds, workerLabel(label)],
   );
   if (!worker) throw new BrowserWorkerQueueError(401, "Worker registration did not match");
 }

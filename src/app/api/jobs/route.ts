@@ -94,13 +94,15 @@ export async function GET(req: NextRequest) {
   const jobNumberMatch = /^J#?(\d+)$/i.exec(search);
   const jobNumber = jobNumberMatch ? Number(jobNumberMatch[1]) : null;
   const searchParam = jobNumber === null ? `%${search}%` : Number.isSafeInteger(jobNumber) ? jobNumber : -1;
+  const listingPlatform = jobApplicationRoutesEnabled() ? "j.listing_platform_id" : "(to_jsonb(j)->>'listing_platform_id')";
+  const applicationPlatform = jobApplicationRoutesEnabled() ? "j.application_platform_id" : "(to_jsonb(j)->>'application_platform_id')";
   const searchPredicate = jobNumberMatch
     ? "j.job_number = $1::bigint"
     : "($1 = '' OR j.title ILIKE $1 OR j.company ILIKE $1 OR j.location ILIKE $1)";
   const postedDateRange = "(j.posted_at >= NULLIF($8, '')::timestamp OR $8 = '') AND (j.posted_at <= NULLIF($9, '')::timestamp OR $9 = '')";
   const platformPredicate = !platform ? "" : platform === "__unknown__"
-    ? "AND j.listing_platform_id IS NULL AND j.application_platform_id IS NULL"
-    : "AND (j.listing_platform_id = $19 OR j.application_platform_id = $19)";
+    ? `AND ${listingPlatform} IS NULL AND ${applicationPlatform} IS NULL`
+    : `AND (${listingPlatform} = $19 OR ${applicationPlatform} = $19)`;
 
   const dataSql = `
     SELECT ${JOB_COLUMNS}, ${easyApplyProjectionSql()} AS easy_apply,
@@ -155,7 +157,7 @@ export async function GET(req: NextRequest) {
       AND ($12 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND (a.assigned_to_user_id::text = $12 OR a.assigned_to = $12)))
       AND ($13 = -1 OR (j.category_relevance_score >= $13::int AND j.category_relevance_score <= $14::int))
       AND ($15 = '' OR j.work_mode = $15)
-      ${!platform ? "" : platform === "__unknown__" ? "AND j.listing_platform_id IS NULL AND j.application_platform_id IS NULL" : "AND (j.listing_platform_id = $16 OR j.application_platform_id = $16)"}
+      ${!platform ? "" : platform === "__unknown__" ? `AND ${listingPlatform} IS NULL AND ${applicationPlatform} IS NULL` : `AND (${listingPlatform} = $16 OR ${applicationPlatform} = $16)`}
   `;
 
   try {

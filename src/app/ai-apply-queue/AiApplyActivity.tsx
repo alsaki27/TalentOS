@@ -50,12 +50,16 @@ export function JobPostingLinks({ job, compact = false, preferApply = false }: {
   const legacyApply = safeActivityUrl(job?.apply_url);
   const routeEnabled = job?.application_routes_enabled === true;
   const route = job?.application_route;
-  const application = safeActivityUrl(routeEnabled ? route?.effectiveApplicationUrl : legacyApply);
+  const application = safeActivityUrl(routeEnabled
+    ? route?.destinationStatus === "verified" ? route.effectiveApplicationUrl : null
+    : legacyApply);
   const postingHref = original?.startsWith("/") ? null : original;
   const applicationHref = application?.startsWith("/") ? null : application;
+  const applicationLabel = routeEnabled ? "Open application" : "Apply link";
+  const postingLabel = routeEnabled ? "Original posting" : "View posting";
   const links = preferApply
-    ? [{ href: applicationHref, label: "Open application" }, { href: postingHref, label: "Original posting" }]
-    : [{ href: postingHref, label: "Original posting" }, { href: applicationHref, label: "Open application" }];
+    ? [{ href: applicationHref, label: applicationLabel }, { href: postingHref, label: postingLabel }]
+    : [{ href: postingHref, label: postingLabel }, { href: applicationHref, label: applicationLabel }];
   if (!postingHref && !applicationHref && (!routeEnabled || !job?.id)) return null;
   const className = compact ? styles.externalLink : styles.control;
   return <div className={styles.postingLinks}>

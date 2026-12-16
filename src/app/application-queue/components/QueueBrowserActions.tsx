@@ -63,7 +63,7 @@ export function QueueBrowserActions({ item, aiEnabled, linkedInSubmitEnabled, em
     ["approved", "not_required"].includes(item.review_status);
 
   return <>
-    {canHandoff && linkedIn && <AiApplyHandoff applicationId={item.id} linkedInSubmit={!routeEnabled && linkedInSubmitEnabled} paused={!linkedInSubmitEnabled && !routeEnabled} onQueued={onQueued} />}
+    {canHandoff && linkedIn && <AiApplyHandoff applicationId={item.id} linkedInSubmit={!routeEnabled} paused={!linkedInSubmitEnabled && !routeEnabled} onQueued={onQueued} />}
     {(activity || employerHandoff) && <AiApplyDialog activity={activity ?? null} candidateId={item.candidates.id}
       applicationId={item.id} jobId={item.jobs?.id} job={item.jobs} title={item.jobs?.title ?? "Application activity"}
       staffActionsAllowed={(item.effective_application_stage ?? item.ae_stage) === "ready_for_application" && !item.applied_at && !item.ae_applied_at}

@@ -58,18 +58,21 @@ describe("entry gate: statements that select work for a worker", () => {
   });
 
   it("claim eligibility, manual enqueue and lease validation all build on READY", () => {
-    // BOUND starts with READY, and every worker-facing statement uses BOUND or manualReady.
-    expect(slice(queue, "export const BOUND = `", "const expiredResult")).toMatch(/^export const BOUND = `\$\{READY\}/);
+    // Claim and protected reads build BOUND at runtime so route pin checks read current flags.
+    const boundBuilder = slice(queue, "export function browserQueueBoundSql()", "// Preserve the import");
+    expect(boundBuilder).toMatch(/return `\$\{READY\}/);
+    expect(boundBuilder).toMatch(/AND \(\$\{pinnedJobUrlSql\(\)\} = q\.job_url \$\{routeBound\}\)/);
+    expect(queue).toMatch(/export const BOUND = browserQueueBoundSql\(\)/);
     expect(queue).toMatch(/const manualReady = `\$\{READY\} AND/);
     const claim = slice(queue, "export async function claimBrowserQueueJob", "async function getQueueLease");
     expect(claim).toMatch(/\$\{BOUND_JOINS\}/);
-    expect(claim).toMatch(/\$\{BOUND\}/);
+    expect(claim).toMatch(/\$\{browserQueueBoundSql\(\)\}/);
     // The only place a claim can become `leased` joins the BOUND-filtered `eligible` CTE.
     expect(claim).toMatch(/FROM changed JOIN eligible e ON e\.id = changed\.id[\s\S]*?WHERE changed\.status = 'leased'/);
-    expect(slice(queue, "async function getQueueLease", "export async function withQueueLease")).toMatch(/\$\{BOUND\}/);
+    expect(slice(queue, "async function getQueueLease", "export async function withQueueLease")).toMatch(/\$\{browserQueueBoundSql\(\)\}/);
     expect(slice(queue, "export async function enqueueBrowserQueueJob", "export function workerHash")).toMatch(/WHERE a\.id = \$1 AND \$\{manualReady\}/);
     // Recording a prepared / missing-answer result re-checks BOUND too.
-    expect(slice(queue, "export async function recordBrowserQueueResult")).toMatch(/AND EXISTS \(SELECT 1 FROM applications a \$\{SOURCE_JOINS\} WHERE a\.id = q\.application_id AND \$\{BOUND\}\)/);
+    expect(slice(queue, "export async function recordBrowserQueueResult")).toMatch(/AND EXISTS \(SELECT 1 FROM applications a \$\{SOURCE_JOINS\} WHERE a\.id = q\.application_id AND \$\{browserQueueBoundSql\(\)\}\)/);
   });
 
   it("routeAiApplyTicket: the enqueue source uses READY and the decision refuses non-ready and applied tickets", () => {

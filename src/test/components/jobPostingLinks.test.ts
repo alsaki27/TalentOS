@@ -38,4 +38,34 @@ describe("Application Queue links for employer portals", () => {
       expect(markup).not.toContain("Apply link");
     }
   });
+
+  it("uses the route labels and exposes only a verified application URL when route reads are enabled", () => {
+    const markup = renderToStaticMarkup(createElement(JobPostingLinks, { preferApply: true, job: {
+      source_url: "https://listing.example.test/jobs/35",
+      apply_url: "https://legacy-hint.example.test/apply/35",
+      application_routes_enabled: true,
+      application_route: { routeKind: "external", destinationStatus: "verified", destinationPlatform: "lever",
+        effectiveApplicationUrl: "https://jobs.lever.co/acme/35", routeNeedsReview: false },
+    } }));
+    expect(markup).toContain('href="https://jobs.lever.co/acme/35"');
+    expect(markup).toContain("Open application");
+    expect(markup).toContain("Original posting");
+    expect(markup).not.toContain("legacy-hint.example.test");
+  });
+
+  it("keeps route-enabled application URLs hidden until the route is verified", () => {
+    const markup = renderToStaticMarkup(createElement(JobPostingLinks, { preferApply: true, job: {
+      source_url: "https://listing.example.test/jobs/35",
+      apply_url: "https://legacy-hint.example.test/apply/35",
+      application_routes_enabled: true,
+      application_route: { routeKind: "external", destinationStatus: "unresolved", destinationPlatform: "lever",
+        effectiveApplicationUrl: "https://jobs.lever.co/acme/35", routeNeedsReview: true },
+    } }));
+    expect(markup).toContain('href="https://listing.example.test/jobs/35"');
+    expect(markup).toContain("Original posting");
+    expect(markup).toContain("Route needs review");
+    expect(markup).not.toContain("Open application");
+    expect(markup).not.toContain("jobs.lever.co");
+    expect(markup).not.toContain("legacy-hint.example.test");
+  });
 });

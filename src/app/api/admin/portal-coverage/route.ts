@@ -1,11 +1,51 @@
 import { NextResponse } from "next/server";
 import { requireCurrentUser } from "@/lib/auth";
-import { query } from "@/server/db/neon";
+import { query, queryOne } from "@/server/db/neon";
 import { PortalCoverageError, normalizeRoutePrefix, validatePortalTenantScope } from "@/server/services/portalCoverageService";
 import { employerBrowserOrigin } from "@/server/services/browserWorkerEmployerPolicy";
 import { assertPortalCoverageSameOrigin, readPortalCoverageJson } from "@/server/services/portalCoverageHttp";
 
 export const dynamic = "force-dynamic";
+
+async function portalCoverageSchemaReady() {
+  const row = await queryOne<{ready:boolean}>(`WITH required_columns(table_name,column_name) AS (VALUES
+      ('portal_profiles','id'),('portal_profiles','profile_key'),('portal_profiles','origin'),('portal_profiles','route_prefix'),
+      ('portal_profiles','status'),('portal_profiles','owner_label'),('portal_profiles','active_playbook_version'),('portal_profiles','created_at'),
+      ('portal_playbook_versions','id'),('portal_playbook_versions','profile_id'),('portal_playbook_versions','version'),
+      ('portal_playbook_versions','status'),('portal_playbook_versions','behaviors'),('portal_playbook_versions','account_policy'),
+      ('portal_playbook_versions','step_form_fingerprints'),('portal_playbook_versions','capture_id'),
+      ('portal_playbook_versions','change_summary'),('portal_playbook_versions','approved_at'),
+      ('portal_step_fingerprint_captures','id'),('portal_step_fingerprint_captures','capture_key'),
+      ('portal_step_fingerprint_captures','source'),('portal_step_fingerprint_captures','origin'),
+      ('portal_step_fingerprint_captures','route_prefix'),('portal_step_fingerprint_captures','worker_version'),
+      ('portal_step_fingerprint_captures','step_form_fingerprints'),('portal_step_fingerprint_captures','status'),
+      ('portal_step_fingerprint_captures','submitted_by'),('portal_step_fingerprint_captures','reviewed_by'),
+      ('portal_step_fingerprint_captures','review_note'),('portal_step_fingerprint_captures','created_at'),
+      ('portal_step_fingerprint_captures','reviewed_at'),
+      ('portal_discovery_cases','id'),('portal_discovery_cases','case_type'),('portal_discovery_cases','origin'),
+      ('portal_discovery_cases','route_prefix'),('portal_discovery_cases','profile_key'),
+      ('portal_discovery_cases','observed_route_fingerprint'),('portal_discovery_cases','observed_control_fingerprint'),
+      ('portal_discovery_cases','observed_form_fingerprint'),('portal_discovery_cases','evidence'),
+      ('portal_discovery_cases','status'),('portal_discovery_cases','owner_label'),('portal_discovery_cases','assigned_to'),
+      ('portal_discovery_cases','manual_disposition'),('portal_discovery_cases','resolution_note'),
+      ('portal_discovery_cases','created_at'),('portal_discovery_cases','updated_at'),
+      ('portal_discovery_case_occurrences','case_id'),('portal_discovery_case_occurrences','application_id'),
+      ('portal_discovery_case_occurrences','queue_job_id'),('portal_discovery_case_occurrences','observed_at'),
+      ('browser_worker_queue_workers','id'),('browser_worker_queue_workers','label'),
+      ('browser_worker_queue_workers','portal_playbook_support'),('browser_worker_queue_workers','last_seen_at'),
+      ('browser_worker_queue_workers','revoked_at')
+    )
+    SELECT pg_catalog.to_regclass('portal_profiles') IS NOT NULL
+      AND pg_catalog.to_regclass('portal_playbook_versions') IS NOT NULL
+      AND pg_catalog.to_regclass('portal_step_fingerprint_captures') IS NOT NULL
+      AND pg_catalog.to_regclass('portal_discovery_cases') IS NOT NULL
+      AND pg_catalog.to_regclass('portal_discovery_case_occurrences') IS NOT NULL
+      AND pg_catalog.to_regclass('browser_worker_queue_workers') IS NOT NULL
+      AND (SELECT count(*)=56 FROM required_columns r JOIN pg_catalog.pg_attribute a
+        ON a.attrelid=pg_catalog.to_regclass(r.table_name) AND a.attname=r.column_name
+        AND a.attnum>0 AND NOT a.attisdropped) AS ready`);
+  return row?.ready === true;
+}
 
 export async function GET(request:Request) {
   const { response } = await requireCurrentUser(["admin","manager"]);
@@ -14,6 +54,11 @@ export async function GET(request:Request) {
     const parsedOffset=Number(new URL(request.url).searchParams.get("offset")??0);
     const offset=Number.isInteger(parsedOffset)&&parsedOffset>=0&&parsedOffset<=100000?parsedOffset:0;
     const limit=100;
+    if (!await portalCoverageSchemaReady()) {
+      return NextResponse.json({ available:false, unavailableReason:"portal_coverage_schema_not_ready", profiles:[], cases:[], captures:[],
+        pagination:{offset,limit,nextOffset:null}, playbooksEnabled:process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED==="true", workers:[] },
+      { headers:{"Cache-Control":"no-store, private"} });
+    }
     const [profiles, cases, captures, workers] = await Promise.all([
       query(`SELECT p.id,p.profile_key,p.origin,p.route_prefix,p.status,p.owner_label,p.active_playbook_version,p.created_at,
           (SELECT json_agg(json_build_object('id',b.id,'version',b.version,'status',b.status,'behaviors',b.behaviors,'accountPolicy',b.account_policy,
@@ -38,7 +83,7 @@ export async function GET(request:Request) {
       query(`SELECT id,label,portal_playbook_support AS "portalPlaybookSupport",last_seen_at AS "lastSeenAt"
         FROM browser_worker_queue_workers WHERE revoked_at IS NULL ORDER BY label`),
     ]);
-    return NextResponse.json({ profiles, cases,captures,pagination:{offset,limit,nextOffset:cases.length===limit?offset+limit:null},
+    return NextResponse.json({ available:true, profiles, cases,captures,pagination:{offset,limit,nextOffset:cases.length===limit?offset+limit:null},
       playbooksEnabled:process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED==="true",workers }, { headers: { "Cache-Control": "no-store, private" } });
   } catch (error) {
     return NextResponse.json({ error: "Portal coverage is temporarily unavailable" }, { status: 503 });

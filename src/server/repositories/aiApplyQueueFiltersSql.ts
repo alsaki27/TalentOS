@@ -51,6 +51,8 @@ function searchSql(search: string, params: unknown[]) {
 // original cutoff so a time window does not drift between pages.
 export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unknown[], asOf = "statement_timestamp()") {
   const where = [searchSql(filters.search, params)];
+  const listingPlatform = jobApplicationRoutesEnabled() ? "j.listing_platform_id" : "(to_jsonb(j)->>'listing_platform_id')";
+  const applicationPlatform = jobApplicationRoutesEnabled() ? "j.application_platform_id" : "(to_jsonb(j)->>'application_platform_id')";
   if (filters.candidateId) where.push(`a.candidate_id = $${params.push(filters.candidateId)}::uuid`);
   if (filters.timeline) {
     const days = filters.timeline === "24h" ? 1 : Number(filters.timeline.slice(0, -1));
@@ -60,10 +62,10 @@ export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unkn
   if (filters.source) where.push(`(${aiApplyJobSourceSql}) = $${params.push(filters.source)}::text`);
   if (filters.platform) {
     if (filters.platform === "__unknown__") {
-      where.push("(j.listing_platform_id IS NULL AND j.application_platform_id IS NULL)");
+      where.push(`(${listingPlatform} IS NULL AND ${applicationPlatform} IS NULL)`);
     } else {
       const platform = `$${params.push(filters.platform)}::text`;
-      where.push(`(j.listing_platform_id = ${platform} OR j.application_platform_id = ${platform})`);
+      where.push(`(${listingPlatform} = ${platform} OR ${applicationPlatform} = ${platform})`);
     }
   }
   if (filters.routeStatus) {

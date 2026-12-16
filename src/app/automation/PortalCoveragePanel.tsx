@@ -11,7 +11,7 @@ type Capture = {id:string;captureId:string;source:string;origin:string;routePref
 type PortalCase = { id:string;type:string;origin:string;routePrefix:string;profileKey:string|null;routeFingerprint:string;controlFingerprint:string|null;
   formFingerprint:string|null;occurrenceCount:number;evidence:Record<string,string>;status:string;ownerLabel:string;assignedTo:string|null;manualDisposition:string|null;
   resolutionNote:string|null;createdAt:string;occurrences:Occurrence[] };
-type Data = {profiles:Profile[];cases:PortalCase[];captures:Capture[];playbooksEnabled:boolean;
+type Data = {available:boolean;unavailableReason?:string;profiles:Profile[];cases:PortalCase[];captures:Capture[];playbooksEnabled:boolean;
   workers:Array<{id:string;label:string;portalPlaybookSupport:boolean;lastSeenAt:string|null}>;pagination:{offset:number;limit:number;nextOffset:number|null}};
 const headers={"Content-Type":"application/json"};
 const behaviors=["greenhouse_apply_v1","lever_apply_v1","ashby_apply_v1","workday_apply_v1","paycom_apply_v1","paylocity_apply_v1","generic_form_inspect_v1"];
@@ -37,8 +37,10 @@ export function PortalCoveragePanel({ canEdit, needsYouOnly=false }: { canEdit:b
   const compatibleWorkers=(data?.workers??[]).filter(worker=>worker.portalPlaybookSupport&&worker.lastSeenAt&&Date.now()-Date.parse(worker.lastSeenAt)<5*60_000);
   return <div>
     {error&&<p className={styles.error} role="alert">{error}</p>}{notice&&<p className={styles.notice} role="status">{notice}</p>}
-    {!needsYouOnly&&<p className={styles.help}>Managed portal playbooks: <strong>{!data?.playbooksEnabled?"Off":compatibleWorkers.length?"Ready":"Waiting for a compatible worker"}</strong>.
+    {data&&!data.available&&<p className={styles.help} role="status">Portal Coverage is unavailable until migration 190 is installed. No profile or case actions are available.</p>}
+    {(!data||data.available)&&!needsYouOnly&&<p className={styles.help}>Managed portal playbooks: <strong>{!data?.playbooksEnabled?"Off":compatibleWorkers.length?"Ready":"Waiting for a compatible worker"}</strong>.
       Server switch {data?.playbooksEnabled?"on":"off"}; {compatibleWorkers.length} compatible worker{compatibleWorkers.length===1?"":"s"} checked in during the last 5 minutes. Existing routing stays in place while off; managed tickets hold if no compatible worker is available.</p>}
+    {(!data||data.available)&&<>
     {!needsYouOnly&&canEdit&&<section className={styles.section} aria-label="Reviewed portal captures">
       <div className={styles.heading}><h2>Step fingerprint captures</h2><span>{data?.captures.length??0} captures</span></div>
       <p className={styles.help}>Import a local synthetic sandbox or attended capture export. It contains only an exact origin/scope, worker version, capture ID, and an ordered list of SHA-256 step fingerprints.</p>
@@ -111,5 +113,6 @@ export function PortalCoveragePanel({ canEdit, needsYouOnly=false }: { canEdit:b
       </article>)}
       {!needsYouOnly&&data?.pagination?.nextOffset!==null&&data?.pagination?.nextOffset!==undefined&&<button className={styles.secondary} disabled={busy!==null} onClick={()=>void loadMore()}>{busy==="load-more"?"Loading…":"Load more cases"}</button>}
     </section>
+    </>}
   </div>;
 }

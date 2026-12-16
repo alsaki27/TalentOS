@@ -39,6 +39,25 @@ describe("application queue query", () => {
     } finally { vi.unstubAllEnvs(); }
   });
 
+  it("keeps platform filters schema-safe with route rollout off and indexed after schema rollout", async () => {
+    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", "false");
+    await listApplicationQueue({ page: 1, pageSize: 25, platform: "workday" });
+    for (const [sql] of [vi.mocked(query).mock.calls[0], vi.mocked(queryOne).mock.calls[0]]) {
+      expect(sql).toContain("(to_jsonb(j)->>'listing_platform_id')");
+      expect(sql).toContain("(to_jsonb(j)->>'application_platform_id')");
+      expect(sql).not.toMatch(/j\.(?:listing|application)_platform_id/);
+    }
+
+    vi.clearAllMocks();
+    (query as unknown as { mockResolvedValue: (value: unknown) => void }).mockResolvedValue([]);
+    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", "true");
+    await listApplicationQueue({ page: 1, pageSize: 25, platform: "workday" });
+    for (const [sql] of [vi.mocked(query).mock.calls[0], vi.mocked(queryOne).mock.calls[0]]) {
+      expect(sql).toMatch(/j\.listing_platform_id/);
+      expect(sql).toMatch(/j\.application_platform_id/);
+    }
+  });
+
   it("paginates and counts assigned activity and pending shared-pool resets", async () => {
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
