@@ -239,6 +239,9 @@ export async function listAeAssist(actor: string, manager: boolean) {
         t.deadline_at,t.created_at,t.updated_at,t.focused_at,t.verification_note,
         q.application_id,q.candidate_id,q.job_id,q.worker_id,q.attempt,
         c.name AS candidate_name,j.title AS job_title,j.company AS company_name,
+        to_jsonb(j)->>'listing_platform_id' AS listing_platform_id,to_jsonb(j)->>'listing_platform_status' AS listing_platform_status,
+        to_jsonb(j)->>'listing_platform_source' AS listing_platform_source,to_jsonb(j)->>'application_platform_id' AS application_platform_id,
+        to_jsonb(j)->>'application_platform_status' AS application_platform_status,
         w.label AS worker_label,a.app_number,a.assigned_to_user_id,
         p.display_name AS ae_name
       FROM browser_handoff_tickets t
@@ -251,14 +254,20 @@ export async function listAeAssist(actor: string, manager: boolean) {
         AND ($2::boolean OR a.assigned_to_user_id IS NULL OR a.assigned_to_user_id=$1 OR t.ae_user_id=$1)
       ORDER BY CASE WHEN t.ae_user_id=$1 THEN 0 ELSE 1 END,t.created_at,t.id LIMIT 100`, [actor, manager]) : Promise.resolve([]),
     query(`SELECT a.id AS application_id,a.app_number,COALESCE(a.application_stage,a.ae_stage) AS ae_stage,a.assigned_to_user_id,
-        c.id AS candidate_id,c.name AS candidate_name,j.title AS job_title,j.company AS company_name
+        c.id AS candidate_id,c.name AS candidate_name,j.title AS job_title,j.company AS company_name,
+        to_jsonb(j)->>'listing_platform_id' AS listing_platform_id,to_jsonb(j)->>'listing_platform_status' AS listing_platform_status,
+        to_jsonb(j)->>'listing_platform_source' AS listing_platform_source,to_jsonb(j)->>'application_platform_id' AS application_platform_id,
+        to_jsonb(j)->>'application_platform_status' AS application_platform_status
       FROM applications a JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
       WHERE COALESCE(a.application_stage,a.ae_stage) IN ('ready_for_review','ready_for_application')
         AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
         AND ($2::boolean OR a.assigned_to_user_id=$1)
       ORDER BY a.updated_at ASC,a.id LIMIT 100`, [actor, manager]),
     query(`SELECT a.id AS application_id,a.app_number,a.candidate_id,a.assigned_to_user_id,
-        c.name AS candidate_name,j.title AS job_title,j.company AS company_name,p.display_name AS assignee_name
+        c.name AS candidate_name,j.title AS job_title,j.company AS company_name,p.display_name AS assignee_name,
+        to_jsonb(j)->>'listing_platform_id' AS listing_platform_id,to_jsonb(j)->>'listing_platform_status' AS listing_platform_status,
+        to_jsonb(j)->>'listing_platform_source' AS listing_platform_source,to_jsonb(j)->>'application_platform_id' AS application_platform_id,
+        to_jsonb(j)->>'application_platform_status' AS application_platform_status
       FROM applications a JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
       JOIN LATERAL (
         SELECT * FROM browser_worker_queue_jobs

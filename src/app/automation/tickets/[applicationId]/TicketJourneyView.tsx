@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { JourneyEntry, TicketJourney } from "@/lib/automationJourneyTypes";
 import styles from "./journey.module.css";
+import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 
 function readable(value: string): string {
   return value.replaceAll("_", " ");
@@ -47,6 +48,9 @@ export function TicketJourneyView({ journey, error, loading }: {
     <section className={styles.summary} aria-label="Ticket summary">
       <p>{application.candidateName ?? "Unknown candidate"} · {application.jobTitle ?? "Unknown role"}
         {application.company ? ` at ${application.company}` : ""}</p>
+      <JobPlatformBadge job={{ listing_platform_id: application.listingPlatformId, listing_platform_status: application.listingPlatformStatus,
+        listing_platform_source: application.listingPlatformSource, application_platform_id: application.applicationPlatformId,
+        application_platform_status: application.applicationPlatformStatus }} compact />
       <p className={styles.meta}>Current stage: {application.stage ? readable(application.stage) : "unknown"} · Ticket {application.id}</p>
       <p className={styles.meta}>Read-only. Answers, field values, emails and links are never shown here.</p>
     </section>

@@ -57,5 +57,13 @@ export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unkn
   }
   if (filters.action) where.push(actionSql[filters.action]);
   if (filters.source) where.push(`(${aiApplyJobSourceSql}) = $${params.push(filters.source)}::text`);
+  if (filters.platform) {
+    if (filters.platform === "__unknown__") {
+      where.push("(j.listing_platform_id IS NULL AND j.application_platform_id IS NULL)");
+      return where.filter(Boolean).map(condition => ` AND (${condition})`).join("");
+    }
+    const platform = `$${params.push(filters.platform)}::text`;
+    where.push(`(j.listing_platform_id = ${platform} OR j.application_platform_id = ${platform})`);
+  }
   return where.filter(Boolean).map(condition => ` AND (${condition})`).join("");
 }

@@ -5,6 +5,7 @@ import { query, queryOne, execute } from "@/server/db/neon";
 import { computeApplyLinkFingerprint } from "@/lib/jobUrlFingerprint";
 import { computeContentIdentityKey, computeTitleLocationKey } from "@/lib/jobContentIdentity";
 import { detectJobEligibilityRestrictions } from "@/lib/jobEligibilityRestrictions";
+import { classifyJobPlatforms, isKnownJobPlatform } from "@/lib/jobPlatformClassifier";
 import {
   checkJobDuplicate,
   checkJobDuplicatesBatch,
@@ -150,6 +151,24 @@ function applyContentDuplicateResult(row: Record<string, unknown>, check: Conten
   );
 }
 
+function withJobPlatformClassification(row: Record<string, unknown>): Record<string, unknown> {
+  const classification = classifyJobPlatforms({
+    sourceUrl: row.source_url as string | null | undefined,
+    applyUrl: row.apply_url as string | null | undefined,
+    listingTag: row.source as string | null | undefined,
+  });
+  return {
+    ...row,
+    listing_platform_id: classification.listingPlatformId,
+    listing_platform_source: classification.listingPlatformSource,
+    listing_platform_status: classification.listingPlatformStatus,
+    listing_platform_evidence: classification.listingPlatformEvidence,
+    application_platform_id: classification.applicationPlatformId,
+    application_platform_status: classification.applicationPlatformStatus,
+    application_platform_evidence: classification.applicationPlatformEvidence,
+  };
+}
+
 /**
  * After-insert bookkeeping, shared by every creation path: persist the row's
  * identities so future captures can match on them, and log any auto-hide into the
@@ -197,6 +216,14 @@ export interface JobRow {
   title_location_key: string | null;
   content_duplicate_of: string | null;
   content_duplicate_reason: string | null;
+  listing_platform_id: string | null;
+  application_platform_id: string | null;
+  listing_platform_source: "classified" | "manual_override" | "fallback" | null;
+  listing_platform_status: "known" | "unknown" | "review" | "fallback" | null;
+  listing_platform_evidence: Record<string, unknown> | null;
+  application_platform_evidence: Record<string, unknown> | null;
+  application_platform_status: "hint" | "posting_host_only" | "unclassified" | "none" | null;
+  platform_override_audit: Record<string, unknown>[] | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -470,18 +497,102 @@ export async function listJobsForDedupe(): Promise<
 
 export async function updateJob(
   id: string,
-  updates: Record<string, unknown>
+  updates: Record<string, unknown>,
 ): Promise<JobRow> {
-  updates = withEligibilityDetection(updates);
-  const keys = Object.keys(updates).filter((k) => updates[k] !== undefined);
+  const next: Record<string, unknown> = { ...updates };
+  // These columns can only be written by classifier/override operations. Ignore
+  // caller-supplied evidence, audit history and platform status fields.
+  for (const field of ["listing_platform_id", "application_platform_id", "listing_platform_source", "listing_platform_status",
+    "listing_platform_evidence", "application_platform_evidence", "application_platform_status", "platform_override_audit"]) delete next[field];
+  const urlOrTagChanged = ["source_url", "apply_url", "source"].some((key) => key in next);
+  if (urlOrTagChanged) {
+    const current = await queryOne<Pick<JobRow, "id" | "source_url" | "apply_url" | "source" | "listing_platform_id" | "listing_platform_source">>(
+      `SELECT id, source_url, apply_url, source, listing_platform_id, listing_platform_source FROM jobs WHERE id = $1`, [id]
+    );
+    if (!current) throw new Error("Update failed");
+    const nextSourceUrl = ("source_url" in next ? next.source_url : current.source_url) as string | null;
+    const nextApplyUrl = ("apply_url" in next ? next.apply_url : current.apply_url) as string | null;
+    const nextTag = ("source" in next ? next.source : current.source) as string | null;
+    const detected = classifyJobPlatforms({ sourceUrl: nextSourceUrl, applyUrl: nextApplyUrl, listingTag: nextTag });
+    if (current.listing_platform_source !== "manual_override") {
+      next.listing_platform_id = detected.listingPlatformId;
+      next.listing_platform_source = detected.listingPlatformSource;
+      next.listing_platform_status = detected.listingPlatformStatus;
+      next.listing_platform_evidence = detected.listingPlatformEvidence;
+    }
+    next.application_platform_id = detected.applicationPlatformId;
+    next.application_platform_evidence = detected.applicationPlatformEvidence;
+    next.application_platform_status = detected.applicationPlatformStatus;
+    // Prevent concurrent URL/tag edits from committing classification based on
+    // stale inputs. Caller can retry against the latest row after this conflict.
+    next.__classification_guard = [current.source_url, current.apply_url, current.source, current.listing_platform_source];
+  }
+  const guards = next.__classification_guard as (string | null)[] | undefined;
+  delete next.__classification_guard;
+  const prepared = withEligibilityDetection(next);
+  const keys = Object.keys(prepared).filter((k) => prepared[k] !== undefined);
   if (keys.length === 0) throw new Error("No fields to update");
   const setClause = keys.map((k, i) => `${k} = $${i + 1}`).join(", ");
-  const values = keys.map((k) => updates[k]) as (string | number | boolean | null | Date | object)[];
-  values.push(id);
-  const sql = `UPDATE jobs SET ${setClause} WHERE id = $${keys.length + 1} RETURNING *`;
-  const result = await queryOne<JobRow>(sql, values);
+  const updateValues = keys.map((k) => prepared[k]) as (string | number | boolean | null | Date | object)[];
+  const idParam = updateValues.length + 1;
+  const queryValues = [...updateValues, id];
+  let where = `id = $${idParam}`;
+  if (guards) {
+    const guardParams: string[] = [];
+    guards.forEach((v, i) => { queryValues.push(v); guardParams.push(`$${idParam + i + 1}`); });
+    where += ` AND source_url IS NOT DISTINCT FROM ${guardParams[0]} AND apply_url IS NOT DISTINCT FROM ${guardParams[1]} AND source IS NOT DISTINCT FROM ${guardParams[2]} AND listing_platform_source IS NOT DISTINCT FROM ${guardParams[3]}`;
+  }
+  const result = await queryOne<JobRow>(`UPDATE jobs SET ${setClause} WHERE ${where} RETURNING *`, queryValues);
   if (!result) throw new Error("Update failed");
   return result;
+}
+
+/** Explicit platform override operation; route-level authorization must gate this. */
+export async function setJobPlatformOverride(id: string, platformId: string, actorId: string, reason: string): Promise<JobRow> {
+  if (!isKnownJobPlatform(platformId)) throw new Error(`Unknown job platform: ${platformId}`);
+  const current = await queryOne<Pick<JobRow, "id" | "source_url" | "apply_url" | "source" | "listing_platform_id" | "listing_platform_source">>(
+    `SELECT id, source_url, apply_url, source, listing_platform_id, listing_platform_source FROM jobs WHERE id = $1`, [id]
+  );
+  if (!current) throw new Error("Job not found");
+  const audit = JSON.stringify([{ changed_at: new Date().toISOString(), actor_id: actorId,
+    previous_platform_id: current.listing_platform_id, platform_id: platformId, reason,
+    previous_source: current.listing_platform_source, source: "manual_override" }]);
+  const updated = await queryOne<JobRow>(
+    `UPDATE jobs SET listing_platform_id = $1, listing_platform_source = 'manual_override',
+       listing_platform_status = 'known', listing_platform_evidence = $2::jsonb,
+       platform_override_audit = COALESCE(platform_override_audit, '[]'::jsonb) || $3::jsonb
+     WHERE id = $4 AND source_url IS NOT DISTINCT FROM $5 AND apply_url IS NOT DISTINCT FROM $6
+       AND source IS NOT DISTINCT FROM $7 AND listing_platform_id IS NOT DISTINCT FROM $8
+       AND listing_platform_source IS NOT DISTINCT FROM $9 RETURNING *`,
+    [platformId, JSON.stringify({ basis: "manual_override", actor_id: actorId }), audit, id,
+      current.source_url, current.apply_url, current.source, current.listing_platform_id, current.listing_platform_source]
+  );
+  if (!updated) throw new Error("Job changed during platform override; retry against the latest row");
+  return updated;
+}
+
+/** Clears an override, recalculates from current URLs/source tag, and appends an audit event. */
+export async function clearJobPlatformOverride(id: string, actorId: string, reason: string): Promise<JobRow> {
+  const current = await queryOne<Pick<JobRow, "id" | "source_url" | "apply_url" | "source" | "listing_platform_id" | "listing_platform_source">>(
+    `SELECT id, source_url, apply_url, source, listing_platform_id, listing_platform_source FROM jobs WHERE id = $1`, [id]
+  );
+  if (!current) throw new Error("Job not found");
+  const detected = classifyJobPlatforms({ sourceUrl: current.source_url, applyUrl: current.apply_url, listingTag: current.source });
+  const audit = JSON.stringify([{ changed_at: new Date().toISOString(), actor_id: actorId,
+    previous_platform_id: current.listing_platform_id, platform_id: detected.listingPlatformId,
+    previous_source: current.listing_platform_source, source: "override_cleared", reason }]);
+  const updated = await queryOne<JobRow>(
+    `UPDATE jobs SET listing_platform_id = $1, listing_platform_source = $2, listing_platform_status = $3,
+       listing_platform_evidence = $4::jsonb, platform_override_audit = COALESCE(platform_override_audit, '[]'::jsonb) || $5::jsonb
+     WHERE id = $6 AND source_url IS NOT DISTINCT FROM $7 AND apply_url IS NOT DISTINCT FROM $8
+       AND source IS NOT DISTINCT FROM $9 AND listing_platform_id IS NOT DISTINCT FROM $10
+       AND listing_platform_source IS NOT DISTINCT FROM $11 RETURNING *`,
+    [detected.listingPlatformId, detected.listingPlatformSource, detected.listingPlatformStatus,
+      JSON.stringify(detected.listingPlatformEvidence), audit, id, current.source_url, current.apply_url, current.source,
+      current.listing_platform_id, current.listing_platform_source]
+  );
+  if (!updated) throw new Error("Job changed during platform override reset; retry against the latest row");
+  return updated;
 }
 
 export async function deleteJob(id: string): Promise<void> {
@@ -575,7 +686,7 @@ export async function createJob(
   const check = await checkJobDuplicate({ applyUrl, sourceUrl, identityUrls });
   if (check.isDuplicate) return { status: "duplicate", existing: check.existing, fingerprint: check.fingerprint };
 
-  const enrichedRow: Record<string, unknown> = { ...row };
+  const enrichedRow: Record<string, unknown> = withJobPlatformClassification({ ...row });
   stampIdentityKeys(enrichedRow, meta);
 
   // TIER 3 - content identity. Never blocks; may mark the row hidden. Skipped
@@ -668,8 +779,9 @@ export async function createJobs(rows: Record<string, any>[]): Promise<{
   // in-batch pair, mirroring the same accepted non-goal already documented
   // above for same-batch fingerprint collisions.
   toInsert.forEach((row, i) => {
-    stampIdentityKeys(row);
-    toInsert[i] = withEligibilityDetection(row);
+    toInsert[i] = withJobPlatformClassification(row);
+    stampIdentityKeys(toInsert[i]);
+    toInsert[i] = withEligibilityDetection(toInsert[i]);
   });
   const contentChecks = await checkContentDuplicatesBatch(
     toInsert.map((r) => contentCandidate(r, (r.apply_link_fingerprint as string | null) ?? null))

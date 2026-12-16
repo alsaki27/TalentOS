@@ -15,6 +15,7 @@ import { CustomInterviewForm } from "./CustomInterviewHub";
 import { InterviewStageCard, StageEditor } from "./ApplicationInterviewStageCard";
 import ApplicationPreparationFiles, { requestJson } from "./ApplicationPreparationFiles";
 import styles from "./CandidateApplicationWorkspace.module.css";
+import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 
 const statuses = ["assigned", "stacked", "in_progress", "applied", "interview", "offer", "rejected", "withdrawn"];
 const activityLabels: Record<string, string> = {
@@ -205,6 +206,7 @@ export default function CandidateApplicationWorkspace({ candidateId, application
             <p>{application.candidate_name}{application.app_number ? " · A#" + application.app_number : ""}</p>
             <h1>{application.job_title || "Application"}</h1>
             <p>{[application.company_name, application.location].filter(Boolean).join(" · ")}</p>
+            <JobPlatformBadge job={application} compact />
           </div>
           <span className="badge">{applicationStageLabel(stage)}</span>
         </div>
@@ -273,6 +275,7 @@ export default function CandidateApplicationWorkspace({ candidateId, application
               <div><dt>Location</dt><dd>{application.location ? <><MapPin size={13} /> {application.location}</> : "Not recorded"}</dd></div>
               <div><dt>Job ID</dt><dd>{shortId(application.job_id)}</dd></div>
               <div><dt>Source</dt><dd>{application.job_source?.replace(/[_-]+/g, " ") || "Not recorded"}</dd></div>
+              <div><dt>Job platform</dt><dd><JobPlatformBadge job={application} compact /></dd></div>
               <div><dt>Status</dt><dd>{applicationStageLabel(stage)}</dd></div>
               <div><dt>Applied</dt><dd>{dateLabel(application.applied_at)}</dd></div>
               <div><dt>Application logged</dt><dd>{dateLabel(application.created_at)}</dd></div>

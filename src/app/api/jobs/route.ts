@@ -11,6 +11,7 @@ import { query, queryOne } from "@/server/db/neon";
 import { createJob } from "@/server/repositories/jobsRepository";
 import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 import { notifyInteractiveDuplicateBlocked } from "@/lib/jobDuplicateNotify";
+import { isKnownJobPlatform } from "@/lib/jobPlatformClassifier";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,11 @@ const LIST_COLUMNS = `
   job_function, industries, input_url, company_linkedin_url,
   company_logo_url, company_slogan, job_poster_name, job_poster_title,
   job_poster_profile_url, job_poster_photo_url, job_category, category_tags,
+  (to_jsonb(j)->>'listing_platform_id') AS listing_platform_id,
+  (to_jsonb(j)->>'listing_platform_status') AS listing_platform_status,
+  (to_jsonb(j)->>'listing_platform_source') AS listing_platform_source,
+  (to_jsonb(j)->>'application_platform_id') AS application_platform_id,
+  (to_jsonb(j)->>'application_platform_status') AS application_platform_status,
   category_relevance_score, category_status, ai_suggested_category,
   salary_min, salary_max, salary_currency, salary_period,
   work_authorization, work_authorization_evidence, last_seen_at, created_at,
@@ -37,6 +43,11 @@ const JOB_COLUMNS = `
   job_function, industries, input_url, company_linkedin_url,
   company_logo_url, company_slogan, job_poster_name, job_poster_title,
   job_poster_profile_url, job_poster_photo_url, job_category, category_tags,
+  (to_jsonb(j)->>'listing_platform_id') AS listing_platform_id,
+  (to_jsonb(j)->>'listing_platform_status') AS listing_platform_status,
+  (to_jsonb(j)->>'listing_platform_source') AS listing_platform_source,
+  (to_jsonb(j)->>'application_platform_id') AS application_platform_id,
+  (to_jsonb(j)->>'application_platform_status') AS application_platform_status,
   category_relevance_score, category_status, ai_suggested_category,
   salary_min, salary_max, salary_currency, salary_period,
   work_authorization, work_authorization_evidence, last_seen_at, created_at,
@@ -50,6 +61,10 @@ export async function GET(req: NextRequest) {
   const pageSize = Math.min(100, Math.max(1, parseInt(url.searchParams.get("pageSize") || "50", 10) || 50));
   const search = (url.searchParams.get("search") || "").trim().replace(/[,()]/g, "");
   const source = url.searchParams.get("source") || "";
+  const platform = url.searchParams.get("platform") || "";
+  if (platform && platform !== "__unknown__" && !isKnownJobPlatform(platform)) {
+    return NextResponse.json({ error: "Invalid job platform filter." }, { status: 400 });
+  }
   const roleTier = url.searchParams.get("roleTier") || "";
   const active = url.searchParams.get("active") || "";
   const employmentType = url.searchParams.get("employmentType") || "";
@@ -82,6 +97,9 @@ export async function GET(req: NextRequest) {
     ? "j.job_number = $1::bigint"
     : "($1 = '' OR j.title ILIKE $1 OR j.company ILIKE $1 OR j.location ILIKE $1)";
   const postedDateRange = "(j.posted_at >= NULLIF($8, '')::timestamp OR $8 = '') AND (j.posted_at <= NULLIF($9, '')::timestamp OR $9 = '')";
+  const platformPredicate = !platform ? "" : platform === "__unknown__"
+    ? "AND j.listing_platform_id IS NULL AND j.application_platform_id IS NULL"
+    : "AND (j.listing_platform_id = $19 OR j.application_platform_id = $19)";
 
   const dataSql = `
     SELECT ${JOB_COLUMNS}, ${easyApplyProjectionSql()} AS easy_apply,
@@ -110,6 +128,7 @@ export async function GET(req: NextRequest) {
       AND ($12 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND (a.assigned_to_user_id::text = $12 OR a.assigned_to = $12)))
       AND ($13 = -1 OR (j.category_relevance_score >= $13::int AND j.category_relevance_score <= $14::int))
       AND ($18 = '' OR j.work_mode = $18)
+      ${platformPredicate}
     ORDER BY
       CASE WHEN $15 = 'posted_asc' THEN j.posted_at END ASC NULLS LAST,
       CASE WHEN $15 = 'posted_desc' THEN j.posted_at END DESC NULLS LAST,
@@ -134,16 +153,19 @@ export async function GET(req: NextRequest) {
       AND ($12 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND (a.assigned_to_user_id::text = $12 OR a.assigned_to = $12)))
       AND ($13 = -1 OR (j.category_relevance_score >= $13::int AND j.category_relevance_score <= $14::int))
       AND ($15 = '' OR j.work_mode = $15)
+      ${!platform ? "" : platform === "__unknown__" ? "AND j.listing_platform_id IS NULL AND j.application_platform_id IS NULL" : "AND (j.listing_platform_id = $16 OR j.application_platform_id = $16)"}
   `;
 
   try {
     const jobs = await query<Record<string, any>>(dataSql, [
       searchParam, source, roleTier, active, employmentType, category, workAuthorization,
       dateStart, dateEnd, candidate, assignedBy, owner, scoreMin, scoreMax, sort, offset, pageSize, workMode,
+      ...(platform && platform !== "__unknown__" ? [platform] : []),
     ]);
     const countRow = await queryOne<{ total: number }>(countSql, [
       searchParam, source, roleTier, active, employmentType, category, workAuthorization,
       dateStart, dateEnd, candidate, assignedBy, owner, scoreMin, scoreMax, workMode,
+      ...(platform && platform !== "__unknown__" ? [platform] : []),
     ]);
 
     const shaped = (jobs ?? []).map((job: any) => ({

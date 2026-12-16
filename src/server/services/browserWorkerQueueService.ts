@@ -25,6 +25,8 @@ import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionP
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
 import { getAiApplyNavigatorClaimContract } from "./aiApplyAgents/aiApplyAgentSettings";
+import { isPinnedPortalPlaybookApproved, resolveApprovedPortalProfile } from "./portalProfileResolver";
+import { recordPortalCaseForQueueJob } from "./portalCoverageCases";
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -33,6 +35,27 @@ const sha = (value: string | Uint8Array) => createHash("sha256").update(value).d
 
 export class BrowserWorkerQueueError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
+}
+
+function portalPlaybooksEnabled() {
+  const value = process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED;
+  if (value !== undefined && value !== "true" && value !== "false") {
+    throw new BrowserWorkerQueueError(503,"Portal playbook rollout flag is invalid");
+  }
+  return value === "true";
+}
+
+async function assertPortalPlaybookSchemaReady() {
+  if (!portalPlaybooksEnabled()) return;
+  const schema = await queryOne<{ready:boolean}>(`SELECT to_regclass('portal_profiles') IS NOT NULL
+    AND to_regclass('portal_playbook_versions') IS NOT NULL
+    AND to_regclass('portal_discovery_cases') IS NOT NULL
+    AND (SELECT count(*)=5 FROM information_schema.columns WHERE table_schema=current_schema()
+      AND table_name='browser_worker_queue_jobs' AND column_name=ANY(ARRAY['portal_profile_id','portal_profile_key',
+        'portal_playbook_id','portal_playbook_version','portal_playbook_required']))
+    AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema()
+      AND table_name='browser_worker_queue_workers' AND column_name='portal_playbook_support') AS ready`);
+  if (!schema?.ready) throw new BrowserWorkerQueueError(503,"Portal playbook schema is not ready");
 }
 
 export function assertBrowserWorkerQueueEnabled() {
@@ -95,6 +118,11 @@ interface JobClaim extends QueueJob {
   content_sha256: string;
   byte_length: number;
   profile_version: string;
+  portal_profile_id?: string | null;
+  portal_profile_key?: string | null;
+  portal_playbook_id?: string | null;
+  portal_playbook_version?: number | null;
+  portal_playbook_required?: boolean;
 }
 
 type ClaimWithResumeNaming = JobClaim & { candidate_name?: string | null; job_title?: string | null;
@@ -321,7 +349,7 @@ export function leaseHash(request: Request) {
 }
 
 function registeredProfiles(input: unknown) {
-  const { profiles } = queueObject(input, ["profiles", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly"]);
+  const { profiles } = queueObject(input, ["profiles", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport"]);
   if (!Array.isArray(profiles) || profiles.length === 0 || profiles.length > 100) {
     throw new BrowserWorkerQueueError(400, "Supply between 1 and 100 registered candidate profiles");
   }
@@ -356,14 +384,17 @@ export async function checkInBrowserWorker(request: Request, input: unknown) {
 }
 
 export async function updateBrowserWorkerAvailability(request: Request, input: unknown) {
+  await assertPortalPlaybookSchemaReady();
   if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
   const credential = workerHash(request);
   const { profiles, timeZone, acceptingClaims, nextOpenAt } = queueObject(input,
-    ["profiles", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly"]);
+    ["profiles", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport"]);
+  portalPlaybookSupport(input);
   const candidateIds = registeredProfiles({ profiles }).map(profile => profile.candidateId).sort();
   const origins = registeredBrowserOrigins(input);
   const atsOrigins = registeredAtsPreparationOrigins(input);
   const atsOnly = isAtsPreparationOnly(input);
+  const supportsPortalPlaybooks = portalPlaybookSupport(input);
   const browserEnabled = configuredEmployerPolicies().length > 0 || linkedInBrowserEnabled();
   const atsEnabled = configuredAtsPreparationPolicies().length > 0;
   if (typeof timeZone !== "string" || !timeZone.length || timeZone.length > 100 || typeof acceptingClaims !== "boolean") {
@@ -377,14 +408,17 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
       opens % 60_000 !== 0 || opens <= now - 60_000 || opens > now + 15 * 86_400_000)) {
     throw new BrowserWorkerQueueError(400, "Invalid next opening time");
   }
+  const updateValues: unknown[] = [credential,candidateIds,timeZone,nextOpenAt,
+    ...(browserEnabled ? [origins] : []), ...(atsEnabled ? [atsOrigins] : [])];
+  const portalSupportClause = portalPlaybooksEnabled() ?
+    (updateValues.push(supportsPortalPlaybooks), `,portal_playbook_support=$${updateValues.length}::boolean`) : "";
   const connection = sql();
   const [workers] = await connection.transaction([
     connection.query(`UPDATE browser_worker_queue_workers SET last_seen_at=now(),
       advertised_candidate_ids=$2::uuid[], schedule_time_zone=$3, next_claim_at=$4::timestamptz
       ${browserEnabled ? ",browser_submission_origins=$5::text[]" : ""}
       ${atsEnabled ? `,ats_preparation_origins=$${browserEnabled ? 6 : 5}::text[]` : ""}
-      WHERE credential_hash=$1 AND revoked_at IS NULL RETURNING id`, [credential,candidateIds,timeZone,nextOpenAt,
-        ...(browserEnabled ? [origins] : []),...(atsEnabled ? [atsOrigins] : [])]),
+      ${portalSupportClause} WHERE credential_hash=$1 AND revoked_at IS NULL RETURNING id`, updateValues),
     // New enqueues lock this same worker. A second statement sees any enqueue
     // committed before the worker lock was acquired, including on concurrent handoff.
     connection.query(`UPDATE browser_worker_queue_jobs q SET pickup_after=COALESCE($3::timestamptz,now())
@@ -414,6 +448,12 @@ export function isAtsPreparationOnly(input: unknown): boolean {
   return value === true;
 }
 
+function portalPlaybookSupport(input: unknown): boolean {
+  const value = (input as { portalPlaybookSupport?: unknown } | null)?.portalPlaybookSupport;
+  if (value !== undefined && value !== 1) throw new BrowserWorkerQueueError(400, "Unsupported portal playbook protocol");
+  return value === 1;
+}
+
 export function registeredAtsPreparationOrigins(input: unknown): string[] {
   const origins = (input as { atsPreparationOrigins?: unknown }).atsPreparationOrigins ?? [];
   const allowed = new Set(configuredAtsPreparationPolicies().map(site => site.origin));
@@ -427,6 +467,7 @@ export function registeredAtsPreparationOrigins(input: unknown): string[] {
 }
 
 export async function claimBrowserQueueJob(request: Request, input: unknown) {
+  await assertPortalPlaybookSchemaReady();
   // Prime the control snapshot so synchronous gates (ATS preparation, pilot
   // enrollment) read fresh state; a missing table reads as off / not paused.
   await refreshAutomationSnapshot();
@@ -437,6 +478,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
   const origins = registeredBrowserOrigins(input);
   const atsOrigins = registeredAtsPreparationOrigins(input);
   const atsOnly = isAtsPreparationOnly(input);
+  const supportsPortalPlaybooks = portalPlaybookSupport(input);
   const sites = configuredBrowserRoutePolicies();
   const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
   const submitEnabled = configuredEmployerPolicies().length > 0 || linkedInBrowserEnabled();
@@ -531,6 +573,57 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
   if (!result?.authorized) throw new BrowserWorkerQueueError(401, "Worker credential is invalid or revoked");
   const job = result.job;
   if (!job) return null;
+  let portalProfile: { profileId:string; profileKey:string; playbookId:string; playbookVersion:number; origin:string;
+    routePrefix:string; behaviors:string[]; stepFingerprints:string[]; accountPolicy:"human_only" } | undefined;
+  if (portalPlaybooksEnabled() && job.queue_lane === "ai_apply" && job.browser_policy && "kind" in job.browser_policy && job.browser_policy.kind === "ats_preparation") {
+    const hadPortalPin = job.portal_playbook_required === true || job.portal_profile_id != null || job.portal_profile_key != null ||
+      job.portal_playbook_id != null || job.portal_playbook_version != null;
+    const resolution = await resolveApprovedPortalProfile({ jobUrl:job.job_url,
+      ...(hadPortalPin && job.portal_profile_key ? { expectedProfileKey:job.portal_profile_key } : {}),
+      ...(hadPortalPin && job.portal_playbook_version ? { expectedPlaybookVersion:job.portal_playbook_version } : {}) });
+    if (resolution.status !== "not_enrolled" || hadPortalPin) {
+      let holdReason = resolution.status === "ambiguous" ? "portal_profile_ambiguous" :
+        resolution.status === "not_approved" ? resolution.reasonCode :
+        hadPortalPin && resolution.status === "not_enrolled" ? "portal_playbook_version_mismatch" : undefined;
+      if (resolution.status === "approved") {
+        const expectedBehavior: Record<string,string> = {
+          greenhouse:"greenhouse_apply_v1",lever:"lever_apply_v1",ashby:"ashby_apply_v1",workday:"workday_apply_v1",
+          paycom:"paycom_apply_v1",paylocity:"paylocity_apply_v1",generic:"generic_form_inspect_v1",public:"generic_form_inspect_v1",
+        };
+        if (!supportsPortalPlaybooks) holdReason = "portal_playbook_required";
+        else if (!resolution.profile.behaviors.includes(expectedBehavior[job.browser_policy.portal] as never)) holdReason = "portal_playbook_behavior_unsupported";
+        else if (hadPortalPin && (!job.portal_playbook_required || !job.portal_profile_id || !job.portal_profile_key ||
+            !job.portal_playbook_id || !job.portal_playbook_version || resolution.profile.profileId !== job.portal_profile_id ||
+            resolution.profile.playbookId !== job.portal_playbook_id || resolution.profile.playbookVersion !== job.portal_playbook_version ||
+            resolution.profile.profileKey !== job.portal_profile_key)) holdReason = "portal_playbook_version_mismatch";
+        else {
+          portalProfile = resolution.profile;
+          if (!hadPortalPin) {
+            const pinned = await queryOne<{id:string}>(`UPDATE browser_worker_queue_jobs SET portal_profile_id=$2::uuid,
+              portal_profile_key=$3,portal_playbook_id=$4::uuid,portal_playbook_version=$5,portal_playbook_required=true
+              WHERE id=$1::uuid AND status='leased' AND lease_token_hash=$6 RETURNING id`,
+              [job.id,portalProfile.profileId,portalProfile.profileKey,portalProfile.playbookId,portalProfile.playbookVersion,sha(leaseToken)]);
+            if (!pinned) throw new BrowserWorkerQueueError(409,"Managed portal claim could not be pinned to its approved playbook");
+          }
+        }
+      }
+      if (holdReason) {
+        const held = { status:"needs_human",reason:holdReason };
+        const profile = !hadPortalPin && (resolution.status === "approved" || resolution.status === "not_approved") ? resolution.profile : undefined;
+        await recordPortalCaseForQueueJob({queueJobId:job.id,type:"profile_drift",reasonCode:holdReason,
+          ...(profile ? {profileId:profile.profileId,profileKey:profile.profileKey,routePrefix:profile.routePrefix} :
+            resolution.status === "ambiguous" ? {routePrefix:resolution.routePrefix} : {})});
+        const updated = await queryOne<{application_id:string;queue_lane:string}>(`UPDATE browser_worker_queue_jobs
+          SET status='needs_human',result=$3::jsonb,result_hash=$4,completed_at=now(),lease_token_hash=NULL,lease_expires_at=NULL
+          WHERE id=$1::uuid AND status='leased' AND lease_token_hash=$2 RETURNING application_id,queue_lane`,
+          [job.id,sha(leaseToken),JSON.stringify(held),sha(JSON.stringify(held))]);
+        if (updated) {
+          if (updated.queue_lane === "ai_apply") await deliverAiApplyStaffNotices({applications:[updated.application_id]});
+        }
+        return null;
+      }
+    }
+  }
   const candidateName = resumeNamingLabel(job.candidate_name);
   const jobTitle = resumeNamingLabel(job.job_title);
   const navigator = await getAiApplyNavigatorClaimContract({
@@ -547,6 +640,10 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
     expectedDialogHeading: job.expected_dialog_heading,
     ...(job.queue_lane === "ai_apply" ? { missingQuestionChoicesVersion: 1 as const } : {}),
     ...(job.browser_policy ? { browserPolicy: job.browser_policy } : {}),
+    ...(portalProfile ? { portalProfile: { profileKey:portalProfile.profileKey,playbookId:portalProfile.playbookId,
+      playbookVersion:portalProfile.playbookVersion,origin:portalProfile.origin,routePrefix:portalProfile.routePrefix,
+      behaviors:portalProfile.behaviors,stepFormFingerprints:portalProfile.stepFingerprints,accountPolicy:portalProfile.accountPolicy },
+      playbookRequired:true as const } : {}),
     ...(candidateName && jobTitle ? { resumeNaming: { candidateName, jobTitle } } : {}),
     manifest: {
       version: 1, mode: "prepare", applicationId: job.application_id, candidateId: job.candidate_id, jobId: job.job_id,
@@ -559,6 +656,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
 }
 
 async function getQueueLease(requestId: string, credential: string, lease: string) {
+  await assertPortalPlaybookSchemaReady();
   // A follow-up read may hit a different Worker instance from the claim.
   // Both enrollment SQL and the pinned ATS policy read controls synchronously.
   await refreshAutomationSnapshot();
@@ -573,6 +671,19 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
   if (!job) throw new BrowserWorkerQueueError(409, "Lease expired or the pinned application is no longer ready");
   if (job.browser_policy && !currentBrowserPolicy(job.browser_policy, job.job_url)) {
     throw new BrowserWorkerQueueError(409, "The approved browser submission route changed before preparation completed");
+  }
+  if (job.portal_playbook_required && !portalPlaybooksEnabled()) {
+    throw new BrowserWorkerQueueError(409,"Managed portal playbooks are disabled for this active lease");
+  }
+  if (portalPlaybooksEnabled() && job.portal_playbook_required) {
+    if (!job.portal_profile_id || !job.portal_profile_key || !job.portal_playbook_id || !job.portal_playbook_version ||
+        !await isPinnedPortalPlaybookApproved({ profileId:job.portal_profile_id,profileKey:job.portal_profile_key,
+          playbookId:job.portal_playbook_id,playbookVersion:job.portal_playbook_version,jobUrl:job.job_url })) {
+      throw new BrowserWorkerQueueError(409,"The approved portal playbook changed before preparation completed");
+    }
+  } else if (portalPlaybooksEnabled() && job.queue_lane === "ai_apply" && job.browser_policy && "kind" in job.browser_policy &&
+      job.browser_policy.kind === "ats_preparation" && (await resolveApprovedPortalProfile({jobUrl:job.job_url})).status !== "not_enrolled") {
+    throw new BrowserWorkerQueueError(409,"This saved route now requires a managed portal playbook");
   }
   return job;
 }

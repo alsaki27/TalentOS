@@ -38,7 +38,9 @@ export interface AiApplyQueueTicket {
   app_number: number | null;
   candidates: { id: string; name: string } | null;
   jobs: { id: string; title: string; company: string | null; easy_apply?: EasyApplyCheck | null;
-    source_url?: string | null; apply_url?: string | null; source?: string | null } | null;
+    source_url?: string | null; apply_url?: string | null; source?: string | null;
+    listing_platform_id?: string | null; listing_platform_status?: string | null; listing_platform_source?: string | null;
+    application_platform_id?: string | null; application_platform_status?: string | null } | null;
   ai_apply: AiApplyActivity;
   effective_application_stage?: string | null;
   applied_at?: string | null;

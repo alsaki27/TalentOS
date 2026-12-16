@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, canVerifyWorkerSubmission, type AiApplyActivity, type AiApplyQueueTicket, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplySourceOptions } from "@/lib/aiApplyQueueFilters";
+import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock, type AiApplyStaffHandoff } from "@/lib/aiApplyStaffHandoff";
 import { safeActivityUrl } from "@/lib/candidateActivity";
 import { QueueLink, replaceQueueUrl } from "./QueueLink";
@@ -36,7 +37,8 @@ export function canShowStaffActions(ticket: AiApplyQueueTicket) {
   return ticket.effective_application_stage === "ready_for_application" && !isAppliedTicket(ticket);
 }
 
-type ActivityJob = Pick<NonNullable<AiApplyQueueTicket["jobs"]>, "source" | "source_url" | "apply_url"> & { id?: string };
+type ActivityJob = Pick<NonNullable<AiApplyQueueTicket["jobs"]>, "source" | "source_url" | "apply_url" | "listing_platform_id" |
+  "listing_platform_status" | "listing_platform_source" | "application_platform_id" | "application_platform_status"> & { id?: string };
 
 export function JobPostingLinks({ job, compact = false, preferApply = false }: {
   job?: ActivityJob | null;
@@ -366,6 +368,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
       {activity.workerId && <div><dt>PC last seen</dt><dd><RunTime value={activity.workerLastSeenAt} /></dd></div>}
       <div><dt>{takenOver ? "Taken over by" : "Requested by"}</dt><dd>{activity.requestedByName || (!takenOver && activity.requestedBy) || "Unavailable"}</dd></div>
       {jobSource && <div><dt>Job source</dt><dd>{jobSource}</dd></div>}
+      <div><dt>Job platform</dt><dd><JobPlatformBadge job={job} compact /></dd></div>
       <div><dt>{takenOver ? "Taken over at" : "Requested"}</dt><dd><RunTime value={activity.createdAt} /></dd></div>
       {activity.nextPickupAt && <div><dt>Next worker opening</dt><dd><RunTime value={activity.nextPickupAt} /></dd></div>}
       <div><dt>Started</dt><dd><RunTime value={activity.startedAt} /></dd></div>

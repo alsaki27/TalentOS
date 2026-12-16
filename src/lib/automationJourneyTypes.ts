@@ -22,6 +22,11 @@ export interface TicketJourney {
     candidateName: string | null;
     jobTitle: string | null;
     company: string | null;
+    listingPlatformId?: string | null;
+    listingPlatformStatus?: string | null;
+    listingPlatformSource?: string | null;
+    applicationPlatformId?: string | null;
+    applicationPlatformStatus?: string | null;
     stage: string | null;
   };
   /** Latest time the ticket reached ready_for_application; null when history does not show it. */

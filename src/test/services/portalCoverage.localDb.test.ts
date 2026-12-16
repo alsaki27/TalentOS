@@ -1,0 +1,143 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const actorId="cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+vi.mock("@/lib/auth",()=>({requireCurrentUser:async()=>({context:{user:{id:actorId}},response:null})}));
+
+const connectionString=process.env.AI_APPLY_TICKET_TEST_DB;
+const enabled=Boolean(connectionString);
+const loopback=connectionString?new Set(["localhost","127.0.0.1","::1"]).has(new URL(connectionString).hostname):true;
+const basePool=enabled&&loopback?new Pool({connectionString}):null;
+const suite=describe;
+let schema="";
+let appOne="",appTwo="",appPinned="",queueOne="",queueTwo="",queuePinned="";
+let workerId="";
+let profileId="",captureId="",caseId="";
+let resolver:typeof import("@/server/services/portalProfileResolver").resolveApprovedPortalProfile;
+let record:typeof import("@/server/services/portalCoverageCases").recordPortalCaseForQueueJob;
+
+suite("managed portal profiles and cases (loopback PostgreSQL)",()=>{
+  beforeAll(async()=>{
+    if(!enabled||!loopback)return;
+    schema=`portal_coverage_${randomUUID().replace(/-/g,"")}`;
+    const client=await basePool!.connect();
+    try{
+      await client.query(`CREATE SCHEMA ${schema}`);
+      await client.query(`SET search_path TO ${schema},public`);
+      await client.query(`CREATE TABLE users(id uuid PRIMARY KEY);
+        CREATE TABLE applications(id uuid PRIMARY KEY);
+        CREATE TABLE browser_worker_queue_workers(id uuid PRIMARY KEY,label text NOT NULL,credential_hash text NOT NULL,revoked_at timestamptz,last_seen_at timestamptz);
+        CREATE TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY,application_id uuid NOT NULL REFERENCES applications(id),job_url text NOT NULL,
+          worker_id uuid REFERENCES browser_worker_queue_workers(id),queue_lane text NOT NULL DEFAULT 'ai_apply',status text NOT NULL DEFAULT 'queued',
+          attempt integer NOT NULL DEFAULT 0,profile_version text,lease_token_hash text,lease_expires_at timestamptz,result jsonb,result_hash text,
+          completed_at timestamptz,started_at timestamptz,pickup_after timestamptz,parked_resume_pending boolean NOT NULL DEFAULT false);
+        CREATE FUNCTION protect_browser_worker_queue_job() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN IF (to_jsonb(NEW)-ARRAY['status','attempt','profile_version','lease_token_hash','lease_expires_at','result','result_hash','completed_at','started_at','pickup_after','parked_resume_pending'])
+          IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['status','attempt','profile_version','lease_token_hash','lease_expires_at','result','result_hash','completed_at','started_at','pickup_after','parked_resume_pending'])
+          THEN RAISE EXCEPTION 'Worker queue application snapshots are immutable'; END IF; RETURN NEW; END $$;
+        CREATE TRIGGER protect_browser_worker_queue_job BEFORE UPDATE ON browser_worker_queue_jobs FOR EACH ROW EXECUTE FUNCTION protect_browser_worker_queue_job();`);
+      const migration=await fs.readFile(path.join(process.cwd(),"sql/neon_fixes/190_portal_coverage.sql"),"utf8");
+      await client.query(migration);
+      const serviceUrl=new URL(connectionString!);
+      serviceUrl.searchParams.set("options",`-csearch_path=${schema},public`);
+      vi.stubEnv("DATABASE_URL",serviceUrl.toString());
+      vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","true");
+      ({resolveApprovedPortalProfile:resolver}=await import("@/server/services/portalProfileResolver"));
+      ({recordPortalCaseForQueueJob:record}=await import("@/server/services/portalCoverageCases"));
+      profileId=randomUUID();captureId=randomUUID();const playbookId=randomUUID(),version=1;
+      const fingerprint="a".repeat(64);
+      await client.query(`INSERT INTO users(id) VALUES ($1)`,[actorId]);
+      await client.query(`INSERT INTO portal_profiles(id,profile_key,origin,route_prefix,status) VALUES ($1,'lever_acme','https://jobs.lever.co','/acme','pending')`,[profileId]);
+      await client.query(`INSERT INTO portal_step_fingerprint_captures(id,capture_key,source,origin,route_prefix,worker_version,step_form_fingerprints,status)
+        VALUES ($1,'capture-portal-test','attended_capture','https://jobs.lever.co','/acme','fixture-1',$2::text[],'approved')`,[captureId,[fingerprint]]);
+      await client.query(`INSERT INTO portal_playbook_versions(id,profile_id,version,status,behaviors,step_form_fingerprints,capture_id,change_summary)
+        VALUES ($1,$2,$3,'approved',ARRAY['lever_apply_v1']::text[],$4::text[],$5,'fixture')`,[playbookId,profileId,version,[fingerprint],captureId]);
+      await client.query(`UPDATE portal_profiles SET status='approved',active_playbook_version=1 WHERE id=$1`,[profileId]);
+      await client.query(`INSERT INTO portal_profiles(profile_key,origin,route_prefix,status) VALUES ('lever_acme_jobs','https://jobs.lever.co','/acme/jobs','pending')`);
+      appOne=randomUUID();appTwo=randomUUID();appPinned=randomUUID();queueOne=randomUUID();queueTwo=randomUUID();queuePinned=randomUUID();workerId=randomUUID();
+      const credentialHash="e".repeat(64);
+      await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash) VALUES ($1,'portal-fixture',$2)`,[workerId,credentialHash]);
+      await client.query(`INSERT INTO applications(id) VALUES ($1),($2),($3)`,[appOne,appTwo,appPinned]);
+      await client.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,job_url,worker_id) VALUES
+        ($1,$2,'https://jobs.lever.co/newtenant/12345',$7),($3,$4,'https://jobs.lever.co/newtenant/67890',$7),
+        ($5,$6,'https://jobs.lever.co/acme/12345',$7)`,[queueOne,appOne,queueTwo,appTwo,queuePinned,appPinned,workerId]);
+      await client.query(`UPDATE browser_worker_queue_jobs SET status='leased',attempt=1,profile_version='candidate-v1',lease_token_hash=$2,lease_expires_at=now()+interval '5 minutes' WHERE id=$1`,[queuePinned,"d".repeat(64)]);
+      await client.query(`UPDATE browser_worker_queue_jobs SET portal_profile_id=$2,portal_profile_key='lever_acme',portal_playbook_id=$3,
+        portal_playbook_version=1,portal_playbook_required=true WHERE id=$1`,[queuePinned,profileId,playbookId]);
+      await expect(client.query(`UPDATE browser_worker_queue_jobs SET portal_playbook_version=2 WHERE id=$1`,[queuePinned])).rejects.toThrow("Worker queue application snapshots are immutable");
+    }finally{client.release();}
+  },30000);
+  afterAll(async()=>{
+    if(schema&&basePool){await basePool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);}
+    vi.unstubAllEnvs();
+    await basePool?.end();
+  });
+  it.skipIf(!enabled||!loopback)("resolves exact tenant scopes, holds a more-specific draft, and durably deduplicates affected tickets",async()=>{
+    const approved=await resolver({jobUrl:"https://jobs.lever.co/acme/12345"});
+    expect(approved.status).toBe("approved");
+    if(approved.status==="approved"){
+      expect(approved.profile.profileKey).toBe("lever_acme");
+      expect(approved.profile.stepFingerprints).toHaveLength(1);
+      expect(approved.profile.accountPolicy).toBe("human_only");
+    }
+    expect((await resolver({jobUrl:"https://jobs.lever.co/other/12345"})).status).toBe("not_enrolled");
+    const held=await resolver({jobUrl:"https://jobs.lever.co/acme/jobs/12345"});
+    expect(held.status).toBe("not_approved");
+    const evidence={observedRouteFingerprint:"b".repeat(64),reasonCode:"portal_novel_route"};
+    const first=await record({queueJobId:queueOne,type:"novel_route",...evidence});
+    const duplicate=await record({queueJobId:queueTwo,type:"novel_route",...evidence});
+    caseId=first?.id??"";
+    expect(first?.duplicate).toBe(false);
+    expect(duplicate?.id).toBe(first?.id);
+    expect(duplicate?.duplicate).toBe(true);
+    const client=await basePool!.connect();
+    try{
+      await client.query(`SET search_path TO ${schema},public`);
+      const counts=await client.query(`SELECT (SELECT count(*)::int FROM portal_discovery_cases) AS cases,
+        (SELECT count(*)::int FROM portal_discovery_case_occurrences) AS occurrences`);
+      expect(counts.rows[0]).toEqual({cases:1,occurrences:2});
+    }finally{client.release();}
+    const playbookApi=await import("@/app/api/admin/portal-coverage/profiles/[id]/playbooks/route");
+    const draftResponse=await playbookApi.POST(new Request("http://localhost/api/admin/portal-coverage/profiles",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({behaviors:["lever_apply_v1"],changeSummary:"reviewed second version",stepFingerprints:["a".repeat(64)],captureId})}),{params:{id:profileId}});
+    expect(draftResponse.status).toBe(201);
+    const draft=(await draftResponse.json() as {playbook:{id:string}}).playbook;
+    const approveResponse=await playbookApi.PATCH(new Request("http://localhost/api/admin/portal-coverage/profiles",{method:"PATCH",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({playbookId:draft.id})}),{params:{id:profileId}});
+    expect(approveResponse.status).toBe(200);
+    const caseApi=await import("@/app/api/admin/portal-coverage/cases/[id]/route");
+    const scoped=await basePool!.connect();
+    try{await scoped.query(`SET search_path TO ${schema},public`);await scoped.query(`UPDATE portal_discovery_cases SET route_prefix='/acme/jobs/~' WHERE id=$1`,[caseId]);}
+    finally{scoped.release();}
+    const linkResponse=await caseApi.PATCH(new Request("http://localhost/api/admin/portal-coverage/cases",{method:"PATCH",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({action:"link_playbook",playbookId:draft.id})}),{params:{id:caseId}});
+    expect(linkResponse.status,JSON.stringify(await linkResponse.clone().json())).toBe(200);
+    const assignResponse=await caseApi.PATCH(new Request("http://localhost/api/admin/portal-coverage/cases",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"assign_to_me"})}),{params:{id:caseId}});
+    expect(assignResponse.status).toBe(200);
+    const resolveResponse=await caseApi.PATCH(new Request("http://localhost/api/admin/portal-coverage/cases",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"resolve",manualDisposition:"known_behavior"})}),{params:{id:caseId}});
+    expect(resolveResponse.status,JSON.stringify(await resolveResponse.clone().json())).toBe(200);
+  });
+  it.skipIf(!enabled||!loopback)("rejects stale or cross-worker lease bindings before writing a portal case",async()=>{
+    const digest=(value:string)=>createHash("sha256").update(value).digest("hex");
+    const credential="e".repeat(64),currentLease="d".repeat(64),otherLease="f".repeat(64);
+    const current=await record({queueJobId:queuePinned,type:"profile_drift",reasonCode:"portal_form_fingerprint_changed",
+      profileId,profileKey:"lever_acme",leaseBinding:{workerCredentialHash:credential,leaseTokenHash:currentLease},
+      observedRouteFingerprint:"c".repeat(64),observedFormFingerprint:"b".repeat(64)});
+    expect(current?.duplicate).toBe(false);
+    const stale=await record({queueJobId:queuePinned,type:"profile_drift",reasonCode:"portal_form_fingerprint_changed",
+      profileId,profileKey:"lever_acme",leaseBinding:{workerCredentialHash:credential,leaseTokenHash:otherLease},
+      observedRouteFingerprint:"c".repeat(64),observedFormFingerprint:"b".repeat(64)});
+    const crossWorker=await record({queueJobId:queuePinned,type:"profile_drift",reasonCode:"portal_form_fingerprint_changed",
+      profileId,profileKey:"lever_acme",leaseBinding:{workerCredentialHash:digest("another-worker"),leaseTokenHash:currentLease},
+      observedRouteFingerprint:"c".repeat(64),observedFormFingerprint:"b".repeat(64)});
+    expect(stale).toBeNull();
+    expect(crossWorker).toBeNull();
+    const counts=await basePool!.query(`SELECT (SELECT count(*)::int FROM portal_discovery_cases WHERE case_type='profile_drift') AS cases,
+      (SELECT count(*)::int FROM portal_discovery_case_occurrences WHERE queue_job_id=$1) AS occurrences,
+      (SELECT count(*)::int FROM portal_discovery_case_events WHERE case_id=$2 AND event_type='created') AS created_events`,[queuePinned,current?.id]);
+    expect(counts.rows[0]).toEqual({cases:1,occurrences:1,created_events:1});
+  });
+});

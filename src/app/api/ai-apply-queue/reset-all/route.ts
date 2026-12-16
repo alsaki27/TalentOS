@@ -14,8 +14,13 @@ export function POST(request: Request) {
     assertQueueOperatorOrigin(request);
     const { searchParams } = new URL(request.url);
     if (invalidAiApplyQueueFilters(searchParams)) throw new BrowserWorkerQueueError(400, "Invalid AI Apply Queue filters.");
+    const parsedFilters = parseAiApplyQueueFilters(searchParams);
+    // Keep the pre-platform reset snapshot shape when no platform was selected.
+    // A nonempty platform remains part of the exact snapshot scope.
+    const { platform, ...filters } = parsedFilters;
+    const snapshotFilters = platform ? { ...filters, platform } : filters;
     return NextResponse.json(await resetAllAiApplyActivities(
-      context.user.id, searchParams.get("cursor"), searchParams.get("view"), parseAiApplyQueueFilters(searchParams),
+      context.user.id, searchParams.get("cursor"), searchParams.get("view"), snapshotFilters,
     ));
   });
 }

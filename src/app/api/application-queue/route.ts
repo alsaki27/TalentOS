@@ -10,6 +10,7 @@ import { refreshAutomationSnapshot } from "@/server/services/automationControls"
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { QUEUE_ACTIVITY_WINDOWS, parseQueueSort } from "@/lib/applicationQueueFilters";
 import { invalidAiApplyQueueFilters, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { isKnownJobPlatform } from "@/lib/jobPlatformClassifier";
 import { SUBMISSION_UUID } from "@/lib/submissionRecords";
 import { listApplicationQueue, listApplicationQueueCandidates } from "@/server/repositories/applicationsRepository";
 
@@ -36,6 +37,10 @@ export async function GET(req: NextRequest) {
     ? requestedQcStatus
     : "";
   const view = url.searchParams.get("view") || "all";
+  const platform = url.searchParams.get("platform") || "";
+  if (platform && platform !== "__unknown__" && !isKnownJobPlatform(platform)) {
+    return NextResponse.json({ error: "Invalid job platform filter." }, { status: 400 });
+  }
   const aiView = ["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy"].includes(view);
   if (aiView && invalidAiApplyQueueFilters(url.searchParams)) {
     return NextResponse.json({ error: "Invalid AI Apply Queue filters." }, { status: 400 });
@@ -67,6 +72,7 @@ export async function GET(req: NextRequest) {
       qcStatus,
       view,
       workMode,
+      platform,
       fitScoreBand,
       userId: context!.profile.user_id,
       userEmail: context!.profile.email ?? null,

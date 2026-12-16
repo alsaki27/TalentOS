@@ -3,16 +3,19 @@ import styles from "./page.module.css";
 import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
 import type { AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
 import { formatTime, readable, type AgentSuggestion, type AnswerTicket, type Desk } from "./shared";
+import { PortalCoveragePanel } from "./PortalCoveragePanel";
 
-export function NeedsYouTab({ desk, suggestions, pending, draftPrefills, onClaim, onDecide }: {
+export function NeedsYouTab({ desk, suggestions, pending, draftPrefills, onClaim, onDecide, canEdit=false }: {
   desk: Desk | null;
   suggestions: AgentSuggestion[];
   pending: string | null;
   draftPrefills: Record<string, AiApplyAnswerDraftPrefill>;
   onClaim: (ticket: AnswerTicket) => void;
   onDecide: (suggestion: AgentSuggestion, decision: "accepted" | "rejected") => void;
+  canEdit?: boolean;
 }) {
   return <div>
+    {canEdit&&<PortalCoveragePanel canEdit needsYouOnly />}
     <section className={styles.section} aria-label="Agent suggestions">
       <div className={styles.heading}><h2>Agent suggestions</h2><span>{suggestions.length} waiting</span></div>
       {!suggestions.length && <p>No agent suggestions are waiting.</p>}
