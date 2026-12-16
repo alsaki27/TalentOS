@@ -1724,6 +1724,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                         </div>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
                           <EasyApplyBadge check={item.jobs.easy_apply} />
+                          <JobPlatformBadge job={item.jobs} compact />
                           {item.jobs.job_category && <span className="badge badge-info cell-category-badge">{item.jobs.job_category}</span>}
                           {item.jobs.eligibility_restricted && (
                             <span
