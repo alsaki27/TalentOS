@@ -1,4 +1,5 @@
 import type { ApplicationInterviewStage, InterviewPreparationFile } from "@/lib/applicationInterviewPreparation";
+import type { ApplicationRouteProjection } from "@/lib/aiApplyQueueDisplay";
 
 export interface ApplicationDetailRecord {
   id: string;
@@ -15,7 +16,15 @@ export interface ApplicationDetailRecord {
   company_website: string | null;
   location: string | null;
   source_url: string | null;
+  job_apply_url?: string | null;
   job_source: string | null;
+  listing_platform_id?: string | null;
+  listing_platform_status?: string | null;
+  listing_platform_source?: string | null;
+  application_platform_id?: string | null;
+  application_platform_status?: string | null;
+  application_route?: ApplicationRouteProjection | null;
+  application_routes_enabled?: boolean;
   fit_score: number | string | null;
   recommendation: string | null;
   eligibility_restricted: boolean | null;

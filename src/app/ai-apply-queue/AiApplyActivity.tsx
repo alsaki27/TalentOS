@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, canVerifyWorkerSubmission, type AiApplyActivity, type AiApplyQueueTicket, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplySourceOptions } from "@/lib/aiApplyQueueFilters";
+import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock, type AiApplyStaffHandoff } from "@/lib/aiApplyStaffHandoff";
 import { safeActivityUrl } from "@/lib/candidateActivity";
 import { QueueLink, replaceQueueUrl } from "./QueueLink";
@@ -36,27 +37,42 @@ export function canShowStaffActions(ticket: AiApplyQueueTicket) {
   return ticket.effective_application_stage === "ready_for_application" && !isAppliedTicket(ticket);
 }
 
-type ActivityJob = Pick<NonNullable<AiApplyQueueTicket["jobs"]>, "source" | "source_url" | "apply_url"> & { id?: string };
+type ActivityJob = Pick<NonNullable<AiApplyQueueTicket["jobs"]>, "source" | "source_url" | "apply_url" | "is_active" | "listing_platform_id" |
+  "listing_platform_status" | "listing_platform_source" | "application_platform_id" | "application_platform_status" |
+  "application_route" | "application_routes_enabled"> & { id?: string };
 
 export function JobPostingLinks({ job, compact = false, preferApply = false }: {
   job?: ActivityJob | null;
   compact?: boolean;
   preferApply?: boolean;
 }) {
-  const posting = safeActivityUrl(job?.source_url);
-  const apply = safeActivityUrl(job?.apply_url);
-  const postingHref = posting?.startsWith("/") ? null : posting;
-  const applyHref = apply?.startsWith("/") ? null : apply;
+  const original = safeActivityUrl(job?.source_url?.trim() || job?.apply_url?.trim());
+  const legacyApply = safeActivityUrl(job?.apply_url);
+  const routeEnabled = job?.application_routes_enabled === true;
+  const route = job?.application_route;
+  const application = safeActivityUrl(routeEnabled
+    ? route?.destinationStatus === "verified" ? route.effectiveApplicationUrl : null
+    : legacyApply);
+  const postingHref = original?.startsWith("/") ? null : original;
+  const applicationHref = application?.startsWith("/") ? null : application;
+  const applicationLabel = routeEnabled ? "Open application" : "Apply link";
+  const postingLabel = routeEnabled ? "Original posting" : "View posting";
   const links = preferApply
-    ? [{ href: applyHref, label: "Apply link" }, { href: postingHref, label: "View posting" }]
-    : [{ href: postingHref, label: "View posting" }, { href: applyHref, label: "Apply link" }];
-  if (!postingHref && !applyHref) return null;
+    ? [{ href: applicationHref, label: applicationLabel }, { href: postingHref, label: postingLabel }]
+    : [{ href: postingHref, label: postingLabel }, { href: applicationHref, label: applicationLabel }];
+  if (!postingHref && !applicationHref && (!routeEnabled || !job?.id)) return null;
   const className = compact ? styles.externalLink : styles.control;
   return <div className={styles.postingLinks}>
     {links.map(({ href, label }, index) => href && (index === 0 || href !== links[0].href) ?
       <a key={label} className={className} href={href} target="_blank" rel="noopener noreferrer">
         {label}<ArrowUpRight aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
       </a> : null)}
+    {routeEnabled && !applicationHref && <span className="badge badge-warning" title={route?.verifiedAt ? `Route checked ${new Date(route.verifiedAt).toLocaleString()}` : undefined}>
+      {job?.is_active === false || route?.routeKind === "closed" ? "Application closed" :
+        route?.routeNeedsReview ? "Route needs review" : "Application route unverified"}
+    </span>}
+    {routeEnabled && route?.routeKind === "external" && route.destinationStatus === "verified" && route.destinationPlatform &&
+      <span className="badge badge-neutral">{route.destinationPlatform}</span>}
   </div>;
 }
 
@@ -366,6 +382,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
       {activity.workerId && <div><dt>PC last seen</dt><dd><RunTime value={activity.workerLastSeenAt} /></dd></div>}
       <div><dt>{takenOver ? "Taken over by" : "Requested by"}</dt><dd>{activity.requestedByName || (!takenOver && activity.requestedBy) || "Unavailable"}</dd></div>
       {jobSource && <div><dt>Job source</dt><dd>{jobSource}</dd></div>}
+      <div><dt>Job platform</dt><dd><JobPlatformBadge job={job} compact /></dd></div>
       <div><dt>{takenOver ? "Taken over at" : "Requested"}</dt><dd><RunTime value={activity.createdAt} /></dd></div>
       {activity.nextPickupAt && <div><dt>Next worker opening</dt><dd><RunTime value={activity.nextPickupAt} /></dd></div>}
       <div><dt>Started</dt><dd><RunTime value={activity.startedAt} /></dd></div>

@@ -74,7 +74,7 @@ function atsPortalMatchesOrigin(portal: AtsPortal, hostname: string): boolean {
     case "greenhouse": return ["boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io"].includes(hostname);
     case "lever": return ["jobs.lever.co", "jobs.eu.lever.co"].includes(hostname);
     case "ashby": return hostname === "jobs.ashbyhq.com";
-    case "workday": return /^(?:[a-z0-9-]+\.)+(?:myworkdayjobs|myworkdaysite)\.com$/.test(hostname);
+    case "workday": return /^(?:[a-z0-9-]+\.)+(?:wd[0-9]+\.)?(?:myworkdayjobs|myworkdaysite)\.com$/.test(hostname);
     case "paycom": return hostname === "www.paycomonline.net";
     case "paylocity": return hostname === "recruiting.paylocity.com";
   }
@@ -214,30 +214,32 @@ function publicPolicySql(binding: string) {
     THEN jsonb_build_object('kind','ats_preparation','portal','public','origin',${origin},'jobUrl',${source}) END)`;
 }
 
-export function employerJobUrlSql(policy: string) {
-  return `(CASE WHEN ${policy}->>'portal'='linkedin' THEN ${BROWSER_QUEUE_JOB_URL_SQL}
-     WHEN left(${source},length(${policy}->>'origin')+1)=(${policy}->>'origin')||'/'
-     AND octet_length(${source}) BETWEEN 1 AND 2048 AND ${source} !~ '[[:space:][:cntrl:]#]' AND strpos(${source},chr(92))=0
-     AND split_part(substr(${source},length(${policy}->>'origin')+2),'?',1) <> ''
-     AND ((${policy}->>'kind')='ats_preparation' OR ${source} <> (${policy}->>'receiptUrl'))
-     THEN ${source} END)`;
+export function employerJobUrlSql(policy: string, postingUrl = source) {
+  const linkedinUrl = postingUrl === source ? BROWSER_QUEUE_JOB_URL_SQL : postingUrl;
+  return `(CASE WHEN ${policy}->>'portal'='linkedin' THEN ${linkedinUrl}
+     WHEN left(${postingUrl},length(${policy}->>'origin')+1)=(${policy}->>'origin')||'/'
+     AND octet_length(${postingUrl}) BETWEEN 1 AND 2048 AND ${postingUrl} !~ '[[:space:][:cntrl:]#]' AND strpos(${postingUrl},chr(92))=0
+     AND split_part(substr(${postingUrl},length(${policy}->>'origin')+2),'?',1) <> ''
+     AND ((${policy}->>'kind')='ats_preparation' OR ${postingUrl} <> (${policy}->>'receiptUrl'))
+     THEN ${postingUrl} END)`;
 }
 
-function linkedInPolicySql() {
+function linkedInPolicySql(jobUrl = BROWSER_QUEUE_JOB_URL_SQL) {
   return `jsonb_build_object('kind','linkedin_easy_apply','origin','${LINKEDIN_ORIGIN}',
-    'submitLabel','Submit application','receiptUrl',${BROWSER_QUEUE_JOB_URL_SQL})`;
+    'submitLabel','Submit application','receiptUrl',${jobUrl})`;
 }
 
 // `j` is the ticket's posting. An original LinkedIn URL may carry tracking
 // parameters; both the receipt and immutable queue snapshot use its canonical ID.
-export function browserPolicySiteJoin(binding: string) {
+export function browserPolicySiteJoin(binding: string, postingUrl = source, allowLinkedInSubmit = true) {
+  const linkedInUrl = postingUrl === source ? BROWSER_QUEUE_JOB_URL_SQL : postingUrl;
   return `LEFT JOIN LATERAL (
     SELECT CASE WHEN policy->>'kind'='ats_preparation' THEN
       jsonb_build_object('kind','ats_preparation','origin',policy->>'origin','portal',policy->>'portal',
-        'jobUrl',${employerJobUrlSql("policy")}) ELSE policy END AS policy
-    FROM jsonb_array_elements(${binding}::jsonb) policy WHERE ${employerJobUrlSql("policy")} IS NOT NULL
-    ${linkedInBrowserEnabled() ? `UNION ALL SELECT ${linkedInPolicySql()} WHERE ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL` : ""}
-    ${publicPreparationEnabled() ? `UNION ALL SELECT ${publicPolicySql(binding)}` : ""}
+        'jobUrl',${employerJobUrlSql("policy", postingUrl)}) ELSE policy END AS policy
+    FROM jsonb_array_elements(${binding}::jsonb) policy WHERE ${employerJobUrlSql("policy", postingUrl)} IS NOT NULL
+    ${allowLinkedInSubmit && linkedInBrowserEnabled() ? `UNION ALL SELECT ${linkedInPolicySql(linkedInUrl)} WHERE ${linkedInUrl} IS NOT NULL` : ""}
+    ${postingUrl === source && publicPreparationEnabled() ? `UNION ALL SELECT ${publicPolicySql(binding)}` : ""}
     LIMIT 1) site ON true`;
 }
 

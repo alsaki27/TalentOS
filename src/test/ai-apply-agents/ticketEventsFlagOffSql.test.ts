@@ -28,6 +28,7 @@ describe("ticket event SQL compatibility when recording is disabled", () => {
     delete process.env.AI_APPLY_TICKET_EVENTS_ENABLED;
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
+    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", "false");
     mocks.query.mockReset();
     mocks.queryOne.mockReset();
     mocks.transactions.length = 0;
@@ -46,6 +47,8 @@ describe("ticket event SQL compatibility when recording is disabled", () => {
     expect(mocks.queryOne).not.toHaveBeenCalled();
     expect(routeStatement.text).not.toContain("ai_apply_ticket_events");
     expect(routeStatement.text).not.toContain("inserted_ticket_event");
+    expect(routeStatement.text).not.toContain("job_application_routes");
+    expect(routeStatement.text).not.toContain("application_route_id");
     expect(routeStatement.params).toEqual([applicationId, actorId, "ai:manual-route-key", null, false,
       expect.any(Array)]);
     expect(JSON.stringify({ sql: routeStatement.text, params: routeStatement.params })).toMatchSnapshot();

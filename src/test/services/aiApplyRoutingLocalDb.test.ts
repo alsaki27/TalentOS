@@ -14,7 +14,7 @@ vi.mock("@/server/services/automationControls", () => ({
   dbPilotEnrollmentActiveCached: () => false,
 }));
 import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService";
-import { browserQueueSnapshotSql, claimBrowserQueueJob, getBrowserQueueFacts, recordBrowserQueueResult, updateBrowserWorkerAvailability } from "@/server/services/browserWorkerQueueService";
+import { browserQueueSnapshotSql, claimBrowserQueueJob, getBrowserQueueFacts, recordBrowserQueueResult, updateBrowserWorkerAvailability, withQueueLease } from "@/server/services/browserWorkerQueueService";
 import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, resetAiApplyActivity, resetAllAiApplyActivities, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { applicationUpdateStatement, APPROVED_RESUME_PDF_JOIN, updateApplication } from "@/server/repositories/applicationsRepository";
 import { aiApplyDetails, aiApplyDetailsJoins, aiApplyHistoryVisible, aiApplyOwnsTicket, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
@@ -102,7 +102,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text,role text,role_variant text,is_active boolean DEFAULT true);
       CREATE TABLE candidates(id uuid PRIMARY KEY,status text,pipeline_stage text,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text,candidate_number bigint);
       CREATE TABLE notifications(id uuid PRIMARY KEY,user_id text,type text,title text,body text,link text,entity_type text,entity_id uuid,created_at timestamptz,read_at timestamptz);
-      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,is_active boolean,posted_at date,location text,job_number bigint,
+      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,source text,is_active boolean,posted_at date,location text,job_number bigint,
         company_website text,updated_at timestamptz DEFAULT now());
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,application_stage text,ae_stage text,status text,
         applied_at timestamptz,ae_applied_at timestamptz,review_status text,ae_reviewed_at timestamptz,ae_reviewed_by_user_id uuid,reviewed_by_user_id uuid,
@@ -125,6 +125,9 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await db.client.query(await readFile("sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/181_ai_apply_answer_match_decisions.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/189_job_platform_registry.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/191_job_application_routes.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/192_application_route_queue_binding.sql", "utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -1013,6 +1016,123 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     expect({status:response.status,error:body.error}).toEqual({status:200,error:undefined});
     return body as NonNullable<Awaited<ReturnType<typeof claimBrowserQueueJob>>>;
   }
+
+  it("routes a LinkedIn source through a verified Workday destination and refuses a changed route during the lease", async () => {
+    const client = db.client!;
+    const previousRoutes = process.env.JOB_APPLICATION_ROUTES_ENABLED;
+    const previousObservations = process.env.JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED;
+    const previousAtsEnabled = process.env.AI_APPLY_ATS_PREPARATION_ENABLED;
+    const previousAtsSites = process.env.AI_APPLY_ATS_PREPARATION_SITES;
+    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", "true");
+    vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    const destinationOrigin = "https://acme.wd5.myworkdayjobs.com";
+    const destinationUrl = `${destinationOrigin}/en-US/acme/job/Seattle/Engineer_JR000123`;
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([
+      { portal: "workday", origin: destinationOrigin },
+    ]));
+    let fixture: { owner: string; posting: string; ticket: string; pc: string; workerKey: string; version: string;
+      exportId: string; lane: string } | undefined;
+    try {
+      fixture = { owner: randomUUID(), posting: randomUUID(), ticket: randomUUID(), pc: randomUUID(),
+        workerKey: "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex"), version: randomUUID(),
+        exportId: randomUUID(), lane: randomUUID() };
+      const postingUrl = "https://www.linkedin.com/jobs/view/12345/";
+      await client.query("INSERT INTO candidates VALUES($1,'active','applying','Route fixture candidate')", [fixture.owner]);
+      await client.query(`INSERT INTO jobs(id,company,title,apply_url,source_url,source,is_active,listing_platform_id,application_platform_id)
+        VALUES($1,'Independent employer','Engineer',$2,$2,'extension',true,'linkedin','workday')`, [fixture.posting, postingUrl]);
+      await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
+          tailored_resume_version_id,ae_reviewed_at,ae_reviewed_by_user_id)
+        VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',$4,now(),$5)`,
+      [fixture.ticket,fixture.owner,fixture.posting,fixture.version,actor]);
+      await client.query("INSERT INTO target_jobs VALUES($1,$2,$3)", [fixture.lane,fixture.owner,fixture.posting]);
+      await client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",
+        [fixture.version,fixture.owner,fixture.ticket,fixture.posting,fixture.lane]);
+      await client.query(`INSERT INTO application_resume_exports(application_id,resume_version_id,status,export_type,content_sha256,
+          file_size_bytes,storage_provider,file_path,created_at,updated_at,id)
+        VALUES($1,$2,'created','pdf',$3,60,'r2','route-fixture.pdf',now(),now(),$4)`,
+      [fixture.ticket,fixture.version,"c".repeat(64),fixture.exportId]);
+      await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
+          advertised_candidate_ids,browser_submission_origins,ats_preparation_origins,application_route_support,last_seen_at)
+        VALUES($1,'Opted-in Workday PC',$2,$3,ARRAY[$4::uuid],'{}',ARRAY[$5]::text[],true,now())`,
+      [fixture.pc,createHash("sha256").update(fixture.workerKey).digest("hex"),actor,fixture.owner,destinationOrigin]);
+      const source = await client.query<{ key: string; observationId: string }>(`
+        SELECT observed_posting_key AS key,source_observation_id AS "observationId"
+        FROM record_job_source_observation($1,$2,'extension',true)`, [fixture.posting, postingUrl]);
+      const postingKey = source.rows[0].key;
+      expect(postingKey).toBe("linkedin:12345");
+      await client.query("UPDATE jobs SET source_url=$2,listing_platform_id='linkedin',application_platform_id='workday' WHERE id=$1",
+        [fixture.posting, postingUrl]);
+      const route = await client.query<{ id: string }>(`INSERT INTO job_application_routes(job_id,posting_key,source_url,route_kind,
+        destination_url,destination_platform_id,destination_status,observation_method,evidence_source,observed_at,route_version)
+        VALUES($1,$2,$3,'external',$4,'workday','verified','verified_final_main_frame_url','background_verifier',now(),7)
+        RETURNING id`, [fixture.posting, postingKey, postingUrl, destinationUrl]);
+      await client.query(`UPDATE browser_worker_queue_workers SET browser_submission_origins='{}',
+        ats_preparation_origins=ARRAY[$2]::text[],application_route_support=true,last_seen_at=now()
+        WHERE id=$1`, [fixture.pc, destinationOrigin]);
+      expect((await listAiApplyCandidateWorkers(fixture.ticket)).workers)
+        .toContainEqual({ id: fixture.pc, label: "Opted-in Workday PC" });
+
+      const routed = await routeAiApplyTicket(fixture.ticket, actor, `route-workday:${fixture.ticket}`);
+      expect(routed.status).toBe("queued");
+      const queued = await client.query<{ job_url: string; policy: Record<string, unknown>; routeId: string; routeVersion: number | string;
+        routeUrl: string; postingKey: string }>(`SELECT q.job_url,q.browser_policy AS policy,q.application_route_id AS "routeId",
+          q.application_route_version AS "routeVersion",q.application_route_destination_url AS "routeUrl",
+          q.application_route_posting_key AS "postingKey"
+        FROM browser_worker_queue_jobs q WHERE q.id=$1`, [routed.requestId]);
+      expect(queued.rows[0]).toMatchObject({ job_url: destinationUrl, routeId: route.rows[0].id, routeVersion: "7",
+        routeUrl: destinationUrl, postingKey, policy: { kind: "ats_preparation", origin: destinationOrigin, portal: "workday", jobUrl: destinationUrl } });
+
+      await client.query(`SET search_path TO "${schema}", public`);
+      const claim = await claimBrowserQueueJob(new Request("http://127.0.0.1/claims", {
+        method: "POST", headers: { Authorization: `Bearer ${fixture.workerKey}`, "Content-Type": "application/json" },
+      }), { profiles: [{ candidateId: fixture.owner, profileRef: fixture.owner, profileVersion: "route-fixture" }],
+        atsPreparationOrigins: [destinationOrigin], atsPreparationOnly: true, applicationRouteSupport: 1 });
+      expect(claim).toMatchObject({ requestId: routed.requestId, jobUrl: destinationUrl, applicationRoute: {
+        routeId: route.rows[0].id, routeVersion: 7, postingKey, postingUrl, destinationUrl, routeKind: "external",
+      }, browserPolicy: { kind: "ats_preparation", portal: "workday", origin: destinationOrigin, jobUrl: destinationUrl } });
+      expect((await client.query("SELECT application_route_support,ats_preparation_origins FROM browser_worker_queue_workers WHERE id=$1",
+        [fixture.pc])).rows[0]).toMatchObject({ application_route_support: true, ats_preparation_origins: [destinationOrigin] });
+      expect(await withQueueLease(new Request("http://127.0.0.1/facts", { headers: {
+        Authorization: `Bearer ${fixture.workerKey}`, "x-browser-worker-lease": claim!.leaseToken,
+      } }), routed.requestId, job => ({ url: job.job_url, route: job.application_route_id })))
+        .toEqual({ url: destinationUrl, route: route.rows[0].id });
+
+      await client.query(`UPDATE job_application_routes SET route_version=route_version+1,destination_status='stale' WHERE id=$1`, [route.rows[0].id]);
+      await expect(withQueueLease(new Request("http://127.0.0.1/facts", { headers: {
+        Authorization: `Bearer ${fixture.workerKey}`, "x-browser-worker-lease": claim!.leaseToken,
+      } }), routed.requestId, async () => "must not read facts"))
+        .rejects.toMatchObject({ status: 409 });
+      expect((await client.query("SELECT job_url,application_route_id,application_route_version,application_route_destination_url,application_route_posting_key FROM browser_worker_queue_jobs WHERE id=$1",
+        [routed.requestId])).rows[0]).toMatchObject({ job_url: destinationUrl, application_route_id: route.rows[0].id,
+          application_route_version: "7", application_route_destination_url: destinationUrl, application_route_posting_key: postingKey });
+      expect((await client.query("SELECT count(*)::int AS n FROM browser_worker_submission_attempts WHERE application_id=$1",
+        [fixture.ticket])).rows[0].n).toBe(0);
+    } finally {
+      if (fixture) {
+        await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [fixture.ticket]);
+        await client.query("DELETE FROM job_application_routes WHERE job_id=$1", [fixture.posting]);
+        await client.query("DELETE FROM job_source_observations WHERE job_id=$1", [fixture.posting]);
+        await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [fixture.ticket]);
+        await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [fixture.ticket]);
+        await client.query("DELETE FROM application_resume_exports WHERE application_id=$1", [fixture.ticket]);
+        await client.query("DELETE FROM application_resume_versions WHERE id=$1", [fixture.version]);
+        await client.query("DELETE FROM target_jobs WHERE id=$1", [fixture.lane]);
+        await client.query("DELETE FROM applications WHERE id=$1", [fixture.ticket]);
+        await client.query("DELETE FROM jobs WHERE id=$1", [fixture.posting]);
+        await client.query("DELETE FROM candidates WHERE id=$1", [fixture.owner]);
+        await client.query("DELETE FROM browser_worker_queue_workers WHERE id=$1", [fixture.pc]);
+      }
+      if (previousRoutes === undefined) vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", undefined);
+      else vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", previousRoutes);
+      if (previousObservations === undefined) vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED", undefined);
+      else vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED", previousObservations);
+      if (previousAtsEnabled === undefined) vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", undefined);
+      else vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", previousAtsEnabled);
+      if (previousAtsSites === undefined) vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", undefined);
+      else vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", previousAtsSites);
+    }
+  });
 
   it.each(["employer_account_not_found", "employer_account_credential_missing", "employer_account_history_requires_review",
     "employer_account_verification_required", "employer_account_sign_in_required", "stored_password_failed"])(

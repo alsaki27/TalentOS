@@ -6,6 +6,7 @@ import { Loader2, ExternalLink, CheckCircle2, XCircle, Inbox, AlertCircle, Alert
 import { parseCandidateReviewFilters } from "@/lib/candidateReviewFilters";
 import { CANDIDATE_PIPELINE_STAGES, type CandidatePipelineStage } from "@/lib/candidatePipeline";
 import styles from "./review-queue.module.css";
+import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 
 interface AlternateResume { resumeId: string; resumeName: string | null; score: number }
 interface ReviewItem {
@@ -13,6 +14,8 @@ interface ReviewItem {
   source: "scheduled_logging" | "extension";
   candidate_id: string; candidate_name: string;
   job_id: string; job_title: string; company: string | null; apply_url: string | null;
+  listing_platform_id?: string | null; listing_platform_status?: string | null; listing_platform_source?: string | null;
+  application_platform_id?: string | null; application_platform_status?: string | null;
   base_resume_id: string | null; base_resume_name: string | null;
   alternate_resumes: AlternateResume[];
   ats_score: number | null;
@@ -361,6 +364,7 @@ export default function CandidateJobReviewPage() {
                     </h2>
                     <div className={`muted ${styles.metadata}`}>
                       <span>{item.company || "Unknown company"}</span>
+                      <JobPlatformBadge job={item} compact />
                       <span className="badge">{SOURCE_LABEL[item.source]}</span>
                       <span>Queued <time dateTime={item.created_at}>{formatDate(item.created_at)}</time></span>
                       {item.assigned_to_name && <span>Owner: {item.assigned_to_name}</span>}

@@ -10,8 +10,10 @@ import { refreshAutomationSnapshot } from "@/server/services/automationControls"
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { QUEUE_ACTIVITY_WINDOWS, parseQueueSort } from "@/lib/applicationQueueFilters";
 import { invalidAiApplyQueueFilters, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { isKnownJobPlatform } from "@/lib/jobPlatformClassifier";
 import { SUBMISSION_UUID } from "@/lib/submissionRecords";
 import { listApplicationQueue, listApplicationQueueCandidates } from "@/server/repositories/applicationsRepository";
+import { jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +38,17 @@ export async function GET(req: NextRequest) {
     ? requestedQcStatus
     : "";
   const view = url.searchParams.get("view") || "all";
+  const platform = url.searchParams.get("platform") || "";
+  if (platform && platform !== "__unknown__" && !isKnownJobPlatform(platform)) {
+    return NextResponse.json({ error: "Invalid job platform filter." }, { status: 400 });
+  }
+  const routeStatus = url.searchParams.get("routeStatus") || "";
+  const routeStatuses = ["verified", "unresolved", "review", "stale", "closed", "unknown"];
+  if (routeStatus && !routeStatuses.includes(routeStatus)) return NextResponse.json({ error: "Invalid application route filter." }, { status: 400 });
+  const destinationPlatform = url.searchParams.get("destinationPlatform") || "";
+  if (destinationPlatform && destinationPlatform !== "__unknown__" && !isKnownJobPlatform(destinationPlatform)) {
+    return NextResponse.json({ error: "Invalid destination platform filter." }, { status: 400 });
+  }
   const aiView = ["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy"].includes(view);
   if (aiView && invalidAiApplyQueueFilters(url.searchParams)) {
     return NextResponse.json({ error: "Invalid AI Apply Queue filters." }, { status: 400 });
@@ -67,6 +80,9 @@ export async function GET(req: NextRequest) {
       qcStatus,
       view,
       workMode,
+      platform,
+      routeStatus,
+      destinationPlatform,
       fitScoreBand,
       userId: context!.profile.user_id,
       userEmail: context!.profile.email ?? null,
@@ -84,6 +100,7 @@ export async function GET(req: NextRequest) {
     })) : result.items;
     return NextResponse.json({ items, total: result.total, page, pageSize, stats: result.stats, aiApplyEnabled,
       easyApplyTagsEnabled: isEasyApplyTagsEnabled(),
+      applicationRoutesEnabled: jobApplicationRoutesEnabled(),
       aiApplyResetBlockedReason: !canRoute ? "permission_denied" : !hasAiApplyEnrollment() ? "pilot_not_configured" : null,
       linkedInBrowserSubmissionEnabled: canRoute && linkedInBrowserEnabled(),
       employerSubmissionOrigins: configuredEmployerPolicies().map(p => p.origin) });

@@ -6,6 +6,7 @@ import { query, queryOne } from "@/server/db/neon";
 import { INTERVIEW_STAGE_COLUMNS } from "@/server/services/interviewStageFields";
 import { listInterviewPreparationFiles, UUID_PATTERN } from "@/server/services/interviewPreparationFiles";
 import { canAccessInterviewDetails } from "@/lib/applicationInterviewAccess";
+import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +26,15 @@ export async function GET(_request: Request, { params }: { params: { id: string;
            COALESCE(a.resume_url, r.file_url) AS resume_url, COALESCE(a.resume_filename, r.filename) AS resume_filename,
            a.job_id, c.name AS candidate_name, c.timezone AS candidate_timezone,
            j.title AS job_title, j.company AS company_name, j.company_website, j.location, j.source AS job_source,
+           to_jsonb(j)->>'listing_platform_id' AS listing_platform_id,
+           to_jsonb(j)->>'listing_platform_status' AS listing_platform_status,
+           to_jsonb(j)->>'listing_platform_source' AS listing_platform_source,
+           to_jsonb(j)->>'application_platform_id' AS application_platform_id,
+           to_jsonb(j)->>'application_platform_status' AS application_platform_status,
+           ${jobApplicationRouteProjectionSql("j")} AS application_route,
            tj.fit_score, tj.recommendation, j.eligibility_restricted, j.requires_citizenship, j.citizenship_countries,
            j.export_control_restricted, j.eligibility_restriction_evidence,
-           COALESCE(j.apply_url, j.source_url) AS source_url, archive.storage_url AS sharepoint_resume_url
+           COALESCE(j.source_url, j.apply_url) AS source_url, j.apply_url AS job_apply_url, archive.storage_url AS sharepoint_resume_url
        FROM applications a JOIN candidates c ON c.id = a.candidate_id LEFT JOIN jobs j ON j.id = a.job_id
        LEFT JOIN resumes r ON r.id = a.resume_id AND r.candidate_id = a.candidate_id
        LEFT JOIN target_jobs tj ON tj.job_id = a.job_id AND tj.candidate_id = a.candidate_id
@@ -92,7 +99,10 @@ export async function GET(_request: Request, { params }: { params: { id: string;
       event.action !== "application.interview_scheduled" &&
       event.kind !== "interview"
     );
-    const data: ApplicationDetailData = { application, stages: numberInterviewStagesByType(stages), files, activity: visibleActivity };
+    const data: ApplicationDetailData = {
+      application: { ...application, application_routes_enabled: jobApplicationRoutesEnabled() },
+      stages: numberInterviewStagesByType(stages), files, activity: visibleActivity,
+    };
     return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const code = (error as { code?: string }).code;

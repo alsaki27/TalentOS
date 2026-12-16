@@ -22,6 +22,8 @@ type SuggestionRow = {
 
 type QuestionFollowup = {
   applicationId: string; candidateId: string; candidateName: string; jobTitle: string; companyName: string;
+  listingPlatformId: string | null; listingPlatformStatus: string | null; listingPlatformSource: string | null;
+  applicationPlatformId: string | null; applicationPlatformStatus: string | null;
   requestId: string; questionIndex: number; question: string; sentAt: string;
   replyEmailCommunicationId: string | null; replyReceivedAt: string | null;
 };
@@ -153,6 +155,11 @@ export async function listCandidateQuestionFollowups(viewerId: string, canManage
   return query<QuestionFollowup>(
     `SELECT app.id::text AS "applicationId", c.id::text AS "candidateId", c.name AS "candidateName",
             j.title AS "jobTitle", j.company AS "companyName", s.request_id::text AS "requestId",
+            to_jsonb(j)->>'listing_platform_id' AS "listingPlatformId",
+            to_jsonb(j)->>'listing_platform_status' AS "listingPlatformStatus",
+            to_jsonb(j)->>'listing_platform_source' AS "listingPlatformSource",
+            to_jsonb(j)->>'application_platform_id' AS "applicationPlatformId",
+            to_jsonb(j)->>'application_platform_status' AS "applicationPlatformStatus",
             s.question_index AS "questionIndex", q.result->'missingQuestions'->>s.question_index AS question,
             s.updated_at::text AS "sentAt", reply.id::text AS "replyEmailCommunicationId",
             reply.sent_at::text AS "replyReceivedAt"

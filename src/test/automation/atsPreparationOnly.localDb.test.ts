@@ -10,7 +10,7 @@ vi.mock("@/server/services/automationControls", () => ({
 }));
 import { POST as publicClaim } from "@/app/api/browser-worker/v3/claims/route";
 import { POST as publicAvailability } from "@/app/api/browser-worker/v3/availability/route";
-import { claimBrowserQueueJob, enqueueBrowserQueueJob, recordBrowserQueueResult } from "@/server/services/browserWorkerQueueService";
+import { claimBrowserQueueJob, enqueueBrowserQueueJob, recordBrowserQueueResult, withQueueLease } from "@/server/services/browserWorkerQueueService";
 import { dispatchPendingAiReset, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { completeAiApplyHandoff } from "@/server/services/aiApplyStaffRecovery";
 import { isAiApplyPaused } from "@/server/services/automationControls";
@@ -105,10 +105,11 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
     db.client = new Client({ connectionString: url }); await db.client.connect();
     // Same minimal fixture schema as src/test/services/aiApplyRoutingLocalDb.test.ts, then the real migrations.
     await db.client.query(`CREATE SCHEMA ${schema}; SET search_path=${schema};
+      CREATE TABLE users(id uuid PRIMARY KEY);
       CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text,role text,role_variant text,is_active boolean DEFAULT true);
       CREATE TABLE candidates(id uuid PRIMARY KEY,status text,pipeline_stage text,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text,candidate_number bigint);
       CREATE TABLE notifications(id uuid PRIMARY KEY,user_id text,type text,title text,body text,link text,entity_type text,entity_id uuid,created_at timestamptz,read_at timestamptz);
-      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,is_active boolean,posted_at date,location text,job_number bigint,
+      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,source text,is_active boolean,posted_at date,location text,job_number bigint,
         company_website text,updated_at timestamptz DEFAULT now());
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,application_stage text,ae_stage text,status text,
         applied_at timestamptz,ae_applied_at timestamptz,review_status text,ae_reviewed_at timestamptz,ae_reviewed_by_user_id uuid,reviewed_by_user_id uuid,
@@ -130,9 +131,11 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
       INSERT INTO ai_automations(id,group_label) VALUES
         ('ai_apply_answer_matcher','AI Apply Agents'),('ai_apply_blocker_triage','AI Apply Agents'),
         ('ai_apply_destination_resolver','AI Apply Agents'),('ai_apply_receipt_matcher','AI Apply Agents')`);
-    for (const file of ["174_ai_apply_agent_runtime", "175_ai_apply_ticket_timeline_outbox", "180_ai_apply_ticket_event_idempotency", "181_ai_apply_answer_match_decisions"]) {
+    for (const file of ["174_ai_apply_agent_runtime", "175_ai_apply_ticket_timeline_outbox", "180_ai_apply_ticket_event_idempotency", "181_ai_apply_answer_match_decisions",
+      "189_job_platform_registry", "190_portal_coverage"]) {
       await db.client.query(await readFile("sql/neon_fixes/" + file + ".sql", "utf8"));
     }
+    await db.client.query("INSERT INTO users(id) VALUES($1)", [actor]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Gate staff','manager',true)", [actor]);
   });
   afterAll(async () => {
@@ -152,11 +155,12 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
     const post = (w: World, body = input(w)) => new Request("http://127.0.0.1/api/browser-worker/v3/claims", {
       method: "POST", headers: { Authorization: "Bearer " + w.key, "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
-    async function scope(w: World, run: () => Promise<void>) {
+    async function scope(w: World, run: () => Promise<void>, portalPlaybooks = false) {
       const values = {
         AI_APPLY_ATS_PREPARATION_ENABLED: "true",
         AI_APPLY_ATS_PREPARATION_SITES: JSON.stringify([{ origin: LEVER, portal: "lever" }]),
         AI_APPLY_BROWSER_SUBMIT_SITES: JSON.stringify([employerPolicy]),
+        AI_APPLY_PORTAL_PLAYBOOKS_ENABLED: portalPlaybooks ? "true" : "false",
       };
       const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
       try {
@@ -168,6 +172,25 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
           if (value === undefined) delete process.env[key]; else process.env[key] = value;
         }
       }
+    }
+    async function managedPortal(w: World, origin: string, routePrefix: string, status: "pending" | "approved") {
+      const profileId = randomUUID(), playbookId = randomUUID(), captureId = randomUUID();
+      const profileKey = "fixture-" + randomUUID().replaceAll("-", "").slice(0, 24);
+      const fingerprint = "a".repeat(64);
+      await db.client!.query(`INSERT INTO portal_profiles(id,profile_key,origin,route_prefix,status,owner_label,created_by)
+        VALUES($1,$2,$3,$4,$5,'Fixture Portal Ops',$6)`, [profileId, profileKey, origin, routePrefix, status, actor]);
+      if (status === "approved") {
+        await db.client!.query(`INSERT INTO portal_step_fingerprint_captures(id,capture_key,source,origin,route_prefix,worker_version,
+          step_form_fingerprints,status,submitted_by,reviewed_by,reviewed_at)
+          VALUES($1,$2,'synthetic_sandbox',$3,$4,'0.0.1',ARRAY[$5]::text[],'approved',$6,$6,now())`,
+        [captureId, "synthetic-" + randomUUID(), origin, routePrefix, fingerprint, actor]);
+        await db.client!.query(`INSERT INTO portal_playbook_versions(id,profile_id,version,status,behaviors,step_form_fingerprints,
+          capture_id,change_summary,created_by,approved_by,approved_at)
+          VALUES($1,$2,1,'approved',ARRAY['lever_apply_v1']::text[],ARRAY[$3]::text[],$4,'Fixture approved behavior',$5,$5,now())`,
+        [playbookId, profileId, fingerprint, captureId, actor]);
+        await db.client!.query("UPDATE portal_profiles SET status='approved',active_playbook_version=1,approved_by=$2,approved_at=now() WHERE id=$1", [profileId, actor]);
+      }
+      return { profileId, profileKey, playbookId, fingerprint };
     }
     // Seed old queue snapshots directly from the real manual enqueue. No portal is contacted.
     // Reinsert instead of updating immutable bindings, keeping the real trigger enabled.
@@ -186,6 +209,101 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         await db.client!.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=ANY($1::uuid[])", [ids]);
       }
     }
+    it("records the opted-in worker capability during availability and clears it when omitted", async () => {
+      const w = await world();
+      await scope(w, async () => {
+        const availability = (extra: Record<string, unknown> = {}) => new Request("http://127.0.0.1/api/browser-worker/v3/availability", {
+          method: "POST", headers: { Authorization: "Bearer " + w.key, "Content-Type": "application/json" },
+          body: JSON.stringify({ ...input(w), timeZone: "UTC", acceptingClaims: true, nextOpenAt: null, ...extra }),
+        });
+        expect((await publicAvailability(availability({ portalPlaybookSupport: 1 }))).status).toBe(204);
+        expect((await db.client!.query("SELECT portal_playbook_support FROM browser_worker_queue_workers WHERE id=$1", [w.workerId])).rows[0])
+          .toMatchObject({ portal_playbook_support: true });
+        expect((await publicAvailability(availability())).status).toBe(204);
+        expect((await db.client!.query("SELECT portal_playbook_support FROM browser_worker_queue_workers WHERE id=$1", [w.workerId])).rows[0])
+          .toMatchObject({ portal_playbook_support: false });
+      }, true);
+    });
+    it("pins an approved exact route for a capable worker and rechecks revocation on resource lease", async () => {
+      const w = await world(), t = await ticket(w), routePrefix = `/fixture-${randomUUID().replaceAll("-", "")}`,
+        posting = `${LEVER}${routePrefix}/${randomUUID()}`;
+      await clean([t.app], () => scope(w, async () => {
+        const enrolled = await managedPortal(w, LEVER, routePrefix, "approved");
+        await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [t.job, posting]);
+        expect(await routeAiApplyTicket(t.app, actor, "portal-approved:" + randomUUID())).toMatchObject({ status: "queued" });
+        const queueId = (await db.client!.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1", [t.app])).rows[0].id as string;
+        const optedIn = input(w, { portalPlaybookSupport: 1 });
+        expect((await publicAvailability(post(w, { ...optedIn, timeZone: "UTC", acceptingClaims: true, nextOpenAt: null }))).status).toBe(204);
+        expect((await db.client!.query("SELECT portal_playbook_support FROM browser_worker_queue_workers WHERE id=$1", [w.workerId])).rows[0])
+          .toMatchObject({ portal_playbook_support: true });
+        const claim = await claimBrowserQueueJob(post(w, optedIn), optedIn);
+        expect(claim).toBeTruthy();
+        expect(claim).toMatchObject({ portalProfile: { profileKey: enrolled.profileKey, playbookVersion: 1,
+          routePrefix, behaviors: ["lever_apply_v1"], stepFormFingerprints: [enrolled.fingerprint], accountPolicy: "human_only" },
+          playbookRequired: true });
+        const pinned = (await db.client!.query("SELECT portal_profile_id,portal_playbook_id,portal_playbook_version,portal_playbook_required FROM browser_worker_queue_jobs WHERE id=$1", [queueId])).rows[0];
+        expect(pinned).toMatchObject({ portal_profile_id: enrolled.profileId, portal_playbook_id: enrolled.playbookId,
+          portal_playbook_version: 1, portal_playbook_required: true });
+        await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='queued',lease_token_hash=NULL,lease_expires_at=NULL
+          WHERE id=$1`, [queueId]);
+        const retry = await claimBrowserQueueJob(post(w, input(w, { portalPlaybookSupport: 1 })), input(w, { portalPlaybookSupport: 1 }));
+        expect(retry).toBeTruthy();
+        expect(retry).toMatchObject({ portalProfile: { profileKey: enrolled.profileKey, playbookId: enrolled.playbookId, playbookVersion: 1 }, playbookRequired: true });
+        await db.client!.query("UPDATE portal_playbook_versions SET status='retired' WHERE id=$1", [enrolled.playbookId]);
+        const request = new Request("http://127.0.0.1/api/browser-worker/v3/artifact", { headers: {
+          Authorization: "Bearer " + w.key, "X-Browser-Worker-Lease": retry!.leaseToken,
+        } });
+        await expect(withQueueLease(request, retry!.requestId, async () => true)).rejects.toMatchObject({ status: 409 });
+      }, true));
+    });
+
+    it("records an unapproved enrolled route as a needs-human case before returning a claim", async () => {
+      const w = await world(), t = await ticket(w), routePrefix = `/fixture-${randomUUID().replaceAll("-", "")}`,
+        posting = `${LEVER}${routePrefix}/${randomUUID()}`;
+      await clean([t.app], () => scope(w, async () => {
+        const enrolled = await managedPortal(w, LEVER, routePrefix, "pending");
+        await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [t.job, posting]);
+        expect(await routeAiApplyTicket(t.app, actor, "portal-pending:" + randomUUID())).toMatchObject({ status: "queued" });
+        const queueId = (await db.client!.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1", [t.app])).rows[0].id as string;
+        const held = await claimBrowserQueueJob(post(w, input(w, { portalPlaybookSupport: 1 })), input(w, { portalPlaybookSupport: 1 }));
+        expect(held).toBeNull();
+        expect((await db.client!.query("SELECT status,result FROM browser_worker_queue_jobs WHERE id=$1", [queueId])).rows[0])
+          .toMatchObject({ status: "needs_human", result: { status: "needs_human", reason: "portal_profile_not_approved" } });
+        expect((await db.client!.query("SELECT origin,route_prefix,profile_id,profile_key,evidence->>'reasonCode' AS reason FROM portal_discovery_cases WHERE profile_id=$1", [enrolled.profileId])).rows[0])
+          .toMatchObject({ origin: LEVER, route_prefix: routePrefix, profile_id: enrolled.profileId, profile_key: enrolled.profileKey, reason: "portal_profile_not_approved" });
+      }, true));
+    });
+
+    it("holds an approved managed route for an older worker that did not advertise playbook support", async () => {
+      const w = await world(), t = await ticket(w), routePrefix = `/fixture-${randomUUID().replaceAll("-", "")}`,
+        posting = `${LEVER}${routePrefix}/${randomUUID()}`;
+      await clean([t.app], () => scope(w, async () => {
+        const enrolled = await managedPortal(w, LEVER, routePrefix, "approved");
+        await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [t.job, posting]);
+        expect(await routeAiApplyTicket(t.app, actor, "portal-legacy-worker:" + randomUUID())).toMatchObject({ status: "queued" });
+        const queueId = (await db.client!.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1", [t.app])).rows[0].id as string;
+        expect(await claimBrowserQueueJob(post(w), input(w))).toBeNull();
+        expect((await db.client!.query("SELECT status,result FROM browser_worker_queue_jobs WHERE id=$1", [queueId])).rows[0])
+          .toMatchObject({ status: "needs_human", result: { status: "needs_human", reason: "portal_playbook_required" } });
+        expect((await db.client!.query("SELECT profile_id,profile_key,evidence->>'reasonCode' AS reason FROM portal_discovery_cases WHERE profile_id=$1", [enrolled.profileId])).rows[0])
+          .toMatchObject({ profile_id: enrolled.profileId, profile_key: enrolled.profileKey, reason: "portal_playbook_required" });
+      }, true));
+    });
+
+    it("keeps an un-enrolled route on legacy dispatch while managed playbooks are enabled", async () => {
+      const w = await world(), t = await ticket(w), posting = `${LEVER}/unmanaged/${randomUUID()}`;
+      await clean([t.app], () => scope(w, async () => {
+        await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [t.job, posting]);
+        expect(await routeAiApplyTicket(t.app, actor, "portal-unmanaged:" + randomUUID())).toMatchObject({ status: "queued" });
+        const queueId = (await db.client!.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1", [t.app])).rows[0].id as string;
+        const response = await publicClaim(post(w));
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ requestId: queueId, browserPolicy: { kind: "ats_preparation", jobUrl: posting } });
+        expect((await db.client!.query("SELECT portal_playbook_required,portal_profile_id FROM browser_worker_queue_jobs WHERE id=$1", [queueId])).rows[0])
+          .toMatchObject({ portal_playbook_required: false, portal_profile_id: null });
+      }, true));
+    });
+
     const EXCLUDED = [
       { name: "manual NULL-policy", patch: { queue_lane: "manual", browser_policy: null } },
       { name: "legacy AI NULL-policy", patch: { queue_lane: "ai_apply", browser_policy: null } },

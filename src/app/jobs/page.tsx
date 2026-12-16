@@ -11,6 +11,10 @@ import { ShieldAlert } from "lucide-react";
 import { formatEligibilityRestrictionLabel } from "@/lib/jobEligibilityRestrictions";
 import { EasyApplyBadge } from "@/components/EasyApplyBadge";
 import type { EasyApplyCheck } from "@/lib/easyApply";
+import { JobPlatformBadge } from "@/components/JobPlatformBadge";
+import { JOB_PLATFORM_REGISTRY } from "@/lib/jobPlatformClassifier";
+import { JobPostingLinks } from "../ai-apply-queue/AiApplyActivity";
+import type { ApplicationRouteProjection } from "@/lib/aiApplyQueueDisplay";
 
 interface MatchScore {
   job_id: string;
@@ -38,6 +42,13 @@ interface Job {
   location: string | null;
   role_tier: string | null;
   source: string;
+  listing_platform_id?: string | null;
+  listing_platform_status?: string | null;
+  listing_platform_source?: string | null;
+  application_platform_id?: string | null;
+  application_platform_status?: string | null;
+  application_route?: ApplicationRouteProjection | null;
+  application_routes_enabled?: boolean;
   is_active: boolean;
   employment_type: string | null;
   seniority_level: string | null;
@@ -92,6 +103,7 @@ interface SavedJobSearch {
   filters: {
     search?: string;
     source?: string;
+    platform?: string;
     roleTier?: string;
     active?: string;
     employmentType?: string;
@@ -292,6 +304,7 @@ export default function JobsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
+  const [platformFilter, setPlatformFilter] = useState("");
   const [tierFilter, setTierFilter] = useState("");
   const [activeFilter, setActiveFilter] = useState("");
   const [employmentTypeFilter, setEmploymentTypeFilter] = useState("");
@@ -361,6 +374,7 @@ export default function JobsPage() {
     params.set("pageSize", String(pageSize));
     if (search) params.set("search", search);
     if (sourceFilter) params.set("source", sourceFilter);
+    if (platformFilter) params.set("platform", platformFilter);
     if (tierFilter) params.set("roleTier", tierFilter);
     if (activeFilter) params.set("active", activeFilter);
     if (employmentTypeFilter) params.set("employmentType", employmentTypeFilter);
@@ -395,7 +409,7 @@ export default function JobsPage() {
   }
 
   // Any filter/search/sort change re-queries the server from page 1.
-  useEffect(() => { load(1); }, [search, sourceFilter, tierFilter, activeFilter, employmentTypeFilter, categoryFilter, workAuthFilter, workModeFilter, postedSort, dateStart, dateEnd, candidateFilter, assignedByFilter, ownerFilter, scoreFilter]);
+  useEffect(() => { load(1); }, [search, sourceFilter, platformFilter, tierFilter, activeFilter, employmentTypeFilter, categoryFilter, workAuthFilter, workModeFilter, postedSort, dateStart, dateEnd, candidateFilter, assignedByFilter, ownerFilter, scoreFilter]);
 
   // Drains the pending-categorization queue in small sequential batches, called right
   // after any import/create action (Add Job, Import File, Import ATS below). Import
@@ -599,7 +613,7 @@ export default function JobsPage() {
   }
 
   const filtersActive =
-    search || sourceFilter || tierFilter || activeFilter || employmentTypeFilter || categoryFilter ||
+    search || sourceFilter || platformFilter || tierFilter || activeFilter || employmentTypeFilter || categoryFilter ||
     workAuthFilter || workModeFilter || postedSort || dateStart || dateEnd || candidateFilter || assignedByFilter || ownerFilter ||
     scoreFilter[0] > 0 || scoreFilter[1] < 100;
 
@@ -607,6 +621,7 @@ export default function JobsPage() {
     const filters: SavedJobSearch["filters"] = {};
     if (search) filters.search = search;
     if (sourceFilter) filters.source = sourceFilter;
+    if (platformFilter) filters.platform = platformFilter;
     if (tierFilter) filters.roleTier = tierFilter;
     if (activeFilter) filters.active = activeFilter;
     if (employmentTypeFilter) filters.employmentType = employmentTypeFilter;
@@ -627,6 +642,7 @@ export default function JobsPage() {
     setSearchInput("");
     setSearch("");
     setSourceFilter("");
+    setPlatformFilter("");
     setTierFilter("");
     setActiveFilter("");
     setEmploymentTypeFilter("");
@@ -654,6 +670,7 @@ export default function JobsPage() {
     setSearchInput(filters.search ?? "");
     setSearch(filters.search ?? "");
     setSourceFilter(filters.source ?? "");
+    setPlatformFilter(filters.platform ?? "");
     setTierFilter(filters.roleTier ?? "");
     setActiveFilter(filters.active ?? "");
     setEmploymentTypeFilter(filters.employmentType ?? "");
@@ -876,6 +893,14 @@ export default function JobsPage() {
           </select>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+          <span>Listing or destination platform</span>
+          <select value={platformFilter} onChange={(e) => setPlatformFilter(e.target.value)}>
+            <option value="">All platforms</option>
+            <option value="__unknown__">Platform unknown (legacy rows)</option>
+            {JOB_PLATFORM_REGISTRY.map((platform) => <option key={platform.key} value={platform.key}>{platform.label}</option>)}
+          </select>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
           <span>Tier</span>
           <select value={tierFilter} onChange={(e) => setTierFilter(e.target.value)}>
             <option value="">All tiers</option>
@@ -1033,6 +1058,8 @@ export default function JobsPage() {
                     <Link className="row-link" href={`/jobs/${job.id}`}>{job.title}</Link>
                     {job.job_number != null && <small className="text-muted"> J#{job.job_number} </small>}
                     <EasyApplyBadge check={job.easy_apply} />
+                    <div style={{ marginTop: 5 }}><JobPlatformBadge job={job} compact /></div>
+                    <JobPostingLinks job={job} compact />
                     {job.source_url?.includes("example.com") && <span className="badge badge-warning" style={{ marginLeft: 8, fontSize: 10 }}>Test Record</span>}
                     {job.content_duplicate_of && (
                       // The cross-platform duplicate detector marks a match this

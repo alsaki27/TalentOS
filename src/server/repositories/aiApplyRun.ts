@@ -18,7 +18,9 @@ export async function getAiApplyRun(runId: string) {
     SELECT a.id, a.app_number, coalesce(a.application_stage,a.ae_stage) AS effective_application_stage,
       a.applied_at, a.ae_applied_at, jsonb_build_object('id',c.id,'name',c.name) AS candidates,
       jsonb_build_object('id',j.id,'title',j.title,'company',j.company,'source_url',j.source_url,'apply_url',j.apply_url,
-        'source',${aiApplyJobSourceSql}) AS jobs, ${aiApplyDetails} AS ai_apply,
+        'listing_platform_id',to_jsonb(j)->>'listing_platform_id','listing_platform_status',to_jsonb(j)->>'listing_platform_status',
+        'listing_platform_source',to_jsonb(j)->>'listing_platform_source','application_platform_id',to_jsonb(j)->>'application_platform_id',
+        'application_platform_status',to_jsonb(j)->>'application_platform_status','source',${aiApplyJobSourceSql}) AS jobs, ${aiApplyDetails} AS ai_apply,
       CASE WHEN latest.status='routing_blocked' OR latest.handoff_reason='staff_reset_waiting_worker'
         THEN latest.routing_event ELSE latest.worker_run END AS "currentRunId",
       CASE WHEN matched.worker_run IS NOT NULL THEN latest.worker_run=matched.worker_run AND latest.status<>'routing_blocked'

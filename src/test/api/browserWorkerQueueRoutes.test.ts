@@ -100,6 +100,20 @@ describe("dedicated browser worker queue routes", () => {
       expect(mocks.requireCurrentUser).not.toHaveBeenCalled();
     });
 
+    it("stores route capability only when canonical route schema rollout is enabled", async () => {
+      vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", "true");
+      const request = new NextRequest(post("check-in", { ...registration, applicationRouteSupport: 1 }, headers));
+      mocks.queryOne.mockResolvedValueOnce({ id: workerId });
+
+      expect((await checkIn(request)).status).toBe(204);
+      const [statement, values] = mocks.queryOne.mock.calls[0];
+      expect(statement).toContain("application_route_support=$4::boolean");
+      expect(values).toEqual([
+        createHash("sha256").update(headers.Authorization.slice(7)).digest("hex"),
+        [applicationId, operatorId], registration.label, true,
+      ]);
+    });
+
     it("requires an active registration and rejects pickup fields or duplicate mappings", async () => {
       expect((await checkIn(post("check-in", registration))).status).toBe(401);
       for (const body of [{ ...registration, acceptingClaims: true }, { ...registration, profiles: [] },

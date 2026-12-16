@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>Skarion Job Capture</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="brand-bar">
+      <div class="brand-lockup">
+        <img class="brand-icon" src="icons/icon48.png" alt="" />
+        <div class="brand-name-wrap">
+          <strong class="brand-name">TalentOS</strong>
+          <span class="brand-byline">SKARION · JOB CAPTURE</span>
+        </div>
+      </div>
+      <button id="openSettings" class="icon-button" type="button" aria-label="Open settings in a new tab" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+      </button>
+    </header>
+
+    <div class="status" id="status" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+
+    <main class="main-content">
+      <section class="job-context" aria-label="Current page">
+        <div class="section-label"><span class="live-dot"></span> CURRENT PAGE</div>
+        <div class="job-title" id="pageTitle">—</div>
+        <div class="page-hint" id="hint">Checking this page for job details…</div>
+        <div class="job-preview" id="preview"></div>
+      </section>
+
+      <section class="capture-section" aria-label="Job capture">
+        <div class="progress-track" id="progressTrack" role="progressbar" aria-label="Capture progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="progress"></div>
+        </div>
+        <button id="captureBtn" class="button button-primary" type="button" disabled>Add this job</button>
+        <div id="verifiedEasyApply" hidden>
+          <button class="button button-secondary" id="addVerifiedEasyApply" type="button" aria-describedby="easyApplyStatus" disabled>Add with Easy Apply</button>
+          <p id="easyApplyStatus" class="page-hint" role="status"></p>
+          <p id="routeStatus" class="page-hint" role="status"></p>
+        </div>
+        <button class="button button-secondary" id="altBtn" type="button">Add all results</button>
+
+        <label class="match-toggle" id="matchOption">
+          <input id="matchCandidates" type="checkbox" />
+          <span class="toggle-mark" aria-hidden="true">✓</span>
+          <span class="toggle-copy"><strong>Choose candidates to log</strong><small>Pick candidates, review the best-scored base resume, and change it if needed.</small></span>
+        </label>
+
+        <form id="captureDetails" class="capture-details" aria-labelledby="captureDetailsTitle" hidden>
+          <div>
+            <h2 id="captureDetailsTitle">Finish this capture</h2>
+            <p id="captureDetailsHint">Copy the missing details from the original job posting.</p>
+            <a id="captureDetailsSource" target="_blank" rel="noopener noreferrer">Open original posting ↗</a>
+          </div>
+          <div id="captureDetailsFields"></div>
+          <div class="eligibility-actions">
+            <button class="button button-primary" type="submit">Save job</button>
+            <button class="button button-secondary" id="skipCaptureDetails" type="button">Cancel</button>
+          </div>
+        </form>
+
+        <div id="eligibilityPrompt" class="eligibility-prompt" role="alert">
+          <div class="eligibility-title"><span aria-hidden="true">!</span><strong>Review job eligibility</strong></div>
+          <div id="eligibilityText" class="eligibility-text"></div>
+          <div class="eligibility-actions">
+            <button id="confirmEligibility" class="button button-warning" type="button">Yes, continue</button>
+            <button id="cancelEligibility" class="button button-secondary" type="button">No, cancel</button>
+          </div>
+        </div>
+
+        <div id="matchResults" class="match-results"></div>
+        <button id="logSelected" class="button button-primary" type="button">Log job to selected candidates</button>
+        <button class="button button-link" id="openLink" type="button">↗ Open job in TalentOS</button>
+      </section>
+
+
+    </main>
+    <footer class="footer"><span>Securely connected to your TalentOS workspace</span><span class="footer-mark">SKARION</span></footer>
+  </div>
+  <script src="capture-title.js"></script>
+  <script src="easy-apply-posting.js"></script>
+  <script src="route-observation.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

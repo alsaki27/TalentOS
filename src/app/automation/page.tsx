@@ -10,17 +10,19 @@ import type { PilotReadiness } from "@/lib/automationReadinessTypes";
 import { aiApplyAnswerMatcherRequest, findAiApplyAnswerMatchForSuggestion } from "@/lib/aiApplyAnswerMatcher";
 import { parseAiApplyAnswerDraftPrefill, type AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
 import { ActivityTab, type ActivityFilters } from "./ActivityTab";
+import { ApplicationRouteReviewPanel } from "./ApplicationRouteReviewPanel";
 import { AgentsTab, navigatorConfidence, type AgentEdit } from "./AgentsTab";
 import { ControlsTab, type PilotFormState } from "./ControlsTab";
 import { HeaderBar } from "./HeaderBar";
 import { LabPcsTab } from "./LabPcsTab";
 import { NeedsYouTab } from "./NeedsYouTab";
 import { OverviewTab } from "./OverviewTab";
+import { PortalCoveragePanel } from "./PortalCoveragePanel";
 import {
   canWrite, reasonProblem, type AgentSuggestion, type AnswerTicket, type Desk, type PromptProps, type PromptState,
 } from "./shared";
 
-const TABS = ["Overview", "Needs you", "Controls", "Agents", "Lab PCs", "Activity"] as const;
+const TABS = ["Overview", "Needs you", "Application routes", "Portal coverage", "Controls", "Agents", "Lab PCs", "Activity"] as const;
 type Tab = typeof TABS[number];
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
@@ -270,7 +272,7 @@ export default function AutomationPage() {
     } finally { busy.current = false; setPendingId(null); }
   }
 
-  const visibleTabs = useMemo(() => TABS.filter(name => name !== "Controls" || canEdit), [canEdit]);
+  const visibleTabs = useMemo(() => TABS.filter(name => !["Controls","Portal coverage","Application routes"].includes(name) || canEdit), [canEdit]);
 
   return <main className={styles.page}>
     <HeaderBar overview={overview} refreshedAt={refreshedAt} canEdit={canEdit} prompt={promptProps} />
@@ -286,7 +288,9 @@ export default function AutomationPage() {
       {!overview && !error && <p role="status">Loading automation status...</p>}
       {tab === "Overview" && overview && <OverviewTab overview={overview} />}
       {tab === "Needs you" && <NeedsYouTab desk={desk} suggestions={suggestions} pending={pendingId}
-        draftPrefills={draftPrefills} onClaim={claimAnswerTicket} onDecide={decideSuggestion} />}
+        draftPrefills={draftPrefills} onClaim={claimAnswerTicket} onDecide={decideSuggestion} canEdit={canEdit} />}
+      {tab === "Application routes" && canEdit && <ApplicationRouteReviewPanel canApprove={role === "admin"} canResolve={canEdit} />}
+      {tab === "Portal coverage" && canEdit && <PortalCoveragePanel canEdit={canEdit} />}
       {tab === "Controls" && overview && <ControlsTab controls={overview.controls} canEdit={canEdit} prompt={promptProps}
         pilot={pilot} pilotError={pilotError} pilotForm={pilotForm} onPilotForm={setPilotForm}
         readiness={readiness} readinessError={readinessError} />}

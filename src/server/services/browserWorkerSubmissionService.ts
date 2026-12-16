@@ -6,7 +6,7 @@ import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { buildAppliedApplicationUpdates } from "./applicationAppliedStage";
-import { BOUND, BOUND_JOINS, BrowserWorkerQueueError, leaseHash, workerHash } from "./browserWorkerQueueService";
+import { browserQueueBoundSql, BOUND_JOINS, BrowserWorkerQueueError, leaseHash, workerHash } from "./browserWorkerQueueService";
 import { resolveBrowserSubmissionFacts, signSubmissionGrant, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider,
   verifiedSubmissionReceipt, type SubmissionBinding } from "./browserWorkerSubmissionProvider";
 
@@ -115,7 +115,7 @@ export async function reserveEmployerBrowserAttempt(request: Request, requestId:
         WHEN (${currentBrowserPolicySql("$6")}) IS NOT TRUE THEN 'route_disabled'
         WHEN q.profile_version IS DISTINCT FROM $4 OR q.candidate_id IS DISTINCT FROM a.candidate_id THEN 'profile_changed'
         WHEN NOT EXISTS (SELECT FROM browser_worker_queue_jobs q ${BOUND_JOINS}
-          WHERE q.id=$1 AND ${BOUND}) THEN 'ticket_snapshot_changed'
+          WHERE q.id=$1 AND ${browserQueueBoundSql()}) THEN 'ticket_snapshot_changed'
         WHEN $7::text IS NULL OR ${SUBMISSION_FACTS_DIGEST_SQL} IS DISTINCT FROM $7 THEN 'facts_changed'
       END AS reason FROM target q
       JOIN applications a ON a.id=q.application_id
@@ -169,7 +169,7 @@ export async function reserveBrowserSubmission(request: Request, requestId: stri
          ${aeReviewGate}
          AND to_jsonb(q)->>'browser_policy' IS NULL
          AND w.credential_hash=$2 AND q.lease_token_hash=$3 AND q.lease_expires_at > now()
-         AND q.profile_version=$4 AND ${SUBMISSION_FACTS_DIGEST_SQL}=$5 AND ${BOUND}
+         AND q.profile_version=$4 AND ${SUBMISSION_FACTS_DIGEST_SQL}=$5 AND ${browserQueueBoundSql()}
          AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id
            AND (newer.created_at,newer.id)>(q.created_at,q.id))
        FOR UPDATE OF a, q FOR KEY SHARE OF w

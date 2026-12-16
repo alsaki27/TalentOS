@@ -14,8 +14,16 @@ export function POST(request: Request) {
     assertQueueOperatorOrigin(request);
     const { searchParams } = new URL(request.url);
     if (invalidAiApplyQueueFilters(searchParams)) throw new BrowserWorkerQueueError(400, "Invalid AI Apply Queue filters.");
+    const parsedFilters = parseAiApplyQueueFilters(searchParams);
+    // Optional facets only enter the immutable snapshot when selected. This
+    // preserves old cursor shapes while keeping route-filtered resets scoped.
+    const { platform, routeStatus, destinationPlatform, ...filters } = parsedFilters;
+    const snapshotFilters = { ...filters,
+      ...(platform ? { platform } : {}), ...(routeStatus ? { routeStatus } : {}),
+      ...(destinationPlatform ? { destinationPlatform } : {}),
+    };
     return NextResponse.json(await resetAllAiApplyActivities(
-      context.user.id, searchParams.get("cursor"), searchParams.get("view"), parseAiApplyQueueFilters(searchParams),
+      context.user.id, searchParams.get("cursor"), searchParams.get("view"), snapshotFilters,
     ));
   });
 }

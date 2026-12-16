@@ -8,6 +8,7 @@ import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import type { AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
 import { aiApplyAnswerMatcherRequest, findAiApplyAnswerMatchForSuggestion } from "@/lib/aiApplyAnswerMatcher";
 import { parseAiApplyAnswerDraftPrefill, type AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
+import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 
 type Handoff = {
   id: string; phase: "gate"; reason: string; origin: string;
@@ -16,14 +17,20 @@ type Handoff = {
   verification_note: string | null; application_id: string; candidate_id: string;
   candidate_name: string; job_title: string; company_name: string;
   worker_label: string; app_number: number | null;
+  listing_platform_id?: string | null; listing_platform_status?: string | null; listing_platform_source?: string | null;
+  application_platform_id?: string | null; application_platform_status?: string | null;
 };
 type ReviewTicket = {
   application_id: string; app_number: number | null; ae_stage: string;
   candidate_id: string; candidate_name: string; job_title: string; company_name: string;
+  listing_platform_id?: string | null; listing_platform_status?: string | null; listing_platform_source?: string | null;
+  application_platform_id?: string | null; application_platform_status?: string | null;
 };
 type AnswerTicket = {
   application_id: string; app_number: number | null; candidate_id: string;
   candidate_name: string; job_title: string; company_name: string;
+  listing_platform_id?: string | null; listing_platform_status?: string | null; listing_platform_source?: string | null;
+  application_platform_id?: string | null; application_platform_status?: string | null;
   assigned_to_user_id: string | null; assignee_name?: string | null; questions?: string[];
   questionIndices?: number[];
   runId?: string; missingQuestionChoices?: ReportedQuestionChoices[];
@@ -33,9 +40,13 @@ type AgentSuggestion = {
   id: string; automation_id: string; agent_label: string; kind: string; status: string;
   payload: Record<string, unknown>; evidence: Record<string, unknown>; created_at: string;
   application_id: string; app_number: number | null; candidate_id: string; candidate_name: string; job_title: string; company_name: string;
+  listing_platform_id?: string | null; listing_platform_status?: string | null; listing_platform_source?: string | null;
+  application_platform_id?: string | null; application_platform_status?: string | null;
 };
 type CandidateQuestionFollowup = {
   applicationId: string; candidateId: string; candidateName: string; jobTitle: string; companyName: string;
+  listingPlatformId?: string | null; listingPlatformStatus?: string | null; listingPlatformSource?: string | null;
+  applicationPlatformId?: string | null; applicationPlatformStatus?: string | null;
   requestId: string; questionIndex: number; question: string; sentAt: string;
   replyEmailCommunicationId: string | null; replyReceivedAt: string | null;
 };
@@ -274,6 +285,7 @@ export default function AeAssistPage() {
       {suggestions.map(suggestion => <article className={styles.ticket} key={suggestion.id}>
         <strong>{suggestion.candidate_name}</strong>
         <p>{suggestion.app_number ? `A#${suggestion.app_number} · ` : ""}{suggestion.job_title} · {suggestion.company_name}</p>
+        <JobPlatformBadge job={suggestion} compact />
         <p className={styles.help}>{suggestion.agent_label} · {readable(suggestion.kind)} · {time(suggestion.created_at)}</p>
         {editingSuggestion === suggestion.id
           ? <textarea aria-label="Edit suggestion JSON" value={suggestionDraft} onChange={event => setSuggestionDraft(event.target.value)} rows={8} style={{ width: "100%", fontFamily: "monospace" }} />
@@ -304,6 +316,9 @@ export default function AeAssistPage() {
         return <article className={styles.ticket} key={key}>
           <strong>{followup.candidateName}</strong>
           <p>{followup.jobTitle} · {followup.companyName}</p>
+          <JobPlatformBadge job={{ listing_platform_id: followup.listingPlatformId,
+            listing_platform_status: followup.listingPlatformStatus, listing_platform_source: followup.listingPlatformSource,
+            application_platform_id: followup.applicationPlatformId, application_platform_status: followup.applicationPlatformStatus }} compact />
           <p>{followup.question}</p>
           <p className={styles.meta}>Question sent {time(followup.sentAt)}</p>
           {followup.replyEmailCommunicationId
@@ -324,6 +339,7 @@ export default function AeAssistPage() {
       {desk?.answerTickets.map(ticket => <article className={styles.ticket} key={ticket.application_id}>
         <strong>{ticket.candidate_name}</strong>
         <p>{ticket.app_number ? `A#${ticket.app_number} · ` : ""}{ticket.job_title} · {ticket.company_name}</p>
+        <JobPlatformBadge job={ticket} compact />
         {ticket.assigned_to_user_id === null && !desk.canManageAssignments
           ? <div className={styles.actions}><button disabled={pending === ticket.application_id}
               onClick={() => void claimAnswerTicket(ticket)}>{pending === ticket.application_id ? "Claiming…" : "Claim to answer"}</button></div>
@@ -349,6 +365,7 @@ export default function AeAssistPage() {
           <div className={styles.ticketHead}><div><strong>{ticket.candidate_name}</strong><span>{ticket.app_number ? `A#${ticket.app_number}` : "Application ticket"}</span></div>
             <span className={styles.status}>{readable(ticket.reason)} · {readable(ticket.status)}</span></div>
           <p>{ticket.job_title} · {ticket.company_name}</p>
+          <JobPlatformBadge job={ticket} compact />
           <p className={styles.meta}>PC: {ticket.worker_label} · {ticket.origin} · Waiting since {time(ticket.created_at)} · Expires {time(ticket.deadline_at)}</p>
           {ticket.verification_note && <p className={styles.error}>{ticket.verification_note}</p>}
           {held && <p className={styles.meta}>Claimed by {ticket.ae_name || "another AE"}.</p>}
@@ -371,7 +388,8 @@ export default function AeAssistPage() {
       <p className={styles.help}>These are your assigned AE tickets ready for review or application. The Application Queue holds the approved résumé, answer evidence, and submission proof controls.</p>
       {desk && !desk.reviewTickets.length && <p>No assigned tickets are waiting for review or application.</p>}
       <div className={styles.reviewList}>{desk?.reviewTickets.map(ticket => <article className={styles.review} key={ticket.application_id}>
-        <div><strong>{ticket.candidate_name}</strong><span>{ticket.app_number ? `A#${ticket.app_number}` : "Application"} · {ticket.job_title} · {ticket.company_name}</span></div>
+        <div><strong>{ticket.candidate_name}</strong><span>{ticket.app_number ? `A#${ticket.app_number}` : "Application"} · {ticket.job_title} · {ticket.company_name}</span>
+          <JobPlatformBadge job={ticket} compact /></div>
         <Link href={`/application-queue?applicationId=${encodeURIComponent(ticket.application_id)}`}>
           {ticket.ae_stage === "ready_for_review" ? "Review application" : "Open to apply"}</Link>
       </article>)}</div>

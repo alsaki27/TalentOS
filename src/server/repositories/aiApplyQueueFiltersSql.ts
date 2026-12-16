@@ -1,5 +1,6 @@
 import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { aiApplyLatestActivityAt, aiApplyNeedsAttention } from "./aiApplyQueueProjection";
+import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 
 // Classify the original posting first, falling back to the apply link when a
 // posting link was never saved. Match parsed host suffixes at DNS boundaries.
@@ -50,6 +51,8 @@ function searchSql(search: string, params: unknown[]) {
 // original cutoff so a time window does not drift between pages.
 export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unknown[], asOf = "statement_timestamp()") {
   const where = [searchSql(filters.search, params)];
+  const listingPlatform = jobApplicationRoutesEnabled() ? "j.listing_platform_id" : "(to_jsonb(j)->>'listing_platform_id')";
+  const applicationPlatform = jobApplicationRoutesEnabled() ? "j.application_platform_id" : "(to_jsonb(j)->>'application_platform_id')";
   if (filters.candidateId) where.push(`a.candidate_id = $${params.push(filters.candidateId)}::uuid`);
   if (filters.timeline) {
     const days = filters.timeline === "24h" ? 1 : Number(filters.timeline.slice(0, -1));
@@ -57,5 +60,30 @@ export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unkn
   }
   if (filters.action) where.push(actionSql[filters.action]);
   if (filters.source) where.push(`(${aiApplyJobSourceSql}) = $${params.push(filters.source)}::text`);
+  if (filters.platform) {
+    if (filters.platform === "__unknown__") {
+      where.push(`(${listingPlatform} IS NULL AND ${applicationPlatform} IS NULL)`);
+    } else {
+      const platform = `$${params.push(filters.platform)}::text`;
+      where.push(`(${listingPlatform} = ${platform} OR ${applicationPlatform} = ${platform})`);
+    }
+  }
+  if (filters.routeStatus) {
+    if (!jobApplicationRoutesEnabled()) where.push("FALSE");
+    else {
+      const route = jobApplicationRouteProjectionSql("j");
+      if (filters.routeStatus === "closed") where.push(`(${route}->>'routeKind')='closed'`);
+      else if (filters.routeStatus === "unknown") where.push(`(${route}->>'routeKind')='unknown'`);
+      else where.push(`(${route}->>'destinationStatus')=$${params.push(filters.routeStatus)}::text`);
+    }
+  }
+  if (filters.destinationPlatform) {
+    if (!jobApplicationRoutesEnabled()) where.push(filters.destinationPlatform === "__unknown__" ? "TRUE" : "FALSE");
+    else {
+      const route = jobApplicationRouteProjectionSql("j");
+      if (filters.destinationPlatform === "__unknown__") where.push(`(${route}->>'destinationPlatform') IS NULL`);
+      else where.push(`(${route}->>'destinationPlatform')=$${params.push(filters.destinationPlatform)}::text`);
+    }
+  }
   return where.filter(Boolean).map(condition => ` AND (${condition})`).join("");
 }

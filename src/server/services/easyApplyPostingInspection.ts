@@ -5,7 +5,7 @@ import {
 } from "./jobEasyApplyRecheckService";
 
 type Platform = "linkedin" | "indeed" | "glassdoor" | "simplyhired";
-type Observation = { mode: RecheckMode; reason: string; retryAfterSeconds?: number };
+type Observation = { mode: RecheckMode; reason: string; retryAfterSeconds?: number; destinationUrl?: string; observationMethod?: string };
 
 function parseExactPosting(postingUrl: string, postingKey: string, origins: readonly string[]) {
   if (postingUrl.length > 2048) return;
@@ -107,33 +107,48 @@ export function inspectScheduledPostingDom(platform: Platform): Observation {
         if (values.length !== 1 || !/^https:\/\//i.test(values[0]) || /[\\\p{Cc}]/u.test(values[0])) return;
         target = new URL(values[0]);
       }
-      if (target.protocol === "https:" && !target.username && !target.password) return target;
+      const host = target.hostname.toLowerCase();
+      if (target.protocol === "https:" && !target.username && !target.password && !target.port &&
+          host !== "localhost" && !host.startsWith("[") && !host.endsWith(".local") && !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return target;
     } catch { return; }
   };
   const external = /^apply on (?:the )?(?:company|employer) (?:web)?site$/i.test(label);
-  const native: Observation = { mode: "native", reason: "native_easy_apply_visible" };
+  const nativeForms = Array.from(main[0].querySelectorAll<HTMLFormElement>("form")).filter(form => {
+    if (!visible(form) || form.closest("nav,aside,footer,[role='navigation'],[role='complementary'],[role='dialog']")) return false;
+    let action: URL;
+    try { action = new URL(form.action || location.href); } catch { return false; }
+    if (action.origin !== location.origin || action.username || action.password) return false;
+    const fields = Array.from(form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input,textarea,select"))
+      .map(field => [field.name, field.autocomplete, field.getAttribute("aria-label"),
+        Array.from(field.labels ?? []).map(label => label.innerText).join(" ")].join(" ").toLowerCase());
+    return fields.some(label => /resume|cv|email|phone|first.?name|last.?name|application question/.test(label)) ||
+      !!form.querySelector("input[type='file']");
+  });
+  const verifiedNativeForm = nativeForms.length === 1;
+  const native: Observation = { mode: "native", reason: "verified_native_form_on_posting", observationMethod: "verified_native_form_on_posting" };
   if (platform === "linkedin") {
     const offsite = hasText(/^responses managed off linkedin$/i);
     const destination = linkDestination();
     const directEmployerLink = destination && !/(^|\.)linkedin\.com$/i.test(destination.hostname);
     if ((prefixOnly ? external && offsite && !!link : /^apply(?: now| to .{1,200})?$/i.test(label) || external) &&
         (directEmployerLink || (external && (button || link)))) {
-      return { mode: "external", reason: directEmployerLink ? "external_apply_link" : "external_apply_marker" };
+      return { mode: "external", reason: directEmployerLink ? "external_apply_link" : "external_apply_marker",
+        destinationUrl: destination?.href, observationMethod: "route_unresolved" };
     }
     if (!offsite && button && (prefixOnly ? /^easy apply to this job$/i : /^easy apply(?: (?:to|for) [^\p{Cc}\p{Cf}]{1,200})?$/iu).test(label)) {
       if (prefixOnly && Array.from(scope.querySelectorAll("button[type='button']")).filter(el =>
         owned(el) && /^(?:save|unsave) the job$/i.test(accessibleName(el as HTMLElement))).length !== 1) {
         return unknown("posting_scope_unverified");
       }
-      return native;
+      return verifiedNativeForm ? native : unknown("native_application_form_unverified");
     }
   } else if (platform === "simplyhired") {
     return unknown(/^quick apply$/i.test(label) ? "quick_apply_destination_unverified" : "insufficient_route_evidence");
   } else {
     if (external) return { mode: "external", reason: "external_apply_marker" };
     if (platform === "indeed" && ((/^apply with indeed$/i.test(label) && linkDestination()?.origin === "https://smartapply.indeed.com") ||
-      (button && /^apply now$/i.test(label) && hasText(/^easily apply$/i)))) return native;
-    if (platform === "glassdoor" && button && /^easy apply$/i.test(label)) return native;
+      (button && /^apply now$/i.test(label) && hasText(/^easily apply$/i)))) return verifiedNativeForm ? native : unknown("native_application_form_unverified");
+    if (platform === "glassdoor" && button && /^easy apply$/i.test(label)) return verifiedNativeForm ? native : unknown("native_application_form_unverified");
   }
   return unknown("insufficient_route_evidence");
 }

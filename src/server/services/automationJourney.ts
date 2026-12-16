@@ -1,5 +1,6 @@
 import { query } from "@/server/db/neon";
 import type { JourneyDetailValue, JourneyEntry, TicketJourney } from "@/lib/automationJourneyTypes";
+import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 
 // Read-only. Each source is read in its own try/catch so a missing table (or one
 // bad query) only removes that source. Nothing selected here is a secret, an
@@ -84,9 +85,19 @@ export async function buildTicketJourney(applicationId: string): Promise<TicketJ
   const appRows = await query<{
     id: string; app_number: number | null; candidate_id: string; candidate_name: string | null;
     job_title: string | null; company: string | null; stage: string | null;
+    listing_platform_id: string | null; listing_platform_status: string | null; listing_platform_source: string | null;
+    application_platform_id: string | null; application_platform_status: string | null;
+    source_url: string | null; apply_url: string | null; is_active: boolean | null;
+    application_route: TicketJourney["application"]["applicationRoute"];
     applied_at: Date | string | null; ae_applied_at: Date | string | null;
   }>(
     `SELECT a.id, a.app_number, a.candidate_id, c.name AS candidate_name, j.title AS job_title, j.company,
+            to_jsonb(j)->>'listing_platform_id' AS listing_platform_id,
+            to_jsonb(j)->>'listing_platform_status' AS listing_platform_status,
+            to_jsonb(j)->>'listing_platform_source' AS listing_platform_source,
+            to_jsonb(j)->>'application_platform_id' AS application_platform_id,
+            to_jsonb(j)->>'application_platform_status' AS application_platform_status,
+            j.source_url,j.apply_url,j.is_active, ${jobApplicationRouteProjectionSql("j")} AS application_route,
             COALESCE(a.application_stage, a.ae_stage) AS stage, a.applied_at, a.ae_applied_at
        FROM applications a
        LEFT JOIN candidates c ON c.id = a.candidate_id
@@ -328,7 +339,12 @@ export async function buildTicketJourney(applicationId: string): Promise<TicketJ
   entries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.order - b.order || a.seq - b.seq);
   return {
     application: { id: app.id, appNumber: app.app_number ?? null, candidateId: app.candidate_id,
-      candidateName: app.candidate_name ?? null, jobTitle: app.job_title ?? null, company: app.company ?? null, stage: app.stage ?? null },
+      candidateName: app.candidate_name ?? null, jobTitle: app.job_title ?? null, company: app.company ?? null,
+      listingPlatformId: app.listing_platform_id, listingPlatformStatus: app.listing_platform_status,
+      listingPlatformSource: app.listing_platform_source, applicationPlatformId: app.application_platform_id,
+      applicationPlatformStatus: app.application_platform_status, sourceUrl: app.source_url, applyUrl: app.apply_url,
+      isActive: app.is_active ?? undefined, applicationRoute: app.application_route, applicationRoutesEnabled: jobApplicationRoutesEnabled(),
+      stage: app.stage ?? null },
     reachedReadyAt,
     entries: entries.map(({ order: _o, seq: _s, ...entry }) => entry),
     missing: [...missing].sort(),

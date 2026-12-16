@@ -1,0 +1,70 @@
+import { NextResponse } from "next/server";
+import { requireCurrentUser } from "@/lib/auth";
+import { query, queryOne } from "@/server/db/neon";
+import { PORTAL_BEHAVIOR_IDS, PortalCoverageError } from "@/server/services/portalCoverageService";
+import { assertPortalCoverageSameOrigin, readPortalCoverageJson } from "@/server/services/portalCoverageHttp";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request, { params }: { params: { id: string } }) {
+  const { context, response } = await requireCurrentUser(["admin"]);
+  if (response) return response;
+  try {
+    assertPortalCoverageSameOrigin(request);
+    if (!/^[a-f0-9-]{36}$/i.test(params.id)) throw new PortalCoverageError(400,"Invalid profile ID");
+    const body = await readPortalCoverageJson(request);
+    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(k => !["behaviors","changeSummary","stepFingerprints","captureId"].includes(k)) ||
+        !Array.isArray(body.behaviors) || body.behaviors.length<1 || body.behaviors.length > 32 || body.behaviors.some((id: unknown) => !PORTAL_BEHAVIOR_IDS.includes(id as never)) ||
+        typeof body.changeSummary !== "string" || !body.changeSummary.trim() || body.changeSummary.length > 500 ||
+        !Array.isArray(body.stepFingerprints) || body.stepFingerprints.length < 1 || body.stepFingerprints.length > 20 ||
+        body.stepFingerprints.some((fp:unknown)=>typeof fp!=="string"||!/^[a-f0-9]{64}$/.test(fp)) ||
+        typeof body.captureId!=="string"||!/^[a-f0-9-]{36}$/i.test(body.captureId)) {
+      throw new PortalCoverageError(400,"Invalid typed portal playbook draft");
+    }
+    const profile = await queryOne<{origin:string;route_prefix:string}>(`SELECT origin,route_prefix FROM portal_profiles WHERE id=$1::uuid AND status<>'retired'`,[params.id]);
+    if(!profile)throw new PortalCoverageError(404,"Portal profile not found or retired");
+    const capture=await queryOne<{step_form_fingerprints:string[]}>(`SELECT step_form_fingerprints FROM portal_step_fingerprint_captures
+      WHERE id=$3::uuid AND source IN ('synthetic_sandbox','attended_capture') AND status='approved' AND origin=$1 AND route_prefix=$2`,[profile.origin,profile.route_prefix,body.captureId]);
+    if(!capture||JSON.stringify(capture.step_form_fingerprints)!==JSON.stringify(body.stepFingerprints))throw new PortalCoverageError(409,"Bind drafts to an approved capture for this exact origin and route scope");
+    const result = await queryOne<{id:string;version:number}>(`INSERT INTO portal_playbook_versions(profile_id,version,behaviors,step_form_fingerprints,capture_id,change_summary,created_by)
+      SELECT p.id,COALESCE(max(b.version),0)+1,$2::text[],$3::text[],$4::uuid,$5,$6::uuid
+      FROM portal_profiles p LEFT JOIN portal_playbook_versions b ON b.profile_id=p.id
+      WHERE p.id=$1::uuid AND p.status<>'retired' GROUP BY p.id RETURNING id,version`,
+      [params.id,body.behaviors,body.stepFingerprints,body.captureId,body.changeSummary.trim(),context.user.id]);
+    if (!result) throw new PortalCoverageError(404,"Portal profile not found or retired");
+    return NextResponse.json({ playbook: result }, { status: 201 });
+  } catch (error) {
+    const status = error instanceof PortalCoverageError ? error.status : 409;
+    return NextResponse.json({ error: error instanceof PortalCoverageError ? error.message : "Could not create playbook" }, { status });
+  }
+}
+
+export async function PATCH(request: Request, { params }: { params: { id: string } }) {
+  const { context, response } = await requireCurrentUser(["admin"]);
+  if (response) return response;
+  try {
+    assertPortalCoverageSameOrigin(request);
+    const body = await readPortalCoverageJson(request);
+    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(k => k !== "playbookId") ||
+        typeof body.playbookId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.playbookId)) throw new PortalCoverageError(400,"Invalid playbook approval");
+    const approved = await queryOne(`WITH candidate AS MATERIALIZED (
+        SELECT b.id,b.profile_id,b.version FROM portal_playbook_versions b JOIN portal_profiles p ON p.id=b.profile_id
+         WHERE p.id=$1::uuid AND b.id=$2::uuid AND p.status<>'retired' AND b.status='draft'
+           AND cardinality(b.step_form_fingerprints) BETWEEN 1 AND 20 AND b.capture_id IS NOT NULL
+      ), retired AS (
+        UPDATE portal_playbook_versions b SET status='retired'
+         WHERE b.profile_id=$1::uuid AND b.status='approved' AND b.id<>$2::uuid AND EXISTS(SELECT 1 FROM candidate) RETURNING b.id
+      ), promoted AS (
+        UPDATE portal_playbook_versions b SET status='approved',approved_by=$3::uuid,approved_at=now()
+          FROM candidate c WHERE b.id=c.id RETURNING b.id,b.profile_id,b.version
+      ), current_profile AS (
+        UPDATE portal_profiles p SET status='approved',active_playbook_version=b.version,approved_by=$3::uuid,approved_at=now(),updated_at=now()
+          FROM promoted b WHERE p.id=b.profile_id RETURNING p.id
+      ) SELECT id FROM current_profile`,[params.id,body.playbookId,context.user.id]);
+    if (!approved) throw new PortalCoverageError(404,"Draft playbook not found or missing reviewed step fingerprints");
+    return NextResponse.json({ approved: true });
+  } catch (error) {
+    const status = error instanceof PortalCoverageError ? error.status : 409;
+    return NextResponse.json({ error: error instanceof PortalCoverageError ? error.message : "Could not approve playbook" }, { status });
+  }
+}

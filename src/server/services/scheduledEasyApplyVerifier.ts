@@ -30,9 +30,10 @@ export async function runScheduledEasyApplyVerification() {
       browser ??= await puppeteer.launch(binding);
       const result = await inspectScheduledEasyApplyPosting(browser, check.postingUrl, check.postingKey, availableOrigins)
         .catch(() => ({ mode: "unknown" as const, reason: "posting_inspection_failed" }));
-      const saved = await recordEasyApplyRecheck(scheduledLeaseOwner, {
-        jobId: check.jobId, leaseId: check.leaseId, postingKey: check.postingKey, ...result,
-      }, allowed);
+        const saved = await recordEasyApplyRecheck(scheduledLeaseOwner, {
+          jobId: check.jobId, leaseId: check.leaseId, postingKey: check.postingKey, ...result,
+          ...(process.env.JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED === "true" ? { evidenceSource: "background_verifier" as const } : {}),
+        }, allowed);
       if (saved.accepted) {
         totals.checked++;
         totals[result.mode]++;

@@ -1,4 +1,5 @@
 const postingSource = "COALESCE(NULLIF(BTRIM(j.apply_url), ''), BTRIM(j.source_url))";
+const canonicalPostingSource = "COALESCE(NULLIF(BTRIM(j.source_url), ''), BTRIM(j.apply_url))";
 const postingBase = "https://www.linkedin.com/jobs/view/";
 // A title slug can change. Only the final numeric ID identifies the posting.
 const titleSlug = '(?:(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*-)?';
@@ -28,6 +29,12 @@ export function manualBrowserQueueJobUrl(value: string | null | undefined): stri
 export const BROWSER_QUEUE_JOB_URL_SQL = `(CASE WHEN octet_length(${postingSource}) <= ${maxPostingLength} THEN
   CASE WHEN NOT (${postingSource} COLLATE "C" ~ '${slugPath}' AND ${postingSource} COLLATE "C" ~* '${alternateTarget}')
     THEN '${postingBase}' || substring(${postingSource} COLLATE "C" FROM '${postingPattern}') END
+END)`;
+
+/** Canonical-route reads bind identity to the original source posting first. */
+export const CANONICAL_BROWSER_QUEUE_JOB_URL_SQL = `(CASE WHEN octet_length(${canonicalPostingSource}) <= ${maxPostingLength} THEN
+  CASE WHEN NOT (${canonicalPostingSource} COLLATE "C" ~ '${slugPath}' AND ${canonicalPostingSource} COLLATE "C" ~* '${alternateTarget}')
+    THEN '${postingBase}' || substring(${canonicalPostingSource} COLLATE "C" FROM '${postingPattern}') END
 END)`;
 
 export function browserQueueJobUrl(value: string | null | undefined): string | null {

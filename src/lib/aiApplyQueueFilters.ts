@@ -1,4 +1,5 @@
 import { SUBMISSION_UUID } from "./submissionRecords";
+import { JOB_PLATFORM_REGISTRY } from "./jobPlatformClassifier";
 
 export const aiApplyTimelineOptions = [
   ["", "Any time"], ["24h", "Last 1 day"], ["2d", "Last 2 days"], ["3d", "Last 3 days"],
@@ -19,7 +20,16 @@ export const aiApplySourceOptions = [
   ["site", "Other website"], ["other", "No posting link"],
 ] as const;
 
-const options = { timeline: aiApplyTimelineOptions, action: aiApplyActionOptions, source: aiApplySourceOptions } as const;
+export const aiApplyPlatformOptions = [["", "All platforms"], ["__unknown__", "Platform unknown (legacy rows)"],
+  ...JOB_PLATFORM_REGISTRY.map((platform) => [platform.key, platform.label] as const)] as const;
+export const aiApplyRouteStatusOptions = [["", "All application routes"], ["verified", "Verified route"],
+  ["unresolved", "Route unresolved"], ["review", "Route under review"], ["stale", "Route stale"],
+  ["closed", "Application closed"], ["unknown", "No route recorded"]] as const;
+export const aiApplyDestinationPlatformOptions = [["", "All destination platforms"], ["__unknown__", "Destination unknown"],
+  ...JOB_PLATFORM_REGISTRY.map((platform) => [platform.key, platform.label] as const)] as const;
+
+const options = { timeline: aiApplyTimelineOptions, action: aiApplyActionOptions, source: aiApplySourceOptions, platform: aiApplyPlatformOptions,
+  routeStatus: aiApplyRouteStatusOptions, destinationPlatform: aiApplyDestinationPlatformOptions } as const;
 const maximumSearchLength = 200;
 
 function optionValue<T extends string>(choices: readonly (readonly [T, string])[], requested: string | null): T | "" {
@@ -33,11 +43,17 @@ export function parseAiApplyQueueFilters(params: URLSearchParams) {
     timeline: optionValue(options.timeline, params.get("timeline")),
     action: optionValue(options.action, params.get("action")),
     source: optionValue(options.source, params.get("source")),
+    platform: optionValue(options.platform, params.get("platform")),
+    routeStatus: optionValue(options.routeStatus, params.get("routeStatus")),
+    destinationPlatform: optionValue(options.destinationPlatform, params.get("destinationPlatform")),
     search: (params.get("search") ?? "").trim().slice(0, maximumSearchLength),
   };
 }
 
-export type AiApplyQueueFilters = ReturnType<typeof parseAiApplyQueueFilters>;
+// Snapshot filters predate the platform facet; keep the new field optional so
+// existing reset-all callers/cursors can omit the default empty value.
+export type AiApplyQueueFilters = Omit<ReturnType<typeof parseAiApplyQueueFilters>, "platform" | "routeStatus" | "destinationPlatform"> &
+  { platform?: string; routeStatus?: string; destinationPlatform?: string };
 
 export function invalidAiApplyQueueFilters(params: URLSearchParams) {
   const candidates = params.getAll("candidateId");

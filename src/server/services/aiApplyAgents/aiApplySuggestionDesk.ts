@@ -17,13 +17,21 @@ export interface AiApplyDeskSuggestion {
   candidate_name: string;
   job_title: string;
   company_name: string;
+  listing_platform_id: string | null;
+  listing_platform_status: string | null;
+  listing_platform_source: string | null;
+  application_platform_id: string | null;
+  application_platform_status: string | null;
 }
 
 export async function listAiApplySuggestionDesk(viewerId: string, canManage: boolean): Promise<AiApplyDeskSuggestion[]> {
   return query<AiApplyDeskSuggestion>(
     `SELECT s.id::text, s.automation_id, a.label AS agent_label, s.kind, s.status, s.payload, s.evidence,
             s.created_at::text, s.application_id::text, s.candidate_id::text, c.name AS candidate_name,
-            app.app_number, j.title AS job_title, j.company AS company_name
+            app.app_number, j.title AS job_title, j.company AS company_name,
+            to_jsonb(j)->>'listing_platform_id' AS listing_platform_id,to_jsonb(j)->>'listing_platform_status' AS listing_platform_status,
+            to_jsonb(j)->>'listing_platform_source' AS listing_platform_source,to_jsonb(j)->>'application_platform_id' AS application_platform_id,
+            to_jsonb(j)->>'application_platform_status' AS application_platform_status
        FROM ai_apply_agent_suggestions s
        JOIN ai_automations a ON a.id=s.automation_id
        JOIN applications app ON app.id=s.application_id

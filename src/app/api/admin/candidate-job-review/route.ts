@@ -41,6 +41,11 @@ export async function GET(request: NextRequest) {
     const items = await query<any>(
         `SELECT q.id, q.source, q.candidate_id, c.name AS candidate_name,
                 q.job_id, j.title AS job_title, j.company, j.apply_url,
+                to_jsonb(j)->>'listing_platform_id' AS listing_platform_id,
+                to_jsonb(j)->>'listing_platform_status' AS listing_platform_status,
+                to_jsonb(j)->>'listing_platform_source' AS listing_platform_source,
+                to_jsonb(j)->>'application_platform_id' AS application_platform_id,
+                to_jsonb(j)->>'application_platform_status' AS application_platform_status,
                 q.base_resume_id, br.name AS base_resume_name,
                 q.alternate_resumes, q.ats_score, q.ai_status, q.ai_tier, q.ai_score,
                 q.ai_reason, q.ai_failure_reason, q.hard_gates, q.status, q.priority,

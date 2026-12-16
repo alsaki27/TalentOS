@@ -15,6 +15,8 @@ import { CustomInterviewForm } from "./CustomInterviewHub";
 import { InterviewStageCard, StageEditor } from "./ApplicationInterviewStageCard";
 import ApplicationPreparationFiles, { requestJson } from "./ApplicationPreparationFiles";
 import styles from "./CandidateApplicationWorkspace.module.css";
+import { JobPlatformBadge } from "@/components/JobPlatformBadge";
+import { JobPostingLinks } from "@/app/ai-apply-queue/AiApplyActivity";
 
 const statuses = ["assigned", "stacked", "in_progress", "applied", "interview", "offer", "rejected", "withdrawn"];
 const activityLabels: Record<string, string> = {
@@ -205,6 +207,7 @@ export default function CandidateApplicationWorkspace({ candidateId, application
             <p>{application.candidate_name}{application.app_number ? " · A#" + application.app_number : ""}</p>
             <h1>{application.job_title || "Application"}</h1>
             <p>{[application.company_name, application.location].filter(Boolean).join(" · ")}</p>
+            <JobPlatformBadge job={application} compact />
           </div>
           <span className="badge">{applicationStageLabel(stage)}</span>
         </div>
@@ -217,7 +220,12 @@ export default function CandidateApplicationWorkspace({ candidateId, application
           {(application.job_id || jobUrl || companyUrl) && <section className={styles.applicationLinkGroup} aria-label="Job links">
             <h3>Job</h3><div className={styles.actions}>
               {application.job_id && <Link className={styles.linkButton} href={"/jobs/" + application.job_id}><BriefcaseBusiness size={14} /> Job record</Link>}
-              {jobUrl && <a className={styles.linkButton} href={jobUrl} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Job posting</a>}
+              {(jobUrl || application.application_routes_enabled) && <JobPostingLinks job={{ id: application.job_id ?? undefined,
+                source: application.job_source ?? undefined, source_url: application.source_url ?? undefined,
+                apply_url: application.job_apply_url ?? undefined, listing_platform_id: application.listing_platform_id,
+                listing_platform_status: application.listing_platform_status, listing_platform_source: application.listing_platform_source,
+                application_platform_id: application.application_platform_id, application_platform_status: application.application_platform_status,
+                application_route: application.application_route, application_routes_enabled: application.application_routes_enabled }} compact />}
               {companyUrl && <a className={styles.linkButton} href={companyUrl} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Company website</a>}
             </div>
           </section>}
@@ -273,6 +281,7 @@ export default function CandidateApplicationWorkspace({ candidateId, application
               <div><dt>Location</dt><dd>{application.location ? <><MapPin size={13} /> {application.location}</> : "Not recorded"}</dd></div>
               <div><dt>Job ID</dt><dd>{shortId(application.job_id)}</dd></div>
               <div><dt>Source</dt><dd>{application.job_source?.replace(/[_-]+/g, " ") || "Not recorded"}</dd></div>
+              <div><dt>Job platform</dt><dd><JobPlatformBadge job={application} compact /></dd></div>
               <div><dt>Status</dt><dd>{applicationStageLabel(stage)}</dd></div>
               <div><dt>Applied</dt><dd>{dateLabel(application.applied_at)}</dd></div>
               <div><dt>Application logged</dt><dd>{dateLabel(application.created_at)}</dd></div>

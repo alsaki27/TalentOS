@@ -3,6 +3,7 @@ import { detectJobEligibilityRestrictions } from "@/lib/jobEligibilityRestrictio
 import { checkIdempotencyKey, checkRequiredHeaders, authenticateExtension, extensionError, EXTENSION_SCOPES, withExtensionCors } from "@/lib/extensionAuth";
 import { createJob } from "@/server/repositories/jobsRepository";
 import { recordCapturedApplyRoute } from "@/server/repositories/jobEasyApplyRepository";
+import { recordJobSourceObservation } from "@/server/repositories/jobApplicationRouteRepository";
 import { query, queryOne } from "@/server/db/neon";
 import { getExtensionCandidateResumeOptions, listExtensionCandidates, validateExtensionResumeMatch } from "@/server/services/extensionJobMatchService";
 import { recordExtensionActivity } from "@/server/services/extensionActivityService";
@@ -385,10 +386,14 @@ export const POST = withExtensionCors(async (request) => {
       identityUrls: Array.isArray(body.identityUrls) ? body.identityUrls.filter((x): x is string => typeof x === "string") : [],
       signals: Array.isArray(body.signals) ? body.signals.filter((x): x is string => typeof x === "string") : null,
       isRemote: typeof body.isRemote === "boolean" ? body.isRemote : null,
+      sourcePageVerified: true,
     });
     const captured = outcome.status === "duplicate" ? outcome.existing : outcome.job;
     const { job: resolved, jobStatus } = await resolveJobCaptureTarget(captured.id);
     const job = resolved ?? captured;
+    const sourceObservation = job.id === captured.id && outcome.sourceObservationId
+      ? { id: outcome.sourceObservationId }
+      : await recordJobSourceObservation(job.id, body.sourceUrl?.trim() || body.applyUrl.trim(), "extension", true);
     const duplicate = outcome.status === "duplicate" || jobStatus.redirected;
     const applyCheck = await recordCapturedApplyRoute(job.id, auth.key.owner_user_id, body.applyRoute, [body.applyUrl, body.sourceUrl]);
 
@@ -403,6 +408,7 @@ export const POST = withExtensionCors(async (request) => {
 
     return NextResponse.json({
       jobId: job.id,
+      sourceObservationId: sourceObservation?.id ?? outcome.sourceObservationId ?? null,
       duplicate,
       jobStatus,
       job: { title: job.title, company: job.company },
