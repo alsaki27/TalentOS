@@ -1,7 +1,8 @@
 # Job application route release checklist
 
-This checklist does not authorize production work. Keep both web switches and
-all Windows worker route flags off until the checkpoints below are approved.
+This checklist does not authorize production work. Keep route observation,
+route dispatch, and managed-playbook web switches off, along with all Windows
+route and playbook flags, until the checkpoints below are approved.
 Connector allowlists and old row counts do not prove which migrations are live;
 check the target database catalog directly and recalculate current counts.
 
