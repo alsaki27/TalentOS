@@ -9,6 +9,7 @@ import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyLatestAc
 import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { aiApplyJobSourceSql, aiApplyQueueFilterSql } from "./aiApplyQueueFiltersSql";
 import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
+import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 import { approvedPdfArchiveSql } from "./applicationResumeExportsRepository";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
 import { query, queryOne, execute, sql } from "@/server/db/neon";
@@ -199,6 +200,8 @@ export interface ListApplicationsQuery {
   workMode?: string;
   /** Filter by canonical listing/destination platform; __unknown__ selects legacy null rows. */
   platform?: string;
+  routeStatus?: string;
+  destinationPlatform?: string;
   /** Resume-QC filter, scoped to applications currently in AI or AE review. */
   qcStatus?: string;
 }
@@ -751,6 +754,20 @@ export async function listApplicationQueue(
   const platformFilter = platformFilterParam === null ? "" : `AND (
     ($${platformFilterParam} = '__unknown__' AND j.listing_platform_id IS NULL AND j.application_platform_id IS NULL) OR
     (j.listing_platform_id = $${platformFilterParam} OR j.application_platform_id = $${platformFilterParam}))`;
+  const routeProjection = jobApplicationRouteProjectionSql("j");
+  const routeFilters: string[] = [];
+  if (queryParams.routeStatus) {
+    if (!jobApplicationRoutesEnabled()) routeFilters.push("FALSE");
+    else if (queryParams.routeStatus === "closed") routeFilters.push(`(${routeProjection}->>'routeKind')='closed'`);
+    else if (queryParams.routeStatus === "unknown") routeFilters.push(`(${routeProjection}->>'routeKind')='unknown'`);
+    else routeFilters.push(`(${routeProjection}->>'destinationStatus')=$${params.push(queryParams.routeStatus)}::text`);
+  }
+  if (queryParams.destinationPlatform) {
+    if (!jobApplicationRoutesEnabled()) routeFilters.push(queryParams.destinationPlatform === "__unknown__" ? "TRUE" : "FALSE");
+    else if (queryParams.destinationPlatform === "__unknown__") routeFilters.push(`(${routeProjection}->>'destinationPlatform') IS NULL`);
+    else routeFilters.push(`(${routeProjection}->>'destinationPlatform')=$${params.push(queryParams.destinationPlatform)}::text`);
+  }
+  const routeFilter = routeFilters.length ? `AND (${routeFilters.join(" AND ")})` : "";
   const aiApplyFilter = aiEnabled && aiView && queryParams.aiApplyFilters
     ? aiApplyQueueFilterSql(queryParams.aiApplyFilters, params) : "";
   // The selected view determines which event the Activity window measures.
@@ -784,6 +801,7 @@ export async function listApplicationQueue(
     ${ticketFilter}
     ${aiApplyFilter}
     ${platformFilter}
+    ${routeFilter}
     ${aiEnabled ? aiView ? "AND ai_state.status IS NOT NULL" : `AND NOT (${aiApplyOwnsTicket})` : aiView ? "AND FALSE" : ""}
     AND
     (NOT (${lifecycleStage} = ANY($1))${aiEnabled && !aiView ?
@@ -858,7 +876,7 @@ export async function listApplicationQueue(
       a.ae_reviewed_by_user_id, a.ae_reviewed_by_name, a.ae_reviewed_at,
       a.ae_applied_by_user_id, a.ae_applied_by_name, a.ae_applied_at,
       jsonb_build_object('id', c.id, 'name', c.name, 'status', c.status, 'pipeline_stage', c.pipeline_stage, 'email', c.email, 'phone', c.phone, 'resume_url', c.resume_url, 'resume_filename', c.resume_filename, 'candidate_number', c.candidate_number, 'avatar_url', c.avatar_url) as candidates,
-      jsonb_build_object('id', j.id, 'title', j.title, 'company', j.company, 'location', j.location, 'is_active', j.is_active, 'source_url', j.source_url, 'apply_url', j.apply_url, 'job_category', j.job_category, 'category_relevance_score', j.category_relevance_score, 'job_number', j.job_number, 'eligibility_restricted', j.eligibility_restricted, 'requires_citizenship', j.requires_citizenship, 'citizenship_countries', j.citizenship_countries, 'export_control_restricted', j.export_control_restricted, 'eligibility_restriction_evidence', j.eligibility_restriction_evidence, 'easy_apply', ${easyApplyCheck}, 'listing_platform_id', to_jsonb(j)->>'listing_platform_id', 'listing_platform_source', to_jsonb(j)->>'listing_platform_source', 'listing_platform_status', to_jsonb(j)->>'listing_platform_status', 'application_platform_id', to_jsonb(j)->>'application_platform_id', 'application_platform_status', to_jsonb(j)->>'application_platform_status'${aiView ? `, 'source', ${aiApplyJobSourceSql}` : ""}) as jobs,
+      jsonb_build_object('id', j.id, 'title', j.title, 'company', j.company, 'location', j.location, 'is_active', j.is_active, 'source_url', j.source_url, 'apply_url', j.apply_url, 'job_category', j.job_category, 'category_relevance_score', j.category_relevance_score, 'job_number', j.job_number, 'eligibility_restricted', j.eligibility_restricted, 'requires_citizenship', j.requires_citizenship, 'citizenship_countries', j.citizenship_countries, 'export_control_restricted', j.export_control_restricted, 'eligibility_restriction_evidence', j.eligibility_restriction_evidence, 'easy_apply', ${easyApplyCheck}, 'listing_platform_id', to_jsonb(j)->>'listing_platform_id', 'listing_platform_source', to_jsonb(j)->>'listing_platform_source', 'listing_platform_status', to_jsonb(j)->>'listing_platform_status', 'application_platform_id', to_jsonb(j)->>'application_platform_id', 'application_platform_status', to_jsonb(j)->>'application_platform_status', 'application_routes_enabled', ${jobApplicationRoutesEnabled()}, 'application_route', ${jobApplicationRouteProjectionSql("j")}${aiView ? `, 'source', ${aiApplyJobSourceSql}` : ""}) as jobs,
       w.status as workflow_status,
       w.id as workflow_id,
       w.current_stage as workflow_stage,

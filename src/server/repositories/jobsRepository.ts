@@ -6,6 +6,7 @@ import { computeApplyLinkFingerprint } from "@/lib/jobUrlFingerprint";
 import { computeContentIdentityKey, computeTitleLocationKey } from "@/lib/jobContentIdentity";
 import { detectJobEligibilityRestrictions } from "@/lib/jobEligibilityRestrictions";
 import { classifyJobPlatforms, isKnownJobPlatform } from "@/lib/jobPlatformClassifier";
+import { findJobSourceObservation, recordJobSourceObservation, recordJobSourceObservationsBatch } from "@/server/repositories/jobApplicationRouteRepository";
 import {
   checkJobDuplicate,
   checkJobDuplicatesBatch,
@@ -42,6 +43,8 @@ export interface JobCaptureMeta {
   /** Provenance of the extracted company ("og:site_name" / "title:last" are untrustworthy). */
   signals?: string[] | null;
   isRemote?: boolean | null;
+  /** Set only by a trusted full-posting capture path, never from identityUrls. */
+  sourcePageVerified?: boolean;
 }
 
 /**
@@ -315,8 +318,8 @@ export async function findJobById(id: string): Promise<JobRow | null> {
 // carries the existing job it matched by apply-link fingerprint, for the
 // caller to build a clear rejection message from (see jobDuplicateNotify.ts).
 export type CreateJobOutcome =
-  | { status: "created"; job: JobRow }
-  | { status: "duplicate"; existing: JobDuplicateMatch; fingerprint: string };
+  | { status: "created"; job: JobRow; sourceObservationId?: string | null }
+  | { status: "duplicate"; existing: JobDuplicateMatch; fingerprint: string; sourceObservationId?: string | null };
 
 function isUniqueViolation(err: any): boolean {
   return err?.code === "23505";
@@ -684,7 +687,10 @@ export async function createJob(
   // TIER 1 + 2 - exact identity. Blocks the insert: an apply-link fingerprint or
   // a shared per-posting/requisition id is authoritative, not a guess.
   const check = await checkJobDuplicate({ applyUrl, sourceUrl, identityUrls });
-  if (check.isDuplicate) return { status: "duplicate", existing: check.existing, fingerprint: check.fingerprint };
+  if (check.isDuplicate) {
+    const sourceObservation = await recordJobSourceObservation(check.existing.id, sourceUrl || applyUrl, String(row.source ?? "unknown"), meta?.sourcePageVerified === true);
+    return { status: "duplicate", existing: check.existing, fingerprint: check.fingerprint, sourceObservationId: sourceObservation?.id ?? null };
+  }
 
   const enrichedRow: Record<string, unknown> = withJobPlatformClassification({ ...row });
   stampIdentityKeys(enrichedRow, meta);
@@ -713,11 +719,20 @@ export async function createJob(
       new Map([[result.id, [applyUrl, sourceUrl, ...identityUrls]]]),
       new Map([[result.id, score]])
     );
-    return { status: "created", job: result };
+    let sourceObservation = sourceUrl || applyUrl
+      ? await findJobSourceObservation(result.id, String(sourceUrl || applyUrl))
+      : null;
+    if (meta?.sourcePageVerified && sourceUrl) {
+      sourceObservation = await recordJobSourceObservation(result.id, sourceUrl, String(row.source ?? "unknown"), true);
+    }
+    return { status: "created", job: result, sourceObservationId: sourceObservation?.id ?? null };
   } catch (err: any) {
     if (isUniqueViolation(err)) {
       const recheck = await checkJobDuplicate({ applyUrl, sourceUrl, identityUrls });
-      if (recheck.isDuplicate) return { status: "duplicate", existing: recheck.existing, fingerprint: recheck.fingerprint };
+      if (recheck.isDuplicate) {
+        const sourceObservation = await recordJobSourceObservation(recheck.existing.id, sourceUrl || applyUrl, String(row.source ?? "unknown"), meta?.sourcePageVerified === true);
+        return { status: "duplicate", existing: recheck.existing, fingerprint: recheck.fingerprint, sourceObservationId: sourceObservation?.id ?? null };
+      }
     }
     throw err;
   }
@@ -732,7 +747,7 @@ export async function createJob(
  */
 export async function createJobs(rows: Record<string, any>[]): Promise<{
   inserted: JobRow[];
-  duplicates: { input: Record<string, any>; existing: JobDuplicateMatch; fingerprint: string }[];
+  duplicates: { input: Record<string, any>; existing: JobDuplicateMatch; fingerprint: string; sourceObservationId?: string | null }[];
 }> {
   if (rows.length === 0) return { inserted: [], duplicates: [] };
 
@@ -740,7 +755,7 @@ export async function createJobs(rows: Record<string, any>[]): Promise<{
     rows.map((r) => ({ applyUrl: r.apply_url ?? null, sourceUrl: r.source_url ?? null }))
   );
 
-  const duplicates: { input: Record<string, any>; existing: JobDuplicateMatch; fingerprint: string }[] = [];
+  const duplicates: { input: Record<string, any>; existing: JobDuplicateMatch; fingerprint: string; sourceObservationId?: string | null }[] = [];
   const toInsert: Record<string, any>[] = [];
   // Same-batch collisions (two rows in this one import sharing a fingerprint,
   // neither matching anything already in `jobs`) are deliberately not
@@ -766,6 +781,12 @@ export async function createJobs(rows: Record<string, any>[]): Promise<{
     }
     toInsert.push({ ...row, apply_link_fingerprint: check.fingerprint });
   });
+
+  await recordJobSourceObservationsBatch(duplicates.map(({ input, existing }) => ({
+    jobId: existing.id,
+    sourceUrl: (input.source_url ?? input.apply_url ?? null) as string | null,
+    sourceChannel: typeof input.source === "string" ? input.source : "unknown",
+  })));
 
   if (toInsert.length === 0) return { inserted: [], duplicates };
 

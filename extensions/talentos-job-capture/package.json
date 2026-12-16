@@ -1,0 +1,9 @@
+{
+  "name": "talentos-job-capture",
+  "version": "1.4.9",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "package": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1"
+  }
+}

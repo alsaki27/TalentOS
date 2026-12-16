@@ -57,6 +57,16 @@ it("includes a selected platform in the reset snapshot scope", async () => {
   expect(reset).toHaveBeenCalledWith("staff-user", null, "ai_apply_attention", filters);
 });
 
+it("carries route facets into the immutable bulk-reset filter snapshot", async () => {
+  const filters = {
+    candidateId: "", timeline: "", action: "needs_attention", source: "",
+    routeStatus: "verified", destinationPlatform: "workday", search: "",
+  };
+  reset.mockResolvedValueOnce({ resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {} });
+  expect((await post("http://localhost", undefined, "ai_apply_attention", filters)).status).toBe(200);
+  expect(reset).toHaveBeenCalledWith("staff-user", null, "ai_apply_attention", filters);
+});
+
 it("rejects malformed filters before selecting any tickets", async () => {
   expect((await post("http://localhost", undefined, "ai_apply_history", { candidateId: "invalid" })).status).toBe(400);
   const duplicateCandidate = new Request(`http://localhost/api/ai-apply-queue/reset-all?candidateId=${candidateId}&candidateId=${candidateId}`, {

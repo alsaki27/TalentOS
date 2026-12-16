@@ -12,6 +12,7 @@ import { createJob } from "@/server/repositories/jobsRepository";
 import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 import { notifyInteractiveDuplicateBlocked } from "@/lib/jobDuplicateNotify";
 import { isKnownJobPlatform } from "@/lib/jobPlatformClassifier";
+import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 
 export const dynamic = "force-dynamic";
 
@@ -103,6 +104,7 @@ export async function GET(req: NextRequest) {
 
   const dataSql = `
     SELECT ${JOB_COLUMNS}, ${easyApplyProjectionSql()} AS easy_apply,
+      ${jobApplicationRouteProjectionSql()} AS application_route,
       COALESCE(
         (SELECT jsonb_agg(
           jsonb_build_object(
@@ -195,13 +197,15 @@ export async function GET(req: NextRequest) {
 
     const shapedWithScores = shaped.map((job: any) => ({
       ...job,
+      application_routes_enabled: jobApplicationRoutesEnabled(),
       match_scores: matchScores.filter((ms) => 
         ms.job_id === job.id && 
         job.applicants.some((a: any) => a.candidate_id === ms.candidate_id)
       ),
     }));
 
-    return NextResponse.json({ jobs: shapedWithScores, total: countRow?.total ?? 0, page, pageSize });
+    return NextResponse.json({ jobs: shapedWithScores, total: countRow?.total ?? 0, page, pageSize,
+      application_routes_enabled: jobApplicationRoutesEnabled() });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

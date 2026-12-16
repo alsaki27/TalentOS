@@ -37,28 +37,38 @@ export function canShowStaffActions(ticket: AiApplyQueueTicket) {
   return ticket.effective_application_stage === "ready_for_application" && !isAppliedTicket(ticket);
 }
 
-type ActivityJob = Pick<NonNullable<AiApplyQueueTicket["jobs"]>, "source" | "source_url" | "apply_url" | "listing_platform_id" |
-  "listing_platform_status" | "listing_platform_source" | "application_platform_id" | "application_platform_status"> & { id?: string };
+type ActivityJob = Pick<NonNullable<AiApplyQueueTicket["jobs"]>, "source" | "source_url" | "apply_url" | "is_active" | "listing_platform_id" |
+  "listing_platform_status" | "listing_platform_source" | "application_platform_id" | "application_platform_status" |
+  "application_route" | "application_routes_enabled"> & { id?: string };
 
 export function JobPostingLinks({ job, compact = false, preferApply = false }: {
   job?: ActivityJob | null;
   compact?: boolean;
   preferApply?: boolean;
 }) {
-  const posting = safeActivityUrl(job?.source_url);
-  const apply = safeActivityUrl(job?.apply_url);
-  const postingHref = posting?.startsWith("/") ? null : posting;
-  const applyHref = apply?.startsWith("/") ? null : apply;
+  const original = safeActivityUrl(job?.source_url?.trim() || job?.apply_url?.trim());
+  const legacyApply = safeActivityUrl(job?.apply_url);
+  const routeEnabled = job?.application_routes_enabled === true;
+  const route = job?.application_route;
+  const application = safeActivityUrl(routeEnabled ? route?.effectiveApplicationUrl : legacyApply);
+  const postingHref = original?.startsWith("/") ? null : original;
+  const applicationHref = application?.startsWith("/") ? null : application;
   const links = preferApply
-    ? [{ href: applyHref, label: "Apply link" }, { href: postingHref, label: "View posting" }]
-    : [{ href: postingHref, label: "View posting" }, { href: applyHref, label: "Apply link" }];
-  if (!postingHref && !applyHref) return null;
+    ? [{ href: applicationHref, label: "Open application" }, { href: postingHref, label: "Original posting" }]
+    : [{ href: postingHref, label: "Original posting" }, { href: applicationHref, label: "Open application" }];
+  if (!postingHref && !applicationHref && (!routeEnabled || !job?.id)) return null;
   const className = compact ? styles.externalLink : styles.control;
   return <div className={styles.postingLinks}>
     {links.map(({ href, label }, index) => href && (index === 0 || href !== links[0].href) ?
       <a key={label} className={className} href={href} target="_blank" rel="noopener noreferrer">
         {label}<ArrowUpRight aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
       </a> : null)}
+    {routeEnabled && !applicationHref && <span className="badge badge-warning" title={route?.verifiedAt ? `Route checked ${new Date(route.verifiedAt).toLocaleString()}` : undefined}>
+      {job?.is_active === false || route?.routeKind === "closed" ? "Application closed" :
+        route?.routeNeedsReview ? "Route needs review" : "Application route unverified"}
+    </span>}
+    {routeEnabled && route?.routeKind === "external" && route.destinationStatus === "verified" && route.destinationPlatform &&
+      <span className="badge badge-neutral">{route.destinationPlatform}</span>}
   </div>;
 }
 

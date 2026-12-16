@@ -1,17 +1,31 @@
 import { isEasyApplyTagsEnabled, type EasyApplyCheck } from "@/lib/easyApply";
+import { jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 import { queryOne } from "@/server/db/neon";
 
 export function effectivePostingKeySql(jobAlias: string): string {
-  return `job_easy_apply_posting_key(coalesce(nullif(btrim(${jobAlias}.apply_url), ''), nullif(btrim(${jobAlias}.source_url), '')))`;
+  // Preserve apply_url-first compatibility until canonical route reads are
+  // explicitly enabled. At cutover, evidence follows the exact original post.
+  const url = jobApplicationRoutesEnabled()
+    ? `coalesce(nullif(btrim(${jobAlias}.source_url), ''), nullif(btrim(${jobAlias}.apply_url), ''))`
+    : `coalesce(nullif(btrim(${jobAlias}.apply_url), ''), nullif(btrim(${jobAlias}.source_url), ''))`;
+  return `job_easy_apply_posting_key(${url})`;
 }
 
 export function easyApplyProjectionSql(jobAlias = "j"): string {
   if (!isEasyApplyTagsEnabled()) return "NULL::jsonb";
+  const sourceKey = effectivePostingKeySql(jobAlias);
+  // Older rows may have been recorded from apply_url-first identity. Keep those
+  // badges readable during the off/default-off compatibility window only.
+  const legacyKey = `job_easy_apply_posting_key(nullif(btrim(${jobAlias}.apply_url),''))`;
+  const keyMatch = jobApplicationRoutesEnabled()
+    ? `eac.posting_key=${sourceKey}`
+    : `(eac.posting_key=${sourceKey} OR eac.posting_key=${legacyKey})`;
   return `(SELECT jsonb_build_object('platform', split_part(eac.posting_key, ':', 1),
             'mode', eac.mode, 'checkedAt', eac.checked_at)
     FROM job_easy_apply_checks eac
-    WHERE eac.job_id = ${jobAlias}.id AND eac.posting_key = ${effectivePostingKeySql(jobAlias)}
-      AND (${jobAlias}.is_active IS TRUE OR eac.mode <> 'native'))`;
+    WHERE eac.job_id = ${jobAlias}.id AND ${keyMatch}
+      AND (${jobAlias}.is_active IS TRUE OR eac.mode <> 'native')
+    ORDER BY CASE WHEN eac.posting_key=${sourceKey} THEN 0 ELSE 1 END LIMIT 1)`;
 }
 
 function parseApplyRoute(value: unknown): { mode: EasyApplyCheck["mode"]; postingUrl: string } | null {

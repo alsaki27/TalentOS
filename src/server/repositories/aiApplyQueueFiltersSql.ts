@@ -1,5 +1,6 @@
 import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { aiApplyLatestActivityAt, aiApplyNeedsAttention } from "./aiApplyQueueProjection";
+import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 
 // Classify the original posting first, falling back to the apply link when a
 // posting link was never saved. Match parsed host suffixes at DNS boundaries.
@@ -60,10 +61,27 @@ export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unkn
   if (filters.platform) {
     if (filters.platform === "__unknown__") {
       where.push("(j.listing_platform_id IS NULL AND j.application_platform_id IS NULL)");
-      return where.filter(Boolean).map(condition => ` AND (${condition})`).join("");
+    } else {
+      const platform = `$${params.push(filters.platform)}::text`;
+      where.push(`(j.listing_platform_id = ${platform} OR j.application_platform_id = ${platform})`);
     }
-    const platform = `$${params.push(filters.platform)}::text`;
-    where.push(`(j.listing_platform_id = ${platform} OR j.application_platform_id = ${platform})`);
+  }
+  if (filters.routeStatus) {
+    if (!jobApplicationRoutesEnabled()) where.push("FALSE");
+    else {
+      const route = jobApplicationRouteProjectionSql("j");
+      if (filters.routeStatus === "closed") where.push(`(${route}->>'routeKind')='closed'`);
+      else if (filters.routeStatus === "unknown") where.push(`(${route}->>'routeKind')='unknown'`);
+      else where.push(`(${route}->>'destinationStatus')=$${params.push(filters.routeStatus)}::text`);
+    }
+  }
+  if (filters.destinationPlatform) {
+    if (!jobApplicationRoutesEnabled()) where.push(filters.destinationPlatform === "__unknown__" ? "TRUE" : "FALSE");
+    else {
+      const route = jobApplicationRouteProjectionSql("j");
+      if (filters.destinationPlatform === "__unknown__") where.push(`(${route}->>'destinationPlatform') IS NULL`);
+      else where.push(`(${route}->>'destinationPlatform')=$${params.push(filters.destinationPlatform)}::text`);
+    }
   }
   return where.filter(Boolean).map(condition => ` AND (${condition})`).join("");
 }

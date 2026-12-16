@@ -10,6 +10,8 @@ import { EasyApplyBadge } from "@/components/EasyApplyBadge";
 import type { EasyApplyCheck } from "@/lib/easyApply";
 import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 import { JOB_PLATFORM_REGISTRY } from "@/lib/jobPlatformClassifier";
+import { JobPostingLinks } from "../../ai-apply-queue/AiApplyActivity";
+import type { ApplicationRouteProjection } from "@/lib/aiApplyQueueDisplay";
 
 interface Applicant {
   application_id: string;
@@ -33,6 +35,8 @@ interface JobDetail {
   listing_platform_source?: string | null;
   application_platform_id?: string | null;
   application_platform_status?: string | null;
+  application_route?: ApplicationRouteProjection | null;
+  application_routes_enabled?: boolean;
   role_tier: string | null;
   salary_range: string | null;
   source_url: string | null;
@@ -453,16 +457,7 @@ export default function JobDetailPage() {
             </div>
             
             <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 20, paddingTop: 20, borderTop: "1px solid var(--border)" }}>
-              {job.source_url && (
-                <a href={job.source_url} target="_blank" rel="noreferrer" style={{ display: "block", textAlign: "center", padding: "10px", background: "var(--bg)", border: "1px solid var(--border)", borderRadius: "6px", textDecoration: "none", color: "var(--ink)", fontWeight: 500, transition: "background 0.2s" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--surface)"} onMouseOut={(e) => e.currentTarget.style.background = "var(--bg)"}>
-                  View Original Posting ↗
-                </a>
-              )}
-              {job.apply_url && (
-                <a href={job.apply_url} target="_blank" rel="noreferrer" style={{ display: "block", textAlign: "center", padding: "10px", background: "var(--accent)", color: "white", borderRadius: "6px", textDecoration: "none", fontWeight: 600, transition: "opacity 0.2s" }} onMouseOver={(e) => e.currentTarget.style.opacity = "0.85"} onMouseOut={(e) => e.currentTarget.style.opacity = "1"}>
-                  Apply Now ↗
-                </a>
-              )}
+              <JobPostingLinks job={job} />
             </div>
           </div>
 

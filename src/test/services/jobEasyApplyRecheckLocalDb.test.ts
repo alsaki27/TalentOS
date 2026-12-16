@@ -13,6 +13,7 @@ vi.mock("@/server/db/neon", () => ({
 import { POST } from "@/app/api/extension/v1/easy-apply-rechecks/route";
 import { EXTENSION_SCOPES } from "@/lib/extensionAuth";
 import { easyApplyProjectionSql, recordCapturedApplyRoute } from "@/server/repositories/jobEasyApplyRepository";
+import { RECHECK_RATE_LIMIT_REASON, recordEasyApplyRecheck } from "@/server/services/jobEasyApplyRecheckService";
 
 const url = process.env.AI_APPLY_TICKET_TEST_DB;
 const linkedIn = "https://www.linkedin.com";
@@ -41,7 +42,7 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
     await client.query(`CREATE SCHEMA ${schema}; SET search_path TO ${schema};
       CREATE TABLE profiles(user_id uuid PRIMARY KEY, is_active boolean);
       CREATE TABLE jobs(id uuid PRIMARY KEY, posted_at date, apply_url text, source_url text,
-        is_active boolean DEFAULT true, created_at timestamptz DEFAULT now());
+        source text, is_active boolean DEFAULT true, created_at timestamptz DEFAULT now());
       CREATE TABLE applications(job_id uuid, candidate_id uuid, status text, application_stage text, source_type text);
       CREATE INDEX applications_job_idx ON applications(job_id);
       CREATE TABLE extension_api_keys(id uuid PRIMARY KEY, key_hash text, label text,
@@ -54,6 +55,8 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
     for (const statement of indexes.replaceAll("public.", `${schema}.`).split(";").filter(statement=>statement.trim())) {
       await client.query(statement);
     }
+    await client.query(await readFile("sql/neon_fixes/189_job_platform_registry.sql", "utf8"));
+    await client.query(await readFile("sql/neon_fixes/191_job_application_routes.sql", "utf8"));
     await client.query("INSERT INTO profiles VALUES ($1, true)", [owner]);
     for (const [token, id, scope, candidate] of [
       [validToken, keyId, EXTENSION_SCOPES.easyApplyRecheck, null],
@@ -413,5 +416,34 @@ describe.skipIf(!url)("Easy Apply recheck route and lease in PostgreSQL", () => 
     } finally {
       vi.stubEnv("EASY_APPLY_RECHECK_ALLOWED_ORIGINS", `${linkedIn},${indeed}`);
     }
+  });
+
+  it("writes trusted native route evidence only under an owned current lease and handles route-mode rate limits", async () => {
+    vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED", "true");
+    const jobId = randomUUID();
+    const exactPosting = `${linkedIn}/jobs/view/765432/`;
+    await client!.query("INSERT INTO jobs(id,source_url,apply_url) VALUES ($1,$2,$2)", [jobId, exactPosting]);
+    const [check] = (await (await post({ ...claim, action: "claim_job", jobId })).json()).checks;
+    expect(check).toMatchObject({ jobId, postingKey: "linkedin:765432", postingUrl: exactPosting });
+    const saved = await recordEasyApplyRecheck(keyId, { jobId, leaseId: check.leaseId, postingKey: check.postingKey,
+      mode: "native", reason: "verified_native_form_on_posting", observationMethod: "verified_native_form_on_posting",
+      evidenceSource: "background_verifier" }, [linkedIn]);
+    expect(saved).toMatchObject({ accepted: true, tagSaved: true, routeRecorded: true, routeOutcome: "accepted", destinationStatus: "verified" });
+    expect((await client!.query("SELECT route_kind,destination_status,observation_method,evidence_source FROM job_application_routes WHERE job_id=$1", [jobId])).rows)
+      .toEqual([{ route_kind: "board_native", destination_status: "verified", observation_method: "verified_native_form_on_posting", evidence_source: "background_verifier" }]);
+
+    const stale = await recordEasyApplyRecheck(keyId, { jobId, leaseId: randomUUID(), postingKey: check.postingKey,
+      mode: "external", reason: "external_apply_link", observationMethod: "route_unresolved", evidenceSource: "background_verifier" }, [linkedIn]);
+    expect(stale.accepted).toBe(false);
+    expect((await client!.query("SELECT route_kind,destination_status FROM job_application_routes WHERE job_id=$1", [jobId])).rows)
+      .toEqual([{ route_kind: "board_native", destination_status: "verified" }]);
+
+    const limitedJob = randomUUID();
+    await client!.query("INSERT INTO jobs(id,source_url,apply_url) VALUES ($1,$2,$2)", [limitedJob, `${linkedIn}/jobs/view/765433/`]);
+    const [limited] = (await (await post({ ...claim, action: "claim_job", jobId: limitedJob })).json()).checks;
+    await expect(recordEasyApplyRecheck(keyId, { jobId: limitedJob, leaseId: limited.leaseId, postingKey: limited.postingKey,
+      mode: "unknown", reason: RECHECK_RATE_LIMIT_REASON, retryAfterSeconds: 90 }, [linkedIn]))
+      .resolves.toMatchObject({ accepted: true, retryAfterSeconds: 90 });
+    expect((await client!.query("SELECT count(*)::int AS count FROM job_application_routes WHERE job_id=$1", [limitedJob])).rows[0].count).toBe(0);
   });
 });

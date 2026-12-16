@@ -27,6 +27,11 @@ export interface TicketJourney {
     listingPlatformSource?: string | null;
     applicationPlatformId?: string | null;
     applicationPlatformStatus?: string | null;
+    sourceUrl?: string | null;
+    applyUrl?: string | null;
+    isActive?: boolean;
+    applicationRoute?: import("./aiApplyQueueDisplay").ApplicationRouteProjection | null;
+    applicationRoutesEnabled?: boolean;
     stage: string | null;
   };
   /** Latest time the ticket reached ready_for_application; null when history does not show it. */

@@ -74,7 +74,7 @@ interface QueueItem {
   pdf_refresh_state?: string | null;
   pdf_refresh_error?: string | null;
   candidates: { id: string; name: string; status?: string; pipeline_stage?: string; email: string | null; phone: string | null; resume_url: string | null; resume_filename: string | null; candidate_number: number | null; avatar_url: string | null } | null;
-  jobs: { id: string; title: string; company: string | null; location: string | null; is_active?: boolean; source_url: string | null; apply_url?: string | null; job_category: string | null; category_relevance_score: number | null; job_number: number | null; eligibility_restricted?: boolean | null; requires_citizenship?: boolean | null; citizenship_countries?: string[] | null; export_control_restricted?: boolean | null; eligibility_restriction_evidence?: string | null; easy_apply?: EasyApplyCheck | null; listing_platform_id?: string | null; listing_platform_status?: string | null; listing_platform_source?: string | null; application_platform_id?: string | null; application_platform_status?: string | null } | null;
+  jobs: { id: string; title: string; company: string | null; location: string | null; is_active?: boolean; source_url: string | null; apply_url?: string | null; job_category: string | null; category_relevance_score: number | null; job_number: number | null; eligibility_restricted?: boolean | null; requires_citizenship?: boolean | null; citizenship_countries?: string[] | null; export_control_restricted?: boolean | null; eligibility_restriction_evidence?: string | null; easy_apply?: EasyApplyCheck | null; listing_platform_id?: string | null; listing_platform_status?: string | null; listing_platform_source?: string | null; application_platform_id?: string | null; application_platform_status?: string | null; application_route?: import("@/lib/aiApplyQueueDisplay").ApplicationRouteProjection | null; application_routes_enabled?: boolean } | null;
   workflow_status?: string | null;
   workflow_id?: string | null;
   workflow_stage?: number | null;
@@ -333,6 +333,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
   const [aiApplyEnabled, setAiApplyEnabled] = useState(false);
   const [linkedInSubmitEnabled, setLinkedInSubmitEnabled] = useState(false);
   const [employerOrigins, setEmployerOrigins] = useState<string[]>([]);
+  const [applicationRoutesEnabled, setApplicationRoutesEnabled] = useState(false);
   const [workerListVersion, setWorkerListVersion] = useState(0);
   const [setupRequested, setSetupRequested] = useState(false);
   const [setupLoaded, setSetupLoaded] = useState(false);
@@ -379,6 +380,8 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
   const [qcStatusFilter, setQcStatusFilter] = useState("");
   const [workModeFilter, setWorkModeFilter] = useState("");
   const [platformFilter, setPlatformFilter] = useState("");
+  const [routeStatusFilter, setRouteStatusFilter] = useState("");
+  const [destinationPlatformFilter, setDestinationPlatformFilter] = useState("");
   const [viewFilter, setViewFilter] = useState<TabView>("all");
   const [candidateFilter, setCandidateFilter] = useState("");
   const [timeWindow, setTimeWindow] = useState("");
@@ -458,6 +461,8 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
     if (qcStatusFilter) p.set("qc_status", qcStatusFilter);
     if (workModeFilter) p.set("work_mode", workModeFilter);
     if (platformFilter) p.set("platform", platformFilter);
+    if (applicationRoutesEnabled && routeStatusFilter) p.set("routeStatus", routeStatusFilter);
+    if (applicationRoutesEnabled && destinationPlatformFilter) p.set("destinationPlatform", destinationPlatformFilter);
     if (viewFilter !== "all") p.set("view", viewFilter);
     if (timeWindow) p.set("time_window", timeWindow);
     if (sort !== DEFAULT_QUEUE_SORT) {
@@ -504,6 +509,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       ]);
       if (requestId !== loadRequestRef.current || currentQuery !== currentQueryRef.current) return;
       setAiApplyEnabled(data.aiApplyEnabled === true);
+      setApplicationRoutesEnabled(data.applicationRoutesEnabled === true);
       setLinkedInSubmitEnabled(data.linkedInBrowserSubmissionEnabled === true);
       setEmployerOrigins(Array.isArray(data.employerSubmissionOrigins) ? data.employerSubmissionOrigins : []);
       const newTotal = data.total ?? 0;
@@ -587,7 +593,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
     return () => { clearInterval(interval); window.removeEventListener("focus", refreshVisibleQueue); };
   }, [aiApplyEnabled]);
 
-  const hasOtherActiveFilters = Boolean(searchInput || candidateFilter || stageFilter || fitScoreFilter || ownerFilter || priorityFilter || reviewFilter || qcStatusFilter || workModeFilter || platformFilter);
+  const hasOtherActiveFilters = Boolean(searchInput || candidateFilter || stageFilter || fitScoreFilter || ownerFilter || priorityFilter || reviewFilter || qcStatusFilter || workModeFilter || platformFilter || routeStatusFilter || destinationPlatformFilter);
   const hasActiveFilters = hasOtherActiveFilters || Boolean(timeWindow) || viewFilter !== "all";
   const activityWindow = QUEUE_ACTIVITY_WINDOWS.find((window) => window.value === timeWindow);
   const activityEvent = viewFilter === "failed" ? "workflow failure time"
@@ -605,6 +611,8 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
     setQcStatusFilter("");
     setWorkModeFilter("");
     setPlatformFilter("");
+    setRouteStatusFilter("");
+    setDestinationPlatformFilter("");
     setTimeWindow("");
     setViewFilter("all");
   }
@@ -632,7 +640,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       .catch(console.error);
   }, []);
 
-  useEffect(() => { load(1); }, [search, candidateFilter, stageFilter, fitScoreFilter, ownerFilter, priorityFilter, reviewFilter, qcStatusFilter, workModeFilter, platformFilter, viewFilter, timeWindow, sort, sortDirection, pageSize]);
+  useEffect(() => { load(1); }, [search, candidateFilter, stageFilter, fitScoreFilter, ownerFilter, priorityFilter, reviewFilter, qcStatusFilter, workModeFilter, platformFilter, routeStatusFilter, destinationPlatformFilter, applicationRoutesEnabled, viewFilter, timeWindow, sort, sortDirection, pageSize]);
 
   // Lightweight live-update: instead of re-fetching the whole queue (which
   // resets scroll/selection and feels like a page reload), poll just the
@@ -1486,6 +1494,28 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
               {JOB_PLATFORM_REGISTRY.map(platform => <option key={platform.key} value={platform.key}>{platform.label}</option>)}
             </select>
           </div>
+          {applicationRoutesEnabled && <>
+            <div className="filter-field">
+              <span className="filter-label">Application route</span>
+              <select className="input" value={routeStatusFilter} onChange={e => setRouteStatusFilter(e.target.value)} aria-label="Filter by application route">
+                <option value="">All application routes</option>
+                <option value="verified">Verified route</option>
+                <option value="unresolved">Route unresolved</option>
+                <option value="review">Route under review</option>
+                <option value="stale">Route stale</option>
+                <option value="closed">Application closed</option>
+                <option value="unknown">No route recorded</option>
+              </select>
+            </div>
+            <div className="filter-field">
+              <span className="filter-label">Verified destination</span>
+              <select className="input" value={destinationPlatformFilter} onChange={e => setDestinationPlatformFilter(e.target.value)} aria-label="Filter by verified destination platform">
+                <option value="">All destinations</option>
+                <option value="__unknown__">Destination unknown</option>
+                {JOB_PLATFORM_REGISTRY.map(platform => <option key={platform.key} value={platform.key}>{platform.label}</option>)}
+              </select>
+            </div>
+          </>}
           <div className="filter-field">
             <span className="filter-label">Activity</span>
             <select className="input" value={timeWindow} onChange={e => setTimeWindow(e.target.value)} aria-label="Filter by activity" title={`Activity uses ${activityEvent}.`}>

@@ -38,14 +38,28 @@ export interface AiApplyQueueTicket {
   app_number: number | null;
   candidates: { id: string; name: string } | null;
   jobs: { id: string; title: string; company: string | null; easy_apply?: EasyApplyCheck | null;
-    source_url?: string | null; apply_url?: string | null; source?: string | null;
+    source_url?: string | null; apply_url?: string | null; source?: string | null; is_active?: boolean;
     listing_platform_id?: string | null; listing_platform_status?: string | null; listing_platform_source?: string | null;
-    application_platform_id?: string | null; application_platform_status?: string | null } | null;
+    application_platform_id?: string | null; application_platform_status?: string | null;
+    application_route?: ApplicationRouteProjection | null; application_routes_enabled?: boolean } | null;
   ai_apply: AiApplyActivity;
   effective_application_stage?: string | null;
   applied_at?: string | null;
   ae_applied_at?: string | null;
   ai_apply_enrolled?: boolean;
+}
+
+export interface ApplicationRouteProjection {
+  routeId?: string | null;
+  postingKey?: string | null;
+  routeKind: "board_native" | "direct_site" | "external" | "closed" | "unknown";
+  destinationPlatform?: string | null;
+  destinationUrl?: string | null;
+  destinationStatus: "verified" | "unresolved" | "review" | "stale" | "none";
+  verifiedAt?: string | null;
+  routeVersion?: number | string | null;
+  effectiveApplicationUrl?: string | null;
+  routeNeedsReview: boolean;
 }
 
 export type LinkedAiApplyTicket = AiApplyQueueTicket & { current: boolean; currentRunId: string | null };

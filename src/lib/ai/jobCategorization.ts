@@ -179,6 +179,15 @@ export async function categorizeOneJob(job: PendingJob): Promise<{ ok: boolean; 
       work_authorization_evidence: catResult.work_authorization_evidence,
     });
 
+    // The platform tag is deterministic source evidence; AI must never infer
+    // it from the title or description. Reconcile the canonical tag from the
+    // stored URLs after categorization, without letting this fail the AI job.
+    try {
+      await queryOne("SELECT reconcile_job_platform_source($1::uuid)", [job.id]);
+    } catch (error) {
+      console.warn(`[jobCategorization] source platform reconciliation failed for job ${job.id}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+
     // Independent of the categorization result above - never allowed to
     // turn a successful categorization into a failed one.
     await cacheJobOnlyAnalysis(job.id, parsed.jobOnlyRaw, providerName);

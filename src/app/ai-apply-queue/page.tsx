@@ -9,11 +9,11 @@ import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 import { canShowStaffActions, isAppliedTicket, JobPostingLinks, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
 import { pushQueueUrl, QueueLink, replaceQueueUrl } from "./QueueLink";
 import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, aiApplyRunHref, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
-import { aiApplyActionOptions, aiApplyPlatformOptions, aiApplySourceOptions, aiApplyTimelineOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { aiApplyActionOptions, aiApplyDestinationPlatformOptions, aiApplyPlatformOptions, aiApplyRouteStatusOptions, aiApplySourceOptions, aiApplyTimelineOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import styles from "./queue.module.css";
 
 const pageSize = 25;
-const filterFields = ["candidateId", "search", "timeline", "action", "source", "platform"] as const;
+const filterFields = ["candidateId", "search", "timeline", "action", "source", "platform", "routeStatus", "destinationPlatform"] as const;
 const views = [
   { tab: "in-progress", view: "ai_apply", label: "In progress", empty: "No tickets are with an AI worker." },
   { tab: "needs-attention", view: "ai_apply_attention", label: "Needs attention", empty: "No tickets need staff action." },
@@ -34,6 +34,7 @@ interface QueueSnapshot {
   total: number;
   enabled: boolean;
   easyApplyTagsEnabled: boolean;
+  applicationRoutesEnabled: boolean;
   resetBlocked: keyof typeof resetBlockedMessages | null;
   updatedAt: string;
 }
@@ -270,6 +271,7 @@ function QueueActivity() {
         }
         setFailure(null);
         setSnapshot({ requestKey, label: viewLabel, page, enabled: aiApplyEnabled, easyApplyTagsEnabled,
+          applicationRoutesEnabled: body.applicationRoutesEnabled === true,
           resetBlocked: body.aiApplyResetBlockedReason ?? null,
           tickets: aiApplyEnabled ? body.items : [], total: aiApplyEnabled ? body.total : 0, updatedAt: new Date().toISOString() });
       } catch (cause) {
@@ -342,6 +344,8 @@ function QueueActivity() {
             ["action", "Action status", aiApplyActionOptions],
             ["source", "Job source", aiApplySourceOptions],
             ["platform", "Listing or destination platform", aiApplyPlatformOptions],
+            ...(snapshot?.applicationRoutesEnabled ? [["routeStatus", "Application route", aiApplyRouteStatusOptions],
+              ["destinationPlatform", "Verified destination", aiApplyDestinationPlatformOptions]] as const : []),
           ] as const).map(([key, label, options]) => <label key={key} htmlFor={`ai-queue-${key}`}>{label}
             <select id={`ai-queue-${key}`} className="input" name={key} value={selectedFilters[key]} aria-label={label} onChange={changeSelect}>
               {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}

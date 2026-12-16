@@ -13,6 +13,8 @@ import { EasyApplyBadge } from "@/components/EasyApplyBadge";
 import type { EasyApplyCheck } from "@/lib/easyApply";
 import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 import { JOB_PLATFORM_REGISTRY } from "@/lib/jobPlatformClassifier";
+import { JobPostingLinks } from "../ai-apply-queue/AiApplyActivity";
+import type { ApplicationRouteProjection } from "@/lib/aiApplyQueueDisplay";
 
 interface MatchScore {
   job_id: string;
@@ -45,6 +47,8 @@ interface Job {
   listing_platform_source?: string | null;
   application_platform_id?: string | null;
   application_platform_status?: string | null;
+  application_route?: ApplicationRouteProjection | null;
+  application_routes_enabled?: boolean;
   is_active: boolean;
   employment_type: string | null;
   seniority_level: string | null;
@@ -1055,6 +1059,7 @@ export default function JobsPage() {
                     {job.job_number != null && <small className="text-muted"> J#{job.job_number} </small>}
                     <EasyApplyBadge check={job.easy_apply} />
                     <div style={{ marginTop: 5 }}><JobPlatformBadge job={job} compact /></div>
+                    <JobPostingLinks job={job} compact />
                     {job.source_url?.includes("example.com") && <span className="badge badge-warning" style={{ marginLeft: 8, fontSize: 10 }}>Test Record</span>}
                     {job.content_duplicate_of && (
                       // The cross-platform duplicate detector marks a match this
