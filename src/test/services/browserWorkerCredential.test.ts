@@ -27,6 +27,7 @@ describe("browser worker employer credentials", () => {
     crypto.encryptSecret.mockResolvedValue("enc:ciphertext-only");
     crypto.decryptSecret.mockResolvedValue("synthetic-password");
     db.queryOne.mockImplementation(async (sql: string) => {
+      if (sql.includes("INSERT INTO candidate_employer_credential_versions")) return { id: requestId, state: "pending" };
       if (sql.includes("candidate_employer_credential_versions")) return null;
       if (sql.includes("candidate_employer_credentials")) return { state: "pending", login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
       if (sql.includes("candidate_employer_accounts")) return null;
@@ -44,8 +45,12 @@ describe("browser worker employer credentials", () => {
     expect(crypto.encryptSecret).toHaveBeenCalledWith("synthetic-password");
     expect(db.queryOne.mock.calls.some(call => call[1]?.includes("enc:ciphertext-only"))).toBe(true);
     expect(result).toEqual({ saved: true, state: "pending", accountCreated: false });
-    const upsert = db.queryOne.mock.calls.find(call => String(call[0]).includes("candidate_employer_credentials"));
+    const upsert = db.queryOne.mock.calls.find(call => String(call[0]).startsWith("INSERT INTO candidate_employer_credentials"));
     expect(upsert?.[1]?.[4]).toBe(false);
+    const version = db.queryOne.mock.calls.find(call => String(call[0]).includes("INSERT INTO candidate_employer_credential_versions"));
+    expect(String(version?.[0])).toContain("'worker_signup'");
+    expect(String(version?.[0])).toContain("'credential_captured'");
+    expect(String(upsert?.[0])).toMatch(/WHERE\s+candidate_employer_credentials\.state\s*=\s*'pending'\s+OR\s+\$5/i);
   });
 
   it("promotes only an explicitly confirmed signup into the account ledger", async () => {
@@ -61,6 +66,24 @@ describe("browser worker employer credentials", () => {
     const sql = db.queryOne.mock.calls.find(call => String(call[0]).includes("ledger_event"))?.[0] as string;
     expect(sql).toContain("signup_confirmed");
     expect(sql).toContain("FROM saved WHERE $5");
+  });
+
+  it("promotes the newest pending worker signup version after explicit confirmation", async () => {
+    db.queryOne.mockImplementation(async (sql: string) => {
+      if (sql.includes("source='worker_signup'")) return { id: requestId };
+      if (sql.includes("candidate_employer_credential_versions")) return null;
+      if (sql.includes("candidate_employer_credentials")) return { state: "confirmed" };
+      return leasedJob;
+    });
+    const result = await saveBrowserWorkerCredential(workerRequest, requestId, {
+      portalOrigin: "https://jobs.example.test", loginEmail: "candidate@example.test", password: "synthetic-password", signupConfirmed: true,
+    });
+    expect(result).toEqual({ saved: true, state: "confirmed", accountCreated: true });
+    const promotion = db.queryOne.mock.calls.find(call => String(call[0]).includes("source='worker_signup'"))?.[0] as string;
+    expect(promotion).toContain("ORDER BY created_at DESC,id DESC");
+    expect(promotion).toContain("'credential_promoted'");
+    expect(promotion).toContain("application_id=$2::uuid");
+    expect(promotion).toContain("login_email=$4");
   });
 
   it.each(["pending", "confirmed"] as const)("returns a versioned %s worker credential compatible with older transports", async state => {

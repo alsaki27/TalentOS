@@ -4,6 +4,32 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { pruneEmployerCredentialHistorySql } from "@/server/services/employerCredentialHistory";
 
+const workerServiceDb = vi.hoisted(() => ({ client: null as any, job: null as any }));
+vi.mock("@/server/db/neon", () => ({
+  query: async (text: string, params: unknown[] = []) => {
+    const result = await workerServiceDb.client.query(text, params);
+    return result.rows;
+  },
+  queryOne: async (text: string, params: unknown[] = []) => {
+    if (text.includes("information_schema.columns")) return { ready: true };
+    if (text.includes("FROM browser_worker_queue_jobs q")) return workerServiceDb.job;
+    const result = await workerServiceDb.client.query(text, params);
+    return result.rows[0] ?? null;
+  },
+  sql: () => { throw new Error("unexpected SQL transaction in credential save test"); },
+}));
+vi.mock("@/server/security/secretCrypto", () => ({
+  isEncryptionAvailable: () => true,
+  encryptSecret: async (value: string) => `enc:${Buffer.from(value).toString("base64url")}`,
+  decryptSecret: async (value: string) => Buffer.from(value.slice(4), "base64url").toString("utf8"),
+}));
+vi.mock("@/server/services/automationControls", () => ({
+  isAiApplyPaused: async () => false,
+  refreshAutomationSnapshot: async () => undefined,
+}));
+
+let saveBrowserWorkerCredential: typeof import("@/server/services/browserWorkerQueueService").saveBrowserWorkerCredential;
+
 const url = process.env.AI_APPLY_TICKET_TEST_DB;
 const suite = url && ["127.0.0.1","localhost"].includes(new URL(url).hostname) ? describe : describe.skip;
 
@@ -36,6 +62,8 @@ suite("employer credential migration on disposable local Postgres", () => {
     await db.query("INSERT INTO profiles VALUES($1)",[actor]);
     await db.query("INSERT INTO browser_worker_queue_workers VALUES($1)",[worker]);
     await db.query("INSERT INTO browser_worker_queue_jobs VALUES($1)",[request]);
+    workerServiceDb.client = db;
+    ({ saveBrowserWorkerCredential } = await import("@/server/services/browserWorkerQueueService"));
   });
 
   afterAll(async () => {
@@ -77,5 +105,62 @@ suite("employer credential migration on disposable local Postgres", () => {
     expect(pending).toEqual(["enc:pending-2","enc:pending-3"]);
     const plaintext=await db.query("SELECT count(*)::int AS n FROM candidate_employer_credential_versions WHERE encrypted_password NOT LIKE 'enc:%'");
     expect(plaintext.rows[0].n).toBe(0);
+  });
+
+  async function saveForTicket(ticket: { candidate: string; worker: string; request: string; application: string }, password: string, signupConfirmed: boolean) {
+    workerServiceDb.job = { id: ticket.request, application_id: ticket.application, candidate_id: ticket.candidate,
+      worker_id: ticket.worker, queue_lane: "ai_apply", job_url: "https://jobs.example.test/role" };
+    const request = new Request("https://talentos.example.test/credential", { headers: {
+      Authorization: `Bearer tbwq_${"a".repeat(64)}`, "X-Browser-Worker-Lease": `tblq_${"b".repeat(64)}`,
+    } });
+    return saveBrowserWorkerCredential(request, ticket.request, { portalOrigin: "https://jobs.example.test",
+      loginEmail: "candidate@example.test", password, signupConfirmed });
+  }
+
+  async function createTicket() {
+    const ticket = { candidate: randomUUID(), worker: randomUUID(), request: randomUUID(), application: randomUUID() };
+    await db.query("INSERT INTO candidates VALUES($1)", [ticket.candidate]);
+    await db.query("INSERT INTO applications VALUES($1)", [ticket.application]);
+    await db.query("INSERT INTO browser_worker_queue_workers VALUES($1)", [ticket.worker]);
+    await db.query("INSERT INTO browser_worker_queue_jobs VALUES($1)", [ticket.request]);
+    return ticket;
+  }
+
+  it("a pending worker save never overwrites a confirmed credential and never claims account creation", async () => {
+    const ticket = await createTicket();
+    await db.query(`INSERT INTO candidate_employer_credentials
+      (candidate_id,portal_origin,login_email,encrypted_password,state,confirmed_at,created_by_worker_id)
+      VALUES($1,'https://jobs.example.test','candidate@example.test','enc:known-confirmed','confirmed',now(),$2)`,
+      [ticket.candidate, ticket.worker]);
+    const result = await saveForTicket(ticket, "synthetic-pending-password", false);
+    expect(result).toEqual({ saved: true, state: "pending", accountCreated: false });
+    const legacy = await db.query("SELECT encrypted_password,state FROM candidate_employer_credentials WHERE candidate_id=$1", [ticket.candidate]);
+    expect(legacy.rows).toEqual([{ encrypted_password: "enc:known-confirmed", state: "confirmed" }]);
+    const version = await db.query(`SELECT application_id,portal_origin,login_email,encrypted_password,source,state,
+        created_by_worker_id,worker_request_id FROM candidate_employer_credential_versions WHERE candidate_id=$1`, [ticket.candidate]);
+    expect(version.rows).toEqual([{ application_id: ticket.application, portal_origin: "https://jobs.example.test",
+      login_email: "candidate@example.test", encrypted_password: `enc:${Buffer.from("synthetic-pending-password").toString("base64url")}`,
+      source: "worker_signup", state: "pending", created_by_worker_id: ticket.worker, worker_request_id: ticket.request }]);
+    const event = await db.query(`SELECT action FROM candidate_employer_credential_version_events
+      WHERE candidate_id=$1 AND worker_request_id=$2`, [ticket.candidate, ticket.request]);
+    expect(event.rows).toEqual([{ action: "credential_captured" }]);
+  });
+
+  it("worker signup creates a pending version that signupConfirmed promotes", async () => {
+    const ticket = await createTicket();
+    const pending = await saveForTicket(ticket, "synthetic-worker-password", false);
+    expect(pending).toEqual({ saved: true, state: "pending", accountCreated: false });
+    const confirmed = await saveForTicket(ticket, "synthetic-worker-password", true);
+    expect(confirmed).toEqual({ saved: true, state: "confirmed", accountCreated: true });
+    const version = await db.query(`SELECT state,confirmed_at FROM candidate_employer_credential_versions
+      WHERE candidate_id=$1 AND application_id=$2 AND source='worker_signup'`, [ticket.candidate, ticket.application]);
+    expect(version.rows).toHaveLength(1);
+    expect(version.rows[0].state).toBe("confirmed");
+    expect(version.rows[0].confirmed_at).toBeTruthy();
+    const events = await db.query(`SELECT action FROM candidate_employer_credential_version_events
+      WHERE candidate_id=$1 AND worker_request_id=$2 ORDER BY occurred_at,action`, [ticket.candidate, ticket.request]);
+    expect(events.rows.map((row: { action: string }) => row.action).sort()).toEqual(["credential_captured", "credential_promoted"]);
+    const legacy = await db.query("SELECT encrypted_password,state FROM candidate_employer_credentials WHERE candidate_id=$1", [ticket.candidate]);
+    expect(legacy.rows).toEqual([{ encrypted_password: `enc:${Buffer.from("synthetic-worker-password").toString("base64url")}`, state: "confirmed" }]);
   });
 });

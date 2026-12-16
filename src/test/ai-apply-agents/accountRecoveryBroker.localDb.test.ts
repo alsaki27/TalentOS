@@ -193,4 +193,32 @@ describe("account recovery broker (loopback PostgreSQL, fake Gmail and crypto)",
       await expect(requestEmployerAccountRecovery(leaseRequest("unbound"),randomUUID(),{origin,kind:"password_reset"})).rejects.toThrow();
     }
   });
+
+  it.skipIf(!enabled || !hostAllowed)("email verification links a pending worker signup and confirms its version after verification", async () => {
+    const ticket = addTicket(); await seedTicket(ticket);
+    const versionId = randomUUID();
+    await dbPool!.query(`INSERT INTO candidate_employer_credential_versions
+      (id,candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,
+       created_by_worker_id,worker_request_id,idempotency_key)
+      VALUES($1,$2,$3,'https://boards.greenhouse.io','person@example.test','enc:synthetic-worker-password',
+       'worker_signup','pending',$4,$5,$6)`, [versionId,ticket.candidateId,ticket.applicationId,ticket.workerId,ticket.requestId,randomUUID()]);
+    await dbPool!.query(`INSERT INTO candidate_employer_credential_version_events
+      (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
+      VALUES($1,$2,$3,$4,$5,'credential_captured')`, [versionId,ticket.candidateId,ticket.applicationId,ticket.workerId,ticket.requestId]);
+
+    const recovery = await startRecovery(ticket,"email_verification");
+    const linked = await dbPool!.query("SELECT credential_version_id FROM employer_account_recovery_requests WHERE id=$1", [recovery.recoveryId]);
+    expect(linked.rows).toEqual([{credential_version_id:versionId}]);
+    dbState.body.text = "Your email verification code is 123456";
+    dbState.body.html = "";
+    const secret = await receiveLink(ticket,recovery.recoveryId);
+    expect(secret.kind).toBe("verification_code");
+    await reportEmployerRecoveryOutcome(leaseRequest(ticket.job.lease),ticket.requestId,recovery.recoveryId,{outcome:"verified"});
+
+    const confirmed = await dbPool!.query("SELECT state,confirmed_at FROM candidate_employer_credential_versions WHERE id=$1",[versionId]);
+    expect(confirmed.rows[0].state).toBe("confirmed");
+    expect(confirmed.rows[0].confirmed_at).toBeTruthy();
+    const events = await dbPool!.query("SELECT action FROM candidate_employer_credential_version_events WHERE version_id=$1",[versionId]);
+    expect(events.rows.map((row: {action:string})=>row.action).sort()).toEqual(["credential_captured","credential_promoted"]);
+  });
 });
