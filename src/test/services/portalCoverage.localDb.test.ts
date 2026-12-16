@@ -27,7 +27,7 @@ suite("managed portal profiles and cases (loopback PostgreSQL)",()=>{
     try{
       await client.query(`CREATE SCHEMA ${schema}`);
       await client.query(`SET search_path TO ${schema},public`);
-      await client.query(`CREATE TABLE users(id uuid PRIMARY KEY);
+      await client.query(`CREATE TABLE profiles(user_id uuid PRIMARY KEY);
         CREATE TABLE applications(id uuid PRIMARY KEY);
         CREATE TABLE browser_worker_queue_workers(id uuid PRIMARY KEY,label text NOT NULL,credential_hash text NOT NULL,revoked_at timestamptz,last_seen_at timestamptz);
         CREATE TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY,application_id uuid NOT NULL REFERENCES applications(id),job_url text NOT NULL,
@@ -49,7 +49,12 @@ suite("managed portal profiles and cases (loopback PostgreSQL)",()=>{
       ({recordPortalCaseForQueueJob:record}=await import("@/server/services/portalCoverageCases"));
       profileId=randomUUID();captureId=randomUUID();const playbookId=randomUUID(),version=1;
       const fingerprint="a".repeat(64);
-      await client.query(`INSERT INTO users(id) VALUES ($1)`,[actorId]);
+      await client.query(`INSERT INTO profiles(user_id) VALUES ($1)`,[actorId]);
+      const staffConstraints=await client.query(`SELECT count(*)::int AS count FROM pg_constraint
+        WHERE contype='f' AND confrelid='profiles'::regclass
+          AND conrelid IN ('portal_profiles'::regclass,'portal_playbook_versions'::regclass,
+            'portal_discovery_cases'::regclass,'portal_step_fingerprint_captures'::regclass,'portal_discovery_case_events'::regclass)`);
+      expect(staffConstraints.rows[0].count).toBe(9);
       await client.query(`INSERT INTO portal_profiles(id,profile_key,origin,route_prefix,status) VALUES ($1,'lever_acme','https://jobs.lever.co','/acme','pending')`,[profileId]);
       await client.query(`INSERT INTO portal_step_fingerprint_captures(id,capture_key,source,origin,route_prefix,worker_version,step_form_fingerprints,status)
         VALUES ($1,'capture-portal-test','attended_capture','https://jobs.lever.co','/acme','fixture-1',$2::text[],'approved')`,[captureId,[fingerprint]]);
