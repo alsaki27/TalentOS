@@ -226,7 +226,7 @@ suite("employer credential migration on disposable local Postgres", () => {
       WHERE v.candidate_id=$1 AND v.encrypted_password=$2 ORDER BY e.occurred_at,e.action`,
       [ticket.candidate, `enc:${Buffer.from(successfulRetryPassword).toString("base64url")}`]);
     expect(promotedAudit.rows.map((row: { action: string }) => row.action).sort())
-      .toEqual(["credential_captured", "credential_promoted"]);
+      .toEqual(["credential_autofilled", "credential_captured", "credential_promoted"]);
     const staleAudit = await db.query(`SELECT action FROM candidate_employer_credential_version_events e
       JOIN candidate_employer_credential_versions v ON v.id=e.version_id
       WHERE v.candidate_id=$1 AND v.encrypted_password=$2 ORDER BY e.occurred_at,e.action`,
