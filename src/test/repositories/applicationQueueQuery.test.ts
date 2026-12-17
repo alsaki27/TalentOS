@@ -28,7 +28,7 @@ describe("application queue query", () => {
       await listApplicationQueue({page:2,pageSize:10});
       for (const sql of [vi.mocked(query).mock.calls[1][0],vi.mocked(queryOne).mock.calls[1][0]]) {
         expect(sql).toContain("queue_lane='ai_apply'");
-        expect(sql).toContain("AND NOT ((ai_state.status IN ('scheduled','queued','leased','prepared','submitting')");
+        expect(sql).toContain("AND NOT ((ai_state.status IN ('scheduled','queued','leased','prepared','submitting','checking_answers')");
       }
       const ordinary=vi.mocked(query).mock.calls[1][0];
       expect(ordinary.indexOf("AND NOT ((ai_state.status")).toBeLessThan(ordinary.indexOf("OFFSET"));

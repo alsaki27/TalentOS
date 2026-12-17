@@ -5,6 +5,7 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { parseAiApplyQueueFilters, type AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { AI_APPLY_MANUAL_REASONS } from '@/lib/aiApplyStaffHandoff';
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
+import { answerChecksEnabled } from "./aiApplyAgents/answerHandoff";
 import { aiApplyEnrollmentSql, aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
 import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
 import { browserPolicySiteJoin, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
@@ -152,7 +153,7 @@ export async function resetAllAiApplyActivities(actor: string, cursor: string | 
   const activities = await query<{ applicationId: string; runId: string; createdAt: string; cutoff: string }>(`
     SELECT a.id AS "applicationId", ${activityId} AS "runId", to_jsonb(${activityCreatedAt})#>>'{}' AS "createdAt",
       to_jsonb(settings.cutoff)#>>'{}' AS cutoff
-    FROM applications a ${bulkResetJoins} ${aiApplyStateJoins()}
+    FROM applications a ${bulkResetJoins} ${aiApplyStateJoins(await answerChecksEnabled())}
     CROSS JOIN (SELECT LEAST($3::timestamptz, statement_timestamp()) AS cutoff) settings
     WHERE ${bulkResetActivity(view)} AND EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active)
       AND ($4::uuid IS NULL OR a.id > $4::uuid) AND ${activityCreatedAt} <= settings.cutoff
@@ -234,8 +235,9 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       bulkReset.filters.timeline ? `$${params.push(bulkReset.cutoff)}::timestamptz` : undefined)
     : "";
   const manualReasons = reset ? null : '$' + params.push(AI_APPLY_MANUAL_REASONS);
+  const checkAnswers = !!reset && await answerChecksEnabled();
   const resetSelection = (run: string, created: string) => `SELECT 1 FROM applications a
-    ${bulkReset ? bulkResetJoins : ""} ${aiApplyStateJoins()}
+    ${bulkReset ? bulkResetJoins : ""} ${aiApplyStateJoins(checkAnswers)}
     WHERE a.id=$1 AND ${reset?.dispatching ? "ai_issue.reason='staff_reset_waiting_worker'" : bulkReset ? bulkResetActivity(bulkReset.view) : "ai_state.status IN ('needs_human','failed','routing_blocked')"}
       AND ${activityId} IS NOT DISTINCT FROM ${run}::uuid
       AND ${activityCreatedAt}=${created}::timestamptz

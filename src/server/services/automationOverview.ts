@@ -1,5 +1,6 @@
 import { query } from "@/server/db/neon";
 import { registeredPreparationSites } from "./browserWorkerEmployerPolicy";
+import { answerChecksEnabled, checkingAnswersSql } from "./aiApplyAgents/answerHandoff";
 import type {
   AutomationAgentState,
   AutomationControlState,
@@ -195,6 +196,7 @@ async function answersNeededCount(): Promise<number> {
         AND j.is_active
         AND q.queue_lane = 'ai_apply' AND q.status = 'needs_human'
         AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
+        ${await answerChecksEnabled() ? `AND NOT (${checkingAnswersSql("q")})` : ""}
         AND CASE WHEN jsonb_typeof(q.result->'missingQuestions') = 'array'
                  THEN jsonb_array_length(q.result->'missingQuestions') > 0 ELSE false END
         AND q.candidate_id = a.candidate_id AND q.job_id = a.job_id`,

@@ -124,6 +124,16 @@ describe("AI Apply pending-answer outbox", () => {
     expect(mocks.draft).not.toHaveBeenCalled();
   });
 
+  it("counts up to three drafts with evidence, skipping unsupported questions earlier on the form", async () => {
+    const questions = ["Which telescope?", "Preferred spacecraft?", "Which launcher?", question,
+      "Which software do you use?", "What tools do you use?", "What technologies do you use?"];
+    const indices = questions.map((_, i) => i);
+    mocks.ticket.mockResolvedValue({ candidateId: "candidate", runId: "request", questions, questionIndices: indices });
+    mocks.snapshot.mockResolvedValue({ answers: { Skills: "React" }, blocked: [], evidence: { Skills: snapshot.evidence.Skills } });
+    await drafter({ ...draftItem, payload: { ...draftItem.payload, unmatchedIndexes: indices } });
+    expect(mocks.draft.mock.calls.map(([, context]) => context.questionIndex)).toEqual([3, 4, 5]);
+  });
+
   it("does not count a shadow result or a request for human input as a proposed answer", async () => {
     mocks.draft.mockResolvedValueOnce({ outcome: "ok", mode: "shadow", output: { needsCandidate: false } })
       .mockResolvedValueOnce({ outcome: "ok", suggestionId: "draft", output: { needsCandidate: true } });

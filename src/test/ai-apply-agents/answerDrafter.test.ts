@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   answerDrafterResponseSchema,
   buildAnswerDrafterInput,
+  canDraftQuestion,
   guardAnswerDraft,
   parseAnswerDraft,
   toAnswerFormPrefill,
@@ -26,6 +27,32 @@ const output = {
 };
 
 describe("AI Apply answer drafter guards", () => {
+  it.each([
+    "Address", "City/Region", "State/Province", "Country Code", "Zip code",
+    "Do you need, or will you need in the future, any immigration related support or sponsorship from Verisign in order to begin or continue employment with Verisign? This includes support (such as J-1, F-1 OPT, CPT, or STEM OPT) and/or visa sponsorship for employment (H-1B, H-1B1, E-3, or O-1).",
+    "This position offers a flexible, hybrid work schedule and is located in Reston, Virginia. Reston-based employees must live within a 70-mile driving distance of the office. Do you currently live within 70 miles of Reston, Virginia?",
+    "How did you hear about us?",
+    "Are you currently or were you previously a U.S. Government civilian or military employee?",
+    "Do you have a personal (extended family or friend) or business relationship with a Non-U.S. government official or employee of a state-owned enterprise?",
+    "Have you previously worked for Verisign?",
+    "Do you currently have a relative employed with Verisign?",
+    "I acknowledge that all information provided is accurate and true.",
+    "Please identify your gender", "Please identify your race/ethnicity", "Please identify your U.S. veteran status",
+    "Please identify your disability status",
+    "Will you need immigration related support?", "Do you live within 70 miles of this office?",
+    "How did you learn about this position?", "Were you ever employed by this organization?",
+    "Do you have a relationship with a government official?", "Do you confirm this information is accurate?",
+  ])("never drafts a Verisign disclosure or postal field from résumé prose: %s", question => {
+    expect(canDraftQuestion(question)).toBe(false);
+    expect(guardAnswerDraft({ ...output, question }, { ...input, question })).toMatchObject({
+      proposedValue: "", sources: [], needsCandidate: true,
+    });
+  });
+
+  it.each(["How did you learn Python?", "What was your previous employer?",
+    "Describe your experience building fiber networks.", "Which technologies did you use in projects?"])(
+    "keeps factual professional prompts eligible: %s", question => expect(canDraftQuestion(question)).toBe(true),
+  );
   const entry = { id: "history:10000000-0000-4000-8000-000000000001:3", question: "Frameworks used", answer: "React" };
   const source = { type: "submission_history" as const, ref: entry.id, quote: entry.answer };
   it("retains only bounded reviewed history, cites the answer and checks for denials and conflicting values", () => {

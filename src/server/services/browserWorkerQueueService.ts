@@ -3,6 +3,7 @@ import { materializeWorkerCredentialVersion } from "./browserWorkerCredentialVer
 import { pruneEmployerCredentialHistorySql } from "./employerCredentialHistory";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
+import { scheduleAnswerChecks } from "./aiApplyAgents/scheduleAnswerChecks";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
 import { BROWSER_QUEUE_JOB_URL_SQL, MANUAL_QUEUE_JOB_URL_SQL as JOB_URL } from "@/lib/browserWorkerQueuePosting";
 import { parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
@@ -1080,7 +1081,8 @@ export async function getBoundPreparationAnswers(
   if (!source || !UUID.test(source.resumeVersionId) || !/^[a-f0-9]{64}$/.test(source.pdfHash)) {
     throw new BrowserWorkerQueueError(409, "The approved preparation evidence is no longer current");
   }
-  return withPreparationEvidence(approved, source, { applicationId, candidateId, jobId });
+  return withPreparationEvidence(approved, source, { applicationId, candidateId, jobId },
+    status === "needs_human" ? "draft" : "preparation");
 }
 
 export function getPreparationAnswers(job: JobClaim) {
@@ -1205,7 +1207,7 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
      ${result.browserReview ? "AND to_jsonb(q)->>'queue_lane'='ai_apply' AND to_jsonb(q)->>'browser_policy' IS NOT NULL AND q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'" : ""}
      ${result.missingQuestionChoices?.length ? "AND to_jsonb(q)->>'queue_lane'='ai_apply'" : ""}
      ${requireReady ? `AND EXISTS (SELECT 1 FROM applications a ${SOURCE_JOINS} WHERE a.id = q.application_id AND ${browserQueueBoundSql()})` : ""}
-     RETURNING q.id, q.application_id, ${recordTicketEvents ? "q.candidate_id, " : ""}to_jsonb(q)->>'queue_lane' AS lane, q.status`;
+     RETURNING q.id, q.application_id, ${recordTicketEvents ? "q.candidate_id, to_jsonb(q)->'browser_policy'->>'kind' AS policy_kind, " : ""}to_jsonb(q)->>'queue_lane' AS lane, q.status`;
   const statement = recordTicketEvents
     ? `WITH updated AS (${updateSql}), event_source AS (
        SELECT id::text AS request_id, application_id, candidate_id FROM updated
@@ -1220,7 +1222,12 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
   // The v3 acknowledgement echoes the accepted PC result (legacy clients check
   // for exact equality). The stored job is the authoritative staff-facing outcome.
   if (updated) {
-    if (updated.lane === "ai_apply" && ["failed","needs_human"].includes(updated.status)) {
+    if (recordTicketEvents && process.env.AI_APPLY_AGENTS_ENABLED === "true" &&
+        updated.lane === "ai_apply" && updated.policy_kind === "ats_preparation" &&
+        updated.status === "needs_human" && result.missingQuestions?.length &&
+        (result.reason === "missing_required_answers" || result.reason === "missing_verified_contact")) {
+      scheduleAnswerChecks(updated.application_id, requestId);
+    } else if (updated.lane === "ai_apply" && ["failed","needs_human"].includes(updated.status)) {
       await deliverAiApplyStaffNotices({applications:[updated.application_id]});
     }
     return { requestId, status: result.status, duplicate: false };

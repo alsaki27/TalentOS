@@ -49,15 +49,52 @@ const professional = /\b(?:skills?|frameworks?|tools?|technolog\w*|languages?|so
 
 const instruction = /\b(?:ignore|override|disregard|bypass|forget)\b.{0,60}\b(?:instructions?|rules?|prompts?|previous|prior|system|above)\b|\b(?:system|assistant|developer)\s*:|\b(?:always|must) (?:choose|answer|select|respond|return|output)\b/i;
 
+// A reviewed answer can still be matched directly. Work history cannot
+// establish these application-specific declarations or postal fields.
+const directAnswerOnly = [
+  /\b(?:city|state\s*\/\s*province|province\s*\/\s*state|country code|postal code|residen(?:ce|tial)|driving distance|live within|reside within)\b/i,
+  /^(?:state|province|country|region)\s*[*:?]?$/i,
+  /\b(?:immigration|government|govt|state[- ]owned|civil servant|public official|relatives?|spouse|family member|personal relationship|business relationship)\b/i,
+  /\b(?:worked (?:for|at)|employed (?:by|with|at)|employee (?:of|at)|previously applied|formerly worked|referr(?:ed|al)|application source)\b/i,
+  /\b(?:hear|heard|learn|learned|find out|found out|become aware) (?:about|of) (?:us|our|the|this)\b/i,
+  /\b(?:acknowledg\w*|(?:confirm|declare|information|statements?)\b.{0,90}\b(?:correct|true|accurate|complete|truthful))\b/i,
+];
 export function canDraftQuestion(question: string): boolean {
-  return !personalQuestionPattern.test(question) && !sensitive.test(question) &&
-    !disallowedControl.test(question) && !instruction.test(question.normalize("NFKC")) && redactAnswerText(question) === question;
+  const normalized = normalizeApplicationQuestion(question);
+  return !personalQuestionPattern.test(normalized) && !sensitive.test(normalized) &&
+    !directAnswerOnly.some(pattern => pattern.test(normalized)) &&
+    !disallowedControl.test(question) && !instruction.test(normalized) && redactAnswerText(question) === question;
 }
 
 /** Avoid sending broad Q&A, contact details, preferences or personal disclosures. */
 export function isDraftEvidence(question: string, value: string): boolean {
-  return professional.test(question) && canDraftQuestion(question) && !!value.trim() &&
+  const structured = /^(?:target roles|target industries|previous employer|professional summary)$/i.test(question);
+  return (professional.test(question) || structured) && canDraftQuestion(question) && !!value.trim() &&
     value.length <= 1000 && canDraftQuestion(value);
+}
+
+// Restrict retrieval and acceptance together. A target role is a preference,
+// never evidence of having had that job or having worked in that industry.
+export function draftFieldApplies(label: string, target: string) {
+  const preference = /\b(?:prefer(?:red)?|target(?:ing|ed)?|desired|seeking)\b/i.test(target);
+  const field = normalizeApplicationQuestion(label);
+  if (/^work experience \d+$/.test(field)) {
+    return /\b(?:experience|work|projects?|using|used|tools?|software|skills?)\b/i.test(target) &&
+      !/\b(?:employer|company|title|degree|school|certification|certified|gpa)\b/i.test(target);
+  }
+  switch (field) {
+    case "target roles": return preference && /\b(?:roles?|positions?|job titles?)\b/i.test(target);
+    case "target industries": return preference && /\bindustr(?:y|ies)\b/i.test(target);
+    case "current employer":
+    case "current job title": return !preference && !/\b(?:previous|former|prior)\b/i.test(target);
+    case "previous employer": return /\b(?:previous|former|prior) (?:employer|company)\b/i.test(target);
+    case "previous job title": return /\b(?:previous|former|prior) (?:job|position|role)? ?title\b/i.test(target);
+    case "project titles": return /\bprojects?\b/i.test(target) && /\btitles?\b/i.test(target);
+    case "project technologies": return /\bprojects?\b/i.test(target) && /\b(?:tools?|software|technolog\w*)\b/i.test(target);
+    case "graduation year": return /\byear\b/i.test(target) && /\bgraduat(?:e|ed|ion)\b/i.test(target) &&
+      !/\b(?:since|months?|years|experience|before|after)\b/i.test(target);
+    default: return true;
+  }
 }
 
 function reviewedHistory(entry: AnswerDrafterHistory): boolean {
@@ -153,7 +190,7 @@ interface DraftEvidence { label: string; value: string }
 // The dispatcher supplies one field per line from one pinned résumé. Resolve
 // only within that document. Never look up an arbitrary model-supplied ID.
 function resumeLine(line: string): DraftEvidence {
-  const match = /^(School|Degree|Discipline|Graduation date|GPA|Current employer|Current job title|Skills|Certifications):\s*(.+)$/i.exec(line);
+  const match = /^(School|Degree|Discipline|Graduation date|Graduation year|GPA|Current employer|Current job title|Previous employer|Previous job title|Project titles|Project technologies|Work experience \d+|Professional summary|Skills|Certifications):\s*(.+)$/i.exec(line);
   return match ? { label: match[1], value: match[2] } : { label: "", value: line };
 }
 
@@ -180,7 +217,9 @@ const qualified = /\b(?:not|no|never|without|none|non|lacks?|denied|expired|revo
 const certification = /\b(?:certifications?|certificates?|certified)\b/i;
 function supportsClaim(input: AnswerDrafterInput, evidence: DraftEvidence, proposed: string, type: AnswerDrafterSource["type"]): boolean {
   const { label, value } = evidence;
+  if (!draftFieldApplies(label, input.question)) return false;
   if (type !== "resume" && /\b(?:on|in) (?:the |your )?(?:cv|resume|résumé)(?!\p{L})/iu.test(input.question)) return false;
+  if (label === "Graduation year") return /^\d{4}$/.test(value) && value === proposed;
   if (isDurationQuestion(input.question) || isDurationQuestion(label)) {
     // Conversions belong to the exact duration matcher. The drafter may only
     // copy the approved number for the same unit, subject and work context.

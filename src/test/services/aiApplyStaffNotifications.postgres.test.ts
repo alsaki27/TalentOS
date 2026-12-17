@@ -7,6 +7,9 @@ import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/a
 import { approveAiTicketAnswer } from "@/server/services/aiApplyTicketAnswers";
 import { decideAiApplySuggestionForViewer } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
 import { listAeAssist } from "@/server/services/browserHandoffService";
+import { clearAutomationControlCache } from "@/server/services/automationControls";
+import { aiApplyStateJoins, aiRunReasonSql } from "@/server/repositories/aiApplyQueueProjection";
+import { answerChecksEnabled } from "@/server/services/aiApplyAgents/answerHandoff";
 
 // Optional disposable PostgreSQL fixture. Never read a database URL or contact a provider.
 const localPostgres = process.env.AI_APPLY_PGLITE_PATH;
@@ -140,6 +143,73 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
   beforeEach(async () => { await db.client!.exec("BEGIN"); });
   afterEach(async () => { db.beforeWrite = ""; db.beforeSave = ""; await db.client!.exec("ROLLBACK"); });
   afterAll(async () => { await db.client?.close(); vi.unstubAllEnvs(); });
+
+  it("shows checking answers while matching and drafting, then releases the same ticket to its AE", async () => {
+    const matcher = "ai_apply_answer_matcher", drafter = "ai_apply_answer_drafter";
+    const setup = async () => {
+      await db.client!.exec(`
+        UPDATE browser_worker_queue_jobs SET completed_at=now();
+        CREATE TABLE automation_controls(key text, enabled boolean, reason text, updated_by uuid, updated_at timestamptz);
+        INSERT INTO automation_controls VALUES ('ai_apply_ticket_events',true),('ai_apply_agent_dispatcher',true);
+        CREATE TABLE ai_apply_agent_settings (automation_id text PRIMARY KEY, mode text, max_calls_per_hour int DEFAULT 60);
+        INSERT INTO ai_apply_agent_settings VALUES ('${matcher}','suggest'),('${drafter}','suggest');
+        CREATE TABLE ai_apply_ticket_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), application_id uuid,
+          candidate_id uuid, request_id text, event_type text, idempotency_key text, payload jsonb);
+        CREATE UNIQUE INDEX ai_apply_ticket_events_idempotency_key_idx ON ai_apply_ticket_events(idempotency_key)
+          WHERE idempotency_key IS NOT NULL;
+        CREATE TABLE ai_apply_outbox (event_id uuid, automation_id text, status text, attempts int DEFAULT 0,
+          locked_until timestamptz, next_attempt_at timestamptz DEFAULT now());
+        INSERT INTO ai_apply_ticket_events VALUES ('${ticket}','${ticket}','${candidate}','${run}','worker_result_stored');
+        INSERT INTO ai_apply_outbox VALUES ('${ticket}','${matcher}','pending');
+      `);
+      clearAutomationControlCache();
+    };
+    const state = async () => (await db.client!.query(`
+      SELECT ai_state.status,${aiRunReasonSql} AS reason FROM applications a
+      ${aiApplyStateJoins(await answerChecksEnabled())} WHERE a.id='${ticket}'`)).rows[0];
+    try {
+      vi.stubEnv("TALENTOS_OUTBOX_SCOPE", "answers");
+      vi.stubEnv("AI_APPLY_AGENTS_ENABLED", "true");
+      vi.stubEnv("AI_APPLY_TICKET_EVENTS_ENABLED", "true");
+      await setup();
+      expect(await state()).toEqual({ status: "checking_answers", reason: "checking_answers" });
+      await sync();
+      expect((await listAeAssist(ae, false)).answerTickets).toEqual([]);
+      expect(await feed(ae, true)).toMatchObject({ total: 0 });
+      await db.client!.exec(`
+        UPDATE ai_apply_outbox SET status='done';
+        INSERT INTO ai_apply_ticket_events VALUES ('${run}','${ticket}','${candidate}','${run}','agent_answer_matched');
+        INSERT INTO ai_apply_outbox VALUES ('${run}','${drafter}','running',1,now()+interval '2 minutes');
+      `);
+      expect(await state()).toMatchObject({ status: "checking_answers" });
+      expect(await feed(ae, true)).toMatchObject({ total: 0 });
+      await db.client!.exec("UPDATE ai_apply_outbox SET status='done'");
+      expect(await state()).toMatchObject({ status: "needs_human", reason: "missing_required_answers" });
+      expect((await listAeAssist(ae, false)).answerTickets).toMatchObject([{ application_id: ticket, questions: [question] }]);
+      expect(await feed(ae, true)).toMatchObject({ total: 1 });
+      expect((await db.client!.query("SELECT * FROM candidate_application_facts")).rows).toEqual([]);
+      for (const mutation of [
+        "UPDATE ai_apply_outbox SET attempts=1, status='pending'",
+        "UPDATE ai_apply_outbox SET status='failed'",
+        "UPDATE ai_apply_agent_settings SET mode='off'",
+        "UPDATE ai_apply_ticket_events SET request_id='other'",
+        "UPDATE ai_apply_ticket_events SET candidate_id=gen_random_uuid()",
+        "UPDATE browser_worker_queue_jobs SET completed_at=now()-interval '3 minutes'",
+        "UPDATE browser_worker_queue_jobs SET browser_policy='{\"kind\":\"linkedin_easy_apply\"}'",
+        "INSERT INTO automation_controls VALUES ('ai_apply_pause_all',true)",
+      ]) {
+        await db.client!.exec(`SAVEPOINT trial; UPDATE ai_apply_outbox SET status='pending',attempts=0; ${mutation}`);
+        clearAutomationControlCache();
+        expect(await state(), mutation).toMatchObject({ status: "needs_human" });
+        await db.client!.exec("ROLLBACK TO trial");
+      }
+    } finally {
+      clearAutomationControlCache();
+      vi.stubEnv("TALENTOS_OUTBOX_SCOPE", undefined);
+      vi.stubEnv("AI_APPLY_AGENTS_ENABLED", undefined);
+      vi.stubEnv("AI_APPLY_TICKET_EVENTS_ENABLED", undefined);
+    }
+  });
 
   it("opens an accepted draft without saving and learns only after its AE confirms the candidate answer", async () => {
     await openDraft();

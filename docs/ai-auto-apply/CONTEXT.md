@@ -1,5 +1,13 @@
 # AI Auto Apply context
 
+## Evidence and checking answers before AE handoff (17 December 2026)
+
+ATS preparation reads institutional, professional and location evidence from Profile Overview and the JSON of the approved résumé version pinned to the candidate, application, job and PDF. This includes the Studio document format, dated employment, previous positions, projects and graduation years. Approved answers and blocks take priority. A verified full home address takes precedence over a résumé's metro heading. Only the worker splits the approved postal address. The navigator sees labels and references. Limited, sanitized work excerpts from that same résumé are available for cited drafts after a stop. No raw work excerpt becomes an approved fact.
+
+For an ATS answer stop with the relevant agents enabled, the durable result schedules a request-specific Answer Matcher pass followed by up to three evidence-backed Answer Drafter attempts. The immediate pass has a shared 22-second deadline. The dispatcher can recover pending work. Existing pause, mode, scope, eligibility, rate and concurrency controls remain effective. The queue shows **AI checking answers** while the first attempt is pending or running, for at most two minutes. The AE receives outstanding questions and available suggestions after checks. A disabled agent, failure or retry cannot leave a question hidden indefinitely. Staff must approve any new answer. Neither a model output nor a handoff is a submission.
+
+To test the order, set `AI_APPLY_PGLITE_PATH` to the local PGlite package directory and run `npx vitest run src/test/ai-apply-agents/answerHandoff.test.ts src/test/services/aiApplyStaffNotifications.postgres.test.ts src/test/services/preparationEvidence.test.ts src/test/ai-apply-agents/retrieveAnswerEvidence.test.ts`. The database and agent responses are isolated fixtures.
+
 ## Assigned AE questions and candidate answer history (17 December 2026)
 
 An unresolved worker question goes to the active application owner in TalentOS. The notification links to the ticket answer form. AE Assist and Automation → Needs you list outstanding questions even when an optional suggestion times out, fails or abstains. The candidate team remains the fallback when the ticket has no active owner. Opening and saving answers rechecks authority. A confirmed candidate answer joins the existing verified answer library. No external message is sent by this handoff.

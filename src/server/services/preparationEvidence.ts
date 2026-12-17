@@ -10,12 +10,23 @@ export interface PreparationEvidence {
   resume: unknown;
 }
 
+// Only a stopped ticket can request draft context. Excerpts are never
+// facts, never serialized to /facts and never used as fill instructions.
+export interface PreparationSnapshot extends ApprovedApplicationAnswers {
+  workExcerpts?: { candidateId: string; lines: string[] };
+}
+
 interface Identity { applicationId: string; candidateId: string; jobId: string }
 
 // Only used to suppress fallback when a verified or blocked question already
 // owns this field. Never use a broad alias to choose an answer on the form.
 const aliases: Record<string, string[]> = {
-  Location: ["current location", "current city", "city", "city of residence", "city where you live", "where are you currently located"],
+  Location: ["current location", "current city", "city", "city/region", "city of residence", "city where you live", "where are you currently located"],
+  "State/Province": ["state", "province", "state or province", "state of residence", "region"],
+  Country: ["country of residence", "current country", "home country"],
+  Address: ["street address", "full address", "home address", "full home address", "detailed location & zip code",
+    "full address and zip code", "full address & zip code", "full home address and zip code", "full home address & zip code",
+    "home address (street address, city, state/province, and zip/postal code)"],
   "Time zone": ["timezone", "current time zone", "current timezone", "what time zone are you in", "what timezone are you in"],
   "Target roles": ["desired roles", "target job titles", "preferred roles"],
   "Target industries": ["industries", "preferred industries"],
@@ -29,9 +40,17 @@ const aliases: Record<string, string[]> = {
     "highest degree completed", "highest degree earned", "type of degree", "degree level", "highest education level", "highest level of education completed"],
   Discipline: ["major", "field of study", "area of study", "academic discipline", "academic major", "major/field of study"],
   "Graduation date": ["date of graduation"],
+  "Graduation year": ["year of graduation"],
   GPA: ["grade point average", "cumulative gpa", "grade point average (gpa)"],
   "Current employer": ["current company", "current employer name", "current company name", "current employer's name", "current company's name"],
   "Current job title": ["current position", "current title", "current role", "current position title", "current role title"],
+  "Current employer start date": ["start date at current employer"],
+  "Previous employer": ["previous company", "previous employer name", "previous company name"],
+  "Previous job title": ["previous position title", "previous role title", "previous position", "previous title"],
+  "Previous employer start date": ["start date at previous employer"],
+  "Previous employer end date": ["end date at previous employer"],
+  "Project titles": ["project names"],
+  "Project technologies": ["technologies used in projects"],
   "Professional summary": ["career summary", "résumé summary", "resume summary", "professional profile", "professional profile summary"],
 };
 function fieldKey(label: string) {
@@ -79,7 +98,100 @@ function consistent(label: string, saved: string, value: string) {
   return degreeSupportsOption(saved, value) || degreeSupportsOption(value, saved);
 }
 
-// A local-only summary must be the exact, complete approved summary. Require
+// The PDF renderer accepts both Studio documents and Resumify-native JSON.
+// Read only the active representation. In particular a hidden skills mode
+// and an old header can contain values the candidate has since removed.
+function selectedDocument(raw: unknown): Record<string, unknown> {
+  const doc = record(raw);
+  if (!doc.personalInfo || typeof doc.personalInfo !== "object" || Array.isArray(doc.personalInfo)) return doc;
+  const skills = record(doc.skills);
+  return {
+    ...doc, header: doc.personalInfo,
+    skills: skills.mode === "categorized" || (skills.mode !== "simple" && list(skills.categorized).length)
+      ? list(skills.categorized) : list(skills.simple),
+    experience: list(doc.experience).map(record).map(role =>
+      ({ ...role, title: role.jobTitle, bullets: role.bulletPoints })),
+    education: list(doc.education).map(record).map(entry =>
+      ({ ...entry, school: entry.institution, graduationDate: entry.graduationYear })),
+    certifications: [],
+  };
+}
+
+// Compare only exact, recognized postal regions. Citizenship, employer,
+// preferred location and education addresses never establish residence.
+const regions = new Map<string, { code: string; country: string }>();
+for (const [country, rows] of Object.entries({
+  US: "AL Alabama|AK Alaska|AZ Arizona|AR Arkansas|CA California|CO Colorado|CT Connecticut|DE Delaware|DC District of Columbia|" +
+    "FL Florida|GA Georgia|HI Hawaii|ID Idaho|IL Illinois|IN Indiana|IA Iowa|KS Kansas|KY Kentucky|LA Louisiana|" +
+    "ME Maine|MD Maryland|MA Massachusetts|MI Michigan|MN Minnesota|MS Mississippi|MO Missouri|MT Montana|NE Nebraska|" +
+    "NV Nevada|NH New Hampshire|NJ New Jersey|NM New Mexico|NY New York|NC North Carolina|ND North Dakota|OH Ohio|" +
+    "OK Oklahoma|OR Oregon|PA Pennsylvania|RI Rhode Island|SC South Carolina|SD South Dakota|TN Tennessee|TX Texas|" +
+    "UT Utah|VT Vermont|VA Virginia|WA Washington|WV West Virginia|WI Wisconsin|WY Wyoming",
+  CA: "AB Alberta|BC British Columbia|MB Manitoba|NB New Brunswick|NL Newfoundland and Labrador|NS Nova Scotia|" +
+    "NT Northwest Territories|NU Nunavut|ON Ontario|PE Prince Edward Island|QC Quebec|QC Québec|SK Saskatchewan|YT Yukon",
+})) for (const row of rows.split("|")) {
+  const code = row.slice(0, 2);
+  for (const word of [code, row.slice(3)]) regions.set(word.toLowerCase(), { code, country });
+}
+function countryKey(raw: string) {
+  const key = normalizeApplicationQuestion(raw).replaceAll(".", "");
+  if (/^(?:us|usa|united states(?: of america)?)$/.test(key)) return "US";
+  if (/^(?:ca|can|canada)$/.test(key)) return "CA";
+}
+function place(raw: unknown) {
+  const location = text(raw);
+  if (!location || !/^[\p{L}][\p{L}\p{M} .,’'-]{1,120}$/u.test(location)) return;
+  const parts = location.split(",").map(s => s.trim());
+  const [city, state, country] = parts;
+  if (parts.length > 3 || parts.some(p => !p) || /^(?:remote|anywhere|various|tbd|hybrid)$/i.test(city)) return;
+  const region = state && regions.get(normalizeApplicationQuestion(state));
+  if (country && (!region || countryKey(country) !== region.country)) return;
+  return { location, city: normalizeApplicationQuestion(city), state, country, region: region || undefined };
+}
+function samePlace(left: ReturnType<typeof place>, right: ReturnType<typeof place>) {
+  return left && right && left.city === right.city && (!left.state || !right.state ||
+    (left.region && right.region ? left.region.code === right.region.code :
+      normalizeApplicationQuestion(left.state) === normalizeApplicationQuestion(right.state)));
+}
+function residence(profile: Record<string, unknown>, resume: Record<string, unknown>,
+  reserved: Map<string, Array<string | undefined>>) {
+  if (reserved.has("Address")) return; // Resolve complete approved addresses together on the worker.
+  const header = record(resume.header);
+  const overview = place(profile.current_location), document = place(header.location);
+  if ((text(profile.current_location) && !overview) || (overview && text(header.location) && !samePlace(overview, document))) return;
+  const selected = overview ?? document;
+  if (!selected || (!overview && !selected.region)) return;
+  if (reserved.get("Location")?.some(value => !samePlace(place(value), selected)) ||
+      reserved.get("State/Province")?.some(value => !value || !selected.region ||
+        regions.get(normalizeApplicationQuestion(value))?.code !== selected.region.code) ||
+      reserved.get("Country")?.some(value => !value || !selected.region || countryKey(value) !== selected.region.country)) return;
+  return { ...selected, ref: overview ? "profile:overview.current_location" : "document:tailored.header.location" };
+}
+
+// Only compare dates whose precision is known. A year by itself could
+// overlap any month of the same year, so it cannot break a tie.
+function period(raw: unknown) {
+  const value = text(raw);
+  if (!value) return;
+  const iso = /^((?:19|20)\d{2})(?:-(0[1-9]|1[0-2])(?:-(0[1-9]|[12]\d|3[01]))?)?$/.exec(value);
+  const named = /^(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?) ((?:19|20)\d{2})$/i.exec(value);
+  if (!iso && !named) return;
+  const year = iso ? iso[1] : named![2];
+  if (iso?.[3] && new Date(value).toISOString().slice(0, 10) !== value) return;
+  const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
+  const month = named ? months.indexOf(named[1].slice(0, 3).toLowerCase()) + 1 : Number(iso?.[2]);
+  return { value, year, first: Number(year) * 12 + (month || 1), last: Number(year) * 12 + (month || 12) };
+}
+function previousRole(roles: Record<string, unknown>[]) {
+  const now = new Date(), month = now.getUTCFullYear() * 12 + now.getUTCMonth() + 1;
+  const rows = roles.map(role => ({ role, start: period(role.startDate), end: period(role.endDate) }));
+  if (rows.some(({ role, start, end }) => !end || !text(role.company) || !text(role.title) ||
+    end.first > month || (role.startDate && !start) || (start && start.first > end.last))) return;
+  const [latest, other] = rows.sort((a, b) => b.end!.last - a.end!.last);
+  if (latest && (!other || latest.end!.first > other.end!.last)) return latest;
+}
+
+// Use the exact, complete approved summary. Require
 // a role or skill from this document and a limited professional vocabulary.
 // A name, free-form biography, address, date or other unknown text withholds
 // the entire field rather than trying to redact and rewrite the document.
@@ -101,6 +213,39 @@ function professionalSummary(resume: Record<string, unknown>, skills: string[]) 
       tokens.every(token => !name.has(token) && (professionalWords.has(token) || anchors.has(token)))) return summary;
 }
 
+// Work bullets may include names, client details, addresses or instructions.
+// Keep complete short technical sentences with a tool named in this snapshot.
+// Unknown text is withheld wholesale. Never truncate, redact or paraphrase a
+// quote that could be cited to the AE.
+const workWords = new Set((
+  "analyzed automated built configured created delivered deployed designed developed documented edited enhanced evaluated " +
+  "implemented improved integrated led maintained managed migrated monitored optimized planned prepared produced reduced " +
+  "reviewed supported tested tracked updated used validated verified worked wrote across based by for into on through " +
+  "to under within using via while including team field internal external quality accuracy performance production " +
+  "dashboard dashboards applications infrastructure web mobile service workflow workflows processes reporting reports " +
+  "software database databases scripts queries pipelines models maps mapping tools equipment project network networks " +
+  "fiber routes sites drawings plans layouts construction survey surveys users customers testing features components " +
+  "automated automation documentation code platform tools operations system application project management"
+).split(" "));
+function workExcerpts(resume: Record<string, unknown>, skills: string[]) {
+  const words = (value: string) => value.toLowerCase().match(/[\p{L}+#]+/gu) ?? [];
+  const anchors = new Set(skills.flatMap(words).filter(token => token.length > 1));
+  const name = new Set(words(text(record(resume.header).fullName) ?? ""));
+  const lines = new Set<string>();
+  for (const role of list(resume.experience).slice(0, 20).map(record)) {
+    for (const bullet of list(role.bullets).slice(0, 12)) {
+      const line = text(typeof bullet === "string" ? bullet : record(bullet).text);
+      if (!line || !/^[\p{L}][\p{L}\d .+#,&%()-]+$/u.test(line) || /\d{4}/.test(line)) continue;
+      const tokens = words(line);
+      if (tokens.length < 4 || !tokens.some(token => anchors.has(token)) ||
+          !tokens.every(token => !name.has(token) && (professionalWords.has(token) || workWords.has(token) || anchors.has(token)))) continue;
+      lines.add(line);
+      if (lines.size >= 40) return [...lines];
+    }
+  }
+  return [...lines];
+}
+
 // These are read-only references, not persistent candidate_application_facts.
 // Rotate the ID when the candidate, selected document or source value changes.
 // The navigator can then recheck an ID without putting its value in the prompt.
@@ -114,7 +259,8 @@ function evidenceId(identity: Identity, source: PreparationEvidence, ref: string
 
 export function withPreparationEvidence(
   approved: ApprovedApplicationAnswers, source: PreparationEvidence, identity: Identity,
-): ApprovedApplicationAnswers {
+  purpose: "preparation" | "draft" = "preparation",
+): PreparationSnapshot {
   const answers = { ...approved.answers };
   const evidence = { ...approved.evidence };
   const reserved = new Map<string, Array<string | undefined>>();
@@ -149,7 +295,13 @@ export function withPreparationEvidence(
   }
 
   const profile = record(source.profile);
-  const resume = record(source.resume);
+  const resume = selectedDocument(source.resume);
+  const local = residence(profile, resume, reserved);
+  if (local) {
+    add("Location", local.location, local.ref);
+    if (local.region) add("State/Province", local.state, local.ref + ".region");
+    if (local.country) add("Country", local.country, local.ref + ".country");
+  }
   const schools = list(resume.education);
   if (schools.length === 1) {
     const entry = record(schools[0]);
@@ -157,14 +309,23 @@ export function withPreparationEvidence(
     group({
       School: text(entry.school), Degree: text(entry.degree),
       Discipline: disciplines.size === 1 ? [...disciplines][0] : undefined,
-      "Graduation date": text(entry.graduationDate), GPA: text(entry.gpa),
+      "Graduation date": text(entry.graduationDate), "Graduation year": period(entry.graduationDate)?.year, GPA: text(entry.gpa),
     });
   }
-  const current = list(resume.experience).map(record).filter(role =>
-    savedCurrentFlag(role) ?? isPresentEndDate(role.endDate));
+  const roles = list(resume.experience).map(record);
+  const current = roles.filter(role => savedCurrentFlag(role) ?? isPresentEndDate(role.endDate));
   if (current.length === 1) {
-    group({ "Current employer": text(current[0].company), "Current job title": text(current[0].title) });
+    group({ "Current employer": text(current[0].company), "Current job title": text(current[0].title),
+      "Current employer start date": text(current[0].company) ? period(current[0].startDate)?.value : undefined });
   }
+  const previous = previousRole(roles.filter(role => !current.includes(role)));
+  if (previous && current.length <= 1) {
+    group({ "Previous employer": text(previous.role.company), "Previous job title": text(previous.role.title),
+      "Previous employer start date": previous.start?.value, "Previous employer end date": previous.end?.value });
+  }
+  const projects = list(resume.projects).map(record).filter(row => row.visible !== false);
+  group({ "Project titles": uniqueList(names(projects.map(row => row.name ?? row.title))),
+    "Project technologies": uniqueList(names(projects.flatMap(row => list(row.technologies)))) });
 
   const profileSkills = names(list(profile.verified_skills));
   const resumeSkills = names(list(resume.skills).flatMap(row => typeof row === "string" ? [row] : list(record(row).skills)));
@@ -172,16 +333,21 @@ export function withPreparationEvidence(
     resumeSkills.length ? "document:tailored.skills" + (profileSkills.length ? "+profile:overview.verified_skills" : "")
       : "profile:overview.verified_skills");
   add("Certifications", uniqueList(names([
-    ...list(resume.certifications).map(row => record(row).name),
+    ...list(resume.certifications).map(row => typeof row === "string" ? row : record(row).name),
     ...list(resume.certificationEntries).map(row => record(row).title),
   ])), "document:tailored.certifications");
   add("Professional summary", professionalSummary(resume, resumeSkills), "document:tailored.professional_summary");
 
   for (const [field, label] of Object.entries({
-    current_location: "Location", timezone: "Time zone", target_roles: "Target roles",
+    timezone: "Time zone", target_roles: "Target roles",
     preferred_locations: "Preferred locations", location_preference: "Location preference",
     work_mode_preference: "Work mode preference",
   })) add(label, text(profile[field]), "profile:overview." + field);
   add("Target industries", uniqueList(names(list(profile.target_industries))), "profile:overview.target_industries");
-  return { answers, evidence, blocked: approved.blocked };
+  const snapshot: PreparationSnapshot = { answers, evidence, blocked: approved.blocked };
+  if (purpose === "draft" && !approved.blocked.some(item => /\b(?:skills?|technologies|experience|employer|job title)\b/i.test(item.question))) {
+    const lines = workExcerpts(resume, [...profileSkills, ...resumeSkills]);
+    if (lines.length) snapshot.workExcerpts = { candidateId: identity.candidateId, lines };
+  }
+  return snapshot;
 }

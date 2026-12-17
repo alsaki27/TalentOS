@@ -1,6 +1,7 @@
 import { query, queryOne } from "@/server/db/neon";
 import { BrowserWorkerQueueError, leaseHash, workerHash } from "./browserWorkerQueueService";
 import { getAiTicketQuestionsForApplications } from "./aiApplyTicketAnswers";
+import { answerChecksEnabled, checkingAnswersSql } from "./aiApplyAgents/answerHandoff";
 import { isAutomationEffective, isAutomationEnabledIgnoringPause } from "./automationControls";
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -234,6 +235,7 @@ export async function listAeAssist(actor: string, manager: boolean) {
   const liveEnabled = process.env.AE_LIVE_HANDOFF_ENABLED === "true" && await isAutomationEffective("ae_live_handoff");
   const existingEnabled = process.env.AE_LIVE_HANDOFF_ENABLED === "true" && await isAutomationEnabledIgnoringPause("ae_live_handoff");
   if (existingEnabled) await expireHandoffs();
+  const checkAnswers = await answerChecksEnabled();
   const [handoffs, reviewTickets, answerCandidates] = await Promise.all([
     existingEnabled ? query(`SELECT t.id,t.phase,t.reason,t.origin,t.status,t.ae_user_id,t.ae_lease_expires_at,
         t.deadline_at,t.created_at,t.updated_at,t.focused_at,t.verification_note,
@@ -280,6 +282,7 @@ export async function listAeAssist(actor: string, manager: boolean) {
         AND j.is_active
         AND q.queue_lane='ai_apply' AND q.status='needs_human'
         AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
+        ${checkAnswers ? `AND NOT (${checkingAnswersSql("q")})` : ""}
         AND CASE WHEN jsonb_typeof(q.result->'missingQuestions')='array' THEN jsonb_array_length(q.result->'missingQuestions')>0 ELSE false END
         AND q.candidate_id=a.candidate_id AND q.job_id=a.job_id
         AND ($2::boolean OR a.assigned_to_user_id=$1 OR a.assigned_to_user_id IS NULL)

@@ -117,6 +117,18 @@ describe("ATS worker facts on a fresh server instance", () => {
     expect(values).toEqual([requestId, applicationId, candidateId, job.job_id]);
   });
 
+  it("restricts professional excerpts to server-side drafting for the bound stopped ticket", async () => {
+    const quote = "Built GIS tools for field teams.";
+    const row = { ...source, resume: { experience: [{ title: "Engineer", bullets: [{ text: quote }] }], skills: ["GIS"] } };
+    db.queryOne.mockImplementation(async (sql: string) => sql.includes('AS "resumeVersionId"') ? row : job);
+    const pending = await getBoundPreparationAnswers(requestId, applicationId, candidateId, job.job_id, "needs_human");
+    expect(pending.workExcerpts).toEqual({ candidateId, lines: [quote] });
+    expect(JSON.stringify(pending.answers)).not.toContain(quote);
+    expect(JSON.stringify(await readFacts())).not.toContain(quote);
+    expect(JSON.stringify(await getBoundPreparationAnswers(requestId, applicationId, candidateId, job.job_id, "prepared")))
+      .not.toContain(quote);
+  });
+
   it("preserves the original approved-only manual worker path", async () => {
     db.queryOne.mockResolvedValue({ ...job, queue_lane: "manual", browser_policy: null });
     await expect(readFacts()).resolves.toEqual(facts);

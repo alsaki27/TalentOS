@@ -4,6 +4,7 @@ import { query } from "@/server/db/neon";
 import { aiApplyNeedsAttention, aiApplyStateJoins, aiHandoffEventId, aiRunReasonSql } from "@/server/repositories/aiApplyQueueProjection";
 import { candidateTeamEligibleSql } from "./candidateApplicationTeam";
 import { answerEvidenceSql } from "./aiApplyRecoveryEvidence";
+import { answerChecksEnabled } from "./aiApplyAgents/answerHandoff";
 
 /** The entity namespace binds even historical notices to current team or ticket membership. */
 export const AI_NOTICE_PREFIX = "ai_apply_attention:";
@@ -35,7 +36,7 @@ interface PendingNotice {
   answerEvidence: string | null;
 }
 
-const currentIssueSql = () => `SELECT a.id AS "applicationId", a.app_number AS "appNumber", a.candidate_id AS "candidateId",
+const currentIssueSql = (checkAnswers: boolean) => `SELECT a.id AS "applicationId", a.app_number AS "appNumber", a.candidate_id AS "candidateId",
   c.name AS candidate, j.title AS job, ai_state.status,
   CASE WHEN ai_state.status='needs_human' AND ai_job.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
     AND ${activeOwner} THEN a.assigned_to_user_id END AS "answerOwnerId",
@@ -48,7 +49,7 @@ const currentIssueSql = () => `SELECT a.id AS "applicationId", a.app_number AS "
   CASE WHEN ai_state.status='needs_human' THEN ai_job.result->'missingQuestions' END AS questions
   FROM applications a JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
   LEFT JOIN profiles p ON p.user_id=a.assigned_to_user_id
-  ${aiApplyStateJoins()}
+  ${aiApplyStateJoins(checkAnswers)}
   LEFT JOIN LATERAL (${aiHandoffEventId}) e ON true
   WHERE ${aiApplyNeedsAttention}`;
 
@@ -78,6 +79,7 @@ export async function syncAiApplyStaffNotices(scope: Scope): Promise<void> {
   const ids = byApplication ? scope.applications : scope.candidates;
   if (!ids.length || !isAiApplyQueueEnabled()) return;
   const recipient = "recipient" in scope ? scope.recipient : null;
+  const checkAnswers = await answerChecksEnabled();
   const rows = await query<PendingNotice>(`WITH team AS MATERIALIZED (
       SELECT t.candidate_id,t.user_id,NULL::uuid AS application_id,extract(epoch FROM t.assigned_at)::text AS assignment_epoch
       FROM candidate_application_team t
@@ -89,7 +91,7 @@ export async function syncAiApplyStaffNotices(scope: Scope): Promise<void> {
       SELECT * FROM (${assignedTickets}) a WHERE ($2::uuid IS NULL OR a.user_id=$2::uuid)
         AND ${byApplication ? "a.application_id" : "a.candidate_id"}=ANY($1::uuid[])
     ), blocked AS MATERIALIZED (
-      SELECT b.* FROM (${currentIssueSql()}) b
+      SELECT b.* FROM (${currentIssueSql(checkAnswers)}) b
       JOIN (SELECT DISTINCT candidate_id FROM team) assigned ON assigned.candidate_id=b."candidateId"
     ), recipients AS (
       SELECT b.*,t.user_id AS "userId",t.assignment_epoch AS "assignmentEpoch",
@@ -144,7 +146,7 @@ export async function syncAiApplyStaffNotices(scope: Scope): Promise<void> {
     SELECT n.id,n.user_id::text,'warning',n.title,n.body,n.link,$2::text||n.candidate_id::text||':'||n.assignment_epoch,n.event_key,n.observed_at,
       CASE WHEN n.resolved THEN now() END
     FROM jsonb_to_recordset($1::jsonb) AS n(id uuid,user_id uuid,candidate_id uuid,application_id uuid,event_key uuid,title text,body text,link text,observed_at timestamptz,assignment_epoch text,answer_evidence text,resolved boolean)
-    WHERE EXISTS (SELECT 1 FROM (${currentIssueSql()}) b
+    WHERE EXISTS (SELECT 1 FROM (${currentIssueSql(checkAnswers)}) b
         WHERE b."applicationId"=n.application_id AND b."candidateId"=n.candidate_id AND ${issueEventKeySql}=n.event_key
           AND CASE WHEN b."answerOwnerId" IS NOT NULL THEN
             b."answerOwnerId"=n.user_id AND n.assignment_epoch='ticket:'||n.application_id::text

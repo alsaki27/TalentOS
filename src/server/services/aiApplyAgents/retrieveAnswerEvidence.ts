@@ -1,18 +1,25 @@
-import { normalizeApplicationQuestion, type ApprovedApplicationAnswers } from "@/lib/candidateApplicationFacts";
-import { isDraftEvidence, type AnswerDrafterFact, type AnswerDrafterHistory } from "@/lib/ai/ai-apply-agents/answerDrafter";
+import { normalizeApplicationQuestion } from "@/lib/candidateApplicationFacts";
+import { canDraftQuestion, draftFieldApplies, isDraftEvidence, type AnswerDrafterFact, type AnswerDrafterHistory } from "@/lib/ai/ai-apply-agents/answerDrafter";
+import type { PreparationSnapshot } from "../preparationEvidence";
 import { isDurationQuestion, parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import { loadApprovedHistory } from "./answerMemory";
 
-const resumeFields = new Set(["School", "Degree", "Discipline", "Graduation date", "GPA",
-  "Current employer", "Current job title", "Skills", "Certifications"]);
+const resumeFields = new Set(["School", "Degree", "Discipline", "Graduation date", "Graduation year", "GPA",
+  "Current employer", "Current job title", "Skills", "Certifications", "Previous employer", "Previous job title",
+  "Project titles", "Project technologies", "Professional summary"]);
+const profileFields = new Map([
+  ["profile:overview.verified_skills", "Skills"], ["profile:overview.target_roles", "Target roles"],
+  ["profile:overview.target_industries", "Target industries"],
+]);
 const stop = new Set(("a an and are as at be been by can could describe did do does for from give have how i in is it " +
   "list many me of on or please provide share tell that the their this to us use used using was we were what when where " +
-  "which with would you your listed shown resume résumé cv").split(" "));
+  "which with would you your listed shown resume résumé cv about").split(" "));
 const synonyms = new Map<string, string>();
 for (const group of [
   "skill skills tool tools software framework frameworks technology technologies language languages",
   "major discipline", "certification certifications certificate certificates", "project projects",
-  "school college university", "degree degrees", "employment employer company", "position title role",
+  "school college university", "degree degrees", "employment employer company", "position title role roles titles positions",
+  "industry industries", "preferred target targeting desired seeking",
 ]) {
   const terms = group.split(" ");
   for (const key of terms) synonyms.set(key, terms[0]);
@@ -28,11 +35,14 @@ const broadTerms = new Set(["experience", "project", "work", "professional", "sk
 type Entry = AnswerDrafterFact & { kind: "history" | "resume" | "fact" };
 function rank(target: string, keys: Set<string>, entry: Entry): number {
   const { question, value } = entry;
+  if (!draftFieldApplies(question, target)) return 0;
+  if (question === "Graduation year") return 100;
   if (isDurationQuestion(target) || isDurationQuestion(question)) {
     const duration = parseExperience(target);
     return duration && duration.scope === parseExperience(question)?.scope ? 100 : 0;
   }
-  const label = terms(question), answer = terms(value);
+  const work = /^Work experience \d+$/.test(question);
+  const label = terms(work ? "Work experience" : question), answer = terms(value);
   let score = 0, topics = 0, matchedTopics = 0;
   for (const word of keys) {
     // General labels like "experience" alone cannot tie two unrelated
@@ -44,6 +54,7 @@ function rank(target: string, keys: Set<string>, entry: Entry): number {
     score += (label.has(word) ? 3 : 1) * (broad ? 1 : 4);
   }
   if (topics && !matchedTopics && entry.kind !== "resume") return 0;
+  if (work && !matchedTopics) return 0;
   if (entry.kind === "history" && (matchedTopics !== topics ||
       ["preferred", "current", "previous", "primary", "professional"].some(word => keys.has(word) && !label.has(word)))) return 0;
   return score;
@@ -51,7 +62,7 @@ function rank(target: string, keys: Set<string>, entry: Entry): number {
 
 // Each invocation is scoped to one server-bound candidate, job and approved
 // résumé. Rebuild on every request so edits and revocations take effect.
-export async function prepareAnswerRetrieval(candidateId: string, snapshot: ApprovedApplicationAnswers) {
+export async function prepareAnswerRetrieval(candidateId: string, snapshot: PreparationSnapshot) {
   const blocked = new Set(snapshot.blocked.map(entry => normalizeApplicationQuestion(entry.question)));
   const facts: (AnswerDrafterFact & { revision: number; recorded: boolean })[] = [];
   const entries: Entry[] = [];
@@ -65,10 +76,18 @@ export async function prepareAnswerRetrieval(candidateId: string, snapshot: Appr
       if (!resumeFields.has(question)) continue;
       entries.push({ ...fact, kind: ref.sourceRef.includes("+profile:") ? "fact" : "resume" });
     } else if (ref.sourceRef.startsWith("profile:")) {
-      if (ref.sourceRef === "profile:overview.verified_skills") entries.push({ ...fact, kind: "fact" });
+      if (profileFields.get(ref.sourceRef) === question) entries.push({ ...fact, kind: "fact" });
     } else {
       facts.push({ ...fact, revision: ref.revision, recorded: ref.sourceRef.startsWith("document:submission-record:") });
     }
+  }
+  if (snapshot.workExcerpts?.candidateId === candidateId) {
+    snapshot.workExcerpts.lines.forEach((value, i) => {
+      const question = "Work experience " + (i + 1);
+      if (isDraftEvidence(question, value) && !contextBound.test(value)) {
+        entries.push({ id: question, question, value, kind: "resume" });
+      }
+    });
   }
 
   const history = await loadApprovedHistory(candidateId, facts.map(fact => fact.id));
@@ -79,6 +98,9 @@ export async function prepareAnswerRetrieval(candidateId: string, snapshot: Appr
   }
 
   return (question: string) => {
+    if (!canDraftQuestion(question) || blocked.has(normalizeApplicationQuestion(question))) {
+      return { approvedFacts: [], submissionHistory: [], resumeSummary: "" };
+    }
     const keys = terms(question);
     const ranked = entries.map(entry => ({ entry, score: rank(question, keys, entry) }))
       .filter(row => row.score > 0).sort((a, b) => b.score - a.score);

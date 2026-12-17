@@ -22,6 +22,8 @@ import { buildTicketContext, getCurrentWorkerResultQuestionDetails, getCurrentWo
 import { emitTicketEvent } from "./ticketEvents";
 import { dispatchScope } from "./subscriptions";
 import { isAiApplyAgentId, type AiApplyAgentId } from "./aiApplyAgentSettings";
+import { answerChecksEnabled } from "./answerHandoff";
+import { deliverAiApplyStaffNotices } from "../aiApplyStaffNotifications";
 
 export const AI_APPLY_DISPATCH_BUDGET_PER_MINUTE = 12;
 export const AI_APPLY_DISPATCH_MAX_BATCH = 4;
@@ -41,6 +43,8 @@ export interface AiApplyOutboxItem {
   event_type: string;
   actor_type: string;
   payload: Record<string, unknown>;
+  /** Shared deadline for a request-scoped check. Never persisted. */
+  signal?: AbortSignal;
 }
 
 export interface AiApplyOutboxCompletion {
@@ -71,23 +75,25 @@ export const AI_APPLY_OUTBOX_HANDLERS: Partial<Record<AiApplyAgentId, AiApplyOut
   ai_apply_review_checker: handleManualFinalReview,
 };
 
-/**
- * Claims and processes a bounded batch. Every model call is awaited by the cron
- * request; there is no waitUntil/fire-and-forget work to be cut off by Workers.
- */
+/** Cron awaits all work. It also recovers interrupted request-scoped claims. */
 export async function dispatchAiApplyOutbox(options: {
   handlers?: Partial<Record<AiApplyAgentId, AiApplyOutboxHandler>>;
   budget?: number;
 } = {}): Promise<AiApplyOutboxDispatchResult> {
   const budget = clampBudget(options.budget ?? AI_APPLY_DISPATCH_BUDGET_PER_MINUTE);
-  const result: AiApplyOutboxDispatchResult = { claimed: 0, done: 0, skipped: 0, retried: 0, failed: 0 };
   await recoverExpiredClaims();
   await skipDisabledOutboxRows();
   await skipHourlyCappedOutboxRows();
   const items = await claimDueRows(budget);
-  result.claimed = items.length;
-  const handlers = options.handlers ?? AI_APPLY_OUTBOX_HANDLERS;
+  const result = await processClaims(items, options.handlers ?? AI_APPLY_OUTBOX_HANDLERS);
+  const tickets = items.filter(item => item.request_id && (item.automation_id === "ai_apply_answer_matcher" ||
+    item.automation_id === "ai_apply_answer_drafter")).map(item => item.application_id);
+  if (tickets.length) await deliverAiApplyStaffNotices({ applications: [...new Set(tickets)] });
+  return result;
+}
 
+async function processClaims(items: AiApplyOutboxItem[], handlers: typeof AI_APPLY_OUTBOX_HANDLERS) {
+  const result: AiApplyOutboxDispatchResult = { claimed: items.length, done: 0, skipped: 0, retried: 0, failed: 0 };
   await Promise.all(items.map(async (item) => {
     if (!isAiApplyAgentId(item.automation_id)) {
       await finishOutbox(item.id, "skipped", "unsupported_agent");
@@ -119,6 +125,22 @@ export async function dispatchAiApplyOutbox(options: {
   return result;
 }
 
+type AnswerTarget = { applicationId: string; requestId: string; agent: "ai_apply_answer_matcher" | "ai_apply_answer_drafter" };
+
+/** Same transaction, budgets and handlers as cron, limited to one worker run.
+ * The matcher completion atomically queues the dependent drafter. A cron
+ * claim, disabled agent, or cap leaves ownership with the durable outbox.
+ */
+export async function dispatchAnswerChecks(applicationId: string, requestId: string, signal: AbortSignal) {
+  for (const agent of ["ai_apply_answer_matcher", "ai_apply_answer_drafter"] as const) {
+    if (signal.aborted || !await answerChecksEnabled()) return;
+    const [item] = await claimDueRows(1, { applicationId, requestId, agent });
+    if (!item) return;
+    const result = await processClaims([{ ...item, signal }], AI_APPLY_OUTBOX_HANDLERS);
+    if (!result.done) return;
+  }
+}
+
 function expectedEventTypes(automationId: AiApplyAgentId): string[] {
   switch (automationId) {
     case "ai_apply_posting_screener":
@@ -136,7 +158,7 @@ function expectedEventTypes(automationId: AiApplyAgentId): string[] {
 }
 
 /** Atomic claim: one global advisory lock serializes minute-budget checks and claims. */
-export async function claimDueRows(budget: number): Promise<AiApplyOutboxItem[]> {
+export async function claimDueRows(budget: number, target?: AnswerTarget): Promise<AiApplyOutboxItem[]> {
   return query<AiApplyOutboxItem>(
     `WITH dispatch_lock AS MATERIALIZED (
        SELECT pg_try_advisory_xact_lock(hashtext('ai_apply_outbox_dispatch')) AS acquired
@@ -174,6 +196,8 @@ export async function claimDueRows(budget: number): Promise<AiApplyOutboxItem[]>
           AND ($5::text[] IS NULL OR o.automation_id = ANY($5::text[]))
           AND o.status = 'pending'
           AND o.next_attempt_at <= now()
+          ${target ? `AND o.automation_id=$6::text AND e.application_id=$7::uuid AND e.request_id=$8::text
+            AND o.attempts=0` : ""}
      ), eligible AS MATERIALIZED (
        SELECT o.id
          FROM ranked r
@@ -202,7 +226,8 @@ export async function claimDueRows(budget: number): Promise<AiApplyOutboxItem[]>
      RETURNING o.id, o.event_id, o.automation_id, o.attempts,
                e.application_id, e.candidate_id, e.request_id, e.stage,
                e.event_type, e.actor_type, e.payload`,
-    [budget, AI_APPLY_AGENT_MAX_CONCURRENCY, AI_APPLY_DISPATCH_BUDGET_PER_MINUTE, AI_APPLY_OUTBOX_LEASE_SECONDS, dispatchScope()],
+    [budget, AI_APPLY_AGENT_MAX_CONCURRENCY, AI_APPLY_DISPATCH_BUDGET_PER_MINUTE, AI_APPLY_OUTBOX_LEASE_SECONDS, dispatchScope(),
+      ...(target ? [target.agent, target.applicationId, target.requestId] : [])],
   );
 }
 
@@ -366,7 +391,9 @@ async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise
         ? [{ id: answer.id, question: answer.question, revision: answer.revision, valueKind: answer.valueKind }]
         : []),
   };
-  const run = await runAnswerMatcher(input, { applicationId: item.application_id, candidateId: item.candidate_id });
+  item.signal?.throwIfAborted();
+  const run = await runAnswerMatcher(input, { applicationId: item.application_id, candidateId: item.candidate_id,
+    ...(item.signal && { signal: item.signal }) });
   if (run.outcome === "route_error") throw new Error("Answer matcher provider route failed.");
   // Schema validation allows reordering. Match by normalized question instead
   // of accidentally treating an output position as a worker result index.
@@ -376,7 +403,7 @@ async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise
     return match.sameMeaning || index === undefined ? [] : [index];
   }) ?? [];
   return { eventType: "agent_answer_matched", payload: {
-    outcome: run.outcome,
+    outcome: run.outcome, matchAttempt: item.attempts,
     matchedCount: run.output?.matches.filter((match) => match.sameMeaning).length ?? 0,
     questionCount: questions.length,
     indexBasis: "worker_result", unmatchedIndexes,
@@ -387,7 +414,7 @@ async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise
 async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
   // Share one deadline across up to three drafts, retries and independent checks.
   // Leave time within the outbox lease to record the last result and finish.
-  const signal = AbortSignal.timeout(95_000);
+  const signal = item.signal ?? AbortSignal.timeout(95_000);
   const payload = objectPayload(item.payload);
   if (!item.request_id || payload.outcome !== "ok" || payload.indexBasis !== "worker_result")
     throw new IncompleteHandlerInput("Answer matcher did not produce a bound result.");
@@ -409,14 +436,16 @@ async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<A
     ...Object.keys(snapshot.answers),
     ...snapshot.blocked.map(entry => entry.question),
   ].map(normalizeApplicationQuestion));
-  const stillUnmatched = questions.filter(entry => !reserved.has(normalizeApplicationQuestion(entry.question))).slice(0, 3);
+  const stillUnmatched = questions.filter(entry => !reserved.has(normalizeApplicationQuestion(entry.question)));
   if (!stillUnmatched.length) throw new IncompleteHandlerInput("No unresolved unreserved question.");
   const retrieve = await prepareAnswerRetrieval(item.candidate_id, snapshot);
+  let attempts = 0;
   let drafts = 0;
   for (const { question, rawIndex, options } of stillUnmatched) {
-    if (signal.aborted) break;
+    if (signal.aborted || attempts >= 3) break;
     const evidence = retrieve(question);
     if (!evidence.approvedFacts.length && !evidence.submissionHistory.length && !evidence.resumeSummary) continue;
+    attempts++;
     const run = await runAnswerDrafterAgent({
       question, options, ...evidence,
     }, { candidateId: item.candidate_id, applicationId: item.application_id,

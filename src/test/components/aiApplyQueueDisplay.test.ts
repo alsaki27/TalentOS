@@ -7,6 +7,15 @@ import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyResetUn
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaffHandoff";
 import * as queueDisplay from "@/lib/aiApplyQueueDisplay";
 
+it("shows pending checks without prompting an AE for answers or approval", () => {
+  const activity = { ...run, status: "checking_answers", reason: "checking_answers", missingQuestions: [] };
+  const html = renderToStaticMarkup(createElement(RunDetails, { activity, candidateId: "candidate", applicationId: "app" }));
+  expect(html).toContain("AI checking answers");
+  expect(html).toContain("within two minutes");
+  expect(html).not.toContain("Questions to answer");
+  expect(aiApplyResolutionLink(activity, "candidate", "app")).toBeNull();
+});
+
 it("recognizes an unavailable employer worker as an AI Apply attention handoff", () => {
   const classify = (queueDisplay as unknown as {
     isAiApplyAttentionHandoffReason?: (reason: string | null) => boolean;

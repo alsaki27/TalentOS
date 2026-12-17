@@ -36,8 +36,8 @@ describe("candidate-bound preparation evidence", () => {
     const packet = read();
     expect(packet.answers).toEqual({
       School: "Example College", Degree: "BSc", Discipline: "Civil Engineering", "Graduation date": "2024-05", GPA: "3.9",
-      "Current employer": "Example Engineering", "Current job title": "Engineer", Certifications: "LEED, PMP",
-      Skills: "CAD, OpenRoads, BIM", Location: "Chicago, IL", "Time zone": "America/Chicago",
+      "Graduation year": "2024", "Current employer": "Example Engineering", "Current job title": "Engineer", Certifications: "LEED, PMP",
+      Skills: "CAD, OpenRoads, BIM", Location: "Chicago, IL", "State/Province": "IL", "Time zone": "America/Chicago",
       "Target roles": "Designer", "Target industries": "Engineering, Transport", "Preferred locations": "Seattle",
       "Location preference": "Local", "Work mode preference": "Hybrid",
     });
@@ -85,7 +85,91 @@ describe("candidate-bound preparation evidence", () => {
       "Current time zone", "Please provide your college / university name", "Name of your current employer",
       "What is your preferred roles?", "Preferred industries", "Preferred work locations"];
     const packet = read({}, { ...empty, blocked: aliases.map(question => ({ question, reason: "unknown" })) });
-    expect(packet.answers).toEqual({ Location: "Chicago, IL", "Location preference": "Local", Certifications: "LEED, PMP" });
+    expect(packet.answers).toEqual({ Location: "Chicago, IL", "State/Province": "IL", "Location preference": "Local", Certifications: "LEED, PMP" });
+  });
+
+  it("uses the selected résumé city when the overview is empty and never infers a country from citizenship", () => {
+    const header = { location: "Tampa, FL", email: "personal@example.test", phone: "555-555-5555" };
+    const fromResume = read({ profile: { citizenship_country: "Sensitive" }, resume: { header } });
+    expect(fromResume.answers).toEqual({ Location: "Tampa, FL", "State/Province": "FL" });
+    expect(fromResume.evidence.Location.sourceRef).toBe("document:tailored.header.location");
+    expect(read({ profile: { current_location: "Tampa, Florida, United States" }, resume: { header } }).answers)
+      .toEqual({ Location: "Tampa, Florida, United States", "State/Province": "Florida", Country: "United States" });
+    expect(read({ profile: { current_location: "Montréal, QC, Canada" }, resume: {} }).answers)
+      .toEqual({ Location: "Montréal, QC, Canada", "State/Province": "QC", Country: "Canada" });
+    for (const location of ["Remote", "Austin, TX", "Miami, FL", "22 Old Street, Tampa, FL", "Tampa, FL, England"]) {
+      expect(read({ profile: { current_location: location }, resume: { header } }).answers).toEqual({});
+    }
+    for (const location of ["Home", "Jane Example", "Tampa, FL 33605", "Tampa, US", "123 Main Street, NY, US"]) {
+      expect(read({ profile: {}, resume: { header: { location } } })).toEqual(empty);
+    }
+  });
+
+  it("never assembles location evidence across inconsistent, blocked or independently approved addresses", () => {
+    const local = { profile: { current_location: "Chicago, IL, USA" }, resume: {} };
+    for (const label of ["Location (City)", "City/Region", "State", "Country", "Full address and ZIP code"]) {
+      const blocked = { ...empty, blocked: [{ question: label, reason: "conflict" as const }] };
+      expect(read(local, blocked)).toEqual(blocked);
+    }
+    for (const [label, value] of [["Location", "Seattle"], ["Province", "ON"], ["Country", "Canada"],
+      ["What is your home address (street address, city, state/province, and ZIP/postal code)?", "123 Sample St, Dallas, TX 75001"]]) {
+      expect(read(local, approved(label, value))).toEqual(approved(label, value));
+    }
+    expect(read(local, approved("Location (City)", "Chicago")).answers)
+      .toEqual({ "Location (City)": "Chicago", "State/Province": "IL", Country: "USA" });
+    expect(read(local, approved("Country", "United States")).answers)
+      .toEqual({ Location: "Chicago, IL, USA", "State/Province": "IL", Country: "United States" });
+  });
+
+  it("preserves three approved postal labels even when the profile and résumé show a nearby metro", () => {
+    const address = "Detailed Location & ZIP Code: 123 Sample Way, Riverview, FL 33578";
+    const labels = ["Full address and ZIP code", "Location",
+      "What is your home address (street address, city, state/province, and ZIP/postal code)?"];
+    const bank = approved("Country", "United States");
+    for (const [i, label] of labels.entries()) {
+      bank.answers[label] = address;
+      bank.evidence[label] = { factId: "approved-" + i, revision: 1, sourceRef: "candidate_attested:verified" };
+    }
+    const metro = { profile: { current_location: "Tampa, FL" }, resume: { header: { location: "Tampa, FL" } } };
+    expect(read(metro, bank)).toEqual(bank);
+    expect(read(metro, approved("Location", address))).toEqual(approved("Location", address));
+    expect(read(metro, approved("Detailed Location & ZIP Code", address))).toEqual(approved("Detailed Location & ZIP Code", address));
+  });
+
+  it("uses dated employment, projects and the approved document's structured education", () => {
+    const role = { company: "Sample Design", title: "Analyst", startDate: "2020-06", endDate: "2022-05" };
+    const previous = { company: "Sample Tech", title: "Engineer", startDate: "2022-06", endDate: "2024-01" };
+    const source = { profile: {}, resume: {
+      experience: [role, { ...current, startDate: "2024-02" }, previous], education: [school],
+      projects: [{ title: "Design automation", technologies: ["Python", "CAD"], githubUrl: "https://example.test" },
+        { name: "Survey mapping", technologies: ["GIS", "Python"] }],
+    } };
+    const packet = read(source);
+    expect(packet.answers).toMatchObject({
+      "Current employer start date": "2024-02", "Previous employer": "Sample Tech", "Previous job title": "Engineer",
+      "Previous employer start date": "2022-06", "Previous employer end date": "2024-01", "Graduation year": "2024",
+      "Project titles": "Design automation, Survey mapping", "Project technologies": "Python, CAD, GIS",
+    });
+    expect(JSON.stringify(packet)).not.toMatch(/https:|Sensitive/);
+    expect(read(source, approved("Previous employer", "Different firm")).answers).not.toHaveProperty("Previous job title");
+    expect(read(source, { ...empty, blocked: [{ question: "Year of graduation", reason: "declined" }] }).answers)
+      .not.toHaveProperty("Graduation year");
+    for (const other of [{ ...role, endDate: "2024" }, { ...role, endDate: undefined }, { ...role, endDate: "2099-02" },
+      { ...role, endDate: "2024-01" }, { ...role, endDate: "2025-99" }]) {
+      expect(read({ profile: {}, resume: { experience: [other, previous] } }).answers).not.toHaveProperty("Previous employer");
+    }
+  });
+
+  it("reads native studio JSON with the same selected skills mode and saved current flag as the approved export", () => {
+    const result = read({ profile: {}, resume: {
+      personalInfo: { location: "Seattle, WA", fullName: "Do not copy" }, header: { location: "Wrong, IA" },
+      education: [{ institution: "Sample School", degree: "BSc", graduationYear: "June 2023" }],
+      skills: { mode: "simple", simple: ["GIS"], categorized: [{ skills: ["stale"] }] },
+      experience: [{ jobTitle: "Engineer", current: true, company: "Studio", startDate: "2024" }],
+    } });
+    expect(result.answers).toEqual({ Location: "Seattle, WA", "State/Province": "WA", School: "Sample School", Degree: "BSc",
+      "Graduation date": "June 2023", "Graduation year": "2023", Skills: "GIS", "Current job title": "Engineer",
+      "Current employer": "Studio", "Current employer start date": "2024" });
   });
 
   it("copies an exact bounded professional summary only when supported by the selected résumé", () => {
