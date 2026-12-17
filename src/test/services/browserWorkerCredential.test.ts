@@ -146,6 +146,7 @@ describe("browser worker employer credentials", () => {
     db.queryOne.mockImplementation(async (sql: string) => {
       if (sql.startsWith("INSERT INTO candidate_employer_credential_version_events")) return { version_id: requestId };
       if (sql.startsWith("INSERT INTO candidate_employer_credential_versions")) return { id: requestId, source: "worker_signup", state, login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
+      if (sql.includes("SELECT id FROM candidate_employer_credential_versions")) return { id: requestId };
       if (sql.includes("candidate_employer_credential_versions")) return null;
       if (sql.includes("candidate_employer_credentials")) return { state, login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
       if (sql.includes("candidate_employer_accounts")) return { state: "signup_confirmed" };
@@ -172,11 +173,55 @@ describe("browser worker employer credentials", () => {
     expect(db.queryOne.mock.calls.some(call => call[1]?.[0] === candidateId && call[1]?.[1] === "https://jobs.example.test")).toBe(true);
   });
 
+  it("blocks a confirmed version when its legacy mirror has a different credential", async () => {
+    db.queryOne.mockImplementation(async (sql: string) => {
+      if (sql.includes("browser_worker_queue_jobs")) return leasedJob;
+      if (sql.includes("candidate_employer_accounts")) return null;
+      if (sql.includes("source IN ('ae_signup','ae_reset','ae_login')")) return null;
+      if (sql.includes("credential_autofilled")) return { version_id: "versioned-id" };
+      if (sql.includes("source='worker_signup'")) return {
+        id: "versioned-id", source: "worker_signup", login_email: "candidate@example.test",
+        encrypted_password: "enc:newer-confirmed", state: "confirmed",
+      };
+      if (sql.includes("candidate_employer_credentials")) return {
+        login_email: "candidate@example.test", encrypted_password: "enc:stale-legacy", state: "confirmed",
+      };
+      return null;
+    });
+    await expect(getBrowserWorkerCredential(workerRequest, requestId, "https://jobs.example.test"))
+      .rejects.toMatchObject({ status: 409 });
+    expect(crypto.decryptSecret).not.toHaveBeenCalled();
+    expect(db.queryOne.mock.calls.some(([sql]) => String(sql).includes("credential_autofilled"))).toBe(false);
+  });
+
+  it("returns a conflict when legacy materialization is pruned by newer verified history", async () => {
+    db.queryOne.mockImplementation(async (sql: string) => {
+      if (sql.includes("browser_worker_queue_jobs")) return leasedJob;
+      if (sql.includes("candidate_employer_accounts")) return null;
+      if (sql.includes("source IN ('ae_signup','ae_reset','ae_login')")) return null;
+      if (sql.includes("source='worker_signup'")) return null;
+      if (sql.includes("credential_autofilled")) return { version_id: "legacy-version-id" };
+      if (sql.includes("FROM candidate_employer_credentials")) return {
+        login_email: "candidate@example.test", encrypted_password: "enc:stale-legacy", state: "confirmed",
+      };
+      if (sql.startsWith("INSERT INTO candidate_employer_credential_versions")) return {
+        id: "legacy-version-id", source: "worker_signup", login_email: "candidate@example.test",
+        encrypted_password: "enc:stale-legacy", state: "confirmed",
+      };
+      if (sql.includes("SELECT id FROM candidate_employer_credential_versions")) return null;
+      return null;
+    });
+    await expect(getBrowserWorkerCredential(workerRequest, requestId, "https://jobs.example.test"))
+      .rejects.toMatchObject({ status: 409 });
+    expect(crypto.decryptSecret).not.toHaveBeenCalled();
+  });
+
   it.each(["ae_signup", "ae_reset", "ae_login"])("preserves %s provenance used by pending AE promotion", async source => {
     db.queryOne.mockImplementation(async (sql: string) => {
       if (sql.startsWith("INSERT INTO candidate_employer_credential_version_events")) return { version_id: requestId };
       if (sql.includes("SELECT id,source,login_email")) return { id: requestId, source, state: "pending",
         login_email: "candidate@example.test", encrypted_password: "enc:ciphertext-only" };
+      if (sql.includes("FROM candidate_employer_credentials")) return null;
       if (sql.includes("candidate_employer_accounts")) return { state: "signup_submitted" };
       return leasedJob;
     });

@@ -936,13 +936,21 @@ export async function getBrowserWorkerCredential(request: Request, requestId: un
         ORDER BY CASE state WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 1`,
       [job.candidate_id,portalOrigin],
     );
-    const legacyRecord = aeRecord || workerRecord ? null : await queryOne<{ login_email: string; encrypted_password: string; state: "pending" | "confirmed" }>(
+    const legacyRecord = await queryOne<{ login_email: string; encrypted_password: string; state: "pending" | "confirmed" }>(
       `SELECT login_email,encrypted_password,state
          FROM candidate_employer_credentials WHERE candidate_id=$1::uuid AND portal_origin=$2`,
       [job.candidate_id,portalOrigin],
     );
     if (legacyRecord && !legacyRecord.encrypted_password.startsWith("enc:")) throw new BrowserWorkerQueueError(503, "Stored credential is not encrypted");
+    const versionedRecord = aeRecord ?? workerRecord;
+    if (versionedRecord?.state === "confirmed" && legacyRecord &&
+        (legacyRecord.login_email !== versionedRecord.login_email ||
+         legacyRecord.encrypted_password !== versionedRecord.encrypted_password ||
+         legacyRecord.state !== versionedRecord.state)) {
+      throw new BrowserWorkerQueueError(409,"Stored credential conflicts with the confirmed legacy mirror; retry this ticket");
+    }
     const record = aeRecord ?? workerRecord ?? (legacyRecord ? await materializeWorkerCredentialVersion(job, portalOrigin, legacyRecord) : null);
+    if (legacyRecord && !record) throw new BrowserWorkerQueueError(409,"Legacy credential was superseded by newer verified history; retry this ticket");
     if (!record) return { credential: null, accountState: account?.state ?? null };
     if (!record.encrypted_password.startsWith("enc:")) throw new BrowserWorkerQueueError(503, "Stored credential is not encrypted");
     await query(`INSERT INTO candidate_employer_credential_events
