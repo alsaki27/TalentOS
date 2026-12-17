@@ -105,7 +105,7 @@ export async function proposeAiApplyFormNavigation(request: Request, requestId: 
     const input: FormNavigatorInput = { ...pageModel, approvedFacts };
     const result = await runAiApplyAgent<FormNavigatorInput, FormNavigatorOutput>({
       automationId: "ai_apply_form_navigator",
-      promptVersion: matching ? "form-evidence-match-v2" : "form-navigator-v1",
+      promptVersion: matching ? "form-evidence-match-v3" : "form-navigator-v1",
       input,
       candidateId: job.candidate_id,
       context: { applicationId: job.application_id },

@@ -25,6 +25,8 @@ describe("independent check within a suggestion",()=>{
       const send=vi.fn().mockResolvedValue({content:[{type:"text",text:JSON.stringify(draft())}]});
       const result=await invoke({send});
       const request=send.mock.calls[0][0];
+      expect(request.timeoutMs).toBe(30000);
+      expect(request.responseSchema).toBeDefined();
       expect(request.tools).toEqual([]);
       expect(request.messages).toHaveLength(1);
       expect(JSON.parse(request.messages[0].content[0].text)).toEqual({...input,resumeSourceRef:"resume_summary"});

@@ -117,6 +117,7 @@ export const FACT_MATCH_SYSTEM = [
   "Use fill_fact for dropdowns, radios and checkboxes too. Never supply values, choose options, click, upload or submit.",
   "Never infer consent, legal eligibility, citizenship, sponsorship, clearance, demographics or pay.",
   "For a missing or ambiguous match return stop with that controlId only. Return at most 12 items, a short reason code and confidence from 0 to 1.",
+  "Decide each control independently. Report confidence in the weakest proposed fill_fact equivalence, including scope and units. Deliberate stops on other controls do not affect that confidence. Do not use the fraction of fields answered. With no fills, report confidence in abstaining.",
 ].join(" ");
 
 export const FACT_MATCH_RESPONSE_SCHEMA = {

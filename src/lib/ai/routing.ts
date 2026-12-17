@@ -472,7 +472,7 @@ export async function getProviderForAutomation(
         }
         const provider = buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel,
           keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config, route.reasoning_effort ?? undefined,
-          evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
+          aiApplyVerification ? "opencode_go" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
         if (provider) {
           return {
             provider,
@@ -558,7 +558,7 @@ export async function getProviderForAutomation(
         }
         const dbProvider = buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel,
           keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config, route.reasoning_effort ?? undefined,
-          evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
+          aiApplyVerification ? "opencode_go" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
         if (dbProvider) {
           return {
             provider: dbProvider,
@@ -1019,6 +1019,7 @@ export async function callWithUsageTracking<T>(
         // sibling model routes (e.g. OpenCode 403 "Model access is disabled").
         // Do not poison the shared key's health for a model-entitlement issue.
         if (resolved.aiKeyId && errorCode !== "model_unavailable" &&
+          !(ctx?.aiApplyVerification && errorCode === "timeout") &&
           (!ctx?.resumeEvidenceRoute || errorCode === "billing_error" || errorCode === "auth_error")) {
           await recordAiKeyFailure(resolved.aiKeyId, errorMessage ?? "Unknown provider error").catch(() => {});
         }

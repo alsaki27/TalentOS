@@ -82,6 +82,7 @@ describe("callWithUsageTracking error paths", () => {
     mockBuildProviderFromDbKey.mockReturnValue({send:vi.fn()});
     const check = () => callWithUsageTracking("ai_apply_answer_drafter", {aiApplyVerification:true}, async () => "ok");
     expect(await check()).toMatchObject({model:"qwen3.7-plus",routeRank:2});
+    expect(mockBuildProviderFromDbKey.mock.calls[0][8]).toEqual("opencode_go");
     rows[1].is_enabled=false;
     await expect(check()).rejects.toThrow();
     expect(mockGetActiveProviderWithFallback).not.toHaveBeenCalled();

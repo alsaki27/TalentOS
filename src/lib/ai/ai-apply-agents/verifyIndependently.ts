@@ -51,7 +51,7 @@ export async function verifyIndependently<I,O>(options: RunAiApplyAgentOptions<I
     if (budget?.allowed !== true) return finish(null, "limited");
     if (nav && (app || candidate)) leaseMs = (budget.remaining ?? 0) - (Date.now() - begun) - 500;
   } catch { return finish(null, "unavailable"); }
-  const timeoutMs = Math.min(15000, leaseMs, options.timeoutMs, (nav ? 35000 : 55000) - (Date.now() - startedAt));
+  const timeoutMs = Math.min(leaseMs, options.timeoutMs, (nav ? 35000 : 55000) - (Date.now() - startedAt));
   if (timeoutMs < 1000 || options.context?.signal?.aborted) return finish(null, "limited");
   const timeout = AbortSignal.timeout(timeoutMs);
   const signal = options.context?.signal ? AbortSignal.any([timeout, options.context.signal]) : timeout;
