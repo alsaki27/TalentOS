@@ -501,7 +501,13 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
         isBackgroundPoll ? null : fetch("/api/users", { cache: "no-store" }),
         isBackgroundPoll ? null : fetch("/api/bootstrap", { cache: "no-store" }),
       ]);
-      if (!queueRes.ok) throw new Error(ticketId !== undefined ? "Could not open the requested ticket. Check its link and your access." : "Could not load queue.");
+      if (!queueRes.ok) {
+        const errorBody = await queueRes.json().catch(() => null);
+        const fallback = ticketId !== undefined
+          ? "Could not open the requested ticket. Check its link and your access."
+          : "Could not load queue.";
+        throw new Error(typeof errorBody?.error === "string" ? errorBody.error : fallback);
+      }
       const [data, nextUsers, nextMe] = await Promise.all([
         queueRes.json(),
         usersRes?.ok ? usersRes.json() : null,

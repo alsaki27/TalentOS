@@ -125,6 +125,26 @@ describe("application queue query", () => {
     }
   });
 
+  it("serializes queue rows and counts with parallel PostgreSQL workers disabled", async () => {
+    const order: string[] = [];
+    vi.mocked(query).mockImplementation(async () => {
+      order.push("rows-start");
+      await Promise.resolve();
+      order.push("rows-finished");
+      return [] as any;
+    });
+    vi.mocked(queryOne).mockImplementation(async () => {
+      order.push("counts-start");
+      return { all: 0, mine: 0, ae_review: 0, ae_application: 0, workflow: 0, failed: 0 } as any;
+    });
+
+    await listApplicationQueue({ page: 1, pageSize: 25 });
+
+    expect(order).toEqual(["rows-start", "rows-finished", "counts-start"]);
+    expect(vi.mocked(query).mock.calls[0][2]).toEqual({ maxParallelWorkersPerGather: 0 });
+    expect(vi.mocked(queryOne).mock.calls[0][2]).toEqual({ maxParallelWorkersPerGather: 0 });
+  });
+
   it("applies the verified native route filter before Easy Apply pagination and counting", async () => {
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");

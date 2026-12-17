@@ -78,6 +78,7 @@ export default function CandidateJobReviewPage() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
+  const [filterOptionsWarning, setFilterOptionsWarning] = useState("");
   const [notice, setNotice] = useState("");
   const [lastUpdated, setLastUpdated] = useState<string|null>(null);
   const [refreshFailed, setRefreshFailed] = useState(false);
@@ -122,6 +123,7 @@ export default function CandidateJobReviewPage() {
       if(!response.ok) throw new Error(data.error || "Could not load the review queue.");
       setItems(data.items || []); setCounts(data.counts || {pending:0,approved:0,rejected:0});
       setPendingTiers(data.pendingTiers ?? null);
+      setFilterOptionsWarning(typeof data.filterOptionsWarning === "string" ? data.filterOptionsWarning : "");
       setPagination(data.pagination || {page:1,pageSize:50,total:data.items?.length || 0});
       if(data.filterOptions) setFilterOptions(data.filterOptions);
       else setFilterOptions({candidates:Array.from(new Map((data.items || []).map((item:ReviewItem)=>[item.candidate_id,{id:item.candidate_id,name:item.candidate_name}])).values()) as {id:string;name:string}[],staff:[]});
@@ -332,6 +334,9 @@ export default function CandidateJobReviewPage() {
       {lastUpdated && <span>Last updated <time dateTime={lastUpdated}>{new Date(lastUpdated).toLocaleTimeString()}</time>.</span>}
     </div>
 
+    {filterOptionsWarning && <div role="status" className={`card ${styles.message} ${styles.notice}`}>
+      <AlertCircle size={16} /> <span>{filterOptionsWarning}</span>
+    </div>}
     {displayedError && <div role="alert" className={`card ${styles.message} ${styles.error}`}>
       <AlertCircle size={16} /> <span>{displayedError}</span>
     </div>}

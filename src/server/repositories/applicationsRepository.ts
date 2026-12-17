@@ -940,10 +940,21 @@ export async function listApplicationQueue(
     ${fitScoreBand ? fitScoreJoin : ""}
     WHERE ${commonWhere}
   `;
-  const [items, counts] = await Promise.all([
-    query<ApplicationRow>(dataSql, [...params, (page - 1) * pageSize, pageSize]),
-    queryOne<Record<keyof typeof viewPredicates, number>>(statsSql, params),
-  ]);
+  // The rows and aggregate-statistics statements are both large reads over
+  // the same joins. Running them together can exhaust PostgreSQL's shared
+  // memory when it allocates parallel workers, leaving the whole queue blank.
+  // Serialize them and keep parallel workers off for these two queue reads.
+  const queueReadOptions = { maxParallelWorkersPerGather: 0 } as const;
+  const items = await query<ApplicationRow>(
+    dataSql,
+    [...params, (page - 1) * pageSize, pageSize],
+    queueReadOptions,
+  );
+  const counts = await queryOne<Record<keyof typeof viewPredicates, number>>(
+    statsSql,
+    params,
+    queueReadOptions,
+  );
   return {
     items,
     total: counts?.[view] ?? 0,

@@ -105,6 +105,13 @@ export async function GET(req: NextRequest) {
       linkedInBrowserSubmissionEnabled: canRoute && linkedInBrowserEnabled(),
       employerSubmissionOrigins: configuredEmployerPolicies().map(p => p.origin) });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("[application-queue] List failed:", error);
+    if (error?.code === "53100") {
+      return NextResponse.json(
+        { error: "The queue is temporarily under database load. Please retry in a moment." },
+        { status: 503 },
+      );
+    }
+    return NextResponse.json({ error: "Could not load the Application Queue. Please retry." }, { status: 500 });
   }
 }
