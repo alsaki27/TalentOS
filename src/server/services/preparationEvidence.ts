@@ -8,6 +8,7 @@ export interface PreparationEvidence {
   pdfHash: string;
   profile: unknown;
   resume: unknown;
+  sameJobRevisions?: Record<string, number> | null;
 }
 
 // Only a stopped ticket can request draft context. Excerpts are never
@@ -21,6 +22,9 @@ interface Identity { applicationId: string; candidateId: string; jobId: string }
 // Only used to suppress fallback when a verified or blocked question already
 // owns this field. Never use a broad alias to choose an answer on the form.
 const aliases: Record<string, string[]> = {
+  "LinkedIn URL": ["linkedin", "linkedin profile", "linkedin link", "linkedin profile url", "linkedin profile link", "link to linkedin profile"],
+  "GitHub URL": ["github", "github profile", "github link", "github profile url", "github profile link", "link to github profile"],
+  "Portfolio URL": ["portfolio", "portfolio link", "portfolio website", "link to portfolio", "personal website", "personal website url", "personal site url"],
   Location: ["current location", "current city", "city", "city/region", "city of residence", "city where you live", "where are you currently located"],
   "State/Province": ["state", "province", "state or province", "state of residence", "region"],
   Country: ["country of residence", "current country", "home country"],
@@ -105,8 +109,9 @@ function selectedDocument(raw: unknown): Record<string, unknown> {
   const doc = record(raw);
   if (!doc.personalInfo || typeof doc.personalInfo !== "object" || Array.isArray(doc.personalInfo)) return doc;
   const skills = record(doc.skills);
+  const personal = record(doc.personalInfo);
   return {
-    ...doc, header: doc.personalInfo,
+    ...doc, header: { ...personal, portfolio: personal.website },
     skills: skills.mode === "categorized" || (skills.mode !== "simple" && list(skills.categorized).length)
       ? list(skills.categorized) : list(skills.simple),
     experience: list(doc.experience).map(record).map(role =>
@@ -115,6 +120,21 @@ function selectedDocument(raw: unknown): Record<string, unknown> {
       ({ ...entry, school: entry.institution, graduationDate: entry.graduationYear })),
     certifications: [],
   };
+}
+
+// Read only explicit profile links, corroborated by the same field in the
+// selected PDF's source document. Never follow a URL or copy a project link.
+function confirmedLink(kind: string, profile: unknown, header: unknown) {
+  if (typeof profile !== "string" || profile !== header || profile.length > 300 ||
+      !/^https:\/\/(?:[a-z0-9-]+\.)+[a-z]{2,63}(?:\/[a-z0-9._~-]+)*\/?$/i.test(profile) ||
+      /\/\.{1,2}(?:\/|$)|\b(?:password|token|secret|api[-_]?key)\b|tbwq_|tblq_|sk-proj-|sk-ant-/i.test(profile)) return;
+  const link = URL.canParse(profile) ? new URL(profile) : undefined;
+  if (!link || /\.(?:local|localhost|internal|lan|home|private|invalid)$/.test(link.hostname)) return;
+  if (kind === "linkedin" && (!/^(?:www\.)?linkedin\.com$/.test(link.hostname) ||
+      !/^\/in\/[\w-]+\/?$/.test(link.pathname))) return;
+  if (kind === "github" && (!/^(?:www\.)?github\.com$/.test(link.hostname) ||
+      !/^\/[a-z0-9-]{1,39}\/?$/i.test(link.pathname))) return;
+  return profile;
 }
 
 // Compare only exact, recognized postal regions. Citizenship, employer,
@@ -273,7 +293,14 @@ export function withPreparationEvidence(
     if (fields.has(fieldKey(label)) && evidence[label]?.sourceRef === "global_application_answer") {
       delete answers[label];
       delete evidence[label];
-    } else reserve(label, value);
+    } else {
+      reserve(label, value);
+      const proof = evidence[label];
+      if (proof?.sourceRef.startsWith("document:staff-entry:") &&
+          source.sameJobRevisions?.[proof.factId] === proof.revision) {
+        evidence[label] = { ...proof, sameJob: true };
+      }
+    }
   }
   for (const item of approved.blocked) reserve(item.question);
 
@@ -296,6 +323,11 @@ export function withPreparationEvidence(
 
   const profile = record(source.profile);
   const resume = selectedDocument(source.resume);
+  const header = record(resume.header);
+  for (const [field, label] of Object.entries({ linkedin: "LinkedIn URL", github: "GitHub URL", portfolio: "Portfolio URL" })) {
+    add(label, confirmedLink(field, profile[field + "_url"], header[field]),
+      "document:tailored.header." + field + "+profile:overview." + field + "_url");
+  }
   const local = residence(profile, resume, reserved);
   if (local) {
     add("Location", local.location, local.ref);

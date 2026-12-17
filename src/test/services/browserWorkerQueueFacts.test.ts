@@ -95,7 +95,9 @@ describe("ATS worker facts on a fresh server instance", () => {
       "q.browser_policy->>'kind'='ats_preparation'", "v.id = a.tailored_resume_version_id",
       "v.candidate_id = a.candidate_id", "v.status = 'approved'", "x.id = q.export_id",
       "v.id = q.resume_version_id", "x.content_sha256 = q.content_sha256", "x.file_size_bytes = q.byte_length",
-      "= q.resume_revision",
+      "= q.resume_revision", "to_jsonb(c)->'linkedin_url'", "to_jsonb(c)->'github_url'", "to_jsonb(c)->'portfolio_url'",
+      'AS "sameJobRevisions"', "prior.application_id = q.application_id", "prior.candidate_id = q.candidate_id",
+      "prior.job_id = q.job_id", "prior.job_url = q.job_url", "prior.job_version = q.job_version",
     ]) expect(sql).toContain(clause);
     expect(sql).not.toContain("base_resumes");
   });

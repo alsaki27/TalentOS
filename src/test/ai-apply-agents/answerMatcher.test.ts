@@ -81,9 +81,15 @@ describe("answer matcher code guard", () => {
     expect(guardAnswerMatches(output({ question: "Other question" }), input)).toHaveProperty("reject");
   });
 
-  it("rejects a fact whose value is not one of the reported options", () => {
-    const wrongValue = { ...input, facts: [{ ...input.facts[0], value: "Sometimes" }] };
-    expect(guardAnswerMatches(output({}), wrongValue)).toHaveProperty("reject");
+  it("withholds an incompatible choice without discarding a valid match for another question", () => {
+    const question = "What work arrangement do you prefer?";
+    const mixed = { ...input, questions: [...input.questions, { question, options: ["Remote", "Onsite"] }],
+      facts: [...input.facts, { ...input.facts[0], id: "other", question, valueKind: "text" as const, value: "Hybrid" }] };
+    const matches = [...output({}).matches, ...output({ question, factId: "other", confidence: 1 }).matches];
+    expect(guardAnswerMatches({ matches }, mixed)).toMatchObject({ matches: [
+      { factId: "fact-evening", sameMeaning: true }, { factId: null, sameMeaning: false, confidence: 0 },
+    ] });
+    expect(guardAnswerMatches({ matches: [matches[0], { ...matches[1], factId: "unknown" }] }, mixed)).toHaveProperty("reject");
   });
 
   it("never lets a global answer match a candidate-specific question", () => {

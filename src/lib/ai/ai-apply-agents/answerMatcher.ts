@@ -160,8 +160,14 @@ export function guardAnswerMatches(output: AnswerMatcherOutput, input: AnswerMat
       }
     }
     if (match.factId !== null) {
-      const fact = facts.get(match.factId);
-      if (!fact || !compatibleWithOptions(fact.value, fact.valueKind, question.options)) return { reject: "unknown_or_incompatible_fact" };
+      // Values are deliberately absent from the model prompt. A valid
+      // reference may not fit one menu. Retain the other verified matches.
+      const fact = facts.get(match.factId)!;
+      if (!compatibleWithOptions(fact.value, fact.valueKind, question.options)) {
+        checked.push({ question: question.question, sameMeaning: false, factId: null, globalAnswerId: null,
+          confidence: 0, reason: "The saved answer does not match a unique offered choice." });
+        continue;
+      }
     }
     if (match.globalAnswerId !== null) {
       const answer = globals.get(match.globalAnswerId);
@@ -176,7 +182,7 @@ export function guardAnswerMatches(output: AnswerMatcherOutput, input: AnswerMat
 
 export function answerMatcherInputHash(input: AnswerMatcherInput): string {
   const canonical = {
-    durationVersion: 1, declarationVersion: 1,
+    durationVersion: 1, declarationVersion: 1, choiceVersion: 2,
     questions: input.questions.map((item) => ({ question: normalizeApplicationQuestion(item.question), options: item.options ?? [] })),
     facts: input.facts.map(({ id, revision, valueKind }) => ({ id, revision, valueKind })),
     globalAnswers: input.globalAnswers.map(({ id, revision, valueKind }) => ({ id, revision: revision ?? 0, valueKind })),

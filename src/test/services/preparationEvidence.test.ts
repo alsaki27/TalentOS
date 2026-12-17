@@ -32,6 +32,49 @@ const read = (partial: Partial<PreparationEvidence> = {}, facts = empty) =>
   withPreparationEvidence(facts, { ...source, ...partial }, identity);
 
 describe("candidate-bound preparation evidence", () => {
+  it("marks only the current staff-approved revision for this application without changing the saved bank", () => {
+    const question = "How did you learn about this position?";
+    const origin = "document:staff-entry:11111111-1111-1111-1111-111111111111:worker-request:22222222-2222-2222-2222-222222222222";
+    const bank = approved(question, "Job board", origin);
+    const source = { sameJobRevisions: { saved: 2 }, resume: {}, profile: {} };
+    expect(read(source, bank).evidence[question]).toMatchObject({ sameJob: true, revision: 2 });
+    expect(bank.evidence[question]).not.toHaveProperty("sameJob");
+    expect(read({ ...source, sameJobRevisions: { saved: 1 } }, bank)).toEqual(bank);
+    expect(read(source, approved(question, "Job board", "global_application_answer")).evidence[question])
+      .not.toHaveProperty("sameJob");
+    expect(read(source, approved(question, "Job board")).evidence[question]).not.toHaveProperty("sameJob");
+  });
+
+  it("uses only matching public profile links from the overview and selected résumé, including native format", () => {
+    const linkedin = "https://www.linkedin.com/in/fixture-user";
+    const github = "https://github.com/fixture-user";
+    const portfolio = "https://portfolio.example.org/work";
+    const profile = { linkedin_url: linkedin, github_url: github, portfolio_url: portfolio };
+    const expected = { "LinkedIn URL": linkedin, "GitHub URL": github, "Portfolio URL": portfolio };
+    const links = { linkedin, github, portfolio };
+    expect(read({ profile, resume: { header: links } }).answers).toEqual(expected);
+    expect(read({ profile, resume: { personalInfo: { linkedin, github, website: portfolio } } }).answers).toEqual(expected);
+    expect(read({ profile, resume: { personalInfo: {}, header: links } })).toEqual(empty);
+    expect(read({ profile, resume: {} })).toEqual(empty);
+    expect(read({ profile: {}, resume: { header: links } })).toEqual(empty);
+    const blocked = { ...empty, blocked: ["LinkedIn profile URL", "Please provide your GitHub link", "Link to portfolio"]
+      .map(question => ({ question, reason: "declined" as const })) };
+    expect(read({ profile, resume: { header: links } }, blocked)).toEqual(blocked);
+    const bank = approved("LinkedIn profile", "https://www.linkedin.com/in/alternate");
+    expect(read({ profile, resume: { header: { linkedin } } }, bank)).toEqual(bank);
+    expect(read({ profile, resume: { header: { linkedin: "https://www.linkedin.com/in/other" } } })).toEqual(empty);
+  });
+
+  it.each([
+    ["github", "https://github.com/fixture/repository"], ["linkedin", "https://linkedin.com.example.org/in/fixture"],
+    ["linkedin", "https://linkedin.com/company/fixture"], ["portfolio", "http://portfolio.example.org"],
+    ["portfolio", "https://test:password@portfolio.example.org"], ["portfolio", "https://portfolio.example.org/?key=example"],
+    ["portfolio", "https://localhost"], ["portfolio", "https://192.168.1.1/"], ["portfolio", "https://site.example.org/private#key"],
+    ["portfolio", "https://site.example.org/../sample"], ["portfolio", "https://site.example.org/\n"],
+  ])("withholds an unsuitable %s URL even if both sources agree", (name, value) => {
+    expect(read({ profile: { [name + "_url"]: value }, resume: { header: { [name]: value } } })).toEqual(empty);
+  });
+
   it("uses professional overview and approved selected résumé fields without leaking the profile, header or notes", () => {
     const packet = read();
     expect(packet.answers).toEqual({

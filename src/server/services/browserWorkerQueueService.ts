@@ -1043,6 +1043,28 @@ export function getBrowserQueueArtifact(request: Request, value: unknown) {
   });
 }
 
+// Candidate facts are intentionally candidate-wide. Only an explicit approval
+// for a reported question on this very posting can establish job-specific
+// provenance. Missing history must never exclude an otherwise valid lease.
+export const sameJobRevisionsSql = `(
+  SELECT jsonb_object_agg(f.id::text, f.revision)
+    FROM candidate_application_facts f
+    JOIN browser_worker_queue_jobs prior ON prior.application_id = q.application_id
+      AND prior.candidate_id = q.candidate_id AND prior.job_id = q.job_id
+      AND prior.job_url = q.job_url AND prior.job_version = q.job_version
+      AND prior.id <> q.id AND prior.queue_lane = 'ai_apply'
+      AND prior.browser_policy->>'kind' = 'ats_preparation'
+      AND prior.status = 'needs_human' AND prior.completed_at <= f.reviewed_at
+      AND prior.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
+      AND prior.result->'missingQuestions' ? f.question
+      AND f.source_ref = 'staff-entry:' || f.reviewed_by_user_id::text || ':worker-request:' || prior.id::text
+   WHERE f.candidate_id = q.candidate_id AND f.source_kind = 'document'
+     AND f.review_state = 'approved' AND f.disposition = 'known'
+     AND f.created_by_user_id = f.reviewed_by_user_id AND (f.expires_at IS NULL OR f.expires_at > now())
+     AND NOT EXISTS (SELECT FROM candidate_application_facts newer
+                      WHERE newer.id=f.id AND newer.candidate_id=f.candidate_id AND newer.revision>f.revision)
+)`;
+
 // The worker and the answer agents must resolve the same evidence, even on
 // different isolates. Never use the candidate's primary/latest résumé or a
 // cached ticket context. BOUND_JOINS pins the selected approved version; the
@@ -1064,7 +1086,10 @@ export async function getBoundPreparationAnswers(
   const [source, approved] = await Promise.all([
     queryOne<PreparationEvidence>(
       `SELECT q.resume_version_id AS "resumeVersionId", q.content_sha256 AS "pdfHash",
+        ${sameJobRevisionsSql} AS "sameJobRevisions",
         jsonb_build_object(
+          'linkedin_url', to_jsonb(c)->'linkedin_url', 'github_url', to_jsonb(c)->'github_url',
+          'portfolio_url', to_jsonb(c)->'portfolio_url',
           'current_location', to_jsonb(c)->'current_location', 'timezone', to_jsonb(c)->'timezone',
           'target_roles', to_jsonb(c)->'target_roles', 'target_industries', to_jsonb(c)->'target_industries',
           'preferred_locations', to_jsonb(c)->'preferred_locations', 'location_preference', to_jsonb(c)->'location_preference',

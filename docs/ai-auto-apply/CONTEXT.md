@@ -1,5 +1,15 @@
 # AI Auto Apply context
 
+## Filling known answers before staff review (17 December 2026)
+
+The worker can prepare a partial draft before sending unresolved required questions to TalentOS. A ticket still needs human help until those questions are resolved. The final submission remains manual.
+
+The leased evidence includes `sameJob: true` on a current staff approval only when an earlier worker request on this same candidate, application, job, posting version and URL reported that question. An approval from another application carries no such proof. An absent proof leaves candidate-wide facts available for ordinary questions. Older workers can ignore the optional field.
+
+When an approved answer or a block already covers a professional link, it takes precedence. Otherwise, the worker can use an exact matching public LinkedIn, GitHub or portfolio URL from Profile Overview and the selected approved résumé header. The navigator still gets references and question labels only. An incompatible dropdown choice in Answer Matcher leaves that question pending while preserving valid matches on the same form.
+
+Run `npx vitest run src/test/services/preparationEvidence.test.ts src/test/services/browserWorkerQueueFacts.test.ts src/test/ai-apply-agents/answerMatcher.test.ts src/test/services/preparationProvenance.postgres.test.ts`. For the in-memory PostgreSQL test, set `AI_APPLY_PGLITE_PATH` to the local PGlite package directory.
+
 ## Evidence and checking answers before AE handoff (17 December 2026)
 
 ATS preparation reads institutional, professional and location evidence from Profile Overview and the JSON of the approved résumé version pinned to the candidate, application, job and PDF. This includes the Studio document format, dated employment, previous positions, projects and graduation years. Approved answers and blocks take priority. A verified full home address takes precedence over a résumé's metro heading. Only the worker splits the approved postal address. The navigator sees labels and references. Limited, sanitized work excerpts from that same résumé are available for cited drafts after a stop. No raw work excerpt becomes an approved fact.
