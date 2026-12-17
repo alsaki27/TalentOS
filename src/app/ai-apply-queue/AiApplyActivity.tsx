@@ -407,10 +407,11 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
   </div>;
 }
 
-export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused = false, onQueued }: {
+export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused = false, retry = false, onQueued }: {
   applicationId: string;
   linkedInSubmit?: boolean;
   paused?: boolean;
+  retry?: boolean;
   onQueued: () => void;
 }) {
   const [workers, setWorkers] = useState<{ id: string; label: string }[]>([]);
@@ -420,7 +421,7 @@ export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused =
   const [error, setError] = useState("");
   const sending = useRef(false);
   const requestKey = useRef<string | null>(null);
-  const actionLabel = linkedInSubmit ? "Submit LinkedIn application" : "Send to AI Auto Apply";
+  const actionLabel = linkedInSubmit ? "Submit LinkedIn application" : retry ? "Retry AI Auto Apply" : "Send to AI Auto Apply";
 
   async function send() {
     if (paused || sending.current || sent || (workers.length > 1 && !workerId)) return;
@@ -432,7 +433,8 @@ export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused =
       const res = await fetch("/api/ai-apply-queue", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": requestKey.current },
-        body: JSON.stringify({ applicationId, ...(workerId && { workerId }), ...(linkedInSubmit && { intent: "submit_linkedin" }) }),
+        body: JSON.stringify({ applicationId, ...(workerId && { workerId }),
+          ...(!linkedInSubmit && { manualSelection: true }), ...(linkedInSubmit && { intent: "submit_linkedin" }) }),
       });
       const result = await res.json();
       if (result.status === "routing_blocked" && isAiApplyAttentionHandoffReason(result.reason)) {
@@ -444,7 +446,7 @@ export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused =
       if (!res.ok) {
         if (res.status < 500) requestKey.current = null;
         if (result.reason === "multiple_candidate_workers") {
-          const pcs = await fetch(`/api/ai-apply-queue?applicationId=${encodeURIComponent(applicationId)}`, { cache: "no-store" });
+          const pcs = await fetch(`/api/ai-apply-queue?applicationId=${encodeURIComponent(applicationId)}&manualSelection=true`, { cache: "no-store" });
           const choices = await pcs.json();
           if (!pcs.ok || !Array.isArray(choices.workers)) throw new Error(choices.error || "Could not load candidate workers.");
           setWorkers(choices.workers);
@@ -482,21 +484,22 @@ export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused =
 }
 
 export function AiApplyDialog({ title, contextLabel, activity, candidateId, applicationId, jobId, job, staffActionsAllowed, applied,
-  allowHandoff, onQueued, onReconciled, onHandoffChange }: Props & {
-  allowHandoff?: boolean; onQueued?: () => void;
+  allowHandoff, retryHandoff = false, onQueued, onReconciled, onHandoffChange }: Props & {
+  allowHandoff?: boolean; retryHandoff?: boolean; onQueued?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const canHandoff = allowHandoff && !activity;
+  const canHandoff = Boolean(allowHandoff);
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild><button type="button" className={`${styles.control} ${styles.detailsLink}`}>
-      <ListChecks aria-hidden="true" />{activity ? "AI run details" : "Send to AI Auto Apply"}
+      <ListChecks aria-hidden="true" />{activity ? retryHandoff ? "Retry AI Auto Apply" : "AI run details" : "Send to AI Auto Apply"}
     </button></DialogTrigger>
     <DialogContent className={styles.dialog}>
       <DialogHeader className={styles.dialogHeader}><DialogTitle>{title}</DialogTitle><DialogDescription>{contextLabel || "AI Auto Apply"}</DialogDescription></DialogHeader>
       <div className={styles.dialogBody}>
         <RunDetails {...{ activity, candidateId, applicationId, jobId, job, staffActionsAllowed, applied, onReconciled, onHandoffChange }}
           onNavigate={() => setOpen(false)} />
-        {canHandoff && <AiApplyHandoff applicationId={applicationId} onQueued={() => { setOpen(false); onQueued?.(); }} />}
+        {canHandoff && <AiApplyHandoff applicationId={applicationId} retry={retryHandoff}
+          onQueued={() => { setOpen(false); onQueued?.(); }} />}
       </div>
     </DialogContent>
   </Dialog>;

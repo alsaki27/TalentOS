@@ -1,4 +1,4 @@
-import { aiApplyEnrollmentSql } from "../services/aiApplyEnrollment";
+import { aiApplyEnrollmentSql, aiApplyQueueEnrollmentSql } from "../services/aiApplyEnrollment";
 
 export const aiGrantRefusalReasonSql = (job: "ai_job" | "q") => `(SELECT e.reason
   FROM browser_worker_queue_routing_events e WHERE e.application_id=${job}.application_id
@@ -10,7 +10,7 @@ export const aiGrantRefusalReasonSql = (job: "ai_job" | "q") => `(SELECT e.reaso
 export const aiRunStatusSql = () => `CASE
   WHEN ai_attempt.status='submission_unknown' AND ai_attempt.expires_at>now() AND ai_attempt.observed_reason IS NULL THEN 'submitting'
   WHEN ai_attempt.status IS NOT NULL THEN ai_attempt.status
-  WHEN ai_job.status='queued' AND NOT (${aiApplyEnrollmentSql("ai_job")}) THEN 'pilot_paused'
+  WHEN ai_job.status='queued' AND NOT (${aiApplyQueueEnrollmentSql("ai_job")}) THEN 'pilot_paused'
   WHEN ai_job.status='parked' THEN 'needs_human'
   WHEN ai_job.status='prepared' AND ai_job.result @> '{"manualReview":true}'::jsonb THEN 'needs_human'
   WHEN ai_job.status IN ('leased','prepared') AND ai_job.lease_expires_at<=now() THEN 'needs_human'
@@ -32,7 +32,7 @@ export const aiRunReasonSql = `CASE WHEN ai_state.status='submitting' THEN NULL
 
 export const aiApplyStateJoins = () => `
   LEFT JOIN LATERAL (
-    SELECT id,candidate_id,application_id,status,result,attempt,worker_id,requested_by,created_at,started_at,completed_at,lease_expires_at,pickup_after,
+    SELECT id,candidate_id,application_id,status,result,attempt,worker_id,requested_by,idempotency_key,created_at,started_at,completed_at,lease_expires_at,pickup_after,
       to_jsonb(q)->'browser_policy' AS browser_policy
     FROM browser_worker_queue_jobs q WHERE application_id=a.id AND queue_lane='ai_apply'
     ORDER BY created_at DESC,id DESC LIMIT 1
@@ -126,7 +126,7 @@ export function manualApplyBlockedFor(application: "a" | "applications") {
   return `EXISTS (SELECT 1 FROM browser_worker_submission_attempts t
     WHERE t.application_id=${application}.id AND t.status IN ('submission_unknown','receipt_sync_pending'))
     OR EXISTS (SELECT 1 FROM browser_worker_queue_jobs r WHERE r.application_id=${application}.id AND r.queue_lane='ai_apply'
-      AND (r.status IN ('submission_unknown','parked') OR (r.status='queued' AND ${aiApplyEnrollmentSql("r")} AND COALESCE(r.pickup_after,r.created_at)>now()-interval '15 minutes') OR
+      AND (r.status IN ('submission_unknown','parked') OR (r.status='queued' AND ${aiApplyQueueEnrollmentSql("r")} AND COALESCE(r.pickup_after,r.created_at)>now()-interval '15 minutes') OR
         (r.status IN ('leased','prepared') AND r.lease_expires_at>now())))`;
 }
 export const manualApplyBlocked = () => manualApplyBlockedFor("applications");

@@ -5,7 +5,8 @@ import { QueueBrowserActions, type BrowserActionTicket } from "@/app/application
 import type { AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 
 const ticket: BrowserActionTicket = {
-  id:"ticket", ai_apply_enrolled:true, candidates:{ id:"candidate", status:"active",pipeline_stage:"applying" },
+  id:"ticket", ai_apply_enrolled:true, ai_apply_manual_handoff_enabled:true,
+  candidates:{ id:"candidate", status:"active",pipeline_stage:"applying" },
   jobs:{title:"Developer",is_active:true,source_url:"https://careers.example.org/jobs/123"},
   applied_at:null, ae_applied_at:null, review_status:"approved",source_type:"manual",
   status:"assigned", ae_stage:"ready_for_application",
@@ -40,9 +41,15 @@ describe("Application Queue browser action", () => {
     expect(html).not.toContain("Send to AI Auto Apply");
   });
 
+  it("offers an explicit staff retry for an unenrolled ticket blocked before worker assignment", () => {
+    const html = render({ai_apply_enrolled:false, ai_apply:{status:"routing_blocked", reason:"employer_worker_unavailable",
+      requestId:null} as AiApplyActivity});
+    expect(html).toContain("Retry AI Auto Apply");
+  });
+
   it("preserves ticket, candidate, review, and HTTPS URL gates", () => {
     for (const changes of [
-      {ai_apply_enrolled:false},
+      {ai_apply_enrolled:false, ai_apply_manual_handoff_enabled:false},
       {review_status:"pending"},
       {review_status:"not_required",ae_reviewed_at:null},
       {ae_applied_at:"2026-01-01"},

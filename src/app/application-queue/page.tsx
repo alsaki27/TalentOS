@@ -39,6 +39,7 @@ interface QueueItem {
   id: string;
   ai_apply?: AiApplyActivity | null;
   ai_apply_enrolled?: boolean;
+  ai_apply_manual_handoff_enabled?: boolean;
   app_number: number | null;
   status: string;
   assigned_by: string | null;

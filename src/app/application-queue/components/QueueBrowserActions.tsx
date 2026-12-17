@@ -10,6 +10,7 @@ export interface BrowserActionTicket {
   id: string;
   ai_apply?: AiApplyActivity | null;
   ai_apply_enrolled?: boolean;
+  ai_apply_manual_handoff_enabled?: boolean;
   applied_at: string | null;
   ae_applied_at: string | null;
   review_status: string;
@@ -56,8 +57,9 @@ export function QueueBrowserActions({ item, aiEnabled, workers, onQueued, onReco
     ["ready_for_application", "assigned", "in_progress", "stacked"].includes(item.status) &&
     (item.effective_application_stage ?? item.ae_stage) === "ready_for_application";
   const reviewed = item.review_status === "approved" || (item.review_status === "not_required" && Boolean(item.ae_reviewed_at));
-  const canHandoff = Boolean(enrolled && ready && reviewed && item.source_type !== "custom_interview" &&
-    route?.routeKind !== "closed" && !activity);
+  const retryRoutingBlock = activity?.status === "routing_blocked" && !activity.requestId && !activity.submissionStartedAt;
+  const canHandoff = Boolean(aiEnabled && item.ai_apply_manual_handoff_enabled && ready && reviewed &&
+    item.source_type !== "custom_interview" && route?.routeKind !== "closed" && (!activity || retryRoutingBlock));
   const employerHandoff = canHandoff && queueablePosting(posting);
   const legacyPrepare = !routeEnabled && !enrolled && !activity && ready && linkedIn &&
     ["approved", "not_required"].includes(item.review_status);
@@ -66,7 +68,8 @@ export function QueueBrowserActions({ item, aiEnabled, workers, onQueued, onReco
     {(activity || employerHandoff) && <AiApplyDialog activity={activity ?? null} candidateId={item.candidates.id}
       applicationId={item.id} jobId={item.jobs?.id} job={item.jobs} title={item.jobs?.title ?? "Application activity"}
       staffActionsAllowed={(item.effective_application_stage ?? item.ae_stage) === "ready_for_application" && !item.applied_at && !item.ae_applied_at}
-      onReconciled={onReconciled} onHandoffChange={onHandoffChange} allowHandoff={employerHandoff} onQueued={onQueued} />}
+      onReconciled={onReconciled} onHandoffChange={onHandoffChange} allowHandoff={employerHandoff}
+      retryHandoff={Boolean(activity && retryRoutingBlock)} onQueued={onQueued} />}
     {legacyPrepare && workers && <LinkedInWorkerActions applicationId={item.id} candidateId={item.candidates.id} workers={workers} />}
   </>;
 }
