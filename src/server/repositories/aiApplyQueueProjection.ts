@@ -32,7 +32,7 @@ export const aiRunReasonSql = `CASE WHEN ai_state.status='submitting' THEN NULL
 
 export const aiApplyStateJoins = () => `
   LEFT JOIN LATERAL (
-    SELECT id,candidate_id,application_id,status,result,attempt,worker_id,requested_by,created_at,started_at,completed_at,lease_expires_at,pickup_after,
+    SELECT id,candidate_id,application_id,status,result,attempt,worker_id,requested_by,idempotency_key,created_at,started_at,completed_at,lease_expires_at,pickup_after,
       to_jsonb(q)->'browser_policy' AS browser_policy
     FROM browser_worker_queue_jobs q WHERE application_id=a.id AND queue_lane='ai_apply'
     ORDER BY created_at DESC,id DESC LIMIT 1
