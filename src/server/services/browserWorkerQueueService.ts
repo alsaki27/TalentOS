@@ -1,7 +1,7 @@
 import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { materializeWorkerCredentialVersion } from "./browserWorkerCredentialVersions";
 import { pruneEmployerCredentialHistorySql } from "./employerCredentialHistory";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
 import { BROWSER_QUEUE_JOB_URL_SQL, MANUAL_QUEUE_JOB_URL_SQL as JOB_URL } from "@/lib/browserWorkerQueuePosting";
@@ -783,20 +783,82 @@ export async function saveBrowserWorkerCredential(request: Request, requestId: u
     if (job.queue_lane !== "ai_apply") throw new BrowserWorkerQueueError(403, "Credentials are limited to AI Apply tickets");
     if (new URL(job.job_url).origin !== portalOrigin) throw new BrowserWorkerQueueError(403, "Credential site does not match this leased ticket");
     if (body.signupConfirmed) {
-      const promoted = await queryOne<{ id: string }>(
-        `WITH changed AS (
-           UPDATE candidate_employer_credential_versions SET state='confirmed',confirmed_at=now()
+      // All version transitions and their audits commit as one statement.
+      // The legacy mirror/prune follow separately; version records remain the
+      // source of truth, so a mirror failure is safe and retryable.
+      await queryOne<{ id: string }>(
+        `WITH pending_ae AS MATERIALIZED (
+           SELECT id,candidate_id,application_id FROM candidate_employer_credential_versions
             WHERE candidate_id=$1::uuid AND application_id=$2::uuid AND portal_origin=$3
               AND login_email=$4 AND source IN ('ae_signup','ae_reset','ae_login') AND state='pending'
-            RETURNING id,candidate_id,application_id
-         ), audit AS (
+            FOR UPDATE
+         ), promoted_ae AS (
+           UPDATE candidate_employer_credential_versions v SET state='confirmed',confirmed_at=now()
+            FROM pending_ae p WHERE v.id=p.id
+            RETURNING v.id,v.candidate_id,v.application_id
+         ), latest AS MATERIALIZED (
+           SELECT id FROM candidate_employer_credential_versions
+            WHERE candidate_id=$1::uuid AND application_id=$2::uuid AND portal_origin=$3
+              AND login_email=$4 AND source='worker_signup' AND state='pending'
+            ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE
+         ), promoted_worker AS (
+           UPDATE candidate_employer_credential_versions v SET state='confirmed',confirmed_at=now()
+            FROM latest l WHERE v.id=l.id
+            RETURNING v.id,v.candidate_id,v.application_id
+         ), superseded_worker AS (
+           UPDATE candidate_employer_credential_versions v SET state='superseded'
+            WHERE v.candidate_id=$1::uuid AND v.portal_origin=$3 AND v.login_email=$4
+              AND v.source='worker_signup' AND v.state='pending'
+              AND v.id<>(SELECT id FROM latest) AND EXISTS(SELECT 1 FROM latest)
+            RETURNING v.id,v.candidate_id,v.application_id
+         ), ae_audit AS (
            INSERT INTO candidate_employer_credential_version_events
              (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
-           SELECT id,candidate_id,application_id,$5::uuid,$6::uuid,'credential_promoted' FROM changed
-         ) SELECT id FROM changed LIMIT 1`,
+           SELECT id,candidate_id,application_id,$5::uuid,$6::uuid,'credential_promoted' FROM promoted_ae
+         ), worker_audit AS (
+           INSERT INTO candidate_employer_credential_version_events
+             (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
+           SELECT id,candidate_id,application_id,$5::uuid,$6::uuid,'credential_promoted' FROM promoted_worker
+         ), superseded_audit AS (
+           INSERT INTO candidate_employer_credential_version_events
+             (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
+           SELECT id,candidate_id,application_id,$5::uuid,$6::uuid,'credential_invalidated' FROM superseded_worker
+         ) SELECT id FROM promoted_worker UNION ALL SELECT id FROM promoted_ae LIMIT 1`,
         [job.candidate_id,job.application_id,portalOrigin,loginEmail,job.worker_id,job.id],
       );
-      if (promoted) return { saved: true, state: "confirmed", accountCreated: true };
+    } else {
+      const version = await queryOne<{ id: string; state: "pending" | "confirmed" }>(
+        `WITH saved AS (
+           INSERT INTO candidate_employer_credential_versions
+             (candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,
+              created_by_worker_id,worker_request_id,idempotency_key)
+           VALUES ($1::uuid,$2::uuid,$3,$4,$5,'worker_signup','pending',$6::uuid,$7::uuid,$8::uuid)
+           RETURNING id,candidate_id,application_id,state
+         ), audited AS (
+           INSERT INTO candidate_employer_credential_version_events
+             (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
+           SELECT id,candidate_id,application_id,$6::uuid,$7::uuid,'credential_captured' FROM saved
+         ) SELECT id,state FROM saved`,
+        [job.candidate_id,job.application_id,portalOrigin,loginEmail,encrypted,job.worker_id,job.id,randomUUID()],
+      );
+      if (!version) throw new BrowserWorkerQueueError(409, "Credential version could not be associated with this ticket");
+      await queryOne<{ state: "pending" | "confirmed" }>(
+        `INSERT INTO candidate_employer_credentials
+           (candidate_id,portal_origin,login_email,encrypted_password,state,confirmed_at,created_by_worker_id,updated_at)
+         VALUES ($1::uuid,$2,$3,$4,CASE WHEN $5 THEN 'confirmed' ELSE 'pending' END,
+                 CASE WHEN $5 THEN now() ELSE NULL END,$6::uuid,now())
+         ON CONFLICT (candidate_id,portal_origin) DO UPDATE SET
+           login_email=EXCLUDED.login_email,encrypted_password=EXCLUDED.encrypted_password,
+           state=CASE WHEN $5 THEN 'confirmed' ELSE candidate_employer_credentials.state END,
+           confirmed_at=CASE WHEN $5 THEN COALESCE(candidate_employer_credentials.confirmed_at,now())
+                             ELSE candidate_employer_credentials.confirmed_at END,
+           created_by_worker_id=EXCLUDED.created_by_worker_id,updated_at=now()
+         WHERE candidate_employer_credentials.state='pending' OR $5
+         RETURNING state`,
+        [job.candidate_id,portalOrigin,loginEmail,encrypted,false,job.worker_id],
+      );
+      await query(pruneEmployerCredentialHistorySql,[job.candidate_id,portalOrigin]);
+      return { saved: true, state: version.state, accountCreated: false };
     }
     const row = await queryOne<{ state: "pending" | "confirmed" }>(
       `WITH saved AS (
@@ -810,7 +872,8 @@ export async function saveBrowserWorkerCredential(request: Request, requestId: u
            confirmed_at=CASE WHEN $5 THEN COALESCE(candidate_employer_credentials.confirmed_at,now())
                              ELSE candidate_employer_credentials.confirmed_at END,
            created_by_worker_id=EXCLUDED.created_by_worker_id,
-           updated_at=now()
+            updated_at=now()
+         WHERE candidate_employer_credentials.state='pending' OR $5
          RETURNING candidate_id,portal_origin,login_email,state,confirmed_at
        ), audited AS (
          INSERT INTO candidate_employer_credential_events
@@ -844,6 +907,7 @@ export async function saveBrowserWorkerCredential(request: Request, requestId: u
       [job.candidate_id,portalOrigin,loginEmail,encrypted,body.signupConfirmed,job.worker_id,job.id],
     );
     if (!row) throw new BrowserWorkerQueueError(409, "Credential could not be associated with this ticket");
+    await query(pruneEmployerCredentialHistorySql,[job.candidate_id,portalOrigin]);
     return { saved: true, state: row.state, accountCreated: row.state === "confirmed" };
   });
 }
@@ -865,13 +929,28 @@ export async function getBrowserWorkerCredential(request: Request, requestId: un
         ORDER BY CASE state WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 1`,
       [job.candidate_id,portalOrigin],
     );
-    const legacyRecord = aeRecord ? null : await queryOne<{ login_email: string; encrypted_password: string; state: "pending" | "confirmed" }>(
+    const workerRecord = aeRecord ? null : await queryOne<{ id:string; source:string; login_email: string; encrypted_password: string; state: "pending" | "confirmed" }>(
+      `SELECT id,source,login_email,encrypted_password,state FROM candidate_employer_credential_versions
+        WHERE candidate_id=$1::uuid AND portal_origin=$2 AND source='worker_signup'
+          AND state IN ('pending','confirmed')
+        ORDER BY CASE state WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 1`,
+      [job.candidate_id,portalOrigin],
+    );
+    const legacyRecord = await queryOne<{ login_email: string; encrypted_password: string; state: "pending" | "confirmed" }>(
       `SELECT login_email,encrypted_password,state
          FROM candidate_employer_credentials WHERE candidate_id=$1::uuid AND portal_origin=$2`,
       [job.candidate_id,portalOrigin],
     );
     if (legacyRecord && !legacyRecord.encrypted_password.startsWith("enc:")) throw new BrowserWorkerQueueError(503, "Stored credential is not encrypted");
-    const record = aeRecord ?? (legacyRecord ? await materializeWorkerCredentialVersion(job, portalOrigin, legacyRecord) : null);
+    const versionedRecord = aeRecord ?? workerRecord;
+    if (versionedRecord?.state === "confirmed" && legacyRecord &&
+        (legacyRecord.login_email !== versionedRecord.login_email ||
+         legacyRecord.encrypted_password !== versionedRecord.encrypted_password ||
+         legacyRecord.state !== versionedRecord.state)) {
+      throw new BrowserWorkerQueueError(409,"Stored credential conflicts with the confirmed legacy mirror; retry this ticket");
+    }
+    const record = aeRecord ?? workerRecord ?? (legacyRecord ? await materializeWorkerCredentialVersion(job, portalOrigin, legacyRecord) : null);
+    if (legacyRecord && !record) throw new BrowserWorkerQueueError(409,"Legacy credential was superseded by newer verified history; retry this ticket");
     if (!record) return { credential: null, accountState: account?.state ?? null };
     if (!record.encrypted_password.startsWith("enc:")) throw new BrowserWorkerQueueError(503, "Stored credential is not encrypted");
     await query(`INSERT INTO candidate_employer_credential_events
