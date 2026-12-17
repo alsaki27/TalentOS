@@ -49,6 +49,13 @@ describe("independent check within a suggestion",()=>{
     expect(mock.suggest).not.toHaveBeenCalled();
     expect(mock.tracked).toHaveBeenCalledTimes(1);
   });
+  it("withholds a draft after one failed independent call without retrying or writing a suggestion", async()=>{
+    mock.tracked.mockRejectedValueOnce(new Error("timeout"));
+    const r=await runAnswerDrafterAgent(input);
+    expect(r).toMatchObject({verification:{status:"unavailable"},output:{needsCandidate:true,proposedValue:""}});
+    expect(mock.tracked).toHaveBeenCalledTimes(2);
+    expect(mock.suggest).not.toHaveBeenCalled();
+  });
   it("will not let Qwen verify itself",async()=>{
     mock.tracked.mockReset().mockResolvedValueOnce(fake(draft(),"qwen3.7-plus"));
     expect(await runAnswerDrafterAgent(input)).toMatchObject({verification:{status:"not_independent"},output:{needsCandidate:true}});

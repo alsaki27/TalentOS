@@ -73,7 +73,7 @@ describe("AI Apply pending-answer outbox", () => {
         { id: "skills", question: "Skills", value: "React" },
         { id: "duration", question: "Work experience", value: "4 years" },
       ], submissionHistory: [],
-    }, { candidateId: "candidate", applicationId: "app", requestId: "request", questionIndex: 7 });
+    }, { candidateId: "candidate", applicationId: "app", requestId: "request", questionIndex: 7, signal: expect.any(AbortSignal) });
     expect(drafted.payload).toEqual({ outcome: "suggested", draftCount: 1 });
   });
 
