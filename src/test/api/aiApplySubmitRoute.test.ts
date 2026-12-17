@@ -44,6 +44,20 @@ it("reports an unavailable submission route without sending another preparation 
   expect(mocks.route).toHaveBeenCalledWith(applicationId,actor,key,"pc-1",false,true);
 });
 
+it("accepts an explicit per-ticket staff handoff outside the automatic pilot", async () => {
+  const result = { requestId:"request-1",reason:null,status:"queued" };
+  mocks.route.mockResolvedValue(result);
+  const reply = await POST(request({ manualSelection:true }));
+  expect(reply.status).toBe(200);
+  expect(mocks.route).toHaveBeenCalledWith(applicationId,actor,key,null,false,false,
+    undefined,undefined,"ae",undefined,{manualSelection:true});
+});
+
+it("does not allow a manual preparation override to be combined with submission intent", async () => {
+  expect((await POST(request({ manualSelection:true, intent:"submit_linkedin" }))).status).toBe(400);
+  expect(mocks.route).not.toHaveBeenCalled();
+});
+
 it("preserves existing employer handoffs and rejects unknown intent, foreign requests and nonstaff", async () => {
   mocks.route.mockResolvedValue({ requestId:"request-1",reason:null,status:"queued" });
   expect((await POST(request({}))).status).toBe(200);

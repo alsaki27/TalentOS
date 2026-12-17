@@ -67,3 +67,12 @@ export function aiApplyEnrollmentSql(alias: "a" | "changed" | "q" | "r" | "ai_jo
   const db = `${alias}.candidate_id IN (SELECT candidate_id FROM ai_apply_pilot_candidates WHERE active)`;
   return env === "FALSE" ? `(${db})` : `(${env} OR ${db})`;
 }
+
+// A staff member may explicitly select one ready ticket outside the automatic
+// pilot. Only rows written by that authenticated handoff carry this marker.
+// Keep this separate from aiApplyEnrollmentSql: submission authorization must
+// continue to require the normal rollout enrollment.
+export function aiApplyQueueEnrollmentSql(alias: "q" | "r" | "ai_job", allowPausedDbPilot = false): string {
+  if (!isAiApplyQueueEnabled()) return "FALSE";
+  return `(${aiApplyEnrollmentSql(alias, allowPausedDbPilot)} OR ${alias}.idempotency_key LIKE 'ai:manual:%')`;
+}

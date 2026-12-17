@@ -5,7 +5,7 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { parseAiApplyQueueFilters, type AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { AI_APPLY_MANUAL_REASONS } from '@/lib/aiApplyStaffHandoff';
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
-import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
+import { aiApplyEnrollmentSql, aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
 import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
 import { browserPolicySiteJoin, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { applicationRouteUrlSql, jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
@@ -25,7 +25,7 @@ function checkTicket(id: unknown): asserts id is string {
   if (typeof id !== "string" || !uuid.test(id)) throw new BrowserWorkerQueueError(400, "Invalid application ID");
 }
 
-export async function listAiApplyCandidateWorkers(applicationId: string) {
+export async function listAiApplyCandidateWorkers(applicationId: string, manualSelection = false) {
   checkTicket(applicationId);
   const routesEnabled = jobApplicationRoutesEnabled();
   const sites = routesEnabled ? configuredAtsPreparationPolicies() : configuredBrowserRoutePolicies();
@@ -39,7 +39,7 @@ export async function listAiApplyCandidateWorkers(applicationId: string) {
        ON w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
      JOIN jobs j ON j.id=a.job_id
      ${routeJoin} ${browserEnabled ? browserPolicySiteJoin("$2", routeUrl, !routesEnabled) : ""}
-     WHERE a.id = $1 AND ${aiApplyEnrollmentSql("a")} ${routesEnabled ? `AND w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'
+     WHERE a.id = $1 AND ${manualSelection ? "TRUE" : aiApplyEnrollmentSql("a")} ${routesEnabled ? `AND w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'
        AND application_route.destination_status='verified' AND application_route.route_kind IN ('board_native','direct_site','external')
        AND ${routeUrl} IS NOT NULL` : ""} ${browserEnabled ? `AND ((${linkedInBrowserEnabled() && !routesEnabled ? `site.policy IS NULL AND ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL` : "FALSE"})
        OR (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins))
@@ -191,7 +191,12 @@ export async function resetAllAiApplyActivities(actor: string, cursor: string | 
 // or records a specific explanation for the regular queue, all in the same commit.
 export async function routeAiApplyTicket(applicationId: string, actor: string, key: string, workerId: string | null = null,
   pendingOnly = false, requireLinkedInSubmission = false, recovery?: AiApplyRecovery, reset?: ResetRouteContext,
-  eventActorType: "ae" | "system" = "ae", atsOrigins?: readonly string[]): Promise<RouteResult> {
+  eventActorType: "ae" | "system" = "ae", atsOrigins?: readonly string[],
+  options: { manualSelection?: boolean } = {}): Promise<RouteResult> {
+  const manualSelection = options.manualSelection === true;
+  if (manualSelection && (pendingOnly || requireLinkedInSubmission || recovery || reset || eventActorType !== "ae" || atsOrigins)) {
+    throw new BrowserWorkerQueueError(400, "Manual selection is only available for an explicit staff preparation handoff");
+  }
   checkTicket(applicationId);
   if (requireLinkedInSubmission && jobApplicationRoutesEnabled()) {
     throw new BrowserWorkerQueueError(409, "Canonical application routes only prepare an application; an AE must review and submit it");
@@ -219,7 +224,9 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         THEN ${employerJobUrlSql("site.policy", routeUrl ?? "NULL::text")} END)` : "NULL::text"
     : employerEnabled ? `(CASE WHEN site.policy->>'kind'='linkedin_easy_apply' THEN ${BROWSER_QUEUE_JOB_URL_SQL}
       ELSE ${employerJobUrlSql("site.policy")} END)` : BROWSER_QUEUE_JOB_URL_SQL;
-  const params: unknown[] = [applicationId, actor, "ai:" + key, workerId, pendingOnly, ...(employerEnabled ? [JSON.stringify(employerSites)] : [])];
+  const params: unknown[] = [applicationId, actor, `ai:${manualSelection ? "manual:" : ""}${key}`, workerId, pendingOnly,
+    ...(employerEnabled ? [JSON.stringify(employerSites)] : [])];
+  const ticketEnrollment = manualSelection ? "TRUE" : aiApplyEnrollmentSql("a");
   const poolReset = Boolean(reset && !reset.dispatching && workerId === null);
   const bulkReset = reset?.bulk;
   const bulkFilter = bulkReset
@@ -289,7 +296,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       SELECT w.id FROM applications a JOIN browser_worker_queue_workers w ON
         w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
       JOIN jobs j ON j.id=a.job_id ${routeJoin} ${siteJoin}
-      WHERE a.id = $1 AND ${aiApplyEnrollmentSql("a")} AND ($4::uuid IS NULL OR w.id = $4)
+      WHERE a.id = $1 AND ${ticketEnrollment} AND ($4::uuid IS NULL OR w.id = $4)
         ${routesEnabled ? "AND w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'" : ""}
         ${employerEnabled ? `AND (site.policy IS NULL OR
           (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins)) OR
@@ -309,12 +316,12 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         ${routesEnabled ? `,application_route.id AS application_route_id,application_route.route_version AS application_route_version,
           ${url} AS application_route_destination_url,application_route.posting_key AS application_route_posting_key` : ""}
       FROM applications a ${snapshot.sourceJoins} ${routeJoin}
-      ${siteJoin} WHERE a.id=$1 AND ${aiApplyEnrollmentSql("a")} AND ${snapshot.ready} AND ${url} IS NOT NULL
+      ${siteJoin} WHERE a.id=$1 AND ${ticketEnrollment} AND ${snapshot.ready} AND ${url} IS NOT NULL
         ${routesEnabled ? "AND application_route.destination_status='verified' AND application_route.route_kind IN ('board_native','direct_site','external')" : ""}
     ), decision AS MATERIALIZED (
       SELECT a.id, CASE${atsScope ? `
         WHEN (${atsScope}) IS NOT TRUE THEN 'staff_handoff_changed'` : ""}
-        WHEN NOT (${aiApplyEnrollmentSql("a")}) THEN 'pilot_not_enrolled'
+        WHEN NOT (${ticketEnrollment}) THEN 'pilot_not_enrolled'
         ${reset ? `WHEN NOT EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active) THEN 'reviewer_unavailable'
           WHEN EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=a.id) THEN 'submission_already_reserved'
           WHEN COALESCE(a.application_stage,a.ae_stage,'') <> 'ready_for_application' OR a.applied_at IS NOT NULL
@@ -432,7 +439,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       result=jsonb_build_object('status','failed','reason',CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),
       result_hash=encode(sha256(convert_to((CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),'UTF8')),'hex')
       FROM browser_worker_queue_workers w WHERE q.application_id=$1 AND q.queue_lane='ai_apply' AND q.worker_id=w.id
-        AND ${aiApplyEnrollmentSql("q")}${cleanupScope ? `
+        AND ${aiApplyQueueEnrollmentSql("q")}${cleanupScope ? `
         ${cleanupScope}` : ""}
         AND ((q.status='leased' AND q.lease_expires_at<=now()) OR
           (q.status='queued' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes'))

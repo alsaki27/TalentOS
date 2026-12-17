@@ -21,6 +21,7 @@ import { aiApplyDetails, aiApplyDetailsJoins, aiApplyHistoryVisible, aiApplyOwns
 import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
 import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
 import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyEnrollmentSql, aiApplyQueueEnrollmentSql } from "@/server/services/aiApplyEnrollment";
 import { parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { applicationQuestionKey } from "@/lib/candidateApplicationFacts";
 import { approveAiTicketAnswer, getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
@@ -2129,5 +2130,43 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         .toEqual({application_stage:"ready_for_application",applied_at:null});
       await updateApplication(otherTicket,{status:"applied",ae_stage:"applied"});
     } finally { vi.stubEnv("AI_APPLY_ROLLOUT","all"); vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true"); }
+  });
+
+  it("allows a staff-selected out-of-pilot ticket to reach the worker without widening automatic enrollment", async () => {
+    const client = db.client!;
+    const fixture = await resetFixture("unsupported_open_control", false);
+    const previous = {
+      rollout: process.env.AI_APPLY_ROLLOUT,
+      candidateIds: process.env.AI_APPLY_PILOT_CANDIDATE_IDS,
+      applicationIds: process.env.AI_APPLY_PILOT_APPLICATION_IDS,
+    };
+    try {
+      await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [fixture.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [fixture.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [fixture.ticket]);
+      vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
+      vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", fixture.owner);
+      vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", randomUUID());
+
+      expect(aiApplyEnrollmentSql("q")).toContain("q.application_id = ANY");
+      expect(aiApplyQueueEnrollmentSql("q")).toContain("q.idempotency_key LIKE 'ai:manual:%'");
+      await dispatchReviewedAiTicket(fixture.ticket);
+      await expect(routeAiApplyTicket(fixture.ticket, actor, "not-manual:" + randomUUID()))
+        .rejects.toMatchObject({ status:403 });
+      expect((await client.query("SELECT count(*)::int AS count FROM browser_worker_queue_jobs WHERE application_id=$1", [fixture.ticket])).rows[0].count)
+        .toBe(0);
+
+      const routed = await routeAiApplyTicket(fixture.ticket, actor, "manual:" + randomUUID(), null, false, false,
+        undefined, undefined, "ae", undefined, { manualSelection:true });
+      expect(routed).toMatchObject({ status:"queued", reason:null });
+      const queued = await client.query("SELECT idempotency_key FROM browser_worker_queue_jobs WHERE id=$1", [routed.requestId]);
+      expect(queued.rows[0].idempotency_key).toMatch(/^ai:manual:/);
+      const claimed = await pollResetPool(fixture.workerKey, fixture.owner);
+      expect(claimed?.manifest).toMatchObject({ applicationId:fixture.ticket, effectiveStage:"ready_for_application" });
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT", previous.rollout ?? "all");
+      vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", previous.candidateIds ?? "");
+      vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", previous.applicationIds ?? "");
+    }
   });
 });
