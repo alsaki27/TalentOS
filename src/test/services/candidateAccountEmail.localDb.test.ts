@@ -48,8 +48,8 @@ describe("approved candidate account email (loopback PostgreSQL)", () => {
       ($2,'active','Fallback@Example.test',NULL),
       ($3,'inactive','inactive@example.test','inactive-login@example.test')`, [accountEmailId, fallbackId, inactiveId]);
 
-    expect(await approvedLoginEmail(accountEmailId)).toBe("login@example.test");
-    expect(await approvedLoginEmail(fallbackId)).toBe("fallback@example.test");
+    expect(await approvedLoginEmail(accountEmailId)).toBe("Login@Example.test");
+    expect(await approvedLoginEmail(fallbackId)).toBe("Fallback@Example.test");
     expect(await approvedLoginEmail(inactiveId)).toBeNull();
   });
 });

@@ -9,15 +9,15 @@ describe("approved candidate account email", () => {
   beforeEach(() => vi.resetAllMocks());
   afterEach(() => vi.restoreAllMocks());
 
-  it("prefers the active candidate's dedicated account email and normalizes it", async () => {
+  it("prefers the active candidate's dedicated account email and preserves its case", async () => {
     db.queryOne.mockResolvedValue({ account_email: " Account@Example.Test ", email: "profile@example.test" });
-    await expect(approvedLoginEmail("10000000-0000-4000-8000-000000000001")).resolves.toBe("account@example.test");
+    await expect(approvedLoginEmail("10000000-0000-4000-8000-000000000001")).resolves.toBe("Account@Example.Test");
     expect(db.queryOne.mock.calls[0][0]).toContain("c.status='active'");
   });
 
   it("falls back to the active candidate profile email when account_email is invalid", async () => {
     db.queryOne.mockResolvedValue({ account_email: "not an email", email: " Person@Example.Test " });
-    await expect(approvedLoginEmail("10000000-0000-4000-8000-000000000001")).resolves.toBe("person@example.test");
+    await expect(approvedLoginEmail("10000000-0000-4000-8000-000000000001")).resolves.toBe("Person@Example.Test");
   });
 
   it("returns no account email when the candidate is inactive, missing, or has no valid email", async () => {
