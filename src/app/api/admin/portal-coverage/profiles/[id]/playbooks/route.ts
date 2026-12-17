@@ -3,6 +3,7 @@ import { requireCurrentUser } from "@/lib/auth";
 import { query, queryOne } from "@/server/db/neon";
 import { PORTAL_BEHAVIOR_IDS, PortalCoverageError } from "@/server/services/portalCoverageService";
 import { assertPortalCoverageSameOrigin, readPortalCoverageJson } from "@/server/services/portalCoverageHttp";
+import { PORTAL_ACCOUNT_POLICIES, type PortalAccountPolicy } from "@/server/services/portalProfileResolver";
 
 export const dynamic = "force-dynamic";
 
@@ -13,24 +14,30 @@ export async function POST(request: Request, { params }: { params: { id: string 
     assertPortalCoverageSameOrigin(request);
     if (!/^[a-f0-9-]{36}$/i.test(params.id)) throw new PortalCoverageError(400,"Invalid profile ID");
     const body = await readPortalCoverageJson(request);
-    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(k => !["behaviors","changeSummary","stepFingerprints","captureId"].includes(k)) ||
+    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(k => !["behaviors","changeSummary","stepFingerprints","captureId","accountPolicy"].includes(k)) ||
         !Array.isArray(body.behaviors) || body.behaviors.length<1 || body.behaviors.length > 32 || body.behaviors.some((id: unknown) => !PORTAL_BEHAVIOR_IDS.includes(id as never)) ||
         typeof body.changeSummary !== "string" || !body.changeSummary.trim() || body.changeSummary.length > 500 ||
         !Array.isArray(body.stepFingerprints) || body.stepFingerprints.length < 1 || body.stepFingerprints.length > 20 ||
         body.stepFingerprints.some((fp:unknown)=>typeof fp!=="string"||!/^[a-f0-9]{64}$/.test(fp)) ||
-        typeof body.captureId!=="string"||!/^[a-f0-9-]{36}$/i.test(body.captureId)) {
+        typeof body.captureId!=="string"||!/^[a-f0-9-]{36}$/i.test(body.captureId) ||
+        (body.accountPolicy!==undefined&&!PORTAL_ACCOUNT_POLICIES.includes(body.accountPolicy as PortalAccountPolicy))) {
       throw new PortalCoverageError(400,"Invalid typed portal playbook draft");
     }
+    const accountPolicy:PortalAccountPolicy=body.accountPolicy===undefined?"human_only":body.accountPolicy;
+    // The change summary is the audit trail of the draft, so a non-default policy is written into it.
+    const policyNote=accountPolicy==="human_only"?"":` [account policy: ${accountPolicy}]`;
+    const changeSummary=body.changeSummary.trim()+policyNote;
+    if(changeSummary.length>500)throw new PortalCoverageError(400,"Invalid typed portal playbook draft");
     const profile = await queryOne<{origin:string;route_prefix:string}>(`SELECT origin,route_prefix FROM portal_profiles WHERE id=$1::uuid AND status<>'retired'`,[params.id]);
     if(!profile)throw new PortalCoverageError(404,"Portal profile not found or retired");
     const capture=await queryOne<{step_form_fingerprints:string[]}>(`SELECT step_form_fingerprints FROM portal_step_fingerprint_captures
       WHERE id=$3::uuid AND source IN ('synthetic_sandbox','attended_capture') AND status='approved' AND origin=$1 AND route_prefix=$2`,[profile.origin,profile.route_prefix,body.captureId]);
     if(!capture||JSON.stringify(capture.step_form_fingerprints)!==JSON.stringify(body.stepFingerprints))throw new PortalCoverageError(409,"Bind drafts to an approved capture for this exact origin and route scope");
-    const result = await queryOne<{id:string;version:number}>(`INSERT INTO portal_playbook_versions(profile_id,version,behaviors,step_form_fingerprints,capture_id,change_summary,created_by)
-      SELECT p.id,COALESCE(max(b.version),0)+1,$2::text[],$3::text[],$4::uuid,$5,$6::uuid
+    const result = await queryOne<{id:string;version:number}>(`INSERT INTO portal_playbook_versions(profile_id,version,behaviors,step_form_fingerprints,capture_id,change_summary,created_by,account_policy)
+      SELECT p.id,COALESCE(max(b.version),0)+1,$2::text[],$3::text[],$4::uuid,$5,$6::uuid,$7::text
       FROM portal_profiles p LEFT JOIN portal_playbook_versions b ON b.profile_id=p.id
       WHERE p.id=$1::uuid AND p.status<>'retired' GROUP BY p.id RETURNING id,version`,
-      [params.id,body.behaviors,body.stepFingerprints,body.captureId,body.changeSummary.trim(),context.user.id]);
+      [params.id,body.behaviors,body.stepFingerprints,body.captureId,changeSummary,context.user.id,accountPolicy]);
     if (!result) throw new PortalCoverageError(404,"Portal profile not found or retired");
     return NextResponse.json({ playbook: result }, { status: 201 });
   } catch (error) {

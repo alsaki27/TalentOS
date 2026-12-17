@@ -619,7 +619,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
   const job = result.job;
   if (!job) return null;
   let portalProfile: { profileId:string; profileKey:string; playbookId:string; playbookVersion:number; origin:string;
-    routePrefix:string; behaviors:string[]; stepFingerprints:string[]; accountPolicy:"human_only" } | undefined;
+    routePrefix:string; behaviors:string[]; stepFingerprints:string[]; accountPolicy:"human_only"|"bot_account_v1" } | undefined;
   if (portalPlaybooksEnabled() && job.queue_lane === "ai_apply" && job.browser_policy && "kind" in job.browser_policy && job.browser_policy.kind === "ats_preparation") {
     const hadPortalPin = job.portal_playbook_required === true || job.portal_profile_id != null || job.portal_profile_key != null ||
       job.portal_playbook_id != null || job.portal_playbook_version != null;
