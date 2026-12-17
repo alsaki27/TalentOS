@@ -3,6 +3,7 @@ import { assertNotTruncated, callWithUsageTracking } from "@/lib/ai/routing";
 import { textOf } from "@/lib/ai/provider";
 import { recordAiApplyAgentRun, type AiApplyAgentOutcome } from "@/server/services/aiApplyAgents/aiApplySuggestions";
 import type { RunAiApplyAgentOptions } from "./runAiApplyAgent";
+import { verificationContract } from "./verificationContract";
 import { reconcileOpinions, VERIFIER_MODEL, VERIFIER_SUFFIX, type VerificationStatus, type Trigger } from "./secondOpinion";
 
 export interface VerificationRecord { status: VerificationStatus; trigger: Trigger; runId?: string }
@@ -64,20 +65,22 @@ export async function verifyIndependently<I,O>(options: RunAiApplyAgentOptions<I
   let outcome: AiApplyAgentOutcome = "route_error";
   let metadata: {providerName:string; model:string|null; inputTokens:number|null; outputTokens:number|null} | undefined;
   try {
+    const json = options.buildUserText(options.input);
+    const contract = verificationContract(id,json);
     const response = await callWithUsageTracking(id, { applicationId: app ?? undefined, userId: options.context?.userId,
       promptVersion: version, maxProviderAttempts: 1, aiApplyVerification: true, signal }, async provider => {
       const completion = await provider.send({
-        system: options.system + " Independently verify the evidence. Abstain on missing or conflicting support. Return only the required JSON.",
-        messages:[{ role:"user", content:[{ type:"text",text: options.buildUserText(options.input) }] }],
+        system: contract?.system ?? options.system + " Independently verify the evidence. Abstain on missing or conflicting support. Return only the required JSON.",
+        messages:[{ role:"user", content:[{ type:"text",text: contract?.text ?? json }] }],
         tools:[], temperature:0, maxTokens:Math.max(2400, options.maxTokens), timeoutMs, signal,
-        responseSchema:options.responseSchema,responseMimeType:"application/json",
+        responseSchema:contract?.schema ?? options.responseSchema,responseMimeType:"application/json",
       });
       assertNotTruncated(completion,id);
       return textOf(completion.content);
     });
     metadata = response;
     if (response.providerName === "opencode" && response.model === VERIFIER_MODEL && !signal.aborted) {
-      const parsed = options.parse(response.result);
+      const parsed = options.parse(contract ? contract.expand(response.result) : response.result);
       if (parsed && typeof parsed === "object" && "error" in parsed) outcome = "parse_error";
       else {
         const guarded = options.guard(parsed as O, options.input);
