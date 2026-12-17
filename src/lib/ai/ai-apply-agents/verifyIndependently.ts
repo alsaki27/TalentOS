@@ -8,12 +8,17 @@ import { reconcileOpinions, VERIFIER_MODEL, VERIFIER_SUFFIX, type VerificationSt
 export interface VerificationRecord { status: VerificationStatus; trigger: Trigger; runId?: string }
 
 export async function verifyIndependently<I,O>(options: RunAiApplyAgentOptions<I,O>, primaryModel: string | null,
-  startedAt: number, primary: O, trigger: Trigger) {
+  startedAt: number, primary: O, trigger: Trigger, primaryBelowThreshold = false) {
   const id = options.automationId;
   function finish(other: O | null, status?: VerificationStatus, runId?: string) {
     const decision = reconcileOpinions(id, primary, other);
     const verification: VerificationRecord = { trigger, runId,
       status: status ?? (decision.agreed ? "agreed" : "disagreed") };
+    // A below-threshold response can never supply an action or score. Accept
+    // only a fully guarded second response with the same controls and IDs.
+    if (primaryBelowThreshold) {
+      return { output: id === "ai_apply_form_navigator" && decision.agreed ? other : null, verification };
+    }
     return { output: decision.output, verification };
   }
   if (!primaryModel || primaryModel.toLowerCase().includes("qwen")) return finish(null, "not_independent");

@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { reconcileOpinions, verificationTrigger } from "@/lib/ai/ai-apply-agents/secondOpinion";
 import { runAnswerDrafterAgent } from "@/lib/ai/ai-apply-agents/answerDrafter";
+import { runAiApplyAgent } from "@/lib/ai/ai-apply-agents/runAiApplyAgent";
+import { guardFormNavigator, parseFormNavigatorOutput, buildFormNavigatorUserText, FACT_MATCH_RESPONSE_SCHEMA, FACT_MATCH_SYSTEM, type FormNavigatorInput, type FormNavigatorOutput } from "@/lib/ai/ai-apply-agents/formNavigator";
 const mock=vi.hoisted(()=>({budget:vi.fn(),setting:vi.fn(),tracked:vi.fn(),audit:vi.fn(),suggest:vi.fn()}));
 vi.mock("@/server/db/neon",()=>({ queryOne: mock.budget }));
 vi.mock("@/lib/ai/routing",()=>({callWithUsageTracking:mock.tracked, assertNotTruncated:vi.fn()}));
@@ -86,5 +88,47 @@ describe("independent check within a suggestion",()=>{
     const result=reconcileOpinions("ai_apply_answer_matcher",{matches:[a]},null);
     expect(result.output?.matches[0]).toMatchObject({factId:null,sameMeaning:false});
     expect(result.output?.matches[0]).not.toHaveProperty("convertedValue");
+  });
+});
+
+describe("independent navigator proposals",()=>{
+  const input:FormNavigatorInput = {
+    controls:[{controlId:"f1",role:"text",label:"Current company",required:true,nearText:"",currentValueKind:"empty",options:[]}],
+    approvedFacts:[{factId:"a",question:"Current employer"},{factId:"b",question:"Previous employer"}],stepHeadings:[],
+  };
+  const plan=(confidence:number, factId="a")=>({actions:[{type:"fill_fact",controlId:"f1",factId}],confidence,reason:"match"});
+  const run=()=>runAiApplyAgent<FormNavigatorInput,FormNavigatorOutput>({
+    automationId:"ai_apply_form_navigator",promptVersion:"form-evidence-match-v4",input,system:FACT_MATCH_SYSTEM,
+    buildUserText:buildFormNavigatorUserText,responseSchema:FACT_MATCH_RESPONSE_SCHEMA,parse:parseFormNavigatorOutput,
+    guard:(out,data)=>guardFormNavigator(out,data,.95),summarize:r=>({confidence:r.confidence}),confidence:r=>r.confidence,
+    maxTokens:1400,timeoutMs:30000,suggestionKind:"form_navigation",suggestionPayload:r=>({reason:r.reason}),
+    context:{applicationId:"app"},candidateId:"candidate",verificationLease:{id:"lease",rounds:3,minutes:5},
+  });
+  beforeEach(()=>{
+    vi.resetAllMocks();
+    mock.setting.mockResolvedValue({mode:"suggest",auto_min_confidence:null});
+    mock.budget.mockResolvedValue({allowed:true,remaining:60000});
+    mock.audit.mockResolvedValue("logged");
+    mock.tracked.mockResolvedValueOnce(fake(plan(.85)));
+  });
+  it("uses the second response only if it independently clears the threshold and agrees on every action",async()=>{
+    mock.tracked.mockResolvedValueOnce(fake(plan(.97),"qwen3.7-plus"));
+    expect(await run()).toMatchObject({outcome:"ok",verification:{status:"agreed"},output:{confidence:.97,actions:plan(.97).actions}});
+    expect(mock.suggest).toHaveBeenCalledTimes(1);
+  });
+  it.each([plan(.94),plan(.99,"b"),plan(1,"absent"),{...plan(1),actions:[]}])("never accepts a weak or different independent proposal",async output=>{
+    mock.tracked.mockResolvedValueOnce(fake(output,"qwen3.7-plus"));
+    expect(await run()).toMatchObject({outcome:"guard_rejected",output:null});
+    expect(mock.suggest).not.toHaveBeenCalled();
+  });
+  it("rejects an invalid ID without asking the second model",async()=>{
+    mock.tracked.mockReset().mockResolvedValueOnce(fake(plan(.4,"foreign")));
+    expect(await run()).toMatchObject({outcome:"guard_rejected",rejected:"fact_fill_not_allowed"});
+    expect(mock.tracked).toHaveBeenCalledTimes(1);
+  });
+  it("does not start a check near the end of a lease",async()=>{
+    mock.budget.mockResolvedValue({allowed:true,remaining:500});
+    expect(await run()).toMatchObject({outcome:"guard_rejected",verification:{status:"limited"}});
+    expect(mock.tracked).toHaveBeenCalledTimes(1);
   });
 });

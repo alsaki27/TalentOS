@@ -111,13 +111,23 @@ export async function runAiApplyAgent<I, O>(
         break;
       }
       const guarded = options.guard(parsed, options.input);
+      const canVerify = setting.mode === "suggest" && !options.context?.benchmarkMode && !options.context?.aiApplyVerification;
       if (isGuardRejection(guarded)) {
         rejection = safeReason(guarded.reject);
         outcome = "guard_rejected";
+        if (canVerify && options.automationId === "ai_apply_form_navigator" && guarded.reject === "insufficient_confidence") {
+          const checked = await verifyIndependently(options, response.model, startedAt, parsed, "uncertain", true);
+          verification = checked.verification;
+          if (checked.output) {
+            output = checked.output;
+            outcome = "ok";
+            rejection = undefined;
+          }
+        }
       } else {
         output = guarded;
         outcome = "ok";
-        if (setting.mode === "suggest" && !options.context?.benchmarkMode && !options.context?.aiApplyVerification) {
+        if (canVerify) {
           const trigger = verificationTrigger(options.automationId, options.input, parsed, guarded);
           if (trigger) {
             const checked = await verifyIndependently(options, response.model, startedAt, guarded, trigger);
