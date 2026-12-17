@@ -1,0 +1,37 @@
+name: Lab 1 live AI integration
+on:
+  push:
+    branches:
+      - lab1/answers-live-20261217
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    if: github.repository == 'alsaki27/TalentOS' && github.event.created && github.run_attempt == 1
+    timeout-minutes: 12
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify isolated test on the deployed TalentOS release
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "2516a77e766b0477c4c99576b6041b3637754bcb"
+          test -z "$(git diff --name-only HEAD^ HEAD -- . ':!.github/workflows/lab1-live-evaluation.yml' ':!scripts/lab1-live-evaluation.ts' ':!src/lib/ai/ai-apply-agents/runAiApplyAgent.ts' ':!src/test/ai-apply-agents/lab1SyntheticIsolation.test.ts')"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Offline input validation
+        run: |
+          node --import tsx scripts/lab1-live-evaluation.ts --validate
+          node node_modules/vitest/vitest.mjs run src/test/ai-apply-agents/lab1SyntheticIsolation.test.ts
+      - name: Run only the eight synthetic cases with TalentOS production routing
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+          AI_KEYS_ENCRYPTION_SECRET: ${{ secrets.AI_KEYS_ENCRYPTION_SECRET }}
+        run: node --import tsx scripts/lab1-live-evaluation.ts --live

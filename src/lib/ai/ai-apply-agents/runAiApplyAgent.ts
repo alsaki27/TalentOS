@@ -60,7 +60,20 @@ export interface RunAiApplyAgentResult<O> {
 export async function runAiApplyAgent<I, O>(
   options: RunAiApplyAgentOptions<I, O>,
 ): Promise<RunAiApplyAgentResult<O>> {
+  // Isolated test branch only. Identify each synthetic trace and stop before
+  // the suggestion desk, actions or ticket hooks. Keep normal usage accounting.
+  const evaluation = process.env.TALENTOS_SYNTHETIC_TRACE;
+  if (evaluation) {
+    if (!/^lab1-[0-9]{6,20}-[1-8]$/.test(evaluation) || options.candidateId || options.context?.applicationId ||
+        options.context?.userId || options.context?.workflowId || options.suggestionSource?.requestId ||
+        options.suggestionSource?.emailCommunicationId || options.applyAuto || options.context?.benchmarkMode ||
+        !/^ai_apply_(answer_drafter|answer_matcher|form_navigator|review_checker|blocker_triage)$/.test(options.automationId))
+      throw new Error("Synthetic test refused a non-test context.");
+    options = { ...options, promptVersion: evaluation + "-" + options.promptVersion,
+      context: { ...options.context, signal: AbortSignal.timeout(65000) } };
+  }
   const setting = await getAiApplyAgentSetting(options.automationId);
+  if (evaluation && setting.mode !== "suggest") throw new Error("Live test requires Suggest mode.");
   if (setting.mode === "off") return { mode: "off", output: null, outcome: "skipped" };
   if (setting.mode === "auto" && (!isAutoAllowed(options.automationId) || options.autoAllowed === false)) {
     return recordFailure(options, setting.mode, "guard_rejected", "auto_mode_not_allowed");
@@ -138,7 +151,7 @@ export async function runAiApplyAgent<I, O>(
     latencyMs: Date.now() - startedAt,
   });
 
-  if (outcome !== "ok" || !output || setting.mode === "shadow") {
+  if (evaluation || outcome !== "ok" || !output || setting.mode === "shadow") {
     return { mode: setting.mode, output, outcome, runId, ...(rejection ? { rejected: rejection } : {}) };
   }
 
