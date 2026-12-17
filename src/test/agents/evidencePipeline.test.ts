@@ -297,6 +297,20 @@ describe("evidence resume pipeline", () => {
       .rejects.toThrow(/^Invalid model output: expected one JSON object$/);
   });
 
+  it("requests a direct JSON answer for Qwen verification only", async () => {
+    const adapter = buildProviderFromDbKey("opencode","fixture","qwen3.7-plus",null,null,null,null,null,"ai_apply_qwen")!;
+    const request = vi.spyOn(globalThis,"fetch").mockResolvedValue(Response.json({
+      stop_reason:"tool_use",content:[{type:"tool_use",name:"emit_result",id:"result",input:{matches:[]}}]
+    }));
+    try {
+      const reply=await adapter.send({system:"Match",messages:[],tools:[],responseSchema:{type:"object"}});
+      expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toMatchObject({
+        thinking:{type:"disabled"},tool_choice:{type:"tool",name:"emit_result"}
+      });
+      expect(reply.content).toEqual([{type:"text",text:'{"matches":[]}'}]);
+    } finally { request.mockRestore(); }
+  });
+
   it("uses Qwen's OpenCode Messages adapter to produce a structured Forge draft", async () => {
     const forge = await prepareEvidenceStage("application_resume_forge", context(), 6000);
     const adapter = buildProviderFromDbKey("opencode", "test-token", "qwen3.7-plus",

@@ -472,7 +472,7 @@ export async function getProviderForAutomation(
         }
         const provider = buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel,
           keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config, route.reasoning_effort ?? undefined,
-          aiApplyVerification ? "opencode_go" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
+          aiApplyVerification ? "ai_apply_qwen" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
         if (provider) {
           return {
             provider,
@@ -558,7 +558,7 @@ export async function getProviderForAutomation(
         }
         const dbProvider = buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel,
           keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config, route.reasoning_effort ?? undefined,
-          aiApplyVerification ? "opencode_go" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
+          aiApplyVerification ? "ai_apply_qwen" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
         if (dbProvider) {
           return {
             provider: dbProvider,

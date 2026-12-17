@@ -69,7 +69,7 @@ export async function verifyIndependently<I,O>(options: RunAiApplyAgentOptions<I
       const completion = await provider.send({
         system: options.system + " Independently verify the evidence. Abstain on missing or conflicting support. Return only the required JSON.",
         messages:[{ role:"user", content:[{ type:"text",text: options.buildUserText(options.input) }] }],
-        tools:[], temperature:0, maxTokens:options.maxTokens, timeoutMs, signal,
+        tools:[], temperature:0, maxTokens:Math.max(2400, options.maxTokens), timeoutMs, signal,
         responseSchema:options.responseSchema,responseMimeType:"application/json",
       });
       assertNotTruncated(completion,id);

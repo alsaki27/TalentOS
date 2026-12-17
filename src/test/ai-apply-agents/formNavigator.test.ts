@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { guardFormNavigator, parseFormNavigatorOutput, type FormNavigatorInput, type FormNavigatorOutput } from "@/lib/ai/ai-apply-agents/formNavigator";
 import { parsePageModel } from "@/server/services/aiApplyAgents/formNavigatorService";
+import { buildFormNavigatorUserText } from "@/lib/ai/ai-apply-agents/formNavigator";
 
 const FACT = "11111111-1111-4111-8111-111111111111";
+
+it.each([["Highest degree completed","Degree"],["How many years have you used Revit professionally?","Skills"],
+  ["How many years have you used Revit professionally?","Years of professional experience using Civil 3D"]])(
+  "requires evidence matching the full scope of %s", (label,question) => {
+    const page: FormNavigatorInput = {stepHeadings:[],controls:[{controlId:"x",role:"text",required:true,label,options:[],nearText:"",currentValueKind:"empty"}],
+      approvedFacts:[{factId:FACT,question}]};
+    expect(JSON.parse(buildFormNavigatorUserText(page)).mustStop).toEqual(["x"]);
+    expect(guardFormNavigator({actions:[{type:"fill_fact",factId:FACT,controlId:"x"}],reason:"match",confidence:1},page,.95))
+      .toMatchObject({actions:[{type:"stop",controlId:"x"}],reason:"no_match"});
+  });
 const input: FormNavigatorInput = {
   stepHeadings: ["Experience"],
   controls: [
