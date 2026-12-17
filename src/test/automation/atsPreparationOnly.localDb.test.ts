@@ -10,7 +10,8 @@ vi.mock("@/server/services/automationControls", () => ({
 }));
 import { POST as publicClaim } from "@/app/api/browser-worker/v3/claims/route";
 import { POST as publicAvailability } from "@/app/api/browser-worker/v3/availability/route";
-import { claimBrowserQueueJob, enqueueBrowserQueueJob, recordBrowserQueueResult, withQueueLease } from "@/server/services/browserWorkerQueueService";
+import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueFacts, recordBrowserQueueResult, withQueueLease } from "@/server/services/browserWorkerQueueService";
+import { isEmployerTermsAuthorizedForTicket } from "@/server/services/employerTermsAuthorization";
 import { dispatchPendingAiReset, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { completeAiApplyHandoff } from "@/server/services/aiApplyStaffRecovery";
 import { isAiApplyPaused } from "@/server/services/automationControls";
@@ -132,7 +133,7 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         ('ai_apply_answer_matcher','AI Apply Agents'),('ai_apply_blocker_triage','AI Apply Agents'),
         ('ai_apply_destination_resolver','AI Apply Agents'),('ai_apply_receipt_matcher','AI Apply Agents')`);
     for (const file of ["174_ai_apply_agent_runtime", "175_ai_apply_ticket_timeline_outbox", "180_ai_apply_ticket_event_idempotency", "181_ai_apply_answer_match_decisions",
-      "189_job_platform_registry", "190_portal_coverage", "194_playbook_bot_account_policy"]) {
+      "189_job_platform_registry", "190_portal_coverage", "194_playbook_bot_account_policy", "195_candidate_employer_terms_authorization"]) {
       await db.client.query(await readFile("sql/neon_fixes/" + file + ".sql", "utf8"));
     }
     await db.client.query("INSERT INTO users(id) VALUES($1)", [actor]);
@@ -269,6 +270,67 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         expect(claim).toBeTruthy();
         expect(claim).toMatchObject({ portalProfile: { profileKey: enrolled.profileKey, playbookVersion: 1, accountPolicy: "bot_account_v1" }, playbookRequired: true });
       }, true));
+    });
+    describe("employer terms authorization in worker facts", () => {
+      const FLAG = "AI_APPLY_BOT_TERMS_ACCEPTANCE_ENABLED";
+      async function leasedFacts(w: World, flag: string | undefined, setup: (candidate: string) => Promise<void>) {
+        const t = await ticket(w);
+        let result: Record<string, unknown> | undefined;
+        await clean([t.app], () => scope(w, async () => {
+          await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [t.job, LEVER + "/fixture/" + randomUUID()]);
+          expect(await routeAiApplyTicket(t.app, actor, "terms:" + randomUUID())).toMatchObject({ status: "queued" });
+          const claim = await claimBrowserQueueJob(post(w), input(w));
+          expect(claim).toBeTruthy();
+          await setup(w.candidate);
+          const previous = process.env[FLAG];
+          if (flag === undefined) delete process.env[FLAG]; else process.env[FLAG] = flag;
+          try {
+            result = await getBrowserQueueFacts(new Request("http://127.0.0.1/api/browser-worker/v3/jobs/" + claim!.requestId + "/facts", {
+              headers: { Authorization: "Bearer " + w.key, "X-Browser-Worker-Lease": claim!.leaseToken } }), claim!.requestId) as Record<string, unknown>;
+          } finally { if (previous === undefined) delete process.env[FLAG]; else process.env[FLAG] = previous; }
+        }));
+        return result!;
+      }
+      const authorize = (candidate: string) => db.client!.query(`INSERT INTO candidate_employer_terms_authorizations(candidate_id,authorized,authorization_version,authorized_by)
+        VALUES($1,true,'employer-terms-v1',$2) ON CONFLICT (candidate_id) DO UPDATE SET authorized=true,revoked_at=NULL`, [candidate, actor]);
+
+      it("adds employerTermsAuthorized: true only when the switch is on and the candidate is currently authorized", async () => {
+        const facts = await leasedFacts(await world(), "true", async candidate => { await authorize(candidate); });
+        expect(facts.employerTermsAuthorized).toBe(true);
+        expect(facts).toHaveProperty("answers");
+        expect(facts).toHaveProperty("evidence");
+      });
+      it("omits the field after revocation", async () => {
+        const facts = await leasedFacts(await world(), "true", async candidate => {
+          await authorize(candidate);
+          await db.client!.query("UPDATE candidate_employer_terms_authorizations SET authorized=false,revoked_at=now() WHERE candidate_id=$1", [candidate]);
+        });
+        expect(facts).not.toHaveProperty("employerTermsAuthorized");
+      });
+      it("omits the field for a candidate who was never authorized", async () => {
+        expect(await leasedFacts(await world(), "true", async () => undefined)).not.toHaveProperty("employerTermsAuthorized");
+      });
+      it.each([undefined, "false", "TRUE", "1", ""])("omits the field when the server switch is %j", async flag => {
+        const facts = await leasedFacts(await world(), flag, async candidate => { await authorize(candidate); });
+        expect(facts).not.toHaveProperty("employerTermsAuthorized");
+      });
+      it("never reports authorization for a LinkedIn or Indeed origin, even with the switch on", async () => {
+        const w = await world();
+        await authorize(w.candidate);
+        const previous = process.env[FLAG];
+        process.env[FLAG] = "true";
+        try {
+          const ask = (jobUrl: string, extra: Record<string, string> = {}) => isEmployerTermsAuthorizedForTicket({ candidateId: w.candidate, jobUrl, ...extra });
+          expect(await ask(LEVER + "/fixture/1")).toBe(true);
+          expect(await ask("https://www.linkedin.com/jobs/view/123456789")).toBe(false);
+          expect(await ask("https://www.indeed.com/viewjob?jk=fixture")).toBe(false);
+          expect(await ask("https://uk.indeed.com/viewjob?jk=fixture")).toBe(false);
+          expect(await ask(LEVER + "/fixture/1", { policyPortal: "linkedin" })).toBe(false);
+          expect(await ask(LEVER + "/fixture/1", { policyOrigin: "https://www.linkedin.com" })).toBe(false);
+          expect(await ask(LEVER + "/fixture/1", { routeDestinationUrl: "https://www.indeed.com/apply" })).toBe(false);
+          expect(await ask("not a url")).toBe(false);
+        } finally { if (previous === undefined) delete process.env[FLAG]; else process.env[FLAG] = previous; }
+      });
     });
 
     it("records an unapproved enrolled route as a needs-human case before returning a claim", async () => {
