@@ -5,6 +5,9 @@ export const APPROVED_PORTAL_BEHAVIOR_IDS = [
   "paycom_apply_v1", "paylocity_apply_v1", "generic_form_inspect_v1",
 ] as const;
 export type ApprovedPortalBehaviorId = typeof APPROVED_PORTAL_BEHAVIOR_IDS[number];
+export const PORTAL_ACCOUNT_POLICIES = ["human_only", "bot_account_v1"] as const;
+export type PortalAccountPolicy = typeof PORTAL_ACCOUNT_POLICIES[number];
+const isPortalAccountPolicy = (value: unknown): value is PortalAccountPolicy => PORTAL_ACCOUNT_POLICIES.includes(value as PortalAccountPolicy);
 
 type ProfileRow = {
   profile_id: string; profile_key: string; origin: string; route_prefix: string; profile_status: string;
@@ -16,7 +19,7 @@ export type PortalProfileResolution =
   | { status: "not_enrolled" }
   | { status: "ambiguous"; origin: string; routePrefix: string }
   | { status: "not_approved"; reasonCode: string; profile: { profileId:string;profileKey:string;origin:string;routePrefix:string;profileStatus:string;playbookId:string|null;playbookVersion:number|null } }
-  | { status: "approved"; profile: { profileId:string;profileKey: string; playbookId: string; playbookVersion: number; origin: string; routePrefix: string; behaviors: ApprovedPortalBehaviorId[]; stepFingerprints: string[]; accountPolicy: "human_only" } };
+  | { status: "approved"; profile: { profileId:string;profileKey: string; playbookId: string; playbookVersion: number; origin: string; routePrefix: string; behaviors: ApprovedPortalBehaviorId[]; stepFingerprints: string[]; accountPolicy: PortalAccountPolicy } };
 
 /** Resolves an exact saved URL against explicit origin + route-prefix enrollment. */
 export async function resolveApprovedPortalProfile(input: {
@@ -45,11 +48,12 @@ export async function resolveApprovedPortalProfile(input: {
   if(sharedHosts.has(url.hostname.toLowerCase())&&(!routeFirst||["jobs","job","careers","career","apply","application","applications","recruiting","company","positions","position"].includes(routeFirst)))
     return {status:"not_approved",reasonCode:"portal_shared_scope_unverified",profile:{profileId:row.profile_id,profileKey:row.profile_key,origin:row.origin,
       routePrefix:row.route_prefix,profileStatus:row.profile_status,playbookId:row.playbook_id,playbookVersion:row.playbook_version}};
+  const accountPolicy = isPortalAccountPolicy(row.account_policy) ? row.account_policy : null;
   const reasonCode = row.profile_status !== "approved" ? "portal_profile_not_approved" : row.playbook_status !== "approved" ? "portal_playbook_not_approved" :
     !row.playbook_id || !row.playbook_version || row.playbook_version !== row.active_playbook_version ? "portal_playbook_version_missing" :
     !Array.isArray(row.step_form_fingerprints) || row.step_form_fingerprints.length < 1 || row.step_form_fingerprints.length > 20 ||
       row.step_form_fingerprints.some(fp=>!/^([a-f0-9]{64})$/.test(fp)) ? "portal_playbook_fingerprint_missing" :
-    row.account_policy!=="human_only" ? "portal_playbook_account_policy_unsupported" :
+    !accountPolicy ? "portal_playbook_account_policy_unsupported" :
     !Array.isArray(row.behaviors) || row.behaviors.length<1 || row.behaviors.some(id => !APPROVED_PORTAL_BEHAVIOR_IDS.includes(id as ApprovedPortalBehaviorId)) ? "portal_playbook_behavior_unsupported" :
     (input.expectedProfileKey !== undefined && input.expectedProfileKey !== row.profile_key) ||
       (input.expectedPlaybookVersion !== undefined && input.expectedPlaybookVersion !== row.playbook_version) ? "portal_playbook_version_mismatch" : "";
@@ -57,7 +61,7 @@ export async function resolveApprovedPortalProfile(input: {
     routePrefix:row.route_prefix,profileStatus:row.profile_status,playbookId:row.playbook_id,playbookVersion:row.playbook_version} };
   return { status: "approved", profile: { profileId:row.profile_id,profileKey: row.profile_key,playbookId: row.playbook_id!,playbookVersion: row.playbook_version!,
     origin: row.origin,routePrefix: row.route_prefix,behaviors: row.behaviors as ApprovedPortalBehaviorId[],
-    stepFingerprints:row.step_form_fingerprints!,accountPolicy:row.account_policy as "human_only" } };
+    stepFingerprints:row.step_form_fingerprints!,accountPolicy:accountPolicy! } };
 }
 
 export async function isPinnedPortalPlaybookApproved(input:{profileId:string;profileKey:string;playbookId:string;playbookVersion:number;jobUrl:string}) {

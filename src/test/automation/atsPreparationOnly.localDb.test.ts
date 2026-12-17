@@ -132,7 +132,7 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         ('ai_apply_answer_matcher','AI Apply Agents'),('ai_apply_blocker_triage','AI Apply Agents'),
         ('ai_apply_destination_resolver','AI Apply Agents'),('ai_apply_receipt_matcher','AI Apply Agents')`);
     for (const file of ["174_ai_apply_agent_runtime", "175_ai_apply_ticket_timeline_outbox", "180_ai_apply_ticket_event_idempotency", "181_ai_apply_answer_match_decisions",
-      "189_job_platform_registry", "190_portal_coverage"]) {
+      "189_job_platform_registry", "190_portal_coverage", "194_playbook_bot_account_policy"]) {
       await db.client.query(await readFile("sql/neon_fixes/" + file + ".sql", "utf8"));
     }
     await db.client.query("INSERT INTO users(id) VALUES($1)", [actor]);
@@ -173,7 +173,7 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         }
       }
     }
-    async function managedPortal(w: World, origin: string, routePrefix: string, status: "pending" | "approved") {
+    async function managedPortal(w: World, origin: string, routePrefix: string, status: "pending" | "approved", accountPolicy: "human_only" | "bot_account_v1" = "human_only") {
       const profileId = randomUUID(), playbookId = randomUUID(), captureId = randomUUID();
       const profileKey = "fixture-" + randomUUID().replaceAll("-", "").slice(0, 24);
       const fingerprint = "a".repeat(64);
@@ -185,9 +185,9 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
           VALUES($1,$2,'synthetic_sandbox',$3,$4,'0.0.1',ARRAY[$5]::text[],'approved',$6,$6,now())`,
         [captureId, "synthetic-" + randomUUID(), origin, routePrefix, fingerprint, actor]);
         await db.client!.query(`INSERT INTO portal_playbook_versions(id,profile_id,version,status,behaviors,step_form_fingerprints,
-          capture_id,change_summary,created_by,approved_by,approved_at)
-          VALUES($1,$2,1,'approved',ARRAY['lever_apply_v1']::text[],ARRAY[$3]::text[],$4,'Fixture approved behavior',$5,$5,now())`,
-        [playbookId, profileId, fingerprint, captureId, actor]);
+          capture_id,change_summary,created_by,approved_by,approved_at,account_policy)
+          VALUES($1,$2,1,'approved',ARRAY['lever_apply_v1']::text[],ARRAY[$3]::text[],$4,'Fixture approved behavior',$5,$5,now(),$6)`,
+        [playbookId, profileId, fingerprint, captureId, actor, accountPolicy]);
         await db.client!.query("UPDATE portal_profiles SET status='approved',active_playbook_version=1,approved_by=$2,approved_at=now() WHERE id=$1", [profileId, actor]);
       }
       return { profileId, profileKey, playbookId, fingerprint };
@@ -254,6 +254,20 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
           Authorization: "Bearer " + w.key, "X-Browser-Worker-Lease": retry!.leaseToken,
         } });
         await expect(withQueueLease(request, retry!.requestId, async () => true)).rejects.toMatchObject({ status: 409 });
+      }, true));
+    });
+
+    it("carries accountPolicy bot_account_v1 on the claim of an approved bot playbook", async () => {
+      const w = await world(), t = await ticket(w), routePrefix = `/fixture-${randomUUID().replaceAll("-", "")}`,
+        posting = `${LEVER}${routePrefix}/${randomUUID()}`;
+      await clean([t.app], () => scope(w, async () => {
+        const enrolled = await managedPortal(w, LEVER, routePrefix, "approved", "bot_account_v1");
+        await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [t.job, posting]);
+        expect(await routeAiApplyTicket(t.app, actor, "portal-bot-policy:" + randomUUID())).toMatchObject({ status: "queued" });
+        const optedIn = input(w, { portalPlaybookSupport: 1 });
+        const claim = await claimBrowserQueueJob(post(w, optedIn), optedIn);
+        expect(claim).toBeTruthy();
+        expect(claim).toMatchObject({ portalProfile: { profileKey: enrolled.profileKey, playbookVersion: 1, accountPolicy: "bot_account_v1" }, playbookRequired: true });
       }, true));
     });
 
