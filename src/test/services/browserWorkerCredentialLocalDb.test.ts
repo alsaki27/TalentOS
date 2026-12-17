@@ -29,6 +29,7 @@ vi.mock("@/server/services/automationControls", () => ({
 }));
 
 let saveBrowserWorkerCredential: typeof import("@/server/services/browserWorkerQueueService").saveBrowserWorkerCredential;
+let getBrowserWorkerCredential: typeof import("@/server/services/browserWorkerQueueService").getBrowserWorkerCredential;
 
 const url = process.env.AI_APPLY_TICKET_TEST_DB;
 const suite = url && ["127.0.0.1","localhost"].includes(new URL(url).hostname) ? describe : describe.skip;
@@ -63,7 +64,7 @@ suite("employer credential migration on disposable local Postgres", () => {
     await db.query("INSERT INTO browser_worker_queue_workers VALUES($1)",[worker]);
     await db.query("INSERT INTO browser_worker_queue_jobs VALUES($1)",[request]);
     workerServiceDb.client = db;
-    ({ saveBrowserWorkerCredential } = await import("@/server/services/browserWorkerQueueService"));
+    ({ saveBrowserWorkerCredential, getBrowserWorkerCredential } = await import("@/server/services/browserWorkerQueueService"));
   });
 
   afterAll(async () => {
@@ -162,6 +163,63 @@ suite("employer credential migration on disposable local Postgres", () => {
     expect(events.rows.map((row: { action: string }) => row.action).sort()).toEqual(["credential_captured", "credential_promoted"]);
     const legacy = await db.query("SELECT encrypted_password,state FROM candidate_employer_credentials WHERE candidate_id=$1", [ticket.candidate]);
     expect(legacy.rows).toEqual([{ encrypted_password: `enc:${Buffer.from("synthetic-worker-password").toString("base64url")}`, state: "confirmed" }]);
+  });
+
+  it("supersedes older pending worker passwords and retrieves the confirmed retry", async () => {
+    const ticket = await createTicket();
+    const firstRejectedPassword = "synthetic-first-rejected-password";
+    const successfulRetryPassword = "synthetic-successful-retry-password";
+    await saveForTicket(ticket, firstRejectedPassword, false);
+    await db.query(`UPDATE candidate_employer_credential_versions SET created_at=now()-interval '1 minute'
+      WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test' AND source='worker_signup'`, [ticket.candidate]);
+    await saveForTicket(ticket, successfulRetryPassword, false);
+    await db.query(`UPDATE candidate_employer_credential_versions SET created_at=now()
+      WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test' AND source='worker_signup'
+        AND encrypted_password=$2`, [ticket.candidate, `enc:${Buffer.from(successfulRetryPassword).toString("base64url")}`]);
+
+    const unrelated = await createTicket();
+    await saveForTicket(unrelated, "synthetic-other-candidate-password", false);
+    await db.query(`INSERT INTO candidate_employer_credential_versions
+      (candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,
+       created_by_worker_id,worker_request_id,idempotency_key)
+      VALUES($1,$2,'https://other.example.test','candidate@example.test','enc:other-site-password',
+        'worker_signup','pending',$3,$4,$5)`, [ticket.candidate,ticket.application,ticket.worker,ticket.request,randomUUID()]);
+
+    const confirmed = await saveForTicket(ticket, successfulRetryPassword, true);
+    expect(confirmed).toEqual({ saved: true, state: "confirmed", accountCreated: true });
+    const versions = await db.query(`SELECT encrypted_password,state FROM candidate_employer_credential_versions
+      WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test' AND source='worker_signup'
+      ORDER BY created_at,id`, [ticket.candidate]);
+    expect(versions.rows).toEqual([
+      { encrypted_password: `enc:${Buffer.from(firstRejectedPassword).toString("base64url")}`, state: "superseded" },
+      { encrypted_password: `enc:${Buffer.from(successfulRetryPassword).toString("base64url")}`, state: "confirmed" },
+    ]);
+    const unrelatedCandidate = await db.query(`SELECT state FROM candidate_employer_credential_versions
+      WHERE candidate_id=$1 AND source='worker_signup'`, [unrelated.candidate]);
+    expect(unrelatedCandidate.rows).toEqual([{ state: "pending" }]);
+    const unrelatedSite = await db.query(`SELECT state FROM candidate_employer_credential_versions
+      WHERE candidate_id=$1 AND portal_origin='https://other.example.test' AND source='worker_signup'`, [ticket.candidate]);
+    expect(unrelatedSite.rows).toEqual([{ state: "pending" }]);
+
+    const request = new Request("https://talentos.example.test/credential", { headers: {
+      Authorization: `Bearer tbwq_${"a".repeat(64)}`, "X-Browser-Worker-Lease": `tblq_${"b".repeat(64)}`,
+    } });
+    const lookup = await getBrowserWorkerCredential(request, ticket.request, "https://jobs.example.test");
+    expect(lookup.credential).toMatchObject({
+      loginEmail: "candidate@example.test", password: successfulRetryPassword, state: "confirmed", accountCreated: true,
+    });
+    const promotedAudit = await db.query(`SELECT action FROM candidate_employer_credential_version_events e
+      JOIN candidate_employer_credential_versions v ON v.id=e.version_id
+      WHERE v.candidate_id=$1 AND v.encrypted_password=$2 ORDER BY e.occurred_at,e.action`,
+      [ticket.candidate, `enc:${Buffer.from(successfulRetryPassword).toString("base64url")}`]);
+    expect(promotedAudit.rows.map((row: { action: string }) => row.action).sort())
+      .toEqual(["credential_captured", "credential_promoted"]);
+    const staleAudit = await db.query(`SELECT action FROM candidate_employer_credential_version_events e
+      JOIN candidate_employer_credential_versions v ON v.id=e.version_id
+      WHERE v.candidate_id=$1 AND v.encrypted_password=$2 ORDER BY e.occurred_at,e.action`,
+      [ticket.candidate, `enc:${Buffer.from(firstRejectedPassword).toString("base64url")}`]);
+    expect(staleAudit.rows.map((row: { action: string }) => row.action).sort())
+      .toEqual(["credential_captured", "credential_invalidated"]);
   });
 
   it("confirms AE and worker versions together, updates the legacy mirror, and prunes old confirmed versions", async () => {

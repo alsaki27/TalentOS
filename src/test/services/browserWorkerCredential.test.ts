@@ -86,6 +86,27 @@ describe("browser worker employer credentials", () => {
     expect(promotion).toContain("login_email=$4");
   });
 
+  it("supersedes other pending worker signup versions for the same candidate and site after confirmation", async () => {
+    db.queryOne.mockImplementation(async (sql: string) => {
+      if (sql.includes("source='worker_signup'")) return { id: requestId };
+      if (sql.includes("candidate_employer_credential_versions")) return null;
+      if (sql.includes("ledger_event")) return { state: "confirmed" };
+      if (sql.includes("candidate_employer_credentials")) return { state: "confirmed" };
+      return leasedJob;
+    });
+    await saveBrowserWorkerCredential(workerRequest, requestId, {
+      portalOrigin: "https://jobs.example.test", loginEmail: "candidate@example.test", password: "synthetic-password", signupConfirmed: true,
+    });
+    const supersession = db.query.mock.calls.find(([sql]) => String(sql).includes("state='superseded'"));
+    expect(supersession).toBeTruthy();
+    expect(String(supersession?.[0])).toContain("candidate_id=$1::uuid");
+    expect(String(supersession?.[0])).toContain("portal_origin=$2");
+    expect(String(supersession?.[0])).toContain("source='worker_signup'");
+    expect(String(supersession?.[0])).toContain("id<>$3::uuid");
+    expect(String(supersession?.[0])).toContain("credential_invalidated");
+    expect(supersession?.[1]?.slice(0, 3)).toEqual([candidateId, "https://jobs.example.test", requestId]);
+  });
+
   it("promotes both pending AE and worker versions before mirroring and pruning a confirmed credential", async () => {
     db.queryOne.mockImplementation(async (sql: string) => {
       if (sql.includes("source IN ('ae_signup','ae_reset','ae_login')")) return { id: "ae-version-id" };

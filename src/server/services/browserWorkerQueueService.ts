@@ -796,7 +796,7 @@ export async function saveBrowserWorkerCredential(request: Request, requestId: u
          ) SELECT id FROM changed LIMIT 1`,
         [job.candidate_id,job.application_id,portalOrigin,loginEmail,job.worker_id,job.id],
       );
-      await queryOne<{ id: string }>(
+      const promotedWorkerCredential = await queryOne<{ id: string }>(
         `WITH changed AS (
            UPDATE candidate_employer_credential_versions SET state='confirmed',confirmed_at=now()
             WHERE id=(
@@ -811,8 +811,28 @@ export async function saveBrowserWorkerCredential(request: Request, requestId: u
              (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
            SELECT id,candidate_id,application_id,$5::uuid,$6::uuid,'credential_promoted' FROM changed
          ) SELECT id FROM changed LIMIT 1`,
-        [job.candidate_id,job.application_id,portalOrigin,loginEmail,job.worker_id,job.id],
+         [job.candidate_id,job.application_id,portalOrigin,loginEmail,job.worker_id,job.id],
       );
+      if (promotedWorkerCredential) {
+        // Credentials belong to a candidate and portal, not one ticket. Once a
+        // worker signup version is verified, retire every older pending worker
+        // attempt for this candidate/site so it cannot outrank the confirmed
+        // password during a later read. Keep the encrypted version and audit it.
+        await query(
+          `WITH changed AS (
+             UPDATE candidate_employer_credential_versions SET state='superseded'
+              WHERE candidate_id=$1::uuid AND portal_origin=$2 AND source='worker_signup'
+                AND state='pending' AND id<>$3::uuid
+              RETURNING id,candidate_id,application_id
+           ), audited AS (
+             INSERT INTO candidate_employer_credential_version_events
+               (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
+             SELECT id,candidate_id,application_id,$4::uuid,$5::uuid,'credential_invalidated' FROM changed
+             RETURNING version_id
+           ) SELECT version_id FROM audited`,
+          [job.candidate_id,portalOrigin,promotedWorkerCredential.id,job.worker_id,job.id],
+        );
+      }
     } else {
       const version = await queryOne<{ id: string; state: "pending" | "confirmed" }>(
         `WITH saved AS (
