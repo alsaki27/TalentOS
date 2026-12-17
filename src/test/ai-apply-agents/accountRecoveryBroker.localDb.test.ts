@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 // The automation controls default off; these tests exercise the feature itself, so turn the dial on.
 vi.mock("@/server/services/automationControls", () => ({
   isAutomationEffective: async () => true,
@@ -12,7 +12,9 @@ vi.mock("@/server/services/automationControls", () => ({
   dbPilotEnrollmentActiveCached: () => false,
 }));
 
-const dbState = vi.hoisted(() => ({ pool: null as any, jobs: new Map<string, any>(), body: { text: "Reset your password: https://boards.greenhouse.io/reset?fixture=opaque", html: "" } }));
+const defaultBody = () => ({ text: "Reset your password: https://boards.greenhouse.io/reset?fixture=opaque", html: "" });
+const dbState = vi.hoisted(() => ({ pool: null as any, jobs: new Map<string, any>(), body: { text: "Reset your password: https://boards.greenhouse.io/reset?fixture=opaque", html: "" },
+  selectorCalls: [] as any[], selectorMode: "first" as "first" | "ambiguous" }));
 
 vi.mock("@/server/db/neon", () => ({
   queryOne: async (query: string, params: unknown[] = []) => {
@@ -45,9 +47,11 @@ vi.mock("@/server/services/employerAccountRecoveryEmailLocator", () => ({
   } }),
   readVerifiedEmployerAccountRecoveryMessage: async () => ({ status: "verified", ...dbState.body }),
 }));
-vi.mock("@/server/services/aiApplyAgents/recoveryLinkSelectorService", () => ({ runRecoveryLinkSelector: async (input: any) => ({
-  mode: "auto", outcome: "ok", output: { candidateKey: input.candidates[0]?.candidateKey, confidence: 0.99, reason: "best_reset_link" },
-}) }));
+vi.mock("@/server/services/aiApplyAgents/recoveryLinkSelectorService", () => ({ runRecoveryLinkSelector: async (input: any) => {
+  dbState.selectorCalls.push(input);
+  if (dbState.selectorMode === "ambiguous") return { mode: "auto", outcome: "ok", output: { candidateKey: null, confidence: 0.2, reason: "ambiguous" } };
+  return { mode: "auto", outcome: "ok", output: { candidateKey: input.candidates[0]?.candidateKey, confidence: 0.99, reason: "best_reset_link" } };
+} }));
 vi.mock("@/server/security/secretCrypto", () => ({
   isEncryptionAvailable: () => true,
   encryptSecret: async (value: string) => `enc:${Buffer.from(value).toString("base64url")}`,
@@ -83,10 +87,10 @@ let reportEmployerRecoveryOutcome: typeof import("@/server/services/accountRecov
 let expireEmployerAccountRecovery: typeof import("@/server/services/accountRecoveryBroker").expireEmployerAccountRecovery;
 
 function leaseRequest(lease = "lease-a") { return new Request("https://talent.example.test", { headers: { "X-Browser-Worker-Lease": lease } }); }
-function addTicket(candidateId = randomUUID()) {
+function addTicket(candidateId = randomUUID(), jobUrl = "https://boards.greenhouse.io/jobs/1") {
   const applicationId = randomUUID(), requestId = randomUUID(), workerId = randomUUID();
   const job = { id: requestId, application_id: applicationId, candidate_id: candidateId, worker_id: workerId,
-    queue_lane: "ai_apply", job_url: "https://boards.greenhouse.io/jobs/1", lease: "lease-a" };
+    queue_lane: "ai_apply", job_url: jobUrl, lease: "lease-a" };
   dbState.jobs.set(requestId, job);
   return { applicationId, requestId, workerId, candidateId, job };
 }
@@ -129,12 +133,21 @@ describe("account recovery broker (loopback PostgreSQL, fake Gmail and crypto)",
       CREATE TABLE candidate_employer_account_events(id uuid PRIMARY KEY,event_id uuid NOT NULL,candidate_id uuid NOT NULL REFERENCES candidates(id),instance_id uuid NOT NULL,portal_key text NOT NULL,portal_origin text NOT NULL,page_url text NOT NULL,login_email text NOT NULL,event_type text NOT NULL,password_field_seen boolean NOT NULL,occurred_at timestamptz NOT NULL,content_hash text NOT NULL,UNIQUE(instance_id,event_id));
       CREATE TABLE candidate_employer_accounts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),candidate_id uuid NOT NULL REFERENCES candidates(id),portal_key text NOT NULL,portal_origin text NOT NULL,login_email text NOT NULL,state text NOT NULL,password_field_seen boolean NOT NULL,last_event_id uuid NOT NULL,last_event_at timestamptz NOT NULL,last_page_url text NOT NULL,updated_at timestamptz NOT NULL DEFAULT now(),UNIQUE(candidate_id,portal_key));
     `);
-    const migration = await import("node:fs/promises").then(fs => fs.readFile("sql/neon_fixes/177_employer_account_recovery.sql", "utf8"));
-    await dbPool.query(migration);
+    const fs = await import("node:fs/promises");
+    await dbPool.query(await fs.readFile("sql/neon_fixes/177_employer_account_recovery.sql", "utf8"));
+    await dbPool.query(await fs.readFile("sql/neon_fixes/193_recovery_verification_link.sql", "utf8"));
     process.env.ACCOUNT_RECOVERY_ENABLED = "true";
+    process.env.ACCOUNT_RECOVERY_VERIFICATION_LINKS_ENABLED = "true";
     process.env.ACCOUNT_RECOVERY_ORIGINS = "https://boards.greenhouse.io,https://www.linkedin.com,https://www.indeed.com";
     ({ requestEmployerAccountRecovery, reportEmployerRecoveryRequested, fetchEmployerRecoverySecret,
       saveEmployerResetPassword, reportEmployerRecoveryOutcome, expireEmployerAccountRecovery } = await import("@/server/services/accountRecoveryBroker"));
+  });
+
+  beforeEach(() => {
+    dbState.body = defaultBody();
+    dbState.selectorCalls = [];
+    dbState.selectorMode = "first";
+    process.env.ACCOUNT_RECOVERY_VERIFICATION_LINKS_ENABLED = "true";
   });
 
   afterAll(async () => {
@@ -220,5 +233,117 @@ describe("account recovery broker (loopback PostgreSQL, fake Gmail and crypto)",
     expect(confirmed.rows[0].confirmed_at).toBeTruthy();
     const events = await dbPool!.query("SELECT action FROM candidate_employer_credential_version_events WHERE version_id=$1",[versionId]);
     expect(events.rows.map((row: {action:string})=>row.action).sort()).toEqual(["credential_captured","credential_promoted"]);
+  });
+  async function seedPendingSignup(ticket: ReturnType<typeof addTicket>) {
+    const versionId = randomUUID();
+    await dbPool!.query(`INSERT INTO candidate_employer_credential_versions
+      (id,candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,
+       created_by_worker_id,worker_request_id,idempotency_key)
+      VALUES($1,$2,$3,'https://boards.greenhouse.io','person@example.test','enc:synthetic-worker-password',
+       'worker_signup','pending',$4,$5,$6)`, [versionId,ticket.candidateId,ticket.applicationId,ticket.workerId,ticket.requestId,randomUUID()]);
+    return versionId;
+  }
+  const secretRows = (recoveryId: string) => dbPool!.query(
+    "SELECT payload_kind FROM employer_account_recovery_secrets WHERE recovery_id=$1",[recoveryId]).then(r => r.rows);
+  const recoveryRow = (recoveryId: string) => dbPool!.query(
+    "SELECT state,failure_reason FROM employer_account_recovery_requests WHERE id=$1",[recoveryId]).then(r => r.rows[0]);
+
+  it.skipIf(!enabled || !hostAllowed)("verification email with only a link stores a one-time verification_link and confirms the signup", async () => {
+    const ticket = addTicket(); await seedTicket(ticket);
+    const versionId = await seedPendingSignup(ticket);
+    const recovery = await startRecovery(ticket,"email_verification");
+    dbState.body = { text: "Welcome. Please verify your email: https://boards.greenhouse.io/verify?token=synthetic-opaque", html: "" };
+    await reportEmployerRecoveryRequested(leaseRequest(ticket.job.lease),ticket.requestId,recovery.recoveryId);
+    expect(await secretRows(recovery.recoveryId)).toEqual([{payload_kind:"verification_link"}]);
+    expect(dbState.selectorCalls).toHaveLength(0);
+    const secret = await fetchEmployerRecoverySecret(leaseRequest(ticket.job.lease),ticket.requestId,recovery.recoveryId);
+    expect(secret).toMatchObject({ status:"ready", kind:"verification_link", portalOrigin:"https://boards.greenhouse.io" });
+    expect(secret.value).toBe("https://boards.greenhouse.io/verify?token=synthetic-opaque");
+    // One-time: the ciphertext is gone and a second fetch fails.
+    expect(await secretRows(recovery.recoveryId)).toEqual([]);
+    await expect(fetchEmployerRecoverySecret(leaseRequest(ticket.job.lease),ticket.requestId,recovery.recoveryId)).rejects.toThrow();
+    await reportEmployerRecoveryOutcome(leaseRequest(ticket.job.lease),ticket.requestId,recovery.recoveryId,{outcome:"verified"});
+    const confirmed = await dbPool!.query("SELECT state FROM candidate_employer_credential_versions WHERE id=$1",[versionId]);
+    expect(confirmed.rows[0].state).toBe("confirmed");
+  });
+
+  it.skipIf(!enabled || !hostAllowed)("a verification code still wins over a link in the same email", async () => {
+    const ticket = addTicket(); await seedTicket(ticket);
+    const recovery = await startRecovery(ticket,"email_verification");
+    dbState.body = { text: "Your verification code is 123456 or open https://boards.greenhouse.io/verify?token=synthetic-opaque", html: "" };
+    await reportEmployerRecoveryRequested(leaseRequest(ticket.job.lease),ticket.requestId,recovery.recoveryId);
+    expect(await secretRows(recovery.recoveryId)).toEqual([{payload_kind:"verification_code"}]);
+  });
+
+  it.skipIf(!enabled || !hostAllowed)("several verification links go through the selector with subjectKind email_verification", async () => {
+    const ticket = addTicket(); await seedTicket(ticket);
+    const recovery = await startRecovery(ticket,"email_verification");
+    dbState.body = { text: "Verify: https://boards.greenhouse.io/verify?token=synthetic-one\nOr: https://boards.greenhouse.io/confirm?token=synthetic-two", html: "" };
+    await reportEmployerRecoveryRequested(leaseRequest(ticket.job.lease),ticket.requestId,recovery.recoveryId);
+    expect(dbState.selectorCalls).toHaveLength(1);
+    expect(dbState.selectorCalls[0]).toMatchObject({ subjectKind:"email_verification", portalOrigin:"https://boards.greenhouse.io" });
+    expect(dbState.selectorCalls[0].candidates).toHaveLength(2);
+    expect(await secretRows(recovery.recoveryId)).toEqual([{payload_kind:"verification_link"}]);
+  });
+
+  it.skipIf(!enabled || !hostAllowed)("an ambiguous verification link selection blocks for a human and stores nothing", async () => {
+    const ticket = addTicket(); await seedTicket(ticket);
+    const recovery = await startRecovery(ticket,"email_verification");
+    dbState.selectorMode = "ambiguous";
+    dbState.body = { text: "Verify: https://boards.greenhouse.io/verify?token=synthetic-one\nOr: https://boards.greenhouse.io/confirm?token=synthetic-two", html: "" };
+    const result = await reportEmployerRecoveryRequested(leaseRequest(ticket.job.lease),ticket.requestId,recovery.recoveryId);
+    expect(result).toEqual({ status:"needs_human" });
+    expect(await secretRows(recovery.recoveryId)).toEqual([]);
+    expect(await recoveryRow(recovery.recoveryId)).toEqual({ state:"failed", failure_reason:"ambiguous_link" });
+  });
+
+  it.skipIf(!enabled || !hostAllowed)("refuses a verification link on another domain, a LinkedIn link, and a plain-http link", async () => {
+    const ticket = addTicket(); await seedTicket(ticket);
+    const recovery = await startRecovery(ticket,"email_verification");
+    dbState.body = { text: "Verify: https://evil.example.test/verify?token=synthetic https://www.linkedin.com/verify?token=synthetic http://boards.greenhouse.io/verify?token=synthetic", html: "" };
+    const result = await reportEmployerRecoveryRequested(leaseRequest(ticket.job.lease),ticket.requestId,recovery.recoveryId);
+    expect(result).toEqual({ status:"waiting" });
+    expect(await secretRows(recovery.recoveryId)).toEqual([]);
+    expect(dbState.selectorCalls).toHaveLength(0);
+  });
+
+  it.skipIf(!enabled || !hostAllowed)("a verification email never yields a password-reset link", async () => {
+    const ticket = addTicket(); await seedTicket(ticket);
+    const recovery = await startRecovery(ticket,"email_verification");
+    dbState.body = { text: "Open https://boards.greenhouse.io/reset-password?token=synthetic", html: "" };
+    expect(await reportEmployerRecoveryRequested(leaseRequest(ticket.job.lease),ticket.requestId,recovery.recoveryId)).toEqual({ status:"waiting" });
+  });
+
+  it.skipIf(!enabled || !hostAllowed)("refuses email verification recovery for a LinkedIn or Indeed origin", async () => {
+    for (const origin of ["https://www.linkedin.com","https://www.indeed.com"]) {
+      const ticket = addTicket(randomUUID(),`${origin}/jobs/1`); await seedTicket(ticket);
+      await expect(requestEmployerAccountRecovery(leaseRequest(ticket.job.lease),ticket.requestId,{origin,kind:"email_verification"})).rejects.toThrow(/not enabled/);
+    }
+  });
+
+  it.skipIf(!enabled || !hostAllowed)("stays on waiting for link-only emails while the verification-link flag is off", async () => {
+    const ticket = addTicket(); await seedTicket(ticket);
+    const recovery = await startRecovery(ticket,"email_verification");
+    process.env.ACCOUNT_RECOVERY_VERIFICATION_LINKS_ENABLED = "false";
+    dbState.body = { text: "Verify: https://boards.greenhouse.io/verify?token=synthetic-opaque", html: "" };
+    expect(await reportEmployerRecoveryRequested(leaseRequest(ticket.job.lease),ticket.requestId,recovery.recoveryId)).toEqual({ status:"waiting" });
+    expect(await secretRows(recovery.recoveryId)).toEqual([]);
+  });
+
+  it.skipIf(!enabled || !hostAllowed)("never discloses a stored verification link whose host is no longer allowed", async () => {
+    const ticket = addTicket(); await seedTicket(ticket);
+    const recovery = await startRecovery(ticket,"email_verification");
+    dbState.body = { text: "Verify: https://boards.greenhouse.io/verify?token=synthetic-opaque", html: "" };
+    await reportEmployerRecoveryRequested(leaseRequest(ticket.job.lease),ticket.requestId,recovery.recoveryId);
+    await dbPool!.query("UPDATE employer_account_recovery_secrets SET encrypted_payload=$2 WHERE recovery_id=$1",
+      [recovery.recoveryId,`enc:${Buffer.from("https://evil.example.test/verify?token=synthetic").toString("base64url")}`]);
+    await expect(fetchEmployerRecoverySecret(leaseRequest(ticket.job.lease),ticket.requestId,recovery.recoveryId)).rejects.toThrow(/no longer matches/);
+  });
+
+  it.skipIf(!enabled || !hostAllowed)("the payload_kind check accepts verification_link and still rejects unknown kinds", async () => {
+    const ticket = addTicket(); await seedTicket(ticket);
+    const recovery = await startRecovery(ticket,"email_verification");
+    await expect(dbPool!.query("INSERT INTO employer_account_recovery_secrets(recovery_id,payload_kind,encrypted_payload,expires_at) VALUES($1,'session_token','enc:x',now()+interval '1 minute')",[recovery.recoveryId])).rejects.toThrow(/payload_kind_check/);
+    await dbPool!.query("INSERT INTO employer_account_recovery_secrets(recovery_id,payload_kind,encrypted_payload,expires_at) VALUES($1,'verification_link','enc:x',now()+interval '1 minute')",[recovery.recoveryId]);
   });
 });
