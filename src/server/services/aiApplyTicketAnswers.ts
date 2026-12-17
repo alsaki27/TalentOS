@@ -1,8 +1,9 @@
 import {
   APPLICATION_PROFILE_NOTES_SECTION, applicationQuestionAliases, applicationQuestionKey,
-  isApplicationFactUuid, parseApplicationFactDraft,
+  isApplicationFactUuid, parseApplicationFactDraft, resolveApplicationFacts,
 } from "@/lib/candidateApplicationFacts";
 import { isGlobalApplicationAnswerQuestion } from "@/lib/globalApplicationAnswers";
+import { parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
 import { noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
@@ -130,8 +131,22 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
     });
 
     const now = Date.now();
+    // Check conflicts and unreviewed aliases across the entire candidate
+    // record before limiting the approved answer set sent to the matcher.
+    const durations = candidateFacts.filter(f => parseExperience(f.question));
+    const resolved = resolveApplicationFacts(durations, run.candidate_id, run.job_id, profile);
+    const unusable = new Set(resolved.blocked.map(f => parseExperience(f.question)?.scope));
+    const seen = new Set<string>();
+    for (const q of Object.keys(resolved.answers)) {
+      const scope = parseExperience(q)?.scope;
+      if (!scope) continue;
+      if (seen.has(scope)) unusable.add(scope);
+      seen.add(scope);
+    }
     const approvedFacts = candidateFacts.filter(fact => fact.reviewState === "approved" && fact.disposition === "known" &&
       fact.section !== APPLICATION_PROFILE_NOTES_SECTION && fact.value !== null &&
+      (!parseExperience(fact.question) || (!unusable.has(parseExperience(fact.question)?.scope) &&
+        resolved.evidence[fact.question]?.factId === fact.id && resolved.evidence[fact.question]?.revision === fact.revision)) &&
       (!fact.expiresAt || Date.parse(fact.expiresAt) > now)).slice(0, 200);
     const activeGlobals = globalAnswers.filter(answer => answer.state === "active" && answer.value !== null).slice(0, 200);
     if (!approvedFacts.length && !activeGlobals.length) continue;

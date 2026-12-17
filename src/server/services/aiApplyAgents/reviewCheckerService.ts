@@ -16,7 +16,7 @@ export function runAiApplyReviewChecker(input: ReviewCheckerInput, context: {
 } = {}) {
   return runAiApplyAgent<ReviewCheckerInput, ReviewCheckerOutput>({
     automationId: "ai_apply_review_checker",
-    promptVersion: "review-checker-v2",
+    promptVersion: "review-checker-v3",
     input,
     candidateId: context.candidateId,
     system: buildReviewCheckerSystemPrompt(),

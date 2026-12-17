@@ -109,6 +109,7 @@ export async function proposeAiApplyFormNavigation(request: Request, requestId: 
       input,
       candidateId: job.candidate_id,
       context: { applicationId: job.application_id },
+      verificationLease: { id: job.id, rounds: maxRounds, minutes: maxMinutes },
       system: matching ? FACT_MATCH_SYSTEM : buildFormNavigatorSystemPrompt(),
       buildUserText: buildFormNavigatorUserText,
       responseSchema: matching ? FACT_MATCH_RESPONSE_SCHEMA : FORM_NAVIGATOR_RESPONSE_SCHEMA,

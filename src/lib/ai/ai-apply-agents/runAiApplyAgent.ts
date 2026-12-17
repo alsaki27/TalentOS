@@ -1,5 +1,7 @@
 import { assertNotTruncated, callWithUsageTracking, type CallContext } from "@/lib/ai/routing";
 import { textOf } from "@/lib/ai/provider";
+import { verificationTrigger } from "./secondOpinion";
+import { verifyIndependently, type VerificationRecord } from "./verifyIndependently";
 import {
   getAiApplyAgentSetting,
   isAutoAllowed,
@@ -40,6 +42,7 @@ export interface RunAiApplyAgentOptions<I, O> {
   maxTokens: number;
   timeoutMs: number;
   autoAllowed?: boolean;
+  verificationLease?: { id: string; rounds: number; minutes: number };
   /** Existing, narrowly-scoped business action. Never point this at a submit path. */
   applyAuto?(output: O, context: { runId: string; confidence: number | null }): Promise<void>;
   context?: CallContext;
@@ -54,6 +57,7 @@ export interface RunAiApplyAgentResult<O> {
   rejected?: string;
   provider?: string;
   model?: string | null;
+  verification?: VerificationRecord;
 }
 
 /** Shared, fail-closed runner for all AI Apply agents. Shadow mode never writes a suggestion or invokes applyAuto. */
@@ -74,6 +78,7 @@ export async function runAiApplyAgent<I, O>(
   let output: O | null = null;
   let rejection: string | undefined;
   let outcome: AiApplyAgentOutcome = "parse_error";
+  let verification: VerificationRecord | undefined;
 
   for (let parseAttempt = 0; parseAttempt < 2; parseAttempt++) {
     try {
@@ -112,9 +117,19 @@ export async function runAiApplyAgent<I, O>(
       } else {
         output = guarded;
         outcome = "ok";
+        if (setting.mode === "suggest" && !options.context?.benchmarkMode && !options.context?.aiApplyVerification) {
+          const trigger = verificationTrigger(options.automationId, options.input, parsed, guarded);
+          if (trigger) {
+            const checked = await verifyIndependently(options, response.model, startedAt, guarded, trigger);
+            output = checked.output;
+            verification = checked.verification;
+            if (!output) { rejection = "unconfirmed_by_verifier"; outcome = "guard_rejected"; }
+          }
+        }
       }
       break;
-    } catch (error) {
+    } catch {
+      output = null;
       outcome = "route_error";
       rejection = "provider_error";
       break;
@@ -130,7 +145,8 @@ export async function runAiApplyAgent<I, O>(
     promptVersion: options.promptVersion,
     outcome,
     confidence,
-    summary: output ? safeSummary(options.summarize(output)) : { reason: rejection ?? outcome },
+    summary: { ...(output ? safeSummary(options.summarize(output)) : { reason: rejection ?? outcome }),
+      ...(verification && { verification: verification.status, checkReason: verification.trigger, verifierRunId: verification.runId }) },
     provider: latest?.providerName ?? null,
     model: latest?.model ?? null,
     inputTokens: latest?.inputTokens ?? null,
@@ -138,8 +154,12 @@ export async function runAiApplyAgent<I, O>(
     latencyMs: Date.now() - startedAt,
   });
 
-  if (outcome !== "ok" || !output || setting.mode === "shadow") {
-    return { mode: setting.mode, output, outcome, runId, ...(rejection ? { rejected: rejection } : {}) };
+  // An abstention belongs in the audit trail. An empty draft cannot be opened
+  // or approved and would mask the ordinary unanswered question in the desk.
+  const abstained = options.automationId === "ai_apply_answer_drafter" &&
+    (output as { needsCandidate?: boolean } | null)?.needsCandidate === true;
+  if (outcome !== "ok" || !output || setting.mode === "shadow" || abstained) {
+    return { mode: setting.mode, output, outcome, runId, ...(verification && { verification }), ...(rejection ? { rejected: rejection } : {}) };
   }
 
   const confidencePasses = setting.auto_min_confidence === null ||
@@ -165,7 +185,8 @@ export async function runAiApplyAgent<I, O>(
       payload: safeSuggestionRecord(options.suggestionPayload(output), options.automationId),
       evidence: safeSuggestionRecord(options.evidence?.(output) ?? {}, options.automationId),
     });
-    return { mode: setting.mode, output, outcome, runId, suggestionId, provider: latest?.providerName, model: latest?.model };
+    return { mode: setting.mode, output, outcome, runId, suggestionId, provider: latest?.providerName, model: latest?.model,
+      ...(verification && { verification }) };
   }
   return { mode: setting.mode, output, outcome, runId, provider: latest?.providerName, model: latest?.model };
 }

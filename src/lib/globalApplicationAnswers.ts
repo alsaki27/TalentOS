@@ -1,4 +1,5 @@
 import { normalizeApplicationQuestion } from "@/lib/candidateApplicationFacts";
+import { isDurationQuestion, parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
 
 /**
  * Global answers are shared across candidates, so questions asking about a
@@ -18,5 +19,7 @@ const candidateSpecificQuestionPatterns = [
 export function isGlobalApplicationAnswerQuestion(question: string): boolean {
   if (typeof question !== "string") return false;
   const normalized = normalizeApplicationQuestion(question);
+  if (parseExperience(normalized) || (isDurationQuestion(normalized) &&
+      /\b(?:experience|have you (?:used|worked|supervised|managed))\b/.test(normalized))) return false;
   return !!normalized && !candidateSpecificQuestionPatterns.some(pattern => pattern.test(normalized));
 }

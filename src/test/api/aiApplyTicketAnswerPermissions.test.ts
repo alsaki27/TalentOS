@@ -46,7 +46,7 @@ beforeEach(() => {
   mocks.execute.mockResolvedValue({ rowCount: 1 });
   mocks.getQuestions.mockResolvedValue({ candidateId: "candidate", questions: ["Can work onsite?"] });
   mocks.approve.mockResolvedValue({ approved: true });
-  mocks.getMatcherSource.mockResolvedValue({ value: true, valueKind: "boolean" });
+  mocks.getMatcherSource.mockResolvedValue({ question: "Can work onsite?", revision: 2, value: true, valueKind: "boolean" });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
 
@@ -58,7 +58,7 @@ function setupMatchedProposal(options: { suggestionStatus?: string; decidedBy?: 
     payload: options.payload ?? { matches: [`0|${sourceFact}||1|0.99`] },
   }).mockResolvedValueOnce(options.decidedBy ? { decided_by: options.decidedBy } : null)
     .mockResolvedValueOnce({ job_id: jobId }).mockResolvedValueOnce({ count: 1 });
-  mocks.getMatcherSource.mockResolvedValue({ value: true, valueKind: "boolean" });
+  mocks.getMatcherSource.mockResolvedValue({ question: "Can work onsite?", revision: 2, value: true, valueKind: "boolean" });
 }
 
 function matchedRequest(overrides: Record<string, unknown> = {}) {
@@ -129,6 +129,26 @@ it("allows the matcher agent run ID to differ from the worker run ID used to app
   expect(mocks.queryOne).toHaveBeenNthCalledWith(2, expect.any(String), [suggestion, applicationId, matcherRun]);
   expect(mocks.approve).toHaveBeenCalledWith(applicationId, assignedAe,
     { question: "Can work onsite?", valueType: "boolean", answer: true, runId: workerRun, applyGlobally: false },
+    { suggestionId: suggestion, matchIndex: 0, sourceType: "candidate_fact", sourceId: sourceFact });
+});
+
+it.each([
+  { answer: 30, valueType: "integer", revision: 2, status: 200 },
+  { answer: 30, valueType: "decimal", revision: 2, status: 409 },
+  { answer: 2.5, valueType: "decimal", revision: 2, status: 409 },
+  { answer: 30, valueType: "integer", revision: 3, status: 409 },
+  { answer: "30", valueType: "option", revision: 2, status: 200 },
+])("recomputes a candidate-scoped conversion on approval ($answer $valueType revision $revision)", async ({ answer, valueType, revision, status }) => {
+  const question = "How many months have you used Civil 3D professionally?";
+  setupMatchedProposal({ payload: { matches: [`0|${sourceFact}||1|1|convert:months:2`] } });
+  mocks.getQuestions.mockResolvedValue({ candidateId: "candidate", questions: [question], runId: workerRun,
+    ...(valueType === "option" && { missingQuestionChoices: [{ question, choices: ["2.5", "30"] }] }) });
+  mocks.getMatcherSource.mockResolvedValue({ question: "Years of professional experience using Civil 3D",
+    revision, value: 2.5, valueKind: "decimal" });
+  expect((await matchedRequest({ question, valueType, answer })).status).toBe(status);
+  if (status === 409) expect(mocks.approve).not.toHaveBeenCalled();
+  else expect(mocks.approve).toHaveBeenCalledWith(applicationId, assignedAe,
+    { question, valueType, answer, runId: workerRun, applyGlobally: false },
     { suggestionId: suggestion, matchIndex: 0, sourceType: "candidate_fact", sourceId: sourceFact });
 });
 

@@ -1,3 +1,4 @@
+import { parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import {
   APPLICATION_FACT_PROFILE_FIELDS,
   APPLICATION_PROFILE_NOTES_SECTION,
@@ -253,22 +254,25 @@ export async function getCurrentApprovedAnswerMatcherSource(
   jobId: string,
   sourceType: "candidate_fact" | "global_answer",
   sourceId: string,
-): Promise<{ value: CandidateApplicationFact["value"]; valueKind: CandidateApplicationFact["valueKind"] } | null> {
+): Promise<Pick<CandidateApplicationFact, "question" | "revision" | "value" | "valueKind"> | null> {
   if (sourceType === "candidate_fact") {
     const fact = (await listCandidateApplicationFacts(candidateId)).find(item => item.id === sourceId);
     if (!fact || fact.value === null || fact.reviewState !== "approved" || fact.disposition !== "known" ||
         fact.section === APPLICATION_PROFILE_NOTES_SECTION || (fact.expiresAt && Date.parse(fact.expiresAt) <= Date.now())) return null;
-    const resolved = await getApprovedApplicationAnswers(candidateId, jobId, [fact.question]);
+    const duration = parseExperience(fact.question);
+    const resolved = await getApprovedApplicationAnswers(candidateId, jobId, duration ? undefined : [fact.question]);
+    if (duration && (resolved.blocked.some(f => parseExperience(f.question)?.scope === duration.scope) ||
+      Object.keys(resolved.answers).filter(q => parseExperience(q)?.scope === duration.scope).length !== 1)) return null;
     const evidence = resolved.evidence[fact.question];
     if (!evidence || evidence.factId !== fact.id || evidence.revision !== fact.revision) return null;
-    return { value: fact.value, valueKind: fact.valueKind };
+    return { question: fact.question, revision: fact.revision, value: fact.value, valueKind: fact.valueKind };
   }
   const answer = (await listGlobalApplicationAnswers()).find(item => item.id === sourceId && item.state === "active");
   if (!answer || answer.value === null || !isGlobalApplicationAnswerQuestion(answer.question)) return null;
   const resolved = await getApprovedApplicationAnswers(candidateId, jobId, [answer.question]);
   const evidence = resolved.evidence[answer.question];
   if (!evidence || evidence.factId !== answer.id || evidence.revision !== answer.revision) return null;
-  return { value: answer.value, valueKind: answer.valueKind };
+  return { question: answer.question, revision: answer.revision, value: answer.value, valueKind: answer.valueKind };
 }
 
 export async function listMissingApplicationQuestions(

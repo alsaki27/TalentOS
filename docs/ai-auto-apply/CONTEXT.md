@@ -1,5 +1,13 @@
 # AI Auto Apply context
 
+## Answer verification (17 December 2026)
+
+Match experience only for the same tool and scope. Convert verified years to whole months or months to exact years without rounding. Respect offered choices and recheck the fact and revision at approval. The drafter can repair a résumé reference only for uniquely supported evidence in the selected résumé. Missing or conflicting evidence leaves the question for a person. No empty draft is offered.
+
+Blocker Triage routes a missing answer to the answer desk. A browser challenge takes priority. Review Checker compares the bound preparation values locally, including degree equivalents, exact GPA and duplicate fields. A mismatch or ambiguous value requires inspection even if the model says ready.
+
+In Suggest mode the five answer agents can ask the enabled secondary OpenCode qwen3.7-plus route for a separate check on the same bounded input. Verification is selective, uses an extra metered call within the agent budget, and records a shadow run ending in `-verify-v1`. It cannot approve new facts, act on a page or submit. If a check cannot confirm an uncertain draft or conversion it is withheld. Review and submission stay manual. No migration is needed.
+
 ## Application evidence and AI matching (17 December 2026)
 
 For leased AI Apply ATS preparation, the facts route first resolves the candidate's approved answers and blocks. It also reads structured Profile Overview fields and only the approved résumé version pinned to the application's export, hash and revision. Verified answers take precedence. The resolver omits incomplete, conflicting or ambiguous groups, including multiple schools. It never promotes evidence to the candidate's answer bank. Contact details and personal declarations still require verification. Other lanes, including LinkedIn and submission, retain their earlier contract.

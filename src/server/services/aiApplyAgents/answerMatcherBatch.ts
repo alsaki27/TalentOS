@@ -1,4 +1,5 @@
 import { query } from "@/server/db/neon";
+import { matchedDuration } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import { applicationQuestionKey, formatApplicationFactValue, type ApplicationFactValue, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
 import { exactReportedOption, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { answerMatcherInputHash, runAnswerMatcher, type AnswerMatcherInput, type AnswerMatcherOutput } from "@/lib/ai/ai-apply-agents/answerMatcher";
@@ -60,10 +61,10 @@ export async function getAnswerMatcherSuggestionsForBatch(
     const cached = await query<CachedRun>(
       `SELECT DISTINCT ON (r.application_id, r.summary->>'inputHash')
           r.application_id, r.summary->>'inputHash' AS input_hash, r.id AS run_id,
-          r.mode, r.outcome, s.id AS suggestion_id, s.status AS suggestion_status, s.payload
+          r.mode, r.outcome, s.id AS suggestion_id, s.status AS suggestion_status, s.payload, s.decided_match_indexes
        FROM ai_apply_agent_runs r
        LEFT JOIN LATERAL (
-         SELECT s.status, s.payload,
+         SELECT s.id, s.status, s.payload,
            ARRAY(SELECT d.match_index FROM ai_apply_answer_match_decisions d
                   WHERE d.suggestion_id=s.id ORDER BY d.match_index) AS decided_match_indexes
          FROM ai_apply_agent_suggestions s
@@ -132,7 +133,8 @@ function readStoredMatches(value: unknown, task: AnswerMatcherBatchTask, decided
   const output: AnswerMatcherOutput["matches"] = [];
   for (const encoded of matches) {
     if (typeof encoded !== "string") continue;
-    const [indexText, factId, globalAnswerId, sameMeaningText, confidenceText] = encoded.split("|");
+    const [indexText, factId, globalAnswerId, sameMeaningText, confidenceText, conversion, extra] = encoded.split("|");
+    if (extra !== undefined) continue;
     if (!/^(0|[1-9]\d*)$/.test(indexText ?? "")) continue;
     const index = Number(indexText);
     const confidence = Number(confidenceText);
@@ -140,7 +142,10 @@ function readStoredMatches(value: unknown, task: AnswerMatcherBatchTask, decided
     if (!Number.isInteger(index) || index < 0 || index >= task.input.questions.length || decidedIndexes.has(index) ||
       !question || (sameMeaningText !== "1") || !Number.isFinite(confidence) || confidence < MIN_SUGGESTION_CONFIDENCE ||
       (factId && globalAnswerId) || (!factId && !globalAnswerId)) continue;
-    output.push({ question, factId: factId || null, globalAnswerId: globalAnswerId || null,
+    const source = task.input.facts.find(f => f.id === factId);
+    const duration = source ? matchedDuration(question, source, task.input.facts) : undefined;
+    if (duration === null || conversion !== (duration ? `convert:${duration.convertedUnit}:${source?.revision}` : undefined)) continue;
+    output.push({ question, factId: factId || null, globalAnswerId: globalAnswerId || null, ...duration,
       sameMeaning: true, confidence, reason: "Reused a saved answer match proposal." });
   }
   return output;
@@ -161,12 +166,20 @@ function materializeSuggestions(
     const id = match.factId ?? match.globalAnswerId;
     if (!id || (match.factId && match.globalAnswerId)) continue;
     const answerSource = task.answerValues.get(id);
-    if (!answerSource) continue;
+    if (!answerSource || answerSource.sourceType !== (match.factId ? "candidate_fact" : "global_answer")) continue;
+    const duration = matchedDuration(question.question, answerSource, task.input.facts);
+    if (duration === null || duration?.convertedValue !== match.convertedValue || duration?.convertedUnit !== match.convertedUnit) continue;
     const questionIndex = task.input.questions.findIndex(item => applicationQuestionKey(item.question) === applicationQuestionKey(question.question));
     if (questionIndex < 0) continue;
     const choiceReport = choices.get(applicationQuestionKey(question.question));
     let answer = answerSource.value;
     let valueKind = answerSource.valueKind;
+    if (duration) {
+      const fact = task.input.facts.find(f => f.id === match.factId);
+      if (!fact || fact.question !== answerSource.question || fact.value !== answer || fact.valueKind !== valueKind) continue;
+      answer = duration.convertedValue;
+      valueKind = Number.isInteger(answer) ? "integer" : "decimal";
+    }
     if (choiceReport) {
       const exact = exactReportedOption(choiceReport, formatApplicationFactValue(answer));
       if (!exact) continue;

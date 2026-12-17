@@ -4,6 +4,7 @@ import { isGlobalApplicationAnswerQuestion } from "@/lib/globalApplicationAnswer
 describe("global application answer eligibility", () => {
   it("allows ordinary exact question labels", () => {
     expect(isGlobalApplicationAnswerQuestion("What is the standard interview format?")).toBe(true);
+    expect(isGlobalApplicationAnswerQuestion("How many weeks is the internship?")).toBe(true);
   });
 
   it("blocks identity, eligibility, and other candidate-specific questions", () => {
@@ -17,6 +18,10 @@ describe("global application answer eligibility", () => {
       "What is your preferred interview format?",
       "When are you available to start?",
       "Can you work onsite?",
+      "How many months have you used Civil 3D professionally?",
+      "Months of professional experience using Civil 3D",
+      "How many years have you supervised Civil 3D users?",
+      "How many weeks of experience do you have using OpenRoads?",
     ]) expect(isGlobalApplicationAnswerQuestion(question)).toBe(false);
   });
 });

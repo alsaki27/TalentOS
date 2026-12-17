@@ -37,6 +37,91 @@ function output(changes: Partial<ReviewCheckerOutput["checks"][number]> = {}): R
 
 describe("pre-Apply review checker", () => {
   it.each([
+    ["How many months have you used Civil 3D professionally?", "30", "ok"],
+    ["How many months have you used Civil 3D professionally?", "2.5", "mismatch"],
+    ["How many months have you used Civil 3D professionally?", "31", "mismatch"],
+    ["How many years have you used Civil 3D professionally?", "2.5", "ok"],
+    ["How many years have you supervised Civil 3D users?", "2.5", "missing"],
+    ["How many years have you used Revit professionally?", "2.5", "missing"],
+    ["How many years have you used Civil 3D?", "2.5", "missing"],
+  ])("rechecks units and scope for %s with %s", (label, displayedValue, status) => {
+    const data = structuredClone(input);
+    data.approvedPacket.approvedFacts[0] = {factId:"fact-1",question:"Years of professional experience using Civil 3D",value:"2.5"};
+    data.reviewPage.fields[3] = {label,displayedValue};
+    const proposed = output({itemKey:"fact:fact-1",displayedLabel:label});
+    const result = guardReviewChecker(proposed,data) as ReviewCheckerOutput;
+    expect(result.checks.at(-1)?.status).toBe(status);
+    expect(result.overall).toBe(status === "ok" ? "ready" : "check_first");
+  });
+
+  it("reproduces a false ready with omitted degree and transposed GPA and corrects both", () => {
+    const data = structuredClone(input);
+    data.approvedPacket.approvedFacts = [
+      {factId:"degree",question:"Degree",value:"BSc"},
+      {factId:"gpa",question:"GPA",value:"3.68"},
+      {factId:"major",question:"Discipline",value:"Civil Engineering"},
+      {factId:"work",question:"Current employer",value:"Test River Design"},
+    ];
+    data.reviewPage.fields.splice(3,1,
+      {label:"Degree",displayedValue:"Bachelor's Degree"},
+      {label:"Grade point average",displayedValue:"3.86"},
+      {label:"Major",displayedValue:"Civil Engineering"},
+      {label:"Current company",displayedValue:"Test River Design"});
+    const falseReady: ReviewCheckerOutput = {
+      checks: data.approvedPacket.approvedFacts.map(({factId})=>({
+        itemKey:"fact:"+factId,displayedLabel:null,status:"missing",note:"",
+      })), overall:"ready",
+    };
+    const result = guardReviewChecker(falseReady,data) as ReviewCheckerOutput;
+    expect(result.overall).toBe("check_first");
+    expect(result.checks.map(c=>c.status)).toEqual(["ok","ok","ok","ok","mismatch","ok","ok"]);
+    expect(result.checks[4].displayedLabel).toBe("Grade point average");
+    expect(JSON.stringify(result)).not.toMatch(/3\.68|3\.86|Test River Design/);
+    data.reviewPage.fields[4].displayedValue = "3.68";
+    expect(guardReviewChecker(falseReady,data)).toMatchObject({overall:"ready"});
+  });
+
+  it("does not let a model select a matching decoy instead of the unique bound field", () => {
+    const data = structuredClone(input);
+    data.approvedPacket.approvedFacts[0] = {factId:"fact-1",question:"GPA",value:"3.68"};
+    data.reviewPage.fields.splice(3,1,{label:"What is your grade point average?",displayedValue:"3.86"},
+      {label:"Major GPA",displayedValue:"3.68"});
+    const proposed = output({itemKey:"fact:fact-1",displayedLabel:"Major GPA"});
+    const result = guardReviewChecker(proposed,data) as ReviewCheckerOutput;
+    expect(result.checks.at(-1)).toMatchObject({status:"mismatch",displayedLabel:"What is your grade point average?"});
+    data.reviewPage.fields.splice(3,1);
+    expect((guardReviewChecker(proposed,data) as ReviewCheckerOutput).checks.at(-1)).toMatchObject({status:"missing",displayedLabel:null});
+  });
+
+  it.each([["Degree","Highest degree completed"], ["GPA","GPA on a 4.0 scale"],
+    ["Current employer","Previous employer"],["Current employer","Company"],["Degree","Discipline"]])(
+    "does not substitute %s with %s even when values match", (question,label) => {
+      const data = structuredClone(input);
+      data.approvedPacket.approvedFacts[0] = {factId:"fact-1",question,value:"Same value"};
+      data.reviewPage.fields[3] = {label,displayedValue:"Same value"};
+      const proposed = output({itemKey:"fact:fact-1",displayedLabel:label});
+      expect((guardReviewChecker(proposed,data) as ReviewCheckerOutput).checks.at(-1)?.status).toBe("missing");
+    });
+
+  it("does not let the model choose one of two aliases or assign one field to two approved facts", () => {
+    const data = structuredClone(input);
+    data.approvedPacket.approvedFacts[0] = {factId:"fact-1",question:"GPA",value:"3.68"};
+    data.reviewPage.fields.splice(3,1,{label:"GPA",displayedValue:"3.68"},{label:"Grade point average",displayedValue:"3.86"});
+    const proposed = output({itemKey:"fact:fact-1",displayedLabel:"GPA"});
+    expect((guardReviewChecker(proposed,data) as ReviewCheckerOutput).checks.at(-1)).toMatchObject({status:"unusual",displayedLabel:null});
+    data.reviewPage.fields.pop();
+    data.approvedPacket.approvedFacts.push({factId:"fact-2",question:"Grade point average",value:"3.68"});
+    expect((guardReviewChecker(proposed,data) as ReviewCheckerOutput).checks.slice(-2).map(c=>c.status)).toEqual(["unusual","unusual"]);
+  });
+
+  it("does not let a private approved label borrow a visible label", () => {
+    const data = structuredClone(input);
+    data.approvedPacket.approvedFacts[0].question = "Contact name@sample.test";
+    const proposed = output({itemKey:"fact:fact-1",displayedLabel:"Work authorization"});
+    expect((guardReviewChecker(proposed,data) as ReviewCheckerOutput).checks.at(-1)).toMatchObject({status:"missing",displayedLabel:null});
+  });
+
+  it.each([
     ["Degree", "BSc", "Bachelor’s Degree", "ok"],
     ["Degree", "B.Sc.", "Bachelor of Science", "ok"],
     ["Degree", "BSc", "Bachelor of Arts", "mismatch"],

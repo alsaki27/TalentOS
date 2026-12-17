@@ -1048,14 +1048,18 @@ export function getBrowserQueueArtifact(request: Request, value: unknown) {
 // binding predicate also checks the export ID, byte length, hash and revision.
 export async function getBoundPreparationAnswers(
   requestId: string, applicationId: string, candidateId: string, jobId: string,
-  status: "leased" | "needs_human",
+  status: "leased" | "needs_human" | "prepared",
 ) {
+  const latest = `q.id = (SELECT latest.id FROM browser_worker_queue_jobs latest
+          WHERE latest.application_id = q.application_id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)`;
   const state = status === "leased"
     ? "q.status = 'leased' AND q.lease_expires_at > now()"
+    : status === "prepared"
+    ? `q.status = 'prepared' AND q.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'::jsonb
+       AND jsonb_typeof(q.result->'reviewSnapshot') = 'array' AND ${latest}`
     : `q.status = 'needs_human' AND q.result->>'status' = 'needs_human'
        AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
-       AND q.id = (SELECT latest.id FROM browser_worker_queue_jobs latest
-          WHERE latest.application_id = q.application_id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)`;
+       AND ${latest}`;
   const [source, approved] = await Promise.all([
     queryOne<PreparationEvidence>(
       `SELECT q.resume_version_id AS "resumeVersionId", q.content_sha256 AS "pdfHash",

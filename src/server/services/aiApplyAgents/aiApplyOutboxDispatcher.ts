@@ -15,6 +15,7 @@ import { runFactRequestWriter } from "./factRequestWriterService";
 import { proposeAiApplyReceiptMatch } from "./receiptMatcherService";
 import { runFactReplyParser } from "./factReplyParserService";
 import { runAiApplyReviewChecker } from "./reviewCheckerService";
+import { reviewLabelKey } from "@/lib/ai/ai-apply-agents/reviewChecker";
 import type { DestinationFetch } from "@/lib/ai/ai-apply-agents/destinationResolver";
 import { buildTicketContext, getCurrentWorkerResultQuestionDetails, getCurrentWorkerResultQuestionEntries } from "./ticketContext";
 import { emitTicketEvent } from "./ticketEvents";
@@ -388,6 +389,9 @@ const resumeFields = new Set(["School", "Degree", "Discipline", "Graduation date
   "Current employer", "Current job title", "Skills", "Certifications"]);
 
 async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  // Share one deadline across up to three drafts, retries and independent checks.
+  // Leave time within the outbox lease to record the last result and finish.
+  const signal = AbortSignal.timeout(95_000);
   const payload = objectPayload(item.payload);
   if (!item.request_id || payload.outcome !== "ok" || payload.indexBasis !== "worker_result")
     throw new IncompleteHandlerInput("Answer matcher did not produce a bound result.");
@@ -429,10 +433,12 @@ async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<A
   if (!stillUnmatched.length) throw new IncompleteHandlerInput("No unresolved unreserved question.");
   let drafts = 0;
   for (const { question, rawIndex, options } of stillUnmatched) {
+    if (signal.aborted) break;
     const run = await runAnswerDrafterAgent({
       question, options, resumeSummary: lines.join("\n"), approvedFacts, submissionHistory: [],
     }, { candidateId: item.candidate_id, applicationId: item.application_id,
-      requestId: item.request_id, questionIndex: rawIndex });
+      requestId: item.request_id, questionIndex: rawIndex, signal });
+    if (signal.aborted && run.outcome === "route_error") break;
     if (run.outcome === "route_error") throw new Error("Answer drafter provider route failed.");
     if (run.suggestionId && run.output && !run.output.needsCandidate) drafts++;
   }
@@ -606,8 +612,9 @@ async function handleManualFinalReview(item: AiApplyOutboxItem): Promise<AiApply
     throw new IncompleteHandlerInput("Worker result is not a manual final Review.");
   }
   const stored = await queryOne<{ result: Record<string, unknown> | null; jobId: string; jobTitle: string; company: string;
-    pdfFilename: string; pdfHash: string }>(
+    pdfFilename: string; pdfHash: string; atsPreparation: boolean }>(
     `SELECT q.result, q.job_id::text AS "jobId", j.title AS "jobTitle", j.company,
+            (q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'portal' <> 'linkedin') AS "atsPreparation",
             x.file_name AS "pdfFilename", q.content_sha256 AS "pdfHash"
        FROM browser_worker_queue_jobs q
        JOIN applications a ON a.id=q.application_id AND a.candidate_id=q.candidate_id AND a.job_id=q.job_id
@@ -622,6 +629,8 @@ async function handleManualFinalReview(item: AiApplyOutboxItem): Promise<AiApply
          AND x.content_sha256=q.content_sha256 AND x.file_size_bytes=q.byte_length
       WHERE q.id=$1::uuid AND q.application_id=$2::uuid AND q.candidate_id=$3::uuid
         AND q.queue_lane='ai_apply' AND q.status='prepared'
+        AND q.id = (SELECT latest.id FROM browser_worker_queue_jobs latest
+          WHERE latest.application_id = q.application_id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)
         AND q.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'::jsonb
         AND q.content_sha256 ~ '^[a-f0-9]{64}$' AND NULLIF(BTRIM(x.file_name),'') IS NOT NULL
         AND q.job_version=encode(sha256(convert_to(jsonb_build_array(
@@ -644,6 +653,44 @@ async function handleManualFinalReview(item: AiApplyOutboxItem): Promise<AiApply
       !/^[a-f0-9]{64}$/.test(stored.pdfHash)) {
     throw new IncompleteHandlerInput("Manual Review packet or approved PDF pin is malformed.");
   }
+  const approvedFacts = stored.atsPreparation
+    ? await boundReviewFacts(item.request_id, item.application_id, item.candidate_id, stored.jobId, fields)
+    : await legacyReviewFacts(item.candidate_id, stored.jobId);
+  const run = await runAiApplyReviewChecker({
+    reviewPage: { fields },
+    approvedPacket: { jobTitle: stored.jobTitle, company: stored.company, pinnedPdfFilename: stored.pdfFilename,
+      pinnedPdfHashVerified: true, approvedFacts },
+  }, { applicationId: item.application_id, candidateId: item.candidate_id });
+  if (run.outcome === "route_error") throw new Error("Review checker provider route failed.");
+  return { eventType: "agent_review_checked", payload: { outcome: run.outcome,
+    checkCount: run.output?.checks.length ?? 0, flaggedCount: run.output?.checks.filter(check => check.status !== "ok").length ?? 0,
+    overall: run.output?.overall ?? "unavailable" } };
+}
+
+async function boundReviewFacts(requestId: string, applicationId: string, candidateId: string, jobId: string,
+  fields: Array<{ label: string }>) {
+  // Use the same resolver as preparation so a stale or blocked answer cannot
+  // reappear through a different source during Review. Only include fields
+  // represented in this snapshot, not the candidate's entire answer bank.
+  const snapshot = await getBoundPreparationAnswers(requestId, applicationId, candidateId, jobId, "prepared")
+    .catch(error => {
+      if (error instanceof BrowserWorkerQueueError && error.status === 409)
+        throw new IncompleteHandlerInput("The manual Review evidence is no longer current.");
+      throw error;
+    });
+  const visible = new Set(fields.map(field => reviewLabelKey(field.label)));
+  const facts = Object.entries(snapshot.answers).flatMap(([question, value]) => {
+    const ref = snapshot.evidence[question];
+    if (!ref || ref.sourceRef === "global_application_answer" || !visible.has(reviewLabelKey(question)) ||
+        /password|passcode|one.?time code|verification code|secret|credential/i.test(question)) return [];
+    return [{ factId: ref.factId, question, value }];
+  });
+  if (facts.length > 70 || facts.some(f => f.value.length > 1200))
+    throw new IncompleteHandlerInput("The manual Review packet exceeds the review limits.");
+  return facts;
+}
+
+async function legacyReviewFacts(candidateId: string, jobId: string) {
   const approvedFactRows = await query<{ factId: string; question: string; valueKind: string; value: unknown }>(
     `WITH latest AS (
        SELECT DISTINCT ON (f.id) f.id, f.revision, f.question, f.question_key, f.value_kind, f.disposition,
@@ -656,18 +703,9 @@ async function handleManualFinalReview(item: AiApplyOutboxItem): Promise<AiApply
        FROM latest WHERE review_state='approved' AND disposition='known'
          AND question !~* '(password|passcode|one.?time code|verification code|secret|credential)'
          AND (expires_at IS NULL OR expires_at>now())
-       ORDER BY question_key NULLS LAST,id LIMIT 70`, [item.candidate_id, stored.jobId]);
-  const approvedFacts = approvedFactRows.flatMap(fact => isFactValue(fact.value) && isFactKind(fact.valueKind)
+       ORDER BY question_key NULLS LAST,id LIMIT 70`, [candidateId, jobId]);
+  return approvedFactRows.flatMap(fact => isFactValue(fact.value) && isFactKind(fact.valueKind)
     ? [{ factId: fact.factId, question: fact.question, value: formatApplicationFactValue(fact.value) }] : []);
-  const run = await runAiApplyReviewChecker({
-    reviewPage: { fields },
-    approvedPacket: { jobTitle: stored.jobTitle, company: stored.company, pinnedPdfFilename: stored.pdfFilename,
-      pinnedPdfHashVerified: true, approvedFacts },
-  }, { applicationId: item.application_id, candidateId: item.candidate_id });
-  if (run.outcome === "route_error") throw new Error("Review checker provider route failed.");
-  return { eventType: "agent_review_checked", payload: { outcome: run.outcome,
-    checkCount: run.output?.checks.length ?? 0, flaggedCount: run.output?.checks.filter(check => check.status !== "ok").length ?? 0,
-    overall: run.output?.overall ?? "unavailable" } };
 }
 
 function objectPayload(value: unknown): Record<string, unknown> {

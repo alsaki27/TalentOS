@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getApprovedApplicationAnswers, listCandidateApplicationFacts } from "@/server/services/candidateApplicationFactsService";
+import { getApprovedApplicationAnswers, getCurrentApprovedAnswerMatcherSource, listCandidateApplicationFacts } from "@/server/services/candidateApplicationFactsService";
 import { pendingReportedQuestions } from "@/server/services/candidateApplicationFactsService";
 import { applicationQuestionKey, type CandidateApplicationFact } from "@/lib/candidateApplicationFacts";
 
@@ -44,6 +44,25 @@ describe("candidate-wide application facts retrieval", () => {
     vi.resetAllMocks();
     mocks.query.mockResolvedValue([approvedName]);
     mocks.queryOne.mockResolvedValue({ name: "Sample Applicant" });
+  });
+
+  it("revalidates a duration against current aliases including blocked and conflicting evidence", async () => {
+    const fact = { ...approvedName, section: "Screening", question: "Years of professional experience with Civil 3D",
+      sourceKind: "document", sourceRef: "verified", value: 2.5, valueKind: "decimal", revision: 4 };
+    const alias = { ...fact, id: legacyJob, question: "How many months have you used Civil 3D professionally?", value: 12 };
+    const getSource = () => getCurrentApprovedAnswerMatcherSource(candidateId, requestedJob, "candidate_fact", fact.id);
+    const facts = (rows: object[]) => mocks.query.mockImplementation((sql: string) =>
+      sql.includes("global_application_answers") ? [] : rows);
+    facts([fact, { ...alias, question: "Months of professional experience with AutoCAD" }]);
+    expect(await getSource()).toEqual({ question: fact.question, value: 2.5, valueKind: "decimal", revision: 4 });
+    for (const extra of [alias, { ...alias, disposition: "declined", value: null },
+      { ...alias, reviewState: "draft" }, { ...alias, expiresAt: "2000-01-01T00:00:00Z" }]) {
+      facts([fact, extra]);
+      expect(await getSource()).toBeNull();
+    }
+    facts([{ ...fact, revision: 5, value: 3 }]);
+    mocks.query.mockResolvedValueOnce([fact]);
+    expect(await getSource()).toBeNull();
   });
 
   it("loads the candidate's legacy facts without filtering them to the requested job", async () => {
