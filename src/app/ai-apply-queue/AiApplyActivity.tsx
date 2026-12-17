@@ -435,6 +435,13 @@ export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused =
         body: JSON.stringify({ applicationId, ...(workerId && { workerId }), ...(linkedInSubmit && { intent: "submit_linkedin" }) }),
       });
       const result = await res.json();
+      if (result.status === "routing_blocked" && ["application_route_unresolved", "application_route_platform_not_qualified",
+        "application_route_worker_unavailable"].includes(result.reason)) {
+        setSent(true);
+        setError("Added to AI Apply attention. TalentOS needs a verified portal route and matching worker before preparation can start.");
+        onQueued();
+        return;
+      }
       if (!res.ok) {
         if (res.status < 500) requestKey.current = null;
         if (result.reason === "multiple_candidate_workers") {

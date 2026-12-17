@@ -33,7 +33,7 @@ export async function currentRecoverySource(source: RecoverySource) {
       WHERE a.id=$2::uuid AND a.candidate_id=$3::uuid AND q.id=$1::uuid
         AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
         AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application'
-        AND a.status IN ('assigned','in_progress','stacked')
+        AND a.status IN ('ready_for_application','assigned','in_progress','stacked')
         AND q.candidate_id=a.candidate_id AND q.job_id=a.job_id AND q.queue_lane='ai_apply'
         AND q.job_url=COALESCE(NULLIF(BTRIM(j.apply_url),''),BTRIM(j.source_url))
         AND q.browser_policy->>'kind'='ats_preparation'

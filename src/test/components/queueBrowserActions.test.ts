@@ -6,64 +6,54 @@ import type { AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 
 const ticket: BrowserActionTicket = {
   id:"ticket", ai_apply_enrolled:true, candidates:{ id:"candidate", status:"active",pipeline_stage:"applying" },
-  jobs:{title:"Developer",is_active:true,source_url:"https://www.linkedin.com/jobs/view/12345/"},
+  jobs:{title:"Developer",is_active:true,source_url:"https://careers.example.org/jobs/123"},
   applied_at:null, ae_applied_at:null, review_status:"approved",source_type:"manual",
   status:"assigned", ae_stage:"ready_for_application",
 };
-const options = { aiEnabled:true, linkedInSubmitEnabled:true, employerOrigins:["https://careers.example.test"], workers:[{id:"pc",label:"PC"}],
-  onQueued() {}, onReconciled() {}, onHandoffChange() {} };
-const render = (changes: Partial<BrowserActionTicket> = {}, flags: Partial<typeof options> = {}) =>
-  renderToStaticMarkup(createElement(QueueBrowserActions, { ...options, ...flags, item:{...ticket,...changes} }));
+const render = (changes: Partial<BrowserActionTicket> = {}, aiEnabled = true) =>
+  renderToStaticMarkup(createElement(QueueBrowserActions, { item:{...ticket,...changes}, aiEnabled, workers:null,
+    onQueued() {}, onReconciled() {}, onHandoffChange() {} }));
 
 describe("Application Queue browser action", () => {
-  it("offers one direct submit action for an eligible enrolled ticket", () => {
-    const html = render();
-    expect(html).toContain("Submit LinkedIn application");
-    expect(html.match(/<button\b/g)).toHaveLength(1);
-    expect(html).not.toMatch(/disabled|Prepare LinkedIn|Send to AI Auto Apply/);
+  it("offers AI preparation for a reviewed enrolled job on an unregistered portal origin", () => {
+    const html = render({ jobs:{title:"Engineer",is_active:true,source_url:"https://jobs.unlisted-portal.example/jobs/123",
+      application_routes_enabled:true, application_route:{routeKind:"unknown",destinationStatus:"unresolved",routeNeedsReview:true}} });
+    expect(html).toContain("Send to AI Auto Apply");
+    expect(html).not.toMatch(/Submit LinkedIn application|Prepare LinkedIn/);
   });
-  it("does not silently turn an enrolled submit action into preparation when the switch is paused", () => {
-    const html = render({}, { linkedInSubmitEnabled:false });
-    expect(html).toContain("Submit LinkedIn application");
-    expect(html).toContain("disabled");
-    expect(html).toContain("LinkedIn submission is paused");
-    expect(html).not.toContain("Prepare LinkedIn");
+
+  it("offers preparation for a LinkedIn URL without enabling final submission", () => {
+    const html = render({ jobs:{title:"Engineer",is_active:true,source_url:"https://www.linkedin.com/jobs/view/12345/"} });
+    expect(html).toContain("Send to AI Auto Apply");
+    expect(html).not.toContain("Submit LinkedIn application");
   });
-  it("keeps existing draft preparation for other candidates and the queue-off deployment", () => {
-    for (const html of [render({ ai_apply_enrolled:false }), render({}, {aiEnabled:false})]) {
-      expect(html).toContain("Prepare LinkedIn");
-      expect(html).not.toContain("Submit LinkedIn application");
+
+  it("offers preparation when the ticket status itself is ready_for_application", () => {
+    const html = render({ status:"ready_for_application", jobs:{title:"Engineer",is_active:true,
+      source_url:"https://jobs.ashbyhq.com/resurgent-industries/example"} });
+    expect(html).toContain("Send to AI Auto Apply");
+  });
+
+  it("keeps existing activity visible and withholds a duplicate handoff", () => {
+    const html = render({ai_apply:{status:"queued"} as AiApplyActivity});
+    expect(html).toContain("AI run details");
+    expect(html).not.toContain("Send to AI Auto Apply");
+  });
+
+  it("preserves ticket, candidate, review, and HTTPS URL gates", () => {
+    for (const changes of [
+      {ai_apply_enrolled:false},
+      {review_status:"pending"},
+      {review_status:"not_required",ae_reviewed_at:null},
+      {ae_applied_at:"2026-01-01"},
+      {candidates:{id:"candidate",status:"inactive"}},
+      {source_type:"custom_interview"},
+      {jobs:{title:"Job",is_active:true,source_url:"http://careers.example.org/jobs/1"}},
+      {jobs:{title:"Job",is_active:true,source_url:"https://127.0.0.1/jobs/1"}},
+      {jobs:{title:"Job",is_active:false,source_url:"https://careers.example.org/jobs/1"}},
+    ] as Partial<BrowserActionTicket>[]) {
+      expect(render(changes)).not.toContain("Send to AI Auto Apply");
     }
-  });
-  it("allows title-slug links only for enrolled submit actions", () => {
-    const jobs = { title:"Engineer",is_active:true,source_url:"https://www.linkedin.com/jobs/view/engineer-at-example-123" };
-    expect(render({jobs})).toContain("Submit LinkedIn application");
-    expect(render({jobs,ai_apply_enrolled:false})).not.toMatch(/Prepare LinkedIn|Submit LinkedIn application/);
-    expect(render({jobs},{aiEnabled:false})).not.toMatch(/Prepare LinkedIn|Submit LinkedIn application/);
-  });
-  it("keeps active, uncertain and completed tickets in details without a resubmit action", () => {
-    for (const status of ["queued","leased","submitting","submission_unknown","receipt_sync_pending","submitted","pilot_paused"]) {
-      const activity = {status} as AiApplyActivity;
-      const html = render({ai_apply:activity});
-      expect(html).toContain("AI run details");
-      expect(html).not.toMatch(/Submit LinkedIn application|Prepare LinkedIn/);
-      expect(render({ai_apply:activity,ai_apply_enrolled:false})).not.toMatch(/Submit LinkedIn application|Prepare LinkedIn/);
-    }
-    for (const reason of ["missing_required_answers","linkedin_sign_in_required","unsupported_open_control",
-      "external_apply_handshake_account_page","external_apply_lever","manual_takeover","unclassified_reason"]) {
-      const blocked = {ai_apply:{status:"needs_human",reason} as AiApplyActivity};
-      expect(render(blocked)).toContain("AI run details");
-      expect(render(blocked)).not.toMatch(/Submit LinkedIn application|Prepare LinkedIn|Send to AI Auto Apply/);
-      expect(render({...blocked,jobs:{title:"Employer job",is_active:true,source_url:"https://careers.example.test/jobs/1"}}))
-        .not.toMatch(/Submit LinkedIn application|Prepare LinkedIn|Send to AI Auto Apply/);
-    }
-  });
-  it("withholds submit from unreviewed, inactive, applied and external jobs", () => {
-    for (const html of [render({review_status:"pending"}),render({review_status:"not_required",ae_reviewed_at:null}),
-      render({ae_applied_at:"2026-01-01"}),render({candidates:{id:"candidate",status:"inactive"}}),
-      render({source_type:"custom_interview"}),render({jobs:{title:"Job",is_active:true,source_url:"https://indeed.com/jobs/123"}})]) {
-      expect(html).not.toMatch(/Submit LinkedIn application|Send to AI Auto Apply/);
-    }
-    expect(render({jobs:{title:"Job",is_active:true,source_url:"https://careers.example.test/jobs/1"}})).toContain("Send to AI Auto Apply");
+    expect(render({}, false)).not.toContain("Send to AI Auto Apply");
   });
 });

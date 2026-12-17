@@ -41,7 +41,7 @@ export async function listAiApplySuggestionDesk(viewerId: string, canManage: boo
         AND (s.kind <> 'recovery_plan' OR (
           app.applied_at IS NULL AND app.ae_applied_at IS NULL AND j.is_active IS TRUE
           AND COALESCE(app.application_stage,app.ae_stage)='ready_for_application'
-          AND app.status IN ('assigned','in_progress','stacked')
+          AND app.status IN ('ready_for_application','assigned','in_progress','stacked')
           AND s.source_request_id=(SELECT q.id FROM browser_worker_queue_jobs q
             WHERE q.application_id=app.id ORDER BY q.created_at DESC,q.id DESC LIMIT 1)
           AND EXISTS (SELECT 1 FROM browser_worker_queue_jobs q WHERE q.id=s.source_request_id
@@ -127,7 +127,7 @@ export async function applyAiApplyDestinationSuggestionForViewer(input: {
         AND ($3::boolean OR app.assigned_to_user_id=$2::uuid)
         AND COALESCE(app.application_stage, app.ae_stage)='ready_for_application'
         AND app.applied_at IS NULL AND app.ae_applied_at IS NULL
-        AND app.status IN ('assigned','in_progress','stacked')`,
+        AND app.status IN ('ready_for_application','assigned','in_progress','stacked')`,
     [input.suggestionId, input.viewerId, input.canManage],
   );
   if (!row) return null;
@@ -147,7 +147,7 @@ export async function applyAiApplyDestinationSuggestionForViewer(input: {
           -- the shared job link; earlier and applied tickets are never touched.
           AND COALESCE(app.application_stage, app.ae_stage)='ready_for_application'
           AND app.applied_at IS NULL AND app.ae_applied_at IS NULL
-        AND app.status IN ('assigned','in_progress','stacked')
+        AND app.status IN ('ready_for_application','assigned','in_progress','stacked')
           AND s.payload->>'resolvedUrl'=$4 AND s.payload->>'host'=$5 AND s.payload->>'atsFamily'=$6
           AND COALESCE(NULLIF(BTRIM(j.apply_url),''),BTRIM(j.source_url))=$7
         FOR UPDATE OF s, app, j

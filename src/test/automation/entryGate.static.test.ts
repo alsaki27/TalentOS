@@ -54,7 +54,7 @@ describe("entry gate: statements that select work for a worker", () => {
     const ready = slice(queue, "const READY = `", "const manualReady");
     expect(ready).toMatch(/COALESCE\(a\.application_stage, a\.ae_stage\) = 'ready_for_application'/);
     expect(ready).toMatch(/a\.applied_at IS NULL AND a\.ae_applied_at IS NULL/);
-    expect(ready).toMatch(/a\.status IN \('assigned','in_progress','stacked'\)/);
+    expect(ready).toMatch(/a\.status IN \('ready_for_application','assigned','in_progress','stacked'\)/);
   });
 
   it("claim eligibility, manual enqueue and lease validation all build on READY", () => {
@@ -83,7 +83,7 @@ describe("entry gate: statements that select work for a worker", () => {
     expect(route).toMatch(/FROM source s CROSS JOIN candidate_workers w JOIN decision d ON d\.reason IS NULL/);
     expect(route).toMatch(/\$\{snapshot\.ready\} AND \$\{url\} IS NOT NULL/); // source CTE = READY
     // Decision: ticket_not_ready for stage / applied / status, in both the reset and the normal branch.
-    const refusals = route.match(/COALESCE\(a\.application_stage,a\.ae_stage,''\) <> 'ready_for_application' OR a\.applied_at IS NOT NULL\s+OR a\.ae_applied_at IS NOT NULL OR a\.status NOT IN \('assigned','in_progress','stacked'\)\s+OR a\.source_type='custom_interview' THEN 'ticket_not_ready'/g) ?? [];
+    const refusals = route.match(/COALESCE\(a\.application_stage,a\.ae_stage,''\) <> 'ready_for_application' OR a\.applied_at IS NOT NULL\s+OR a\.ae_applied_at IS NOT NULL OR a\.status NOT IN \('ready_for_application','assigned','in_progress','stacked'\)\s+OR a\.source_type='custom_interview' THEN 'ticket_not_ready'/g) ?? [];
     expect(refusals.length).toBe(2);
     // The stale-queue-job expiry for a reset only runs while the ticket is still ready and unapplied.
     expect(route).toMatch(/coalesce\(a\.application_stage,a\.ae_stage\)='ready_for_application'\s+AND a\.applied_at IS NULL AND a\.ae_applied_at IS NULL\)/);

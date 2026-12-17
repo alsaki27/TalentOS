@@ -181,7 +181,7 @@ const aiJobVersionSql = (url: string) => `encode(sha256(convert_to(jsonb_build_a
 const RESUME_VERSION = `encode(sha256(convert_to(
   (to_jsonb(v) - ARRAY['updated_at', 'pdf_refresh_state', 'pdf_refresh_error'])::text, 'UTF8')), 'hex')`;
 const READY = `COALESCE(a.application_stage, a.ae_stage) = 'ready_for_application'
-  AND a.status IN ('assigned','in_progress','stacked') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+  AND a.status IN ('ready_for_application','assigned','in_progress','stacked') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
   AND a.review_status IN ('approved','not_required')
   AND c.status = 'active' AND c.pipeline_stage = 'applying'
   AND j.is_active = true AND v.status = 'approved'

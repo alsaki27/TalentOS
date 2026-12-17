@@ -331,8 +331,6 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
   const [me, setMe] = useState<{ profile: { user_id: string; role: string } } | null>(null);
   const [registeredWorkers, setRegisteredWorkers] = useState<RegisteredBrowserWorker[] | null>(null);
   const [aiApplyEnabled, setAiApplyEnabled] = useState(false);
-  const [linkedInSubmitEnabled, setLinkedInSubmitEnabled] = useState(false);
-  const [employerOrigins, setEmployerOrigins] = useState<string[]>([]);
   const [applicationRoutesEnabled, setApplicationRoutesEnabled] = useState(false);
   const [workerListVersion, setWorkerListVersion] = useState(0);
   const [setupRequested, setSetupRequested] = useState(false);
@@ -516,8 +514,6 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       if (requestId !== loadRequestRef.current || currentQuery !== currentQueryRef.current) return;
       setAiApplyEnabled(data.aiApplyEnabled === true);
       setApplicationRoutesEnabled(data.applicationRoutesEnabled === true);
-      setLinkedInSubmitEnabled(data.linkedInBrowserSubmissionEnabled === true);
-      setEmployerOrigins(Array.isArray(data.employerSubmissionOrigins) ? data.employerSubmissionOrigins : []);
       const newTotal = data.total ?? 0;
       const tp = Math.max(1, Math.ceil(newTotal / pageSize));
       if (pn > tp && pn > 1) return load(tp, clearFeedback, isBackgroundPoll);
@@ -1920,8 +1916,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
 
                   <td>
                     <div className="action-group" style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                      <QueueBrowserActions item={item} aiEnabled={aiApplyEnabled} linkedInSubmitEnabled={linkedInSubmitEnabled}
-                        employerOrigins={employerOrigins} workers={registeredWorkers}
+                      <QueueBrowserActions item={item} aiEnabled={aiApplyEnabled} workers={registeredWorkers}
                         onHandoffChange={message => { void refreshQueueInPlace(); if (message) setFeedback({kind:"success", text:message}); }}
                         onReconciled={() => { void refreshQueueInPlace(); setFeedback({ kind: "success", text: "AE Applied recorded from the verified receipt." }); }}
                         onQueued={() => {

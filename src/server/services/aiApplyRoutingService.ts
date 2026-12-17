@@ -66,7 +66,7 @@ async function persistCentralRouteCase(applicationId: string, reason: string) {
     WHERE a.id=$1 AND j.is_active IS TRUE AND c.status='active' AND c.pipeline_stage='applying'
       AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application'
       AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
-      AND a.status IN ('assigned','in_progress','stacked')
+      AND a.status IN ('ready_for_application','assigned','in_progress','stacked')
       AND CASE $2::text WHEN 'application_route_unresolved' THEN (r.id IS NULL OR r.destination_status<>'verified')
         ELSE r.destination_status='verified' END
     ORDER BY (o.source_url=COALESCE(NULLIF(BTRIM(j.source_url),''),NULLIF(BTRIM(j.apply_url),''))) DESC,
@@ -103,7 +103,7 @@ function bulkResetActivity(view: BulkResetView) {
   return `(${predicates[view]}) AND ((ai_state.status IN ('needs_human','failed') AND ai_job.worker_id IS NOT NULL
     AND ai_job.status IN ('needs_human','failed','prepared')) ${routingBlock}) AND ai_attempt.request_id IS NULL
     AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application' AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
-    AND a.status IN ('assigned','in_progress','stacked') AND a.source_type IS DISTINCT FROM 'custom_interview'
+    AND a.status IN ('ready_for_application','assigned','in_progress','stacked') AND a.source_type IS DISTINCT FROM 'custom_interview'
     AND NOT (${aiApplyManualTakeoverSql("a")}) AND ${aiApplyEnrollmentSql("a")}`;
 }
 
@@ -318,7 +318,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         ${reset ? `WHEN NOT EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active) THEN 'reviewer_unavailable'
           WHEN EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=a.id) THEN 'submission_already_reserved'
           WHEN COALESCE(a.application_stage,a.ae_stage,'') <> 'ready_for_application' OR a.applied_at IS NOT NULL
-            OR a.ae_applied_at IS NOT NULL OR a.status NOT IN ('assigned','in_progress','stacked')
+            OR a.ae_applied_at IS NOT NULL OR a.status NOT IN ('ready_for_application','assigned','in_progress','stacked')
             OR a.source_type='custom_interview' THEN 'ticket_not_ready'` : ''}
         ${poolReset ? `WHEN EXISTS (SELECT FROM existing_reset) THEN '${bulkReset ? "staff_handoff_changed" : "duplicate_reset"}'` : ''}
         WHEN EXISTS (SELECT 1 FROM existing) THEN CASE WHEN EXISTS
@@ -345,7 +345,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
           AND (q.status IN ('queued','leased','parked','submission_unknown') OR
             (q.queue_lane='ai_apply' AND q.status='prepared' AND q.lease_expires_at > now()))) THEN 'existing_worker_request'
         WHEN COALESCE(a.application_stage,a.ae_stage,'') <> 'ready_for_application' OR a.applied_at IS NOT NULL
-          OR a.ae_applied_at IS NOT NULL OR a.status NOT IN ('assigned','in_progress','stacked')
+          OR a.ae_applied_at IS NOT NULL OR a.status NOT IN ('ready_for_application','assigned','in_progress','stacked')
           OR a.source_type='custom_interview' THEN 'ticket_not_ready'
         WHEN a.review_status IS NULL OR a.review_status NOT IN ('approved','not_required')
           OR (a.ae_reviewed_at IS NULL AND a.review_status <> 'approved') THEN 'review_incomplete'
@@ -380,7 +380,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         ELSE d.reason END AS reason FROM decision d
     ), logged AS (
       INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
-      SELECT id,$2,$3,reason FROM outcome WHERE ${recovery || bulkReset ? 'FALSE' : 'TRUE'} AND reason IS NOT NULL AND reason NOT IN ('duplicate','duplicate_reset','idempotency_conflict','not_pending','pilot_not_enrolled','staff_handoff_changed','application_route_unresolved','application_route_closed','application_route_platform_not_qualified','application_route_worker_unavailable'${reset ? ",'submission_already_reserved','existing_worker_request','ticket_not_ready'" : ''}${reset && !reset.dispatching ? ",'reviewer_unavailable'" : ''})
+      SELECT id,$2,$3,reason FROM outcome WHERE ${recovery || bulkReset ? 'FALSE' : 'TRUE'} AND reason IS NOT NULL AND reason NOT IN ('duplicate','duplicate_reset','idempotency_conflict','not_pending','pilot_not_enrolled','staff_handoff_changed','application_route_closed'${reset ? ",'submission_already_reserved','existing_worker_request','ticket_not_ready'" : ''}${reset && !reset.dispatching ? ",'reviewer_unavailable'" : ''})
       ON CONFLICT(application_id,requested_by,idempotency_key) DO NOTHING
     ), reset_logged AS (
       INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason,created_at)
@@ -399,7 +399,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     ), returned AS (
       INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason)
       SELECT id,$2,reason FROM outcome WHERE ${recovery || bulkReset ? 'FALSE' : 'TRUE'} AND reason IS NOT NULL
-        AND reason NOT IN ('duplicate','duplicate_reset','idempotency_conflict','not_pending','pilot_not_configured','pilot_not_enrolled','submission_already_reserved','existing_worker_request','ticket_not_ready','staff_handoff_changed','application_route_unresolved','application_route_closed','application_route_platform_not_qualified','application_route_worker_unavailable'${reset && !reset.dispatching ? ",'reviewer_unavailable'" : ''})
+        AND reason NOT IN ('duplicate','duplicate_reset','idempotency_conflict','not_pending','pilot_not_configured','pilot_not_enrolled','submission_already_reserved','existing_worker_request','ticket_not_ready','staff_handoff_changed','application_route_closed'${reset && !reset.dispatching ? ",'reviewer_unavailable'" : ''})
       ON CONFLICT(application_id) DO UPDATE SET requested_by=EXCLUDED.requested_by,created_at=now(),reason=EXCLUDED.reason
     ), cleared AS (
       DELETE FROM browser_worker_queue_handoffs h USING outcome o WHERE ${poolReset ? 'FALSE' : 'TRUE'} AND h.application_id=o.id AND

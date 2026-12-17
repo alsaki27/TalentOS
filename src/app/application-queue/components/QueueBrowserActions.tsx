@@ -3,7 +3,7 @@
 import { browserQueueJobUrl, manualBrowserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import type { AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 import type { ApplicationRouteProjection } from "@/lib/aiApplyQueueDisplay";
-import { AiApplyDialog, AiApplyHandoff } from "../../ai-apply-queue/AiApplyActivity";
+import { AiApplyDialog } from "../../ai-apply-queue/AiApplyActivity";
 import { LinkedInWorkerActions, type RegisteredBrowserWorker } from "./LinkedInWorkerActions";
 
 export interface BrowserActionTicket {
@@ -23,19 +23,19 @@ export interface BrowserActionTicket {
     application_route?: ApplicationRouteProjection | null; application_routes_enabled?: boolean } | null;
 }
 
-function employerPosting(source: string | null | undefined, origins: string[]) {
+function queueablePosting(source: string | null | undefined) {
   if (!source) return false;
   try {
     const url = new URL(source);
-    return origins.includes(url.origin) && url.href === source && url.pathname !== "/" && !url.username && !url.password && !url.hash;
+    return url.protocol === "https:" && url.href === source && url.pathname !== "/" && !url.username && !url.password &&
+      !url.hash && !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(url.hostname) &&
+      !/(?:^|\.)(?:localhost|local|internal|test|invalid)$/.test(url.hostname) && url.hostname.includes(".");
   } catch { return false; }
 }
 
-export function QueueBrowserActions({ item, aiEnabled, linkedInSubmitEnabled, employerOrigins, workers, onQueued, onReconciled, onHandoffChange }: {
+export function QueueBrowserActions({ item, aiEnabled, workers, onQueued, onReconciled, onHandoffChange }: {
   item: BrowserActionTicket;
   aiEnabled: boolean;
-  linkedInSubmitEnabled: boolean;
-  employerOrigins: string[];
   workers: RegisteredBrowserWorker[] | null;
   onQueued: () => void;
   onReconciled: () => void;
@@ -45,7 +45,7 @@ export function QueueBrowserActions({ item, aiEnabled, linkedInSubmitEnabled, em
   const activity = aiEnabled ? item.ai_apply : null;
   const routeEnabled = item.jobs?.application_routes_enabled === true;
   const route = item.jobs?.application_route;
-  const posting = routeEnabled ? route?.effectiveApplicationUrl ?? null : item.jobs?.apply_url?.trim() || item.jobs?.source_url;
+  const posting = ((routeEnabled ? route?.effectiveApplicationUrl : null) ?? item.jobs?.apply_url?.trim()) || item.jobs?.source_url;
   const enrolled = aiEnabled && item.ai_apply_enrolled === true;
   const routeVerified = !routeEnabled || route?.destinationStatus === "verified";
   const linkedIn = Boolean(routeVerified && (routeEnabled
@@ -53,17 +53,16 @@ export function QueueBrowserActions({ item, aiEnabled, linkedInSubmitEnabled, em
     : enrolled ? browserQueueJobUrl(posting) : manualBrowserQueueJobUrl(posting)));
   const ready = item.candidates.status === "active" && item.candidates.pipeline_stage === "applying" &&
     item.jobs?.is_active && !item.applied_at && !item.ae_applied_at &&
-    ["assigned", "in_progress", "stacked"].includes(item.status) &&
+    ["ready_for_application", "assigned", "in_progress", "stacked"].includes(item.status) &&
     (item.effective_application_stage ?? item.ae_stage) === "ready_for_application";
   const reviewed = item.review_status === "approved" || (item.review_status === "not_required" && Boolean(item.ae_reviewed_at));
-  const canHandoff = Boolean(enrolled && routeVerified && ready && reviewed && item.source_type !== "custom_interview" &&
-    !activity);
-  const employerHandoff = canHandoff && !linkedIn && employerPosting(posting, employerOrigins);
+  const canHandoff = Boolean(enrolled && ready && reviewed && item.source_type !== "custom_interview" &&
+    route?.routeKind !== "closed" && !activity);
+  const employerHandoff = canHandoff && queueablePosting(posting);
   const legacyPrepare = !routeEnabled && !enrolled && !activity && ready && linkedIn &&
     ["approved", "not_required"].includes(item.review_status);
 
   return <>
-    {canHandoff && linkedIn && <AiApplyHandoff applicationId={item.id} linkedInSubmit={!routeEnabled} paused={!linkedInSubmitEnabled && !routeEnabled} onQueued={onQueued} />}
     {(activity || employerHandoff) && <AiApplyDialog activity={activity ?? null} candidateId={item.candidates.id}
       applicationId={item.id} jobId={item.jobs?.id} job={item.jobs} title={item.jobs?.title ?? "Application activity"}
       staffActionsAllowed={(item.effective_application_stage ?? item.ae_stage) === "ready_for_application" && !item.applied_at && !item.ae_applied_at}
