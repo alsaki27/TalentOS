@@ -181,6 +181,7 @@ const reasons: Record<string, string> = {
   apply_controls_ambiguous: "The worker found competing Apply controls and could not identify one destination for this posting. Check the linked job.",
   apply_control_unverified: "An Apply control was visible, but the worker could not verify its action or destination. Check where it leads in the candidate’s browser.",
   apply_control_unstable: "The Apply control changed during the attempt. Open the job to confirm the current application route.",
+  application_popup_blocked: "The worker could not safely close a popup. Check it in the candidate’s browser and take over manually. Leave submission for human review.",
   unsupported_open_control: "The worker opened the posting but could not verify an application button. Open the job in the candidate’s signed-in browser and check where Apply leads.",
   posting_company_unverified: "Confirm the employer on the linked job before retrying.",
   approved_pdf_unavailable: "TalentOS could not find a usable PDF for the tailored résumé selected on this ticket.",

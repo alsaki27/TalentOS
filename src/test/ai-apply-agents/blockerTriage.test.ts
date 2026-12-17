@@ -12,6 +12,11 @@ const input: BlockerTriageInput = {
 const triage = (lane: BlockerTriageOutput["lane"]): BlockerTriageOutput => ({ lane, aeInstruction: "Review the safe next step.", confidence: 0.93 });
 
 describe("blocker triage guards", () => {
+  it("keeps an unresolved popup with the AE even when the model suggests closing the application", () => {
+    expect(guardBlockerTriage(triage("close_posting"), { ...input, reasonCode: "application_popup_blocked",
+      pageModel: { ...input.pageModel, errors: ["Already applied. Posting closed."] } }))
+      .toMatchObject({ lane: "browser_help", confidence: 1, aeInstruction: expect.stringContaining("popup") });
+  });
   it("does not treat an unsupported control as a missing answer", () => {
     expect(guardBlockerTriage(triage("answer"), input)).toEqual({reject:"answer_request_not_verified"});
     expect(guardBlockerTriage(triage("answer"), {...input,reasonCode:"missing_required_answers"})).toMatchObject({lane:"answer"});

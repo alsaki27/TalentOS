@@ -75,6 +75,13 @@ export function guardBlockerTriage(output: BlockerTriageOutput, input: BlockerTr
       confidence: 1,
     };
   }
+  if (input.reasonCode === "application_popup_blocked") {
+    return {
+      lane: "browser_help",
+      aeInstruction: "Check the popup in the candidate’s registered browser profile. Leave any consent or submission decision for manual review.",
+      confidence: 1,
+    };
+  }
   const errorText = input.pageModel.errors.join(" ").normalize("NFKC").toLowerCase();
   if (ANSWER_REASONS.has(input.reasonCode)) {
     if (/\b(?:closed|no longer accepting applications|already applied|(?:posting|requisition|job) (?:has )?expired)\b/.test(errorText))

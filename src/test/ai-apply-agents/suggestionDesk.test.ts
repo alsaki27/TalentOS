@@ -68,6 +68,21 @@ describe("AE AI Apply suggestion desk", () => {
     expect(mocks.execute.mock.calls[0][0]).toContain("app.assigned_to_user_id=$2::uuid");
   });
 
+  it("gates both reads and writes on the request, question and each linked history revision", async () => {
+    mocks.query.mockResolvedValue([]);
+    mocks.execute.mockResolvedValue({ rowCount: 0 });
+    const viewerId = "10000000-0000-4000-8000-000000000001";
+    await listAiApplySuggestionDesk(viewerId, false);
+    await decideAiApplySuggestionForViewer({ viewerId, canManage: false, decision: "accepted",
+      suggestionId: "10000000-0000-4000-8000-000000000003" });
+    for (const sql of [mocks.query.mock.calls[0][0], mocks.execute.mock.calls[0][0]]) {
+      expect(sql).toContain("s.source_request_id=(SELECT latest.id");
+      expect(sql).toContain("q.result->'missingQuestions'->s.source_question_index");
+      expect(sql).toContain("candidate_submission_records");
+      expect(sql).toContain("eligible.ref=citation->>'ref'");
+    }
+  });
+
   it("binds a decision to the viewer and only the still-proposed row", async () => {
     mocks.execute.mockResolvedValue({ rowCount: 1 });
     await expect(decideAiApplySuggestionForViewer({

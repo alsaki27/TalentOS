@@ -283,15 +283,15 @@ export async function listAeAssist(actor: string, manager: boolean) {
         AND CASE WHEN jsonb_typeof(q.result->'missingQuestions')='array' THEN jsonb_array_length(q.result->'missingQuestions')>0 ELSE false END
         AND q.candidate_id=a.candidate_id AND q.job_id=a.job_id
         AND ($2::boolean OR a.assigned_to_user_id=$1 OR a.assigned_to_user_id IS NULL)
-      ORDER BY a.updated_at ASC,a.id LIMIT 100`, [actor, manager]),
+      ORDER BY CASE WHEN a.assigned_to_user_id=$1 THEN 0 ELSE 1 END,a.updated_at ASC,a.id LIMIT 100`, [actor, manager]),
   ]);
   const answerableIds = answerCandidates.filter(ticket => manager || ticket.assigned_to_user_id === actor)
     .map(ticket => ticket.application_id);
-  const answerData = await getAiTicketQuestionsForApplications(answerableIds);
+  const answerData = await getAiTicketQuestionsForApplications(answerableIds, manager ? undefined : actor);
   const answerTickets = answerCandidates.flatMap(ticket => {
     const canReadQuestions = manager || ticket.assigned_to_user_id === actor;
     const answers = canReadQuestions ? answerData.get(ticket.application_id) : undefined;
-    if (canReadQuestions && (!answers || !answers.questions.length)) return [];
+    if (canReadQuestions && (!answers || answers.candidateId !== ticket.candidate_id || !answers.questions.length)) return [];
     return [{ ...ticket, ...(answers ?? {}) }];
   });
   return { enabled: liveEnabled, viewerId: actor, canManageAssignments: manager, handoffs, reviewTickets, answerTickets };

@@ -82,6 +82,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   const answerField = useRef<HTMLDivElement>(null);
   const sending = useRef(false);
   const appliedDraftId = useRef<string | null>(null);
+  const [editingDraft, setEditingDraft] = useState<AiApplyAnswerDraftPrefill | null>(null);
   const endpoint = `/api/applications/${encodeURIComponent(applicationId)}/ai-apply-answer`;
   const observed = portalOptions.find((item) => item.question === question);
   const globalReuseBlock = question && !isGlobalApplicationAnswerQuestion(question)
@@ -155,6 +156,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       return;
     }
     appliedDraftId.current = draftPrefill.id;
+    setEditingDraft(draftPrefill);
     setQuestion(draftPrefill.question);
     setValue(draftPrefill.proposedValue);
     setValueType(draftPrefill.valueKind);
@@ -193,14 +195,17 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
     try {
       const requestBody = aiApplyTicketAnswerRequest({ question, valueType: observed ? "option" : valueType, answer,
         ...(observed && runId ? { runId } : {}), applyGlobally: reuseGlobally }, !!observed);
+      const reviewed = editingDraft?.question === question
+        ? { ...requestBody, runId, answerDraftId: editingDraft.id, applyGlobally: false } : requestBody;
       const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody) });
+        body: JSON.stringify(reviewed) });
       const body = await res.json();
       if (!res.ok || body.approved !== true) throw new Error(body.error || "Could not approve the answer.");
       const removedIndex = questions.findIndex(q => q === question);
       setQuestions(previous => previous.filter(q => q !== question));
       setQuestionIndices(previous => previous.filter((_, index) => index !== removedIndex));
       setQuestion(""); setValue(""); setValueType("text");
+      setEditingDraft(null);
       setRequiresCandidateConfirmation(false); setCandidateConfirmed(false);
       setReuseGlobally(false);
       setNotice(aiApplyTicketAnswerNotice(body, reuseGlobally));
@@ -261,6 +266,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       <label>Pending question
         <select className="input" aria-label="Pending question" value={question} required disabled={saving} onChange={e => {
           setQuestion(e.target.value); setValue(""); setValueType("text"); setReuseGlobally(false);
+          setEditingDraft(null);
           setRequiresCandidateConfirmation(false); setCandidateConfirmed(false); setError(""); setNotice("");
         }}><option value="">Select a question</option>{questions.map(q => <option key={q} value={q}>{q}</option>)}</select>
       </label>
@@ -272,9 +278,9 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
           onClick={() => void reuseApprovedMatch(match)}>Reuse approved answer</button>
       </div>)}
       {question && <>
-        {draftPrefill?.question === question && <div style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
+        {editingDraft?.question === question && <div style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
           <strong>AI draft sources</strong>
-          <ul>{draftPrefill.sources.map((source, index) => <li key={`${source.type}:${source.ref}:${index}`}>
+          <ul>{editingDraft.sources.map((source, index) => <li key={`${source.type}:${source.ref}:${index}`}>
             {source.type}: {source.quote}
           </li>)}</ul>
           {requiresCandidateConfirmation && <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
@@ -295,7 +301,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
             step={valueType === "integer" ? "1" : valueType === "decimal" ? "any" : undefined} maxLength={1500}
             value={value} disabled={saving} onChange={e => setValue(e.target.value)} />}</label>}</div>
         {observed && !runId && <p className="muted">Refresh the questions to locate the current AI Apply run.</p>}
-        {canApplyGlobally && <div style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
+        {canApplyGlobally && editingDraft?.question !== question && <div style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
           <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
             <input type="checkbox" aria-label="Reuse this answer for all candidates" checked={reuseGlobally}
               disabled={saving || !!globalReuseBlock} onChange={e => setReuseGlobally(e.target.checked)} />

@@ -41,6 +41,7 @@ export function NeedsYouTab({ desk, suggestions, pending, draftPrefills, onClaim
     </section>
     <section className={styles.section} aria-label="Answer-needed tickets">
       <div className={styles.heading}><h2>Answer needed</h2><span>{desk?.answerTickets.length ?? 0} open</span></div>
+      {Boolean(desk?.answerTickets.length) && <p className={styles.help}>The worker paused for a verified answer. Check the candidate’s information before approving. Claim any unassigned ticket first.</p>}
       {!desk && <p role="status">Loading tickets...</p>}
       {desk && !desk.answerTickets.length && <p>No candidate answers are waiting.</p>}
       {desk?.answerTickets.map(ticket => <article className={styles.ticket} key={ticket.application_id}>

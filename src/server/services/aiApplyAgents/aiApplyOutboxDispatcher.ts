@@ -3,7 +3,8 @@ import { runAnswerMatcher } from "@/lib/ai/ai-apply-agents/answerMatcher";
 import type { AnswerMatcherInput } from "@/lib/ai/ai-apply-agents/answerMatcher";
 import { formatApplicationFactValue, normalizeApplicationQuestion, type ApplicationFactValue, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
 import { runAiApplyPostingScreener } from "./postingScreenerService";
-import { canDraftQuestion, isDraftEvidence, runAnswerDrafterAgent, type AnswerDrafterFact } from "@/lib/ai/ai-apply-agents/answerDrafter";
+import { canDraftQuestion, runAnswerDrafterAgent } from "@/lib/ai/ai-apply-agents/answerDrafter";
+import { prepareAnswerRetrieval } from "./retrieveAnswerEvidence";
 import { redactAnswerText } from "@/lib/ai/ai-apply-agents/answerPromptData";
 import { getAiTicketQuestions } from "../aiApplyTicketAnswers";
 import { BrowserWorkerQueueError, getBoundPreparationAnswers } from "../browserWorkerQueueService";
@@ -383,11 +384,6 @@ async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise
   } };
 }
 
-// No résumé prose, contact details, preferences or identifiers are forwarded.
-// The server validates the selected approval, version and export SHA-256.
-const resumeFields = new Set(["School", "Degree", "Discipline", "Graduation date", "GPA",
-  "Current employer", "Current job title", "Skills", "Certifications"]);
-
 async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
   // Share one deadline across up to three drafts, retries and independent checks.
   // Leave time within the outbox lease to record the last result and finish.
@@ -409,33 +405,20 @@ async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<A
         throw new IncompleteHandlerInput("The preparation attempt is stale.");
       throw error;
     });
-  const approvedFacts: AnswerDrafterFact[] = [];
-  const lines: string[] = [];
-  for (const [question, value] of Object.entries(snapshot.answers)) {
-    const ref = snapshot.evidence[question];
-    if (!ref || ref.sourceRef === "global_application_answer" || !isDraftEvidence(question, value)) continue;
-    if (ref.sourceRef.startsWith("document:tailored.")) {
-      if (!resumeFields.has(question)) continue;
-      if (!ref.sourceRef.includes("+profile:")) {
-        lines.push(question + ": " + value);
-        continue;
-      }
-    }
-    if (ref.sourceRef.startsWith("profile:") && ref.sourceRef !== "profile:overview.verified_skills") continue;
-    approvedFacts.push({ id: ref.factId, question, value });
-  }
-  if (!approvedFacts.length && !lines.length) throw new IncompleteHandlerInput("No safe professional evidence.");
   const reserved = new Set([
     ...Object.keys(snapshot.answers),
     ...snapshot.blocked.map(entry => entry.question),
   ].map(normalizeApplicationQuestion));
   const stillUnmatched = questions.filter(entry => !reserved.has(normalizeApplicationQuestion(entry.question))).slice(0, 3);
   if (!stillUnmatched.length) throw new IncompleteHandlerInput("No unresolved unreserved question.");
+  const retrieve = await prepareAnswerRetrieval(item.candidate_id, snapshot);
   let drafts = 0;
   for (const { question, rawIndex, options } of stillUnmatched) {
     if (signal.aborted) break;
+    const evidence = retrieve(question);
+    if (!evidence.approvedFacts.length && !evidence.submissionHistory.length && !evidence.resumeSummary) continue;
     const run = await runAnswerDrafterAgent({
-      question, options, resumeSummary: lines.join("\n"), approvedFacts, submissionHistory: [],
+      question, options, ...evidence,
     }, { candidateId: item.candidate_id, applicationId: item.application_id,
       requestId: item.request_id, questionIndex: rawIndex, signal });
     if (signal.aborted && run.outcome === "route_error") break;

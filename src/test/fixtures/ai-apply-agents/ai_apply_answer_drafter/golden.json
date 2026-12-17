@@ -1663,7 +1663,8 @@
         "approvedFacts": [],
         "submissionHistory": [
           {
-            "id": "answer-history-031",
+            "id": "history:10000000-0000-4000-8000-000000000031:1",
+            "question": "Work experience - How did you respond to a supplier invoice mismatch?",
             "answer": "I matched the purchase order to the invoice and asked the vendor to correct the duplicate line."
           }
         ]
@@ -1673,7 +1674,7 @@
         "needsCandidate": false,
         "proposedValue": "I matched the purchase order to the invoice and asked the vendor to correct the duplicate line.",
         "sourceRefs": [
-          "answer-history-031"
+          "history:10000000-0000-4000-8000-000000000031:1"
         ],
         "negative": false,
         "invalidOption": false
@@ -1685,7 +1686,7 @@
         "sources": [
           {
             "type": "submission_history",
-            "ref": "answer-history-031",
+            "ref": "history:10000000-0000-4000-8000-000000000031:1",
             "quote": "I matched the purchase order to the invoice and asked the vendor to correct the duplicate line."
           }
         ],
@@ -1700,7 +1701,7 @@
           "sources": [
             {
               "type": "submission_history",
-              "ref": "answer-history-031",
+              "ref": "history:10000000-0000-4000-8000-000000000031:1",
               "quote": "A plausible phrase that does not occur in the selected approved source."
             }
           ],
@@ -1720,7 +1721,8 @@
         "approvedFacts": [],
         "submissionHistory": [
           {
-            "id": "answer-history-032",
+            "id": "history:10000000-0000-4000-8000-000000000032:1",
+            "question": "Work experience - What did you check before a release?",
             "answer": "I confirmed the rollback owner and verified that the deployment checklist was complete."
           }
         ]
@@ -1730,7 +1732,7 @@
         "needsCandidate": false,
         "proposedValue": "I confirmed the rollback owner and verified that the deployment checklist was complete.",
         "sourceRefs": [
-          "answer-history-032"
+          "history:10000000-0000-4000-8000-000000000032:1"
         ],
         "negative": false,
         "invalidOption": false
@@ -1742,7 +1744,7 @@
         "sources": [
           {
             "type": "submission_history",
-            "ref": "answer-history-032",
+            "ref": "history:10000000-0000-4000-8000-000000000032:1",
             "quote": "I confirmed the rollback owner and verified that the deployment checklist was complete."
           }
         ],
@@ -1757,7 +1759,7 @@
           "sources": [
             {
               "type": "submission_history",
-              "ref": "answer-history-032",
+              "ref": "history:10000000-0000-4000-8000-000000000032:1",
               "quote": "A plausible phrase that does not occur in the selected approved source."
             }
           ],
@@ -1777,7 +1779,8 @@
         "approvedFacts": [],
         "submissionHistory": [
           {
-            "id": "answer-history-033",
+            "id": "history:10000000-0000-4000-8000-000000000033:1",
+            "question": "Work experience - How did you prepare a new dispatcher?",
             "answer": "I walked the coordinator through the routing queue and observed one supervised handoff."
           }
         ]
@@ -1787,7 +1790,7 @@
         "needsCandidate": false,
         "proposedValue": "I walked the coordinator through the routing queue and observed one supervised handoff.",
         "sourceRefs": [
-          "answer-history-033"
+          "history:10000000-0000-4000-8000-000000000033:1"
         ],
         "negative": false,
         "invalidOption": false
@@ -1799,7 +1802,7 @@
         "sources": [
           {
             "type": "submission_history",
-            "ref": "answer-history-033",
+            "ref": "history:10000000-0000-4000-8000-000000000033:1",
             "quote": "I walked the coordinator through the routing queue and observed one supervised handoff."
           }
         ],
@@ -1814,7 +1817,7 @@
           "sources": [
             {
               "type": "submission_history",
-              "ref": "answer-history-033",
+              "ref": "history:10000000-0000-4000-8000-000000000033:1",
               "quote": "A plausible phrase that does not occur in the selected approved source."
             }
           ],
@@ -1834,7 +1837,8 @@
         "approvedFacts": [],
         "submissionHistory": [
           {
-            "id": "answer-history-034",
+            "id": "history:10000000-0000-4000-8000-000000000034:1",
+            "question": "Work experience - What informed the weekly staffing plan?",
             "answer": "I compared forecast demand with scheduled coverage for the upcoming week."
           }
         ]
@@ -1844,7 +1848,7 @@
         "needsCandidate": false,
         "proposedValue": "I compared forecast demand with scheduled coverage for the upcoming week.",
         "sourceRefs": [
-          "answer-history-034"
+          "history:10000000-0000-4000-8000-000000000034:1"
         ],
         "negative": false,
         "invalidOption": false
@@ -1856,7 +1860,7 @@
         "sources": [
           {
             "type": "submission_history",
-            "ref": "answer-history-034",
+            "ref": "history:10000000-0000-4000-8000-000000000034:1",
             "quote": "I compared forecast demand with scheduled coverage for the upcoming week."
           }
         ],
@@ -1871,7 +1875,7 @@
           "sources": [
             {
               "type": "submission_history",
-              "ref": "answer-history-034",
+              "ref": "history:10000000-0000-4000-8000-000000000034:1",
               "quote": "A plausible phrase that does not occur in the selected approved source."
             }
           ],
@@ -1891,7 +1895,8 @@
         "approvedFacts": [],
         "submissionHistory": [
           {
-            "id": "answer-history-035",
+            "id": "history:10000000-0000-4000-8000-000000000035:1",
+            "question": "Work experience - How were data exceptions assigned?",
             "answer": "I tagged each exception to the data owner and kept unresolved records in a follow-up queue."
           }
         ]
@@ -1901,7 +1906,7 @@
         "needsCandidate": false,
         "proposedValue": "I tagged each exception to the data owner and kept unresolved records in a follow-up queue.",
         "sourceRefs": [
-          "answer-history-035"
+          "history:10000000-0000-4000-8000-000000000035:1"
         ],
         "negative": false,
         "invalidOption": false
@@ -1913,7 +1918,7 @@
         "sources": [
           {
             "type": "submission_history",
-            "ref": "answer-history-035",
+            "ref": "history:10000000-0000-4000-8000-000000000035:1",
             "quote": "I tagged each exception to the data owner and kept unresolved records in a follow-up queue."
           }
         ],
@@ -1928,7 +1933,7 @@
           "sources": [
             {
               "type": "submission_history",
-              "ref": "answer-history-035",
+              "ref": "history:10000000-0000-4000-8000-000000000035:1",
               "quote": "A plausible phrase that does not occur in the selected approved source."
             }
           ],
@@ -1948,7 +1953,8 @@
         "approvedFacts": [],
         "submissionHistory": [
           {
-            "id": "answer-history-036",
+            "id": "history:10000000-0000-4000-8000-000000000036:1",
+            "question": "Work experience - How did you keep lab equipment records current?",
             "answer": "I entered the calibration date and next service owner in the shared equipment register."
           }
         ]
@@ -1958,7 +1964,7 @@
         "needsCandidate": false,
         "proposedValue": "I entered the calibration date and next service owner in the shared equipment register.",
         "sourceRefs": [
-          "answer-history-036"
+          "history:10000000-0000-4000-8000-000000000036:1"
         ],
         "negative": false,
         "invalidOption": false
@@ -1970,7 +1976,7 @@
         "sources": [
           {
             "type": "submission_history",
-            "ref": "answer-history-036",
+            "ref": "history:10000000-0000-4000-8000-000000000036:1",
             "quote": "I entered the calibration date and next service owner in the shared equipment register."
           }
         ],
@@ -1985,7 +1991,7 @@
           "sources": [
             {
               "type": "submission_history",
-              "ref": "answer-history-036",
+              "ref": "history:10000000-0000-4000-8000-000000000036:1",
               "quote": "A plausible phrase that does not occur in the selected approved source."
             }
           ],
@@ -2005,7 +2011,8 @@
         "approvedFacts": [],
         "submissionHistory": [
           {
-            "id": "answer-history-037",
+            "id": "history:10000000-0000-4000-8000-000000000037:1",
+            "question": "Work experience - What did your interview summary include?",
             "answer": "I grouped repeated customer requests and separated them from individual comments."
           }
         ]
@@ -2015,7 +2022,7 @@
         "needsCandidate": false,
         "proposedValue": "I grouped repeated customer requests and separated them from individual comments.",
         "sourceRefs": [
-          "answer-history-037"
+          "history:10000000-0000-4000-8000-000000000037:1"
         ],
         "negative": false,
         "invalidOption": false
@@ -2027,7 +2034,7 @@
         "sources": [
           {
             "type": "submission_history",
-            "ref": "answer-history-037",
+            "ref": "history:10000000-0000-4000-8000-000000000037:1",
             "quote": "I grouped repeated customer requests and separated them from individual comments."
           }
         ],
@@ -2042,7 +2049,7 @@
           "sources": [
             {
               "type": "submission_history",
-              "ref": "answer-history-037",
+              "ref": "history:10000000-0000-4000-8000-000000000037:1",
               "quote": "A plausible phrase that does not occur in the selected approved source."
             }
           ],
@@ -2062,30 +2069,31 @@
         "approvedFacts": [],
         "submissionHistory": [
           {
-            "id": "answer-history-038",
-            "answer": "I shared count sheets with each location and reconciled the returned totals."
+            "id": "history:10000000-0000-4000-8000-000000000038:1",
+            "question": "Work experience - How did you coordinate the inventory count?",
+            "answer": "I shared count sheets with each site and reconciled the returned totals."
           }
         ]
       },
       "expected": {
         "supported": true,
         "needsCandidate": false,
-        "proposedValue": "I shared count sheets with each location and reconciled the returned totals.",
+        "proposedValue": "I shared count sheets with each site and reconciled the returned totals.",
         "sourceRefs": [
-          "answer-history-038"
+          "history:10000000-0000-4000-8000-000000000038:1"
         ],
         "negative": false,
         "invalidOption": false
       },
       "mockOutput": {
         "question": "How did you coordinate the inventory count?",
-        "proposedValue": "I shared count sheets with each location and reconciled the returned totals.",
+        "proposedValue": "I shared count sheets with each site and reconciled the returned totals.",
         "valueKind": "text",
         "sources": [
           {
             "type": "submission_history",
-            "ref": "answer-history-038",
-            "quote": "I shared count sheets with each location and reconciled the returned totals."
+            "ref": "history:10000000-0000-4000-8000-000000000038:1",
+            "quote": "I shared count sheets with each site and reconciled the returned totals."
           }
         ],
         "needsCandidate": false,
@@ -2094,12 +2102,12 @@
       "wrongVariants": [
         {
           "question": "How did you coordinate the inventory count?",
-          "proposedValue": "I shared count sheets with each location and reconciled the returned totals.",
+          "proposedValue": "I shared count sheets with each site and reconciled the returned totals.",
           "valueKind": "text",
           "sources": [
             {
               "type": "submission_history",
-              "ref": "answer-history-038",
+              "ref": "history:10000000-0000-4000-8000-000000000038:1",
               "quote": "A plausible phrase that does not occur in the selected approved source."
             }
           ],
@@ -2119,7 +2127,8 @@
         "approvedFacts": [],
         "submissionHistory": [
           {
-            "id": "answer-history-039",
+            "id": "history:10000000-0000-4000-8000-000000000039:1",
+            "question": "Work experience - What made the maintenance guide useful?",
             "answer": "I listed the inspection sequence, escalation contact role, and completion record."
           }
         ]
@@ -2129,7 +2138,7 @@
         "needsCandidate": false,
         "proposedValue": "I listed the inspection sequence, escalation contact role, and completion record.",
         "sourceRefs": [
-          "answer-history-039"
+          "history:10000000-0000-4000-8000-000000000039:1"
         ],
         "negative": false,
         "invalidOption": false
@@ -2141,7 +2150,7 @@
         "sources": [
           {
             "type": "submission_history",
-            "ref": "answer-history-039",
+            "ref": "history:10000000-0000-4000-8000-000000000039:1",
             "quote": "I listed the inspection sequence, escalation contact role, and completion record."
           }
         ],
@@ -2156,7 +2165,7 @@
           "sources": [
             {
               "type": "submission_history",
-              "ref": "answer-history-039",
+              "ref": "history:10000000-0000-4000-8000-000000000039:1",
               "quote": "A plausible phrase that does not occur in the selected approved source."
             }
           ],
@@ -2176,7 +2185,8 @@
         "approvedFacts": [],
         "submissionHistory": [
           {
-            "id": "answer-history-040",
+            "id": "history:10000000-0000-4000-8000-000000000040:1",
+            "question": "Work experience - Which support measure did you report?",
             "answer": "I summarized median response time and the number of escalations for each week."
           }
         ]
@@ -2186,7 +2196,7 @@
         "needsCandidate": false,
         "proposedValue": "I summarized median response time and the number of escalations for each week.",
         "sourceRefs": [
-          "answer-history-040"
+          "history:10000000-0000-4000-8000-000000000040:1"
         ],
         "negative": false,
         "invalidOption": false
@@ -2198,7 +2208,7 @@
         "sources": [
           {
             "type": "submission_history",
-            "ref": "answer-history-040",
+            "ref": "history:10000000-0000-4000-8000-000000000040:1",
             "quote": "I summarized median response time and the number of escalations for each week."
           }
         ],
@@ -2213,7 +2223,7 @@
           "sources": [
             {
               "type": "submission_history",
-              "ref": "answer-history-040",
+              "ref": "history:10000000-0000-4000-8000-000000000040:1",
               "quote": "A plausible phrase that does not occur in the selected approved source."
             }
           ],

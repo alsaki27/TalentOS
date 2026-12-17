@@ -18,7 +18,7 @@ export function verificationTrigger(agent: AiApplyAgentId, input: unknown, raw: 
     case "ai_apply_answer_drafter": {
       const draft = result as AnswerDrafterOutput;
       if (draft.needsCandidate) return "unknown";
-      if (draft.sources?.some(s => s.type === "resume")) return "citation";
+      if (draft.sources?.some(s => s.type === "resume" || s.type === "submission_history")) return "citation";
       return draft.confidence < 0.95 ? "uncertain" : null;
     }
     case "ai_apply_answer_matcher": {

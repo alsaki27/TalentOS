@@ -19,6 +19,17 @@ describe("independent check within a suggestion",()=>{
     mock.budget.mockResolvedValue({allowed:true}); mock.audit.mockResolvedValue("logged");
     mock.tracked.mockResolvedValueOnce(fake(draft()));
   });
+  it.each([true, false])("checks a high-confidence historical citation independently (agreement %s)", async agree => {
+    const ref = "history:20000000-0000-4000-8000-000000000002:5";
+    const reply = (value: string) => ({ ...draft(value), sources: [{ type: "submission_history", ref, quote: value }] });
+    mock.tracked.mockReset().mockResolvedValueOnce(fake(reply("QGIS")))
+      .mockResolvedValueOnce(fake(reply(agree ? "QGIS" : "ArcGIS Pro"), "qwen3.7-plus"));
+    const result = await runAnswerDrafterAgent({ ...input, resumeSummary: "",
+      submissionHistory: [{ id: ref, question: "GIS tools", answer: "QGIS, ArcGIS Pro" }] });
+    expect(mock.tracked).toHaveBeenCalledTimes(2);
+    expect(result.verification).toMatchObject({ trigger: "citation", status: agree ? "agreed" : "disagreed" });
+    expect(mock.suggest).toHaveBeenCalledTimes(agree ? 1 : 0);
+  });
   it("uses the same bounded evidence without exposing the first reply and never creates a second suggestion",async()=>{
     mock.tracked.mockImplementationOnce(async (id,ctx,invoke)=>{
       expect(id).toBe("ai_apply_answer_drafter");

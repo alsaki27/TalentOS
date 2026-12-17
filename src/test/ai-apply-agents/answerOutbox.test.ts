@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  history: vi.fn(),
   ticket: vi.fn(), context: vi.fn(), snapshot: vi.fn(), matcher: vi.fn(), draft: vi.fn(),
 }));
+
+vi.mock("@/server/db/neon", () => ({ query: mocks.history }));
 
 vi.mock("@/server/services/aiApplyTicketAnswers", () => ({ getAiTicketQuestions: mocks.ticket }));
 vi.mock("@/server/services/aiApplyAgents/ticketContext", () => ({ buildTicketContext: mocks.context }));
@@ -68,13 +71,38 @@ describe("AI Apply pending-answer outbox", () => {
     const drafted = await drafter({ ...draftItem, payload });
     expect(mocks.snapshot).toHaveBeenCalledWith("request", "app", "candidate", "job", "needs_human");
     expect(mocks.draft).toHaveBeenCalledWith({
-      question, options: ["React", "Vue"], resumeSummary: "School: Example University",
+      question, options: ["React", "Vue"], resumeSummary: "",
       approvedFacts: [
         { id: "skills", question: "Skills", value: "React" },
-        { id: "duration", question: "Work experience", value: "4 years" },
       ], submissionHistory: [],
     }, { candidateId: "candidate", applicationId: "app", requestId: "request", questionIndex: 7, signal: expect.any(AbortSignal) });
     expect(drafted.payload).toEqual({ outcome: "suggested", draftCount: 1 });
+  });
+
+  it("retrieves a current reviewed submission beyond the first hundred facts without leaking unrelated answers", async () => {
+    const candidate = "20000000-0000-4000-8000-000000000005";
+    const id = "20000000-0000-4000-8000-000000000006";
+    const prompt = "Which software did you use for the drainage redesign?";
+    const source = "Software used on engineering projects";
+    const answer = "Drainage redesign used OpenRoads. Terrain modeling used Civil 3D.";
+    const ref = "history:" + id + ":3";
+    const extra = Array.from({ length: 120 }, (_, i) => "Work experience with other system " + i);
+    mocks.context.mockResolvedValue({ candidateId: candidate, jobId: "job" });
+    mocks.ticket.mockResolvedValue({ ...ticket, candidateId: candidate, questions: [prompt], questionIndices: [7] });
+    mocks.snapshot.mockResolvedValue({
+      answers: { ...Object.fromEntries(extra.map(k => [k, "Private unrelated details"])), [source]: answer },
+      evidence: { ...Object.fromEntries(extra.map(k => [k, { factId: k, revision: 1, sourceRef: "document:verified" }])),
+        [source]: { factId: id, revision: 3, sourceRef: "document:submission-record:" + id } },
+      blocked: [],
+    });
+    mocks.history.mockResolvedValueOnce([{ ref }]).mockResolvedValueOnce([{ ref: ref.slice(0, -1) + "2" }]);
+    const event = { ...draftItem, candidate_id: candidate };
+    await drafter(event);
+    expect(mocks.history).toHaveBeenCalledWith(expect.any(String), [candidate, [id]]);
+    expect(mocks.draft.mock.calls[0][0]).toEqual({ question: prompt, options: [], approvedFacts: [],
+      resumeSummary: "", submissionHistory: [{ id: ref, question: source, answer }] });
+    expect((await drafter(event)).payload).toMatchObject({ draftCount: 0 });
+    expect(mocks.draft).toHaveBeenCalledTimes(1);
   });
 
   it.each([

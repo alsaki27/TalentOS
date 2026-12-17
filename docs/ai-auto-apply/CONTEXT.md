@@ -1,5 +1,15 @@
 # AI Auto Apply context
 
+## Assigned AE questions and candidate answer history (17 December 2026)
+
+An unresolved worker question goes to the active application owner in TalentOS. The notification links to the ticket answer form. AE Assist and Automation → Needs you list outstanding questions even when an optional suggestion times out, fails or abstains. The candidate team remains the fallback when the ticket has no active owner. Opening and saving answers rechecks authority. A confirmed candidate answer joins the existing verified answer library. No external message is sent by this handoff.
+
+The worker can reuse equivalent professional answers from that candidate on a new form. A reviewed submission must link to an approved answer. Raw browser observations and draft suggestions are never treated as confirmation. The worker refreshes the current facts before reuse. A supported optional popup can be dismissed on the pinned page. An ambiguous or persistent popup stops with `application_popup_blocked` and asks for browser help. Sign-in and verification still require people. The AE retains final Review and submission.
+
+For an unmatched professional question the drafter ranks the current candidate's verified facts, reviewed history and structured fields from the selected résumé. Limit each prompt to eight facts, four prior answers and at most 5,000 characters of structured résumé data. History citations carry the exact fact ID and revision. The second opinion check applies to historical citations. Opening a draft and accepting it into the answer form both check current ticket, question, assignment and cited facts. Staff must still approve an answer separately. A new worker attempt re-reads the approved library. There is no shared answer cache, model training or new schema.
+
+Run `node --import tsx scripts/eval-ai-apply-agents.ts` and `npx vitest run src/test/ai-apply-agents src/test/services/aiApplyStaffNotifications.postgres.test.ts`. To include the isolated database cases, set `AI_APPLY_PGLITE_PATH` to the local installation directory of `@electric-sql/pglite`. These cases create a disposable in-memory database.
+
 ## Answer verification (17 December 2026)
 
 Match experience only for the same tool and scope. Convert verified years to whole months or months to exact years without rounding. Respect offered choices and recheck the fact and revision at approval. The drafter can repair a résumé reference only for uniquely supported evidence in the selected résumé. Missing or conflicting evidence leaves the question for a person. No empty draft is offered.

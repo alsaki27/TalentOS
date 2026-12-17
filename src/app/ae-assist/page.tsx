@@ -334,7 +334,7 @@ export default function AeAssistPage() {
     </section>
     <section className={styles.section} aria-label="Answer-needed tickets">
       <div className={styles.heading}><h2>Answer needed</h2><span>{desk?.answerTickets.length ?? 0} open</span></div>
-      <p className={styles.help}>Answer from candidate-provided facts. Claim an unassigned ticket before answering; only managers and admins can save eligible global answers.</p>
+      <p className={styles.help}>The worker paused for a verified answer. Check the candidate’s information before approving. Claim any unassigned ticket first. Only managers and admins can save eligible global answers.</p>
       {desk && !desk.answerTickets.length && <p>No candidate answers are waiting.</p>}
       {desk?.answerTickets.map(ticket => <article className={styles.ticket} key={ticket.application_id}>
         <strong>{ticket.candidate_name}</strong>

@@ -5,8 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUserContext, requireCurrentUser, CANDIDATE_JOB_REVIEW_ROLES } from "@/lib/auth";
 import { query, queryOne } from "@/server/db/neon";
-import { AI_NOTICE_PREFIX, aiNoticeEntitySql, aiNoticeMembership, deliverAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
-import { candidateTeamEligibleSql } from "@/server/services/candidateApplicationTeam";
+import { AI_NOTICE_PREFIX, aiNoticeVisibleSql, aiNoticeMembership, deliverAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
 
 export const dynamic = "force-dynamic";
 
@@ -102,9 +101,7 @@ export async function GET(req: NextRequest) {
   const candidates = await aiNoticeMembership(userId);
   if (candidates.length) await deliverAiApplyStaffNotices({recipient:userId, candidates});
   // Reassignment and team-role changes hide even previously delivered candidate-specific notices.
-  const assignedNotice = candidates.length ? ` OR EXISTS (SELECT 1 FROM candidate_application_team t
-    JOIN profiles p ON p.user_id=t.user_id WHERE t.user_id=$1::text::uuid
-    AND notifications.entity_type=${aiNoticeEntitySql} AND ${candidateTeamEligibleSql("t","p")})` : "";
+  const assignedNotice = candidates.length ? ` OR (${aiNoticeVisibleSql})` : "";
   const conditions: string[] = ["user_id = $1",
     `(entity_type IS NULL OR left(entity_type,length($2::text))<>$2${assignedNotice})`];
   const values: any[] = [userId, AI_NOTICE_PREFIX];

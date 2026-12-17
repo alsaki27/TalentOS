@@ -42,12 +42,13 @@ const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.r
     AND j.is_active AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
     AND COALESCE(a.application_stage,a.ae_stage) = 'ready_for_application'`;
 
-async function ticketQuestions(applicationId: string) {
+async function ticketQuestions(applicationId: string, assignedTo?: string) {
   const run = await queryOne<{
     candidate_id: string; job_id: string; id: string; completed_at: string | Date;
     questions: string[]; choice_reports: unknown; screening_reported_at: string | Date | null;
     reason: "missing_required_answers" | "missing_verified_contact";
-  }>(currentBlock, [applicationId]);
+  }>(assignedTo ? `${currentBlock} AND a.assigned_to_user_id=$2::uuid` : currentBlock,
+    assignedTo ? [applicationId, assignedTo] : [applicationId]);
   if (!run || !Array.isArray(run.questions)) return null;
   const [profile, facts] = await Promise.all([loadApplicationFactProfile(run.candidate_id), listCandidateApplicationFacts(run.candidate_id)]);
   if (!profile) return null;
@@ -85,8 +86,8 @@ async function deriveTicketQuestions(
     pendingQuestionIndices: pendingEntries.map(entry => entry.rawIndex) };
 }
 
-export async function getAiTicketQuestions(applicationId: string) {
-  const data = await ticketQuestions(applicationId);
+export async function getAiTicketQuestions(applicationId: string, assignedTo?: string) {
+  const data = await ticketQuestions(applicationId, assignedTo);
   const choices = data?.choiceReports.filter(report => data.pending.includes(report.question)) ?? [];
   return { candidateId: data?.run.candidate_id ?? null, questions: data?.pending ?? [],
     ...(data && data.pending.length ? { questionIndices: data.pendingQuestionIndices } : {}),
@@ -96,17 +97,19 @@ export async function getAiTicketQuestions(applicationId: string) {
 }
 
 /** Return current answer-needed questions for many applications with bounded batch DB reads. */
-export async function getAiTicketQuestionsForApplications(applicationIds: readonly string[]) {
+export async function getAiTicketQuestionsForApplications(applicationIds: readonly string[], assignedTo?: string) {
   const ids = [...new Set(applicationIds.filter(id => typeof id === "string" && id.trim()))];
   if (!ids.length) return new Map<string, AiTicketQuestionsResult>();
-  const batchCurrentBlock = currentBlock.replace("WHERE a.id = $1", "WHERE a.id = ANY($1::uuid[])");
+  // Recheck ownership here in case a ticket moved between the desk list and the question read.
+  const batchCurrentBlock = currentBlock.replace("WHERE a.id = $1",
+    "WHERE a.id = ANY($1::uuid[])" + (assignedTo ? " AND a.assigned_to_user_id = $2::uuid" : ""));
   const runs = await query<{
     application_id: string; candidate_id: string; job_id: string; id: string; completed_at: string | Date;
     questions: string[]; choice_reports: unknown; screening_reported_at: string | Date | null;
     reason: "missing_required_answers" | "missing_verified_contact";
   }>(`${batchCurrentBlock.replace("SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,",
     "SELECT a.id AS application_id, a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,")}`,
-  [ids]);
+  assignedTo ? [ids, assignedTo] : [ids]);
   const results = new Map<string, AiTicketQuestionsResult>();
   if (!runs.length) return results;
 
@@ -173,10 +176,23 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
       answerValues,
     });
   }
-  const answerMatches = await getAnswerMatcherSuggestionsForBatch(matcherTasks);
-  for (const [applicationId, matches] of answerMatches) {
-    const ticket = results.get(applicationId);
-    if (ticket && matches.length) results.set(applicationId, { ...ticket, answerMatches: matches });
+  if (!matcherTasks.length) return results;
+  // Suggestions are optional. A slow provider can populate the existing run cache for
+  // the next desk refresh without delaying or removing the AE's answer form.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const answerMatches = await Promise.race([
+      getAnswerMatcherSuggestionsForBatch(matcherTasks),
+      new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 1500); }),
+    ]);
+    for (const [applicationId, matches] of answerMatches ?? []) {
+      const ticket = results.get(applicationId);
+      if (ticket && matches.length) results.set(applicationId, { ...ticket, answerMatches: matches });
+    }
+  } catch {
+    // Keep the already-authorized questions. Never infer an answer from an agent failure.
+  } finally {
+    clearTimeout(timer);
   }
   return results;
 }
@@ -194,12 +210,12 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
   matchIndex: number;
   sourceType: "candidate_fact" | "global_answer";
   sourceId: string;
-}, internalProvenance?: { sourceKind: "candidate_attested"; sourceRef: string }) {
+}, internalProvenance?: { sourceKind: "candidate_attested"; sourceRef: string }, requireAssignment = false) {
   if (internalProvenance && !/^candidate-reply:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(internalProvenance.sourceRef)) {
     throw new BrowserWorkerQueueError(400,"Candidate-attested provenance must bind one inbound message ID.");
   }
   if (!input || typeof input !== "object" || Array.isArray(input) ||
-      Object.keys(input).some(key => !["question", "valueType", "answer", "runId", "applyGlobally"].includes(key))) {
+      Object.keys(input).some(key => !["question", "valueType", "answer", "runId", "applyGlobally", "answerDraftId"].includes(key))) {
     throw new BrowserWorkerQueueError(400, "Provide a question and a typed answer.");
   }
   const body = input as Record<string, unknown>;
@@ -207,7 +223,12 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
     throw new BrowserWorkerQueueError(400, "Choose whether to reuse this answer for all candidates.");
   }
   const applyGlobally = body.applyGlobally === true;
-  const data = await ticketQuestions(applicationId);
+  const draftId = body.answerDraftId;
+  if (draftId !== undefined && (!isApplicationFactUuid(draftId) || !isApplicationFactUuid(body.runId) ||
+      applyGlobally || matchDecision || internalProvenance)) {
+    throw new BrowserWorkerQueueError(400, "Save a reviewed draft only for its candidate and current worker run.");
+  }
+  const data = await ticketQuestions(applicationId, requireAssignment ? actor : undefined);
   if (!data || typeof body.question !== "string" || !data.pending.includes(body.question)) {
     throw new BrowserWorkerQueueError(409, "This ticket no longer needs that answer. Refresh the ticket.");
   }
@@ -236,7 +257,19 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
     throw new BrowserWorkerQueueError(409, "Review this candidate’s conflicting or declined answers in Profile Overview.");
   }
   const previous = active[0];
-  const candidateSaveSql = `WITH ticket AS (${currentBlock}), latest AS (
+  // Recheck the AE under the application row lock. A reassignment between opening
+  // the form and saving must not write a fact or consume an agent suggestion.
+  const saveBlock = requireAssignment ? `${currentBlock} AND a.assigned_to_user_id=$13::uuid` : currentBlock;
+  // A draft may be open in an AE's browser when the cited approval changes.
+  // Revalidate the server-side sources in the same statement as the write.
+  const draftCheck = draftId ? ` AND EXISTS (
+    SELECT 1 FROM ai_apply_agent_suggestions s JOIN applications app ON app.id=s.application_id
+    WHERE app.id=a.id AND s.id=$22::uuid AND s.source_request_id=q.id
+      AND s.automation_id='ai_apply_answer_drafter' AND s.kind='answer_draft'
+      AND s.status='accepted' AND s.decided_by=$13::uuid AND s.payload->>'question'=$4
+      AND ${(await import("./aiApplyAgents/aiApplySuggestionDesk")).currentAnswerDraft}
+  )` : "";
+  const candidateSaveSql = `WITH ticket AS (${saveBlock}${draftCheck}), latest AS (
         SELECT DISTINCT ON (id) id, revision, review_state, disposition FROM candidate_application_facts
         WHERE candidate_id = $2 AND section <> $12 AND question_key = ANY($11::text[]) ORDER BY id, revision DESC
       ), active AS (SELECT * FROM latest WHERE review_state <> 'revoked'), candidate_insert AS (
@@ -259,7 +292,7 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
         ON CONFLICT (suggestion_id,match_index) DO NOTHING RETURNING suggestion_id
       ) SELECT id, false AS "globalApplied", false AS "globalConflict",
           EXISTS (SELECT FROM match_decision) AS "matchDecisionSaved" FROM candidate_insert`;
-  const globalSaveSql = `WITH ticket AS (${currentBlock}), latest AS (
+  const globalSaveSql = `WITH ticket AS (${saveBlock}), latest AS (
         SELECT DISTINCT ON (id) id, revision, review_state, disposition FROM candidate_application_facts
         WHERE candidate_id = $2 AND section <> $12 AND question_key = ANY($11::text[]) ORDER BY id, revision DESC
       ), active AS (SELECT * FROM latest WHERE review_state <> 'revoked'),
@@ -313,7 +346,7 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
     previous?.question ?? draft.question, previous?.section ?? draft.section];
   const matchParams = [matchDecision?.suggestionId ?? null, matchDecision?.matchIndex ?? null,
     matchDecision?.sourceType ?? null, matchDecision?.sourceId ?? null];
-  const candidateSaveParams = [...saveParams, ...matchParams, draft.sourceKind];
+  const candidateSaveParams = [...saveParams, ...matchParams, draft.sourceKind, ...(draftId ? [draftId] : [])];
   const globalSaveParams = [...saveParams, applicationQuestionKey(draft.question), ...matchParams, draft.sourceKind];
   const save = (queryText: string, params: unknown[]) => sql().transaction<{ id: string | null; globalApplied: boolean; globalConflict: boolean; matchDecisionSaved: boolean }[]>(tx => [
     tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0)) WHERE $2::boolean",

@@ -70,6 +70,7 @@ function matchedRequest(overrides: Record<string, unknown> = {}) {
 it("limits question reads to the assigned AE or a manager and exposes global permission", async () => {
   const assigned = await get();
   expect(assigned.status).toBe(200);
+  expect(mocks.getQuestions).toHaveBeenCalledWith(applicationId, assignedAe);
   expect(await assigned.json()).toMatchObject({ questions: ["Can work onsite?"], canApplyGlobally: false });
 
   mocks.requireCurrentUser.mockResolvedValueOnce(userContext(otherAe, "application_engineer"));
@@ -96,7 +97,7 @@ it("allows candidate-scoped answers for the assigned AE and reserves global reus
   const local = await post({ question: "Can work onsite?", valueType: "boolean", answer: true, applyGlobally: false });
   expect(local.status).toBe(200);
   expect(mocks.approve).toHaveBeenCalledWith(applicationId, assignedAe,
-    { question: "Can work onsite?", valueType: "boolean", answer: true, applyGlobally: false }, undefined);
+    { question: "Can work onsite?", valueType: "boolean", answer: true, applyGlobally: false }, undefined, undefined, true);
 
   mocks.requireCurrentUser.mockResolvedValueOnce(userContext(assignedAe, "application_engineer"));
   expect((await post({ question: "Can work onsite?", valueType: "boolean", answer: true, applyGlobally: true })).status).toBe(403);
@@ -106,6 +107,7 @@ it("allows candidate-scoped answers for the assigned AE and reserves global reus
   mocks.queryOne.mockResolvedValueOnce({ assigned_to_user_id: assignedAe });
   expect((await post({ question: "Can work onsite?", valueType: "boolean", answer: true, applyGlobally: true })).status).toBe(200);
   expect(mocks.approve).toHaveBeenCalledTimes(2);
+  expect(mocks.approve.mock.calls[1][5]).toBe(false);
 });
 
 it("accepts a matched-answer click only when its suggestion belongs to the same application, candidate, and matcher run", async () => {
@@ -117,7 +119,7 @@ it("accepts a matched-answer click only when its suggestion belongs to the same 
     [suggestion, applicationId, matcherRun]);
   expect(mocks.approve).toHaveBeenCalledWith(applicationId, assignedAe,
     { question: "Can work onsite?", valueType: "boolean", answer: true, runId: workerRun, applyGlobally: false },
-    { suggestionId: suggestion, matchIndex: 0, sourceType: "candidate_fact", sourceId: sourceFact });
+    { suggestionId: suggestion, matchIndex: 0, sourceType: "candidate_fact", sourceId: sourceFact }, undefined, true);
   expect(mocks.execute).toHaveBeenCalledWith(expect.stringContaining("status='accepted'"),
     [suggestion, applicationId, matcherRun, assignedAe]);
 });
@@ -129,7 +131,7 @@ it("allows the matcher agent run ID to differ from the worker run ID used to app
   expect(mocks.queryOne).toHaveBeenNthCalledWith(2, expect.any(String), [suggestion, applicationId, matcherRun]);
   expect(mocks.approve).toHaveBeenCalledWith(applicationId, assignedAe,
     { question: "Can work onsite?", valueType: "boolean", answer: true, runId: workerRun, applyGlobally: false },
-    { suggestionId: suggestion, matchIndex: 0, sourceType: "candidate_fact", sourceId: sourceFact });
+    { suggestionId: suggestion, matchIndex: 0, sourceType: "candidate_fact", sourceId: sourceFact }, undefined, true);
 });
 
 it.each([
@@ -149,7 +151,7 @@ it.each([
   if (status === 409) expect(mocks.approve).not.toHaveBeenCalled();
   else expect(mocks.approve).toHaveBeenCalledWith(applicationId, assignedAe,
     { question, valueType, answer, runId: workerRun, applyGlobally: false },
-    { suggestionId: suggestion, matchIndex: 0, sourceType: "candidate_fact", sourceId: sourceFact });
+    { suggestionId: suggestion, matchIndex: 0, sourceType: "candidate_fact", sourceId: sourceFact }, undefined, true);
 });
 
 it("rejects a client-substituted answer even when both matcher IDs are valid", async () => {

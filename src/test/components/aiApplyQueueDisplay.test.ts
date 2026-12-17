@@ -110,6 +110,7 @@ describe("AI queue staff details", () => {
   it.each([
     ["external_apply_jobsync_directapply", "LinkedIn directs applicants to JobSync DirectApply. Verify the employer’s application URL"],
     ["unsupported_open_control", "Open the job in the candidate’s signed-in browser and check where Apply leads"],
+    ["application_popup_blocked", "The worker could not safely close a popup."],
     ["external_apply_handshake_sign_in_required", "Handshake showed “Log in or sign up to apply”"],
     ["external_apply_handshake_account_page", "Brave opened Handshake’s “Log in or sign up” page."],
     ["apply_control_disabled", "Apply control was disabled"],
@@ -276,6 +277,7 @@ describe("AI queue staff details", () => {
     expect(html).toContain("Take over manually");
     expect(html).not.toContain("Sign-in completed");
     expect(aiApplyStaffHandoff("unsupported_open_control")).toBe("manual");
+    expect(aiApplyStaffHandoff("application_popup_blocked")).toBe("manual");
     expect(aiApplyStaffHandoff("unclassified_reason")).toBeNull();
   });
 

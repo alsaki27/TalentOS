@@ -60,7 +60,7 @@ export function GET(_request: Request, { params }: Params) {
     if (response) return response;
     checkTicket(params.id);
     const canApplyGlobally = await assertAnswerAccess(params.id, context.user.id, context.profile);
-    return NextResponse.json({ ...await getAiTicketQuestions(params.id), canApplyGlobally });
+    return NextResponse.json({ ...await getAiTicketQuestions(params.id, canApplyGlobally ? undefined : context.user.id), canApplyGlobally });
   });
 }
 
@@ -110,7 +110,7 @@ export function POST(request: Request, { params }: Params) {
       if (existingDecision || currentSuggestion.status !== "proposed") {
         throw new BrowserWorkerQueueError(409, "This answer suggestion is no longer available. Refresh the ticket.");
       }
-      const workerQuestions = await getAiTicketQuestions(params.id);
+      const workerQuestions = await getAiTicketQuestions(params.id, canApplyGlobally ? undefined : context.user.id);
       if (workerQuestions.runId !== body.runId || !workerQuestions.candidateId ||
           workerQuestions.questions[body.answerMatchIndex as number] !== body.question) {
         throw new BrowserWorkerQueueError(409, "This answer suggestion does not match the current worker question. Refresh the ticket.");
@@ -162,7 +162,7 @@ export function POST(request: Request, { params }: Params) {
       result = await approveAiTicketAnswer(params.id, context.user.id, answerInput,
         matchSuggestionId && matchIndex !== null && matchSourceType && matchSourceId
           ? { suggestionId: matchSuggestionId, matchIndex, sourceType: matchSourceType, sourceId: matchSourceId }
-          : undefined);
+          : undefined, undefined, !canApplyGlobally);
     } catch (error) {
       if (matchSuggestionId && matchIndex !== null) {
         const savedDecision = await queryOne<{ decided_by: string }>(
