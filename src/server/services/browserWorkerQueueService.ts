@@ -404,6 +404,7 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
   await assertPortalPlaybookSchemaReady();
   if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
   const credential = workerHash(request);
+  await refreshAutomationSnapshot();
   const { profiles, timeZone, acceptingClaims, nextOpenAt } = queueObject(input,
     ["profiles", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
   portalPlaybookSupport(input);
