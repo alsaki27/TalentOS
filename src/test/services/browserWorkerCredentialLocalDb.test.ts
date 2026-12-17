@@ -4,15 +4,17 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { pruneEmployerCredentialHistorySql } from "@/server/services/employerCredentialHistory";
 
-const workerServiceDb = vi.hoisted(() => ({ client: null as any, job: null as any }));
+const workerServiceDb = vi.hoisted(() => ({ client: null as any, job: null as any, failLegacyMirror: false, failPrune: false }));
 vi.mock("@/server/db/neon", () => ({
   query: async (text: string, params: unknown[] = []) => {
+    if (workerServiceDb.failPrune && text.includes("WITH ranked AS")) throw new Error("synthetic credential prune failure");
     const result = await workerServiceDb.client.query(text, params);
     return result.rows;
   },
   queryOne: async (text: string, params: unknown[] = []) => {
     if (text.includes("information_schema.columns")) return { ready: true };
     if (text.includes("FROM browser_worker_queue_jobs q")) return workerServiceDb.job;
+    if (workerServiceDb.failLegacyMirror && text.includes("ledger_event")) throw new Error("synthetic legacy mirror failure");
     const result = await workerServiceDb.client.query(text, params);
     return result.rows[0] ?? null;
   },
@@ -177,8 +179,23 @@ suite("employer credential migration on disposable local Postgres", () => {
       WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test' AND source='worker_signup'
         AND encrypted_password=$2`, [ticket.candidate, `enc:${Buffer.from(successfulRetryPassword).toString("base64url")}`]);
 
+    const earlierApplication = randomUUID(), earlierRequest = randomUUID();
+    await db.query("INSERT INTO applications VALUES($1)", [earlierApplication]);
+    await db.query("INSERT INTO browser_worker_queue_jobs VALUES($1)", [earlierRequest]);
+    await db.query(`INSERT INTO candidate_employer_credential_versions
+      (candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,
+       created_by_worker_id,worker_request_id,idempotency_key,created_at)
+      VALUES($1,$2,'https://jobs.example.test','candidate@example.test','enc:other-ticket-password',
+        'worker_signup','pending',$3,$4,$5,now()-interval '2 minutes')`,
+      [ticket.candidate,earlierApplication,ticket.worker,earlierRequest,randomUUID()]);
+
     const unrelated = await createTicket();
     await saveForTicket(unrelated, "synthetic-other-candidate-password", false);
+    await db.query(`INSERT INTO candidate_employer_credential_versions
+      (candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,
+       created_by_worker_id,worker_request_id,idempotency_key)
+      VALUES($1,$2,'https://jobs.example.test','other-email@example.test','enc:other-email-password',
+        'worker_signup','pending',$3,$4,$5)`, [ticket.candidate,ticket.application,ticket.worker,ticket.request,randomUUID()]);
     await db.query(`INSERT INTO candidate_employer_credential_versions
       (candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,
        created_by_worker_id,worker_request_id,idempotency_key)
@@ -191,12 +208,17 @@ suite("employer credential migration on disposable local Postgres", () => {
       WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test' AND source='worker_signup'
       ORDER BY created_at,id`, [ticket.candidate]);
     expect(versions.rows).toEqual([
+      { encrypted_password: "enc:other-ticket-password", state: "superseded" },
       { encrypted_password: `enc:${Buffer.from(firstRejectedPassword).toString("base64url")}`, state: "superseded" },
       { encrypted_password: `enc:${Buffer.from(successfulRetryPassword).toString("base64url")}`, state: "confirmed" },
     ]);
     const unrelatedCandidate = await db.query(`SELECT state FROM candidate_employer_credential_versions
       WHERE candidate_id=$1 AND source='worker_signup'`, [unrelated.candidate]);
     expect(unrelatedCandidate.rows).toEqual([{ state: "pending" }]);
+    const unrelatedEmail = await db.query(`SELECT state FROM candidate_employer_credential_versions
+      WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test' AND login_email='other-email@example.test'
+        AND source='worker_signup'`, [ticket.candidate]);
+    expect(unrelatedEmail.rows).toEqual([{ state: "pending" }]);
     const unrelatedSite = await db.query(`SELECT state FROM candidate_employer_credential_versions
       WHERE candidate_id=$1 AND portal_origin='https://other.example.test' AND source='worker_signup'`, [ticket.candidate]);
     expect(unrelatedSite.rows).toEqual([{ state: "pending" }]);
@@ -249,5 +271,71 @@ suite("employer credential migration on disposable local Postgres", () => {
       WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test'`,[ticket.candidate]);
     expect(versions.rows).toHaveLength(1);
     expect(versions.rows[0].state).toBe("confirmed");
+  });
+
+  it("keeps confirmed version lookup safe and repairs the legacy mirror after a mirror failure", async () => {
+    const ticket = await createTicket();
+    await saveForTicket(ticket,"synthetic-stale-password",false);
+    await db.query(`UPDATE candidate_employer_credential_versions SET created_at=now()-interval '1 minute'
+      WHERE candidate_id=$1 AND source='worker_signup'`,[ticket.candidate]);
+    await saveForTicket(ticket,"synthetic-current-password",false);
+    await db.query(`UPDATE candidate_employer_credential_versions SET created_at=now()
+      WHERE candidate_id=$1 AND source='worker_signup' AND encrypted_password=$2`,
+      [ticket.candidate,`enc:${Buffer.from("synthetic-current-password").toString("base64url")}`]);
+    await db.query(`INSERT INTO candidate_employer_credential_versions
+      (candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,
+       created_by_worker_id,worker_request_id,idempotency_key)
+      VALUES($1,$2,'https://jobs.example.test','candidate@example.test',$6,
+        'ae_signup','pending',$3,$4,$5)`,[ticket.candidate,ticket.application,ticket.worker,ticket.request,randomUUID(),
+          `enc:${Buffer.from("synthetic-current-password").toString("base64url")}`]);
+
+    workerServiceDb.failLegacyMirror=true;
+    await expect(saveForTicket(ticket,"synthetic-current-password",true)).rejects.toThrow("synthetic legacy mirror failure");
+    workerServiceDb.failLegacyMirror=false;
+
+    const states=await db.query(`SELECT source,encrypted_password,state FROM candidate_employer_credential_versions
+      WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test' ORDER BY source,created_at`,[ticket.candidate]);
+    expect(states.rows).toEqual([
+      { source:"ae_signup",encrypted_password:`enc:${Buffer.from("synthetic-current-password").toString("base64url")}`,state:"confirmed" },
+      { source:"worker_signup",encrypted_password:`enc:${Buffer.from("synthetic-stale-password").toString("base64url")}`,state:"superseded" },
+      { source:"worker_signup",encrypted_password:`enc:${Buffer.from("synthetic-current-password").toString("base64url")}`,state:"confirmed" },
+    ]);
+
+    const request = new Request("https://talentos.example.test/credential", { headers: {
+      Authorization: `Bearer tbwq_${"a".repeat(64)}`, "X-Browser-Worker-Lease": `tblq_${"b".repeat(64)}`,
+    } });
+    const lookup=await getBrowserWorkerCredential(request,ticket.request,"https://jobs.example.test");
+    expect(lookup.credential).toMatchObject({ password:"synthetic-current-password",state:"confirmed",accountCreated:true });
+
+    await expect(saveForTicket(ticket,"synthetic-current-password",true)).resolves.toEqual({ saved:true,state:"confirmed",accountCreated:true });
+    const legacy=await db.query("SELECT encrypted_password,state FROM candidate_employer_credentials WHERE candidate_id=$1",[ticket.candidate]);
+    expect(legacy.rows).toEqual([{ encrypted_password:`enc:${Buffer.from("synthetic-current-password").toString("base64url")}`,state:"confirmed" }]);
+    const pending=await db.query(`SELECT count(*)::int AS n FROM candidate_employer_credential_versions
+      WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test' AND state='pending'`,[ticket.candidate]);
+    expect(pending.rows[0].n).toBe(0);
+  });
+
+  it("keeps version and mirror confirmation safe and retries pruning after a prune failure", async () => {
+    const ticket=await createTicket();
+    await saveForTicket(ticket,"synthetic-prune-retry-password",false);
+    workerServiceDb.failPrune=true;
+    await expect(saveForTicket(ticket,"synthetic-prune-retry-password",true)).rejects.toThrow("synthetic credential prune failure");
+    workerServiceDb.failPrune=false;
+
+    const version=await db.query(`SELECT state FROM candidate_employer_credential_versions
+      WHERE candidate_id=$1 AND source='worker_signup'`,[ticket.candidate]);
+    expect(version.rows).toEqual([{state:"confirmed"}]);
+    const mirror=await db.query("SELECT state FROM candidate_employer_credentials WHERE candidate_id=$1",[ticket.candidate]);
+    expect(mirror.rows).toEqual([{state:"confirmed"}]);
+
+    const request=new Request("https://talentos.example.test/credential",{headers:{
+      Authorization:`Bearer tbwq_${"a".repeat(64)}`,"X-Browser-Worker-Lease":`tblq_${"b".repeat(64)}`,
+    }});
+    const lookup=await getBrowserWorkerCredential(request,ticket.request,"https://jobs.example.test");
+    expect(lookup.credential).toMatchObject({password:"synthetic-prune-retry-password",state:"confirmed",accountCreated:true});
+    await expect(saveForTicket(ticket,"synthetic-prune-retry-password",true)).resolves.toEqual({saved:true,state:"confirmed",accountCreated:true});
+    const pending=await db.query(`SELECT count(*)::int AS n FROM candidate_employer_credential_versions
+      WHERE candidate_id=$1 AND portal_origin='https://jobs.example.test' AND state='pending'`,[ticket.candidate]);
+    expect(pending.rows[0].n).toBe(0);
   });
 });

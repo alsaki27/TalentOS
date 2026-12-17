@@ -13,11 +13,13 @@ import { getBrowserWorkerCredential, saveBrowserWorkerCredential } from "@/serve
 const requestId = "10000000-0000-4000-8000-000000000001";
 const candidateId = "10000000-0000-4000-8000-000000000002";
 const workerId = "10000000-0000-4000-8000-000000000003";
+const applicationId = "10000000-0000-4000-8000-000000000004";
 const workerRequest = new Request("https://talentos.test/credential", { headers: {
   Authorization: `Bearer tbwq_${"a".repeat(64)}`, "X-Browser-Worker-Lease": `tblq_${"b".repeat(64)}`,
 } });
 const leasedJob = { id: requestId, candidate_id: candidateId, worker_id: workerId, queue_lane: "ai_apply",
-  lease_expires_at: new Date(Date.now()+60_000).toISOString(), job_url: "https://jobs.example.test/role", job_version: "a".repeat(64) };
+  application_id: applicationId, lease_expires_at: new Date(Date.now()+60_000).toISOString(),
+  job_url: "https://jobs.example.test/role", job_version: "a".repeat(64) };
 
 describe("browser worker employer credentials", () => {
   beforeEach(() => {
@@ -97,14 +99,21 @@ describe("browser worker employer credentials", () => {
     await saveBrowserWorkerCredential(workerRequest, requestId, {
       portalOrigin: "https://jobs.example.test", loginEmail: "candidate@example.test", password: "synthetic-password", signupConfirmed: true,
     });
-    const supersession = db.query.mock.calls.find(([sql]) => String(sql).includes("state='superseded'"));
+    const supersession = db.queryOne.mock.calls.find(([sql]) => String(sql).includes("state='superseded'"));
     expect(supersession).toBeTruthy();
-    expect(String(supersession?.[0])).toContain("candidate_id=$1::uuid");
-    expect(String(supersession?.[0])).toContain("portal_origin=$2");
-    expect(String(supersession?.[0])).toContain("source='worker_signup'");
-    expect(String(supersession?.[0])).toContain("id<>$3::uuid");
-    expect(String(supersession?.[0])).toContain("credential_invalidated");
-    expect(supersession?.[1]?.slice(0, 3)).toEqual([candidateId, "https://jobs.example.test", requestId]);
+    const supersessionSql = String(supersession?.[0]);
+    const supersededClause = supersessionSql.split("), superseded_worker AS (")[1]?.split("), ae_audit")[0] ?? "";
+    expect(supersededClause).toContain("v.candidate_id=$1::uuid");
+    expect(supersededClause).toContain("v.portal_origin=$3");
+    expect(supersededClause).toContain("v.login_email=$4");
+    expect(supersededClause).toContain("v.source='worker_signup'");
+    expect(supersededClause).toContain("v.state='pending'");
+    expect(supersessionSql).toContain("credential_invalidated");
+    expect(supersessionSql).toMatch(/id\s*<>\s*\(SELECT id FROM latest\)/i);
+    expect(supersededClause).not.toMatch(/AND\s+v\.application_id\s*=/i);
+    expect(supersession?.[1]).toEqual([
+      candidateId, applicationId, "https://jobs.example.test", "candidate@example.test", workerId, requestId,
+    ]);
   });
 
   it("promotes both pending AE and worker versions before mirroring and pruning a confirmed credential", async () => {
@@ -121,6 +130,14 @@ describe("browser worker employer credentials", () => {
     expect(result).toEqual({ saved: true, state: "confirmed", accountCreated: true });
     expect(db.queryOne.mock.calls.some(([sql]) => String(sql).includes("source IN ('ae_signup','ae_reset','ae_login')"))).toBe(true);
     expect(db.queryOne.mock.calls.some(([sql]) => String(sql).includes("source='worker_signup'"))).toBe(true);
+    const versionPromotionCalls = db.queryOne.mock.calls.filter(([sql]) => String(sql).includes("credential_promoted"));
+    expect(versionPromotionCalls).toHaveLength(1);
+    expect(String(versionPromotionCalls[0][0])).toContain("source IN ('ae_signup','ae_reset','ae_login')");
+    expect(String(versionPromotionCalls[0][0])).toContain("source='worker_signup'");
+    expect(String(versionPromotionCalls[0][0])).toContain("credential_invalidated");
+    expect(String(versionPromotionCalls[0][0])).toContain("WITH pending_ae AS MATERIALIZED");
+    expect(String(versionPromotionCalls[0][0])).toContain("promoted_worker AS");
+    expect(db.queryOne.mock.calls.filter(([sql]) => String(sql).includes("candidate_employer_credential_version_events")).length).toBe(1);
     expect(db.queryOne.mock.calls.some(([sql]) => String(sql).includes("ledger_event"))).toBe(true);
     expect(db.query.mock.calls.some(([sql]) => String(sql).includes("WITH ranked AS"))).toBe(true);
   });

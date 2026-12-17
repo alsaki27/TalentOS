@@ -783,56 +783,49 @@ export async function saveBrowserWorkerCredential(request: Request, requestId: u
     if (job.queue_lane !== "ai_apply") throw new BrowserWorkerQueueError(403, "Credentials are limited to AI Apply tickets");
     if (new URL(job.job_url).origin !== portalOrigin) throw new BrowserWorkerQueueError(403, "Credential site does not match this leased ticket");
     if (body.signupConfirmed) {
+      // All version transitions and their audits commit as one statement.
+      // The legacy mirror/prune follow separately; version records remain the
+      // source of truth, so a mirror failure is safe and retryable.
       await queryOne<{ id: string }>(
-        `WITH changed AS (
-           UPDATE candidate_employer_credential_versions SET state='confirmed',confirmed_at=now()
+        `WITH pending_ae AS MATERIALIZED (
+           SELECT id,candidate_id,application_id FROM candidate_employer_credential_versions
             WHERE candidate_id=$1::uuid AND application_id=$2::uuid AND portal_origin=$3
               AND login_email=$4 AND source IN ('ae_signup','ae_reset','ae_login') AND state='pending'
-            RETURNING id,candidate_id,application_id
-         ), audit AS (
+            FOR UPDATE
+         ), promoted_ae AS (
+           UPDATE candidate_employer_credential_versions v SET state='confirmed',confirmed_at=now()
+            FROM pending_ae p WHERE v.id=p.id
+            RETURNING v.id,v.candidate_id,v.application_id
+         ), latest AS MATERIALIZED (
+           SELECT id FROM candidate_employer_credential_versions
+            WHERE candidate_id=$1::uuid AND application_id=$2::uuid AND portal_origin=$3
+              AND login_email=$4 AND source='worker_signup' AND state='pending'
+            ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE
+         ), promoted_worker AS (
+           UPDATE candidate_employer_credential_versions v SET state='confirmed',confirmed_at=now()
+            FROM latest l WHERE v.id=l.id
+            RETURNING v.id,v.candidate_id,v.application_id
+         ), superseded_worker AS (
+           UPDATE candidate_employer_credential_versions v SET state='superseded'
+            WHERE v.candidate_id=$1::uuid AND v.portal_origin=$3 AND v.login_email=$4
+              AND v.source='worker_signup' AND v.state='pending'
+              AND v.id<>(SELECT id FROM latest) AND EXISTS(SELECT 1 FROM latest)
+            RETURNING v.id,v.candidate_id,v.application_id
+         ), ae_audit AS (
            INSERT INTO candidate_employer_credential_version_events
              (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
-           SELECT id,candidate_id,application_id,$5::uuid,$6::uuid,'credential_promoted' FROM changed
-         ) SELECT id FROM changed LIMIT 1`,
+           SELECT id,candidate_id,application_id,$5::uuid,$6::uuid,'credential_promoted' FROM promoted_ae
+         ), worker_audit AS (
+           INSERT INTO candidate_employer_credential_version_events
+             (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
+           SELECT id,candidate_id,application_id,$5::uuid,$6::uuid,'credential_promoted' FROM promoted_worker
+         ), superseded_audit AS (
+           INSERT INTO candidate_employer_credential_version_events
+             (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
+           SELECT id,candidate_id,application_id,$5::uuid,$6::uuid,'credential_invalidated' FROM superseded_worker
+         ) SELECT id FROM promoted_worker UNION ALL SELECT id FROM promoted_ae LIMIT 1`,
         [job.candidate_id,job.application_id,portalOrigin,loginEmail,job.worker_id,job.id],
       );
-      const promotedWorkerCredential = await queryOne<{ id: string }>(
-        `WITH changed AS (
-           UPDATE candidate_employer_credential_versions SET state='confirmed',confirmed_at=now()
-            WHERE id=(
-              SELECT id FROM candidate_employer_credential_versions
-               WHERE candidate_id=$1::uuid AND application_id=$2::uuid AND portal_origin=$3
-                 AND login_email=$4 AND source='worker_signup' AND state='pending'
-               ORDER BY created_at DESC,id DESC LIMIT 1
-            )
-            RETURNING id,candidate_id,application_id
-         ), audit AS (
-           INSERT INTO candidate_employer_credential_version_events
-             (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
-           SELECT id,candidate_id,application_id,$5::uuid,$6::uuid,'credential_promoted' FROM changed
-         ) SELECT id FROM changed LIMIT 1`,
-         [job.candidate_id,job.application_id,portalOrigin,loginEmail,job.worker_id,job.id],
-      );
-      if (promotedWorkerCredential) {
-        // Credentials belong to a candidate and portal, not one ticket. Once a
-        // worker signup version is verified, retire every older pending worker
-        // attempt for this candidate/site so it cannot outrank the confirmed
-        // password during a later read. Keep the encrypted version and audit it.
-        await query(
-          `WITH changed AS (
-             UPDATE candidate_employer_credential_versions SET state='superseded'
-              WHERE candidate_id=$1::uuid AND portal_origin=$2 AND source='worker_signup'
-                AND state='pending' AND id<>$3::uuid
-              RETURNING id,candidate_id,application_id
-           ), audited AS (
-             INSERT INTO candidate_employer_credential_version_events
-               (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
-             SELECT id,candidate_id,application_id,$4::uuid,$5::uuid,'credential_invalidated' FROM changed
-             RETURNING version_id
-           ) SELECT version_id FROM audited`,
-          [job.candidate_id,portalOrigin,promotedWorkerCredential.id,job.worker_id,job.id],
-        );
-      }
     } else {
       const version = await queryOne<{ id: string; state: "pending" | "confirmed" }>(
         `WITH saved AS (
