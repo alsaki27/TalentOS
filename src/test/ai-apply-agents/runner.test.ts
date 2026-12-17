@@ -97,6 +97,36 @@ describe("runAiApplyAgent", () => {
     expect(mocks.recordSuggestion).toHaveBeenCalledWith(expect.objectContaining({ candidateId: "candidate-1", payload: { answer: "approved fact" } }));
   });
 
+  it("keeps only whitelisted source fields so a draft can be reviewed with citations", async () => {
+    mocks.getSetting.mockResolvedValue({ mode: "suggest", auto_min_confidence: 0.95 });
+    const source = { type: "resume", ref: "resume_summary", quote: "React" };
+    await runAiApplyAgent({
+      ...opts, automationId: "ai_apply_answer_drafter", suggestionKind: "answer_draft",
+      suggestionPayload: () => ({ sources: [{ ...source, arbitrary: "discard" }, { type: "web", ref: "x", quote: "ignore" }] }),
+      evidence: () => ({ sources: [source] }),
+    });
+    expect(mocks.recordSuggestion).toHaveBeenCalledWith(expect.objectContaining({
+      payload: { sources: [source] }, evidence: { sources: [source] },
+    }));
+  });
+
+  it("stores all guarded Review checks without extra fields or invalid actions", async () => {
+    mocks.getSetting.mockResolvedValue({ mode: "suggest", auto_min_confidence: null });
+    const checks = Array.from({ length: 73 }, (_, index) => ({
+      itemKey: "fact:" + index, displayedLabel: index ? "Field" : null, status: "missing", note: "Double check.",
+    }));
+    await runAiApplyAgent({
+      ...opts, automationId: "ai_apply_review_checker", suggestionKind: "review_checklist",
+      suggestionPayload: () => ({ checks: [
+        ...checks.map(check => ({ ...check, value: "Private information" })),
+        { ...checks[0], status: "submit" }, { ...checks[0], note: "x".repeat(301) },
+      ], overall: "check_first" }),
+    });
+    expect(mocks.recordSuggestion).toHaveBeenCalledWith(expect.objectContaining({
+      payload: { checks, overall: "check_first" },
+    }));
+  });
+
   it("preserves bounded reply-parser answer objects for the AE review card", async () => {
     mocks.getSetting.mockResolvedValue({ automation_id: "ai_apply_fact_reply_parser", mode: "suggest", auto_min_confidence: 0.95 });
     const answer = { questionKey: "worker-question-0", value: "Eastern time", valueKind: "text",

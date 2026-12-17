@@ -28,6 +28,8 @@ function applyHyperdrive(env) {
 }
 
 function applyRuntimeSecrets(env) {
+  // The answer rollout does not authorize unrelated queued agents or mail.
+  process.env.TALENTOS_OUTBOX_SCOPE = typeof TALENTOS_OUTBOX_POLICY === "undefined" ? "answers" : TALENTOS_OUTBOX_POLICY;
   applyNavigatorRuntime(env, typeof TALENTOS_MATCHING_POLICY === "undefined" ? "" : TALENTOS_MATCHING_POLICY);
   const runtimeJwtSecret =
     env?.JWT_SECRET ??

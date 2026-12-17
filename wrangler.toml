@@ -71,6 +71,8 @@ AI_APPLY_PILOT_SOURCE = "database"
 [define]
 # Build-time approval for verified suggestions. The runtime pause always wins.
 TALENTOS_MATCHING_POLICY = '"suggest-3x5"'
+# Restrict the dispatcher independently of each agent's saved mode.
+TALENTOS_OUTBOX_POLICY = '"answers"'
 
 [limits]
 cpu_ms = 30_000

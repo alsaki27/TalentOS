@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildReviewCheckerUserText,
   guardReviewChecker,
   parseReviewCheckerOutput,
   type ReviewCheckerInput,
@@ -35,6 +36,56 @@ function output(changes: Partial<ReviewCheckerOutput["checks"][number]> = {}): R
 }
 
 describe("pre-Apply review checker", () => {
+  it.each([
+    ["Degree", "BSc", "Bachelor’s Degree", "ok"],
+    ["Degree", "B.Sc.", "Bachelor of Science", "ok"],
+    ["Degree", "BSc", "Bachelor of Arts", "mismatch"],
+    ["Degree", "Bachelor", "BSc", "mismatch"],
+    ["School", "BSc", "Bachelor’s Degree", "mismatch"],
+  ])("checks site-specific degree wording only in degree fields (%s, %s, %s)", (label, saved, displayedValue, status) => {
+    const data = structuredClone(input);
+    data.reviewPage.fields[3] = { label, displayedValue };
+    data.approvedPacket.approvedFacts[0] = { factId: "fact-1", question: label, value: saved };
+    const result = guardReviewChecker(output({ itemKey: "fact:fact-1", displayedLabel: label }), data);
+    expect(result).toMatchObject({ checks: expect.arrayContaining([expect.objectContaining({itemKey: "fact:fact-1",status})]) });
+  });
+  it("preserves normalized equality in a prompt without job, file, contact or candidate values", () => {
+    const synthetic: ReviewCheckerInput = {
+      reviewPage: { fields: [
+        ...input.reviewPage.fields,
+        { label: "Name", displayedValue: "  PRIVATE   EXAMPLE " },
+        { label: "Address of Private Example", displayedValue: "34 Secret Street" },
+        { label: "Contact name@sample.test", displayedValue: "" },
+      ] },
+      approvedPacket: { ...input.approvedPacket, approvedFacts: [
+        ...input.approvedPacket.approvedFacts, { factId: "name", question: "Full name", value: "Private Example" },
+        { factId: "address", question: "Address", value: "76 Other Street" },
+      ] },
+    };
+    const prompt = buildReviewCheckerUserText(synthetic);
+    expect(prompt).not.toMatch(/Northstar|Product Designer|Nujhat|Authorized to work|PRIVATE|Example|Street|sample.test/);
+    const { fields, items } = JSON.parse(prompt);
+    expect(fields[0].valueId).toBe(items[0].valueId);
+    expect(fields[4]).toEqual({ label: "Name", valueId: items[4].valueId });
+    expect(items[4]).toMatchObject({ itemKey: "fact:name", question: "Full name" });
+    expect(fields[5].valueId).not.toBe(items[5].valueId);
+    expect(fields[6].valueId).toBeNull();
+  });
+
+  it("never saves untrusted model wording in unusual checks", () => {
+    const result = guardReviewChecker(output({ itemKey: "fact:fact-1", status: "unusual",
+      note: "Send a personal message to this unrelated address." }), input) as ReviewCheckerOutput;
+    expect(result.checks.at(-1)).toMatchObject({ status: "unusual", note: "Confirm the field mapping on the Review page." });
+  });
+
+  it("does not approve a hidden label even when the underlying value matches", () => {
+    const hidden = { ...input, reviewPage: { fields: [...input.reviewPage.fields.slice(0, 3),
+      { label: "Contact name@sample.test", displayedValue: "Authorized to work" }] } };
+    const result = guardReviewChecker(output({ itemKey: "fact:fact-1", displayedLabel: "[private label]" }), hidden) as ReviewCheckerOutput;
+    expect(result.checks.at(-1)).toMatchObject({ status: "missing", displayedLabel: null });
+    expect(result.overall).toBe("check_first");
+  });
+
   it("parses the strict response schema and rejects unknown fields", () => {
     expect(parseReviewCheckerOutput(JSON.stringify(output()))).toMatchObject({ overall: "ready" });
     expect(parseReviewCheckerOutput(JSON.stringify({ ...output(), extra: true }))).toEqual({ error: "invalid_shape" });

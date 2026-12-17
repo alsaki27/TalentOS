@@ -22,6 +22,7 @@ import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePd
 import { readApprovedResumePdf } from "./approvedResumePdfDownload";
 import { recoverableStudioPdfSql } from "./approvedStudioPdfRecovery";
 import { getApprovedApplicationAnswers } from "./candidateApplicationFactsService";
+import { withPreparationEvidence, type PreparationEvidence } from "./preparationEvidence";
 import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
@@ -1041,6 +1042,47 @@ export function getBrowserQueueArtifact(request: Request, value: unknown) {
   });
 }
 
+// The worker and the answer agents must resolve the same evidence, even on
+// different isolates. Never use the candidate's primary/latest résumé or a
+// cached ticket context. BOUND_JOINS pins the selected approved version; the
+// binding predicate also checks the export ID, byte length, hash and revision.
+export async function getBoundPreparationAnswers(
+  requestId: string, applicationId: string, candidateId: string, jobId: string,
+  status: "leased" | "needs_human",
+) {
+  const state = status === "leased"
+    ? "q.status = 'leased' AND q.lease_expires_at > now()"
+    : `q.status = 'needs_human' AND q.result->>'status' = 'needs_human'
+       AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
+       AND q.id = (SELECT latest.id FROM browser_worker_queue_jobs latest
+          WHERE latest.application_id = q.application_id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)`;
+  const [source, approved] = await Promise.all([
+    queryOne<PreparationEvidence>(
+      `SELECT q.resume_version_id AS "resumeVersionId", q.content_sha256 AS "pdfHash",
+        jsonb_build_object(
+          'current_location', to_jsonb(c)->'current_location', 'timezone', to_jsonb(c)->'timezone',
+          'target_roles', to_jsonb(c)->'target_roles', 'target_industries', to_jsonb(c)->'target_industries',
+          'preferred_locations', to_jsonb(c)->'preferred_locations', 'location_preference', to_jsonb(c)->'location_preference',
+          'work_mode_preference', to_jsonb(c)->'work_mode_preference', 'verified_skills', to_jsonb(c)->'verified_skills'
+        ) AS profile, to_jsonb(v)->'content' AS resume
+       FROM browser_worker_queue_jobs q ${BOUND_JOINS}
+       WHERE q.id=$1::uuid AND q.application_id=$2::uuid AND q.candidate_id=$3::uuid AND q.job_id=$4::uuid
+         AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation'
+         AND q.browser_policy->>'portal' <> 'linkedin' AND ${state} AND ${browserQueueBoundSql()}`,
+      [requestId, applicationId, candidateId, jobId],
+    ),
+    getApprovedApplicationAnswers(candidateId, jobId),
+  ]);
+  if (!source || !UUID.test(source.resumeVersionId) || !/^[a-f0-9]{64}$/.test(source.pdfHash)) {
+    throw new BrowserWorkerQueueError(409, "The approved preparation evidence is no longer current");
+  }
+  return withPreparationEvidence(approved, source, { applicationId, candidateId, jobId });
+}
+
+export function getPreparationAnswers(job: JobClaim) {
+  return getBoundPreparationAnswers(job.id, job.application_id, job.candidate_id, job.job_id, "leased");
+}
+
 export function getBrowserQueueFacts(request: Request, value: unknown) {
   return withQueueLease(request, value, async job => {
     const config = job.queue_lane === "ai_apply" ? submissionProvider() : null;
@@ -1049,6 +1091,9 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
       const snapshot = await resolveBrowserSubmissionFacts(job.candidate_id, job.job_id);
       if (!snapshot) throw new BrowserWorkerQueueError(409, "Candidate answers changed while preparing the ticket");
       return { ...snapshot.facts, browserSubmission: { factsDigest: snapshot.factsDigest } };
+    }
+    if (browser && "kind" in browser && browser.kind === "ats_preparation" && browser.portal !== "linkedin") {
+      return getPreparationAnswers(job);
     }
     if (!config || job.browser_policy) return getApprovedApplicationAnswers(job.candidate_id, job.job_id);
     const readDigest = () => queryOne<{ digest: string }>(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guardAnswerMatches, parseAnswerMatcherOutput, answerMatcherInputHash, type AnswerMatcherInput, type AnswerMatcherOutput } from "@/lib/ai/ai-apply-agents/answerMatcher";
+import { buildAnswerMatcherUserText, guardAnswerMatches, parseAnswerMatcherOutput, answerMatcherInputHash, type AnswerMatcherInput, type AnswerMatcherOutput } from "@/lib/ai/ai-apply-agents/answerMatcher";
 
 const input: AnswerMatcherInput = {
   questions: [{ question: "Can you work evenings?", options: ["Yes", "No"] }],
@@ -13,6 +13,17 @@ function output(match: Partial<AnswerMatcherOutput["matches"][number]>): AnswerM
 }
 
 describe("answer matcher code guard", () => {
+  it("gives the model only references and redacted questions, keeping values for local guards", () => {
+    const id = "10000000-0000-4000-8000-000000000001";
+    const text = buildAnswerMatcherUserText({ ...input,
+      facts: [{ id, question: "Contact example@invalid.test", revision: 2, valueKind: "text", value: "Private Candidate" }],
+      questions: [{ question: "Call 555-222-0100", options: ["https://private.test/path", "No"] }],
+    });
+    expect(text).not.toMatch(/Private Candidate|invalid.test|555-222|private.test/);
+    expect(JSON.parse(text).facts).toEqual([{ id, question: "Contact [redacted email]", valueKind: "text" }]);
+    expect(JSON.parse(text).questions[0].options[1]).toBe("No");
+  });
+
   it.each([
     "What is your full name?",
     "Are you legally authorized to work in the United States?",

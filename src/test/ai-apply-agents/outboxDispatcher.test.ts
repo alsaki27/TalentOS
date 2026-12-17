@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { subscribedAgents } from "@/server/services/aiApplyAgents/subscriptions";
 
 const mocks = vi.hoisted(() => ({ execute: vi.fn(), query: vi.fn(), sql: vi.fn() }));
 vi.mock("@/server/db/neon", () => ({ execute: mocks.execute, query: mocks.query, sql: mocks.sql }));
@@ -25,7 +26,24 @@ describe("AI Apply outbox dispatcher", () => {
     const tx = { query: vi.fn((text: string, params?: unknown[]) => Promise.resolve({ text, params })) };
     mocks.sql.mockReturnValue({ transaction: (callback: (tx: typeof tx) => unknown[]) => Promise.resolve(callback(tx)) });
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+  it("limits event subscriptions, claims and housekeeping to the answer rollout", async () => {
+    vi.stubEnv("TALENTOS_OUTBOX_SCOPE", "answers");
+    expect(subscribedAgents("worker_result_stored")).toEqual([
+      "ai_apply_answer_matcher", "ai_apply_blocker_triage", "ai_apply_review_checker",
+    ]);
+    expect(subscribedAgents("agent_answer_matched")).toEqual(["ai_apply_answer_drafter"]);
+    for (const topic of ["ticket_routed", "candidate_question_requested", "candidate_reply_ingested", "email_triaged"]) {
+      expect(subscribedAgents(topic)).toEqual([]);
+    }
+    await dispatchAiApplyOutbox();
+    const scope = ["ai_apply_answer_matcher", "ai_apply_answer_drafter", "ai_apply_review_checker", "ai_apply_blocker_triage"];
+    for (const [sql, params] of [...mocks.query.mock.calls, ...mocks.execute.mock.calls]) {
+      expect(sql).toMatch(/automation_id\s*=\s*ANY\(\$\d+::text\[\]\)/);
+      expect(params.at(-1)).toEqual(scope);
+    }
+  });
 
   it("claims with skip-locked, global budget serialization, per-agent concurrency and hourly cap", async () => {
     await claimDueRows(999);

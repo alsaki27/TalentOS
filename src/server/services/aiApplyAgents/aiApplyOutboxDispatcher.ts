@@ -3,7 +3,10 @@ import { runAnswerMatcher } from "@/lib/ai/ai-apply-agents/answerMatcher";
 import type { AnswerMatcherInput } from "@/lib/ai/ai-apply-agents/answerMatcher";
 import { formatApplicationFactValue, normalizeApplicationQuestion, type ApplicationFactValue, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
 import { runAiApplyPostingScreener } from "./postingScreenerService";
-import { runAnswerDrafterAgent } from "@/lib/ai/ai-apply-agents/answerDrafter";
+import { canDraftQuestion, isDraftEvidence, runAnswerDrafterAgent, type AnswerDrafterFact } from "@/lib/ai/ai-apply-agents/answerDrafter";
+import { redactAnswerText } from "@/lib/ai/ai-apply-agents/answerPromptData";
+import { getAiTicketQuestions } from "../aiApplyTicketAnswers";
+import { BrowserWorkerQueueError, getBoundPreparationAnswers } from "../browserWorkerQueueService";
 import type { PostingScreenFactKind } from "@/lib/ai/ai-apply-agents/postingScreener";
 import { runAiApplyBlockerTriage } from "./blockerTriageService";
 import { runRecoveryCoordinator } from "./recoveryCoordinatorService";
@@ -13,8 +16,9 @@ import { proposeAiApplyReceiptMatch } from "./receiptMatcherService";
 import { runFactReplyParser } from "./factReplyParserService";
 import { runAiApplyReviewChecker } from "./reviewCheckerService";
 import type { DestinationFetch } from "@/lib/ai/ai-apply-agents/destinationResolver";
-import { buildTicketContext, getCurrentWorkerResultQuestionDetails, getCurrentWorkerResultQuestionEntries, getWorkerResultQuestions } from "./ticketContext";
+import { buildTicketContext, getCurrentWorkerResultQuestionDetails, getCurrentWorkerResultQuestionEntries } from "./ticketContext";
 import { emitTicketEvent } from "./ticketEvents";
+import { dispatchScope } from "./subscriptions";
 import { isAiApplyAgentId, type AiApplyAgentId } from "./aiApplyAgentSettings";
 
 export const AI_APPLY_DISPATCH_BUDGET_PER_MINUTE = 12;
@@ -165,6 +169,7 @@ export async function claimDueRows(budget: number): Promise<AiApplyOutboxItem[]>
          CROSS JOIN current_minute m
         WHERE l.acquired = true
           AND s.mode <> 'off'
+          AND ($5::text[] IS NULL OR o.automation_id = ANY($5::text[]))
           AND o.status = 'pending'
           AND o.next_attempt_at <= now()
      ), eligible AS MATERIALIZED (
@@ -195,7 +200,7 @@ export async function claimDueRows(budget: number): Promise<AiApplyOutboxItem[]>
      RETURNING o.id, o.event_id, o.automation_id, o.attempts,
                e.application_id, e.candidate_id, e.request_id, e.stage,
                e.event_type, e.actor_type, e.payload`,
-    [budget, AI_APPLY_AGENT_MAX_CONCURRENCY, AI_APPLY_DISPATCH_BUDGET_PER_MINUTE, AI_APPLY_OUTBOX_LEASE_SECONDS],
+    [budget, AI_APPLY_AGENT_MAX_CONCURRENCY, AI_APPLY_DISPATCH_BUDGET_PER_MINUTE, AI_APPLY_OUTBOX_LEASE_SECONDS, dispatchScope()],
   );
 }
 
@@ -205,8 +210,10 @@ async function skipDisabledOutboxRows(): Promise<void> {
         SET status = 'skipped', last_error_code = 'agent_mode_off',
             locked_until = NULL, updated_at = now()
       WHERE o.status = 'pending' AND o.next_attempt_at <= now()
+        AND ($1::text[] IS NULL OR o.automation_id = ANY($1::text[]))
         AND NOT EXISTS (SELECT 1 FROM ai_apply_agent_settings s
                          WHERE s.automation_id = o.automation_id AND s.mode <> 'off')`,
+    [dispatchScope()],
   );
 }
 
@@ -221,8 +228,9 @@ async function recoverExpiredClaims(): Promise<void> {
               ELSE now()
             END,
             locked_until = NULL, updated_at = now()
-      WHERE status = 'running' AND locked_until <= now()`,
-    [AI_APPLY_OUTBOX_RETRY_MINUTES.length + 1, AI_APPLY_OUTBOX_RETRY_MINUTES.length],
+      WHERE status = 'running' AND locked_until <= now()
+        AND ($3::text[] IS NULL OR automation_id = ANY($3::text[]))`,
+    [AI_APPLY_OUTBOX_RETRY_MINUTES.length + 1, AI_APPLY_OUTBOX_RETRY_MINUTES.length, dispatchScope()],
   );
 }
 
@@ -233,10 +241,12 @@ async function skipHourlyCappedOutboxRows(): Promise<void> {
             locked_until = NULL, updated_at = now()
       FROM ai_apply_agent_settings setting
       WHERE setting.automation_id = o.automation_id
+        AND ($1::text[] IS NULL OR o.automation_id = ANY($1::text[]))
         AND o.status = 'pending' AND o.next_attempt_at <= now()
         AND (SELECT count(*) FROM ai_apply_agent_runs r
               WHERE r.automation_id = o.automation_id
                 AND r.created_at >= now() - interval '1 hour') >= setting.max_calls_per_hour`,
+    [dispatchScope()],
   );
 }
 
@@ -320,17 +330,31 @@ async function handleTicketRoutedDestination(item: AiApplyOutboxItem): Promise<A
   } };
 }
 
-async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
-  const questions = await getWorkerResultQuestions({
-    requestId: item.request_id,
-    applicationId: item.application_id,
-    candidateId: item.candidate_id,
+// Resolve against the current pending ticket, never a list of labels supplied
+// by the model or another attempt. Keep raw indices stable across filtering.
+async function pendingAgentQuestions(item: AiApplyOutboxItem) {
+  if (!item.request_id) throw new IncompleteHandlerInput("Worker request is missing.");
+  const data = await getAiTicketQuestions(item.application_id);
+  if (data.candidateId !== item.candidate_id || data.runId !== item.request_id ||
+      !data.questionIndices || data.questionIndices.length !== data.questions.length) {
+    throw new IncompleteHandlerInput("Answer request is no longer current.");
+  }
+  const entries = data.questions.flatMap((question, index) => {
+    const report = data.missingQuestionChoices?.find(entry => entry.question === question);
+    if (report?.ambiguousChoices?.length || redactAnswerText(question) !== question ||
+        report?.choices.some(choice => redactAnswerText(choice) !== choice)) return [];
+    return [{ question, rawIndex: data.questionIndices![index], options: report?.choices ?? [] }];
   });
-  if (!questions.length) throw new IncompleteHandlerInput("No reported questions on worker result event.");
+  if (!entries.length) throw new IncompleteHandlerInput("No current unambiguous question.");
+  return entries;
+}
+
+async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  const questions = (await pendingAgentQuestions(item)).slice(0, 20);
   const context = await buildTicketContext(item.application_id, ["candidateFacts", "globalAnswers"]);
   if (context.candidateId !== item.candidate_id) throw new IncompleteHandlerInput("Event candidate does not match application.");
   const input: AnswerMatcherInput = {
-    questions: questions.map((question) => ({ question })),
+    questions: questions.map(({ question, options }) => ({ question, ...(options.length ? { options } : {}) })),
     facts: (context.candidateFacts ?? []).flatMap((fact) =>
       isFactValue(fact.value) && isFactKind(fact.valueKind)
         ? [{ id: fact.id, question: fact.question, revision: fact.revision, valueKind: fact.valueKind, value: fact.value }]
@@ -342,51 +366,75 @@ async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise
   };
   const run = await runAnswerMatcher(input, { applicationId: item.application_id, candidateId: item.candidate_id });
   if (run.outcome === "route_error") throw new Error("Answer matcher provider route failed.");
-  const unmatchedIndexes = run.output?.matches.flatMap((match, index) => match.sameMeaning ? [] : [index]) ?? [];
+  // Schema validation allows reordering. Match by normalized question instead
+  // of accidentally treating an output position as a worker result index.
+  const byLabel = new Map(questions.map(entry => [normalizeApplicationQuestion(entry.question), entry.rawIndex]));
+  const unmatchedIndexes = run.output?.matches.flatMap(match => {
+    const index = byLabel.get(normalizeApplicationQuestion(match.question));
+    return match.sameMeaning || index === undefined ? [] : [index];
+  }) ?? [];
   return { eventType: "agent_answer_matched", payload: {
     outcome: run.outcome,
     matchedCount: run.output?.matches.filter((match) => match.sameMeaning).length ?? 0,
     questionCount: questions.length,
-    unmatchedIndexes,
+    indexBasis: "worker_result", unmatchedIndexes,
     confidence: run.output?.matches.length ? Math.min(...run.output.matches.map((match) => match.confidence)) : 0,
   } };
 }
 
+// No résumé prose, contact details, preferences or identifiers are forwarded.
+// The server validates the selected approval, version and export SHA-256.
+const resumeFields = new Set(["School", "Degree", "Discipline", "Graduation date", "GPA",
+  "Current employer", "Current job title", "Skills", "Certifications"]);
+
 async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
   const payload = objectPayload(item.payload);
-  if (payload.outcome !== "ok") throw new IncompleteHandlerInput("Answer matcher did not produce a guarded result.");
-  const unmatchedIndexes = numberArray(payload.unmatchedIndexes, 20);
-  if (!unmatchedIndexes.length) throw new IncompleteHandlerInput("Answer matcher found no unanswered questions.");
-  // Question labels intentionally stay out of the redacted event payload.
-  // Fetch them from the immutable worker result using the event-bound identity.
-  const questions = await getWorkerResultQuestions({
-    requestId: item.request_id,
-    applicationId: item.application_id,
-    candidateId: item.candidate_id,
-  });
-  if (!questions.length) throw new IncompleteHandlerInput("No reported questions on worker result event.");
-  const unmatched = [...new Set(unmatchedIndexes)].filter(index => index < questions.length)
-    .map(index => questions[index]).slice(0, 3);
-  if (!unmatched.length) throw new IncompleteHandlerInput("No unmatched question index belongs to this worker result.");
-  const context = await buildTicketContext(item.application_id, ["candidateFacts"]);
-  if (context.candidateId !== item.candidate_id) throw new IncompleteHandlerInput("Event candidate does not match application.");
-  const facts = (context.candidateFacts ?? []).flatMap((fact) => isFactValue(fact.value)
-    ? [{ id: fact.id, question: fact.question, normalized: normalizeApplicationQuestion(fact.question), value: formatApplicationFactValue(fact.value) }]
-    : []);
-  const stillUnmatched = unmatched.filter((question) => {
-    const normalized = normalizeApplicationQuestion(question);
-    return normalized && !facts.some((fact) => fact.normalized === normalized);
-  });
-  if (!stillUnmatched.length) throw new IncompleteHandlerInput("All unmatched questions now have exact approved facts.");
+  if (!item.request_id || payload.outcome !== "ok" || payload.indexBasis !== "worker_result")
+    throw new IncompleteHandlerInput("Answer matcher did not produce a bound result.");
+  const unmatchedIndexes = new Set(numberArray(payload.unmatchedIndexes, 20));
+  if (!unmatchedIndexes.size) throw new IncompleteHandlerInput("Answer matcher found no unanswered questions.");
+  const questions = (await pendingAgentQuestions(item))
+    .filter(entry => unmatchedIndexes.has(entry.rawIndex) && canDraftQuestion(entry.question));
+  if (!questions.length) throw new IncompleteHandlerInput("No current draftable questions.");
+  const context = await buildTicketContext(item.application_id, []);
+  if (context.candidateId !== item.candidate_id || !context.jobId)
+    throw new IncompleteHandlerInput("Event candidate does not match application.");
+  const snapshot = await getBoundPreparationAnswers(item.request_id, item.application_id, item.candidate_id,
+    context.jobId, "needs_human").catch(error => {
+      if (error instanceof BrowserWorkerQueueError && error.status === 409)
+        throw new IncompleteHandlerInput("The preparation attempt is stale.");
+      throw error;
+    });
+  const approvedFacts: AnswerDrafterFact[] = [];
+  const lines: string[] = [];
+  for (const [question, value] of Object.entries(snapshot.answers)) {
+    const ref = snapshot.evidence[question];
+    if (!ref || ref.sourceRef === "global_application_answer" || !isDraftEvidence(question, value)) continue;
+    if (ref.sourceRef.startsWith("document:tailored.")) {
+      if (!resumeFields.has(question)) continue;
+      if (!ref.sourceRef.includes("+profile:")) {
+        lines.push(question + ": " + value);
+        continue;
+      }
+    }
+    if (ref.sourceRef.startsWith("profile:") && ref.sourceRef !== "profile:overview.verified_skills") continue;
+    approvedFacts.push({ id: ref.factId, question, value });
+  }
+  if (!approvedFacts.length && !lines.length) throw new IncompleteHandlerInput("No safe professional evidence.");
+  const reserved = new Set([
+    ...Object.keys(snapshot.answers),
+    ...snapshot.blocked.map(entry => entry.question),
+  ].map(normalizeApplicationQuestion));
+  const stillUnmatched = questions.filter(entry => !reserved.has(normalizeApplicationQuestion(entry.question))).slice(0, 3);
+  if (!stillUnmatched.length) throw new IncompleteHandlerInput("No unresolved unreserved question.");
   let drafts = 0;
-  for (const question of stillUnmatched) {
+  for (const { question, rawIndex, options } of stillUnmatched) {
     const run = await runAnswerDrafterAgent({
-      question, options: [], resumeSummary: "",
-      approvedFacts: facts.map(({ id, question: factQuestion, value }) => ({ id, question: factQuestion, value })),
-      submissionHistory: [],
-    }, { candidateId: item.candidate_id, applicationId: item.application_id });
+      question, options, resumeSummary: lines.join("\n"), approvedFacts, submissionHistory: [],
+    }, { candidateId: item.candidate_id, applicationId: item.application_id,
+      requestId: item.request_id, questionIndex: rawIndex });
     if (run.outcome === "route_error") throw new Error("Answer drafter provider route failed.");
-    if (run.outcome === "ok") drafts++;
+    if (run.suggestionId && run.output && !run.output.needsCandidate) drafts++;
   }
   return { eventType: "agent_answer_drafted", payload: { outcome: drafts ? "suggested" : "no_draft", draftCount: drafts } };
 }

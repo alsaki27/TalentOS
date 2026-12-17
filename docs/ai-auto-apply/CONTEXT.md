@@ -1,5 +1,17 @@
 # AI Auto Apply context
 
+## Application evidence and AI matching (17 December 2026)
+
+For leased AI Apply ATS preparation, the facts route first resolves the candidate's approved answers and blocks. It also reads structured Profile Overview fields and only the approved résumé version pinned to the application's export, hash and revision. Verified answers take precedence. The resolver omits incomplete, conflicting or ambiguous groups, including multiple schools. It never promotes evidence to the candidate's answer bank. Contact details and personal declarations still require verification. Other lanes, including LinkedIn and submission, retain their earlier contract.
+
+Form Navigator in Suggest mode can match unfamiliar wording before a stop. It receives field labels and fact references. The service resolves the references from that same ticket before and after inference, including the profile and résumé evidence IDs. The worker checks the form and approved values independently. Each minimum confidence, round, time, hourly, portal and pause limit still applies.
+
+If preparation stops for answers, Ticket timeline events and AI agent dispatcher must both be effective. Answer Matcher uses current reported choices and question indices. Only unresolved, eligible questions can go to Answer Drafter for a staff suggestion using limited, relevant professional facts and selected résumé fields. A quoted source and an exact offered choice are required when applicable. Drafts do not authorize new facts, retries or submission. Keep the Pre-Apply Review Checker in Suggest mode. No SQL migration is required for an installation with the existing agent tables.
+
+The production build sets `TALENTOS_OUTBOX_POLICY` to `answers`. Only Answer Matcher, Answer Drafter, Blocker Triage and Pre-Apply Review Checker receive queued work. The policy covers new subscriptions, existing pending work and maintenance. Form Navigator runs directly during preparation. Email, employer discovery and unrelated agents retain their saved settings and stay outside the scheduled release. The existing Pause all and dispatcher controls remain available. Changing that policy to `all` is a separate rollout.
+
+Regression checks live in preparationEvidence, browserWorkerQueueFacts, formNavigatorService, answerMatcher, answerDrafter, runner, outboxDispatcher and answerOutbox test suites. Run them with Vitest against isolated fixtures.
+
 ## Recovery Coordinator
 
 Migration 188 registers a separate, default-off agent in AI Apply Agents.

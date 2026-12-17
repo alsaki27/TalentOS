@@ -38,6 +38,38 @@ describe("AI Apply answer drafter guards", () => {
     expect(guardAnswerDraft({ ...output, proposedValue: "Svelte" }, input)).toEqual({ reject: "option_not_reported" });
   });
 
+  it("rejects unrelated options even with a valid quoted source", () => {
+    expect(guardAnswerDraft({ ...output, proposedValue: "Vue" }, input)).toEqual({ reject: "unsupported_proposed_value" });
+  });
+
+  it.each(["15 years", "2.5 years"])("cannot manufacture 5 years from %s by trimming a citation", value => {
+    const approvedFacts = [{ ...input.approvedFacts[0], value }];
+    expect(guardAnswerDraft({ ...output, proposedValue: "5 years", valueKind: "text",
+      sources: [{ ...output.sources[0], quote: "5 years" }] }, { ...input, options: [], approvedFacts }))
+      .toEqual({ reject: "unsupported_source_quote" });
+  });
+
+  it("rejects citations from a fact label instead of its approved answer", () => {
+    expect(guardAnswerDraft({ ...output, sources: [{ ...output.sources[0], quote: "Frameworks used" }] }, input))
+      .toEqual({ reject: "unsupported_source_quote" });
+  });
+
+  it("requires candidate help for a sensitive declaration even if it resembles a skills question", () => {
+    const question = "Do you certify your software experience is accurate?";
+    expect(guardAnswerDraft({ ...output, question }, { ...input, question }))
+      .toMatchObject({ needsCandidate: true, proposedValue: "", sources: [] });
+  });
+
+  it("filters private, contact and unrelated values from the drafter context", () => {
+    const { approvedFacts } = buildAnswerDrafterInput({ ...input, approvedFacts: [
+      ...input.approvedFacts,
+      { id: "salary", question: "Salary for software position", value: "$55,000" },
+      { id: "contact", question: "School", value: "person@example.test" },
+      { id: "private", question: "Profile notes", value: "Internal notes" },
+    ] });
+    expect(approvedFacts).toEqual(input.approvedFacts);
+  });
+
   it.each([
     "What is your current salary expectation?",
     "Are you legally authorized to work in the United States?",
