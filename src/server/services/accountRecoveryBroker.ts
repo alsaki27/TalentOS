@@ -12,9 +12,9 @@ import { isExcludedRecoveryPortal } from "@/lib/ai/ai-apply-agents/recoveryLinkS
 import { portalKey } from "@/lib/employerAccountObservation";
 import { BrowserWorkerQueueError, leaseHash, withQueueLease } from "@/server/services/browserWorkerQueueService";
 import { isAutomationEffective, isAutomationEnabledIgnoringPause } from "@/server/services/automationControls";
+import { approvedLoginEmail } from "@/server/services/candidateAccountEmail";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 type RecoveryKind = "password_reset" | "email_verification";
 type RecoveryRequest = { id: string; candidate_id: string; application_id: string; request_id: string; worker_id: string;
@@ -57,15 +57,6 @@ function parseRecoveryId(value: unknown): string {
   return value.toLowerCase();
 }
 
-async function approvedLoginEmail(candidateId: string): Promise<string> {
-  const row = await queryOne<{ email: string | null; account_email: string | null }>(
-    `SELECT c.email,c.account_email FROM candidates c WHERE c.id=$1::uuid AND c.status='active'`, [candidateId]);
-  const known = [row?.account_email, row?.email].filter((value): value is string => typeof value === "string")
-    .map(value => value.trim().toLowerCase()).filter(value => EMAIL.test(value));
-  if (!known.length) throw new BrowserWorkerQueueError(422, "No approved employer login email is available for this candidate");
-  return known[0];
-}
-
 /** Start a per-candidate/per-portal recovery, atomically enforcing the active and 2-per-24h limits. */
 export async function requestEmployerAccountRecovery(request: Request, requestId: unknown, raw: unknown) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new BrowserWorkerQueueError(400, "Invalid recovery request");
@@ -81,6 +72,7 @@ export async function requestEmployerAccountRecovery(request: Request, requestId
     await assertRecoveryEnabled(origin, true);
     if (job.queue_lane !== "ai_apply" || new URL(job.job_url).origin !== origin) throw new BrowserWorkerQueueError(403, "Recovery origin does not match the leased ticket");
     const loginEmail = await approvedLoginEmail(job.candidate_id);
+    if (!loginEmail) throw new BrowserWorkerQueueError(422, "No approved employer login email is available for this candidate");
     const result = await sql().transaction(tx => [
       tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`${job.candidate_id}:${origin}`]),
       tx.query<RecoveryRequest[]>(

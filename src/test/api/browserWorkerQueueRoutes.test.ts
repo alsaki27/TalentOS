@@ -314,6 +314,16 @@ describe("dedicated browser worker queue routes", () => {
     ]) expect(() => validateBrowserQueueResult(invalid)).toThrow();
   });
 
+  it("preserves the approved-email mismatch as informational metadata without changing Review readiness", () => {
+    const result = { status: "prepared", reason: "final_review_ready", missingQuestions: [], manualReview: true,
+      informationReason: "account_email_differs_from_answers" };
+    expect(validateBrowserQueueResult(result)).toEqual({ status: "prepared", reason: "final_review_ready",
+      manualReview: true, informationReason: "account_email_differs_from_answers" });
+    for (const informationReason of ["unknown_reason", "person@example.test", "account_email_differs_from_answers "]) {
+      expect(() => validateBrowserQueueResult({ ...result, informationReason })).toThrow();
+    }
+  });
+
   it("accepts bounded observed choices only on the matching blocker and reports ambiguous labels separately", () => {
     const question = "Location (city)";
     const result = { status: "needs_human", reason: "missing_verified_contact", missingQuestions: [question] };

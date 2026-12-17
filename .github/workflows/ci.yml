@@ -35,6 +35,10 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - name: Test candidate account email facts on PostgreSQL
+        run: npm test -- src/test/services/candidateAccountEmail.localDb.test.ts
+        env:
+          AI_APPLY_TICKET_TEST_DB: 'postgres://talentos_queue_fixture:fixture-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55581/postgres?sslmode=disable'
       - name: Test browser submission lifecycle on PostgreSQL
         run: npm test -- src/test/services/browserWorkerSubmission.test.ts
         env:
