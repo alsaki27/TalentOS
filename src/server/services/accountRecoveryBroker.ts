@@ -6,6 +6,7 @@ import { localFakeGmailRequested, localFakeSharedMailboxAccount } from "@/server
 import { locateEmployerAccountRecoveryEmail, readVerifiedEmployerAccountRecoveryMessage } from "@/server/services/employerAccountRecoveryEmailLocator";
 import { extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
 import { readEmployerEmailVerificationCode } from "@/server/services/emailCodeReader";
+import { findApprovedLoginEmail } from "@/server/services/candidateAccountEmail";
 import { transitionAccountOrchestrator, type AccountOrchestratorState } from "@/server/services/accountOrchestrator";
 import { runRecoveryLinkSelector } from "@/server/services/aiApplyAgents/recoveryLinkSelectorService";
 import { isExcludedRecoveryPortal } from "@/lib/ai/ai-apply-agents/recoveryLinkSelector";
@@ -14,7 +15,6 @@ import { BrowserWorkerQueueError, leaseHash, withQueueLease } from "@/server/ser
 import { isAutomationEffective, isAutomationEnabledIgnoringPause } from "@/server/services/automationControls";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 type RecoveryKind = "password_reset" | "email_verification";
 type RecoveryRequest = { id: string; candidate_id: string; application_id: string; request_id: string; worker_id: string;
@@ -58,12 +58,9 @@ function parseRecoveryId(value: unknown): string {
 }
 
 async function approvedLoginEmail(candidateId: string): Promise<string> {
-  const row = await queryOne<{ email: string | null; account_email: string | null }>(
-    `SELECT c.email,c.account_email FROM candidates c WHERE c.id=$1::uuid AND c.status='active'`, [candidateId]);
-  const known = [row?.account_email, row?.email].filter((value): value is string => typeof value === "string")
-    .map(value => value.trim().toLowerCase()).filter(value => EMAIL.test(value));
-  if (!known.length) throw new BrowserWorkerQueueError(422, "No approved employer login email is available for this candidate");
-  return known[0];
+  const email = await findApprovedLoginEmail(candidateId);
+  if (!email) throw new BrowserWorkerQueueError(422, "No approved employer login email is available for this candidate");
+  return email;
 }
 
 /** Start a per-candidate/per-portal recovery, atomically enforcing the active and 2-per-24h limits. */
