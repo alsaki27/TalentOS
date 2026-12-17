@@ -35,7 +35,7 @@ it("requires assignment permissions",async()=>{
 it("rejects mismatched resumes and inactive jobs",async()=>{
  mocks.verify.mockResolvedValue(null);
  expect((await request()).status).toBe(409);
- expect(mocks.verify).toHaveBeenCalledWith(expect.stringContaining("j.is_active"),["job","resume","candidate"]);
+ expect(mocks.verify).toHaveBeenCalledWith(expect.stringContaining("j.is_active"),["job","resume","candidate",false]);
  expect(mocks.create).not.toHaveBeenCalled();
 });
 it("rejects changed owner, applied status, overrides and duplicate applications",async()=>{

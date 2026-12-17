@@ -1,3 +1,7 @@
+import Batch from "./batch";
+import { parseBatch, type ReviewItem } from "@/lib/pipelineBatch";
+import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
+import { refreshAutomationSnapshot } from "@/server/services/automationControls";
 import { redirect } from "next/navigation";
 import { ASSIGNMENT_MANAGER_ROLES, getCurrentUserContext, hasRole } from "@/lib/auth";
 import { query } from "@/server/db/neon";
@@ -16,6 +20,26 @@ export default async function Review({ searchParams }: {
   const user = await getCurrentUserContext();
   if (!user) redirect("/login");
   if (!hasRole(user.profile, ASSIGNMENT_MANAGER_ROLES)) return <p>Assignment manager access required.</p>;
+  if (searchParams.batch !== undefined) {
+    const selection = parseBatch(typeof searchParams.batch === "string" ? searchParams.batch : "");
+    if (!selection.length) return <p>Invalid batch selection.</p>;
+    await refreshAutomationSnapshot();
+    const items = await query<ReviewItem>(`
+      SELECT c.id AS candidate, r.id AS resume, j.id AS job, c.name, r.name AS "resumeName",
+        j.job_number AS number, j.title, j.company, a.id AS existing,
+        (j.is_active AND c.status='active' AND r.status='approved') AS eligible,
+        coalesce(${aiApplyEnrollmentSql("a")},false) AS enrolled
+      FROM jsonb_to_recordset($1::jsonb) AS selected(candidate uuid,resume uuid,job uuid,ordinal integer)
+      JOIN candidates c ON c.id=selected.candidate
+      JOIN base_resumes r ON r.id=selected.resume AND r.candidate_id=c.id
+      JOIN jobs j ON j.id=selected.job AND coalesce(j.source,'') <> 'custom_interview'
+      CROSS JOIN LATERAL (SELECT c.id AS candidate_id,
+        (SELECT app.id FROM applications app WHERE app.candidate_id=c.id AND app.job_id=j.id LIMIT 1) AS id) a
+      ORDER BY selected.ordinal`, [JSON.stringify(selection.map((item,ordinal)=>({...item,ordinal})))]);
+    if (items.length !== selection.length) return <p>Check the selected jobs, candidates and resume ownership.</p>;
+    return <Batch items={items} userId={user.profile.user_id}
+      owner={user.profile.display_name || user.profile.email || user.profile.user_id} />;
+  }
   const { candidate, resume, jobs } = searchParams;
   const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
   const ids = typeof jobs === "string" ? jobs.split(",") : [];
