@@ -8,7 +8,7 @@ import { approveAiTicketAnswer } from "@/server/services/aiApplyTicketAnswers";
 import { decideAiApplySuggestionForViewer } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
 import { listAeAssist } from "@/server/services/browserHandoffService";
 import { clearAutomationControlCache } from "@/server/services/automationControls";
-import { aiApplyStateJoins, aiRunReasonSql } from "@/server/repositories/aiApplyQueueProjection";
+import { aiApplyStateJoins, aiRunReasonSql, aiApplyDetails, aiApplyDetailsJoins } from "@/server/repositories/aiApplyQueueProjection";
 import { answerChecksEnabled } from "@/server/services/aiApplyAgents/answerHandoff";
 
 // Optional disposable PostgreSQL fixture. Never read a database URL or contact a provider.
@@ -143,6 +143,43 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
   beforeEach(async () => { await db.client!.exec("BEGIN"); });
   afterEach(async () => { db.beforeWrite = ""; db.beforeSave = ""; await db.client!.exec("ROLLBACK"); });
   afterAll(async () => { await db.client?.close(); vi.unstubAllEnvs(); });
+
+  it("offers one explicit reset only when a fresh review hides a completed ATS answer stop", async () => {
+    const client = db.client!;
+    await client.exec(`
+      ALTER TABLE browser_worker_queue_workers ADD COLUMN label text, ADD COLUMN last_seen_at timestamptz;
+      ALTER TABLE browser_worker_submission_attempts ADD COLUMN id uuid, ADD COLUMN started_at timestamptz,
+        ADD COLUMN receipt jsonb, ADD COLUMN external_reference text;
+      INSERT INTO browser_worker_queue_handoffs VALUES ('${ticket}','review_handoff_pending','${ae}',now());
+    `);
+    const read = async () => (await client.query(`SELECT ${aiApplyDetails} AS activity FROM applications a
+      ${aiApplyStateJoins()} ${aiApplyDetailsJoins} WHERE a.id=$1`, [ticket])).rows[0] as {
+      activity: { canResetAnswerHandoff?: boolean };
+    };
+    // Do not short-circuit the two-minute answer check.
+    expect((await read()).activity.canResetAnswerHandoff).toBe(false);
+    await client.exec("UPDATE browser_worker_queue_jobs SET completed_at=now()-interval '3 minutes'");
+    expect((await read()).activity).toMatchObject({ canResetAnswerHandoff: true, status: "routing_blocked",
+      reason: "review_handoff_pending", requestId: null, routingEventId: null });
+    for (const change of [
+      "UPDATE browser_worker_queue_jobs SET status='leased', lease_expires_at=now()+interval '1 minute'",
+      "UPDATE browser_worker_queue_jobs SET result='{\"reason\":\"human_verification_required\"}'",
+      "UPDATE browser_worker_queue_jobs SET browser_policy=NULL",
+      "UPDATE browser_worker_queue_jobs SET job_id=gen_random_uuid()",
+      "UPDATE browser_worker_queue_jobs SET candidate_id=gen_random_uuid()",
+      "UPDATE browser_worker_queue_handoffs SET created_at=now()-interval '4 minutes'",
+      "UPDATE applications SET applied_at=now()",
+      "UPDATE applications SET application_stage='ready_for_review'",
+      "DELETE FROM browser_worker_queue_jobs",
+      `INSERT INTO browser_worker_queue_routing_events VALUES (gen_random_uuid(),'${ticket}','manual_takeover','${ae}','manual:test',now())`,
+      `INSERT INTO browser_worker_submission_attempts(application_id,request_id,status) VALUES ('${ticket}','${run}','submission_unknown')`,
+    ]) {
+      await client.exec("SAVEPOINT change_case");
+      await client.exec(change);
+      expect((await read()).activity?.canResetAnswerHandoff, change).not.toBe(true);
+      await client.exec("ROLLBACK TO SAVEPOINT change_case");
+    }
+  });
 
   it("shows checking answers while matching and drafting, then releases the same ticket to its AE", async () => {
     const matcher = "ai_apply_answer_matcher", drafter = "ai_apply_answer_drafter";

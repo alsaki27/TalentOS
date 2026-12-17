@@ -1,5 +1,11 @@
 # AI Auto Apply context
 
+## Reset after a second review (17 December 2026)
+
+If an ATS preparation attempt stopped for missing required answers and a later review replaced its queue entry, open **Application Queue → Retry AI Auto Apply → Reset**. After the two-minute answer check, staff can request one fresh preparation using the first eligible PC. An ordinary pending review, active lease, manual takeover or submission does not qualify. The ticket, candidate and job must still match.
+
+The existing reset endpoint compares the current review timestamp and routing event ID (which can be null) under the ticket lock. It rejects a stale worker run or a replaced handoff. This action keeps the old result and the existing approval, availability and submission checks. It does not change bulk reset or automatic pickup. Final submission stays manual.
+
 ## Filling known answers before staff review (17 December 2026)
 
 The worker can prepare a partial draft before sending unresolved required questions to TalentOS. A ticket still needs human help until those questions are resolved. The final submission remains manual.

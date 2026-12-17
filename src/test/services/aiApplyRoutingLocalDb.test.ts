@@ -1308,6 +1308,38 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally { vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES", undefined); }
   });
 
+  it("resets a re-reviewed ATS answer stop once, using the current review version and no stale worker ID", async () => {
+    const origin = "https://job-boards.greenhouse.io";
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal:"greenhouse", origin }]));
+    try {
+      const f = await resetFixture("missing_required_answers", false, origin + "/acme/jobs/42", true);
+      await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,
+        completed_at=now()-interval '3 minutes',result_hash=repeat('d',64),
+        result='{"status":"needs_human","reason":"missing_required_answers","missingQuestions":["Commute?"]}'
+        WHERE id=$1`, [f.run]);
+      const old = await f.oldRun(), stale = await f.expected();
+      await db.client!.query(`INSERT INTO browser_worker_queue_handoffs(application_id,requested_by)
+        VALUES ($1,$2)`, [f.ticket, actor]);
+      const current = await f.expected();
+      expect(current.runId).toBeNull();
+      expect((await read(f.ticket)).details.canResetAnswerHandoff).toBe(true);
+      await expect(resetAiApplyActivity(f.ticket, actor, stale)).rejects.toThrow("Refresh");
+      await expect(resetAiApplyActivity(f.ticket, actor, { ...current, createdAt: "2020-01-01T00:00:00Z" })).rejects.toThrow("Refresh");
+      const reset = await resetAiApplyActivity(f.ticket, actor, current);
+      expect(reset).toMatchObject({status:"queued",requestId:null,reason:null});
+      expect(await resetAiApplyActivity(f.ticket, actor, current)).toEqual(reset);
+      const claim = await pollResetPool(f.workerKey, f.owner, origin, "ats-profile", true);
+      expect(claim).toMatchObject({manifest:{applicationId:f.ticket}, browserPolicy:{kind:"ats_preparation", origin}});
+      expect(claim!.requestId).not.toBe(f.run);
+      expect(await f.oldRun()).toEqual(old);
+      expect((await db.client!.query("SELECT count(*)::int AS count FROM browser_worker_submission_attempts WHERE application_id=$1", [f.ticket])).rows[0].count).toBe(0);
+    } finally {
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED",undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",undefined);
+    }
+  });
+
   it("routes a pinned ATS ticket only to a preparation-capable PC and retains final review without a submission attempt", async () => {
     const origin = "https://job-boards.greenhouse.io";
     vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");

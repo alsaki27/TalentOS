@@ -35,7 +35,7 @@ export const aiRunReasonSql = `CASE WHEN ai_state.status='submitting' THEN NULL
 
 export const aiApplyStateJoins = (checkAnswers = false) => `
   LEFT JOIN LATERAL (
-    SELECT id,candidate_id,application_id,status,result,attempt,worker_id,requested_by,idempotency_key,created_at,started_at,completed_at,lease_expires_at,pickup_after,
+    SELECT id,candidate_id,job_id,application_id,status,result,attempt,worker_id,requested_by,idempotency_key,created_at,started_at,completed_at,lease_expires_at,pickup_after,
       to_jsonb(q)->'browser_policy' AS browser_policy
     FROM browser_worker_queue_jobs q WHERE application_id=a.id AND queue_lane='ai_apply'
     ORDER BY created_at DESC,id DESC LIMIT 1
@@ -66,6 +66,19 @@ export function aiApplyManualTakeoverSql(application: "a" | "changed") {
     WHERE ownership.application_id=${application}.id AND ownership.reason IN ('manual_takeover','staff_reset')
     ORDER BY ownership.created_at DESC,ownership.id DESC LIMIT 1),'')='manual_takeover'`;
 }
+
+// A second review can supersede an answer stop in the UI. Ordinary dispatch
+// correctly refuses to retry that run. Only an explicit, versioned staff reset
+// may replace the pending review, never a new review or a background poll.
+export const canResetAnswerHandoffSql = `(ai_issue.reason='review_handoff_pending'
+  AND ai_state.status='routing_blocked' AND ai_attempt.application_id IS NULL
+  AND ai_job.status='needs_human' AND ai_job.result->>'reason'='missing_required_answers'
+  AND ai_job.browser_policy->>'kind'='ats_preparation'
+  AND ai_job.candidate_id=a.candidate_id AND ai_job.job_id=a.job_id
+  AND ai_job.completed_at<ai_issue.created_at AND ai_job.completed_at<=now()-interval '2 minutes'
+  AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
+  AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+  AND NOT (${aiApplyManualTakeoverSql("a")})) IS TRUE`;
 
 export const aiApplyNeedsAttention = `((ai_state.status IN ('submission_unknown','receipt_sync_pending') OR
   (ai_state.status IN ('needs_human','routing_blocked','failed') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
@@ -103,6 +116,7 @@ export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_wo
   'startedAt',NULL,'completedAt',NULL,'reason',CASE WHEN ai_state.status='pilot_paused' THEN 'pilot_enrollment_paused' ELSE ai_issue.reason END,'missingQuestions','[]'::jsonb)
   WHEN ai_state.status='routing_blocked' THEN jsonb_build_object(
   'status',ai_state.status,'requestId',NULL,'routingEventId',(${aiHandoffEventId}),'attempt',0,'workerId',NULL,'workerLabel',NULL,'workerLastSeenAt',NULL,
+  'canResetAnswerHandoff',${canResetAnswerHandoffSql},
   'requestedBy',ai_issue.requested_by,'requestedByName',ai_requester.display_name,'createdAt',ai_issue.created_at,'lastActivityAt',ai_issue.created_at,
   'startedAt',NULL,'completedAt',NULL,'reason',ai_issue.reason,'missingQuestions','[]'::jsonb)
   WHEN ai_state.status IS NOT NULL THEN jsonb_build_object(

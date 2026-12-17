@@ -407,8 +407,9 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
   </div>;
 }
 
-export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused = false, retry = false, onQueued }: {
+export function AiApplyHandoff({ applicationId, activity, linkedInSubmit = false, paused = false, retry = false, onQueued }: {
   applicationId: string;
+  activity?: AiApplyActivity | null;
   linkedInSubmit?: boolean;
   paused?: boolean;
   retry?: boolean;
@@ -421,7 +422,11 @@ export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused =
   const [error, setError] = useState("");
   const sending = useRef(false);
   const requestKey = useRef<string | null>(null);
-  const actionLabel = linkedInSubmit ? "Submit LinkedIn application" : retry ? "Retry AI Auto Apply" : "Send to AI Auto Apply";
+  const reset = retry && !linkedInSubmit && activity?.status === "routing_blocked" &&
+    activity.reason === "review_handoff_pending" && activity.canResetAnswerHandoff === true &&
+    activity.createdAt && !activity.requestId && !activity.submissionStartedAt &&
+    !activity.receiptConfirmedAt && !activity.receiptReference ? activity : null;
+  const actionLabel = reset ? "Reset" : linkedInSubmit ? "Submit LinkedIn application" : retry ? "Retry AI Auto Apply" : "Send to AI Auto Apply";
 
   async function send() {
     if (paused || sending.current || sent || (workers.length > 1 && !workerId)) return;
@@ -429,6 +434,21 @@ export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused =
     setBusy(true);
     setError("");
     try {
+      if (reset) {
+        // Some review handoffs have no routing event. Keep the exact timestamp for the server's version check.
+        const response = await fetch(`/api/ai-apply-queue/${encodeURIComponent(applicationId)}/reset`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ runId: reset.routingEventId ?? null, createdAt: reset.createdAt, workerId: null }),
+        });
+        const result = await response.json();
+        if (!response.ok || result.reason || result.status !== "queued") {
+          throw new Error(result.error || (result.reason && aiApplyReason(result.reason)) || "Could not confirm the reset. Refresh this ticket.");
+        }
+        setSent(true);
+        onQueued();
+        return;
+      }
       requestKey.current ??= crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-");
       const res = await fetch("/api/ai-apply-queue", {
         method: "POST",
@@ -470,6 +490,7 @@ export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused =
   }
 
   return <div className={styles.handoff}>
+    {reset && <p>Reset sends this ticket to the first eligible PC for a fresh check using the current approved résumé and answers. Submission stays manual.</p>}
     {workers.length > 1 && <label>Registered worker PC
       <select className="input" value={workerId} disabled={busy || sent} onChange={e => { setWorkerId(e.target.value); requestKey.current = null; }}>
         <option value="">Select a PC</option>
@@ -498,7 +519,7 @@ export function AiApplyDialog({ title, contextLabel, activity, candidateId, appl
       <div className={styles.dialogBody}>
         <RunDetails {...{ activity, candidateId, applicationId, jobId, job, staffActionsAllowed, applied, onReconciled, onHandoffChange }}
           onNavigate={() => setOpen(false)} />
-        {canHandoff && <AiApplyHandoff applicationId={applicationId} retry={retryHandoff}
+        {canHandoff && <AiApplyHandoff applicationId={applicationId} activity={activity} retry={retryHandoff}
           onQueued={() => { setOpen(false); onQueued?.(); }} />}
       </div>
     </DialogContent>

@@ -3,6 +3,7 @@ import type { EasyApplyCheck } from "./easyApply";
 export interface AiApplyActivity {
   requestId: string | null;
   routingEventId?: string | null;
+  canResetAnswerHandoff?: boolean;
   status: string;
   workerId: string | null;
   workerLabel: string | null;

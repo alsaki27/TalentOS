@@ -13,7 +13,7 @@ import { applicationRouteUrlSql, jobApplicationRoutesEnabled } from "./jobApplic
 import { ensureJobApplicationRouteCase } from "./jobApplicationRouteService";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, isAtsPreparationOnly, registeredAtsPreparationOrigins, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
-import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention } from "../repositories/aiApplyQueueProjection";
+import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention, canResetAnswerHandoffSql } from "../repositories/aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "../repositories/jobEasyApplyRepository";
 import { aiApplyQueueFilterSql } from "../repositories/aiApplyQueueFiltersSql";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
@@ -236,9 +236,11 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     : "";
   const manualReasons = reset ? null : '$' + params.push(AI_APPLY_MANUAL_REASONS);
   const checkAnswers = !!reset && await answerChecksEnabled();
+  const singleReset = `ai_state.status IN ('needs_human','failed','routing_blocked')
+    AND (ai_issue.reason IS DISTINCT FROM 'review_handoff_pending' OR ${canResetAnswerHandoffSql})`;
   const resetSelection = (run: string, created: string) => `SELECT 1 FROM applications a
     ${bulkReset ? bulkResetJoins : ""} ${aiApplyStateJoins(checkAnswers)}
-    WHERE a.id=$1 AND ${reset?.dispatching ? "ai_issue.reason='staff_reset_waiting_worker'" : bulkReset ? bulkResetActivity(bulkReset.view) : "ai_state.status IN ('needs_human','failed','routing_blocked')"}
+    WHERE a.id=$1 AND ${reset?.dispatching ? "ai_issue.reason='staff_reset_waiting_worker'" : bulkReset ? bulkResetActivity(bulkReset.view) : singleReset}
       AND ${activityId} IS NOT DISTINCT FROM ${run}::uuid
       AND ${activityCreatedAt}=${created}::timestamptz
       ${bulkFilter}`;

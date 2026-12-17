@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
+import { AiApplyHandoff, RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
 import { SubmissionProofForm } from "@/app/ai-apply-queue/SubmissionProof";
 import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyResetUnavailable, aiApplyState, type AiApplyActivity, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaffHandoff";
@@ -62,6 +62,33 @@ const run: AiApplyActivity = {
   createdAt: "2026-11-24T11:00:00Z", startedAt: "2026-11-24T12:00:00Z", completedAt: "2026-11-24T12:02:00Z",
   attempt: 2, reason: "missing_required_answers", missingQuestions: ["Work on A&B / evenings?"],
 };
+
+it("offers an explicit reset in the retry dialog only for a confirmed pending answer handoff", () => {
+  const handoff: AiApplyActivity = {
+    ...run, requestId: null, routingEventId: null, status: "routing_blocked", reason: "review_handoff_pending",
+    canResetAnswerHandoff: true, createdAt: "2026-12-17T18:11:00.123456+00:00", missingQuestions: [],
+  };
+  const render = (changes: Partial<AiApplyActivity> = {}, retry = true, linkedInSubmit = false) =>
+    renderToStaticMarkup(createElement(AiApplyHandoff, {
+      applicationId: "ticket", activity: { ...handoff, ...changes }, retry, linkedInSubmit, onQueued() {},
+    }));
+  for (const routingEventId of [null, "routing-event"]) {
+    const html = render({ routingEventId });
+    expect(html).toContain(">Reset</button>");
+    expect(html).toContain("first eligible PC");
+    expect(html).not.toContain("Retry AI Auto Apply");
+  }
+  for (const changes of [
+    { canResetAnswerHandoff: undefined }, { canResetAnswerHandoff: false }, { requestId: "worker-request" },
+    { status: "queued" }, { reason: "employer_worker_unavailable" }, { createdAt: "" },
+    { submissionStartedAt: run.startedAt },
+  ]) {
+    expect(render(changes)).not.toContain(">Reset</button>");
+  }
+  expect(render({ reason: "employer_worker_unavailable" })).toContain("Retry AI Auto Apply");
+  expect(render({}, false)).toContain("Send to AI Auto Apply");
+  expect(render({}, true, true)).toContain("Submit LinkedIn application");
+});
 
 it("offers reset only for stopped, unapplied ready tickets and identifies staff resets in history", () => {
   const ticket: AiApplyQueueTicket = {
