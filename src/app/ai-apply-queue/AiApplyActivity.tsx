@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, canVerifyWorkerSubmission, type AiApplyActivity, type AiApplyQueueTicket, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, canVerifyWorkerSubmission, isAiApplyAttentionHandoffReason, type AiApplyActivity, type AiApplyQueueTicket, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplySourceOptions } from "@/lib/aiApplyQueueFilters";
 import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock, type AiApplyStaffHandoff } from "@/lib/aiApplyStaffHandoff";
@@ -435,10 +435,9 @@ export function AiApplyHandoff({ applicationId, linkedInSubmit = false, paused =
         body: JSON.stringify({ applicationId, ...(workerId && { workerId }), ...(linkedInSubmit && { intent: "submit_linkedin" }) }),
       });
       const result = await res.json();
-      if (result.status === "routing_blocked" && ["application_route_unresolved", "application_route_platform_not_qualified",
-        "application_route_worker_unavailable"].includes(result.reason)) {
+      if (result.status === "routing_blocked" && isAiApplyAttentionHandoffReason(result.reason)) {
         setSent(true);
-        setError("Added to AI Apply attention. TalentOS needs a verified portal route and matching worker before preparation can start.");
+        setError("Added to AI Apply attention. TalentOS needs a verified portal route or matching online worker before preparation can start.");
         onQueued();
         return;
       }

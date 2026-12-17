@@ -118,6 +118,17 @@ export function aiApplyState(status: string): [string, string] {
   return states[status] ?? [status.replaceAll("_", " "), "badge-info"];
 }
 
+const aiApplyAttentionHandoffReasons = new Set([
+  "application_route_unresolved",
+  "application_route_platform_not_qualified",
+  "application_route_worker_unavailable",
+  "employer_worker_unavailable",
+]);
+
+export function isAiApplyAttentionHandoffReason(reason: string | null | undefined): boolean {
+  return reason != null && aiApplyAttentionHandoffReasons.has(reason);
+}
+
 const reasons: Record<string, string> = {
   staff_reset: "Staff requested a fresh worker check for this ticket.",
   staff_reset_waiting_worker: "Waiting for the first available eligible worker PC to start a fresh check.",

@@ -5,6 +5,16 @@ import { RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
 import { SubmissionProofForm } from "@/app/ai-apply-queue/SubmissionProof";
 import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyResetUnavailable, aiApplyState, type AiApplyActivity, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaffHandoff";
+import * as queueDisplay from "@/lib/aiApplyQueueDisplay";
+
+it("recognizes an unavailable employer worker as an AI Apply attention handoff", () => {
+  const classify = (queueDisplay as unknown as {
+    isAiApplyAttentionHandoffReason?: (reason: string | null) => boolean;
+  }).isAiApplyAttentionHandoffReason;
+  expect(typeof classify === "function" && classify("employer_worker_unavailable")).toBe(true);
+  expect(typeof classify === "function" && classify("application_route_worker_unavailable")).toBe(true);
+  expect(typeof classify === "function" && classify("missing_required_answers")).toBe(false);
+});
 
 it("excludes reference-required roles and offers manual CAPTCHA completion", () => {
   const props = { candidateId:"candidate", applicationId:"ticket" };
