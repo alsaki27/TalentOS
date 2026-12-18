@@ -65,7 +65,7 @@ describe("ATS worker facts on a fresh server instance", () => {
 
   it("waits for the enabled controls before evaluating a pinned route and rechecks the lease", async () => {
     await expect(readFacts()).resolves.toEqual({ ...facts, accountEmail: "candidate@example.test" });
-    expect(approved).toHaveBeenCalledWith(candidateId, job.job_id);
+    expect(approved).toHaveBeenCalledWith(candidateId, job.job_id, undefined, "leased_ats_preparation");
     expect(accountEmail).toHaveBeenCalledWith(candidateId);
     expect(db.queryOne).toHaveBeenCalledTimes(3);
     expect(db.queryOne.mock.calls[0][0]).toContain(applicationId);
@@ -91,6 +91,7 @@ describe("ATS worker facts on a fresh server instance", () => {
     for (const status of ["prepared","needs_human"] as const) {
       await expect(getBoundPreparationAnswers(requestId,applicationId,candidateId,job.job_id,status,candidateId))
         .resolves.toEqual(facts);
+      expect(approved).toHaveBeenLastCalledWith(candidateId,job.job_id);
     }
     await expect(getBoundPreparationAnswers(requestId,applicationId,candidateId,job.job_id,"leased")).resolves.toEqual(facts);
     db.queryOne.mockResolvedValueOnce(job).mockResolvedValueOnce(selected).mockResolvedValueOnce(null);
@@ -100,6 +101,7 @@ describe("ATS worker facts on a fresh server instance", () => {
   it("does not expose accountEmail on non-AI-Apply leases", async () => {
     db.queryOne.mockResolvedValue({ ...job, queue_lane: "linkedin", browser_policy: null });
     await expect(readFacts()).resolves.toEqual(facts);
+    expect(approved).toHaveBeenCalledWith(candidateId, job.job_id);
     expect(accountEmail).not.toHaveBeenCalled();
   });
 

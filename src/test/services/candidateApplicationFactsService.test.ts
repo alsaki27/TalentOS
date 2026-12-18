@@ -73,6 +73,38 @@ describe("candidate-wide application facts retrieval", () => {
     expect(statement).toContain("WHERE candidate_id = $1");
   });
 
+  it("proves only the current, exact candidate-wide authorization declaration to leased ATS preparation", async () => {
+    const question = "Are you legally authorized to work in the United States?";
+    const value = "I am authorized to work in the United States for any employer";
+    const record = { ...approvedName, revision: 8, jobId: null, section: "Screening", question,
+      sourceKind: "document", sourceRef: "staff-entry:reviewer:worker-request:prior", valueKind: "option", value };
+    const serve = (...rows: object[]) => mocks.query.mockImplementation((sql: string) =>
+      sql.includes("global_application_answers") ? [] : rows);
+    const read = () => getApprovedApplicationAnswers(candidateId, requestedJob, undefined, "leased_ats_preparation");
+    serve(record);
+    expect((await read()).evidence[question]).toEqual({
+      factId: record.id, revision: 8, sourceRef: "document:" + record.sourceRef, candidateWide: true,
+    });
+    expect((await getApprovedApplicationAnswers(candidateId, requestedJob)).evidence[question])
+      .not.toHaveProperty("candidateWide");
+    serve({ ...record, sourceKind: "candidate_attested", sourceRef: "candidate" });
+    expect((await read()).evidence[question]?.candidateWide).toBe(true);
+    for (const changes of [
+      { jobId: legacyJob }, { jobId: requestedJob }, { jobId: undefined }, { candidateId: legacyJob },
+      { question: question.toLowerCase() }, { question: "Can you perform all essential functions of this job?" },
+      { value: "Yes" }, { value: value + "." }, { sourceRef: "tailored.summary" }, { reviewState: "draft" },
+      { disposition: "declined", value: null }, { reviewState: "revoked" }, { expiresAt: "2000-01-01T00:00:00Z" },
+      { reviewedBy: null }, { reviewedAt: null },
+    ]) {
+      serve({ ...record, ...changes });
+      expect(Object.values((await read()).evidence).some(proof => proof.candidateWide)).toBe(false);
+    }
+    for (const other of [{ value: "No" }, { jobId: legacyJob }, { reviewState: "draft" }]) {
+      serve(record, { ...record, id: legacyJob, ...other });
+      expect((await read()).evidence[question]?.candidateWide).toBeUndefined();
+    }
+  });
+
   it("provides the worker's canonical contact label with the existing approval evidence", async () => {
     const result = await getApprovedApplicationAnswers(candidateId, requestedJob);
     expect(result.answers).toEqual({ "Full name": "Sample Applicant" });

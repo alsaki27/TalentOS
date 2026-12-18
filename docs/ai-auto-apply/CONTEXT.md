@@ -40,6 +40,8 @@ The worker can prepare a partial draft before sending unresolved required questi
 
 The leased evidence includes `sameJob: true` on a current staff approval only when an earlier worker request on this same candidate, application, job, posting version and URL reported that question. An approval from another application carries no such proof. An absent proof leaves candidate-wide facts available for ordinary questions. Older workers can ignore the optional field.
 
+Leased employer ATS preparation can also carry `candidateWide: true` for the exact approved U.S. any-employer authorization declaration. The latest personal record must have a null job ID and match the question, answer, fact ID and revision. The worker requires the same question and complete five-option menu. A general Yes cannot establish this declaration. Role-specific essential functions still require approval for the current posting.
+
 When an approved answer or a block already covers a professional link, it takes precedence. Otherwise, the worker can use an exact matching public LinkedIn, GitHub or portfolio URL from Profile Overview and the selected approved résumé header. The navigator still gets references and question labels only. An incompatible dropdown choice in Answer Matcher leaves that question pending while preserving valid matches on the same form.
 
 Run `npx vitest run src/test/services/preparationEvidence.test.ts src/test/services/browserWorkerQueueFacts.test.ts src/test/ai-apply-agents/answerMatcher.test.ts src/test/services/preparationProvenance.postgres.test.ts`. For the in-memory PostgreSQL test, set `AI_APPLY_PGLITE_PATH` to the local PGlite package directory.

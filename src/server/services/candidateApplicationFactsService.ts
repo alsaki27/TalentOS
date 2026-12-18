@@ -234,6 +234,7 @@ export async function getApprovedApplicationAnswers(
   candidateId: string,
   jobId: string,
   questions?: readonly string[],
+  purpose?: "leased_ats_preparation",
 ): Promise<ApprovedApplicationAnswers> {
   const [profile, facts, globalAnswers] = await Promise.all([
     loadApplicationFactProfile(candidateId),
@@ -246,6 +247,23 @@ export async function getApprovedApplicationAnswers(
     ...globalAnswers.map(answer => answer.question),
   ])];
   const resolved = resolveApplicationFacts(facts, candidateId, jobId, profile, questions);
+  // listCandidateApplicationFacts returns the latest revision per id. It
+  // also reads legacy job-scoped rows, so never infer scope from a missing
+  // sameJob marker. Only a current, independently approved personal answer
+  // can authorize reuse of this one complete declaration on another posting.
+  const question = "Are you legally authorized to work in the United States?";
+  const statement = "I am authorized to work in the United States for any employer";
+  const proof = resolved.evidence[question];
+  if (purpose === "leased_ats_preparation" && proof && resolved.answers[question] === statement &&
+      /^(?:document:staff-entry:|candidate_attested:)\S/.test(proof.sourceRef)) {
+    const rows = facts.filter(fact => fact.candidateId === candidateId && fact.section !== APPLICATION_PROFILE_NOTES_SECTION &&
+      fact.reviewState !== "revoked" && applicationQuestionKey(fact.question) === applicationQuestionKey(question));
+    const [row] = rows;
+    if (rows.length === 1 && row.id === proof.factId && row.revision === proof.revision && row.jobId === null &&
+        row.question === question && row.value === statement && row.reviewState === "approved" && row.disposition === "known") {
+      resolved.evidence[question] = { ...proof, candidateWide: true };
+    }
+  }
   return mergeGlobalApplicationAnswers(resolved, facts, globalAnswers, candidateId, requested);
 }
 

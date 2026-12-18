@@ -46,6 +46,8 @@ export type ApplicationFactEvidence = {
   factId: string; revision: number; sourceRef: string; expiresAt?: string;
   /** Only set for an approval verified against this exact posting during ATS preparation. */
   sameJob?: true;
+  /** Exact approved U.S. any-employer declaration with a current NULL job scope. */
+  candidateWide?: true;
 };
 
 export interface ApprovedApplicationAnswers {

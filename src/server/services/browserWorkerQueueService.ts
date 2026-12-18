@@ -1113,7 +1113,9 @@ export async function getBoundPreparationAnswers(
          AND q.browser_policy->>'portal' <> 'linkedin' AND ${state} AND ${browserQueueBoundSql()}`,
       [requestId, applicationId, candidateId, jobId],
     ),
-    getApprovedApplicationAnswers(candidateId, jobId),
+    status === "leased"
+      ? getApprovedApplicationAnswers(candidateId, jobId, undefined, "leased_ats_preparation")
+      : getApprovedApplicationAnswers(candidateId, jobId),
   ]);
   if (!source || !UUID.test(source.resumeVersionId) || !/^[a-f0-9]{64}$/.test(source.pdfHash)) {
     throw new BrowserWorkerQueueError(409, "The approved preparation evidence is no longer current");
