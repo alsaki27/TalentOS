@@ -90,6 +90,21 @@ it("offers an explicit reset in the retry dialog only for a confirmed pending an
   expect(render({}, true, true)).toContain("Submit LinkedIn application");
 });
 
+it("separates a manager's reprint request from normal retry and submission", () => {
+  const activity: AiApplyActivity = {...run, requestId:null, status:"routing_blocked", reason:"approved_pdf_unavailable"};
+  const render = (changes:Partial<AiApplyActivity>={}, allowReprint=true, linkedInSubmit=false) =>
+    renderToStaticMarkup(createElement(AiApplyHandoff, {
+      applicationId:"ticket", activity:{...activity,...changes}, retry:true, allowReprint, linkedInSubmit, onQueued() {},
+    }));
+  const label = "Reprint approved version and retry";
+  expect(render()).toContain(label);
+  expect(render()).toContain("Retry AI Auto Apply");
+  expect(render({},false)).not.toContain(label);
+  expect(render({},true,true)).not.toContain(label);
+  for (const changes of [{requestId:"run"}, {reason:"review_handoff_pending"}, {receiptReference:"receipt"},
+    {submissionStartedAt:run.startedAt}, {status:"queued"}]) expect(render(changes)).not.toContain(label);
+});
+
 it("offers reset only for stopped, unapplied ready tickets and identifies staff resets in history", () => {
   const ticket: AiApplyQueueTicket = {
     id: "ticket", app_number: 12345, candidates: { id: "candidate", name: "Candidate" },

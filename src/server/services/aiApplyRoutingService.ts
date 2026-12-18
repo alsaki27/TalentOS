@@ -205,8 +205,11 @@ export async function resetAllAiApplyActivities(actor: string, cursor: string | 
 export async function routeAiApplyTicket(applicationId: string, actor: string, key: string, workerId: string | null = null,
   pendingOnly = false, requireLinkedInSubmission = false, recovery?: AiApplyRecovery, reset?: ResetRouteContext,
   eventActorType: "ae" | "system" = "ae", atsOrigins?: readonly string[],
-  options: { manualSelection?: boolean } = {}): Promise<RouteResult> {
+  options: { manualSelection?: boolean; reprint?: boolean } = {}): Promise<RouteResult> {
   const manualSelection = options.manualSelection === true;
+  if (options.reprint && !manualSelection) {
+    throw new BrowserWorkerQueueError(400, "Reprinting requires an individual staff handoff");
+  }
   if (manualSelection && (pendingOnly || requireLinkedInSubmission || recovery || reset || eventActorType !== "ae" || atsOrigins)) {
     throw new BrowserWorkerQueueError(400, "Manual selection is only available for an explicit staff preparation handoff");
   }
@@ -406,13 +409,14 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         ELSE NULL END AS reason${forRecovery && employerEnabled ? ", site.policy->>'kind'='ats_preparation' AS ats" : ""}
       FROM applications a LEFT JOIN candidates c ON c.id=a.candidate_id LEFT JOIN jobs j ON j.id=a.job_id ${routeJoin} ${siteJoin} WHERE a.id=$1
     )`;
-  // An explicit single-ticket request may recover the exact approved bytes.
+  // Recovery requires the original bytes unless a manager explicitly selected
+  // a new, separately recorded print of this ticket's reviewed P29 version.
   // Use the same eligibility decision before and after rendering. Background
   // polling, batch resets and submission lanes must never initiate a repair.
   let recoveryError: string | undefined;
   if (employerEnabled && !pendingOnly && !bulkReset && !reset?.dispatching && !requireLinkedInSubmission &&
       eventActorType === "ae" && !atsOrigins && (!recovery || recovery.reason === "approved_pdf_unavailable")) {
-    const recovered = await recoverMissingApprovedPdf({ decision: decision(true), params }).catch(() => {
+    const recovered = await recoverMissingApprovedPdf({ decision: decision(true), params, ...(options.reprint === true && { reprint: true }) }).catch(() => {
       console.warn("[AI Apply] Could not recover the approved PDF.");
       return "unavailable" as const;
     });

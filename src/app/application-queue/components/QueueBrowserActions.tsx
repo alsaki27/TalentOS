@@ -34,7 +34,8 @@ function queueablePosting(source: string | null | undefined) {
   } catch { return false; }
 }
 
-export function QueueBrowserActions({ item, aiEnabled, workers, onQueued, onReconciled, onHandoffChange }: {
+export function QueueBrowserActions({ item, aiEnabled, workers, onQueued, onReconciled, onHandoffChange, allowReprint }: {
+  allowReprint?: boolean;
   item: BrowserActionTicket;
   aiEnabled: boolean;
   workers: RegisteredBrowserWorker[] | null;
@@ -69,7 +70,7 @@ export function QueueBrowserActions({ item, aiEnabled, workers, onQueued, onReco
       applicationId={item.id} jobId={item.jobs?.id} job={item.jobs} title={item.jobs?.title ?? "Application activity"}
       staffActionsAllowed={(item.effective_application_stage ?? item.ae_stage) === "ready_for_application" && !item.applied_at && !item.ae_applied_at}
       onReconciled={onReconciled} onHandoffChange={onHandoffChange} allowHandoff={employerHandoff}
-      retryHandoff={Boolean(activity && retryRoutingBlock)} onQueued={onQueued} />}
+      retryHandoff={Boolean(activity && retryRoutingBlock)} allowReprint={allowReprint && !linkedIn} onQueued={onQueued} />}
     {legacyPrepare && workers && <LinkedInWorkerActions applicationId={item.id} candidateId={item.candidates.id} workers={workers} />}
   </>;
 }

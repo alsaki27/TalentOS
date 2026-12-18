@@ -4,7 +4,9 @@
 
 On an individual staff retry, identify P29 by the recorded command and exact version ID plus the P29 document digest. The original writer used Python JSON with sorted keys, ASCII escapes and spaces after separators. Check this representation separately from Studio's compact JSON. Keep the complete Ready snapshot and edit audit checks. Require the AE review, stage actor, snapshot reviewer, release approver and export creator to agree at the Ready transition. A later approved application review can have another reviewer and must not replace that résumé approval.
 
-Verify the original export binding, one-page A4 release evidence, SHA-256, byte length and readback before handoff. If the file cannot be reproduced exactly, stop before the worker receives any data and request the original export. No receipt or approval is rewritten. Keep Studio's own revision rules for other releases.
+Verify the original export binding, one-page A4 release evidence, SHA-256, byte length and readback before handoff. An ordinary retry stops when the original file cannot be reproduced exactly. Keep Studio's own revision rules for other releases.
+
+An admin or manager can explicitly request a separate print on an individual blocked ticket. Verify the exact approved P29 version against the Ready snapshot, original receipt, document hash, identity and layout before recording a new export. Preserve the original export and receipt, bind the new file to that same version, and recheck routing. Keep approval, candidate, job, content and formatting unchanged. Automatic pickups, batch resets and submission requests cannot opt in.
 
 ## Verify the individual ticket's Ready snapshot (18 December 2026)
 

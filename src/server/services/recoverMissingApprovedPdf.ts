@@ -1,7 +1,7 @@
 import { canonicalContent, renderEvidenceReleasePdf } from "@/lib/ai/application-agents/resumeReleasePdf";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
 import { sha256Hex } from "@/lib/sha256";
-import { queryOne } from "@/server/db/neon";
+import { queryOne, sql } from "@/server/db/neon";
 import {
   readTemporaryResumePdf, removeTemporaryResumePdf, saveTemporaryResumePdf, stagedResumePdfWritesEnabled,
   TEMPORARY_RESUME_PDF_PROVIDER,
@@ -11,7 +11,7 @@ import { p29ContentHash } from "./p29ResumeReceipt";
 
 // The caller supplies its own read-only decision CTE, including the current
 // reset ID/time or retry evidence. Never let a stale staff action publish a PDF.
-type Route = { decision: string; params: unknown[] };
+type Route = { decision: string; params: unknown[]; reprint?: boolean };
 type Source = {
   application_id: string; version_id: string; export_id: string; existing: boolean;
   content: unknown; pdf_hash: string; content_hash: string | null; size: number | null; pin: string;
@@ -33,6 +33,10 @@ export const approvedPdfDiagnosticMessages = {
   revision_nonstandard: "The receipt uses a revision format that cannot be verified against the reviewed résumé.",
   p29_evidence: "The P29 approval, version, export creator or one-page release checks could not be verified.",
   p29_original_needed: "The reviewed P29 résumé matches. Studio could not reproduce the exact approved PDF. Restore the original P29 export.",
+  reprint_not_eligible: "A separate print requires a verified original P29 release and its current Ready snapshot.",
+  reprint_identity: "The saved résumé name does not match the candidate on this application.",
+  reprint_layout: "Studio could not verify the candidate on one A4 page without overflow.",
+  reprint_failed: "Studio could not produce a verified PDF from the approved résumé.",
   ready_history_unavailable: "TalentOS cannot read the review snapshot and edit history needed to verify this revision.",
   ready_capture_missing: "The latest queue review has no complete résumé snapshot for this ticket.",
   ready_version_mismatch: "The review snapshot belongs to a different ticket, candidate, job, workflow or résumé version.",
@@ -54,7 +58,7 @@ export const approvedPdfDiagnosticMessages = {
 };
 type Diagnostic = keyof typeof approvedPdfDiagnosticMessages;
 type Verification = "release" | "legacy" | "ready";
-const exportJoin = `LEFT JOIN application_resume_exports x ON x.id=CASE WHEN v.release_receipt->>'exportId' ~ ${uuid}
+const exportJoin = (required = false) => `${required ? "JOIN" : "LEFT JOIN"} application_resume_exports x ON x.id=CASE WHEN v.release_receipt->>'exportId' ~ ${uuid}
     THEN (v.release_receipt->>'exportId')::uuid END`;
 const target = `(EXISTS (SELECT 1 FROM target_jobs t WHERE t.id=v.target_job_id AND t.candidate_id=c.id AND t.job_id=j.id)
       OR (v.target_job_id=j.id AND NOT EXISTS (SELECT 1 FROM target_jobs t WHERE t.id=v.target_job_id)))`;
@@ -165,7 +169,7 @@ const readyIssue = `CASE
         WHERE hash[1] NOT IN (${reviewedDigest},v.release_receipt->>'contentHash'))
     ) THEN 'revision_nonstandard'
     ELSE NULL END`;
-const source = (mode: Verification = "release") => `
+const source = (mode: Verification = "release", requireExport = false) => `
   SELECT a.id AS application_id, v.id AS version_id, v.content, c.name, j.company, j.title,
     v.release_receipt->>'exportId' AS export_id, v.release_receipt->>'pdfHash' AS pdf_hash,
     coalesce(v.release_receipt->>'contentHash',CASE WHEN ${evidenceProof}
@@ -184,7 +188,7 @@ const source = (mode: Verification = "release") => `
     AND w.status='completed'
   JOIN application_resume_versions v ON v.id=a.tailored_resume_version_id AND v.application_id=a.id
     AND v.workflow_id=w.id AND v.candidate_id=c.id AND v.job_id=j.id AND v.status='approved'
-  ${exportJoin}
+  ${exportJoin(requireExport)}
   ${proofJoin}
   ${mode === "ready" ? readyJoin : ""}
   WHERE d.ats AND d.reason='approved_pdf_unavailable'
@@ -261,15 +265,26 @@ const diagnose = `
   JOIN applications a ON a.id=d.id JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
   LEFT JOIN application_ai_workflows w ON w.id=a.ai_workflow_id
   LEFT JOIN application_resume_versions v ON v.id=a.tailored_resume_version_id
-  ${exportJoin}
+  ${exportJoin()}
   ${proofJoin}
   WHERE d.ats AND d.reason='approved_pdf_unavailable' AND NOT EXISTS (SELECT FROM eligible)
     AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
     AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
     AND (a.review_status='approved' OR (a.review_status='not_required' AND a.ae_reviewed_at IS NOT NULL))`;
 
-/** Restore only the release-pinned bytes. Never issue a new approval, change a
- * ticket, or overwrite a stored file. The normal queue decision runs again. */
+function matchingIdentity(content: unknown, name: unknown) {
+  const normalize = (value: unknown) => typeof value === "string"
+    ? value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() : "";
+  const document = content as { header?: { fullName?: unknown }; personalInfo?: { fullName?: unknown } };
+  const expected = normalize(name);
+  // Match the same name field Studio prints. Reject a conflicting second identity.
+  const actual = (document.personalInfo ?? document.header)?.fullName;
+  return /\p{L}/u.test(expected) && normalize(actual) === expected &&
+    (document.header?.fullName === undefined || normalize(document.header.fullName) === expected);
+}
+
+/** Ordinary recovery only restores the release-pinned bytes. An explicit P29
+ * reprint can bind a separate Studio export to the same approved version. */
 export async function recoverMissingApprovedPdf(route: Route) {
   if (!stagedResumePdfWritesEnabled()) return "storage_unavailable";
   const select = `${route.decision}, eligible AS MATERIALIZED (${source()}), diagnosis AS (${diagnose})
@@ -280,36 +295,45 @@ export async function recoverMissingApprovedPdf(route: Route) {
   if (result.issue !== null && result.issue !== "check_legacy_review" && result.issue !== "check_ready_review") return result.issue;
   // Do not reference the optional audit table in the main recovery statement.
   const mode: Verification = result.issue === "check_ready_review" ? "ready" : result.issue === "check_legacy_review" ? "legacy" : "release";
-  const current = result.issue === null ? result : await queryOne<Source & {issue:Diagnostic|null;approved_at:string}>(`
+  const current = result.issue === null ? result : await queryOne<Source & {issue:Diagnostic|null;approved_at:string;name:string}>(`
     ${route.decision}, checked AS MATERIALIZED (${source(mode)})
     SELECT application_id,version_id,export_id,existing,CASE WHEN issue IS NULL THEN content END AS content,
-      pdf_hash,content_hash,size,pin,evidence_pdf,p29,issue,approved_at FROM checked`, route.params);
+      pdf_hash,content_hash,size,pin,evidence_pdf,p29,issue,approved_at,name FROM checked`, route.params);
   if (!current) return "review_unverified";
   if (current.issue !== null) return current.issue;
   if (mode === "ready" && (!("approved_at" in current) || !Number.isFinite(Date.parse(current.approved_at)))) {
     return "approval_time_missing";
   }
+  const reprint = route.reprint === true;
+  if (reprint && (mode !== "ready" || !current.p29 || !current.existing || current.size === null)) return "reprint_not_eligible";
   const contentHash = await sha256Hex(canonicalContent(current.content));
   if (current.p29) {
     if (mode !== "ready" || !current.content_hash || await p29ContentHash(current.content) !== current.content_hash) return "content_changed";
   } else if (current.content_hash !== null && contentHash !== current.content_hash) return "content_changed";
+  if (reprint && !matchingIdentity(current.content, "name" in current ? current.name : null)) return "reprint_identity";
   const { getStudioApprovalPdf } = await import("./studioResumePdf");
-  const pdf = await (current.evidence_pdf ? renderEvidenceReleasePdf(current.content, 2)
+  const pdf = await (!reprint && current.evidence_pdf ? renderEvidenceReleasePdf(current.content, 2)
     : getStudioApprovalPdf(current.version_id, current.content)).catch(() => null);
+  if (reprint) {
+    if (!pdf || "passed" in pdf) return "reprint_failed";
+    if (pdf.metrics.identityVerified !== true || pdf.metrics.horizontalOverflow !== false ||
+      pdf.metrics.pageCount !== 1 || pdf.metrics.pageFormat !== "a4") return "reprint_layout";
+  }
   if (!pdf || ("passed" in pdf ? !pdf.passed : !pdf.metrics.identityVerified) ||
       pdf.metrics.horizontalOverflow || !(pdf.metrics.pageCount > 0) ||
       (current.p29 && pdf.metrics.pageCount !== 1)) return current.p29 ? "p29_original_needed" : "render_failed";
-  if (pdf.contentHash !== contentHash || pdf.pdfHash !== current.pdf_hash ||
+  const separate = reprint && pdf.pdfHash !== current.pdf_hash;
+  if (pdf.contentHash !== contentHash || (!reprint && pdf.pdfHash !== current.pdf_hash) ||
     pdf.bytes.byteLength < 5 || pdf.bytes.byteLength > 1_999_999 ||
-    (current.size !== null && Number(current.size) !== pdf.bytes.byteLength) ||
+    (!separate && current.size !== null && Number(current.size) !== pdf.bytes.byteLength) ||
     new TextDecoder().decode(pdf.bytes.subarray(0, 5)) !== "%PDF-" ||
-    await sha256Hex(pdf.bytes) !== current.pdf_hash) return current.p29 ? "p29_original_needed" : "pdf_changed";
+    await sha256Hex(pdf.bytes) !== pdf.pdfHash) return reprint ? "reprint_failed" : current.p29 ? "p29_original_needed" : "pdf_changed";
 
   const key = `approved-resumes/${current.application_id}/${current.version_id}/${pdf.pdfHash}/${crypto.randomUUID()}.pdf`;
   try {
     await saveTemporaryResumePdf(key, pdf.bytes, pdf.pdfHash);
     const stored = await readTemporaryResumePdf(key, pdf.pdfHash);
-    if (stored.byteLength !== pdf.bytes.byteLength || await sha256Hex(stored) !== current.pdf_hash) {
+    if (stored.byteLength !== pdf.bytes.byteLength || await sha256Hex(stored) !== pdf.pdfHash) {
       await removeTemporaryResumePdf(key);
       return "storage_unavailable";
     }
@@ -320,6 +344,49 @@ export async function recoverMissingApprovedPdf(route: Route) {
   const values = [...route.params];
   const pin = "$" + values.push(current.pin), path = "$" + values.push(key);
   const size = "$" + values.push(pdf.bytes.byteLength), provider = "$" + values.push(TEMPORARY_RESUME_PDF_PROVIDER);
+  if (separate) {
+    const exportId = "$" + values.push(crypto.randomUUID()), hash = "$" + values.push(pdf.pdfHash);
+    const canonical = "$" + values.push(contentHash), metrics = "$" + values.push(JSON.stringify(pdf.metrics));
+    // Lock before running the decision again so that an archive or edit
+    // committed while waiting for a lock is visible to the second statement.
+    // No writes are made when the source has changed. A conflicting insert
+    // must roll the entire transaction back, including the new binding.
+    const db = sql();
+    const [, published] = await db.transaction<{ export_id: string }[]>([
+      db.query(`SELECT a.id FROM applications a
+        JOIN application_resume_versions v ON v.id=a.tailored_resume_version_id AND v.application_id=a.id
+        JOIN application_resume_exports x ON x.resume_version_id=v.id AND x.application_id=a.id
+        WHERE a.id=$1 AND v.id=$2 AND x.id=$3 FOR UPDATE OF a,v,x`,
+      [current.application_id,current.version_id,current.export_id]),
+      db.query(`${route.decision}, checked AS MATERIALIZED (
+          ${source("ready",true)} FOR UPDATE OF a,v,x
+        ), locked AS (
+          SELECT * FROM checked s WHERE s.p29 AND s.issue IS NULL AND s.pin=${pin}
+            AND NOT EXISTS (SELECT FROM application_resume_exports other WHERE other.application_id=s.application_id
+              AND other.resume_version_id=s.version_id AND other.export_type='pdf'
+              AND other.status<>'deleted' AND other.content_sha256=${hash}::text)
+        ), rebound AS (
+          UPDATE application_resume_versions v SET release_receipt=jsonb_build_object(
+            'originalReceipt',v.release_receipt,'command','StudioP29Reprint','automaticRefresh',false,
+            'reprintedAt',now(),'reprintedBy',$2::uuid,'approvedBy',v.release_receipt->'approvedBy',
+            'approvedAt',v.release_receipt->'approvedAt','revision',${revision},'contentHash',${canonical}::text,
+            'exportId',${exportId}::uuid,'pdfHash',${hash}::text,'byteLength',${size}::integer,'metrics',${metrics}::jsonb)
+          FROM locked s WHERE v.id=s.version_id
+          RETURNING v.id
+        ), written AS (
+          INSERT INTO application_resume_exports (id,application_id,resume_version_id,export_type,file_name,file_path,
+            storage_provider,file_size_bytes,status,content_sha256,created_by,candidate_name_snapshot,company_name_snapshot,
+            job_title_snapshot,pdf_archive_state,updated_at)
+          SELECT ${exportId}::uuid,s.application_id,s.version_id,'pdf','Approved resume.pdf',${path},${provider},${size},
+            'created',${hash},$2,s.name,s.company,s.title,'pending',now()
+          FROM locked s JOIN rebound r ON r.id=s.version_id RETURNING id
+        )
+        INSERT INTO application_resume_pdf_archive_jobs (export_id,temporary_key,state)
+        SELECT id,${path},'pending' FROM written RETURNING export_id`, values),
+    ]);
+    if (!published.length) await removeTemporaryResumePdf(key);
+    return published.length ? "recovered" : "ticket_changed";
+  }
   const write = current.existing ? `
     UPDATE application_resume_exports x SET content_sha256=s.pdf_hash,file_size_bytes=${size},
       file_path=${path},storage_provider=${provider},pdf_archive_state='pending',updated_at=now(),

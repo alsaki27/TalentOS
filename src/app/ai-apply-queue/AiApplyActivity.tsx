@@ -411,7 +411,8 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
   </div>;
 }
 
-export function AiApplyHandoff({ applicationId, activity, linkedInSubmit = false, paused = false, retry = false, onQueued }: {
+export function AiApplyHandoff({ applicationId, activity, linkedInSubmit = false, paused = false, retry = false, allowReprint, onQueued }: {
+  allowReprint?: boolean;
   applicationId: string;
   activity?: AiApplyActivity | null;
   linkedInSubmit?: boolean;
@@ -432,7 +433,12 @@ export function AiApplyHandoff({ applicationId, activity, linkedInSubmit = false
     !activity.receiptConfirmedAt && !activity.receiptReference ? activity : null;
   const actionLabel = reset ? "Reset" : linkedInSubmit ? "Submit LinkedIn application" : retry ? "Retry AI Auto Apply" : "Send to AI Auto Apply";
 
-  async function send() {
+  const canReprint = allowReprint && retry && !linkedInSubmit && activity?.status === "routing_blocked" &&
+    activity.reason === "approved_pdf_unavailable" && !activity.requestId && !activity.submissionStartedAt &&
+    !activity.receiptConfirmedAt && !activity.receiptReference;
+
+  async function send(reprint = false) {
+    if (reprint && !canReprint) return;
     if (paused || sending.current || sent || (workers.length > 1 && !workerId)) return;
     sending.current = true;
     setBusy(true);
@@ -457,7 +463,7 @@ export function AiApplyHandoff({ applicationId, activity, linkedInSubmit = false
       const res = await fetch("/api/ai-apply-queue", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": requestKey.current },
-        body: JSON.stringify({ applicationId, ...(workerId && { workerId }),
+        body: JSON.stringify({ applicationId, ...(workerId && { workerId }), ...(reprint && { reprint: true }),
           ...(!linkedInSubmit && { manualSelection: true }), ...(linkedInSubmit && { intent: "submit_linkedin" }) }),
       });
       const result = await res.json();
@@ -503,13 +509,20 @@ export function AiApplyHandoff({ applicationId, activity, linkedInSubmit = false
     <button type="button" className="btn-primary btn-sm" disabled={paused || busy || sent || (workers.length > 1 && !workerId)} onClick={() => void send()}>
       {sent ? "Request recorded" : busy ? "Queuing…" : actionLabel}
     </button>
+    {canReprint && <>
+      <p>If the original P29 file is missing, TalentOS can print this ticket’s approved version again.
+        It checks the saved content and layout, keeps the original receipt and records the new PDF separately. Submission stays manual.</p>
+      <button type="button" className="btn-outline btn-sm" disabled={paused || busy || sent || (workers.length > 1 && !workerId)}
+        onClick={() => void send(true)}>Reprint approved version and retry</button>
+    </>}
     {paused && <p className="muted">LinkedIn submission is paused.</p>}
     {error && <p role="alert">{error}</p>}
   </div>;
 }
 
 export function AiApplyDialog({ title, contextLabel, activity, candidateId, applicationId, jobId, job, staffActionsAllowed, applied,
-  allowHandoff, retryHandoff = false, onQueued, onReconciled, onHandoffChange }: Props & {
+  allowHandoff, retryHandoff = false, allowReprint, onQueued, onReconciled, onHandoffChange }: Props & {
+  allowReprint?: boolean;
   allowHandoff?: boolean; retryHandoff?: boolean; onQueued?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -523,7 +536,7 @@ export function AiApplyDialog({ title, contextLabel, activity, candidateId, appl
       <div className={styles.dialogBody}>
         <RunDetails {...{ activity, candidateId, applicationId, jobId, job, staffActionsAllowed, applied, onReconciled, onHandoffChange }}
           onNavigate={() => setOpen(false)} />
-        {canHandoff && <AiApplyHandoff applicationId={applicationId} activity={activity} retry={retryHandoff}
+        {canHandoff && <AiApplyHandoff applicationId={applicationId} activity={activity} retry={retryHandoff} allowReprint={allowReprint}
           onQueued={() => { setOpen(false); onQueued?.(); }} />}
       </div>
     </DialogContent>

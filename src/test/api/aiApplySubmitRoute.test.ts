@@ -53,6 +53,21 @@ it("accepts an explicit per-ticket staff handoff outside the automatic pilot", a
     undefined,undefined,"ae",undefined,{manualSelection:true});
 });
 
+it("limits reprinting to a manager's explicit preparation of one ticket", async () => {
+  const fields = {manualSelection:true, reprint:true};
+  mocks.current.mockResolvedValue({context:{user:{id:actor},profile:{role:"application_engineer"}},response:null});
+  expect((await POST(request(fields))).status).toBe(403);
+  mocks.current.mockResolvedValue({context:{user:{id:actor},profile:{role:"manager"}},response:null});
+  for (const invalid of [{reprint:true}, {...fields, reprint:"true"}, {...fields, intent:"submit_linkedin"}, {...fields, ids:[]}]) {
+    expect((await POST(request(invalid))).status).toBe(400);
+  }
+  expect(mocks.route).not.toHaveBeenCalled();
+  mocks.route.mockResolvedValue({requestId:"req",reason:null,status:"queued"});
+  expect((await POST(request(fields))).status).toBe(200);
+  expect(mocks.route).toHaveBeenCalledWith(applicationId,actor,key,null,false,false,
+    undefined,undefined,"ae",undefined,fields);
+});
+
 it("does not allow a manual preparation override to be combined with submission intent", async () => {
   expect((await POST(request({ manualSelection:true, intent:"submit_linkedin" }))).status).toBe(400);
   expect(mocks.route).not.toHaveBeenCalled();

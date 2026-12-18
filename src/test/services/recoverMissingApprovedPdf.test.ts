@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { ticketResumeEvidence } from "@/server/services/ticketResumeEvidence";
+import { recoverableStudioPdfSql } from "@/server/services/approvedStudioPdfRecovery";
 import { readFile } from "node:fs/promises";
 import { beforeAll, beforeEach, afterAll, vi, describe, it, expect } from "vitest";
 import { sha256Hex } from "@/lib/sha256";
@@ -86,9 +87,9 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
     await sql(`UPDATE application_resume_versions SET formatting='{"lineHeight":1}'`);
   }
   const snapshot = () => sql("SELECT * FROM application_resume_versions");
-  async function p29Review(laterApproval=true) {
+  async function p29Review(laterApproval=true, hasExport=false) {
     const digest=await sha256Hex('{"header": {"fullName": "Test Candidate"}, "summary": {"text": "Synthetic profile"}}');
-    await existingExport();
+    if (!hasExport) await existingExport();
     await readyReview(version+":"+digest);
     await sql("UPDATE application_resume_exports SET created_by=$1",[actor]);
     await sql(`UPDATE application_resume_versions SET release_receipt=release_receipt || $1::jsonb`,
@@ -97,6 +98,18 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
     if (laterApproval) await sql(`UPDATE applications SET review_status='approved',
       reviewed_by_user_id=gen_random_uuid(),reviewed_at=ae_reviewed_at + interval '6 hours'`);
   }
+  async function studioReprint(hasExport=false) {
+    await p29Review(true,hasExport);
+    await sql("UPDATE candidates SET name='  TEST    CANDIDATE '");
+    await sql("UPDATE application_resume_exports SET storage_provider='local',file_path='local-original.pdf'");
+    const printed=new TextEncoder().encode("%PDF-1.7\nSeparate Studio print of unchanged approved content");
+    const pdf={bytes:printed,pdfHash:await sha256Hex(printed),contentHash:await sha256Hex(canonicalContent(content)),
+      metrics:{identityVerified:true,horizontalOverflow:false,pageCount:1,pageFormat:"a4"}};
+    fixture.render.mockResolvedValue(pdf);
+    fixture.read.mockResolvedValue(printed);
+    return pdf;
+  }
+  const reprint = () => recoverMissingApprovedPdf({...route,reprint:true});
   const exported = () => sql("SELECT * FROM application_resume_exports");
   beforeAll(async () => {
     const { PGlite } = createRequire(import.meta.url)(local!);
@@ -385,12 +398,128 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
     expect(await recoverMissingApprovedPdf(route)).toBe("p29_original_needed");
     expect(fixture.save).not.toHaveBeenCalled();
   });
+  it("uses the ordinary export if the explicit Studio print reproduced the original P29 bytes", async()=>{
+    await p29Review();
+    const before=await snapshot();
+    fixture.render.mockResolvedValueOnce({bytes,contentHash:await sha256Hex(canonicalContent(content)),pdfHash:await sha256Hex(bytes),
+      metrics:{identityVerified:true,horizontalOverflow:false,pageCount:1,pageFormat:"a4"}});
+    expect(await reprint()).toBe("recovered");
+    expect(await snapshot()).toEqual(before);
+    expect(await exported()).toMatchObject([{id:originalExport,storage_provider:"approved_pdf_staging"}]);
+    expect(await sql("SELECT export_id FROM application_resume_pdf_archive_jobs")).toEqual([{export_id:originalExport}]);
+  });
+  it("only reprints on explicit request and preserves the original P29 approval, export, ticket and snapshot",async()=>{
+    const pdf=await studioReprint();
+    const [original]=await exported(), [prior]=await snapshot() as {release_receipt:Record<string,unknown>}[];
+    const ready=await sql("SELECT * FROM application_resume_ready_snapshots"), ticket=await sql("SELECT * FROM applications");
+    const operator=crypto.randomUUID();
+    await sql("INSERT INTO profiles VALUES ($1,true)",[operator]);
+    expect(await recoverMissingApprovedPdf(route)).toBe("p29_original_needed");
+    expect(fixture.save).not.toHaveBeenCalled();
+    expect(await recoverMissingApprovedPdf({...route,params:[app,operator,"approved_pdf_unavailable"],reprint:true})).toBe("recovered");
+    expect(fixture.render).toHaveBeenLastCalledWith(version,content);
+    expect(await exported()).toContainEqual(original);
+    const [stored]=await sql(`SELECT x.* FROM application_resume_exports x
+      JOIN application_resume_versions v ON v.id=x.resume_version_id WHERE ${recoverableStudioPdfSql()}`) as {id:string;file_path:string}[];
+    expect(stored.id).not.toBe(originalExport);
+    expect(stored).toMatchObject({application_id:app,resume_version_id:version,content_sha256:pdf.pdfHash,
+      file_size_bytes:pdf.bytes.length,created_by:operator,storage_provider:"approved_pdf_staging",pdf_archive_state:"pending"});
+    expect(await sql("SELECT * FROM application_resume_pdf_archive_jobs")).toEqual([
+      {export_id:stored.id,temporary_key:stored.file_path,state:"pending"}]);
+    expect(await snapshot()).toEqual([{...prior,release_receipt:{
+      originalReceipt:prior.release_receipt,command:"StudioP29Reprint",automaticRefresh:false,
+      approvedBy:actor,approvedAt:prior.release_receipt.approvedAt,reprintedBy:operator,reprintedAt:expect.any(String),
+      revision:expect.stringMatching(new RegExp("^"+version+":[a-f0-9]{64}$")),contentHash:pdf.contentHash,
+      exportId:stored.id,pdfHash:pdf.pdfHash,byteLength:pdf.bytes.length,metrics:pdf.metrics}}]);
+    expect(await sql("SELECT * FROM application_resume_ready_snapshots")).toEqual(ready);
+    expect(await sql("SELECT * FROM applications")).toEqual(ticket);
+    expect(await reprint()).toBe("archive_conflict");
+    expect(fixture.save).toHaveBeenCalledOnce();
+  });
   it("does not overwrite the existing export if its metadata changes during storage",async () => {
     await existingExport();
     fixture.save.mockImplementationOnce(() => sql("UPDATE application_resume_exports SET status='deleted'"));
     expect(await recoverMissingApprovedPdf(route)).toBe("ticket_changed");
     expect(await exported()).toMatchObject([{id:originalExport,status:"deleted",file_path:null}]);
     expect(fixture.remove).toHaveBeenCalledOnce();
+  });
+  it("rejects a separate print of an ordinary release, a non-PDF blocker or an inactive operator", async()=>{
+    expect(await reprint()).toBe("reprint_not_eligible");
+    await studioReprint();
+    expect(await recoverMissingApprovedPdf({...route,params:[app,actor,"other"],reprint:true})).toBe("missing_proof");
+    await sql("UPDATE profiles SET is_active=false");
+    expect(await reprint()).toBe("missing_proof");
+    expect(fixture.render).not.toHaveBeenCalled();
+    expect(fixture.save).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["UPDATE candidates SET name='Test Candidate Jr'","reprint_identity"],
+    ["UPDATE candidates SET name='  '","reprint_identity"],
+    ["UPDATE application_resume_versions SET formatting='{}'","ready_values_changed"],
+    ["UPDATE application_resume_ready_snapshots SET generated_text='different'","ready_values_changed"],
+    ["UPDATE application_resume_exports SET storage_provider='r2'","archive_conflict"],
+    ["UPDATE application_resume_exports SET created_by=gen_random_uuid()","p29_evidence"],
+    ["UPDATE application_resume_versions SET release_receipt=release_receipt-'contentHash'","release_hash_missing"],
+    ["UPDATE application_resume_versions SET release_receipt=release_receipt||jsonb_build_object('contentHash',repeat('a',64),'revision',id::text||':'||repeat('a',64))","content_changed"],
+    ["UPDATE application_resume_exports SET content_sha256=repeat('b',64)","export_mismatch"],
+  ] as const)("blocks an unverified P29 reprint before rendering (%s)",async(statement,reason)=>{
+    await studioReprint();
+    await sql(statement);
+    const before=await snapshot(), original=await exported();
+    expect(await reprint()).toBe(reason);
+    expect(fixture.render).not.toHaveBeenCalled();
+    expect(fixture.save).not.toHaveBeenCalled();
+    expect(await snapshot()).toEqual(before);
+    expect(await exported()).toEqual(original);
+  });
+  it("requires a verifiable one-page Studio reprint, canonical hash, intact bytes and identical storage readback",async()=>{
+    const pdf=await studioReprint();
+    const before=await snapshot(), original=await exported();
+    for (const patch of [{identityVerified:false},{pageCount:2},{pageFormat:"letter"},{pageFormat:undefined},{horizontalOverflow:true}]) {
+      fixture.render.mockResolvedValueOnce({...pdf,metrics:{...pdf.metrics,...patch}});
+      expect(await reprint()).toBe("reprint_layout");
+    }
+    for (const patch of [{contentHash:"0".repeat(64)},{pdfHash:"0".repeat(64)},{bytes:new Uint8Array(2_000_000)},
+      {bytes:new TextEncoder().encode("not a PDF")},{bytes:pdf.bytes.map((v,i)=>i===10?v+1:v)}]) {
+      fixture.render.mockResolvedValueOnce({...pdf,...patch});
+      expect(await reprint()).toBe("reprint_failed");
+    }
+    expect(fixture.save).not.toHaveBeenCalled();
+    fixture.read.mockResolvedValueOnce(pdf.bytes.map((v,i)=>i===10?v+1:v));
+    expect(await reprint()).toBe("storage_unavailable");
+    expect(fixture.remove).toHaveBeenCalledOnce();
+    expect(await snapshot()).toEqual(before);
+    expect(await exported()).toEqual(original);
+  });
+  it.each([
+    "UPDATE application_resume_exports SET file_path='another.pdf'",
+    "UPDATE application_resume_exports SET file_size_bytes=file_size_bytes+1",
+    "UPDATE application_resume_versions SET release_receipt=release_receipt||'{\"edited\":true}'::jsonb",
+    "UPDATE application_resume_versions SET formatting='{}'",
+    "UPDATE application_resume_ready_snapshots SET generated_text='different'",
+    "UPDATE applications SET ae_reviewed_by_user_id=gen_random_uuid()",
+    "UPDATE profiles SET is_active=false",
+    "UPDATE candidates SET name='Different'",
+    "INSERT INTO application_resume_pdf_archive_jobs SELECT id,'original-key','pending' FROM application_resume_exports",
+  ])("rechecks the original release during reprint and discards a stale staged file (%s)",async statement=>{
+    await studioReprint();
+    fixture.save.mockImplementationOnce(()=>sql(statement));
+    expect(await reprint()).toBe("ticket_changed");
+    expect(await exported()).toHaveLength(1);
+    expect(await snapshot()).toMatchObject([{release_receipt:{command:"P29",exportId:originalExport}}]);
+    expect(fixture.remove).toHaveBeenCalledOnce();
+  });
+  it("rolls back both receipt and export if archive scheduling fails",async()=>{
+    await studioReprint();
+    const before=await snapshot(), original=await exported();
+    await sql("ALTER TABLE application_resume_pdf_archive_jobs ADD CONSTRAINT reject_reprint CHECK (false)");
+    try {
+      await expect(reprint()).rejects.toThrow(/reject_reprint/);
+      expect(await snapshot()).toEqual(before);
+      expect(await exported()).toEqual(original);
+    } finally {
+      await sql("ALTER TABLE application_resume_pdf_archive_jobs DROP CONSTRAINT reject_reprint");
+    }
   });
   it.each([undefined,"external-review-v1"])("restores only the reviewed ticket PDF with an immutable capture (%s)",async label => {
     await existingExport();
@@ -535,6 +664,17 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
       await sql(`INSERT INTO browser_worker_queue_routing_events(id,application_id,requested_by,reason,created_at,idempotency_key)
         VALUES ($1,$2,$3,'approved_pdf_unavailable',$4,'original')`,[event,app,actor,createdAt]);
     }
+    it("pins only the new Studio export when staff explicitly reprint one P29 handoff",async()=>{
+      const pdf=await studioReprint(true);
+      const result=await routeAiApplyTicket(app,actor,"print",worker,false,false,undefined,undefined,"ae",undefined,
+        {manualSelection:true,reprint:true});
+      expect(result).toMatchObject({status:"queued",reason:null});
+      expect(await sql(`SELECT q.export_id,q.resume_version_id,q.content_sha256,q.byte_length
+        FROM browser_worker_queue_jobs q JOIN application_resume_versions v ON v.id=q.resume_version_id
+        WHERE q.export_id::text=v.release_receipt->>'exportId' AND q.export_id<>$1`,[originalExport])).toEqual([
+          {export_id:expect.any(String),resume_version_id:version,content_sha256:pdf.pdfHash,byte_length:pdf.bytes.length}]);
+      expect(await exported()).toHaveLength(2);
+    });
     it.each([false,true])("repairs then pins the original PDF for a single handoff (manual=%s)",async manualSelection => {
       const result = await routeAiApplyTicket(app,actor,"handoff",worker,false,false,undefined,undefined,"ae",undefined,{manualSelection});
       expect(result).toMatchObject({status:"queued",reason:null});

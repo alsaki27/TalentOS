@@ -1917,7 +1917,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
 
                   <td>
                     <div className="action-group" style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                      <QueueBrowserActions item={item} aiEnabled={aiApplyEnabled} workers={registeredWorkers}
+                      <QueueBrowserActions item={item} aiEnabled={aiApplyEnabled} workers={registeredWorkers} allowReprint={workerManager}
                         onHandoffChange={message => { void refreshQueueInPlace(); if (message) setFeedback({kind:"success", text:message}); }}
                         onReconciled={() => { void refreshQueueInPlace(); setFeedback({ kind: "success", text: "AE Applied recorded from the verified receipt." }); }}
                         onQueued={() => {
