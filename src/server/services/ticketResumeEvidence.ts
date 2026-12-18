@@ -2,6 +2,7 @@ import { queryOne } from "@/server/db/neon";
 import { savedStudioResumeRevisionSql } from "./approvedStudioPdfRecovery";
 import { canonicalContent } from "@/lib/ai/application-agents/resumeReleasePdf";
 import { sha256Hex } from "@/lib/sha256";
+import { p29ContentHash } from "./p29ResumeReceipt";
 
 // Diagnostic only. A blocked single-ticket staff action can explain which
 // source must be restored. Nothing here can authorize or register a file.
@@ -12,6 +13,7 @@ type Check = {
   document: unknown;
   expected: string | null;
   size_ok: boolean;
+  p29: boolean;
 };
 
 export async function ticketResumeEvidence(applicationId: string, actor: string) {
@@ -34,7 +36,9 @@ export async function ticketResumeEvidence(applicationId: string, actor: string)
           OR left(coalesce(x.storage_url,''),5)='file:' THEN 'local'
         ELSE 'external' END AS archive,
       x.file_size_bytes BETWEEN 5 AND 1999999 AS size_ok,
-      v.content AS document,v.release_receipt->>'contentHash' AS expected
+      v.content AS document,v.release_receipt->>'contentHash' AS expected,
+      (v.release_receipt->>'command'='P29' AND v.release_receipt->>'revision'=
+        v.id::text||':'||(v.release_receipt->>'contentHash')) AS p29
     FROM applications a
     JOIN profiles operator ON operator.user_id=$2 AND operator.is_active
     JOIN application_ai_workflows w ON w.id=a.ai_workflow_id AND w.application_id=a.id AND w.status='completed'
@@ -53,7 +57,8 @@ export async function ticketResumeEvidence(applicationId: string, actor: string)
       AND (a.review_status='approved' OR (a.review_status='not_required' AND a.ae_reviewed_at IS NOT NULL))
     `, [applicationId,actor]);
   if (!c) return "";
-  const receipt = {
+  const p29Match = !!c.p29 && !!c.expected && await p29ContentHash(c.document)===c.expected;
+  const receipt = p29Match ? "The P29 version and content checksum match." : {
     external: "The revision format is external to Studio.", different: "The receipt names a different version.",
     digest: "The version ID matches but its revision checksum differs.", same: "The Studio revision matches.",
     absent: "The approval has no revision."
@@ -67,7 +72,7 @@ export async function ticketResumeEvidence(applicationId: string, actor: string)
     stored: "Check the original archive.", external: "The export has no supported archive location.",
     mismatch: "The stored export cannot be verified against this receipt."
   }[c.archive];
-  const content = !c.expected ? "No document checksum is recorded." :
+  const content = p29Match ? "" : !c.expected ? "No document checksum is recorded." :
     c.document && await sha256Hex(canonicalContent(c.document)) === c.expected
       ? "The content checksum matches." : "The Studio content checksum differs.";
   return [receipt, ready, content, archive, c.archive !== "absent" && !c.size_ok ? "File size unverified." : ""]

@@ -7,6 +7,7 @@ import {
   TEMPORARY_RESUME_PDF_PROVIDER,
 } from "@/server/storage/approvedResumePdfStorage";
 import { savedStudioResumeRevisionSql } from "./approvedStudioPdfRecovery";
+import { p29ContentHash } from "./p29ResumeReceipt";
 
 // The caller supplies its own read-only decision CTE, including the current
 // reset ID/time or retry evidence. Never let a stale staff action publish a PDF.
@@ -14,7 +15,7 @@ type Route = { decision: string; params: unknown[] };
 type Source = {
   application_id: string; version_id: string; export_id: string; existing: boolean;
   content: unknown; pdf_hash: string; content_hash: string | null; size: number | null; pin: string;
-  evidence_pdf: boolean;
+  evidence_pdf: boolean; p29: boolean;
 };
 
 // Older exports can lack Studio metadata. Their independently recorded human
@@ -30,6 +31,8 @@ export const approvedPdfDiagnosticMessages = {
   revision_mismatch: "The release revision does not match the exact résumé captured at review.",
   revision_wrong_version: "The receipt revision identifies a different résumé version.",
   revision_nonstandard: "The receipt uses a revision format that cannot be verified against the reviewed résumé.",
+  p29_evidence: "The P29 approval, version, export creator or one-page release checks could not be verified.",
+  p29_original_needed: "The reviewed P29 résumé matches. Studio could not reproduce the exact approved PDF. Restore the original P29 export.",
   ready_history_unavailable: "TalentOS cannot read the review snapshot and edit history needed to verify this revision.",
   ready_capture_missing: "The latest queue review has no complete résumé snapshot for this ticket.",
   ready_version_mismatch: "The review snapshot belongs to a different ticket, candidate, job, workflow or résumé version.",
@@ -105,6 +108,17 @@ const reviewedDigest = `encode(sha256(convert_to(
 const receiptRevision = `(v.release_receipt->>'revision')`;
 const uuidPattern = "[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}";
 const standardRevision = `${receiptRevision} ~* '^${uuidPattern}:[a-f0-9]{64}$'`;
+// P29's revision is the version ID followed by its Python document checksum.
+// Its résumé approval is the AE's Ready transition. A later, separate ticket
+// review must still be approved, but it need not be by the PDF's author.
+const isP29 = `coalesce(v.release_receipt->>'command'='P29',false)`;
+const p29Evidence = `(${receiptRevision}=v.id::text||':'||(v.release_receipt->>'contentHash')
+    AND v.release_receipt->>'contentHash' ~ '^[a-f0-9]{64}$'
+    AND v.release_receipt @> '{"automaticRefresh":false,"metrics":{"pageCount":1,"pageFormat":"a4","identityVerified":true,"horizontalOverflow":false}}'
+    AND x.created_by=snap.reviewer_user_id AND a.ae_reviewed_by_user_id=snap.reviewer_user_id
+    AND abs(extract(epoch FROM a.ae_reviewed_at-history.changed_at))<1
+    AND (a.review_status='not_required' OR (a.review_status='approved' AND a.reviewed_by_user_id IS NOT NULL
+      AND a.reviewed_at>=a.ae_reviewed_at)))`;
 const wrongVersion = `EXISTS (SELECT FROM regexp_matches(lower(${receiptRevision}),'(${uuidPattern})','g') ids
     WHERE ids[1]<>v.id::text)`;
 // PostgreSQL considers JSON 1 and 1.00 equal, but the official revision hashes
@@ -129,12 +143,13 @@ const readyIssue = `CASE
       THEN 'approval_actor_missing'
     WHEN greatest(a.ae_reviewed_at,CASE WHEN a.review_status='approved' THEN a.reviewed_at END) IS NULL
       THEN 'approval_time_missing'
+    WHEN ${isP29} AND ${p29Evidence} IS NOT TRUE THEN 'p29_evidence'
     WHEN (history.changed_by_user_id=snap.reviewer_user_id
       AND snap.reviewer_user_id::text=v.release_receipt->>'approvedBy'
-      AND EXISTS (SELECT FROM (VALUES (a.ae_reviewed_by_user_id,a.ae_reviewed_at),
+      AND (${isP29} OR EXISTS (SELECT FROM (VALUES (a.ae_reviewed_by_user_id,a.ae_reviewed_at),
         (a.reviewed_by_user_id,CASE WHEN a.review_status='approved' THEN a.reviewed_at END)) r(reviewer,reviewed_at)
         WHERE r.reviewer=snap.reviewer_user_id
-          AND r.reviewed_at=greatest(a.ae_reviewed_at,CASE WHEN a.review_status='approved' THEN a.reviewed_at END)))
+          AND r.reviewed_at=greatest(a.ae_reviewed_at,CASE WHEN a.review_status='approved' THEN a.reviewed_at END))))
       IS NOT TRUE THEN 'approval_actor_mismatch'
     WHEN EXISTS (SELECT FROM application_resume_edit_events edit WHERE edit.resume_version_id=v.id
       AND (edit.created_at>snap.captured_at OR (edit.created_at=snap.captured_at
@@ -142,7 +157,7 @@ const readyIssue = `CASE
           OR edit.after_generated_text IS DISTINCT FROM snap.generated_text)))) THEN 'ready_audit_changed'
     WHEN snap.resume_content IS DISTINCT FROM v.content OR snap.resume_formatting IS DISTINCT FROM v.formatting
       OR snap.generated_text IS DISTINCT FROM v.generated_text THEN 'ready_values_changed'
-    WHEN ${standardRevision} AND lower(${receiptRevision})<>(v.id::text||':'||${reviewedDigest}) THEN 'revision_mismatch'
+    WHEN NOT ${isP29} AND ${standardRevision} AND lower(${receiptRevision})<>(v.id::text||':'||${reviewedDigest}) THEN 'revision_mismatch'
     WHEN NOT (${standardRevision}) AND (
       jsonb_typeof(v.release_receipt->'revision')<>'string' OR ${receiptRevision} !~ '^[a-zA-Z0-9][a-zA-Z0-9._:+/-]{0,190}$'
       OR ${receiptRevision} ~* '${uuidPattern}:'
@@ -155,7 +170,7 @@ const source = (mode: Verification = "release") => `
     v.release_receipt->>'exportId' AS export_id, v.release_receipt->>'pdfHash' AS pdf_hash,
     coalesce(v.release_receipt->>'contentHash',CASE WHEN ${evidenceProof}
       THEN proof.validation->>'contentHash' END) AS content_hash,
-    (${evidenceProof}) AS evidence_pdf, x.id IS NOT NULL AS existing, x.file_size_bytes AS size, to_jsonb(x) AS prior_export,
+    (${evidenceProof}) AS evidence_pdf, ${isP29} AS p29, x.id IS NOT NULL AS existing, x.file_size_bytes AS size, to_jsonb(x) AS prior_export,
     ${mode === "ready" ? readyIssue : "NULL::text"} AS issue, v.release_receipt->>'approvedAt' AS approved_at,
     encode(sha256(convert_to(jsonb_build_array(v.id,v.workflow_id,v.candidate_id,v.job_id,v.target_job_id,
       ${revision},v.release_receipt,v.updated_at,a.review_status,a.ae_reviewed_by_user_id,a.ae_reviewed_at,
@@ -184,7 +199,7 @@ const source = (mode: Verification = "release") => `
     AND v.release_receipt->>'pdfHash' ~ '^[a-f0-9]{64}$'
     AND (v.release_receipt->>'approvedBy' IS NULL OR v.release_receipt->>'approvedBy' ~* ${uuid})
     AND (v.release_receipt->>'approvedAt' IS NULL OR v.release_receipt->>'approvedAt' ~ ${timestamp})
-    AND ${mode === "ready" ? `${receiptRevision}<>(${revision})` : `(${receiptRevision}=(${revision}) OR ${receiptRevision} IS NULL)`}
+    AND ${mode === "ready" ? `(${isP29} OR ${receiptRevision}<>(${revision}))` : `NOT ${isP29} AND (${receiptRevision}=(${revision}) OR ${receiptRevision} IS NULL)`}
     AND ((v.release_receipt->>'approvedBy' IS NOT NULL AND v.release_receipt->>'approvedAt' IS NOT NULL
           AND v.release_receipt->>'revision' IS NOT NULL
           AND v.release_receipt->>'contentHash' ~ '^[a-f0-9]{64}$')
@@ -224,7 +239,7 @@ const diagnose = `
       AND x.content_sha256=v.release_receipt->>'pdfHash' AND x.file_size_bytes BETWEEN 5 AND 1999999) IS NOT TRUE
       THEN 'export_mismatch'
     WHEN ${storageConflict} THEN 'archive_conflict'
-    WHEN ${receiptRevision}<>(${revision}) THEN CASE
+    WHEN ${isP29} OR ${receiptRevision}<>(${revision}) THEN CASE
       WHEN v.release_receipt->>'approvedBy' IS NULL THEN 'approval_actor_missing'
       WHEN v.release_receipt->>'approvedAt' IS NULL THEN 'approval_time_missing'
       WHEN v.release_receipt->>'contentHash' IS NULL THEN 'release_hash_missing'
@@ -258,8 +273,8 @@ const diagnose = `
 export async function recoverMissingApprovedPdf(route: Route) {
   if (!stagedResumePdfWritesEnabled()) return "storage_unavailable";
   const select = `${route.decision}, eligible AS MATERIALIZED (${source()}), diagnosis AS (${diagnose})
-    SELECT application_id,version_id,export_id,existing,content,pdf_hash,content_hash,size,pin,evidence_pdf,NULL::text AS issue
-    FROM eligible UNION ALL SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,issue FROM diagnosis`;
+    SELECT application_id,version_id,export_id,existing,content,pdf_hash,content_hash,size,pin,evidence_pdf,p29,NULL::text AS issue
+    FROM eligible UNION ALL SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,issue FROM diagnosis`;
   const result = await queryOne<(Source & {issue:null}) | {issue:Diagnostic | "check_legacy_review" | "check_ready_review"}>(select, route.params);
   if (!result) return "missing_proof";
   if (result.issue !== null && result.issue !== "check_legacy_review" && result.issue !== "check_ready_review") return result.issue;
@@ -268,24 +283,27 @@ export async function recoverMissingApprovedPdf(route: Route) {
   const current = result.issue === null ? result : await queryOne<Source & {issue:Diagnostic|null;approved_at:string}>(`
     ${route.decision}, checked AS MATERIALIZED (${source(mode)})
     SELECT application_id,version_id,export_id,existing,CASE WHEN issue IS NULL THEN content END AS content,
-      pdf_hash,content_hash,size,pin,evidence_pdf,issue,approved_at FROM checked`, route.params);
+      pdf_hash,content_hash,size,pin,evidence_pdf,p29,issue,approved_at FROM checked`, route.params);
   if (!current) return "review_unverified";
   if (current.issue !== null) return current.issue;
   if (mode === "ready" && (!("approved_at" in current) || !Number.isFinite(Date.parse(current.approved_at)))) {
     return "approval_time_missing";
   }
   const contentHash = await sha256Hex(canonicalContent(current.content));
-  if (current.content_hash !== null && contentHash !== current.content_hash) return "content_changed";
+  if (current.p29) {
+    if (mode !== "ready" || !current.content_hash || await p29ContentHash(current.content) !== current.content_hash) return "content_changed";
+  } else if (current.content_hash !== null && contentHash !== current.content_hash) return "content_changed";
   const { getStudioApprovalPdf } = await import("./studioResumePdf");
   const pdf = await (current.evidence_pdf ? renderEvidenceReleasePdf(current.content, 2)
     : getStudioApprovalPdf(current.version_id, current.content)).catch(() => null);
   if (!pdf || ("passed" in pdf ? !pdf.passed : !pdf.metrics.identityVerified) ||
-      pdf.metrics.horizontalOverflow || !(pdf.metrics.pageCount > 0)) return "render_failed";
+      pdf.metrics.horizontalOverflow || !(pdf.metrics.pageCount > 0) ||
+      (current.p29 && pdf.metrics.pageCount !== 1)) return current.p29 ? "p29_original_needed" : "render_failed";
   if (pdf.contentHash !== contentHash || pdf.pdfHash !== current.pdf_hash ||
     pdf.bytes.byteLength < 5 || pdf.bytes.byteLength > 1_999_999 ||
     (current.size !== null && Number(current.size) !== pdf.bytes.byteLength) ||
     new TextDecoder().decode(pdf.bytes.subarray(0, 5)) !== "%PDF-" ||
-    await sha256Hex(pdf.bytes) !== current.pdf_hash) return "pdf_changed";
+    await sha256Hex(pdf.bytes) !== current.pdf_hash) return current.p29 ? "p29_original_needed" : "pdf_changed";
 
   const key = `approved-resumes/${current.application_id}/${current.version_id}/${pdf.pdfHash}/${crypto.randomUUID()}.pdf`;
   try {

@@ -1,5 +1,11 @@
 # AI Auto Apply context
 
+## P29 ticket releases (18 December 2026)
+
+On an individual staff retry, identify P29 by the recorded command and exact version ID plus the P29 document digest. The original writer used Python JSON with sorted keys, ASCII escapes and spaces after separators. Check this representation separately from Studio's compact JSON. Keep the complete Ready snapshot and edit audit checks. Require the AE review, stage actor, snapshot reviewer, release approver and export creator to agree at the Ready transition. A later approved application review can have another reviewer and must not replace that résumé approval.
+
+Verify the original export binding, one-page A4 release evidence, SHA-256, byte length and readback before handoff. If the file cannot be reproduced exactly, stop before the worker receives any data and request the original export. No receipt or approval is rewritten. Keep Studio's own revision rules for other releases.
+
 ## Verify the individual ticket's Ready snapshot (18 December 2026)
 
 For a conflicting revision on a single staff retry, match the latest queue review and its immutable snapshot with the approved version selected by this application. Check the candidate, job, workflow, reviewer, content, formatting, text and subsequent edit history. A standard revision still needs the original digest. An external revision label cannot authorize a file. The original export, content checksum, PDF checksum and size must verify before storage or worker handoff.

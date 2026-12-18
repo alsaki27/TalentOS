@@ -86,6 +86,17 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
     await sql(`UPDATE application_resume_versions SET formatting='{"lineHeight":1}'`);
   }
   const snapshot = () => sql("SELECT * FROM application_resume_versions");
+  async function p29Review(laterApproval=true) {
+    const digest=await sha256Hex('{"header": {"fullName": "Test Candidate"}, "summary": {"text": "Synthetic profile"}}');
+    await existingExport();
+    await readyReview(version+":"+digest);
+    await sql("UPDATE application_resume_exports SET created_by=$1",[actor]);
+    await sql(`UPDATE application_resume_versions SET release_receipt=release_receipt || $1::jsonb`,
+      [JSON.stringify({contentHash:digest,command:"P29",automaticRefresh:false,
+        metrics:{pageCount:1,pageFormat:"a4",identityVerified:true,horizontalOverflow:false}})]);
+    if (laterApproval) await sql(`UPDATE applications SET review_status='approved',
+      reviewed_by_user_id=gen_random_uuid(),reviewed_at=ae_reviewed_at + interval '6 hours'`);
+  }
   const exported = () => sql("SELECT * FROM application_resume_exports");
   beforeAll(async () => {
     const { PGlite } = createRequire(import.meta.url)(local!);
@@ -335,6 +346,44 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
     } finally {
       await sql("ALTER TABLE missing_edit_events RENAME TO application_resume_edit_events");
     }
+  });
+  it.each([true,false])("verifies P29's exact selected version and honors a separate approved ticket review (%s)",async later=>{
+    await p29Review(later);
+    const before=await snapshot(), ticket=await sql("SELECT * FROM applications");
+    expect(await ticketResumeEvidence(app,actor)).toContain("P29 version and content checksum match");
+    expect(await recoverMissingApprovedPdf(route)).toBe("recovered");
+    expect(await snapshot()).toEqual(before);
+    expect(await sql("SELECT * FROM applications")).toEqual(ticket);
+    expect(await exported()).toMatchObject([{id:originalExport,resume_version_id:version,application_id:app,
+      storage_provider:"approved_pdf_staging",content_sha256:await sha256Hex(bytes),file_size_bytes:bytes.byteLength}]);
+  });
+  it.each([
+    ["UPDATE application_resume_exports SET created_by=gen_random_uuid()","p29_evidence"],
+    ["UPDATE applications SET ae_reviewed_by_user_id=gen_random_uuid()","p29_evidence"],
+    ["UPDATE applications SET ae_reviewed_at=ae_reviewed_at+interval '1 hour'","p29_evidence"],
+    ["UPDATE applications SET reviewed_at=ae_reviewed_at-interval '1 day'","p29_evidence"],
+    ["UPDATE applications SET reviewed_by_user_id=NULL","p29_evidence"],
+    ["UPDATE application_resume_versions SET release_receipt=release_receipt-'metrics'","p29_evidence"],
+    ["UPDATE application_resume_versions SET release_receipt=release_receipt-'command'","approval_actor_mismatch"],
+    ["UPDATE application_resume_versions SET release_receipt=jsonb_set(release_receipt,'{approvedBy}',to_jsonb(gen_random_uuid()))","approval_actor_mismatch"],
+    ["UPDATE application_resume_versions SET release_receipt=release_receipt||jsonb_build_object('revision',id::text||':'||repeat('b',64))","p29_evidence"],
+    ["UPDATE application_resume_versions SET release_receipt=release_receipt||jsonb_build_object('revision',id::text||':'||repeat('b',64),'contentHash',repeat('b',64))","content_changed"],
+    ["UPDATE application_resume_versions SET formatting='{}'","ready_values_changed"],
+    ["UPDATE application_resume_versions SET generated_text='changed'","ready_values_changed"],
+    ["UPDATE application_resume_ready_snapshots SET resume_version_id=gen_random_uuid()","ready_version_mismatch"],
+    ["UPDATE application_resume_exports SET file_size_bytes=file_size_bytes+1","p29_original_needed"],
+  ] as const)("rejects unverifiable P29 evidence (%s)",async(statement,code)=>{
+    await p29Review();
+    await sql(statement);
+    expect(await recoverMissingApprovedPdf(route)).toBe(code);
+    expect(fixture.save).not.toHaveBeenCalled();
+  });
+  it("requires the original P29 bytes even with verified contents, claimed PDF hash and size",async()=>{
+    await p29Review();
+    fixture.render.mockResolvedValueOnce({bytes:bytes.map((v,i)=>i===10?v+1:v),pdfHash:await sha256Hex(bytes),
+      contentHash:await sha256Hex(canonicalContent(content)),metrics:{identityVerified:true,horizontalOverflow:false,pageCount:1}});
+    expect(await recoverMissingApprovedPdf(route)).toBe("p29_original_needed");
+    expect(fixture.save).not.toHaveBeenCalled();
   });
   it("does not overwrite the existing export if its metadata changes during storage",async () => {
     await existingExport();
