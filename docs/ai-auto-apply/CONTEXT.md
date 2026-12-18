@@ -4,7 +4,7 @@
 
 An authenticated worker can request a résumé LinkedIn URL on an individual ATS preparation lease. Enable this only for the selected candidate. On each GET to the leased job’s `/facts` endpoint the worker sends `X-TalentOS-Resume-LinkedIn-Candidate` with that candidate’s exact UUID. The default is off. This request cannot change the candidate or résumé being read. If the overview link is blank and no LinkedIn answer or block exists, the server can return the selected approved résumé’s public HTTPS LinkedIn profile link with evidence `document:tailored.header.linkedin`. It never updates the profile or answer bank. Drafts, navigator requests, prepared reviews and other lanes do not receive this fallback.
 
-When the selected résumé contains one school with a graduation date and no separate major field, a saved major no longer prevents use of that year alone. The school and degree must match approved answers, including the subject if the degree names it. Conflicting or blocked education answers still prevent reuse.
+When the selected résumé contains one school with a graduation date and no separate major field, the worker can use the year if the school and degree match approved answers. If the degree names the approved major and the saved date includes a valid month, the worker also receives the exact graduation date from that résumé. A year alone never supplies a month or a start date. Conflicting or blocked education answers still prevent reuse.
 
 ## P29 ticket releases (18 December 2026)
 

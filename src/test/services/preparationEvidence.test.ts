@@ -155,13 +155,14 @@ describe("candidate-bound preparation evidence", () => {
     expect(read({}, approved("School", "example college")).answers.Degree).toBe("BSc");
   });
 
-  it("checks an embedded field of study against the saved discipline and verified degree before reusing the year",()=>{
+  it("checks an embedded field of study against the saved discipline and verified degree before reusing graduation dates",()=>{
     const entry={school:"Example University",degree:"Bachelor of Science in Computer Science",graduationDate:"Jul 2024"};
     const data={profile:{},resume:{education:[entry]}};
     const saved={School:entry.school,Degree:"Bachelor's Degree",Discipline:"Computer Science"};
     const bank=savedAnswers(saved);
     const result=read(data,bank);
-    expect(result.answers).toEqual({...saved,"Graduation year":"2024"});
+    expect(result.answers).toEqual({...saved,"Graduation date":"Jul 2024","Graduation year":"2024"});
+    expect(result.evidence["Graduation date"].sourceRef).toBe("document:tailored.graduation_date");
     expect(result.evidence["Graduation year"].sourceRef).toBe("document:tailored.graduation_year");
     expect(result.evidence.Degree).toBe(bank.evidence.Degree);
     const conflicting: Record<string,string>[] = [
@@ -169,8 +170,31 @@ describe("candidate-bound preparation evidence", () => {
       {School:entry.school,Degree:"BA",Discipline:"Computer Science"},
       {School:"Another university",Degree:"Bachelor's Degree",Discipline:"Computer Science"},
       {School:entry.school,Degree:"Bachelor's Degree",Discipline:"Computer Science","Graduation date":"Jul 2023"},
+      {...saved,"Graduation date":"Aug 2024"},{...saved,"Year of graduation":"2023"},
     ];
-    for (const values of conflicting) expect(read(data,savedAnswers(values)).answers).not.toHaveProperty("Graduation year");
+    for (const values of conflicting) expect(read(data,savedAnswers(values)).answers).toEqual(values);
+    for (const question of ["School","Degree","Major","Graduation date","Graduation year"]) {
+      const blocked={...bank,blocked:[{question,reason:"declined" as const}]};
+      expect(read(data,blocked)).toEqual(blocked);
+    }
+  });
+
+  it("keeps the exact month from one approved education row and never derives a start date or a missing month",()=>{
+    const entry={school:"Example University",degree:"Bachelor of Science in Computer Science",startDate:"Jul 2020"};
+    const saved={School:entry.school,Degree:"Bachelor’s Degree",Discipline:"Computer Science"};
+    const bank=savedAnswers(saved);
+    const row=(graduationDate:string)=>({profile:{},resume:{education:[{...entry,graduationDate}]}});
+    for (const date of ["Jul 2024","July 2024","2024-07","2024-07-31"]) {
+      const current=savedAnswers({...saved,"Graduation year":"2024"});
+      const result=read(row(date),current);
+      expect(result.answers).toEqual({...current.answers,"Graduation date":date});
+      expect(result.evidence["Graduation year"]).toEqual(current.evidence["Graduation year"]);
+      expect(result.evidence["Graduation date"].sourceRef).toBe("document:tailored.graduation_date");
+    }
+    expect(read(row("2024"),bank).answers).toEqual({...saved,"Graduation year":"2024"});
+    for (const invalid of ["Jul","Jul 2024 or Aug 2024","2024-00","2024-02-30","2024-13","2024 (expected)"]) {
+      expect(read(row(invalid),bank)).toEqual(bank);
+    }
   });
 
   it("keeps the approved major while using only the graduation year from one matching school and degree",()=>{

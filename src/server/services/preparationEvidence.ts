@@ -201,7 +201,7 @@ function period(raw: unknown) {
   if (iso?.[3] && new Date(value).toISOString().slice(0, 10) !== value) return;
   const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
   const month = named ? months.indexOf(named[1].slice(0, 3).toLowerCase()) + 1 : Number(iso?.[2]);
-  return { value, year, first: Number(year) * 12 + (month || 1), last: Number(year) * 12 + (month || 12) };
+  return { value, year, month: month || undefined, first: Number(year) * 12 + (month || 1), last: Number(year) * 12 + (month || 12) };
 }
 function previousRole(roles: Record<string, unknown>[]) {
   const now = new Date(), month = now.getUTCFullYear() * 12 + now.getUTCMonth() + 1;
@@ -314,13 +314,13 @@ export function withPreparationEvidence(
   }
   // Do not splice a degree from one institution onto a different approved
   // school, or a current title onto an unrelated employer.
-  function group(items: Record<string, string | undefined>, only?: "Graduation year") {
+  function group(items: Record<string, string | undefined>, only?: readonly string[]) {
     const pairs = Object.entries(items);
     if (pairs.some(([label, value]) => reserved.get(label)?.some((saved, index, all) =>
       !saved || !value || !consistent(label, saved, value) ||
       all.slice(0, index).some(other => !other || !consistent(label, saved, other))))) return;
     for (const [label, value] of pairs) {
-      if (!only || label === only) add(label, value, "document:tailored." + label.toLowerCase().replaceAll(" ", "_"));
+      if (!only || only.includes(label)) add(label, value, "document:tailored." + label.toLowerCase().replaceAll(" ", "_"));
     }
   }
 
@@ -351,19 +351,21 @@ export function withPreparationEvidence(
     const entry = record(schools[0]);
     const subjects = [entry.field, entry.fieldOfStudy, entry.major, entry.discipline];
     const disciplines = new Set(names(subjects));
+    const graduation = period(entry.graduationDate);
     const education = {
       School: text(entry.school), Degree: text(entry.degree),
-      "Graduation date": text(entry.graduationDate), "Graduation year": period(entry.graduationDate)?.year, GPA: text(entry.gpa),
+      "Graduation date": text(entry.graduationDate), "Graduation year": graduation?.year, GPA: text(entry.gpa),
     };
     // A separately approved major can coexist with a résumé that has no
-    // major column. Use only its year, and only for the same school and
-    // degree. An explicit subject in the degree must also agree.
+    // major column. Share the exact date only when the degree itself
+    // corroborates that major and the saved date explicitly names a month.
     const major = reserved.get("Discipline");
     if (subjects.every(value => value == null || (typeof value === "string" && !value.trim())) &&
         major?.length === 1 && text(major[0]) && reserved.has("School") && reserved.has("Degree")) {
       const qualified = /^(Bachelor of Science) in (.+)$/i.exec(education.Degree ?? "");
       if (!qualified || consistent("Discipline", major[0]!, qualified[2])) {
-        group({ ...education, Degree: qualified?.[1] ?? education.Degree }, "Graduation year");
+        const allowed = qualified && graduation?.month ? ["Graduation year", "Graduation date"] : ["Graduation year"];
+        group({ ...education, Degree: qualified?.[1] ?? education.Degree }, allowed);
       }
     } else {
       group({ ...education, Discipline: disciplines.size === 1 ? [...disciplines][0] : undefined });
