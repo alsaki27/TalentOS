@@ -337,6 +337,10 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
         {applied && activity.status !== "submitted" && <small>Earlier AI run</small>}
         <p>{aiApplyActivityReason(activity)}</p>
         <small>Recorded reason <code>{activity.reason}</code></small></div>}
+      {activity.informationReason === "account_email_differs_from_answers" && <aside aria-label="Run information">
+        <p>The candidate profile email was used for the employer account.</p>
+        <p>Review the approved email answer in the candidate profile.</p>
+      </aside>}
       {!current && <p className={styles.historyNote}>This is an earlier attempt.{" "}
         {currentRunId ? <QueueLink className={styles.textLink} href={runHref(currentRunId)}>View current activity</QueueLink> :
           <Link className={styles.textLink} href={ticketHref}>View ticket</Link>}</p>}

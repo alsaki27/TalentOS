@@ -149,7 +149,7 @@ describe.skipIf(!process.env.AI_APPLY_TEST_PG_PASSWORD && !hasLocalFixtureUrl)("
     db.pool = new Pool({ ...options, options: "-c search_path=" + schema });
     await db.pool.query(`
       CREATE TABLE profiles(user_id uuid PRIMARY KEY,is_active boolean);
-      CREATE TABLE candidates(id uuid PRIMARY KEY,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text,status text,pipeline_stage text);
+      CREATE TABLE candidates(id uuid PRIMARY KEY,name text,email text,account_email text,phone text,linkedin_url text,github_url text,portfolio_url text,status text,pipeline_stage text);
       CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,is_active boolean,apply_url text,source_url text);
       CREATE TABLE target_jobs(id uuid,candidate_id uuid,job_id uuid);
       CREATE TABLE application_ai_workflows(id uuid,config_snapshot jsonb);

@@ -4,8 +4,10 @@ import { getBoundPreparationAnswers, getBrowserQueueFacts } from "@/server/servi
 
 const db = vi.hoisted(() => ({ query: vi.fn(), queryOne: vi.fn() }));
 const approved = vi.hoisted(() => vi.fn());
+const accountEmail = vi.hoisted(() => vi.fn());
 vi.mock("@/server/db/neon", () => db);
 vi.mock("@/server/services/candidateApplicationFactsService", () => ({ getApprovedApplicationAnswers: approved }));
+vi.mock("@/server/services/candidateAccountEmail", () => ({ approvedLoginEmail: accountEmail }));
 
 const requestId = "10000000-0000-4000-8000-000000000001";
 const candidateId = "10000000-0000-4000-8000-000000000002";
@@ -52,6 +54,7 @@ describe("ATS worker facts on a fresh server instance", () => {
     controls(true, false);
     db.queryOne.mockImplementation(async (sql: string) => sql.includes('AS "resumeVersionId"') ? source : job);
     approved.mockResolvedValue(facts);
+    accountEmail.mockResolvedValue("candidate@example.test");
   });
   afterEach(() => {
     clearAutomationControlCache();
@@ -59,11 +62,23 @@ describe("ATS worker facts on a fresh server instance", () => {
   });
 
   it("waits for the enabled controls before evaluating a pinned route and rechecks the lease", async () => {
-    await expect(readFacts()).resolves.toEqual(facts);
+    await expect(readFacts()).resolves.toEqual({ ...facts, accountEmail: "candidate@example.test" });
     expect(approved).toHaveBeenCalledWith(candidateId, job.job_id);
+    expect(accountEmail).toHaveBeenCalledWith(candidateId);
     expect(db.queryOne).toHaveBeenCalledTimes(3);
     expect(db.queryOne.mock.calls[0][0]).toContain(applicationId);
     expect(db.query).toHaveBeenCalledTimes(2);
+  });
+
+  it("omits accountEmail when the active candidate has no valid profile email", async () => {
+    accountEmail.mockResolvedValue(null);
+    await expect(readFacts()).resolves.toEqual(facts);
+  });
+
+  it("does not expose accountEmail on non-AI-Apply leases", async () => {
+    db.queryOne.mockResolvedValue({ ...job, queue_lane: "linkedin", browser_policy: null });
+    await expect(readFacts()).resolves.toEqual(facts);
+    expect(accountEmail).not.toHaveBeenCalled();
   });
 
   it.each([[true, true], [false, false]])("rejects an inactive route (enabled=%s, paused=%s)", async (enabled, paused) => {

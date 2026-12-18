@@ -120,6 +120,18 @@ it("gives staff a next action for LinkedIn's employer redirects", () => {
   }
 });
 
+it("shows an approved account email mismatch as an informational note on successful Review", () => {
+  const html = renderToStaticMarkup(createElement(RunDetails, {
+    activity: { ...run, status: "prepared", reason: "final_review_ready", missingQuestions: [],
+      informationReason: "account_email_differs_from_answers" },
+    candidateId: "candidate", applicationId: "ticket",
+  }));
+  expect(html).toContain("The candidate profile email was used for the employer account.");
+  expect(html).toContain("Review the approved email answer in the candidate profile.");
+  expect(html).toContain("final Review");
+  expect(html).not.toContain("@example.test");
+});
+
 describe("AI queue staff details", () => {
   it.each([
     ["external_apply_lever", "/jobs/job"],

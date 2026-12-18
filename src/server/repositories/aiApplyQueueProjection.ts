@@ -140,6 +140,7 @@ export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_wo
       WHERE p.user_id=(ai_attempt.receipt->>'verifiedBy')::uuid),ai_attempt.receipt->>'verifiedBy') END,
   'completedAt',${aiApplyCompletedAt},
   'reason',${aiRunReasonSql},
+  'informationReason',ai_job.result->>'informationReason',
   'missingQuestions',${visibleQuestionsSql}) END`;
 
 export function manualApplyBlockedFor(application: "a" | "applications") {

@@ -23,7 +23,7 @@ export function GET(request: Request, { params }: { params: { id: string } }) {
     const attempts = await query<{ eventId: string } & Record<string, unknown>>(`
       WITH history AS (
         SELECT ai_job.id AS "eventId", ai_job.id AS "requestId", ai_state.status,
-          ${aiRunReasonSql} AS reason, ${visibleQuestionsSql} AS "missingQuestions",
+          ${aiRunReasonSql} AS reason, ai_job.result->>'informationReason' AS "informationReason", ${visibleQuestionsSql} AS "missingQuestions",
           w.label AS "workerLabel", p.display_name AS "requestedByName", ai_job.created_at AS "createdAt",
           ai_job.started_at AS "startedAt", CASE WHEN ai_state.status='submitting' THEN NULL
             ELSE coalesce(ai_attempt.confirmed_at,ai_attempt.observed_at,ai_job.completed_at) END AS "completedAt",
@@ -38,7 +38,7 @@ export function GET(request: Request, { params }: { params: { id: string } }) {
         LEFT JOIN profiles p ON p.user_id=ai_job.requested_by
         WHERE ai_job.application_id=$1 AND ai_job.queue_lane='ai_apply'
         UNION ALL
-        SELECT e.id,NULL::uuid,'routing_blocked',e.reason,'[]'::jsonb,NULL::text,p.display_name,e.created_at,
+        SELECT e.id,NULL::uuid,'routing_blocked',e.reason,NULL::text,'[]'::jsonb,NULL::text,p.display_name,e.created_at,
           NULL::timestamptz,e.created_at,0,NULL::text,NULL::timestamptz,NULL::text,NULL::boolean,
           NULL::boolean,NULL::text,NULL::boolean,NULL::timestamptz
         FROM browser_worker_queue_routing_events e LEFT JOIN profiles p ON p.user_id=e.requested_by

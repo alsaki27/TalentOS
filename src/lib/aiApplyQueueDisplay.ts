@@ -31,6 +31,7 @@ export interface AiApplyActivity {
   completedAt: string | null;
   attempt: number;
   reason: string | null;
+  informationReason?: "account_email_differs_from_answers" | null;
   missingQuestions: string[];
 }
 

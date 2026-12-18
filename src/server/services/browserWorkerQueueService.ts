@@ -32,6 +32,7 @@ import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
 import { getAiApplyNavigatorClaimContract } from "./aiApplyAgents/aiApplyAgentSettings";
 import { isPinnedPortalPlaybookApproved, resolveApprovedPortalProfile } from "./portalProfileResolver";
 import { recordPortalCaseForQueueJob } from "./portalCoverageCases";
+import { approvedLoginEmail } from "./candidateAccountEmail";
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -94,6 +95,7 @@ interface QueueResult {
   manualReview?: true;
   reviewSnapshot?: Array<{ label: string; displayedValue: string }>;
   submissionBlocker?: SubmissionBlocker;
+  informationReason?: "account_email_differs_from_answers";
 }
 
 interface QueueJob {
@@ -1125,21 +1127,24 @@ export function getPreparationAnswers(job: JobClaim) {
 
 export function getBrowserQueueFacts(request: Request, value: unknown) {
   return withQueueLease(request, value, async job => {
+    const accountEmail = job.queue_lane === "ai_apply" ? await approvedLoginEmail(job.candidate_id) : null;
+    const withAccountEmail = (facts: object) =>
+      accountEmail ? { ...facts, accountEmail } : facts;
     const config = job.queue_lane === "ai_apply" ? submissionProvider() : null;
     const browser = job.queue_lane === "ai_apply" && currentBrowserPolicy(job.browser_policy, job.job_url);
     if (browser && (!("kind" in browser) || browser.kind !== "ats_preparation")) {
       const snapshot = await resolveBrowserSubmissionFacts(job.candidate_id, job.job_id);
       if (!snapshot) throw new BrowserWorkerQueueError(409, "Candidate answers changed while preparing the ticket");
-      return { ...snapshot.facts, browserSubmission: { factsDigest: snapshot.factsDigest } };
+      return withAccountEmail({ ...snapshot.facts, browserSubmission: { factsDigest: snapshot.factsDigest } });
     }
     if (browser && "kind" in browser && browser.kind === "ats_preparation" && browser.portal !== "linkedin") {
       const answers = await getPreparationAnswers(job);
       // Older workers ignore unknown response keys. The field is present only when it is true.
       const employerTermsAuthorized = await isEmployerTermsAuthorizedForTicket({ candidateId: job.candidate_id, jobUrl: job.job_url,
         policyOrigin: browser.origin, policyPortal: browser.portal, routeDestinationUrl: job.application_route_destination_url });
-      return employerTermsAuthorized ? { ...answers, employerTermsAuthorized: true as const } : answers;
+      return withAccountEmail(employerTermsAuthorized ? { ...answers, employerTermsAuthorized: true as const } : answers);
     }
-    if (!config || job.browser_policy) return getApprovedApplicationAnswers(job.candidate_id, job.job_id);
+    if (!config || job.browser_policy) return withAccountEmail(await getApprovedApplicationAnswers(job.candidate_id, job.job_id));
     const readDigest = () => queryOne<{ digest: string }>(
       `SELECT ${SUBMISSION_FACTS_DIGEST_SQL} AS digest FROM candidates c WHERE c.id = $1`, [job.candidate_id]);
     const snapshot = await readDigest();
@@ -1147,12 +1152,12 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
     if (!snapshot || snapshot.digest !== (await readDigest())?.digest) {
       throw new BrowserWorkerQueueError(409, "Candidate answers changed while preparing the ticket");
     }
-    return { ...facts, submission: { factsDigest: snapshot.digest, provider: config.provider, endpoint: config.endpoint } };
+    return withAccountEmail({ ...facts, submission: { factsDigest: snapshot.digest, provider: config.provider, endpoint: config.endpoint } });
   });
 }
 
 export function validateBrowserQueueResult(input: unknown): QueueResult {
-  const body = queueObject(input, ["status", "reason", "missingQuestions", "missingQuestionChoices", "submissionReady", "submissionBlocker", "browserReview", "manualReview", "reviewSnapshot"]);
+  const body = queueObject(input, ["status", "reason", "missingQuestions", "missingQuestionChoices", "submissionReady", "submissionBlocker", "browserReview", "manualReview", "reviewSnapshot", "informationReason"]);
   const { status, reason, missingQuestions } = body;
   if (status !== "prepared" && status !== "needs_human" && status !== "failed") {
     throw new BrowserWorkerQueueError(400, "Only preparation outcomes are accepted");
@@ -1160,6 +1165,9 @@ export function validateBrowserQueueResult(input: unknown): QueueResult {
   if (typeof reason !== "string" || !/^(?!fixture_)[a-z][a-z0-9_]{0,120}$/.test(reason) ||
       (status === "prepared" ? reason !== "final_review_ready" : reason === "final_review_ready")) {
     throw new BrowserWorkerQueueError(400, "Invalid preparation outcome reason");
+  }
+  if (body.informationReason !== undefined && body.informationReason !== "account_email_differs_from_answers") {
+    throw new BrowserWorkerQueueError(400, "Invalid informational result reason");
   }
   const questionBlocker = reason === "missing_required_answers" || reason === "missing_verified_contact";
   if (missingQuestions !== undefined && (!Array.isArray(missingQuestions) || missingQuestions.length > 50 ||
@@ -1209,7 +1217,8 @@ export function validateBrowserQueueResult(input: unknown): QueueResult {
     ...(body.browserReview === true ? { browserReview: true as const } : {}),
     ...(body.manualReview === true ? { manualReview: true as const } : {}),
     ...(Array.isArray(reviewSnapshot) ? { reviewSnapshot: reviewSnapshot as Array<{ label: string; displayedValue: string }> } : {}),
-    ...(blocker === "submission_endpoint_not_configured" || blocker === "submission_endpoint_mismatch" ? { submissionBlocker: blocker } : {}) };
+    ...(blocker === "submission_endpoint_not_configured" || blocker === "submission_endpoint_mismatch" ? { submissionBlocker: blocker } : {}),
+    ...(body.informationReason === "account_email_differs_from_answers" ? { informationReason: body.informationReason } : {}) };
 }
 
 export async function recordBrowserQueueResult(request: Request, value: unknown, input: unknown) {
@@ -1231,13 +1240,15 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
     eventType: "worker_result_stored",
     actorType: "worker",
     payload: { resultStatus: result.status, reasonCode: result.reason,
+      ...(result.informationReason && { informationReason: result.informationReason }),
       missingQuestionCount: result.missingQuestions?.length ?? 0,
       ...workerFinalReviewPayload(result) },
   }, 8) : { sql: "", values: [] as string[] };
   const returnAtReview = `to_jsonb(q)->>'queue_lane' = 'ai_apply' AND $4 = 'prepared' AND $7::text IS NOT NULL
     AND q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'`;
   const updateSql = `UPDATE browser_worker_queue_jobs q SET status = CASE WHEN ${returnAtReview} THEN 'needs_human' ELSE $4 END,
-       result = CASE WHEN ${returnAtReview} THEN jsonb_build_object('status','needs_human','reason',$7::text)
+       result = CASE WHEN ${returnAtReview} THEN jsonb_build_object('status','needs_human','reason',$7::text) ||
+         CASE WHEN $5::jsonb ? 'informationReason' THEN jsonb_build_object('informationReason',$5::jsonb->'informationReason') ELSE '{}'::jsonb END
          ELSE $5::jsonb END, result_hash = $6, completed_at = now()
      FROM browser_worker_queue_workers w WHERE w.id = q.worker_id AND w.credential_hash = $2 AND w.revoked_at IS NULL
      AND q.id = $1 AND q.status = 'leased' AND q.lease_token_hash = $3 AND q.lease_expires_at > now()
