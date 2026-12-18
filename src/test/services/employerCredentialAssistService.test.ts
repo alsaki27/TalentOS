@@ -90,6 +90,13 @@ describe("AE employer credential capture service",()=>{
    await expect(captureAeEmployerCredential({...base,portalOrigin:"https://jobs.lever.co"})).resolves.toMatchObject({state:"pending"});
    await expect(captureAeEmployerCredential({...base,portalOrigin:"https://careers.example.test"})).rejects.toMatchObject({code:"origin_not_allowed"});
   });
+  it("does not turn preparation for a specific posting into ticketless authorization",async()=>{
+   const portalOrigin="https://acme.wd5.myworkdayjobs.com";
+   vi.stubEnv("ACCOUNT_RECOVERY_ORIGINS","");
+   vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",JSON.stringify([{origin:portalOrigin,portal:"workday",postingPaths:["/site/job/Role_JR1"]}]));
+   await expect(captureAeEmployerCredential({...base,portalOrigin})).rejects.toMatchObject({code:"origin_not_allowed"});
+   expect(crypto.encryptSecret).not.toHaveBeenCalled();
+  });
   it("requires the candidate profile email, not any approved alias",async()=>{
    db.queryOne.mockImplementation(async(sql:string)=>{
     if(sql.includes("FROM candidates c WHERE c.id"))return {email:"person@example.test",account_email:"profile@example.test"};

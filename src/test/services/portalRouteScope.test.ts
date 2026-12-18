@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeUnmanagedRouteScope } from "@/server/services/portalRouteScope";
+import { sanitizeUnmanagedRouteScope, validatePortalTenantScope } from "@/server/services/portalRouteScope";
 
 describe("unmanaged portal route scope",()=>{
+  it("requires a tenant on both regional and original shared Greenhouse hosts",()=>{
+    for(const host of ["job-boards.greenhouse.io","job-boards.eu.greenhouse.io","boards.greenhouse.io","boards.eu.greenhouse.io"]){
+      expect(validatePortalTenantScope("https://"+host,"/")).toBe(false);
+      expect(validatePortalTenantScope("https://"+host,"/jobs")).toBe(false);
+      expect(validatePortalTenantScope("https://"+host,"/acme/jobs")).toBe(true);
+    }
+  });
   it("collapses dynamic posting IDs while retaining tenant and route segments",()=>{
     expect(sanitizeUnmanagedRouteScope("/acme/jobs/12345")).toBe("/acme/jobs/~");
     expect(sanitizeUnmanagedRouteScope("/acme/jobs/67890")).toBe("/acme/jobs/~");

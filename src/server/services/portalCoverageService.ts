@@ -32,14 +32,7 @@ export function normalizeRoutePrefix(value: unknown): string {
   return value;
 }
 
-export function validatePortalTenantScope(origin:string,routePrefix:string){
-  let host:string;try{host=new URL(origin).hostname.toLowerCase();}catch{return false;}
-  const shared=["boards.greenhouse.io","job-boards.greenhouse.io","boards.eu.greenhouse.io","jobs.lever.co","jobs.eu.lever.co",
-    "jobs.ashbyhq.com","recruiting.paylocity.com","www.paycomonline.net"];
-  if(!shared.includes(host))return true;
-  const first=routePrefix.split("/").filter(Boolean)[0]?.toLowerCase();
-  return Boolean(first&&!new Set(["jobs","job","careers","career","apply","application","applications","recruiting","company","positions","position"]).has(first));
-}
+export {validatePortalTenantScope} from "./portalRouteScope";
 
 function exactOrigin(value: unknown) {
   const origin = employerBrowserOrigin(value);

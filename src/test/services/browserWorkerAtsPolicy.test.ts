@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 // The automation controls default off; these tests exercise the feature itself, so turn the dial on.
 vi.mock("@/server/services/automationControls", () => ({
   isAutomationEffective: async () => true,
@@ -19,6 +20,7 @@ const greenhouse = "https://job-boards.greenhouse.io";
 const lever = "https://jobs.lever.co";
 const ashby = "https://jobs.ashbyhq.com";
 const workday = "https://acme.wd5.myworkdayjobs.com";
+const greenhouseEu = "https://job-boards.eu.greenhouse.io";
 const paycom = "https://www.paycomonline.net";
 const paylocity = "https://recruiting.paylocity.com";
 
@@ -32,6 +34,63 @@ function enable(sites: unknown) {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("preparation-only ATS policy", () => {
+  it("limits native preparation to the exact configured postings and preserves other public inspections", () => {
+    const path = "/acme/jobs/12345";
+    const role = "/site/job/City/Design-Engineer_R-723";
+    enable([{origin:greenhouseEu,portal:"greenhouse",postingPaths:[path]},
+      {origin:workday,portal:"workday",postingPaths:[role]}]);
+    vi.stubEnv("AI_APPLY_PUBLIC_HTTPS_PREPARATION","true");
+    expect(registeredAtsPreparationOrigins({atsPreparationOnly:true,atsPreparationOrigins:[greenhouseEu,workday]}))
+      .toEqual([greenhouseEu,workday]);
+    for (const [origin, portal, allowed] of [[greenhouseEu,"greenhouse",path],[workday,"workday",role]]) {
+      const jobUrl = origin+allowed;
+      const policy = {kind:"ats_preparation",origin,portal,jobUrl};
+      expect(currentBrowserPolicy(policy, jobUrl)).toEqual(policy);
+      expect(currentBrowserPolicy({...policy,portal:"public"},jobUrl)).toBeNull();
+      expect(parseBrowserPolicy({...policy,postingPaths:[allowed]},jobUrl)).toBeNull();
+      for (const other of [jobUrl+"1", jobUrl+"?apply=1", jobUrl+"/apply", origin+"/other/jobs/12345"]) {
+        expect(currentBrowserPolicy({...policy,jobUrl:other},other)).toBeNull();
+        const inspection = {...policy,jobUrl:other,portal:"public"};
+        expect(currentBrowserPolicy(inspection,other)).toEqual(inspection);
+      }
+      vi.stubEnv("AI_APPLY_PUBLIC_HTTPS_PREPARATION","false");
+      expect(currentBrowserPolicy({...policy,portal:"public",jobUrl:jobUrl+"1"},jobUrl+"1")).toBeNull();
+      vi.stubEnv("AI_APPLY_PUBLIC_HTTPS_PREPARATION","true");
+    }
+  });
+  it("refuses invalid or missing requisitions, query strings, wildcards and duplicate paths", () => {
+    const path = "/site/job/City/Designer_JR172";
+    for (const postingPaths of [null,5,path,[],[path,path],[path,null],["/"],["/*"],["/site/job/Designer_"],
+      ["/site/job/City/Designer_???/apply"],[path+"?id=42"],["/site/job/../Designer_R42"],["//unrelated.example/jobs/42"]]) {
+      enable([{origin:workday,portal:"workday",postingPaths}]);
+      expect(configuredAtsPreparationPolicies()).toEqual([]);
+    }
+    for (const postingPaths of [["/jobs/42"],["/apply/jobs/42"],["/tenant/jobs/0"],["/tenant/jobs/42#anchor"],["/tenant/jobs/42/apply"]]) {
+      enable([{origin:greenhouseEu,portal:"greenhouse",postingPaths}]);
+      expect(configuredAtsPreparationPolicies()).toEqual([]);
+    }
+    enable([{origin:lever,portal:"lever",postingPaths:[path]}]);
+    expect(configuredAtsPreparationPolicies()).toEqual([]);
+  });
+  it("validates the deployed native posting list without broadening either host family", () => {
+    const raw = readFileSync("wrangler.toml","utf8").match(/^AI_APPLY_ATS_PREPARATION_SITES = '([^']+)'/m)?.[1];
+    const sites: Array<{origin:string;portal:string;postingPaths?:string[]}> = JSON.parse(raw!);
+    enable(sites);
+    expect(configuredAtsPreparationPolicies()).toHaveLength(sites.length);
+    for (const [portal,count] of [["greenhouse",2],["workday",9]] as const) {
+      const entries = sites.filter(s => s.portal===portal && (portal==="workday" || s.origin===greenhouseEu));
+      expect(entries.flatMap(s => s.postingPaths ?? [])).toHaveLength(count);
+      for (const {origin,postingPaths} of entries) {
+        expect(!!postingPaths?.length).toBe(true);
+        for (const path of postingPaths!) {
+          const jobUrl=origin+path;
+          const policy={kind:"ats_preparation",origin,portal,jobUrl};
+          expect(currentBrowserPolicy(policy,jobUrl)).toEqual(policy);
+          expect(currentBrowserPolicy({...policy,jobUrl:jobUrl+"0"},jobUrl+"0")).toBeNull();
+        }
+      }
+    }
+  });
   it("pins unfamiliar forms to a configured destination without relabeling a known portal", () => {
     const origin = "https://careers.example.org";
     const jobUrl = origin + "/positions/12";

@@ -1,4 +1,5 @@
 import { query } from "@/server/db/neon";
+import { validatePortalTenantScope } from "./portalRouteScope";
 
 export const APPROVED_PORTAL_BEHAVIOR_IDS = [
   "greenhouse_apply_v1", "lever_apply_v1", "ashby_apply_v1", "workday_apply_v1",
@@ -42,10 +43,7 @@ export async function resolveApprovedPortalProfile(input: {
   const matches = rows.filter(row => row.route_prefix.length === longest);
   if (matches.length !== 1) return { status: "ambiguous", origin:url.origin,routePrefix:matches[0].route_prefix };
   const row = matches[0];
-  const sharedHosts=new Set(["boards.greenhouse.io","job-boards.greenhouse.io","boards.eu.greenhouse.io","jobs.lever.co","jobs.eu.lever.co",
-    "jobs.ashbyhq.com","recruiting.paylocity.com","www.paycomonline.net"]);
-  const routeFirst=row.route_prefix.split("/").filter(Boolean)[0]?.toLowerCase();
-  if(sharedHosts.has(url.hostname.toLowerCase())&&(!routeFirst||["jobs","job","careers","career","apply","application","applications","recruiting","company","positions","position"].includes(routeFirst)))
+  if(!validatePortalTenantScope(url.origin,row.route_prefix))
     return {status:"not_approved",reasonCode:"portal_shared_scope_unverified",profile:{profileId:row.profile_id,profileKey:row.profile_key,origin:row.origin,
       routePrefix:row.route_prefix,profileStatus:row.profile_status,playbookId:row.playbook_id,playbookVersion:row.playbook_version}};
   const accountPolicy = isPortalAccountPolicy(row.account_policy) ? row.account_policy : null;

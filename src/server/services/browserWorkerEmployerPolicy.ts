@@ -1,5 +1,6 @@
 import { PUBLIC_PREPARATION, publicPostingOrigin, publicHostPattern, reservedHostPattern } from "@/lib/publicPosting";
 import { isAutomationEffectiveCached } from "./automationControls";
+import { validatePortalTenantScope } from "./portalRouteScope";
 import { BROWSER_QUEUE_JOB_URL_SQL, MANUAL_QUEUE_JOB_URL_SQL, browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 
 export interface EmployerBrowserPolicy {
@@ -29,7 +30,8 @@ export interface AtsPreparationPolicy {
   jobUrl: string;
   receiptUrl?: never;
 }
-interface AtsPreparationSite { kind: "ats_preparation"; origin: string; portal: AtsPortal }
+// jobUrls is server-side configuration. Never include it in a pinned policy or worker claim.
+interface AtsPreparationSite { kind: "ats_preparation"; origin: string; portal: AtsPortal; jobUrls?: string[] }
 export type BrowserSubmissionPolicy = EmployerBrowserPolicy | LinkedInPolicy | AtsPreparationPolicy;
 
 // Preparation may be enabled independently of final submission. Older worker
@@ -71,7 +73,7 @@ function atsPortalMatchesOrigin(portal: AtsPortal, hostname: string): boolean {
     case "public": return false; // Dynamic claims only, never an explicit site.
     case "linkedin": return hostname === "www.linkedin.com";
     case "generic": return !/(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|myworkdaysite\.com|paycomonline\.net|paylocity\.com)$/.test(hostname);
-    case "greenhouse": return ["boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io"].includes(hostname);
+    case "greenhouse": return ["boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io", "job-boards.eu.greenhouse.io"].includes(hostname);
     case "lever": return ["jobs.lever.co", "jobs.eu.lever.co"].includes(hostname);
     case "ashby": return hostname === "jobs.ashbyhq.com";
     case "workday": return /^(?:[a-z0-9-]+\.)+(?:wd[0-9]+\.)?(?:myworkdayjobs|myworkdaysite)\.com$/.test(hostname);
@@ -154,16 +156,31 @@ export function configuredAtsPreparationPolicies(): AtsPreparationSite[] {
   return registeredPreparationSites();
 }
 
+function configuredSite(value: unknown): AtsPreparationSite | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { postingPaths, ...raw } = value as Record<string,unknown>;
+  if (Object.keys(raw).some(key => key !== "origin" && key !== "portal")) return null;
+  const site = parseAtsPreparationSite({ ...raw, kind:"ats_preparation" });
+  if (!site || postingPaths === undefined) return site;
+
+  // A reviewed set of direct posting paths cannot grant an entire origin. Accept
+  // tenant + posting IDs, never prefixes, landing pages or partial requisitions.
+  const pathPattern = site.portal === "greenhouse" ? /^\/[A-Za-z0-9_-]+\/jobs\/[1-9][0-9]{0,17}$/ :
+    site.portal === "workday" && /^https:\/\/[a-z0-9-]+\.wd[0-9]+\.myworkdayjobs\.com$/.test(site.origin)
+      ? /^\/(?:[a-z]{2}-[A-Z]{2}\/)?[A-Za-z0-9_-]+\/job\/(?:[A-Za-z0-9_-]+\/)?[A-Za-z0-9_-]+_[A-Z0-9-]*[0-9]$/ : null;
+  if (!pathPattern || !Array.isArray(postingPaths) || !postingPaths.length || postingPaths.length > 64 ||
+      new Set(postingPaths).size !== postingPaths.length ||
+      postingPaths.some(path => typeof path !== "string" || !pathPattern.test(path) ||
+        !exactAtsJobUrl(site.origin+path,site.origin) || !validatePortalTenantScope(site.origin,path))) return null;
+  return {...site,jobUrls:postingPaths.map(path => site.origin+path)};
+}
+
 // Configuration for the read-only site checker. This is never a routing grant.
 export function registeredPreparationSites(): AtsPreparationSite[] {
   try {
     const list = JSON.parse(process.env.AI_APPLY_ATS_PREPARATION_SITES ?? "[]");
     if (!Array.isArray(list) || list.length > 64) return [];
-    const sites = list.map(value => {
-      if (!value || typeof value !== "object" || Array.isArray(value) ||
-          Object.keys(value).some(key => !["origin","portal"].includes(key))) return null;
-      return parseAtsPreparationSite({ ...value, kind:"ats_preparation" });
-    });
+    const sites = list.map(configuredSite);
     if (sites.some(site => !site) || new Set(sites.map(site => site!.origin)).size !== sites.length) return [];
     return sites as AtsPreparationSite[];
   } catch { return []; }
@@ -181,9 +198,11 @@ export function currentBrowserPolicy(value: unknown, jobUrl: string) {
   const pinned = parseBrowserPolicy(value, jobUrl);
   if (pinned && "kind" in pinned && pinned.kind === "linkedin_easy_apply") return linkedInBrowserEnabled() ? pinned : null;
   if (pinned && "kind" in pinned && pinned.kind === "ats_preparation") {
+    const matches = (site: AtsPreparationSite | EmployerBrowserPolicy) =>
+      site.origin === pinned.origin && (!("jobUrls" in site) || !!site.jobUrls?.includes(jobUrl));
     if (pinned.portal === "public") return publicPreparationEnabled() &&
-      !configuredBrowserRoutePolicies().some(site => site.origin === pinned.origin) ? pinned : null;
-    return configuredAtsPreparationPolicies().some(site => site.origin === pinned.origin && site.portal === pinned.portal) ? pinned : null;
+      !configuredBrowserRoutePolicies().some(matches) ? pinned : null;
+    return configuredAtsPreparationPolicies().some(site => matches(site) && site.portal === pinned.portal) ? pinned : null;
   }
   return pinned && configuredEmployerPolicies().find(p => JSON.stringify(p) === JSON.stringify(pinned));
 }
@@ -202,6 +221,12 @@ export function preparationCapabilitySql(policy: string) {
     : origin;
 }
 
+// The configured jobUrls list contains full, canonical URLs. Membership is a
+// string comparison, including the exact tenant and requisition, never a prefix.
+function postingScopeSql(site: string, jobUrl: string) {
+  return `(${site}->'jobUrls' IS NULL OR jsonb_exists(${site}->'jobUrls',${jobUrl}))`;
+}
+
 // Recompute from the saved posting for both routing and leasing. Explicit sites always take precedence.
 function publicPolicySql(binding: string) {
   const host = `split_part(${source},'/',3)`;
@@ -210,7 +235,8 @@ function publicPolicySql(binding: string) {
     AND octet_length(${source})<=2048 AND ${source} !~ '[[:space:][:cntrl:]#]' AND strpos(${source},chr(92))=0
     AND split_part(substr(${source},length(${origin})+2),'?',1)<>''
     AND ${host} COLLATE "C" ~ '${publicHostPattern}' AND ${host} COLLATE "C" !~ '${reservedHostPattern}'
-    AND NOT EXISTS (SELECT FROM jsonb_array_elements(${binding}::jsonb) explicit_site WHERE explicit_site->>'origin'=${origin})
+    AND NOT EXISTS (SELECT FROM jsonb_array_elements(${binding}::jsonb) explicit_site
+      WHERE explicit_site->>'origin'=${origin} AND ${postingScopeSql("explicit_site",source)})
     THEN jsonb_build_object('kind','ats_preparation','portal','public','origin',${origin},'jobUrl',${source}) END)`;
 }
 
@@ -238,6 +264,7 @@ export function browserPolicySiteJoin(binding: string, postingUrl = source, allo
       jsonb_build_object('kind','ats_preparation','origin',policy->>'origin','portal',policy->>'portal',
         'jobUrl',${employerJobUrlSql("policy", postingUrl)}) ELSE policy END AS policy
     FROM jsonb_array_elements(${binding}::jsonb) policy WHERE ${employerJobUrlSql("policy", postingUrl)} IS NOT NULL
+      AND ${postingScopeSql("policy",postingUrl)}
     ${allowLinkedInSubmit && linkedInBrowserEnabled() ? `UNION ALL SELECT ${linkedInPolicySql(linkedInUrl)} WHERE ${linkedInUrl} IS NOT NULL` : ""}
     ${postingUrl === source && publicPreparationEnabled() ? `UNION ALL SELECT ${publicPolicySql(binding)}` : ""}
     LIMIT 1) site ON true`;
@@ -246,7 +273,7 @@ export function browserPolicySiteJoin(binding: string, postingUrl = source, allo
 export function currentBrowserPolicySql(binding: string) {
   return `(q.browser_policy IN (SELECT CASE WHEN value->>'kind'='ats_preparation' THEN
       jsonb_build_object('kind','ats_preparation','origin',value->>'origin','portal',value->>'portal','jobUrl',q.job_url)
-      ELSE value END FROM jsonb_array_elements(${binding}::jsonb))
+      ELSE value END FROM jsonb_array_elements(${binding}::jsonb) WHERE ${postingScopeSql("value","q.job_url")})
     ${publicPreparationEnabled() ? `OR (q.browser_policy->>'portal'='public' AND q.browser_policy=${publicPolicySql(binding)} AND q.job_url=q.browser_policy->>'jobUrl')` : ""}
     ${linkedInBrowserEnabled() ? `OR (q.job_url=${BROWSER_QUEUE_JOB_URL_SQL} AND q.browser_policy=${linkedInPolicySql()})` : ""})`;
 }

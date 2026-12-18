@@ -1,5 +1,13 @@
 # AI Auto Apply context
 
+## Posting-specific Workday and Greenhouse preparation (18 December 2026)
+
+An entry in `AI_APPLY_ATS_PREPARATION_SITES` can limit an exact Workday or Greenhouse origin to a nonempty `postingPaths` array. Each path must identify a single posting including the site or tenant and the requisition number. Use the exact saved path. Wildcards, tracking parameters and truncated IDs are invalid. Existing site entries without this option keep their previous scope.
+
+The router, claim and leased reads check the same list. The PC must advertise the exact origin. Only the matching posting enters native preparation. Other links on that host keep ordinary public inspection eligibility when enabled. Stale public leases cannot claim a newly scoped posting. Use a fresh staff reset for an eligible Ready ticket. The worker receives only the selected job URL and its usual ATS policy. A restricted entry cannot enable ticketless credentials. Tenant, managed playbook, approval, profile, PDF and manual submission checks remain in force.
+
+Test with `npx vitest run src/test/services/browserWorkerAtsPolicy.test.ts src/test/services/postingScopedPreparation.postgres.test.ts src/test/services/portalRouteScope.test.ts src/test/services/employerCredentialAssistService.test.ts`. The SQL scenarios use an isolated in-memory instance when `AI_APPLY_PGLITE_PATH` points to a local PGlite package.
+
 ## Candidate-scoped LinkedIn link and graduation year (18 December 2026)
 
 An authenticated worker can request a résumé LinkedIn URL on an individual ATS preparation lease. Enable this only for the selected candidate. On each GET to the leased job’s `/facts` endpoint the worker sends `X-TalentOS-Resume-LinkedIn-Candidate` with that candidate’s exact UUID. The default is off. This request cannot change the candidate or résumé being read. If the overview link is blank and no LinkedIn answer or block exists, the server can return the selected approved résumé’s public HTTPS LinkedIn profile link with evidence `document:tailored.header.linkedin`. It never updates the profile or answer bank. Drafts, navigator requests, prepared reviews and other lanes do not receive this fallback.
