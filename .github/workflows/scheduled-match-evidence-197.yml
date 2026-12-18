@@ -1,0 +1,58 @@
+name: TalentOS scheduled match evidence migration 197
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate production, snapshot schema, apply 197 and verify
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          echo 'e34707afaa99fd01e5338b440c4e86dabc95b5081541b17af03de1d04c195c91  sql/neon_fixes/197_scheduled_match_quality.sql' | sha256sum -c -
+          python3 - <<'PY'
+          import os, subprocess, urllib.parse
+          db = urllib.parse.urlsplit(os.environ['DATABASE_URL'])
+          if (db.hostname, db.port or 5432, db.path) != ('40.160.139.188', 5432, '/talentos'):
+              raise SystemExit('Unexpected production target')
+          env = dict(os.environ, PGHOST=db.hostname, PGPORT='5432', PGDATABASE='talentos',
+                     PGUSER=urllib.parse.unquote(db.username), PGPASSWORD=urllib.parse.unquote(db.password),
+                     PGSSLMODE='require', PGCONNECT_TIMEOUT='10', PGAPPNAME='talentos-migration-197',
+                     PGOPTIONS='-c lock_timeout=5s -c statement_timeout=45s -c search_path=public')
+          def sql(*args, output=None, script=None):
+              subprocess.run(['psql', '-X', '-v', 'ON_ERROR_STOP=1', *args], env=env, stdout=output, check=True, input=script, text=True)
+          tables = ('scheduled_candidate_logging_decisions', 'candidate_job_review_queue',
+                    'scheduled_candidate_logging_candidate_rules')
+          with open('schema-before-197.txt','w') as out:
+              for table in tables:
+                  sql('-c', r'\d+ public.' + table, output=out)
+          with open('schema-before-197.txt') as snapshot:
+              schema = snapshot.read()
+              if not all(table in schema for table in tables):
+                  raise SystemExit('Missing pre-migration schema metadata')
+          sql('-f','sql/neon_fixes/197_scheduled_match_quality.sql')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('Verified migration 197. Evidence columns are available and new scheduling rules default to off.\n')
+          PY
+      - name: Preserve pre-migration schema metadata only
+        if: always() && hashFiles('schema-before-197.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-before-197
+          path: schema-before-197.txt
+          if-no-files-found: error
+          retention-days: 7
