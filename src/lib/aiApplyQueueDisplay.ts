@@ -3,6 +3,7 @@ import type { EasyApplyCheck } from "./easyApply";
 export interface AiApplyActivity {
   requestId: string | null;
   routingEventId?: string | null;
+  canResetAnswerHandoff?: boolean;
   status: string;
   workerId: string | null;
   workerLabel: string | null;
@@ -102,6 +103,7 @@ const states: Record<string, [string, string]> = {
   scheduled: ["Waiting for working hours", "badge-info"],
   queued: ["Waiting for worker", "badge-info"],
   leased: ["Worker preparing application", "badge-accent"],
+  checking_answers: ["AI checking answers", "badge-accent"],
   prepared: ["Review reached", "badge-info"],
   submitting: ["Submission in progress", "badge-accent"],
   receipt_sync_pending: ["Submission confirmed · stage update pending", "badge-warning"],
@@ -119,6 +121,17 @@ export function aiApplyState(status: string): [string, string] {
   return states[status] ?? [status.replaceAll("_", " "), "badge-info"];
 }
 
+const aiApplyAttentionHandoffReasons = new Set([
+  "application_route_unresolved",
+  "application_route_platform_not_qualified",
+  "application_route_worker_unavailable",
+  "employer_worker_unavailable",
+]);
+
+export function isAiApplyAttentionHandoffReason(reason: string | null | undefined): boolean {
+  return reason != null && aiApplyAttentionHandoffReasons.has(reason);
+}
+
 const reasons: Record<string, string> = {
   staff_reset: "Staff requested a fresh worker check for this ticket.",
   staff_reset_waiting_worker: "Waiting for the first available eligible worker PC to start a fresh check.",
@@ -126,6 +139,9 @@ const reasons: Record<string, string> = {
   linkedin_browser_submission_unavailable: "LinkedIn submission is unavailable. Check the posting, submission settings and registered worker PC.",
   linkedin_submit_worker_unavailable: "Start the assigned worker with this candidate’s registered profile and LinkedIn submission enabled.",
   employer_worker_unavailable: "Start the assigned worker with this candidate’s registered profile and the employer site enabled.",
+  application_route_unresolved: "Added to AI Apply attention. TalentOS must identify and verify the application route before a worker can start.",
+  application_route_platform_not_qualified: "Added to AI Apply attention. This portal needs route qualification before a worker can start.",
+  application_route_worker_unavailable: "Added to AI Apply attention. No online worker currently advertises this portal for this candidate.",
   employer_form_unverified: "The worker could not match one application form to the employer on this ticket. Check the posting and employer.",
   employer_unverified_prefill: "The employer form already contained an answer the worker could not verify. Review that answer in the candidate’s profile.",
   employer_sign_in_required: "The employer site requires sign-in or account creation. Complete that step in this candidate’s registered browser profile, then resume the same ticket.",
@@ -168,6 +184,7 @@ const reasons: Record<string, string> = {
   apply_controls_ambiguous: "The worker found competing Apply controls and could not identify one destination for this posting. Check the linked job.",
   apply_control_unverified: "An Apply control was visible, but the worker could not verify its action or destination. Check where it leads in the candidate’s browser.",
   apply_control_unstable: "The Apply control changed during the attempt. Open the job to confirm the current application route.",
+  application_popup_blocked: "The worker could not safely close a popup. Check it in the candidate’s browser and take over manually. Leave submission for human review.",
   unsupported_open_control: "The worker opened the posting but could not verify an application button. Open the job in the candidate’s signed-in browser and check where Apply leads.",
   posting_company_unverified: "Confirm the employer on the linked job before retrying.",
   approved_pdf_unavailable: "TalentOS could not find a usable PDF for the tailored résumé selected on this ticket.",
@@ -176,6 +193,7 @@ const reasons: Record<string, string> = {
   submission_already_reserved: "An attempt already exists. Check the submission record before another action.",
   review_handoff_pending: "The reviewed ticket is awaiting routing to a candidate worker.",
   missing_required_answers: "The application has required questions that need approved answers.",
+  checking_answers: "TalentOS is checking available evidence. Questions that still need approval will appear here within two minutes.",
   missing_verified_contact: "The worker needs approved contact details for this candidate.",
   linkedin_missing_verified_contact: "The worker needs approved contact details for this candidate.",
   invalid_approved_answer: "An approved answer does not match the input or choices on the application.",
@@ -245,6 +263,7 @@ const reasons: Record<string, string> = {
   challenge_handoff_reset_retry_required: "The saved challenge handoff expired or the ticket, profile, or approved PDF changed. The worker cleared the old binding. Confirm a fresh preparation attempt.",
   ats_form_unverified: "The worker could not identify one safe application form for this ATS posting. Inspect the form and add a portal fixture before retrying.",
   unsupported_portal_step: "This ATS step is not yet supported. Inspect the posting and add a portal fixture before retrying.",
+  portal_case_report_failed: "The worker stopped safely but could not record the portal layout. Check portal reporting before retrying.",
   ats_entry_navigation_required: "This ATS posting leads to a separate Apply page. Inspect that destination and pin the exact application URL before preparation.",
   paylocity_multistep_unverified: "The Paylocity application has scripted steps the worker cannot verify yet. Review the form and add sanitized step fixtures before enabling preparation.",
   final_review_not_verified: "The worker could not verify the final Review, selected PDF, and answers. Check the draft in the candidate's browser.",

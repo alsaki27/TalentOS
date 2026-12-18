@@ -8,9 +8,11 @@ const fixtures = vi.hoisted(() => ({
   facts: vi.fn(),
   globalAnswers: vi.fn(),
   pending: vi.fn(),
+  matcher: vi.fn(),
 }));
 
 vi.mock("@/server/db/neon", () => ({ query: fixtures.query, queryOne: fixtures.queryOne, sql: fixtures.sql }));
+vi.mock("@/server/services/aiApplyAgents/answerMatcherBatch", () => ({ getAnswerMatcherSuggestionsForBatch: fixtures.matcher }));
 vi.mock("@/server/services/candidateApplicationFactsService", () => ({
   listCandidateApplicationFacts: vi.fn(),
   listCandidateApplicationFactsForCandidates: fixtures.facts,
@@ -63,6 +65,30 @@ it("batches current runs, profiles, facts, and global answers while preserving q
   expect(fixtures.globalAnswers).toHaveBeenCalledTimes(1);
   expect(fixtures.pending).toHaveBeenCalledTimes(2);
   expect(fixtures.pending.mock.calls[0][6]).toEqual([{ id: "global-1" }]);
+  expect(fixtures.matcher).not.toHaveBeenCalled();
+});
+
+it.each(["provider error", "abstention", "timeout"])("keeps assigned AE questions and choices during %s", async failure => {
+  const ae = "40000000-0000-4000-8000-000000000001";
+  fixtures.globalAnswers.mockResolvedValue([{ id: "global-1", question: "A different question", value: "Yes",
+    valueKind: "text", revision: 1, state: "active" }]);
+  if (failure === "provider error") fixtures.matcher.mockRejectedValue(new Error("provider unavailable"));
+  else if (failure === "abstention") fixtures.matcher.mockResolvedValue(new Map());
+  else fixtures.matcher.mockReturnValue(new Promise(() => undefined));
+  vi.useFakeTimers();
+  try {
+    const result = getAiTicketQuestionsForApplications([app1, app2], ae);
+    await vi.advanceTimersByTimeAsync(1500);
+    const answers = await result;
+    expect(fixtures.query.mock.calls[0][0]).toContain("a.assigned_to_user_id = $2::uuid");
+    expect(fixtures.query.mock.calls[0][1]).toEqual([[app1, app2], ae]);
+    expect(fixtures.matcher).toHaveBeenCalledOnce();
+    expect(answers.get(app1)).toMatchObject({ candidateId: candidate1, questions: [choiceQuestion],
+      missingQuestionChoices: [{ question: choiceQuestion, choices: ["Morning", "Evening"] }] });
+    expect(answers.get(app2)).toMatchObject({ candidateId: candidate2, questions: [plainQuestion] });
+    expect(answers.get(app1)).not.toHaveProperty("answerMatches");
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
 });
 
 it("keeps the original worker-result index after an earlier question is satisfied by an approved fact", async () => {

@@ -3,7 +3,11 @@ import { runAnswerMatcher } from "@/lib/ai/ai-apply-agents/answerMatcher";
 import type { AnswerMatcherInput } from "@/lib/ai/ai-apply-agents/answerMatcher";
 import { formatApplicationFactValue, normalizeApplicationQuestion, type ApplicationFactValue, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
 import { runAiApplyPostingScreener } from "./postingScreenerService";
-import { runAnswerDrafterAgent } from "@/lib/ai/ai-apply-agents/answerDrafter";
+import { canDraftQuestion, runAnswerDrafterAgent } from "@/lib/ai/ai-apply-agents/answerDrafter";
+import { prepareAnswerRetrieval } from "./retrieveAnswerEvidence";
+import { redactAnswerText } from "@/lib/ai/ai-apply-agents/answerPromptData";
+import { getAiTicketQuestions } from "../aiApplyTicketAnswers";
+import { BrowserWorkerQueueError, getBoundPreparationAnswers } from "../browserWorkerQueueService";
 import type { PostingScreenFactKind } from "@/lib/ai/ai-apply-agents/postingScreener";
 import { runAiApplyBlockerTriage } from "./blockerTriageService";
 import { runRecoveryCoordinator } from "./recoveryCoordinatorService";
@@ -12,10 +16,14 @@ import { runFactRequestWriter } from "./factRequestWriterService";
 import { proposeAiApplyReceiptMatch } from "./receiptMatcherService";
 import { runFactReplyParser } from "./factReplyParserService";
 import { runAiApplyReviewChecker } from "./reviewCheckerService";
+import { reviewLabelKey } from "@/lib/ai/ai-apply-agents/reviewChecker";
 import type { DestinationFetch } from "@/lib/ai/ai-apply-agents/destinationResolver";
-import { buildTicketContext, getCurrentWorkerResultQuestionDetails, getCurrentWorkerResultQuestionEntries, getWorkerResultQuestions } from "./ticketContext";
+import { buildTicketContext, getCurrentWorkerResultQuestionDetails, getCurrentWorkerResultQuestionEntries } from "./ticketContext";
 import { emitTicketEvent } from "./ticketEvents";
+import { dispatchScope } from "./subscriptions";
 import { isAiApplyAgentId, type AiApplyAgentId } from "./aiApplyAgentSettings";
+import { answerChecksEnabled } from "./answerHandoff";
+import { deliverAiApplyStaffNotices } from "../aiApplyStaffNotifications";
 
 export const AI_APPLY_DISPATCH_BUDGET_PER_MINUTE = 12;
 export const AI_APPLY_DISPATCH_MAX_BATCH = 4;
@@ -35,6 +43,8 @@ export interface AiApplyOutboxItem {
   event_type: string;
   actor_type: string;
   payload: Record<string, unknown>;
+  /** Shared deadline for a request-scoped check. Never persisted. */
+  signal?: AbortSignal;
 }
 
 export interface AiApplyOutboxCompletion {
@@ -65,23 +75,25 @@ export const AI_APPLY_OUTBOX_HANDLERS: Partial<Record<AiApplyAgentId, AiApplyOut
   ai_apply_review_checker: handleManualFinalReview,
 };
 
-/**
- * Claims and processes a bounded batch. Every model call is awaited by the cron
- * request; there is no waitUntil/fire-and-forget work to be cut off by Workers.
- */
+/** Cron awaits all work. It also recovers interrupted request-scoped claims. */
 export async function dispatchAiApplyOutbox(options: {
   handlers?: Partial<Record<AiApplyAgentId, AiApplyOutboxHandler>>;
   budget?: number;
 } = {}): Promise<AiApplyOutboxDispatchResult> {
   const budget = clampBudget(options.budget ?? AI_APPLY_DISPATCH_BUDGET_PER_MINUTE);
-  const result: AiApplyOutboxDispatchResult = { claimed: 0, done: 0, skipped: 0, retried: 0, failed: 0 };
   await recoverExpiredClaims();
   await skipDisabledOutboxRows();
   await skipHourlyCappedOutboxRows();
   const items = await claimDueRows(budget);
-  result.claimed = items.length;
-  const handlers = options.handlers ?? AI_APPLY_OUTBOX_HANDLERS;
+  const result = await processClaims(items, options.handlers ?? AI_APPLY_OUTBOX_HANDLERS);
+  const tickets = items.filter(item => item.request_id && (item.automation_id === "ai_apply_answer_matcher" ||
+    item.automation_id === "ai_apply_answer_drafter")).map(item => item.application_id);
+  if (tickets.length) await deliverAiApplyStaffNotices({ applications: [...new Set(tickets)] });
+  return result;
+}
 
+async function processClaims(items: AiApplyOutboxItem[], handlers: typeof AI_APPLY_OUTBOX_HANDLERS) {
+  const result: AiApplyOutboxDispatchResult = { claimed: items.length, done: 0, skipped: 0, retried: 0, failed: 0 };
   await Promise.all(items.map(async (item) => {
     if (!isAiApplyAgentId(item.automation_id)) {
       await finishOutbox(item.id, "skipped", "unsupported_agent");
@@ -113,6 +125,22 @@ export async function dispatchAiApplyOutbox(options: {
   return result;
 }
 
+type AnswerTarget = { applicationId: string; requestId: string; agent: "ai_apply_answer_matcher" | "ai_apply_answer_drafter" };
+
+/** Same transaction, budgets and handlers as cron, limited to one worker run.
+ * The matcher completion atomically queues the dependent drafter. A cron
+ * claim, disabled agent, or cap leaves ownership with the durable outbox.
+ */
+export async function dispatchAnswerChecks(applicationId: string, requestId: string, signal: AbortSignal) {
+  for (const agent of ["ai_apply_answer_matcher", "ai_apply_answer_drafter"] as const) {
+    if (signal.aborted || !await answerChecksEnabled()) return;
+    const [item] = await claimDueRows(1, { applicationId, requestId, agent });
+    if (!item) return;
+    const result = await processClaims([{ ...item, signal }], AI_APPLY_OUTBOX_HANDLERS);
+    if (!result.done) return;
+  }
+}
+
 function expectedEventTypes(automationId: AiApplyAgentId): string[] {
   switch (automationId) {
     case "ai_apply_posting_screener":
@@ -130,7 +158,7 @@ function expectedEventTypes(automationId: AiApplyAgentId): string[] {
 }
 
 /** Atomic claim: one global advisory lock serializes minute-budget checks and claims. */
-export async function claimDueRows(budget: number): Promise<AiApplyOutboxItem[]> {
+export async function claimDueRows(budget: number, target?: AnswerTarget): Promise<AiApplyOutboxItem[]> {
   return query<AiApplyOutboxItem>(
     `WITH dispatch_lock AS MATERIALIZED (
        SELECT pg_try_advisory_xact_lock(hashtext('ai_apply_outbox_dispatch')) AS acquired
@@ -165,8 +193,11 @@ export async function claimDueRows(budget: number): Promise<AiApplyOutboxItem[]>
          CROSS JOIN current_minute m
         WHERE l.acquired = true
           AND s.mode <> 'off'
+          AND ($5::text[] IS NULL OR o.automation_id = ANY($5::text[]))
           AND o.status = 'pending'
           AND o.next_attempt_at <= now()
+          ${target ? `AND o.automation_id=$6::text AND e.application_id=$7::uuid AND e.request_id=$8::text
+            AND o.attempts=0` : ""}
      ), eligible AS MATERIALIZED (
        SELECT o.id
          FROM ranked r
@@ -195,7 +226,8 @@ export async function claimDueRows(budget: number): Promise<AiApplyOutboxItem[]>
      RETURNING o.id, o.event_id, o.automation_id, o.attempts,
                e.application_id, e.candidate_id, e.request_id, e.stage,
                e.event_type, e.actor_type, e.payload`,
-    [budget, AI_APPLY_AGENT_MAX_CONCURRENCY, AI_APPLY_DISPATCH_BUDGET_PER_MINUTE, AI_APPLY_OUTBOX_LEASE_SECONDS],
+    [budget, AI_APPLY_AGENT_MAX_CONCURRENCY, AI_APPLY_DISPATCH_BUDGET_PER_MINUTE, AI_APPLY_OUTBOX_LEASE_SECONDS, dispatchScope(),
+      ...(target ? [target.agent, target.applicationId, target.requestId] : [])],
   );
 }
 
@@ -205,8 +237,10 @@ async function skipDisabledOutboxRows(): Promise<void> {
         SET status = 'skipped', last_error_code = 'agent_mode_off',
             locked_until = NULL, updated_at = now()
       WHERE o.status = 'pending' AND o.next_attempt_at <= now()
+        AND ($1::text[] IS NULL OR o.automation_id = ANY($1::text[]))
         AND NOT EXISTS (SELECT 1 FROM ai_apply_agent_settings s
                          WHERE s.automation_id = o.automation_id AND s.mode <> 'off')`,
+    [dispatchScope()],
   );
 }
 
@@ -221,8 +255,9 @@ async function recoverExpiredClaims(): Promise<void> {
               ELSE now()
             END,
             locked_until = NULL, updated_at = now()
-      WHERE status = 'running' AND locked_until <= now()`,
-    [AI_APPLY_OUTBOX_RETRY_MINUTES.length + 1, AI_APPLY_OUTBOX_RETRY_MINUTES.length],
+      WHERE status = 'running' AND locked_until <= now()
+        AND ($3::text[] IS NULL OR automation_id = ANY($3::text[]))`,
+    [AI_APPLY_OUTBOX_RETRY_MINUTES.length + 1, AI_APPLY_OUTBOX_RETRY_MINUTES.length, dispatchScope()],
   );
 }
 
@@ -233,10 +268,12 @@ async function skipHourlyCappedOutboxRows(): Promise<void> {
             locked_until = NULL, updated_at = now()
       FROM ai_apply_agent_settings setting
       WHERE setting.automation_id = o.automation_id
+        AND ($1::text[] IS NULL OR o.automation_id = ANY($1::text[]))
         AND o.status = 'pending' AND o.next_attempt_at <= now()
         AND (SELECT count(*) FROM ai_apply_agent_runs r
               WHERE r.automation_id = o.automation_id
                 AND r.created_at >= now() - interval '1 hour') >= setting.max_calls_per_hour`,
+    [dispatchScope()],
   );
 }
 
@@ -320,17 +357,31 @@ async function handleTicketRoutedDestination(item: AiApplyOutboxItem): Promise<A
   } };
 }
 
-async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
-  const questions = await getWorkerResultQuestions({
-    requestId: item.request_id,
-    applicationId: item.application_id,
-    candidateId: item.candidate_id,
+// Resolve against the current pending ticket, never a list of labels supplied
+// by the model or another attempt. Keep raw indices stable across filtering.
+async function pendingAgentQuestions(item: AiApplyOutboxItem) {
+  if (!item.request_id) throw new IncompleteHandlerInput("Worker request is missing.");
+  const data = await getAiTicketQuestions(item.application_id);
+  if (data.candidateId !== item.candidate_id || data.runId !== item.request_id ||
+      !data.questionIndices || data.questionIndices.length !== data.questions.length) {
+    throw new IncompleteHandlerInput("Answer request is no longer current.");
+  }
+  const entries = data.questions.flatMap((question, index) => {
+    const report = data.missingQuestionChoices?.find(entry => entry.question === question);
+    if (report?.ambiguousChoices?.length || redactAnswerText(question) !== question ||
+        report?.choices.some(choice => redactAnswerText(choice) !== choice)) return [];
+    return [{ question, rawIndex: data.questionIndices![index], options: report?.choices ?? [] }];
   });
-  if (!questions.length) throw new IncompleteHandlerInput("No reported questions on worker result event.");
+  if (!entries.length) throw new IncompleteHandlerInput("No current unambiguous question.");
+  return entries;
+}
+
+async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  const questions = (await pendingAgentQuestions(item)).slice(0, 20);
   const context = await buildTicketContext(item.application_id, ["candidateFacts", "globalAnswers"]);
   if (context.candidateId !== item.candidate_id) throw new IncompleteHandlerInput("Event candidate does not match application.");
   const input: AnswerMatcherInput = {
-    questions: questions.map((question) => ({ question })),
+    questions: questions.map(({ question, options }) => ({ question, ...(options.length ? { options } : {}) })),
     facts: (context.candidateFacts ?? []).flatMap((fact) =>
       isFactValue(fact.value) && isFactKind(fact.valueKind)
         ? [{ id: fact.id, question: fact.question, revision: fact.revision, valueKind: fact.valueKind, value: fact.value }]
@@ -340,53 +391,68 @@ async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise
         ? [{ id: answer.id, question: answer.question, revision: answer.revision, valueKind: answer.valueKind }]
         : []),
   };
-  const run = await runAnswerMatcher(input, { applicationId: item.application_id, candidateId: item.candidate_id });
+  item.signal?.throwIfAborted();
+  const run = await runAnswerMatcher(input, { applicationId: item.application_id, candidateId: item.candidate_id,
+    ...(item.signal && { signal: item.signal }) });
   if (run.outcome === "route_error") throw new Error("Answer matcher provider route failed.");
-  const unmatchedIndexes = run.output?.matches.flatMap((match, index) => match.sameMeaning ? [] : [index]) ?? [];
+  // Schema validation allows reordering. Match by normalized question instead
+  // of accidentally treating an output position as a worker result index.
+  const byLabel = new Map(questions.map(entry => [normalizeApplicationQuestion(entry.question), entry.rawIndex]));
+  const unmatchedIndexes = run.output?.matches.flatMap(match => {
+    const index = byLabel.get(normalizeApplicationQuestion(match.question));
+    return match.sameMeaning || index === undefined ? [] : [index];
+  }) ?? [];
   return { eventType: "agent_answer_matched", payload: {
-    outcome: run.outcome,
+    outcome: run.outcome, matchAttempt: item.attempts,
     matchedCount: run.output?.matches.filter((match) => match.sameMeaning).length ?? 0,
     questionCount: questions.length,
-    unmatchedIndexes,
+    indexBasis: "worker_result", unmatchedIndexes,
     confidence: run.output?.matches.length ? Math.min(...run.output.matches.map((match) => match.confidence)) : 0,
   } };
 }
 
 async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  // Share one deadline across up to three drafts, retries and independent checks.
+  // Leave time within the outbox lease to record the last result and finish.
+  const signal = item.signal ?? AbortSignal.timeout(95_000);
   const payload = objectPayload(item.payload);
-  if (payload.outcome !== "ok") throw new IncompleteHandlerInput("Answer matcher did not produce a guarded result.");
-  const unmatchedIndexes = numberArray(payload.unmatchedIndexes, 20);
-  if (!unmatchedIndexes.length) throw new IncompleteHandlerInput("Answer matcher found no unanswered questions.");
-  // Question labels intentionally stay out of the redacted event payload.
-  // Fetch them from the immutable worker result using the event-bound identity.
-  const questions = await getWorkerResultQuestions({
-    requestId: item.request_id,
-    applicationId: item.application_id,
-    candidateId: item.candidate_id,
-  });
-  if (!questions.length) throw new IncompleteHandlerInput("No reported questions on worker result event.");
-  const unmatched = [...new Set(unmatchedIndexes)].filter(index => index < questions.length)
-    .map(index => questions[index]).slice(0, 3);
-  if (!unmatched.length) throw new IncompleteHandlerInput("No unmatched question index belongs to this worker result.");
-  const context = await buildTicketContext(item.application_id, ["candidateFacts"]);
-  if (context.candidateId !== item.candidate_id) throw new IncompleteHandlerInput("Event candidate does not match application.");
-  const facts = (context.candidateFacts ?? []).flatMap((fact) => isFactValue(fact.value)
-    ? [{ id: fact.id, question: fact.question, normalized: normalizeApplicationQuestion(fact.question), value: formatApplicationFactValue(fact.value) }]
-    : []);
-  const stillUnmatched = unmatched.filter((question) => {
-    const normalized = normalizeApplicationQuestion(question);
-    return normalized && !facts.some((fact) => fact.normalized === normalized);
-  });
-  if (!stillUnmatched.length) throw new IncompleteHandlerInput("All unmatched questions now have exact approved facts.");
+  if (!item.request_id || payload.outcome !== "ok" || payload.indexBasis !== "worker_result")
+    throw new IncompleteHandlerInput("Answer matcher did not produce a bound result.");
+  const unmatchedIndexes = new Set(numberArray(payload.unmatchedIndexes, 20));
+  if (!unmatchedIndexes.size) throw new IncompleteHandlerInput("Answer matcher found no unanswered questions.");
+  const questions = (await pendingAgentQuestions(item))
+    .filter(entry => unmatchedIndexes.has(entry.rawIndex) && canDraftQuestion(entry.question));
+  if (!questions.length) throw new IncompleteHandlerInput("No current draftable questions.");
+  const context = await buildTicketContext(item.application_id, []);
+  if (context.candidateId !== item.candidate_id || !context.jobId)
+    throw new IncompleteHandlerInput("Event candidate does not match application.");
+  const snapshot = await getBoundPreparationAnswers(item.request_id, item.application_id, item.candidate_id,
+    context.jobId, "needs_human").catch(error => {
+      if (error instanceof BrowserWorkerQueueError && error.status === 409)
+        throw new IncompleteHandlerInput("The preparation attempt is stale.");
+      throw error;
+    });
+  const reserved = new Set([
+    ...Object.keys(snapshot.answers),
+    ...snapshot.blocked.map(entry => entry.question),
+  ].map(normalizeApplicationQuestion));
+  const stillUnmatched = questions.filter(entry => !reserved.has(normalizeApplicationQuestion(entry.question)));
+  if (!stillUnmatched.length) throw new IncompleteHandlerInput("No unresolved unreserved question.");
+  const retrieve = await prepareAnswerRetrieval(item.candidate_id, snapshot);
+  let attempts = 0;
   let drafts = 0;
-  for (const question of stillUnmatched) {
+  for (const { question, rawIndex, options } of stillUnmatched) {
+    if (signal.aborted || attempts >= 3) break;
+    const evidence = retrieve(question);
+    if (!evidence.approvedFacts.length && !evidence.submissionHistory.length && !evidence.resumeSummary) continue;
+    attempts++;
     const run = await runAnswerDrafterAgent({
-      question, options: [], resumeSummary: "",
-      approvedFacts: facts.map(({ id, question: factQuestion, value }) => ({ id, question: factQuestion, value })),
-      submissionHistory: [],
-    }, { candidateId: item.candidate_id, applicationId: item.application_id });
+      question, options, ...evidence,
+    }, { candidateId: item.candidate_id, applicationId: item.application_id,
+      requestId: item.request_id, questionIndex: rawIndex, signal });
+    if (signal.aborted && run.outcome === "route_error") break;
     if (run.outcome === "route_error") throw new Error("Answer drafter provider route failed.");
-    if (run.outcome === "ok") drafts++;
+    if (run.suggestionId && run.output && !run.output.needsCandidate) drafts++;
   }
   return { eventType: "agent_answer_drafted", payload: { outcome: drafts ? "suggested" : "no_draft", draftCount: drafts } };
 }
@@ -558,8 +624,9 @@ async function handleManualFinalReview(item: AiApplyOutboxItem): Promise<AiApply
     throw new IncompleteHandlerInput("Worker result is not a manual final Review.");
   }
   const stored = await queryOne<{ result: Record<string, unknown> | null; jobId: string; jobTitle: string; company: string;
-    pdfFilename: string; pdfHash: string }>(
+    pdfFilename: string; pdfHash: string; atsPreparation: boolean }>(
     `SELECT q.result, q.job_id::text AS "jobId", j.title AS "jobTitle", j.company,
+            (q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'portal' <> 'linkedin') AS "atsPreparation",
             x.file_name AS "pdfFilename", q.content_sha256 AS "pdfHash"
        FROM browser_worker_queue_jobs q
        JOIN applications a ON a.id=q.application_id AND a.candidate_id=q.candidate_id AND a.job_id=q.job_id
@@ -574,6 +641,8 @@ async function handleManualFinalReview(item: AiApplyOutboxItem): Promise<AiApply
          AND x.content_sha256=q.content_sha256 AND x.file_size_bytes=q.byte_length
       WHERE q.id=$1::uuid AND q.application_id=$2::uuid AND q.candidate_id=$3::uuid
         AND q.queue_lane='ai_apply' AND q.status='prepared'
+        AND q.id = (SELECT latest.id FROM browser_worker_queue_jobs latest
+          WHERE latest.application_id = q.application_id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)
         AND q.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'::jsonb
         AND q.content_sha256 ~ '^[a-f0-9]{64}$' AND NULLIF(BTRIM(x.file_name),'') IS NOT NULL
         AND q.job_version=encode(sha256(convert_to(jsonb_build_array(
@@ -596,6 +665,44 @@ async function handleManualFinalReview(item: AiApplyOutboxItem): Promise<AiApply
       !/^[a-f0-9]{64}$/.test(stored.pdfHash)) {
     throw new IncompleteHandlerInput("Manual Review packet or approved PDF pin is malformed.");
   }
+  const approvedFacts = stored.atsPreparation
+    ? await boundReviewFacts(item.request_id, item.application_id, item.candidate_id, stored.jobId, fields)
+    : await legacyReviewFacts(item.candidate_id, stored.jobId);
+  const run = await runAiApplyReviewChecker({
+    reviewPage: { fields },
+    approvedPacket: { jobTitle: stored.jobTitle, company: stored.company, pinnedPdfFilename: stored.pdfFilename,
+      pinnedPdfHashVerified: true, approvedFacts },
+  }, { applicationId: item.application_id, candidateId: item.candidate_id });
+  if (run.outcome === "route_error") throw new Error("Review checker provider route failed.");
+  return { eventType: "agent_review_checked", payload: { outcome: run.outcome,
+    checkCount: run.output?.checks.length ?? 0, flaggedCount: run.output?.checks.filter(check => check.status !== "ok").length ?? 0,
+    overall: run.output?.overall ?? "unavailable" } };
+}
+
+async function boundReviewFacts(requestId: string, applicationId: string, candidateId: string, jobId: string,
+  fields: Array<{ label: string }>) {
+  // Use the same resolver as preparation so a stale or blocked answer cannot
+  // reappear through a different source during Review. Only include fields
+  // represented in this snapshot, not the candidate's entire answer bank.
+  const snapshot = await getBoundPreparationAnswers(requestId, applicationId, candidateId, jobId, "prepared")
+    .catch(error => {
+      if (error instanceof BrowserWorkerQueueError && error.status === 409)
+        throw new IncompleteHandlerInput("The manual Review evidence is no longer current.");
+      throw error;
+    });
+  const visible = new Set(fields.map(field => reviewLabelKey(field.label)));
+  const facts = Object.entries(snapshot.answers).flatMap(([question, value]) => {
+    const ref = snapshot.evidence[question];
+    if (!ref || ref.sourceRef === "global_application_answer" || !visible.has(reviewLabelKey(question)) ||
+        /password|passcode|one.?time code|verification code|secret|credential/i.test(question)) return [];
+    return [{ factId: ref.factId, question, value }];
+  });
+  if (facts.length > 70 || facts.some(f => f.value.length > 1200))
+    throw new IncompleteHandlerInput("The manual Review packet exceeds the review limits.");
+  return facts;
+}
+
+async function legacyReviewFacts(candidateId: string, jobId: string) {
   const approvedFactRows = await query<{ factId: string; question: string; valueKind: string; value: unknown }>(
     `WITH latest AS (
        SELECT DISTINCT ON (f.id) f.id, f.revision, f.question, f.question_key, f.value_kind, f.disposition,
@@ -608,18 +715,9 @@ async function handleManualFinalReview(item: AiApplyOutboxItem): Promise<AiApply
        FROM latest WHERE review_state='approved' AND disposition='known'
          AND question !~* '(password|passcode|one.?time code|verification code|secret|credential)'
          AND (expires_at IS NULL OR expires_at>now())
-       ORDER BY question_key NULLS LAST,id LIMIT 70`, [item.candidate_id, stored.jobId]);
-  const approvedFacts = approvedFactRows.flatMap(fact => isFactValue(fact.value) && isFactKind(fact.valueKind)
+       ORDER BY question_key NULLS LAST,id LIMIT 70`, [candidateId, jobId]);
+  return approvedFactRows.flatMap(fact => isFactValue(fact.value) && isFactKind(fact.valueKind)
     ? [{ factId: fact.factId, question: fact.question, value: formatApplicationFactValue(fact.value) }] : []);
-  const run = await runAiApplyReviewChecker({
-    reviewPage: { fields },
-    approvedPacket: { jobTitle: stored.jobTitle, company: stored.company, pinnedPdfFilename: stored.pdfFilename,
-      pinnedPdfHashVerified: true, approvedFacts },
-  }, { applicationId: item.application_id, candidateId: item.candidate_id });
-  if (run.outcome === "route_error") throw new Error("Review checker provider route failed.");
-  return { eventType: "agent_review_checked", payload: { outcome: run.outcome,
-    checkCount: run.output?.checks.length ?? 0, flaggedCount: run.output?.checks.filter(check => check.status !== "ok").length ?? 0,
-    overall: run.output?.overall ?? "unavailable" } };
 }
 
 function objectPayload(value: unknown): Record<string, unknown> {

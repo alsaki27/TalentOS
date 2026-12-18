@@ -1,6 +1,5 @@
 import { query, queryOne } from "@/server/db/neon";
 import { getAiApplyNavigatorClaimContract } from "./aiApplyAgentSettings";
-import { getApprovedApplicationAnswers } from "@/server/services/candidateApplicationFactsService";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "@/server/services/automationControls";
 import { runAiApplyAgent } from "@/lib/ai/ai-apply-agents/runAiApplyAgent";
 import { isExcludedLinkedInOrIndeedHost } from "@/lib/ai/ai-apply-agents/excludedPortals";
@@ -16,14 +15,14 @@ import {
   type FormNavigatorOutput,
   type NavigatorControl,
 } from "@/lib/ai/ai-apply-agents/formNavigator";
-import { BrowserWorkerQueueError, withQueueLease } from "@/server/services/browserWorkerQueueService";
+import { BrowserWorkerQueueError, getPreparationAnswers, withQueueLease } from "@/server/services/browserWorkerQueueService";
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 // Use the same approved answer bank as the worker's answers route. Never pass
 // answer values, source references or revision details to the model.
-async function currentReferences(candidateId: string, jobId: string, ids: string[]) {
-  const { evidence } = await getApprovedApplicationAnswers(candidateId, jobId);
+async function currentReferences(job: Parameters<typeof getPreparationAnswers>[0], ids: string[]) {
+  const { evidence } = await getPreparationAnswers(job);
   const rows = Object.entries(evidence);
   return ids.map(factId => {
     const matches = rows.filter(([, item]) => item.factId.toLowerCase() === factId &&
@@ -84,7 +83,7 @@ export async function proposeAiApplyFormNavigation(request: Request, requestId: 
     const { maxRounds, maxMinutes, minConfidence } = contract.navigatorBudget;
     const requestedIds = [...new Set(pageModel.approvedFacts.map((fact) => fact.factId.toLowerCase()))];
     if (matching && (!requestedIds.length || minConfidence === null || !(await hasBudget(job.id, maxRounds, maxMinutes)))) return off;
-    const refs = matching ? await currentReferences(job.candidate_id, job.job_id, requestedIds) : null;
+    const refs = matching ? await currentReferences(job, requestedIds) : null;
     const approvedFacts = refs ? refs.map(({ factId, question }) => ({ factId, question })) : requestedIds.length
       ? await query<{ factId: string; question: string }>(
           `SELECT f.id::text AS "factId", f.question
@@ -106,10 +105,11 @@ export async function proposeAiApplyFormNavigation(request: Request, requestId: 
     const input: FormNavigatorInput = { ...pageModel, approvedFacts };
     const result = await runAiApplyAgent<FormNavigatorInput, FormNavigatorOutput>({
       automationId: "ai_apply_form_navigator",
-      promptVersion: matching ? "form-fact-match-v1" : "form-navigator-v1",
+      promptVersion: matching ? "form-evidence-match-v4" : "form-navigator-v1",
       input,
       candidateId: job.candidate_id,
       context: { applicationId: job.application_id },
+      verificationLease: { id: job.id, rounds: maxRounds, minutes: maxMinutes },
       system: matching ? FACT_MATCH_SYSTEM : buildFormNavigatorSystemPrompt(),
       buildUserText: buildFormNavigatorUserText,
       responseSchema: matching ? FACT_MATCH_RESPONSE_SCHEMA : FORM_NAVIGATOR_RESPONSE_SCHEMA,
@@ -131,7 +131,7 @@ export async function proposeAiApplyFormNavigation(request: Request, requestId: 
       if (fresh.navigatorMode !== "suggest" || fresh.navigatorBudget.minConfidence !== minConfidence ||
           fresh.navigatorBudget.maxRounds !== maxRounds || fresh.navigatorBudget.maxMinutes !== maxMinutes ||
           result.rejected || !result.output || result.outcome !== "ok") return off;
-      if (JSON.stringify(refs) !== JSON.stringify(await currentReferences(job.candidate_id, job.job_id, requestedIds)))
+      if (JSON.stringify(refs) !== JSON.stringify(await currentReferences(job, requestedIds)))
         throw new BrowserWorkerQueueError(409, "Approved facts changed during navigation");
     }
     return {

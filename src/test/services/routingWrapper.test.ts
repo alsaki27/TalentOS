@@ -70,6 +70,26 @@ describe("callWithUsageTracking error paths", () => {
     mockGetActiveProviderWithFallback.mockReset().mockResolvedValue(null);
   });
 
+  it("restricts independent AI Apply checks to an enabled Qwen fallback on the agent", async () => {
+    const { callWithUsageTracking } = await import("@/lib/ai/routing");
+    const rows = ["glm-5.3-flash","qwen3.7-plus"].map((model_override,i)=>({
+      id: "r"+i, automation_id:"ai_apply_answer_drafter", provider:"opencode", ai_key_id:null,
+      rank:i+1, is_enabled:true, model_override }));
+    mockQuery.mockImplementation(async sql => sql.includes("ai_automation_routes") ? rows : []);
+    const entry = {id:"test",provider:"opencode",status:"working",is_enabled:true};
+    mockListEnabledAiKeys.mockResolvedValue([entry]);
+    mockGetAiKeyWithDecryptedKey.mockResolvedValue({...entry,decrypted_key:"fixture"});
+    mockBuildProviderFromDbKey.mockReturnValue({send:vi.fn()});
+    const check = () => callWithUsageTracking("ai_apply_answer_drafter", {aiApplyVerification:true}, async () => "ok");
+    expect(await check()).toMatchObject({model:"qwen3.7-plus",routeRank:2});
+    expect(mockBuildProviderFromDbKey.mock.calls[0][8]).toEqual("ai_apply_qwen");
+    rows[1].is_enabled=false;
+    await expect(check()).rejects.toThrow();
+    expect(mockGetActiveProviderWithFallback).not.toHaveBeenCalled();
+    expect(mockBuildProviderFromDbKey).toHaveBeenCalledTimes(1);
+    await expect(callWithUsageTracking("chat_assistant",{aiApplyVerification:true},async()=>"no")).rejects.toThrow();
+  });
+
   it("throws when no provider can be resolved for an automation", async () => {
     mockGetActiveProviderWithFallback.mockResolvedValue(null);
 

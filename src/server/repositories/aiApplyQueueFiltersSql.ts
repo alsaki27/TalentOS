@@ -17,7 +17,7 @@ export const aiApplyJobSourceSql = `CASE
   ELSE 'other' END`;
 
 const actionSql: Record<Exclude<AiApplyQueueFilters["action"], "">, string> = {
-  pending: "ai_state.status IN ('pilot_paused','scheduled','queued','leased','submitting')",
+  pending: "ai_state.status IN ('pilot_paused','scheduled','queued','leased','submitting','checking_answers')",
   needs_attention: aiApplyNeedsAttention,
   needs_answers: `${aiApplyNeedsAttention} AND ai_issue.application_id IS NULL
     AND CASE WHEN jsonb_typeof(ai_job.result->'missingQuestions')='array'

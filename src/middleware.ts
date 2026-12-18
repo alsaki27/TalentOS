@@ -88,7 +88,13 @@ function isBrowserWorkerMachinePath(pathname: string, method: string) {
   return pathname === "/api/browser-worker/v2/claims" ||
     pathname === "/api/browser-worker/v2/pilot/device" ||
     pathname === "/api/browser-worker/v3/claims" ||
-    (method === "POST" && pathname === "/api/browser-worker/v3/check-in") ||
+    (method === "POST" && (
+      pathname === "/api/browser-worker/v3/check-in" ||
+      pathname === "/api/browser-worker/v3/availability" ||
+      // The handlers authenticate the registered worker and current job lease.
+      pathname === "/api/browser-worker/v3/portal-profiles/cases" ||
+      /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/navigator$/.test(pathname)
+    )) ||
     /^\/api\/browser-worker\/v2\/runs\/[a-f0-9-]+\/(artifact|facts|result)$/.test(pathname) ||
     /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9-]+\/(artifact|facts|result)$/.test(pathname) ||
     /^\/api\/browser-worker\/v3\/handoffs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pathname) && (method === "GET" || method === "POST") ||

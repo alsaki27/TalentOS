@@ -323,7 +323,11 @@ export async function getProviderForAutomation(
   benchmarkMode?: boolean,
   scheduledPoolRecovery?: boolean,
   resumeEvidenceRoute?: ResumeEvidenceRoute,
+  aiApplyVerification?: boolean,
 ): Promise<AutomationRouteResult | null> {
+  if (aiApplyVerification && (resumeEvidenceRoute || !/^ai_apply_(form_navigator|answer_matcher|answer_drafter|review_checker|blocker_triage)$/.test(automationId))) {
+    throw new Error("Invalid AI Apply verification route");
+  }
   const scheduledKeyRecovery = scheduledPoolRecovery === true && automationId === "scheduled_candidate_logging_eligibility_check";
   // 0. Mock provider takes priority when explicitly configured
   if (process.env.AI_PROVIDER === "mock") {
@@ -365,6 +369,12 @@ export async function getProviderForAutomation(
     );
   }
 
+  // An independent opinion must use the enabled Qwen fallback assigned to
+  // this agent. Never select a global default or retry the primary as itself.
+  if (aiApplyVerification) routes = routes.filter(route =>
+    route.rank > 1 && route.is_enabled && route.model_override === "qwen3.7-plus" &&
+    (!route.provider || route.provider === "opencode"));
+
   // 2. Try each route in order, excluding failed keys
   let limitSkipped = false;
   for (const route of routes) {
@@ -382,6 +392,7 @@ export async function getProviderForAutomation(
       const anchor = await getAiKeyWithDecryptedKey(route.ai_key_id);
       const anchorProvider = anchor?.provider ?? anchorMetadata?.provider ?? (configured ? route.provider : null);
       if (!anchorProvider) continue;
+      if (aiApplyVerification && anchorProvider !== "opencode") continue;
       if (configured && route.provider && anchorProvider !== route.provider) continue;
       if (!acceptsProvider(anchorProvider)) continue;
       if (excludeProviderNames?.has(anchorProvider)) continue;
@@ -461,7 +472,7 @@ export async function getProviderForAutomation(
         }
         const provider = buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel,
           keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config, route.reasoning_effort ?? undefined,
-          evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
+          aiApplyVerification ? "ai_apply_qwen" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
         if (provider) {
           return {
             provider,
@@ -547,7 +558,7 @@ export async function getProviderForAutomation(
         }
         const dbProvider = buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel,
           keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config, route.reasoning_effort ?? undefined,
-          evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
+          aiApplyVerification ? "ai_apply_qwen" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
         if (dbProvider) {
           return {
             provider: dbProvider,
@@ -566,6 +577,7 @@ export async function getProviderForAutomation(
   }
 
   // 3. Optional Neon-managed emergency fallback.
+  if (aiApplyVerification) return null;
   if (resumeEvidenceRoute) {
     throw new AiRouteCallError(
       limitSkipped ? "The configured resume routes have no keys available during cooldown" : "No eligible key is configured for this resume stage",
@@ -674,6 +686,8 @@ export interface CallContext {
   deadlineAt?: number;
   signal?: AbortSignal;
   resumeEvidenceRoute?: ResumeEvidenceRoute;
+  /** Only an independent, assigned AI Apply fallback. No new provider or key. */
+  aiApplyVerification?: boolean;
   checkpointResumeDraft?: <T>(
     route: Pick<AutomationRouteResult, "name" | "model" | "reasoningEffort">,
     invoke: () => Promise<CallWithUsageTrackingResult<T>>,
@@ -716,7 +730,7 @@ export async function callWithUsageTracking<T>(
   // attempted. Off by default: every retry counts against MAX_RETRIES,
   // identical to the pre-existing behavior.
   const scheduledRecovery = ctx?.scheduledPoolRecovery === true && automationId === "scheduled_candidate_logging_eligibility_check";
-  const boundRetriesByRouteRank = !ctx?.resumeEvidenceRoute && (scheduledRecovery || runtime.pooled_retry_bounded_by_route_rank);
+  const boundRetriesByRouteRank = !ctx?.aiApplyVerification && !ctx?.resumeEvidenceRoute && (scheduledRecovery || runtime.pooled_retry_bounded_by_route_rank);
   // Runaway-loop safety valve for same-rank retries, not a tunable - today's
   // largest configured pool is a handful of accounts.
   const MAX_SAME_RANK_ITERATIONS = 50;
@@ -754,6 +768,7 @@ export async function callWithUsageTracking<T>(
         ctx?.benchmarkMode,
         scheduledRecovery,
         ctx?.resumeEvidenceRoute,
+        ctx?.aiApplyVerification,
       );
     } catch (routeError) {
       // Preserve provider/route metadata when the next fallback cannot resolve.
@@ -1004,6 +1019,7 @@ export async function callWithUsageTracking<T>(
         // sibling model routes (e.g. OpenCode 403 "Model access is disabled").
         // Do not poison the shared key's health for a model-entitlement issue.
         if (resolved.aiKeyId && errorCode !== "model_unavailable" &&
+          !(ctx?.aiApplyVerification && errorCode === "timeout") &&
           (!ctx?.resumeEvidenceRoute || errorCode === "billing_error" || errorCode === "auth_error")) {
           await recordAiKeyFailure(resolved.aiKeyId, errorMessage ?? "Unknown provider error").catch(() => {});
         }
@@ -1031,7 +1047,7 @@ export async function callWithUsageTracking<T>(
         "invalid_output",
       ].includes(errorCode ?? "");
 
-      if (isRetriable) {
+      if (isRetriable && !ctx?.aiApplyVerification) {
         if (errorCode === "model_unavailable" && resolved.aiKeyId && resolved.model) {
           // 403 model-entitlement failures are specific to the model, not the
           // pooled credential. Keep other configured models on this key usable.

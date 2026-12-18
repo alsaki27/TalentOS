@@ -5,8 +5,8 @@ const mocks = vi.hoisted(() => ({ withLease: vi.fn(), query: vi.fn(), queryOne: 
 vi.mock("@/server/db/neon", () => ({ query: mocks.query, queryOne: mocks.queryOne }));
 vi.mock("@/server/services/automationControls", () => ({ isAiApplyPaused: mocks.paused, refreshAutomationSnapshot: vi.fn() }));
 vi.mock("@/server/services/aiApplyAgents/aiApplyAgentSettings", () => ({ getAiApplyNavigatorClaimContract: mocks.policy }));
-vi.mock("@/server/services/candidateApplicationFactsService", () => ({ getApprovedApplicationAnswers: mocks.facts }));
 vi.mock("@/server/services/browserWorkerQueueService", () => ({
+  getPreparationAnswers: mocks.facts,
   BrowserWorkerQueueError: class BrowserWorkerQueueError extends Error { constructor(public status: number, message: string) { super(message); } },
   withQueueLease: mocks.withLease,
 }));
@@ -89,7 +89,7 @@ describe("lease-bound form navigator service", () => {
     });
     it.each(["select", "combobox", "checkbox", "radio", "text", "month"])("matches only IDs with no values exposed (%s)", async role => {
       expect(await call(role)).toMatchObject({ mode: "suggest", actions: [action] });
-      expect(mocks.facts).toHaveBeenCalledWith(job.candidate_id, job.job_id);
+      expect(mocks.facts).toHaveBeenCalledWith(job);
       const options = mocks.runAgent.mock.calls[0][0];
       expect(JSON.stringify(options)).not.toMatch(/PrivateValue|Untrusted worker wording/);
       expect(options.input.approvedFacts).toEqual([{ factId: FACT, question: "Current city" }]);
@@ -99,6 +99,23 @@ describe("lease-bound form navigator service", () => {
         expect(options.guard({ actions: [bad], confidence: 1, reason: "match" }, options.input)).toHaveProperty("reject");
       }
       expect(options.guard({ actions: [action], confidence: 0.94, reason: "match" }, options.input)).toHaveProperty("reject");
+    });
+    it("resolves the leased résumé evidence twice without disclosing the answer or the document", async () => {
+      const source = { answers: { School: "Private Institute" }, evidence: {
+        School: { factId: FACT, revision: 2, sourceRef: "document:tailored.school" },
+      } };
+      mocks.facts.mockResolvedValue(source);
+      const ask = () => proposeAiApplyFormNavigation(new Request("https://localhost"), job.id, {
+        pageModel: { ...body.pageModel, controls: [{ ...body.pageModel.controls[0], role: "text",
+          controlId: "city", label: "Educational institution", required: true }] },
+      });
+      expect(await ask()).toMatchObject({ mode: "suggest", actions: [action] });
+      expect(mocks.facts.mock.calls).toEqual([[job], [job]]);
+      const args = mocks.runAgent.mock.calls[0][0];
+      expect(args.input.approvedFacts).toEqual([{ factId: FACT, question: "School" }]);
+      expect(args.buildUserText(args.input)).not.toMatch(/Private Institute|document:tailored|Untrusted/);
+      mocks.facts.mockResolvedValueOnce(source).mockResolvedValueOnce({ answers: {}, evidence: {} });
+      await expect(ask()).rejects.toThrow(/facts changed/);
     });
     it("makes no model call when disabled or over budget", async () => {
       mocks.policy.mockResolvedValueOnce({ navigatorMode: "off" });

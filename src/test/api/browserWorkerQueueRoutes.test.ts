@@ -14,13 +14,20 @@ import { POST as observe } from "@/app/api/browser-worker/v3/jobs/[id]/submissio
 import { browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import { validateBrowserQueueResult } from "@/server/services/browserWorkerQueueService";
 import { readPrepareJson } from "@/server/services/browserWorkerPrepareService";
+import { clearAutomationControlCache } from "@/server/services/automationControls";
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
   queryOne: vi.fn(),
+  connectionQuery: vi.fn(),
+  transaction: vi.fn(),
   requireCurrentUser: vi.fn(),
 }));
-vi.mock("@/server/db/neon", () => ({ query: mocks.query, queryOne: mocks.queryOne }));
+vi.mock("@/server/db/neon", () => ({
+  query: mocks.query,
+  queryOne: mocks.queryOne,
+  sql: () => ({ query: mocks.connectionQuery, transaction: mocks.transaction }),
+}));
 vi.mock("@/lib/auth", () => ({
   MASTER_DATA_MANAGER_ROLES: ["admin", "manager"],
   requireCurrentUser: mocks.requireCurrentUser,
@@ -132,6 +139,45 @@ describe("dedicated browser worker queue routes", () => {
       const url = origin + "/api/browser-worker/v3/check-in";
       expect((await middleware(new NextRequest(url, { headers }))).status).toBe(401);
       expect((await middleware(new NextRequest(post("check-in/extra", registration, headers)))).status).toBe(401);
+    });
+  });
+
+  describe("lab PC availability", () => {
+    const headers = { Authorization: workerHeaders.Authorization };
+    const greenhouseOrigin = "https://job-boards.greenhouse.io";
+    const state = {
+      profiles: [{ candidateId: applicationId, profileRef: applicationId, profileVersion: "v1" }],
+      timeZone: "UTC",
+      acceptingClaims: true,
+      nextOpenAt: null,
+      atsPreparationOnly: true,
+      atsPreparationOrigins: [greenhouseOrigin],
+    };
+    beforeEach(() => {
+      clearAutomationControlCache();
+      vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ origin: greenhouseOrigin, portal: "greenhouse" }]));
+    });
+    afterEach(clearAutomationControlCache);
+
+    it("routes only the availability POST to worker bearer authentication", async () => {
+      const request = new NextRequest(post("availability", state, headers));
+      expect((await middleware(request)).headers.get("x-middleware-next")).toBe("1");
+      expect((await availability(post("availability", state, {}))).status).toBe(401);
+      expect((await middleware(new NextRequest(request.url, { headers }))).status).toBe(401);
+      expect((await middleware(new NextRequest(post("availability/extra", state, headers)))).status).toBe(401);
+      expect(mocks.transaction).not.toHaveBeenCalled();
+    });
+
+    it("accepts an approved ATS origin on the first availability request", async () => {
+      mocks.query
+        .mockResolvedValueOnce([{ controls: "automation_controls", pilots: null }])
+        .mockResolvedValueOnce([{ key: "ats_preparation", enabled: true }]);
+      mocks.transaction.mockResolvedValueOnce([[{ id: workerId }], []]);
+
+      expect((await availability(post("availability", state, headers))).status).toBe(204);
+      expect(mocks.connectionQuery.mock.calls[0][1]).toContainEqual([greenhouseOrigin]);
     });
   });
 

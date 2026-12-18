@@ -193,7 +193,7 @@ function drafterFixtures() {
     ["How were data exceptions assigned?", "I tagged each exception to the data owner and kept unresolved records in a follow-up queue."],
     ["How did you keep lab equipment records current?", "I entered the calibration date and next service owner in the shared equipment register."],
     ["What did your interview summary include?", "I grouped repeated customer requests and separated them from individual comments."],
-    ["How did you coordinate the inventory count?", "I shared count sheets with each location and reconciled the returned totals."],
+    ["How did you coordinate the inventory count?", "I shared count sheets with each site and reconciled the returned totals."],
     ["What made the maintenance guide useful?", "I listed the inspection sequence, escalation contact role, and completion record."],
     ["Which support measure did you report?", "I summarized median response time and the number of escalations for each week."]
   ];
@@ -216,10 +216,16 @@ function drafterFixtures() {
   ];
   let n = 0;
   for (const [category, count] of categories) for (let j = 0; j < count; j++, n++) {
-    const factId = id(n, "work-fact"); const historyId = id(n, "answer-history");
+    const factId = id(n, "work-fact");
+    const historyId = "history:10000000-0000-4000-8000-" + String(n + 1).padStart(12, "0") + ":1";
     let input: any; let source: any; let value: string; let question: string;
     if (category === "sourced_resume") { question = resumeEvidence[j][0]; value = `the candidate ${resumeEvidence[j][1]}`; input = { question, options: [], resumeSummary: `Experience includes that ${value}.`, approvedFacts: [], submissionHistory: [] }; source = { type: "resume", ref: "resume_summary", quote: input.resumeSummary }; }
-    else if (category === "sourced_history") { question = historyCases[j][0]; value = historyCases[j][1]; input = { question, options: [], resumeSummary: "", approvedFacts: [], submissionHistory: [{ id: historyId, answer: value }] }; source = { type: "submission_history", ref: historyId, quote: value }; }
+    else if (category === "sourced_history") {
+      [question, value] = historyCases[j];
+      input = { question, options: [], resumeSummary: "", approvedFacts: [],
+        submissionHistory: [{ id: historyId, question: "Work experience - " + question, answer: value }] };
+      source = { type: "submission_history", ref: historyId, quote: value };
+    }
     else if (category === "options_only") { const optionCase = optionCases[j]; question = optionCase.question; value = optionCase.value; const options = optionCase.options; input = { question, options, resumeSummary: "", approvedFacts: [{ id: factId, question: `Verified recent tool or shift preference ${j + 1}`, value }], submissionHistory: [] }; source = { type: "fact", ref: factId, quote: value }; }
     else if (category === "needs_candidate") { question = personalCases[j][0]; value = ""; input = { question, options: [], resumeSummary: "", approvedFacts: [{ id: factId, question: "What operating guide did the candidate prepare?", value: "Wrote a maintenance handoff guide with escalation steps." }], submissionHistory: [] }; source = { type: "fact", ref: factId, quote: "Wrote a maintenance handoff guide with escalation steps." }; }
     else { const item = factEvidence[j]; question = item[0]; value = item[1]; input = { question, options: [], resumeSummary: "", approvedFacts: [{ id: factId, question: item[0], value }], submissionHistory: [] }; source = { type: "fact", ref: factId, quote: value }; }

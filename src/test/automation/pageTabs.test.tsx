@@ -145,7 +145,10 @@ describe("overview, lab PCs, activity, needs you", () => {
     expect(html.indexOf("new event")).toBeLessThan(html.indexOf("old event"));
   });
   it("renders needs-you sections, linking live help to /ae-assist", () => {
-    const desk: Desk = { enabled: true, viewerId: "u", canManageAssignments: false, answerTickets: [],
+    const desk: Desk = { enabled: true, viewerId: "u", canManageAssignments: false, answerTickets: [{
+      application_id: "app-3", candidate_id: "c3", candidate_name: "Lee", job_title: "Developer", company_name: "Example",
+      app_number: 7, assigned_to_user_id: "u", questions: ["Can you work an evening shift?"], questionIndices: [0], runId: "run-3",
+    }],
       handoffs: [{ id: "h1", phase: "gate", reason: "captcha", origin: "worker", status: "parked", ae_user_id: null, ae_name: null,
         ae_lease_expires_at: null, deadline_at: "2026-12-12T12:00:00Z", created_at: "2026-12-12T10:00:00Z", verification_note: null,
         application_id: "app-1", candidate_id: "c1", candidate_name: "Ada", job_title: "Engineer", company_name: "Acme", worker_label: "Lab PC 1", app_number: 5 }],
@@ -153,6 +156,8 @@ describe("overview, lab PCs, activity, needs you", () => {
     const html = render(createElement(NeedsYouTab, { desk, suggestions: [], pending: null, draftPrefills: {}, onClaim: noop, onDecide: noop }));
     expect(html).toContain('href="/ae-assist"');
     expect(html).toContain("captcha");
+    expect(html).toContain("The worker paused for a verified answer.");
+    expect(html).toContain("Can you work an evening shift?");
     expect(html).toContain("/application-queue?applicationId=app-2");
   });
 });

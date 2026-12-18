@@ -14,7 +14,8 @@ const migrationFiles = ["173_ai_apply_agents_catalog.sql", "174_ai_apply_agent_r
   "177_employer_account_recovery.sql", "178_ai_apply_destination_resolver.sql",
   "179_ai_apply_candidate_question_threads.sql", "180_ai_apply_ticket_event_idempotency.sql",
   "181_ai_apply_answer_match_decisions.sql", "182_automation_controls.sql",
-  "183_ai_apply_candidate_question_loop.sql","188_ai_apply_recovery_coordinator.sql"];
+  "183_ai_apply_candidate_question_loop.sql","188_ai_apply_recovery_coordinator.sql",
+  "193_recovery_verification_link.sql"];
 
 suite("AI Apply catalog migrations (loopback PostgreSQL)", () => {
   it.skipIf(!enabled)("refuses any non-loopback database URL before connecting", () => {
@@ -61,6 +62,24 @@ suite("AI Apply catalog migrations (loopback PostgreSQL)", () => {
         await client.query(sql);
         await client.query(sql);
       }
+      // Migration 193 (applied twice above): one named CHECK that allows verification_link and nothing unknown.
+      const kindChecks = await client.query(`SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+        WHERE conrelid='employer_account_recovery_secrets'::regclass AND contype='c' AND conname LIKE '%payload_kind%'`);
+      expect(kindChecks.rows).toHaveLength(1);
+      expect(kindChecks.rows[0].conname).toBe("employer_account_recovery_secrets_payload_kind_check");
+      for (const kind of ["reset_link", "verification_code", "verification_link"]) expect(kindChecks.rows[0].def).toContain(kind);
+      await client.query("INSERT INTO candidates(id) VALUES ('20000000-0000-4000-8000-000000000001')");
+      await client.query("INSERT INTO applications(id,candidate_id) VALUES ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001')");
+      await client.query("INSERT INTO browser_worker_queue_workers(id) VALUES ('20000000-0000-4000-8000-000000000003')");
+      await client.query("INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id) VALUES ('20000000-0000-4000-8000-000000000004','20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001')");
+      await client.query(`INSERT INTO employer_account_recovery_requests(id,candidate_id,application_id,request_id,worker_id,portal_origin,login_email,kind,state,lease_token_hash)
+        VALUES ('20000000-0000-4000-8000-000000000005','20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000004','20000000-0000-4000-8000-000000000003','https://boards.greenhouse.io','person@example.test','email_verification','requested',repeat('a',64))`);
+      await client.query(`INSERT INTO employer_account_recovery_secrets(recovery_id,payload_kind,encrypted_payload,expires_at)
+        VALUES ('20000000-0000-4000-8000-000000000005','verification_link','enc:synthetic',now()+interval '1 minute')`);
+      await expect(client.query(`UPDATE employer_account_recovery_secrets SET payload_kind='session_token'
+        WHERE recovery_id='20000000-0000-4000-8000-000000000005'`)).rejects.toThrow(/payload_kind_check/);
+      await client.query("DELETE FROM employer_account_recovery_secrets WHERE recovery_id='20000000-0000-4000-8000-000000000005'");
+      await client.query("DELETE FROM employer_account_recovery_requests WHERE id='20000000-0000-4000-8000-000000000005'");
       const controlMigration = await client.query("SELECT to_regclass('automation_controls') AS table_name");
       expect(controlMigration.rows[0].table_name).not.toBeNull();
       const controls = await client.query("SELECT key, enabled FROM automation_controls ORDER BY key");

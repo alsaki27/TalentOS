@@ -1,5 +1,67 @@
 # AI Auto Apply context
 
+## Exact PDF recovery and form routing (18 December 2026)
+
+For older exports, the review can predate the last write to the PDF metadata. Recovery checks the named reviewer and both content and file checksums. When it cannot establish a match, staff can see which evidence failed without opening private answer data.
+
+Staff can retry a single ticket with an unavailable PDF. Recovery checks the selected approved version, completed workflow, evidence, review, original export ID and released PDF checksum. Only identical bytes may be staged under that export. A changed selection, conflicting receipt, stale retry or unverified file stays blocked. Review and application content remain unchanged. The ordinary routing checks still apply after recovery.
+
+Preparation may supply an independently verifiable same-posting URL on Greenhouse or Lever. This leaves the saved link intact. The navigator and portal case endpoints authenticate machine requests with the worker and active lease. Discovery without an approved profile does not authorize form entry. Final submission stays manual.
+
+## Reset after a second review (17 December 2026)
+
+If an ATS preparation attempt stopped for missing required answers and a later review replaced its queue entry, open **Application Queue → Retry AI Auto Apply → Reset**. After the two-minute answer check, staff can request one fresh preparation using the first eligible PC. An ordinary pending review, active lease, manual takeover or submission does not qualify. The ticket, candidate and job must still match.
+
+The existing reset endpoint compares the current review timestamp and routing event ID (which can be null) under the ticket lock. It rejects a stale worker run or a replaced handoff. This action keeps the old result and the existing approval, availability and submission checks. It does not change bulk reset or automatic pickup. Final submission stays manual.
+
+## Filling known answers before staff review (17 December 2026)
+
+The worker can prepare a partial draft before sending unresolved required questions to TalentOS. A ticket still needs human help until those questions are resolved. The final submission remains manual.
+
+The leased evidence includes `sameJob: true` on a current staff approval only when an earlier worker request on this same candidate, application, job, posting version and URL reported that question. An approval from another application carries no such proof. An absent proof leaves candidate-wide facts available for ordinary questions. Older workers can ignore the optional field.
+
+When an approved answer or a block already covers a professional link, it takes precedence. Otherwise, the worker can use an exact matching public LinkedIn, GitHub or portfolio URL from Profile Overview and the selected approved résumé header. The navigator still gets references and question labels only. An incompatible dropdown choice in Answer Matcher leaves that question pending while preserving valid matches on the same form.
+
+Run `npx vitest run src/test/services/preparationEvidence.test.ts src/test/services/browserWorkerQueueFacts.test.ts src/test/ai-apply-agents/answerMatcher.test.ts src/test/services/preparationProvenance.postgres.test.ts`. For the in-memory PostgreSQL test, set `AI_APPLY_PGLITE_PATH` to the local PGlite package directory.
+
+## Evidence and checking answers before AE handoff (17 December 2026)
+
+ATS preparation reads institutional, professional and location evidence from Profile Overview and the JSON of the approved résumé version pinned to the candidate, application, job and PDF. This includes the Studio document format, dated employment, previous positions, projects and graduation years. Approved answers and blocks take priority. A verified full home address takes precedence over a résumé's metro heading. Only the worker splits the approved postal address. The navigator sees labels and references. Limited, sanitized work excerpts from that same résumé are available for cited drafts after a stop. No raw work excerpt becomes an approved fact.
+
+For an ATS answer stop with the relevant agents enabled, the durable result schedules a request-specific Answer Matcher pass followed by up to three evidence-backed Answer Drafter attempts. The immediate pass has a shared 22-second deadline. The dispatcher can recover pending work. Existing pause, mode, scope, eligibility, rate and concurrency controls remain effective. The queue shows **AI checking answers** while the first attempt is pending or running, for at most two minutes. The AE receives outstanding questions and available suggestions after checks. A disabled agent, failure or retry cannot leave a question hidden indefinitely. Staff must approve any new answer. Neither a model output nor a handoff is a submission.
+
+To test the order, set `AI_APPLY_PGLITE_PATH` to the local PGlite package directory and run `npx vitest run src/test/ai-apply-agents/answerHandoff.test.ts src/test/services/aiApplyStaffNotifications.postgres.test.ts src/test/services/preparationEvidence.test.ts src/test/ai-apply-agents/retrieveAnswerEvidence.test.ts`. The database and agent responses are isolated fixtures.
+
+## Assigned AE questions and candidate answer history (17 December 2026)
+
+An unresolved worker question goes to the active application owner in TalentOS. The notification links to the ticket answer form. AE Assist and Automation → Needs you list outstanding questions even when an optional suggestion times out, fails or abstains. The candidate team remains the fallback when the ticket has no active owner. Opening and saving answers rechecks authority. A confirmed candidate answer joins the existing verified answer library. No external message is sent by this handoff.
+
+The worker can reuse equivalent professional answers from that candidate on a new form. A reviewed submission must link to an approved answer. Raw browser observations and draft suggestions are never treated as confirmation. The worker refreshes the current facts before reuse. A supported optional popup can be dismissed on the pinned page. An ambiguous or persistent popup stops with `application_popup_blocked` and asks for browser help. Sign-in and verification still require people. The AE retains final Review and submission.
+
+For an unmatched professional question the drafter ranks the current candidate's verified facts, reviewed history and structured fields from the selected résumé. Limit each prompt to eight facts, four prior answers and at most 5,000 characters of structured résumé data. History citations carry the exact fact ID and revision. The second opinion check applies to historical citations. Opening a draft and accepting it into the answer form both check current ticket, question, assignment and cited facts. Staff must still approve an answer separately. A new worker attempt re-reads the approved library. There is no shared answer cache, model training or new schema.
+
+Run `node --import tsx scripts/eval-ai-apply-agents.ts` and `npx vitest run src/test/ai-apply-agents src/test/services/aiApplyStaffNotifications.postgres.test.ts`. To include the isolated database cases, set `AI_APPLY_PGLITE_PATH` to the local installation directory of `@electric-sql/pglite`. These cases create a disposable in-memory database.
+
+## Answer verification (17 December 2026)
+
+Match experience only for the same tool and scope. Convert verified years to whole months or months to exact years without rounding. Respect offered choices and recheck the fact and revision at approval. The drafter can repair a résumé reference only for uniquely supported evidence in the selected résumé. Missing or conflicting evidence leaves the question for a person. No empty draft is offered.
+
+Blocker Triage routes a missing answer to the answer desk. A browser challenge takes priority. Review Checker compares the bound preparation values locally, including degree equivalents, exact GPA and duplicate fields. A mismatch or ambiguous value requires inspection even if the model says ready.
+
+In Suggest mode the five answer agents can ask the enabled secondary OpenCode qwen3.7-plus route for a separate check on the same bounded input. Verification is selective, uses an extra metered call within the agent budget, and records a shadow run ending in `-verify-v1`. It cannot approve new facts, act on a page or submit. If a check cannot confirm an uncertain draft or conversion it is withheld. Review and submission stay manual. No migration is needed.
+
+## Application evidence and AI matching (17 December 2026)
+
+For leased AI Apply ATS preparation, the facts route first resolves the candidate's approved answers and blocks. It also reads structured Profile Overview fields and only the approved résumé version pinned to the application's export, hash and revision. Verified answers take precedence. The resolver omits incomplete, conflicting or ambiguous groups, including multiple schools. It never promotes evidence to the candidate's answer bank. Contact details and personal declarations still require verification. Other lanes, including LinkedIn and submission, retain their earlier contract.
+
+Form Navigator in Suggest mode can match unfamiliar wording before a stop. It receives field labels and fact references. The service resolves the references from that same ticket before and after inference, including the profile and résumé evidence IDs. The worker checks the form and approved values independently. Each minimum confidence, round, time, hourly, portal and pause limit still applies.
+
+If preparation stops for answers, Ticket timeline events and AI agent dispatcher must both be effective. Answer Matcher uses current reported choices and question indices. Only unresolved, eligible questions can go to Answer Drafter for a staff suggestion using limited, relevant professional facts and selected résumé fields. A quoted source and an exact offered choice are required when applicable. Drafts do not authorize new facts, retries or submission. Keep the Pre-Apply Review Checker in Suggest mode. No SQL migration is required for an installation with the existing agent tables.
+
+The production build sets `TALENTOS_OUTBOX_POLICY` to `answers`. Only Answer Matcher, Answer Drafter, Blocker Triage and Pre-Apply Review Checker receive queued work. The policy covers new subscriptions, existing pending work and maintenance. Form Navigator runs directly during preparation. Email, employer discovery and unrelated agents retain their saved settings and stay outside the scheduled release. The existing Pause all and dispatcher controls remain available. Changing that policy to `all` is a separate rollout.
+
+Regression checks live in preparationEvidence, browserWorkerQueueFacts, formNavigatorService, answerMatcher, answerDrafter, runner, outboxDispatcher and answerOutbox test suites. Run them with Vitest against isolated fixtures.
+
 ## Recovery Coordinator
 
 Migration 188 registers a separate, default-off agent in AI Apply Agents.
@@ -194,3 +256,7 @@ Rollout is default-off with two independent switches: `AI_APPLY_PORTAL_PLAYBOOKS
 Playbooks contain only a short allowlist of typed behavior IDs and use `human_only` account policy. They carry 1–20 ordered SHA-256 form fingerprints, each from a reviewed capture for the exact origin and route scope. Local capture exports contain only version, capture ID, source (`synthetic_sandbox` or `attended_capture`), exact origin/scope, worker version and ordered hashes. An administrator imports and reviews the capture before a draft may reference it. Fingerprints hash `JSON.stringify({v:1,origin,controls})`; normalized control labels/options and required/type metadata are hashed locally, while values, generated IDs, links and page text are omitted. Captures are bounded and are not executable instructions.
 
 Unknown routes and profile drift create durable cases deduplicated by origin, route scope, case type and fingerprints. The Admin/Manager Control Center shows owner, ticket/queue IDs, sanitized evidence, status, assignment, resolution and a direct link to the exact Application Queue ticket for the existing gated retry controls. Neither capture approval nor case review changes a posting destination, candidate answer, application stage or worker route automatically. Keep the flags off until migration, worker adapter support, local fixtures and review evidence are complete.
+
+## Staff-selected AI Apply handoff
+
+An authorized staff member can explicitly send one otherwise eligible Application Queue ticket to AI Apply even when the candidate is outside the automatic pilot. That handoff uses a ticket-scoped `ai:manual:` queue marker so the matching worker can claim and report preparation for that ticket. Automatic discovery remains pilot-scoped. The global AI Apply queue switch and Pause all still apply, as do the ready-stage, approved PDF, candidate/profile, employer-route and worker-origin checks. This override only authorizes preparation; normal enrollment and submission gates remain unchanged, and the worker must stop at Review for AE review.

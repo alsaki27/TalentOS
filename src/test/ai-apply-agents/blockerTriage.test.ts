@@ -12,9 +12,40 @@ const input: BlockerTriageInput = {
 const triage = (lane: BlockerTriageOutput["lane"]): BlockerTriageOutput => ({ lane, aeInstruction: "Review the safe next step.", confidence: 0.93 });
 
 describe("blocker triage guards", () => {
+  it("keeps an unresolved popup with the AE even when the model suggests closing the application", () => {
+    expect(guardBlockerTriage(triage("close_posting"), { ...input, reasonCode: "application_popup_blocked",
+      pageModel: { ...input.pageModel, errors: ["Already applied. Posting closed."] } }))
+      .toMatchObject({ lane: "browser_help", confidence: 1, aeInstruction: expect.stringContaining("popup") });
+  });
   it("does not treat an unsupported control as a missing answer", () => {
     expect(guardBlockerTriage(triage("answer"), input)).toEqual({reject:"answer_request_not_verified"});
-    expect(guardBlockerTriage(triage("answer"), {...input,reasonCode:"missing_required_answers"})).toEqual(triage("answer"));
+    expect(guardBlockerTriage(triage("answer"), {...input,reasonCode:"missing_required_answers"})).toMatchObject({lane:"answer"});
+  });
+
+  it.each(["missing_required_answers", "candidate_fact_missing", "missing_verified_contact"])(
+    "routes %s to the answer desk even if the model recommends another action", reasonCode => {
+      for (const lane of ["browser_help", "engineering", "retry", "close_duplicate", "close_posting", "answer"] as const) {
+        const output = guardBlockerTriage({ ...triage(lane), aeInstruction:"Guess a number and submit." }, {
+          ...input, reasonCode,
+          pageModel: { ...input.pageModel, labels:["How many years of commercial Revit experience?"], errors:["Enter a whole number of years."] },
+          reasonMessage: "The only approved duration covers Civil 3D.",
+        });
+        expect(output).toMatchObject({ lane:"answer",confidence:1,aeInstruction:expect.stringContaining("candidate") });
+        expect(output).not.toHaveProperty("aeInstruction", "Guess a number and submit.");
+      }
+    });
+
+  it.each(["Complete the CAPTCHA", "Enter the one-time verification code", "Sign in to continue", "Your session has expired", "Verify your email"])(
+    "prioritizes visible browser challenges over a missing answer (%s)", message => {
+      const result = guardBlockerTriage(triage("answer"), { ...input, reasonCode:"missing_required_answers",
+        pageModel:{ ...input.pageModel, errors:[message] } });
+      expect(result).toMatchObject({ lane:"browser_help",confidence:1 });
+    });
+
+  it("withholds conflicting closure and missing-answer suggestions", () => {
+    expect(guardBlockerTriage(triage("answer"), { ...input, reasonCode:"missing_required_answers",
+      pageModel:{ ...input.pageModel, errors:["You have already applied."] } }))
+      .toEqual({reject:"conflicting_blocker_signals"});
   });
   it.each(["captcha_required", "human_verification_required", "employer_sign_in_required", "linkedin_sign_in_required", "account_creation_required", "email_verification_required", "mfa_required", "password_reset_required"])(
     "forces %s to browser help", (reasonCode) => {

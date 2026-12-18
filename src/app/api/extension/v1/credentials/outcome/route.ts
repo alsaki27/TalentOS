@@ -16,11 +16,12 @@ export const POST=withExtensionCors(async(request:NextRequest)=>{
  let body:Record<string,unknown>;try{const raw=await request.text();if(new TextEncoder().encode(raw).byteLength>8192)return extensionError("payload_too_large","Credential request exceeds 8 KB.",413);body=JSON.parse(raw);}catch{return extensionError("validation_error","Invalid credential outcome.",400);}
  const allowed=new Set(["applicationId","candidateId","portalOrigin","versionId","outcome"]);
  if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).some(key=>!allowed.has(key))||
-   !uuid.test(String(body.applicationId))||!uuid.test(String(body.candidateId))||!uuid.test(String(body.versionId))||
+   (body.applicationId!==undefined&&!uuid.test(String(body.applicationId)))||!uuid.test(String(body.candidateId))||!uuid.test(String(body.versionId))||
    typeof body.portalOrigin!=="string"||typeof body.outcome!=="string")
    return extensionError("validation_error","Credential outcome fields are invalid.",400);
  if(auth.key.candidate_id&&auth.key.candidate_id!==String(body.candidateId).toLowerCase())return extensionError("candidate_scope_mismatch","This extension key is bound to another candidate.",403);
- try{const result=await recordAeCredentialOutcome({applicationId:String(body.applicationId),candidateId:String(body.candidateId),
+ if(body.applicationId===undefined&&!auth.key.candidate_id)return extensionError("candidate_binding_required","Ticketless credentials require a key bound to this candidate.",403);
+ try{const result=await recordAeCredentialOutcome({...(body.applicationId===undefined?{}:{applicationId:String(body.applicationId)}),candidateId:String(body.candidateId),
    portalOrigin:body.portalOrigin,versionId:String(body.versionId),outcome:body.outcome,actorUserId:owner.user_id});
    return NextResponse.json(result,{headers:{"Cache-Control":"no-store"}});
  }catch(error){if(error instanceof CredentialAssistError)return extensionError(error.code,error.message,error.status);

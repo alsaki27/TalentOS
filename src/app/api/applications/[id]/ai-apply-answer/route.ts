@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { matchedDuration } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import { APPLICATION_WORKER_ROLES, DESTRUCTIVE_MANAGER_ROLES, hasRole, requireCurrentUser, type UserProfile } from "@/lib/auth";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { formatApplicationFactValue, isApplicationFactUuid } from "@/lib/candidateApplicationFacts";
@@ -12,7 +13,7 @@ import { getCurrentApprovedAnswerMatcherSource } from "@/server/services/candida
 
 export const dynamic = "force-dynamic";
 type Params = { params: { id: string } };
-type MatcherPayloadEntry = { index: number; sourceType: "candidate_fact" | "global_answer"; sourceId: string; confidence: number };
+type MatcherPayloadEntry = { index: number; sourceType: "candidate_fact" | "global_answer"; sourceId: string; confidence: number; conversion?: string };
 
 function readMatcherPayloadEntry(payload: unknown, index: number): MatcherPayloadEntry | null {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
@@ -21,7 +22,8 @@ function readMatcherPayloadEntry(payload: unknown, index: number): MatcherPayloa
   const entries: MatcherPayloadEntry[] = [];
   for (const encoded of matches) {
     if (typeof encoded !== "string") continue;
-    const [indexText, factId, globalAnswerId, sameMeaning, confidenceText] = encoded.split("|");
+    const [indexText, factId, globalAnswerId, sameMeaning, confidenceText, conversion, extra] = encoded.split("|");
+    if (extra !== undefined) continue;
     if (!/^(0|[1-9]\d*)$/.test(indexText ?? "")) continue;
     const matchIndex = Number(indexText);
     const confidence = Number(confidenceText);
@@ -30,7 +32,7 @@ function readMatcherPayloadEntry(payload: unknown, index: number): MatcherPayloa
     const sourceType = factId ? "candidate_fact" : "global_answer";
     const sourceId = factId || globalAnswerId;
     if (!isApplicationFactUuid(sourceId)) continue;
-    entries.push({ index: matchIndex, sourceType, sourceId, confidence });
+    entries.push({ index: matchIndex, sourceType, sourceId, confidence, conversion });
   }
   const selected = entries.filter(entry => entry.index === index);
   return selected.length === 1 ? selected[0] : null;
@@ -58,7 +60,7 @@ export function GET(_request: Request, { params }: Params) {
     if (response) return response;
     checkTicket(params.id);
     const canApplyGlobally = await assertAnswerAccess(params.id, context.user.id, context.profile);
-    return NextResponse.json({ ...await getAiTicketQuestions(params.id), canApplyGlobally });
+    return NextResponse.json({ ...await getAiTicketQuestions(params.id, canApplyGlobally ? undefined : context.user.id), canApplyGlobally });
   });
 }
 
@@ -108,7 +110,7 @@ export function POST(request: Request, { params }: Params) {
       if (existingDecision || currentSuggestion.status !== "proposed") {
         throw new BrowserWorkerQueueError(409, "This answer suggestion is no longer available. Refresh the ticket.");
       }
-      const workerQuestions = await getAiTicketQuestions(params.id);
+      const workerQuestions = await getAiTicketQuestions(params.id, canApplyGlobally ? undefined : context.user.id);
       if (workerQuestions.runId !== body.runId || !workerQuestions.candidateId ||
           workerQuestions.questions[body.answerMatchIndex as number] !== body.question) {
         throw new BrowserWorkerQueueError(409, "This answer suggestion does not match the current worker question. Refresh the ticket.");
@@ -125,8 +127,17 @@ export function POST(request: Request, { params }: Params) {
       const choiceReport = workerQuestions.missingQuestionChoices?.find(item => item.question === body.question);
       let answer = source.value;
       let valueType = source.valueKind;
+      const duration = matchedDuration(body.question as string, source, [source]);
+      if (duration === null || (duration && payloadEntry.sourceType !== "candidate_fact") ||
+          payloadEntry.conversion !== (duration ? `convert:${duration.convertedUnit}:${source.revision}` : undefined)) {
+        throw new BrowserWorkerQueueError(409, "The verified duration or its scope changed. Refresh the ticket.");
+      }
+      if (duration) {
+        answer = duration.convertedValue;
+        valueType = Number.isInteger(answer) ? "integer" : "decimal";
+      }
       if (choiceReport) {
-        const exact = exactReportedOption(choiceReport, formatApplicationFactValue(source.value));
+        const exact = exactReportedOption(choiceReport, formatApplicationFactValue(answer));
         if (!exact) throw new BrowserWorkerQueueError(409, "The approved answer no longer matches this portal’s choices. Refresh the ticket.");
         answer = exact;
         valueType = "option";
@@ -151,7 +162,7 @@ export function POST(request: Request, { params }: Params) {
       result = await approveAiTicketAnswer(params.id, context.user.id, answerInput,
         matchSuggestionId && matchIndex !== null && matchSourceType && matchSourceId
           ? { suggestionId: matchSuggestionId, matchIndex, sourceType: matchSourceType, sourceId: matchSourceId }
-          : undefined);
+          : undefined, undefined, !canApplyGlobally);
     } catch (error) {
       if (matchSuggestionId && matchIndex !== null) {
         const savedDecision = await queryOne<{ decided_by: string }>(

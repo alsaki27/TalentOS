@@ -1,10 +1,29 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
+import { AiApplyHandoff, RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
 import { SubmissionProofForm } from "@/app/ai-apply-queue/SubmissionProof";
 import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyResetUnavailable, aiApplyState, type AiApplyActivity, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaffHandoff";
+import * as queueDisplay from "@/lib/aiApplyQueueDisplay";
+
+it("shows pending checks without prompting an AE for answers or approval", () => {
+  const activity = { ...run, status: "checking_answers", reason: "checking_answers", missingQuestions: [] };
+  const html = renderToStaticMarkup(createElement(RunDetails, { activity, candidateId: "candidate", applicationId: "app" }));
+  expect(html).toContain("AI checking answers");
+  expect(html).toContain("within two minutes");
+  expect(html).not.toContain("Questions to answer");
+  expect(aiApplyResolutionLink(activity, "candidate", "app")).toBeNull();
+});
+
+it("recognizes an unavailable employer worker as an AI Apply attention handoff", () => {
+  const classify = (queueDisplay as unknown as {
+    isAiApplyAttentionHandoffReason?: (reason: string | null) => boolean;
+  }).isAiApplyAttentionHandoffReason;
+  expect(typeof classify === "function" && classify("employer_worker_unavailable")).toBe(true);
+  expect(typeof classify === "function" && classify("application_route_worker_unavailable")).toBe(true);
+  expect(typeof classify === "function" && classify("missing_required_answers")).toBe(false);
+});
 
 it("excludes reference-required roles and offers manual CAPTCHA completion", () => {
   const props = { candidateId:"candidate", applicationId:"ticket" };
@@ -43,6 +62,33 @@ const run: AiApplyActivity = {
   createdAt: "2026-11-24T11:00:00Z", startedAt: "2026-11-24T12:00:00Z", completedAt: "2026-11-24T12:02:00Z",
   attempt: 2, reason: "missing_required_answers", missingQuestions: ["Work on A&B / evenings?"],
 };
+
+it("offers an explicit reset in the retry dialog only for a confirmed pending answer handoff", () => {
+  const handoff: AiApplyActivity = {
+    ...run, requestId: null, routingEventId: null, status: "routing_blocked", reason: "review_handoff_pending",
+    canResetAnswerHandoff: true, createdAt: "2026-12-17T18:11:00.123456+00:00", missingQuestions: [],
+  };
+  const render = (changes: Partial<AiApplyActivity> = {}, retry = true, linkedInSubmit = false) =>
+    renderToStaticMarkup(createElement(AiApplyHandoff, {
+      applicationId: "ticket", activity: { ...handoff, ...changes }, retry, linkedInSubmit, onQueued() {},
+    }));
+  for (const routingEventId of [null, "routing-event"]) {
+    const html = render({ routingEventId });
+    expect(html).toContain(">Reset</button>");
+    expect(html).toContain("first eligible PC");
+    expect(html).not.toContain("Retry AI Auto Apply");
+  }
+  for (const changes of [
+    { canResetAnswerHandoff: undefined }, { canResetAnswerHandoff: false }, { requestId: "worker-request" },
+    { status: "queued" }, { reason: "employer_worker_unavailable" }, { createdAt: "" },
+    { submissionStartedAt: run.startedAt },
+  ]) {
+    expect(render(changes)).not.toContain(">Reset</button>");
+  }
+  expect(render({ reason: "employer_worker_unavailable" })).toContain("Retry AI Auto Apply");
+  expect(render({}, false)).toContain("Send to AI Auto Apply");
+  expect(render({}, true, true)).toContain("Submit LinkedIn application");
+});
 
 it("offers reset only for stopped, unapplied ready tickets and identifies staff resets in history", () => {
   const ticket: AiApplyQueueTicket = {
@@ -112,6 +158,7 @@ describe("AI queue staff details", () => {
   it.each([
     ["external_apply_jobsync_directapply", "LinkedIn directs applicants to JobSync DirectApply. Verify the employer’s application URL"],
     ["unsupported_open_control", "Open the job in the candidate’s signed-in browser and check where Apply leads"],
+    ["application_popup_blocked", "The worker could not safely close a popup."],
     ["external_apply_handshake_sign_in_required", "Handshake showed “Log in or sign up to apply”"],
     ["external_apply_handshake_account_page", "Brave opened Handshake’s “Log in or sign up” page."],
     ["apply_control_disabled", "Apply control was disabled"],
@@ -278,6 +325,7 @@ describe("AI queue staff details", () => {
     expect(html).toContain("Take over manually");
     expect(html).not.toContain("Sign-in completed");
     expect(aiApplyStaffHandoff("unsupported_open_control")).toBe("manual");
+    expect(aiApplyStaffHandoff("application_popup_blocked")).toBe("manual");
     expect(aiApplyStaffHandoff("unclassified_reason")).toBeNull();
   });
 

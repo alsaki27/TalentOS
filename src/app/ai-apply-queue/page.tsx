@@ -156,7 +156,7 @@ function QueueActivity() {
       });
       const result = await response.json();
       if (!response.ok) {
-        const reason = (result.reason && aiApplyReason(result.reason)) || result.error || "Review the ticket’s current activity.";
+        const reason = result.error || (result.reason && aiApplyReason(result.reason)) || "Review the ticket’s current activity.";
         setResetError({ message: `${label} could not be reset. ${reason}`,
           ticketHref: result.reason === "approved_pdf_unavailable" ? `/application-queue?applicationId=${encodeURIComponent(ticket.id)}` : undefined });
         return;

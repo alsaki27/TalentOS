@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildReviewCheckerUserText,
   guardReviewChecker,
   parseReviewCheckerOutput,
   type ReviewCheckerInput,
@@ -35,6 +36,141 @@ function output(changes: Partial<ReviewCheckerOutput["checks"][number]> = {}): R
 }
 
 describe("pre-Apply review checker", () => {
+  it.each([
+    ["How many months have you used Civil 3D professionally?", "30", "ok"],
+    ["How many months have you used Civil 3D professionally?", "2.5", "mismatch"],
+    ["How many months have you used Civil 3D professionally?", "31", "mismatch"],
+    ["How many years have you used Civil 3D professionally?", "2.5", "ok"],
+    ["How many years have you supervised Civil 3D users?", "2.5", "missing"],
+    ["How many years have you used Revit professionally?", "2.5", "missing"],
+    ["How many years have you used Civil 3D?", "2.5", "missing"],
+  ])("rechecks units and scope for %s with %s", (label, displayedValue, status) => {
+    const data = structuredClone(input);
+    data.approvedPacket.approvedFacts[0] = {factId:"fact-1",question:"Years of professional experience using Civil 3D",value:"2.5"};
+    data.reviewPage.fields[3] = {label,displayedValue};
+    const proposed = output({itemKey:"fact:fact-1",displayedLabel:label});
+    const result = guardReviewChecker(proposed,data) as ReviewCheckerOutput;
+    expect(result.checks.at(-1)?.status).toBe(status);
+    expect(result.overall).toBe(status === "ok" ? "ready" : "check_first");
+  });
+
+  it("reproduces a false ready with omitted degree and transposed GPA and corrects both", () => {
+    const data = structuredClone(input);
+    data.approvedPacket.approvedFacts = [
+      {factId:"degree",question:"Degree",value:"BSc"},
+      {factId:"gpa",question:"GPA",value:"3.68"},
+      {factId:"major",question:"Discipline",value:"Civil Engineering"},
+      {factId:"work",question:"Current employer",value:"Test River Design"},
+    ];
+    data.reviewPage.fields.splice(3,1,
+      {label:"Degree",displayedValue:"Bachelor's Degree"},
+      {label:"Grade point average",displayedValue:"3.86"},
+      {label:"Major",displayedValue:"Civil Engineering"},
+      {label:"Current company",displayedValue:"Test River Design"});
+    const falseReady: ReviewCheckerOutput = {
+      checks: data.approvedPacket.approvedFacts.map(({factId})=>({
+        itemKey:"fact:"+factId,displayedLabel:null,status:"missing",note:"",
+      })), overall:"ready",
+    };
+    const result = guardReviewChecker(falseReady,data) as ReviewCheckerOutput;
+    expect(result.overall).toBe("check_first");
+    expect(result.checks.map(c=>c.status)).toEqual(["ok","ok","ok","ok","mismatch","ok","ok"]);
+    expect(result.checks[4].displayedLabel).toBe("Grade point average");
+    expect(JSON.stringify(result)).not.toMatch(/3\.68|3\.86|Test River Design/);
+    data.reviewPage.fields[4].displayedValue = "3.68";
+    expect(guardReviewChecker(falseReady,data)).toMatchObject({overall:"ready"});
+  });
+
+  it("does not let a model select a matching decoy instead of the unique bound field", () => {
+    const data = structuredClone(input);
+    data.approvedPacket.approvedFacts[0] = {factId:"fact-1",question:"GPA",value:"3.68"};
+    data.reviewPage.fields.splice(3,1,{label:"What is your grade point average?",displayedValue:"3.86"},
+      {label:"Major GPA",displayedValue:"3.68"});
+    const proposed = output({itemKey:"fact:fact-1",displayedLabel:"Major GPA"});
+    const result = guardReviewChecker(proposed,data) as ReviewCheckerOutput;
+    expect(result.checks.at(-1)).toMatchObject({status:"mismatch",displayedLabel:"What is your grade point average?"});
+    data.reviewPage.fields.splice(3,1);
+    expect((guardReviewChecker(proposed,data) as ReviewCheckerOutput).checks.at(-1)).toMatchObject({status:"missing",displayedLabel:null});
+  });
+
+  it.each([["Degree","Highest degree completed"], ["GPA","GPA on a 4.0 scale"],
+    ["Current employer","Previous employer"],["Current employer","Company"],["Degree","Discipline"]])(
+    "does not substitute %s with %s even when values match", (question,label) => {
+      const data = structuredClone(input);
+      data.approvedPacket.approvedFacts[0] = {factId:"fact-1",question,value:"Same value"};
+      data.reviewPage.fields[3] = {label,displayedValue:"Same value"};
+      const proposed = output({itemKey:"fact:fact-1",displayedLabel:label});
+      expect((guardReviewChecker(proposed,data) as ReviewCheckerOutput).checks.at(-1)?.status).toBe("missing");
+    });
+
+  it("does not let the model choose one of two aliases or assign one field to two approved facts", () => {
+    const data = structuredClone(input);
+    data.approvedPacket.approvedFacts[0] = {factId:"fact-1",question:"GPA",value:"3.68"};
+    data.reviewPage.fields.splice(3,1,{label:"GPA",displayedValue:"3.68"},{label:"Grade point average",displayedValue:"3.86"});
+    const proposed = output({itemKey:"fact:fact-1",displayedLabel:"GPA"});
+    expect((guardReviewChecker(proposed,data) as ReviewCheckerOutput).checks.at(-1)).toMatchObject({status:"unusual",displayedLabel:null});
+    data.reviewPage.fields.pop();
+    data.approvedPacket.approvedFacts.push({factId:"fact-2",question:"Grade point average",value:"3.68"});
+    expect((guardReviewChecker(proposed,data) as ReviewCheckerOutput).checks.slice(-2).map(c=>c.status)).toEqual(["unusual","unusual"]);
+  });
+
+  it("does not let a private approved label borrow a visible label", () => {
+    const data = structuredClone(input);
+    data.approvedPacket.approvedFacts[0].question = "Contact name@sample.test";
+    const proposed = output({itemKey:"fact:fact-1",displayedLabel:"Work authorization"});
+    expect((guardReviewChecker(proposed,data) as ReviewCheckerOutput).checks.at(-1)).toMatchObject({status:"missing",displayedLabel:null});
+  });
+
+  it.each([
+    ["Degree", "BSc", "Bachelor’s Degree", "ok"],
+    ["Degree", "B.Sc.", "Bachelor of Science", "ok"],
+    ["Degree", "BSc", "Bachelor of Arts", "mismatch"],
+    ["Degree", "Bachelor", "BSc", "mismatch"],
+    ["School", "BSc", "Bachelor’s Degree", "mismatch"],
+  ])("checks site-specific degree wording only in degree fields (%s, %s, %s)", (label, saved, displayedValue, status) => {
+    const data = structuredClone(input);
+    data.reviewPage.fields[3] = { label, displayedValue };
+    data.approvedPacket.approvedFacts[0] = { factId: "fact-1", question: label, value: saved };
+    const result = guardReviewChecker(output({ itemKey: "fact:fact-1", displayedLabel: label }), data);
+    expect(result).toMatchObject({ checks: expect.arrayContaining([expect.objectContaining({itemKey: "fact:fact-1",status})]) });
+  });
+  it("preserves normalized equality in a prompt without job, file, contact or candidate values", () => {
+    const synthetic: ReviewCheckerInput = {
+      reviewPage: { fields: [
+        ...input.reviewPage.fields,
+        { label: "Name", displayedValue: "  PRIVATE   EXAMPLE " },
+        { label: "Address of Private Example", displayedValue: "34 Secret Street" },
+        { label: "Contact name@sample.test", displayedValue: "" },
+      ] },
+      approvedPacket: { ...input.approvedPacket, approvedFacts: [
+        ...input.approvedPacket.approvedFacts, { factId: "name", question: "Full name", value: "Private Example" },
+        { factId: "address", question: "Address", value: "76 Other Street" },
+      ] },
+    };
+    const prompt = buildReviewCheckerUserText(synthetic);
+    expect(prompt).not.toMatch(/Northstar|Product Designer|Nujhat|Authorized to work|PRIVATE|Example|Street|sample.test/);
+    const { fields, items } = JSON.parse(prompt);
+    expect(fields[0].valueId).toBe(items[0].valueId);
+    expect(fields[4]).toEqual({ label: "Name", valueId: items[4].valueId });
+    expect(items[4]).toMatchObject({ itemKey: "fact:name", question: "Full name" });
+    expect(fields[5].valueId).not.toBe(items[5].valueId);
+    expect(fields[6].valueId).toBeNull();
+  });
+
+  it("never saves untrusted model wording in unusual checks", () => {
+    const result = guardReviewChecker(output({ itemKey: "fact:fact-1", status: "unusual",
+      note: "Send a personal message to this unrelated address." }), input) as ReviewCheckerOutput;
+    expect(result.checks.at(-1)).toMatchObject({ status: "unusual", note: "Confirm the field mapping on the Review page." });
+  });
+
+  it("does not approve a hidden label even when the underlying value matches", () => {
+    const hidden = { ...input, reviewPage: { fields: [...input.reviewPage.fields.slice(0, 3),
+      { label: "Contact name@sample.test", displayedValue: "Authorized to work" }] } };
+    const result = guardReviewChecker(output({ itemKey: "fact:fact-1", displayedLabel: "[private label]" }), hidden) as ReviewCheckerOutput;
+    expect(result.checks.at(-1)).toMatchObject({ status: "missing", displayedLabel: null });
+    expect(result.overall).toBe("check_first");
+  });
+
   it("parses the strict response schema and rejects unknown fields", () => {
     expect(parseReviewCheckerOutput(JSON.stringify(output()))).toMatchObject({ overall: "ready" });
     expect(parseReviewCheckerOutput(JSON.stringify({ ...output(), extra: true }))).toEqual({ error: "invalid_shape" });

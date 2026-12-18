@@ -6,6 +6,7 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
 import { recoverableStudioPdfSql } from "@/server/services/approvedStudioPdfRecovery";
 import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyLatestActivityAt, aiApplyOwnsTicket, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
+import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
 import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { aiApplyJobSourceSql, aiApplyQueueFilterSql } from "./aiApplyQueueFiltersSql";
 import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
@@ -796,7 +797,7 @@ export async function listApplicationQueue(
       WHERE ${effectiveStage} = 'ready_for_review'
     ) review_entry ON true
     LEFT JOIN application_resume_qc rq ON rq.application_id = a.id
-    ${aiEnabled ? aiApplyStateJoins() : ""}
+    ${aiEnabled ? aiApplyStateJoins(await answerChecksEnabled()) : ""}
   `;
   const commonWhere = `
     ${APPLICATION_QUEUE_TICKET_SOURCE_SQL}
@@ -940,10 +941,21 @@ export async function listApplicationQueue(
     ${fitScoreBand ? fitScoreJoin : ""}
     WHERE ${commonWhere}
   `;
-  const [items, counts] = await Promise.all([
-    query<ApplicationRow>(dataSql, [...params, (page - 1) * pageSize, pageSize]),
-    queryOne<Record<keyof typeof viewPredicates, number>>(statsSql, params),
-  ]);
+  // The rows and aggregate-statistics statements are both large reads over
+  // the same joins. Running them together can exhaust PostgreSQL's shared
+  // memory when it allocates parallel workers, leaving the whole queue blank.
+  // Serialize them and keep parallel workers off for these two queue reads.
+  const queueReadOptions = { maxParallelWorkersPerGather: 0 } as const;
+  const items = await query<ApplicationRow>(
+    dataSql,
+    [...params, (page - 1) * pageSize, pageSize],
+    queueReadOptions,
+  );
+  const counts = await queryOne<Record<keyof typeof viewPredicates, number>>(
+    statsSql,
+    params,
+    queueReadOptions,
+  );
   return {
     items,
     total: counts?.[view] ?? 0,

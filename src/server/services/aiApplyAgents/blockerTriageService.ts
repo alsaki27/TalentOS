@@ -12,7 +12,7 @@ import { runAiApplyAgent } from "@/lib/ai/ai-apply-agents/runAiApplyAgent";
 export function runAiApplyBlockerTriage(input: BlockerTriageInput, context?: { applicationId?: string }, candidateId?: string | null) {
   return runAiApplyAgent<BlockerTriageInput, BlockerTriageOutput>({
     automationId: "ai_apply_blocker_triage",
-    promptVersion: "blocker-triage-v1",
+    promptVersion: "blocker-triage-v2",
     input,
     candidateId,
     system: buildBlockerTriageSystemPrompt(),

@@ -134,7 +134,8 @@ it("omits stale or empty answer tickets and scopes candidate lookups to the AE",
   expect(candidateQuery?.[0]).toContain("a.assigned_to_user_id=$1");
   expect(candidateQuery?.[0]).toContain("a.assigned_to_user_id IS NULL");
   expect(candidateQuery?.[1]).toEqual([aeId, false]);
-  expect(mocks.answerQuestionsForApplications).toHaveBeenCalledWith([]);
+  expect(candidateQuery?.[0]).toContain("ORDER BY CASE WHEN a.assigned_to_user_id=$1 THEN 0 ELSE 1 END");
+  expect(mocks.answerQuestionsForApplications).toHaveBeenCalledWith([], aeId);
 });
 
 it("batches questions only for assigned tickets and leaves unassigned tickets claimable without answer data", async () => {
@@ -148,7 +149,7 @@ it("batches questions only for assigned tickets and leaves unassigned tickets cl
 
   const desk = await listAeAssist(aeId, false);
 
-  expect(mocks.answerQuestionsForApplications).toHaveBeenCalledWith([requestId]);
+  expect(mocks.answerQuestionsForApplications).toHaveBeenCalledWith([requestId], aeId);
   expect(desk.canManageAssignments).toBe(false);
   expect(desk.answerTickets).toEqual([
     expect.objectContaining({ application_id: requestId, assigned_to_user_id: aeId,
@@ -156,4 +157,16 @@ it("batches questions only for assigned tickets and leaves unassigned tickets cl
     expect.objectContaining({ application_id: ticketId, assigned_to_user_id: null }),
   ]);
   expect(desk.answerTickets[1]).not.toHaveProperty("questions");
+});
+
+it("does not expose a stale answer form if the ticket changed candidates or owners during refresh", async () => {
+  mocks.query.mockImplementation(async (sql: string) => sql.includes("q.result->>'reason' IN") ? [
+    { application_id: requestId, candidate_id: gateKey, assigned_to_user_id: aeId },
+    { application_id: ticketId, candidate_id: gateKey, assigned_to_user_id: aeId },
+  ] : []);
+  mocks.answerQuestionsForApplications.mockResolvedValue(new Map([[requestId,
+    { candidateId: "different-candidate", questions: ["Can you work onsite?"] }]]));
+  const desk = await listAeAssist(aeId, false);
+  expect(mocks.answerQuestionsForApplications).toHaveBeenCalledWith([requestId, ticketId], aeId);
+  expect(desk.answerTickets).toEqual([]);
 });

@@ -42,7 +42,11 @@ export interface CandidateApplicationFact extends ApplicationFactDraft {
 }
 
 export type ApplicationFactBlockReason = "unknown" | "declined" | "expired" | "conflict" | "unreviewed";
-export type ApplicationFactEvidence = { factId: string; revision: number; sourceRef: string; expiresAt?: string };
+export type ApplicationFactEvidence = {
+  factId: string; revision: number; sourceRef: string; expiresAt?: string;
+  /** Only set for an approval verified against this exact posting during ATS preparation. */
+  sameJob?: true;
+};
 
 export interface ApprovedApplicationAnswers {
   answers: Record<string, string>;

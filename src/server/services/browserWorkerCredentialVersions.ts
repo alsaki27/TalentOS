@@ -28,5 +28,8 @@ export async function materializeWorkerCredentialVersion(job: LeaseIdentity, ori
     [job.candidate_id,job.application_id,job.worker_id,job.id,origin,record.login_email,record.encrypted_password,record.state]);
   if (!version || !["pending","confirmed"].includes(version.state)) return null;
   await query(pruneEmployerCredentialHistorySql,[job.candidate_id,origin]);
-  return version as VersionedCredential;
+  const retained = await queryOne<{ id: string }>(
+    `SELECT id FROM candidate_employer_credential_versions WHERE id=$1::uuid`, [version.id],
+  );
+  return retained ? version as VersionedCredential : null;
 }

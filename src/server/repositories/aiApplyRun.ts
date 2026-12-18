@@ -4,10 +4,12 @@ import { APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "./applicationsRepository";
 import { aiApplyEnrollmentSql } from "../services/aiApplyEnrollment";
 import { aiApplyDetails, aiApplyDetailsJoins, aiApplyStateJoins, aiHandoffEventId, aiRunStatusSql } from "./aiApplyQueueProjection";
 import { aiApplyJobSourceSql } from "./aiApplyQueueFiltersSql";
+import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
 
 // A notification can outlive its run. Look up that immutable worker request or
 // routing event first, then determine whether the ticket is still at that event.
 export async function getAiApplyRun(runId: string) {
+  const checkAnswers = await answerChecksEnabled();
   return queryOne<LinkedAiApplyTicket>(`
     WITH matched AS (
       SELECT application_id, id AS worker_run, NULL::uuid AS routing_event FROM browser_worker_queue_jobs
@@ -37,10 +39,10 @@ export async function getAiApplyRun(runId: string) {
     CROSS JOIN LATERAL (SELECT CASE WHEN ai_issue.reason='staff_reset_waiting_worker' AND NOT (${aiApplyEnrollmentSql("a")}) THEN 'pilot_paused'
       WHEN ai_issue.reason='staff_reset_waiting_worker' THEN 'queued'
       WHEN matched.routing_event IS NOT NULL THEN 'routing_blocked'
-      ELSE ${aiRunStatusSql()} END AS status) ai_state
+      ELSE ${aiRunStatusSql(checkAnswers)} END AS status) ai_state
     CROSS JOIN LATERAL (
       SELECT ai_state.status, ai_issue.reason AS handoff_reason, ai_job.id AS worker_run, (${aiHandoffEventId}) AS routing_event
-      FROM applications a ${aiApplyStateJoins()} WHERE a.id=matched.application_id
+      FROM applications a ${aiApplyStateJoins(checkAnswers)} WHERE a.id=matched.application_id
     ) latest
     WHERE ${APPLICATION_QUEUE_TICKET_SOURCE_SQL}
       AND (matched.worker_run IS NULL OR (ai_job.candidate_id=c.id AND ai_job.job_id=j.id))

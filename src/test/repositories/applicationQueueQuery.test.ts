@@ -28,7 +28,7 @@ describe("application queue query", () => {
       await listApplicationQueue({page:2,pageSize:10});
       for (const sql of [vi.mocked(query).mock.calls[1][0],vi.mocked(queryOne).mock.calls[1][0]]) {
         expect(sql).toContain("queue_lane='ai_apply'");
-        expect(sql).toContain("AND NOT ((ai_state.status IN ('scheduled','queued','leased','prepared','submitting')");
+        expect(sql).toContain("AND NOT ((ai_state.status IN ('scheduled','queued','leased','prepared','submitting','checking_answers')");
       }
       const ordinary=vi.mocked(query).mock.calls[1][0];
       expect(ordinary.indexOf("AND NOT ((ai_state.status")).toBeLessThan(ordinary.indexOf("OFFSET"));
@@ -123,6 +123,26 @@ describe("application queue query", () => {
       expect(projectedColumns, `workflow alias column ${column} must be selected in its lateral query`)
         .toContain(column);
     }
+  });
+
+  it("serializes queue rows and counts with parallel PostgreSQL workers disabled", async () => {
+    const order: string[] = [];
+    vi.mocked(query).mockImplementation(async () => {
+      order.push("rows-start");
+      await Promise.resolve();
+      order.push("rows-finished");
+      return [] as any;
+    });
+    vi.mocked(queryOne).mockImplementation(async () => {
+      order.push("counts-start");
+      return { all: 0, mine: 0, ae_review: 0, ae_application: 0, workflow: 0, failed: 0 } as any;
+    });
+
+    await listApplicationQueue({ page: 1, pageSize: 25 });
+
+    expect(order).toEqual(["rows-start", "rows-finished", "counts-start"]);
+    expect(vi.mocked(query).mock.calls[0][2]).toEqual({ maxParallelWorkersPerGather: 0 });
+    expect(vi.mocked(queryOne).mock.calls[0][2]).toEqual({ maxParallelWorkersPerGather: 0 });
   });
 
   it("applies the verified native route filter before Easy Apply pagination and counting", async () => {

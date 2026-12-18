@@ -4,7 +4,8 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { isApplicationFactUuid } from "@/lib/candidateApplicationFacts";
 import { queueResponse } from "@/app/api/browser-worker/v3/_http";
 import { query } from "@/server/db/neon";
-import { aiRunReasonSql, aiRunStatusSql, emailReceiptSql, nativeLinkedInAttemptSql, receiptPostingUrlSql, receiptProviderTimeSql, receiptReferenceSql, staffReceiptSql } from "@/server/repositories/aiApplyQueueProjection";
+import { aiRunReasonSql, aiRunStatusSql, emailReceiptSql, nativeLinkedInAttemptSql, receiptPostingUrlSql, receiptProviderTimeSql, receiptReferenceSql, staffReceiptSql, visibleQuestionsSql } from "@/server/repositories/aiApplyQueueProjection";
+import { answerChecksEnabled } from "@/server/services/aiApplyAgents/answerHandoff";
 import { BrowserWorkerQueueError } from "@/server/services/browserWorkerQueueService";
 
 export const dynamic = "force-dynamic";
@@ -22,8 +23,7 @@ export function GET(request: Request, { params }: { params: { id: string } }) {
     const attempts = await query<{ eventId: string } & Record<string, unknown>>(`
       WITH history AS (
         SELECT ai_job.id AS "eventId", ai_job.id AS "requestId", ai_state.status,
-          ${aiRunReasonSql} AS reason, ai_job.result->>'informationReason' AS "informationReason",
-          coalesce(ai_job.result->'missingQuestions','[]'::jsonb) AS "missingQuestions",
+          ${aiRunReasonSql} AS reason, ai_job.result->>'informationReason' AS "informationReason", ${visibleQuestionsSql} AS "missingQuestions",
           w.label AS "workerLabel", p.display_name AS "requestedByName", ai_job.created_at AS "createdAt",
           ai_job.started_at AS "startedAt", CASE WHEN ai_state.status='submitting' THEN NULL
             ELSE coalesce(ai_attempt.confirmed_at,ai_attempt.observed_at,ai_job.completed_at) END AS "completedAt",
@@ -33,7 +33,7 @@ export function GET(request: Request, { params }: { params: { id: string } }) {
           ${nativeLinkedInAttemptSql} AS "nativeLinkedInAttempt", ai_attempt.started_at AS "submissionStartedAt"
         FROM browser_worker_queue_jobs ai_job
         LEFT JOIN browser_worker_submission_attempts ai_attempt ON ai_attempt.request_id=ai_job.id
-        CROSS JOIN LATERAL (SELECT ${aiRunStatusSql()} AS status) ai_state
+        CROSS JOIN LATERAL (SELECT ${aiRunStatusSql(await answerChecksEnabled())} AS status) ai_state
         LEFT JOIN browser_worker_queue_workers w ON w.id=ai_job.worker_id
         LEFT JOIN profiles p ON p.user_id=ai_job.requested_by
         WHERE ai_job.application_id=$1 AND ai_job.queue_lane='ai_apply'

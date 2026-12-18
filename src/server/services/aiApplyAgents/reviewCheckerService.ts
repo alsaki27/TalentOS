@@ -16,7 +16,7 @@ export function runAiApplyReviewChecker(input: ReviewCheckerInput, context: {
 } = {}) {
   return runAiApplyAgent<ReviewCheckerInput, ReviewCheckerOutput>({
     automationId: "ai_apply_review_checker",
-    promptVersion: "review-checker-v1",
+    promptVersion: "review-checker-v3",
     input,
     candidateId: context.candidateId,
     system: buildReviewCheckerSystemPrompt(),
@@ -36,7 +36,8 @@ export function runAiApplyReviewChecker(input: ReviewCheckerInput, context: {
       overall: output.overall,
     }),
     autoAllowed: false,
-    maxTokens: 1400,
+    // Long checklists repeat one opaque ID and displayed label per fact.
+    maxTokens: Math.min(6400, Math.max(1400, (input.approvedPacket.approvedFacts.length + 3) * 85)),
     timeoutMs: 30000,
     context: { applicationId: context.applicationId ?? undefined, userId: context.userId },
   });

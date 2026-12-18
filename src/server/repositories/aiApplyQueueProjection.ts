@@ -1,4 +1,5 @@
-import { aiApplyEnrollmentSql } from "../services/aiApplyEnrollment";
+import { aiApplyEnrollmentSql, aiApplyQueueEnrollmentSql } from "../services/aiApplyEnrollment";
+import { checkingAnswersSql } from "../services/aiApplyAgents/answerHandoff";
 
 export const aiGrantRefusalReasonSql = (job: "ai_job" | "q") => `(SELECT e.reason
   FROM browser_worker_queue_routing_events e WHERE e.application_id=${job}.application_id
@@ -7,10 +8,11 @@ export const aiGrantRefusalReasonSql = (job: "ai_job" | "q") => `(SELECT e.reaso
 
 // The application row remains canonical. Only the latest AI handoff determines its
 // work list. A receipt reservation takes precedence over all later routing messages.
-export const aiRunStatusSql = () => `CASE
+export const aiRunStatusSql = (checkAnswers = false) => `CASE
   WHEN ai_attempt.status='submission_unknown' AND ai_attempt.expires_at>now() AND ai_attempt.observed_reason IS NULL THEN 'submitting'
   WHEN ai_attempt.status IS NOT NULL THEN ai_attempt.status
-  WHEN ai_job.status='queued' AND NOT (${aiApplyEnrollmentSql("ai_job")}) THEN 'pilot_paused'
+  ${checkAnswers ? `WHEN ${checkingAnswersSql("ai_job")} THEN 'checking_answers'` : ""}
+  WHEN ai_job.status='queued' AND NOT (${aiApplyQueueEnrollmentSql("ai_job")}) THEN 'pilot_paused'
   WHEN ai_job.status='parked' THEN 'needs_human'
   WHEN ai_job.status='prepared' AND ai_job.result @> '{"manualReview":true}'::jsonb THEN 'needs_human'
   WHEN ai_job.status IN ('leased','prepared') AND ai_job.lease_expires_at<=now() THEN 'needs_human'
@@ -19,6 +21,7 @@ export const aiRunStatusSql = () => `CASE
   ELSE ai_job.status END`;
 
 export const aiRunReasonSql = `CASE WHEN ai_state.status='submitting' THEN NULL
+  WHEN ai_state.status='checking_answers' THEN 'checking_answers'
   WHEN ai_state.status='pilot_paused' THEN 'pilot_enrollment_paused'
   WHEN ai_attempt.status='submission_unknown' THEN COALESCE(ai_attempt.observed_reason,'submission_unknown')
   WHEN ai_attempt.status IS NOT NULL THEN ai_attempt.status
@@ -30,9 +33,9 @@ export const aiRunReasonSql = `CASE WHEN ai_state.status='submitting' THEN NULL
   WHEN ai_job.status='queued' AND ai_state.status='needs_human' THEN 'worker_pickup_timed_out'
   ELSE ai_job.result->>'reason' END`;
 
-export const aiApplyStateJoins = () => `
+export const aiApplyStateJoins = (checkAnswers = false) => `
   LEFT JOIN LATERAL (
-    SELECT id,candidate_id,application_id,status,result,attempt,worker_id,requested_by,created_at,started_at,completed_at,lease_expires_at,pickup_after,
+    SELECT id,candidate_id,job_id,application_id,status,result,attempt,worker_id,requested_by,idempotency_key,created_at,started_at,completed_at,lease_expires_at,pickup_after,
       to_jsonb(q)->'browser_policy' AS browser_policy
     FROM browser_worker_queue_jobs q WHERE application_id=a.id AND queue_lane='ai_apply'
     ORDER BY created_at DESC,id DESC LIMIT 1
@@ -49,9 +52,9 @@ export const aiApplyStateJoins = () => `
   CROSS JOIN LATERAL (SELECT CASE WHEN ai_issue.reason='staff_reset_waiting_worker' AND NOT (${aiApplyEnrollmentSql("a")}) THEN 'pilot_paused'
     WHEN ai_issue.reason='staff_reset_waiting_worker' THEN 'queued'
     WHEN ai_issue.application_id IS NOT NULL THEN 'routing_blocked'
-    ELSE ${aiRunStatusSql()} END AS status) ai_state`;
+    ELSE ${aiRunStatusSql(checkAnswers)} END AS status) ai_state`;
 
-export const aiApplyOwnsTicket = `(ai_state.status IN ('scheduled','queued','leased','prepared','submitting')
+export const aiApplyOwnsTicket = `(ai_state.status IN ('scheduled','queued','leased','prepared','submitting','checking_answers')
   AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application' AND a.applied_at IS NULL AND a.ae_applied_at IS NULL) IS TRUE`;
 
 // A current routing handoff has no assigned worker, even if an older run had one.
@@ -64,6 +67,19 @@ export function aiApplyManualTakeoverSql(application: "a" | "changed") {
     ORDER BY ownership.created_at DESC,ownership.id DESC LIMIT 1),'')='manual_takeover'`;
 }
 
+// A second review can supersede an answer stop in the UI. Ordinary dispatch
+// correctly refuses to retry that run. Only an explicit, versioned staff reset
+// may replace the pending review, never a new review or a background poll.
+export const canResetAnswerHandoffSql = `(ai_issue.reason='review_handoff_pending'
+  AND ai_state.status='routing_blocked' AND ai_attempt.application_id IS NULL
+  AND ai_job.status='needs_human' AND ai_job.result->>'reason'='missing_required_answers'
+  AND ai_job.browser_policy->>'kind'='ats_preparation'
+  AND ai_job.candidate_id=a.candidate_id AND ai_job.job_id=a.job_id
+  AND ai_job.completed_at<ai_issue.created_at AND ai_job.completed_at<=now()-interval '2 minutes'
+  AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
+  AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+  AND NOT (${aiApplyManualTakeoverSql("a")})) IS TRUE`;
+
 export const aiApplyNeedsAttention = `((ai_state.status IN ('submission_unknown','receipt_sync_pending') OR
   (ai_state.status IN ('needs_human','routing_blocked','failed') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
    AND coalesce(a.application_stage,a.ae_stage)='ready_for_application')) AND (ai_issue.reason IS NULL OR ai_issue.reason NOT IN ('review_handoff_pending','manual_takeover')))`;
@@ -75,6 +91,9 @@ export const aiHandoffEventId = `SELECT r.id FROM browser_worker_queue_routing_e
 
 export const aiApplyDetailsJoins = `
   LEFT JOIN profiles ai_requester ON ai_requester.user_id=COALESCE(ai_issue.requested_by,ai_job.requested_by)`;
+
+export const visibleQuestionsSql = `CASE WHEN ai_state.status='checking_answers' THEN '[]'::jsonb
+  ELSE COALESCE(ai_job.result->'missingQuestions','[]'::jsonb) END`;
 
 const aiApplyCompletedAt = `CASE WHEN ai_state.status='submitting' THEN NULL ELSE COALESCE(ai_attempt.confirmed_at,ai_attempt.observed_at,
     CASE WHEN ai_attempt.status='submission_unknown' THEN ai_attempt.expires_at END,ai_job.completed_at) END`;
@@ -97,6 +116,7 @@ export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_wo
   'startedAt',NULL,'completedAt',NULL,'reason',CASE WHEN ai_state.status='pilot_paused' THEN 'pilot_enrollment_paused' ELSE ai_issue.reason END,'missingQuestions','[]'::jsonb)
   WHEN ai_state.status='routing_blocked' THEN jsonb_build_object(
   'status',ai_state.status,'requestId',NULL,'routingEventId',(${aiHandoffEventId}),'attempt',0,'workerId',NULL,'workerLabel',NULL,'workerLastSeenAt',NULL,
+  'canResetAnswerHandoff',${canResetAnswerHandoffSql},
   'requestedBy',ai_issue.requested_by,'requestedByName',ai_requester.display_name,'createdAt',ai_issue.created_at,'lastActivityAt',ai_issue.created_at,
   'startedAt',NULL,'completedAt',NULL,'reason',ai_issue.reason,'missingQuestions','[]'::jsonb)
   WHEN ai_state.status IS NOT NULL THEN jsonb_build_object(
@@ -121,13 +141,13 @@ export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_wo
   'completedAt',${aiApplyCompletedAt},
   'reason',${aiRunReasonSql},
   'informationReason',ai_job.result->>'informationReason',
-  'missingQuestions',COALESCE(ai_job.result->'missingQuestions','[]'::jsonb)) END`;
+  'missingQuestions',${visibleQuestionsSql}) END`;
 
 export function manualApplyBlockedFor(application: "a" | "applications") {
   return `EXISTS (SELECT 1 FROM browser_worker_submission_attempts t
     WHERE t.application_id=${application}.id AND t.status IN ('submission_unknown','receipt_sync_pending'))
     OR EXISTS (SELECT 1 FROM browser_worker_queue_jobs r WHERE r.application_id=${application}.id AND r.queue_lane='ai_apply'
-      AND (r.status IN ('submission_unknown','parked') OR (r.status='queued' AND ${aiApplyEnrollmentSql("r")} AND COALESCE(r.pickup_after,r.created_at)>now()-interval '15 minutes') OR
+      AND (r.status IN ('submission_unknown','parked') OR (r.status='queued' AND ${aiApplyQueueEnrollmentSql("r")} AND COALESCE(r.pickup_after,r.created_at)>now()-interval '15 minutes') OR
         (r.status IN ('leased','prepared') AND r.lease_expires_at>now())))`;
 }
 export const manualApplyBlocked = () => manualApplyBlockedFor("applications");

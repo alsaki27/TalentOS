@@ -10,3 +10,8 @@ export async function approvedLoginEmail(candidateId: string): Promise<string | 
     .map(value => value.trim()).filter(value => EMAIL.test(value));
   return known[0] ?? null;
 }
+
+/** Recovery and ticketless records use canonical lowercase. Worker facts preserve profile casing. */
+export async function findApprovedLoginEmail(candidateId: string): Promise<string | null> {
+  return (await approvedLoginEmail(candidateId))?.toLowerCase() ?? null;
+}

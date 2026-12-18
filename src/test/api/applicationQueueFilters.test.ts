@@ -92,6 +92,13 @@ describe("application queue filters", () => {
     expect(mocks.candidates).not.toHaveBeenCalled();
   });
 
+  it("returns a retryable message when PostgreSQL shared memory is exhausted", async () => {
+    mocks.list.mockRejectedValue(Object.assign(new Error("shared memory unavailable"), { code: "53100" }));
+    const response = await GET(new NextRequest("https://talentos.test/api/application-queue"));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "The queue is temporarily under database load. Please retry in a moment." });
+  });
+
   it.each(["ai_apply", "ai_apply_attention", "ai_apply_history", "ai_apply_easy"])(
     "normalizes the candidate filter in %s without changing ordinary queue filters", async (view) => {
       const candidateId = "8de187e7-e7a2-45ee-a69d-70a4a474b70e";

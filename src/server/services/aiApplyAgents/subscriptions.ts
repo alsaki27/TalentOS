@@ -10,6 +10,19 @@ export const AI_APPLY_EVENT_SUBSCRIPTIONS: Readonly<Record<string, readonly AiAp
   candidate_reply_ingested: ["ai_apply_fact_reply_parser"],
 };
 
+const answerAgents: readonly AiApplyAgentId[] = [
+  "ai_apply_answer_matcher", "ai_apply_answer_drafter", "ai_apply_review_checker", "ai_apply_blocker_triage",
+];
+
+// The navigator is synchronous and does not subscribe to the outbox.
+// Keep unrelated subscriptions and previously queued work dormant on Cloudflare.
+export function dispatchScope() {
+  const scope = process.env.TALENTOS_OUTBOX_SCOPE;
+  return scope === undefined || scope === "all" ? null : scope === "answers" ? answerAgents : [];
+}
+
 export function subscribedAgents(eventType: string): readonly AiApplyAgentId[] {
-  return AI_APPLY_EVENT_SUBSCRIPTIONS[eventType] ?? [];
+  const scope = dispatchScope();
+  const agents = AI_APPLY_EVENT_SUBSCRIPTIONS[eventType] ?? [];
+  return scope ? agents.filter(id => scope.includes(id)) : agents;
 }

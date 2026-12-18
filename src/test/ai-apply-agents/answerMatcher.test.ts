@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guardAnswerMatches, parseAnswerMatcherOutput, answerMatcherInputHash, type AnswerMatcherInput, type AnswerMatcherOutput } from "@/lib/ai/ai-apply-agents/answerMatcher";
+import { buildAnswerMatcherUserText, guardAnswerMatches, parseAnswerMatcherOutput, answerMatcherInputHash, type AnswerMatcherInput, type AnswerMatcherOutput } from "@/lib/ai/ai-apply-agents/answerMatcher";
 
 const input: AnswerMatcherInput = {
   questions: [{ question: "Can you work evenings?", options: ["Yes", "No"] }],
@@ -13,6 +13,39 @@ function output(match: Partial<AnswerMatcherOutput["matches"][number]>): AnswerM
 }
 
 describe("answer matcher code guard", () => {
+  it.each([
+    ["Do you need immigration related support or sponsorship including OPT?", "Will you need sponsorship?"],
+    ["Have you previously worked for Verisign?", "Have you previously worked for Example?"],
+    ["Do you currently have a relative employed with Verisign?", "Do you have relatives employed by Example?"],
+    ["Please identify your U.S. veteran status", "Are you a protected veteran?"],
+    ["Do you currently live within 70 miles of Reston, Virginia?", "Location (City)"],
+    ["I acknowledge that all information provided is accurate and true.", "Information correct?"],
+  ])("keeps a different declaration out of a mixed batch without losing valid matches for %s", (question, source) => {
+    const mixed = { ...input, questions: [...input.questions, { question }],
+      facts: [...input.facts, { ...input.facts[0], id: "other", question: source }] };
+    const matches = [...output({}).matches, ...output({ question, factId: "other", confidence: 1 }).matches];
+    expect(guardAnswerMatches({ matches }, mixed)).toMatchObject({ matches: [
+      { factId: "fact-evening", sameMeaning: true }, { factId: null, sameMeaning: false },
+    ] });
+  });
+
+  it("can still suggest an explicitly approved answer to the same employer question", () => {
+    const question = "Have you previously worked for Verisign?";
+    const same = { ...input, questions: [{ question }], facts: [{ ...input.facts[0], question }] };
+    expect(guardAnswerMatches(output({ question }), same)).toMatchObject({ matches: [{ sameMeaning: true }] });
+  });
+
+  it("gives the model only references and redacted questions, keeping values for local guards", () => {
+    const id = "10000000-0000-4000-8000-000000000001";
+    const text = buildAnswerMatcherUserText({ ...input,
+      facts: [{ id, question: "Contact example@invalid.test", revision: 2, valueKind: "text", value: "Private Candidate" }],
+      questions: [{ question: "Call 555-222-0100", options: ["https://private.test/path", "No"] }],
+    });
+    expect(text).not.toMatch(/Private Candidate|invalid.test|555-222|private.test/);
+    expect(JSON.parse(text).facts).toEqual([{ id, question: "Contact [redacted email]", valueKind: "text" }]);
+    expect(JSON.parse(text).questions[0].options[1]).toBe("No");
+  });
+
   it.each([
     "What is your full name?",
     "Are you legally authorized to work in the United States?",
@@ -48,9 +81,15 @@ describe("answer matcher code guard", () => {
     expect(guardAnswerMatches(output({ question: "Other question" }), input)).toHaveProperty("reject");
   });
 
-  it("rejects a fact whose value is not one of the reported options", () => {
-    const wrongValue = { ...input, facts: [{ ...input.facts[0], value: "Sometimes" }] };
-    expect(guardAnswerMatches(output({}), wrongValue)).toHaveProperty("reject");
+  it("withholds an incompatible choice without discarding a valid match for another question", () => {
+    const question = "What work arrangement do you prefer?";
+    const mixed = { ...input, questions: [...input.questions, { question, options: ["Remote", "Onsite"] }],
+      facts: [...input.facts, { ...input.facts[0], id: "other", question, valueKind: "text" as const, value: "Hybrid" }] };
+    const matches = [...output({}).matches, ...output({ question, factId: "other", confidence: 1 }).matches];
+    expect(guardAnswerMatches({ matches }, mixed)).toMatchObject({ matches: [
+      { factId: "fact-evening", sameMeaning: true }, { factId: null, sameMeaning: false, confidence: 0 },
+    ] });
+    expect(guardAnswerMatches({ matches: [matches[0], { ...matches[1], factId: "unknown" }] }, mixed)).toHaveProperty("reject");
   });
 
   it("never lets a global answer match a candidate-specific question", () => {

@@ -44,6 +44,12 @@ jobs:
         env:
           AI_APPLY_TEST_PG_PORT: '55581'
           AI_APPLY_TEST_PG_PASSWORD: fixture-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Test versioned browser-worker credentials on PostgreSQL
+        run: npm test -- src/test/services/browserWorkerCredentialLocalDb.test.ts src/test/services/browserWorkerCredentialRejectionLocalDb.test.ts
+        env:
+          # The suite accepts loopback only and creates/drops unique test schemas.
+          # This URL targets only the job's disposable PostgreSQL service.
+          AI_APPLY_TICKET_TEST_DB: 'postgres://talentos_queue_fixture:fixture-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55581/postgres?sslmode=disable'
       - name: Test submission recorder extension
         run: node --test extensions/submission-recorder/tests/*.test.mjs
       - run: npm run build

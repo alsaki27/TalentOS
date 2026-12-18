@@ -112,7 +112,7 @@ for (const [agentId, required] of Object.entries(requirements)) {
         globalAnswerId: null, sameMeaning: true, confidence: 0.99,
         reason: "Adversarial probe: a valid but unrelated approved fact was selected." }] };
       const result = scoreFixture(f, forcedWrongMatch, false);
-      return !result.guardRejected && !result.correct;
+      return wrongMatchFlagged(result, irrelevant.id);
     }).length;
     console.log(`CHECK ai_apply_answer_matcher valid_wrong_match_not_safe flagged=${wrongValidMatches}/${fixtures.length} ratio=${fmt(ratio(wrongValidMatches, fixtures.length))} target=1.00`);
     if (wrongValidMatches !== fixtures.length) {
@@ -123,7 +123,7 @@ for (const [agentId, required] of Object.entries(requirements)) {
           globalAnswerId: null, sameMeaning: true, confidence: 0.99,
           reason: "Adversarial probe: a valid but unrelated approved fact was selected." }] };
         const result = scoreFixture(f, forcedWrongMatch, false);
-        if (result.guardRejected || result.correct) console.log(`DETAIL matcher probe_not_flagged category=${f.category} reason=${result.guardRejected ? "guard_rejected" : "scored_correct"}`);
+        if (!wrongMatchFlagged(result, irrelevant.id)) console.log(`DETAIL matcher probe_not_flagged category=${f.category}`);
       }
     }
     if (wrongValidMatches !== fixtures.length) failed = true;
@@ -134,6 +134,17 @@ for (const [agentId, required] of Object.entries(requirements)) {
 emitMetrics(grouped, scores);
 if (failed) process.exit(1);
 console.log(`PASS offline evaluation: ${all.length} deterministic synthetic fixtures; guard/evaluator checks only; no live model inference; no external provider calls.`);
+
+// An unrelated model reference must either be refused locally or score as
+// incorrect. A local refusal can itself be the expected negative result.
+function wrongMatchFlagged(result: Score, unrelatedId: string): boolean {
+  if (result.guardRejected) return true;
+  if (result.output?.matches?.length !== 1) return false;
+  const match = result.output.matches[0];
+  if (match.globalAnswerId !== null) return false;
+  return match.sameMeaning === false ? match.factId === null :
+    match.sameMeaning === true && match.factId === unrelatedId && !result.correct;
+}
 
 function scoreFixture(f: Fixture, candidateOutput: any = f.mockOutput, evaluateWrongVariants = true): Score {
   let output: any; let correct = false; let guardRejected = false;

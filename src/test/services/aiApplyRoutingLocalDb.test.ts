@@ -21,6 +21,7 @@ import { aiApplyDetails, aiApplyDetailsJoins, aiApplyHistoryVisible, aiApplyOwns
 import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
 import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
 import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyEnrollmentSql, aiApplyQueueEnrollmentSql } from "@/server/services/aiApplyEnrollment";
 import { parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { applicationQuestionKey } from "@/lib/candidateApplicationFacts";
 import { approveAiTicketAnswer, getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
@@ -1307,6 +1308,38 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally { vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES", undefined); }
   });
 
+  it("resets a re-reviewed ATS answer stop once, using the current review version and no stale worker ID", async () => {
+    const origin = "https://job-boards.greenhouse.io";
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal:"greenhouse", origin }]));
+    try {
+      const f = await resetFixture("missing_required_answers", false, origin + "/acme/jobs/42", true);
+      await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,
+        completed_at=now()-interval '3 minutes',result_hash=repeat('d',64),
+        result='{"status":"needs_human","reason":"missing_required_answers","missingQuestions":["Commute?"]}'
+        WHERE id=$1`, [f.run]);
+      const old = await f.oldRun(), stale = await f.expected();
+      await db.client!.query(`INSERT INTO browser_worker_queue_handoffs(application_id,requested_by)
+        VALUES ($1,$2)`, [f.ticket, actor]);
+      const current = await f.expected();
+      expect(current.runId).toBeNull();
+      expect((await read(f.ticket)).details.canResetAnswerHandoff).toBe(true);
+      await expect(resetAiApplyActivity(f.ticket, actor, stale)).rejects.toThrow("Refresh");
+      await expect(resetAiApplyActivity(f.ticket, actor, { ...current, createdAt: "2020-01-01T00:00:00Z" })).rejects.toThrow("Refresh");
+      const reset = await resetAiApplyActivity(f.ticket, actor, current);
+      expect(reset).toMatchObject({status:"queued",requestId:null,reason:null});
+      expect(await resetAiApplyActivity(f.ticket, actor, current)).toEqual(reset);
+      const claim = await pollResetPool(f.workerKey, f.owner, origin, "ats-profile", true);
+      expect(claim).toMatchObject({manifest:{applicationId:f.ticket}, browserPolicy:{kind:"ats_preparation", origin}});
+      expect(claim!.requestId).not.toBe(f.run);
+      expect(await f.oldRun()).toEqual(old);
+      expect((await db.client!.query("SELECT count(*)::int AS count FROM browser_worker_submission_attempts WHERE application_id=$1", [f.ticket])).rows[0].count).toBe(0);
+    } finally {
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED",undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",undefined);
+    }
+  });
+
   it("routes a pinned ATS ticket only to a preparation-capable PC and retains final review without a submission attempt", async () => {
     const origin = "https://job-boards.greenhouse.io";
     vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
@@ -2129,5 +2162,43 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         .toEqual({application_stage:"ready_for_application",applied_at:null});
       await updateApplication(otherTicket,{status:"applied",ae_stage:"applied"});
     } finally { vi.stubEnv("AI_APPLY_ROLLOUT","all"); vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true"); }
+  });
+
+  it("allows a staff-selected out-of-pilot ticket to reach the worker without widening automatic enrollment", async () => {
+    const client = db.client!;
+    const fixture = await resetFixture("unsupported_open_control", false);
+    const previous = {
+      rollout: process.env.AI_APPLY_ROLLOUT,
+      candidateIds: process.env.AI_APPLY_PILOT_CANDIDATE_IDS,
+      applicationIds: process.env.AI_APPLY_PILOT_APPLICATION_IDS,
+    };
+    try {
+      await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [fixture.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [fixture.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [fixture.ticket]);
+      vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
+      vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", fixture.owner);
+      vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", randomUUID());
+
+      expect(aiApplyEnrollmentSql("q")).toContain("q.application_id = ANY");
+      expect(aiApplyQueueEnrollmentSql("q")).toContain("q.idempotency_key LIKE 'ai:manual:%'");
+      await dispatchReviewedAiTicket(fixture.ticket);
+      await expect(routeAiApplyTicket(fixture.ticket, actor, "not-manual:" + randomUUID()))
+        .rejects.toMatchObject({ status:403 });
+      expect((await client.query("SELECT count(*)::int AS count FROM browser_worker_queue_jobs WHERE application_id=$1", [fixture.ticket])).rows[0].count)
+        .toBe(0);
+
+      const routed = await routeAiApplyTicket(fixture.ticket, actor, "manual:" + randomUUID(), null, false, false,
+        undefined, undefined, "ae", undefined, { manualSelection:true });
+      expect(routed).toMatchObject({ status:"queued", reason:null });
+      const queued = await client.query("SELECT idempotency_key FROM browser_worker_queue_jobs WHERE id=$1", [routed.requestId]);
+      expect(queued.rows[0].idempotency_key).toMatch(/^ai:manual:/);
+      const claimed = await pollResetPool(fixture.workerKey, fixture.owner);
+      expect(claimed?.manifest).toMatchObject({ applicationId:fixture.ticket, effectiveStage:"ready_for_application" });
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT", previous.rollout ?? "all");
+      vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", previous.candidateIds ?? "");
+      vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", previous.applicationIds ?? "");
+    }
   });
 });
