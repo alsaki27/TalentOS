@@ -18,6 +18,7 @@ import { easyApplyProjectionSql } from "../repositories/jobEasyApplyRepository";
 import { aiApplyQueueFilterSql } from "../repositories/aiApplyQueueFiltersSql";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
+import { recoverMissingApprovedPdf } from "./recoverMissingApprovedPdf";
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const activityTimestamp = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -48,7 +49,16 @@ export async function listAiApplyCandidateWorkers(applicationId: string, manualS
      ORDER BY w.label,w.id`, [applicationId,...(browserEnabled ? [JSON.stringify(sites)] : [])]) };
 }
 
-type RouteResult = { status: string; requestId: string | null; reason: string | null; resetEventId?: string | null };
+type RouteResult = { status: string; requestId: string | null; reason: string | null; resetEventId?: string | null; error?: string };
+const recoveryMessages = {
+  missing_proof: "TalentOS could not verify the selected résumé’s approval, version and export together. Check the approved version in Studio.",
+  content_changed: "The saved résumé content differs from the approved version. Review the current version in Studio.",
+  render_failed: "TalentOS could not print and validate the saved résumé. Check the Studio preview before retrying.",
+  pdf_changed: "The PDF made from the saved résumé differs from the approved file. Restore the original PDF or review a new export in Studio.",
+  storage_unavailable: "TalentOS could not store and verify the approved résumé. Check PDF storage before retrying.",
+  ticket_changed: "The ticket or its approved export changed during recovery. Refresh the ticket before retrying.",
+  unavailable: "The approved PDF recovery check failed. Please retry or check the approved export in Studio.",
+};
 const centralRouteReasons = new Set(["application_route_unresolved", "application_route_platform_not_qualified", "application_route_worker_unavailable"]);
 
 async function persistCentralRouteCase(applicationId: string, reason: string) {
@@ -251,20 +261,9 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   }
   const recordTicketEvents = await isTicketEventRecordingAvailable();
   const isAutomaticRecovery = eventActorType === "system" || Boolean(recovery || reset?.dispatching);
-  const routedEvent = recordTicketEvents ? emitTicketEventFromRows("event_source", {
-    stage: "queued",
-    eventType: "ticket_routed",
-    actorType: isAutomaticRecovery ? "system" : "ae",
-    actorId: isAutomaticRecovery ? null : actor,
-    payload: { source: "ai_apply_queue" },
-  }, params.length + 1) : null;
-  if (routedEvent) params.push(...routedEvent.values);
-  const routedEventCte = routedEvent ? `, event_source AS (
-      SELECT source.id AS application_id, source.candidate_id, enqueued.id::text AS request_id
-        FROM source CROSS JOIN enqueued
-    )${routedEvent.sql}` : "";
   let recoveryGate = "";
   let grantProfile = "";
+  let restoredParameter = 0;
   if (recovery) {
     const run = "$" + params.push(recovery.runId), reason = "$" + params.push(recovery.reason);
     const facts = recovery.answerEvidence ? `AND ${answerEvidenceSql("b.candidate_id")}=$${params.push(recovery.answerEvidence)}` : "";
@@ -273,10 +272,35 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
           AND old.worker_id=$4 AND old.requested_by=$2 AND old.profile_version=${grantProfile}
           AND old.browser_policy IS NOT NULL AND old.expected_dialog_heading=s.heading
           AND old.resume_version_id=s.version_id AND old.resume_revision=s.revision AND old.byte_length=s.file_size_bytes` : "";
+    // A lost archive breaks the normal source join. Only the exact previous
+    // ATS snapshot can reach the repair preflight. The original export ID may
+    // requeue only after this request has verified and published its bytes.
+    let missingSnapshot = "", restoredSnapshot = "";
+    if (recovery.reason === "approved_pdf_unavailable" && workerId && employerEnabled && eventActorType === "ae"
+        && !grantProfile && !pendingOnly && !atsOrigins && !requireLinkedInSubmission) {
+      restoredParameter = params.push(false);
+      missingSnapshot = `(NOT EXISTS (SELECT 1 FROM source) AND EXISTS (
+        SELECT FROM browser_worker_queue_jobs old JOIN application_resume_versions v ON v.id=old.resume_version_id
+        WHERE old.id=b.run_id AND old.worker_id=$4 AND old.application_id=a.id AND old.candidate_id=a.candidate_id
+          AND old.job_id=a.job_id AND old.job_url=${url} AND old.job_version=${snapshot.jobVersionForUrl(url)}
+          AND old.browser_policy=site.policy AND site.policy->>'kind'='ats_preparation'
+          AND old.expected_dialog_heading=${snapshot.dialogHeading}
+          ${routesEnabled ? `AND old.application_route_id=application_route.id
+          AND old.application_route_version=application_route.route_version
+          AND old.application_route_destination_url=${url}
+          AND old.application_route_posting_key=application_route.posting_key` : ""}
+          AND v.id=a.tailored_resume_version_id AND old.resume_revision=${snapshot.resumeVersion}
+          AND old.export_id::text=to_jsonb(v)->'release_receipt'->>'exportId'
+          AND old.content_sha256=to_jsonb(v)->'release_receipt'->>'pdfHash')) OR `;
+      restoredSnapshot = ` OR ($${restoredParameter}::boolean AND old.worker_id=$4 AND old.job_version=s.job_version
+        AND old.expected_dialog_heading=s.heading AND old.browser_policy->>'kind'='ats_preparation'
+        AND old.resume_version_id=s.version_id AND old.resume_revision=s.revision AND old.export_id=s.export_id
+        AND old.content_sha256=s.content_sha256 AND old.byte_length=s.file_size_bytes)`;
+    }
     recoveryGate = `WHEN NOT EXISTS (SELECT 1 FROM profiles p WHERE p.user_id=$2 AND p.is_active) THEN 'reviewer_unavailable'
       WHEN NOT EXISTS (SELECT 1 FROM (${currentAiBlockSql()}) b
       WHERE b.application_id=a.id AND b.run_id=${run}::uuid AND b.reason=${reason} AND (b.worker_id IS NULL OR b.worker_id=$4)
-      ${facts} AND (${grantProfile ? "" : "b.worker_id IS NULL OR "}EXISTS (SELECT 1 FROM browser_worker_queue_jobs old JOIN source s ON s.id=old.application_id
+      ${facts} AND (${grantProfile ? "" : "b.worker_id IS NULL OR "}${missingSnapshot}EXISTS (SELECT 1 FROM browser_worker_queue_jobs old JOIN source s ON s.id=old.application_id
         WHERE old.id=b.run_id AND old.candidate_id=s.candidate_id AND old.job_id=s.job_id AND old.job_url=s.url
           ${routesEnabled ? `AND old.application_route_id IS NOT DISTINCT FROM s.application_route_id
           AND old.application_route_version IS NOT DISTINCT FROM s.application_route_version
@@ -288,7 +312,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
           ${grant}
           AND (${reason}<>'employer_sign_in_required' OR (old.browser_policy IS NOT NULL AND old.browser_policy->>'kind' IS DISTINCT FROM 'linkedin_easy_apply'))
           AND (${reason}<>'linkedin_sign_in_required' OR old.browser_policy IS NULL OR old.browser_policy->>'kind'='linkedin_easy_apply')
-          AND CASE WHEN ${reason}='approved_pdf_unavailable' THEN old.export_id<>s.export_id
+          AND CASE WHEN ${reason}='approved_pdf_unavailable' THEN old.export_id<>s.export_id${restoredSnapshot}
             ELSE old.export_id=s.export_id AND old.content_sha256=s.content_sha256 END)))
       THEN 'staff_handoff_changed'`;
   }
@@ -296,7 +320,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   const atsScope = atsOrigins ? (employerEnabled
     ? `(site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($${params.push(atsOrigins)}::text[]))`
     : "FALSE") : null;
-  const statement = `WITH candidate_workers AS MATERIALIZED (
+  const decision = (forRecovery = false) => `WITH candidate_workers AS MATERIALIZED (
       SELECT w.id FROM applications a JOIN browser_worker_queue_workers w ON
         w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
       JOIN jobs j ON j.id=a.job_id ${routeJoin} ${siteJoin}
@@ -377,9 +401,38 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
           THEN CASE WHEN site.policy->>'kind'='linkedin_easy_apply' THEN 'linkedin_submit_worker_unavailable' ELSE 'employer_worker_unavailable' END` : ''}
         ${poolReset ? '' : `WHEN NOT EXISTS (SELECT 1 FROM candidate_workers) THEN 'candidate_profile_not_registered'
         WHEN (SELECT count(*) FROM candidate_workers)>1 THEN 'multiple_candidate_workers'`}
-        ELSE NULL END AS reason
+        ELSE NULL END AS reason${forRecovery && employerEnabled ? ", site.policy->>'kind'='ats_preparation' AS ats" : ""}
       FROM applications a LEFT JOIN candidates c ON c.id=a.candidate_id LEFT JOIN jobs j ON j.id=a.job_id ${routeJoin} ${siteJoin} WHERE a.id=$1
-    ), enqueued AS (
+    )`;
+  // An explicit single-ticket request may recover the exact approved bytes.
+  // Use the same eligibility decision before and after rendering. Background
+  // polling, batch resets and submission lanes must never initiate a repair.
+  let recoveryError: string | undefined;
+  if (employerEnabled && !pendingOnly && !bulkReset && !reset?.dispatching && !requireLinkedInSubmission &&
+      eventActorType === "ae" && !atsOrigins && (!recovery || recovery.reason === "approved_pdf_unavailable")) {
+    const recovered = await recoverMissingApprovedPdf({ decision: decision(true), params }).catch(() => {
+      console.warn("[AI Apply] Could not recover the approved PDF.");
+      return "unavailable" as const;
+    });
+    if (recovered !== "recovered") recoveryError = recoveryMessages[recovered];
+    else {
+      if (await isAiApplyPaused()) return { status: "routing_blocked", requestId: null, reason: "automation_paused" };
+      if (restoredParameter) params[restoredParameter - 1] = true;
+    }
+  }
+  const routedEvent = recordTicketEvents ? emitTicketEventFromRows("event_source", {
+    stage: "queued",
+    eventType: "ticket_routed",
+    actorType: isAutomaticRecovery ? "system" : "ae",
+    actorId: isAutomaticRecovery ? null : actor,
+    payload: { source: "ai_apply_queue" },
+  }, params.length + 1) : null;
+  if (routedEvent) params.push(...routedEvent.values);
+  const routedEventCte = routedEvent ? `, event_source AS (
+      SELECT source.id AS application_id, source.candidate_id, enqueued.id::text AS request_id
+        FROM source CROSS JOIN enqueued
+    )${routedEvent.sql}` : "";
+  const statement = `${decision()}, enqueued AS (
       INSERT INTO browser_worker_queue_jobs(application_id,candidate_id,job_id,worker_id,requested_by,idempotency_key,queue_lane,
         job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length${employerEnabled ? ",browser_policy" : ""}${grantProfile ? ",profile_version" : ""}${routesEnabled ? ",application_route_id,application_route_version,application_route_destination_url,application_route_posting_key" : ""})
       SELECT s.id,s.candidate_id,s.job_id,w.id,$2,$3,'ai_apply',s.url,s.heading,s.job_version,s.revision,s.export_id,s.version_id,
@@ -473,6 +526,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       (rows[0].status === "routing_blocked" || reset && (rows[0].requestId || rows[0].resetEventId))) {
     await deliverAiApplyStaffNotices({applications:[applicationId]});
   }
+  if (rows[0].reason === "approved_pdf_unavailable" && recoveryError) return { ...rows[0], error: recoveryError };
   return rows[0];
 }
 

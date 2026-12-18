@@ -1,5 +1,11 @@
 # AI Auto Apply context
 
+## Exact PDF recovery and form routing (18 December 2026)
+
+Staff can retry a single ticket with an unavailable PDF. Recovery checks the selected approved version, completed workflow, evidence, review, original export ID and released PDF checksum. Only identical bytes may be staged under that export. A changed selection, conflicting receipt, stale retry or unverified file stays blocked. Review and application content remain unchanged. The ordinary routing checks still apply after recovery.
+
+Preparation may supply an independently verifiable same-posting URL on Greenhouse or Lever. This leaves the saved link intact. The navigator and portal case endpoints authenticate machine requests with the worker and active lease. Discovery without an approved profile does not authorize form entry. Final submission stays manual.
+
 ## Reset after a second review (17 December 2026)
 
 If an ATS preparation attempt stopped for missing required answers and a later review replaced its queue entry, open **Application Queue → Retry AI Auto Apply → Reset**. After the two-minute answer check, staff can request one fresh preparation using the first eligible PC. An ordinary pending review, active lease, manual takeover or submission does not qualify. The ticket, candidate and job must still match.

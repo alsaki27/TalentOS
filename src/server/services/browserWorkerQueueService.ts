@@ -13,6 +13,7 @@ import { aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection";
 import { PUBLIC_PREPARATION } from "@/lib/publicPosting";
+import { verifiedFormRoute } from "./verifiedFormRoute";
 import { publicPreparationEnabled, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
   LINKEDIN_ORIGIN, pinnedJobUrlSql, type BrowserSubmissionPolicy } from "./browserWorkerEmployerPolicy";
 import { downloadResumeFile } from "@/lib/resumeStorage";
@@ -677,8 +678,15 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
       !!currentBrowserPolicy(job.browser_policy, job.job_url),
     paused: aiPaused,
   });
+  const preparationPortal = job.browser_policy && "kind" in job.browser_policy &&
+    job.browser_policy.kind === "ats_preparation" ? job.browser_policy.portal : undefined;
+  const formUrl = atsOnly && preparationPortal && !portalProfile && !job.applicationRoute &&
+    job.queue_lane === "ai_apply" && verifiedFormRoute(job.job_url, preparationPortal, atsOrigins);
   return {
     ...navigator,
+    ...(formUrl && { preparationFormUrl: formUrl }),
+    ...(preparationPortal === "public" &&
+      !portalPlaybooksEnabled() && { portalCaseReporting: false }),
     requestId: job.id, attempt: job.attempt, leaseToken,
     leaseExpiresAt: new Date(job.lease_expires_at).toISOString(), jobUrl: job.job_url,
     ...(job.applicationRoute ? { applicationRoute: job.applicationRoute } : {}),
