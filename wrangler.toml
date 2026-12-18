@@ -11,9 +11,16 @@ compatibility_flags = ["nodejs_compat"]
 # Workers + Assets: host static frontend files
 assets = { directory = ".open-next/assets", binding = "ASSETS" }
 
+[browser]
+binding = "RESUME_BROWSER"
+
+[[r2_buckets]]
+binding = "RESUME_PDF_STAGING"
+bucket_name = "talentos-approved-resume-pdfs"
+
 [vars]
 TALENTOS_BASE_URL = "https://talent.skarion.com"
-TEAM_ACTIVITY_REPORT_RECIPIENTS = "info@skarion.com,shohanhyder@gmail.com"
+TEAM_ACTIVITY_REPORT_RECIPIENTS = "info@skarion.com,shohanhyder@gmail.com,akash@skarion.com"
 STAFF_GOOGLE_AUTH_ENABLED = "true"
 CANDIDATE_GOOGLE_AUTH_ENABLED = "true"
 CANDIDATE_MFA_ENABLED = "true"
@@ -25,6 +32,22 @@ GMAIL_SHARED_EMAIL = "mail.skarion@gmail.com"
 BASE_RESUME_KEYWORD_AGENT_ENABLED = "true"
 CANDIDATE_JOB_MATCHER_ENABLED = "true"
 CANDIDATE_JOB_MATCHER_MODE = "dry_run"
+EASY_APPLY_TAGS_ENABLED = "true"
+EASY_APPLY_RECHECKS_ENABLED = "true"
+EASY_APPLY_RECHECK_ALLOWED_ORIGINS = "https://www.linkedin.com,https://www.indeed.com,https://indeed.com,https://ca.indeed.com,https://www.glassdoor.com,https://glassdoor.com,https://www.simplyhired.com,https://simplyhired.com"
+# AI Apply automation ceilings. Each value only ALLOWS its automation; every
+# automation stays off until an admin turns on its switch in /automation
+# (automation_controls, all seeded off). Turning a value here to "false" is
+# the hard kill switch. Employer origins are exact; add Workday tenants per pilot.
+AI_APPLY_TICKET_EVENTS_ENABLED = "true"
+AI_APPLY_AGENTS_ENABLED = "true"
+AE_LIVE_HANDOFF_ENABLED = "true"
+AI_APPLY_ATS_PREPARATION_ENABLED = "true"
+AI_APPLY_PUBLIC_HTTPS_PREPARATION = "true"
+AI_APPLY_ATS_PREPARATION_SITES = '[{"origin":"https://boards.greenhouse.io","portal":"greenhouse"},{"origin":"https://job-boards.greenhouse.io","portal":"greenhouse"},{"origin":"https://jobs.lever.co","portal":"lever"},{"origin":"https://jobs.ashbyhq.com","portal":"ashby"},{"origin":"https://www.linkedin.com","portal":"linkedin"}]'
+ACCOUNT_RECOVERY_ENABLED = "true"
+ACCOUNT_RECOVERY_ORIGINS = "https://boards.greenhouse.io,https://job-boards.greenhouse.io,https://jobs.lever.co,https://jobs.ashbyhq.com"
+AI_APPLY_PILOT_SOURCE = "database"
 
 # CPU-time budget for this Worker. This is actual JS compute time only -
 # time spent awaiting a fetch() to an upstream API (Gemini/Vertex, Neon,
@@ -45,6 +68,12 @@ CANDIDATE_JOB_MATCHER_MODE = "dry_run"
 # low tens-of-milliseconds even for a large resume, not seconds) without
 # reaching for the 300_000ms (5min) max, which would mask genuinely
 # runaway code for minutes before Cloudflare ever intervened.
+[define]
+# Build-time approval for verified suggestions. The runtime pause always wins.
+TALENTOS_MATCHING_POLICY = '"suggest-3x5"'
+# Restrict the dispatcher independently of each agent's saved mode.
+TALENTOS_OUTBOX_POLICY = '"answers"'
+
 [limits]
 cpu_ms = 30_000
 

@@ -1,0 +1,3 @@
+# Design
+
+Use actual information_schema before queries. Reuse exact pure canonical SOURCE_JOINS/READY strings with EXISTS so exports cannot multiply applications. Separate stage readiness, structural READY/PDF, URL shape and unverified configured dispatch/pilot eligibility. Use original effective URLs with mutually exclusive CASE buckets; return only aggregate counts.90-day and all-time cohorts have separate read-only snapshots and timestamps. Statement limits and existing TLS certificate pin apply. Do not pretend to retroactively identify old W8's extra/missing row. Zero technical supply is evidence for OD-13, not a pilot decision.

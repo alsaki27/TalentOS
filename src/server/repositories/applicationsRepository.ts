@@ -1,9 +1,25 @@
 // src/server/repositories/applicationsRepository.ts
 // Data-access abstraction for the applications table.
 
-import { query, queryOne, execute } from "@/server/db/neon";
+import { parseQueueSort, type QueueSort } from "@/lib/applicationQueueFilters";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
+import { recoverableStudioPdfSql } from "@/server/services/approvedStudioPdfRecovery";
+import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyLatestActivityAt, aiApplyOwnsTicket, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
+import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
+import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { aiApplyJobSourceSql, aiApplyQueueFilterSql } from "./aiApplyQueueFiltersSql";
+import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
+import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
+import { approvedPdfArchiveSql } from "./applicationResumeExportsRepository";
+import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
+import { query, queryOne, execute, sql } from "@/server/db/neon";
+import { APPLICATION_QUEUE_EXCLUDED_STAGES, APPLICATION_QUEUE_LIFECYCLE_SQL, APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "./applicationQueueScope";
+import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "@/server/services/aiApplyAgents/ticketEvents";
 
-export type ApplicationSourceType = "base_resume" | "original_resume" | "blank" | "manual" | "email_confirmation" | null;
+export { APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "./applicationQueueScope";
+
+export type ApplicationSourceType = "base_resume" | "original_resume" | "blank" | "manual" | "email_confirmation" | "custom_interview" | null;
 
 export interface ApplicationRow {
   id: string;
@@ -43,6 +59,11 @@ export interface ApplicationRow {
   updated_at: string | null;
   created_by: string | null;
   ae_stage: string;
+  application_stage?: string | null;
+  application_stage_changed_at?: string | null;
+  application_stage_changed_by_user_id?: string | null;
+  application_stage_changed_by_name?: string | null;
+  ae_review_pending_since?: string | null;
   ae_stage_updated_at: string | null;
   ae_stage_updated_by_user_id: string | null;
   ae_stage_updated_by_name: string | null;
@@ -53,6 +74,16 @@ export interface ApplicationRow {
   ae_applied_by_name: string | null;
   ae_applied_at: string | null;
   resume_generation_status?: string | null;
+  resume_qc_status?: "qualified" | "doubt" | "unqualified" | null;
+  resume_qc_changed_at?: string | null;
+  resume_qc_changed_by_name?: string | null;
+  resume_qc_eligible?: boolean;
+  resume_qc_has_notes?: boolean;
+  resume_approval_required?: boolean;
+  approved_resume_export_id?: string | null;
+  approved_resume_archive_pending?: boolean;
+  pdf_refresh_state?: string | null;
+  pdf_refresh_error?: string | null;
 }
 
 export interface ApplicationEventRow {
@@ -95,6 +126,11 @@ export interface CreateApplicationInput {
 
 export interface UpdateApplicationInput {
   status?: string;
+  application_stage?: string | null;
+  application_stage_changed_at?: string | null;
+  application_stage_changed_by_user_id?: string | null;
+  application_stage_changed_by_name?: string | null;
+  updated_at?: string | null;
   applied_at?: string | null;
   notes?: string | null;
   resume_url?: string | null;
@@ -136,6 +172,8 @@ export interface UpdateApplicationInput {
 }
 
 export interface ListApplicationsQuery {
+  applicationId?: string;
+  aiApplyFilters?: AiApplyQueueFilters;
   page?: number;
   pageSize?: number;
   search?: string;
@@ -145,22 +183,28 @@ export interface ListApplicationsQuery {
   priority?: string;
   review?: string;
   fitScoreBand?: string;
-  view?: "all" | "mine" | "ae_review" | "ae_application" | "failed";
+  view?: string;
   userId?: string;
   userEmail?: string | null;
   userDisplayName?: string | null;
   userRole?: string;
-  /** Statuses to hide from the queue. Defaults to DEFAULT_EXCLUDED_STATUSES
+  /** Statuses to hide from the queue. Defaults to APPLICATION_QUEUE_EXCLUDED_STAGES
    *  (the terminal/archived ones). Pass [] to show every status - the
    *  caller does this whenever the AE has already narrowed results with an
    *  explicit Status or Stage selection, so that choice is always honored
    *  in full instead of being silently filtered further. */
   excludeStatuses?: string[];
-  timeWindowHours?: number | null;
-  sort?: "due" | "final_score" | "average_score";
+  timeWindowMinutes?: number | null;
+  sort?: QueueSort;
   sortDirection?: "asc" | "desc";
   /** Filters on jobs.work_mode: "remote" | "hybrid" | "onsite". Empty/omitted = no filter. */
   workMode?: string;
+  /** Filter by canonical listing/destination platform; __unknown__ selects legacy null rows. */
+  platform?: string;
+  routeStatus?: string;
+  destinationPlatform?: string;
+  /** Resume-QC filter, scoped to applications currently in AI or AE review. */
+  qcStatus?: string;
 }
 
 export interface PaginatedApplicationsResult {
@@ -289,13 +333,43 @@ export async function createApplications(
   return query<ApplicationRow>(sql, values);
 }
 
-/**
- * Update an application by ID.
- */
-export async function updateApplication(
+export class ApplicationStageChangedError extends Error {}
+
+const activeAiApplyMessage = "Check this ticket’s AI Apply activity before marking it applied. The worker owns the ticket or its submission needs reconciliation.";
+
+export async function assertManualApplyAvailable(id: string) {
+  if (isAiApplyQueueEnabled() && await queryOne(`SELECT id FROM applications WHERE id=$1 AND (${manualApplyBlocked()})`,[id])) {
+    throw new ApplicationStageChangedError(activeAiApplyMessage);
+  }
+}
+
+type ApplicationUpdateGuard = {
+  stage: string | null;
+  reviewStatus: string | null;
+  approvedPdf?: { versionId: string; revision: string; hash: string };
+};
+
+export const APPROVED_RESUME_PDF_JOIN = `LEFT JOIN application_resume_exports approved_pdf
+  ON approved_pdf.id::text = to_jsonb(rv)->'release_receipt'->>'exportId'
+  AND approved_pdf.content_sha256 = to_jsonb(rv)->'release_receipt'->>'pdfHash'
+  AND approved_pdf.application_id = a.id AND approved_pdf.resume_version_id = rv.id
+  AND approved_pdf.status = 'created' AND approved_pdf.export_type = 'pdf'
+  AND (${approvedPdfArchiveSql("approved_pdf")} OR ${recoverableStudioPdfSql("approved_pdf", "rv")})
+  AND rv.status = 'approved' AND rv.workflow_id = a.ai_workflow_id`;
+
+export const APPROVED_RESUME_PDF_COLUMNS = `
+  CASE WHEN approved_pdf.id IS NULL THEN to_jsonb(rv)->>'pdf_refresh_state' END AS pdf_refresh_state,
+  CASE WHEN approved_pdf.id IS NULL THEN to_jsonb(rv)->>'pdf_refresh_error' END AS pdf_refresh_error,
+  approved_pdf.id::text AS approved_resume_export_id,
+  to_jsonb(approved_pdf)->>'pdf_archive_state' AS approved_resume_archive_state,
+  (approved_pdf.storage_provider = 'approved_pdf_staging') AS approved_resume_archive_pending`;
+
+export function applicationUpdateStatement(
   id: string,
-  input: UpdateApplicationInput
-): Promise<ApplicationRow> {
+  input: UpdateApplicationInput,
+  expected?: ApplicationUpdateGuard,
+  recordTicketEvents = false,
+) {
   const updates: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
     if (value !== undefined) updates[key] = value;
@@ -308,8 +382,73 @@ export async function updateApplication(
   const setClause = keys.map((k, i) => `${k} = $${i + 1}`).join(", ");
   const values = keys.map((k) => updates[k]) as (string | number | boolean | null | Date | object)[];
   values.push(id);
-  const sql = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1} RETURNING *`;
-  const result = await queryOne<ApplicationRow>(sql, values);
+  const guard = expected
+    ? ` AND COALESCE(application_stage, ae_stage) IS NOT DISTINCT FROM $${keys.length + 2}
+        AND applied_at IS NULL AND review_status IS NOT DISTINCT FROM $${keys.length + 3}`
+    : "";
+  if (expected) values.push(expected.stage, expected.reviewStatus);
+  const pdf = expected?.approvedPdf;
+  const pdfGuard = pdf ? ` AND EXISTS (
+    SELECT 1 FROM application_resume_versions v WHERE v.id = $${keys.length + 4}
+      AND v.id = applications.tailored_resume_version_id AND v.workflow_id = applications.ai_workflow_id
+      AND v.status = 'approved' AND v.release_receipt->>'revision' = $${keys.length + 5}
+      AND v.release_receipt->>'pdfHash' = $${keys.length + 6}
+  )` : "";
+  if (pdf) values.push(pdf.versionId, pdf.revision, pdf.hash);
+  const protectAi = isAiApplyQueueEnabled() && (updates.ae_stage === "applied" || updates.status === "applied");
+  const write = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1}${guard}${pdfGuard}${protectAi ? ` AND NOT (${manualApplyBlocked()})` : ""}`;
+  // Also covers the evidence-PDF release transaction and the manager-review path.
+  const reviewActor = input.ae_reviewed_by_user_id ?? (input.review_status === "approved" ? input.reviewed_by_user_id : null);
+  if (reviewActor && isAiApplyQueueEnabled()) {
+    values.push(reviewActor);
+    const reviewActorParam = values.length;
+    const eventCtes = recordTicketEvents ? emitTicketEventFromRows("event_source", {
+      stage: "ready_for_application",
+      eventType: "review_ready",
+      actorType: "ae",
+      actorId: reviewActor,
+    }, values.length + 1) : null;
+    if (eventCtes) values.push(...eventCtes.values);
+    return { statement: `WITH previous AS MATERIALIZED (
+      SELECT id,COALESCE(application_stage,ae_stage) AS stage,review_status FROM applications WHERE id=$${keys.length + 1} FOR UPDATE
+    ), changed AS (${write} AND EXISTS (SELECT 1 FROM previous) RETURNING *), handoff AS (
+      INSERT INTO browser_worker_queue_handoffs(application_id, requested_by)
+      SELECT changed.id, $${reviewActorParam}::uuid FROM changed JOIN previous ON previous.id=changed.id
+      WHERE COALESCE(application_stage,ae_stage)='ready_for_application'
+        AND ${aiApplyEnrollmentSql("changed")}
+        AND NOT (${aiApplyManualTakeoverSql("changed")})
+        AND (previous.stage IS DISTINCT FROM 'ready_for_application' OR previous.review_status IS DISTINCT FROM changed.review_status)
+        AND applied_at IS NULL AND ae_applied_at IS NULL AND changed.review_status IN ('approved','not_required')
+        AND COALESCE(source_type,'') <> 'custom_interview'
+      ON CONFLICT(application_id) DO UPDATE SET requested_by=EXCLUDED.requested_by, created_at=now(),reason='review_handoff_pending'
+      ${eventCtes ? "RETURNING application_id" : ""}
+    )${eventCtes ? `, event_source AS (
+      SELECT changed.id AS application_id, changed.candidate_id, NULL::text AS request_id
+        FROM changed JOIN handoff ON handoff.application_id=changed.id
+    )${eventCtes.sql}` : ""}
+    SELECT * FROM changed`, values };
+  }
+  return { statement: write + " RETURNING *", values };
+}
+
+/** Update an application by ID, optionally requiring an unchanged handoff. */
+export async function updateApplication(id: string, input: UpdateApplicationInput, expected?: ApplicationUpdateGuard): Promise<ApplicationRow> {
+  const recordTicketEvents = await isTicketEventRecordingAvailable();
+  const { statement, values } = applicationUpdateStatement(id, input, expected, recordTicketEvents);
+  let result: ApplicationRow | null;
+  if (isAiApplyQueueEnabled() && (input.ae_stage === "applied" || input.status === "applied")) {
+    const connection = sql();
+    const [, held, rows] = await connection.transaction<ApplicationRow[]>([
+      connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE",[id]),
+      connection.query(`SELECT id FROM applications WHERE id=$1 AND (${manualApplyBlocked()})`,[id]),
+      connection.query(statement, values),
+    ]);
+    if (held.length) throw new ApplicationStageChangedError(activeAiApplyMessage);
+    result = rows[0] ?? null;
+  } else {
+    result = await queryOne<ApplicationRow>(statement, values);
+  }
+  if (!result && expected) throw new ApplicationStageChangedError("The application or its review changed. Reload the queue and try again.");
   if (!result) throw new Error("Update failed");
   return result;
 }
@@ -471,18 +610,6 @@ export async function findExistingCandidateIdsForJob(
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 50;
 
-// The Application Queue previously showed a ticket only when `status` was
-// exactly one of assigned/stacked/in_progress (an allowlist) - written
-// before the AI email-triage pipeline started writing interview/offer/
-// replied/rejected directly onto `status` (see applyEmailStageDecision in
-// gmailSyncService.ts). Any ticket the AI moved to one of those newer
-// statuses silently vanished from the queue even though it was still
-// active, unresolved work - confirmed live: 85 tickets sitting at
-// ae_stage='in_ai_pipeline' with status IN ('interview','replied') were
-// invisible regardless of any filter selection. Flipped to a denylist of
-// the genuinely terminal/archived statuses instead, so every other status
-// - old or new - stays visible by default.
-const DEFAULT_EXCLUDED_STATUSES = ["applied", "rejected", "withdrawn"];
 const MAX_PAGE_SIZE = 200;
 
 /**
@@ -566,65 +693,193 @@ export async function listApplicationQueue(
     idSearchNumber = parseInt(rawSearch, 10);
     idSearchKind = "any";
   }
-  const requestedStage = queryParams.stage || "";
-  const aeStageFilter = new Set([
-    "in_ai_pipeline",
-    "ready_for_review",
-    "ready_for_application",
-    "applied",
-  ]).has(requestedStage) ? requestedStage : "";
-  const statusStageFilter = new Set([
-    "replied",
-    "interview",
-    "offer",
-    "rejected",
-    "withdrawn",
-  ]).has(requestedStage) ? requestedStage : "";
-  const owner = queryParams.owner || "";
-  const priority = queryParams.priority || "";
-  const review = queryParams.review || "";
-  const view = queryParams.view || "all";
-  const workMode = queryParams.workMode || "";
+  if (idSearchNumber !== null && !Number.isSafeInteger(idSearchNumber)) idSearchNumber = -1;
+  const requestedStage = queryParams.stage === "replied" ? "screening" : queryParams.stage || "";
+  const aeStageFilter = ["in_ai_pipeline", "ready_for_review", "ready_for_application", "applied"].includes(requestedStage)
+    ? requestedStage : "";
+  const lifecycleStageFilter = ["screening", "interview", "offer", "rejected", "withdrawn"].includes(requestedStage)
+    ? requestedStage : "";
   const requestedFitScoreBand = queryParams.fitScoreBand || "";
-  const fitScoreBand = QUALIFICATION_FIT_SCORE_BANDS.has(requestedFitScoreBand)
-    ? requestedFitScoreBand
-    : "";
-
-  const offset = (page - 1) * pageSize;
-  const searchParam = `%${search}%`;
-  const excludeStatuses = queryParams.excludeStatuses ?? DEFAULT_EXCLUDED_STATUSES;
-  const timeWindowHours = queryParams.timeWindowHours ?? null;
+  const fitScoreBand = QUALIFICATION_FIT_SCORE_BANDS.has(requestedFitScoreBand) ? requestedFitScoreBand : "";
   const fitScorePredicate = qualificationFitScoreBandPredicate(fitScoreBand);
-  const fitScoreFilterSql = fitScorePredicate ? `AND (${fitScorePredicate})` : "";
-  const fitScoreArtifactJoin = fitScoreBand ? `
+  const requestedQcStatus = queryParams.qcStatus || "";
+  const qcStatus = ["not_checked", "qualified", "doubt", "unqualified"].includes(requestedQcStatus)
+    ? requestedQcStatus
+    : "";
+  const fitScoreJoin = `
     LEFT JOIN LATERAL (
       SELECT data FROM application_ai_artifacts
       WHERE workflow_id = w.id AND automation_id = 'application_qualification_fit'
-      ORDER BY created_at DESC LIMIT 1
+      ORDER BY created_at DESC, id DESC LIMIT 1
     ) qf ON true
-  ` : "";
-  const sort = queryParams.sort === "final_score" || queryParams.sort === "average_score"
-    ? queryParams.sort
-    : "due";
+  `;
+  const sort = parseQueueSort(queryParams.sort);
   const sortDirection = queryParams.sortDirection === "asc" ? "ASC" : "DESC";
-  // Keep the original due-date ordering as the default. Score ordering is
-  // deliberately whitelisted before it is interpolated into SQL.
-  const orderBy = sort === "final_score"
-    ? `workflow_score ${sortDirection} NULLS LAST, a.assignment_due_at ASC NULLS LAST, a.applied_at DESC`
-    : sort === "average_score"
-      ? `average_score ${sortDirection} NULLS LAST, a.assignment_due_at ASC NULLS LAST, a.applied_at DESC`
-      : "a.assignment_due_at ASC NULLS LAST, a.applied_at DESC";
-  const today = new Date().toISOString().slice(0, 10);
+  // Email/status updates may advance the canonical stage without updating
+  // legacy ae_stage. Those tickets are no longer waiting for AE review.
+  const effectiveStage = "COALESCE(a.application_stage, a.ae_stage)";
+  const dueOrder = "a.assignment_due_at ASC NULLS LAST, a.applied_at DESC NULLS LAST, a.id ASC";
+  const orderBy = {
+    ae_review_pending_newest: `CASE WHEN ${effectiveStage} = 'ready_for_review' THEN 0 ELSE 1 END,
+      review_entry.pending_since DESC NULLS LAST, ${dueOrder}`,
+    ae_review_pending: `CASE WHEN ${effectiveStage} = 'ready_for_review' THEN 0 ELSE 1 END,
+      review_entry.pending_since ASC NULLS LAST, ${dueOrder}`,
+    due: dueOrder,
+    final_score: `workflow_score ${sortDirection} NULLS LAST, ${dueOrder}`,
+    average_score: `average_score ${sortDirection} NULLS LAST, ${dueOrder}`,
+  }[sort];
+  const now = new Date();
+  const minutes = queryParams.timeWindowMinutes;
+  const activityCutoff = minutes && minutes > 0 && minutes <= 10080
+    ? new Date(now.getTime() - minutes * 60_000).toISOString()
+    : null;
+  const lifecycleStage = APPLICATION_QUEUE_LIFECYCLE_SQL;
+  const aiEnabled = isAiApplyQueueEnabled();
+  const aiView = ["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy"].includes(queryParams.view ?? "");
+  const easyApplyCheck = easyApplyProjectionSql();
+  const excludeStatuses = queryParams.excludeStatuses ?? (
+    aiView || lifecycleStageFilter || aeStageFilter === "applied" ? [] : APPLICATION_QUEUE_EXCLUDED_STAGES
+  );
+  const params = [
+    excludeStatuses, search, `%${search}%`, queryParams.owner || "", queryParams.priority || "", queryParams.review || "",
+    queryParams.candidateId || "", aeStageFilter, idSearchNumber, idSearchKind, lifecycleStageFilter,
+    queryParams.workMode || "", activityCutoff, queryParams.userId || null, now.toISOString().slice(0, 10),
+  ];
+
+  // Share filter predicates between the paginated rows and the counters.
+  if (qcStatus && qcStatus !== "not_checked") params.push(qcStatus);
+  const ticketFilter = queryParams.applicationId
+    ? `AND a.id = $${params.push(queryParams.applicationId)}::uuid`
+    : "";
+  const platformFilterParam = aiEnabled && aiView || !queryParams.platform ? null : params.push(queryParams.platform);
+  const listingPlatform = jobApplicationRoutesEnabled() ? "j.listing_platform_id" : "(to_jsonb(j)->>'listing_platform_id')";
+  const applicationPlatform = jobApplicationRoutesEnabled() ? "j.application_platform_id" : "(to_jsonb(j)->>'application_platform_id')";
+  const platformFilter = platformFilterParam === null ? "" : `AND (
+    ($${platformFilterParam} = '__unknown__' AND ${listingPlatform} IS NULL AND ${applicationPlatform} IS NULL) OR
+    (${listingPlatform} = $${platformFilterParam} OR ${applicationPlatform} = $${platformFilterParam}))`;
+  const routeProjection = jobApplicationRouteProjectionSql("j");
+  const routeFilters: string[] = [];
+  if (queryParams.routeStatus) {
+    if (!jobApplicationRoutesEnabled()) routeFilters.push("FALSE");
+    else if (queryParams.routeStatus === "closed") routeFilters.push(`(${routeProjection}->>'routeKind')='closed'`);
+    else if (queryParams.routeStatus === "unknown") routeFilters.push(`(${routeProjection}->>'routeKind')='unknown'`);
+    else routeFilters.push(`(${routeProjection}->>'destinationStatus')=$${params.push(queryParams.routeStatus)}::text`);
+  }
+  if (queryParams.destinationPlatform) {
+    if (!jobApplicationRoutesEnabled()) routeFilters.push(queryParams.destinationPlatform === "__unknown__" ? "TRUE" : "FALSE");
+    else if (queryParams.destinationPlatform === "__unknown__") routeFilters.push(`(${routeProjection}->>'destinationPlatform') IS NULL`);
+    else routeFilters.push(`(${routeProjection}->>'destinationPlatform')=$${params.push(queryParams.destinationPlatform)}::text`);
+  }
+  const routeFilter = routeFilters.length ? `AND (${routeFilters.join(" AND ")})` : "";
+  const aiApplyFilter = aiEnabled && aiView && queryParams.aiApplyFilters
+    ? aiApplyQueueFilterSql(queryParams.aiApplyFilters, params) : "";
+  // The selected view determines which event the Activity window measures.
+  const fromJoins = `
+    FROM applications a
+    LEFT JOIN candidates c ON a.candidate_id = c.id
+    LEFT JOIN jobs j ON a.job_id = j.id
+    CROSS JOIN (SELECT $13::timestamptz AS cutoff, $14::text AS viewer, $15::date AS today) settings
+    LEFT JOIN LATERAL (
+      SELECT id, status, current_stage, updated_at FROM application_ai_workflows
+      WHERE application_id = a.id AND status IN ('queued','running','waiting','completed','failed')
+      ORDER BY created_at DESC, id DESC LIMIT 1
+    ) w ON true
+    LEFT JOIN LATERAL (
+      SELECT COALESCE(
+        (SELECT h.changed_at FROM application_stage_history h
+         WHERE h.application_id = a.id AND h.to_stage = 'ready_for_review'
+           AND h.from_stage IS DISTINCT FROM h.to_stage
+         ORDER BY h.changed_at DESC LIMIT 1),
+        a.ae_stage_updated_at,
+        CASE WHEN a.application_stage = 'ready_for_review' THEN a.application_stage_changed_at END,
+        a.created_at
+      ) AS pending_since
+      WHERE ${effectiveStage} = 'ready_for_review'
+    ) review_entry ON true
+    LEFT JOIN application_resume_qc rq ON rq.application_id = a.id
+    ${aiEnabled ? aiApplyStateJoins(await answerChecksEnabled()) : ""}
+  `;
+  const commonWhere = `
+    ${APPLICATION_QUEUE_TICKET_SOURCE_SQL}
+    ${ticketFilter}
+    ${aiApplyFilter}
+    ${platformFilter}
+    ${routeFilter}
+    ${aiEnabled ? aiView ? "AND ai_state.status IS NOT NULL" : `AND NOT (${aiApplyOwnsTicket})` : aiView ? "AND FALSE" : ""}
+    AND
+    (NOT (${lifecycleStage} = ANY($1))${aiEnabled && !aiView ?
+      " OR ai_state.status IN ('submission_unknown','receipt_sync_pending')" : ""})
+    AND (($2 = '' AND $9::bigint IS NULL)
+      OR ($2 <> '' AND (c.name ILIKE $3 OR j.title ILIKE $3 OR j.company ILIKE $3 OR j.location ILIKE $3))
+      OR ($9::bigint IS NOT NULL AND (
+        ($10 = 'any' AND (a.app_number = $9 OR c.candidate_number = $9 OR j.job_number = $9))
+        OR ($10 = 'app' AND a.app_number = $9)
+        OR ($10 = 'candidate' AND c.candidate_number = $9)
+        OR ($10 = 'job' AND j.job_number = $9)
+      )))
+    AND ($4 = '' OR COALESCE(a.assigned_to_user_id::text, a.assigned_to) = $4)
+    AND ($5 = '' OR a.priority = $5)
+    AND ($6 = '' OR a.review_status = $6)
+    AND ($7 = '' OR a.candidate_id::text = $7)
+    AND ($8 = '' OR ${effectiveStage} = $8)
+    AND ($11 = '' OR ${lifecycleStage} = $11)
+    AND ($12 = '' OR j.work_mode = $12)
+    ${qcStatus ? `AND ${effectiveStage} IN ('in_ai_pipeline', 'ready_for_review', 'ready_for_application') AND ${qcStatus === "not_checked" ? "rq.application_id IS NULL" : "rq.status = $16"}` : ""}
+    ${fitScorePredicate ? `AND (${fitScorePredicate})` : ""}
+  `;
+  const activity = (timestamp: string) => `(settings.cutoff IS NULL OR ${timestamp} >= settings.cutoff)`;
+  const reviewActivity = activity("review_entry.pending_since");
+  const defaultActivity = aeStageFilter === "ready_for_review" ? reviewActivity : activity("a.created_at");
+  const viewPredicates = {
+    ai_apply: aiEnabled ? aiApplyOwnsTicket : "FALSE",
+    ai_apply_history: aiEnabled ? aiApplyHistoryVisible : "FALSE",
+    ai_apply_attention: aiEnabled ? aiApplyNeedsAttention : "FALSE",
+    ai_apply_easy: aiEnabled && queryParams.view === "ai_apply_easy"
+      ? `(${easyApplyCheck}->>'mode') = 'native'`
+      : "FALSE",
+    all: defaultActivity,
+    mine: `${defaultActivity} AND COALESCE(a.assigned_to_user_id::text, a.assigned_to) = settings.viewer`,
+    ae_review: `${reviewActivity} AND ${effectiveStage} = 'ready_for_review'`,
+    ae_application: `${defaultActivity} AND ${effectiveStage} = 'ready_for_application'`,
+    workflow: `${defaultActivity} AND ${effectiveStage} = 'in_ai_pipeline'`,
+    failed: `${activity("w.updated_at")} AND w.status = 'failed'`,
+    overdue: `${defaultActivity} AND a.assignment_due_at <= settings.today`,
+    review: `${defaultActivity} AND a.review_status = 'pending'`,
+  };
+  const requestedView = queryParams.view || "all";
+  const view = Object.prototype.hasOwnProperty.call(viewPredicates, requestedView)
+    ? requestedView as keyof typeof viewPredicates
+    : "all";
+  const offsetParam = params.length + 1;
+  const pageSizeParam = params.length + 2;
 
   const dataSql = `
-    SELECT a.id, a.app_number, a.status, a.assigned_by, a.assigned_to, a.assigned_by_user_id, a.assigned_to_user_id,
+    SELECT a.id, a.candidate_id, a.app_number, a.status, a.assigned_by, a.assigned_to, a.assigned_by_user_id, a.assigned_to_user_id,
+      ${aiEnabled ? aiApplyDetails : "NULL::jsonb"} AS ai_apply,
       a.assignment_note, a.assignment_due_at, a.priority, a.review_status, a.review_note, a.reviewed_at,
       a.next_action, a.notes, a.applied_at, a.proof_url, a.proof_filename, a.proof_uploaded_at, a.source_type,
-      a.ae_stage, a.ae_stage_updated_at, a.ae_stage_updated_by_user_id, a.ae_stage_updated_by_name,
+      a.ae_stage, ${effectiveStage} AS effective_application_stage, a.ae_stage_updated_at, a.ae_stage_updated_by_user_id, a.ae_stage_updated_by_name,
+      rq.status AS resume_qc_status, rq.changed_at AS resume_qc_changed_at,
+      rq.changed_by_name AS resume_qc_changed_by_name,
+      (${effectiveStage} IN ('in_ai_pipeline', 'ready_for_review', 'ready_for_application')) AS resume_qc_eligible,
+      EXISTS (SELECT 1 FROM application_resume_qc_notes rqn WHERE rqn.application_id = a.id) AS resume_qc_has_notes,
+      CASE WHEN ${effectiveStage} = 'ready_for_application' AND a.applied_at IS NULL THEN
+        EXISTS (SELECT 1 FROM application_ai_workflows release_workflow
+          WHERE release_workflow.id = a.ai_workflow_id
+            AND release_workflow.config_snapshot->>'pipelineVariant' = '${RESUME_EVIDENCE_VARIANT}')
+        AND NOT EXISTS (SELECT 1 FROM application_resume_exports x
+          WHERE rv.workflow_id = a.ai_workflow_id AND rv.status = 'approved'
+            AND x.application_id = a.id AND x.resume_version_id = rv.id
+            AND x.export_type = 'pdf' AND x.status = 'created'
+            AND x.id::text = to_jsonb(rv)->'release_receipt'->>'exportId'
+            AND x.content_sha256 = to_jsonb(rv)->'release_receipt'->>'pdfHash')
+        ELSE FALSE END AS resume_approval_required,
+      ${APPROVED_RESUME_PDF_COLUMNS},
+      review_entry.pending_since as ae_review_pending_since,
       a.ae_reviewed_by_user_id, a.ae_reviewed_by_name, a.ae_reviewed_at,
       a.ae_applied_by_user_id, a.ae_applied_by_name, a.ae_applied_at,
-      jsonb_build_object('id', c.id, 'name', c.name, 'email', c.email, 'phone', c.phone, 'resume_url', c.resume_url, 'resume_filename', c.resume_filename, 'candidate_number', c.candidate_number, 'avatar_url', c.avatar_url) as candidates,
-      jsonb_build_object('id', j.id, 'title', j.title, 'company', j.company, 'location', j.location, 'source_url', j.source_url, 'job_category', j.job_category, 'category_relevance_score', j.category_relevance_score, 'job_number', j.job_number, 'eligibility_restricted', j.eligibility_restricted, 'requires_citizenship', j.requires_citizenship, 'citizenship_countries', j.citizenship_countries, 'export_control_restricted', j.export_control_restricted, 'eligibility_restriction_evidence', j.eligibility_restriction_evidence) as jobs,
+      jsonb_build_object('id', c.id, 'name', c.name, 'status', c.status, 'pipeline_stage', c.pipeline_stage, 'email', c.email, 'phone', c.phone, 'resume_url', c.resume_url, 'resume_filename', c.resume_filename, 'candidate_number', c.candidate_number, 'avatar_url', c.avatar_url) as candidates,
+      jsonb_build_object('id', j.id, 'title', j.title, 'company', j.company, 'location', j.location, 'is_active', j.is_active, 'source_url', j.source_url, 'apply_url', j.apply_url, 'job_category', j.job_category, 'category_relevance_score', j.category_relevance_score, 'job_number', j.job_number, 'eligibility_restricted', j.eligibility_restricted, 'requires_citizenship', j.requires_citizenship, 'citizenship_countries', j.citizenship_countries, 'export_control_restricted', j.export_control_restricted, 'eligibility_restriction_evidence', j.eligibility_restriction_evidence, 'easy_apply', ${easyApplyCheck}, 'listing_platform_id', to_jsonb(j)->>'listing_platform_id', 'listing_platform_source', to_jsonb(j)->>'listing_platform_source', 'listing_platform_status', to_jsonb(j)->>'listing_platform_status', 'application_platform_id', to_jsonb(j)->>'application_platform_id', 'application_platform_status', to_jsonb(j)->>'application_platform_status', 'application_routes_enabled', ${jobApplicationRoutesEnabled()}, 'application_route', ${jobApplicationRouteProjectionSql("j")}${aiView ? `, 'source', ${aiApplyJobSourceSql}` : ""}) as jobs,
       w.status as workflow_status,
       w.id as workflow_id,
       w.current_stage as workflow_stage,
@@ -645,15 +900,12 @@ export async function listApplicationQueue(
       rv.base_resume_id as base_resume_id,
       rv.one_page_fit_score,
       rv.page_fit_metrics,
+      NOW() AS page_fit_read_at,
+      rv.updated_at AS page_fit_resume_updated_at,
       a.resume_generation_status
-    FROM applications a
-    LEFT JOIN candidates c ON a.candidate_id = c.id
-    LEFT JOIN jobs j ON a.job_id = j.id
-    LEFT JOIN LATERAL (
-      SELECT id, status, current_stage, updated_at FROM application_ai_workflows
-      WHERE application_id = a.id AND status IN ('queued','running','waiting','completed','failed')
-      ORDER BY created_at DESC LIMIT 1
-    ) w ON true
+    ${fromJoins}
+    ${fitScoreJoin}
+    ${aiEnabled ? aiApplyDetailsJoins : ""}
     LEFT JOIN LATERAL (
       SELECT data FROM application_ai_artifacts
       WHERE workflow_id = w.id AND automation_id = 'application_hiring_panel'
@@ -664,11 +916,6 @@ export async function listApplicationQueue(
       WHERE workflow_id = w.id AND automation_id = 'application_final_polish'
       ORDER BY created_at DESC LIMIT 1
     ) fp ON true
-    LEFT JOIN LATERAL (
-      SELECT data FROM application_ai_artifacts
-      WHERE workflow_id = w.id AND automation_id = 'application_qualification_fit'
-      ORDER BY created_at DESC LIMIT 1
-    ) qf ON true
     LEFT JOIN LATERAL (
       SELECT AVG(value)::numeric AS average_score
       FROM (VALUES
@@ -681,316 +928,57 @@ export async function listApplicationQueue(
       WHERE value IS NOT NULL
     ) score ON true
     LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
-    WHERE NOT (a.status = ANY($1))
-      -- Every role (including application_engineer) sees the whole queue regardless
-      -- of assignment/owner - "mine" ($8) stays available as a voluntary filter.
-      -- NOTE: the Neon HTTP driver (like plain pg) errors "could not determine
-      -- data type of parameter" for any placeholder never referenced in the SQL
-      -- text - unlike a raw pg.Client test, unused params can't just be left in
-      -- the array. Renumbered end-to-end after dropping the old role-restriction
-      -- params instead of leaving gaps.
-      AND (($2 = '' AND $15::int IS NULL)
-        OR ($2 <> '' AND (c.name ILIKE $3 OR j.title ILIKE $3 OR j.company ILIKE $3 OR j.location ILIKE $3))
-        OR ($15::int IS NOT NULL AND (
-          ($16 = 'any' AND (a.app_number = $15 OR c.candidate_number = $15 OR j.job_number = $15))
-          OR ($16 = 'app' AND a.app_number = $15)
-          OR ($16 = 'candidate' AND c.candidate_number = $15)
-          OR ($16 = 'job' AND j.job_number = $15)
-        )))
-      AND ($4 = '' OR a.assigned_to_user_id::text = $4 OR a.assigned_to = $4)
-      AND ($5 = '' OR a.priority = $5)
-      AND ($6 = '' OR a.review_status = $6)
-      AND ($7 <> 'mine' OR $8::text IS NULL OR a.assigned_to_user_id::text = $8::text)
-      AND ($7 <> 'overdue' OR (a.assignment_due_at IS NOT NULL AND a.assignment_due_at <= $9))
-      AND ($7 <> 'review' OR a.review_status = 'pending')
-      AND ($7 <> 'ae_review' OR a.ae_stage = 'ready_for_review')
-      AND ($7 <> 'ae_application' OR a.ae_stage = 'ready_for_application')
-      AND ($7 <> 'workflow' OR a.ae_stage = 'in_ai_pipeline')
-      AND ($7 <> 'failed' OR w.status = 'failed')
-      AND ($12 = '' OR a.candidate_id::text = $12)
-      AND ($13 = '' OR a.ae_stage = $13)
-      AND ($17 = '' OR a.status = $17)
-      -- The Activity window normally scopes by ticket creation time. Viewing
-      -- the Failed tab specifically means "failed within this window", not
-      -- "created within this window" (a ticket created weeks ago can fail
-      -- today on a retry) - see buildQueueStats' failed bucket below for
-      -- the matching logic in the stat-tile count.
-      AND ($14::int IS NULL OR (CASE WHEN $7 = 'failed' THEN w.updated_at ELSE a.created_at END) >= NOW() - ($14::int * INTERVAL '1 hour'))
-      AND ($18 = '' OR j.work_mode = $18)
-      ${fitScoreFilterSql}
-    ORDER BY ${orderBy}
-    OFFSET $10 LIMIT $11
+    ${APPROVED_RESUME_PDF_JOIN}
+    WHERE ${commonWhere} AND (${viewPredicates[view]})
+    ORDER BY ${aiEnabled && aiView ? `(${aiApplyLatestActivityAt}) DESC NULLS LAST, a.id ASC` : orderBy}
+    OFFSET $${offsetParam} LIMIT $${pageSizeParam}
   `;
-  const items = await query<ApplicationRow>(dataSql, [
-    excludeStatuses,
-    search,
-    searchParam,
-    owner,
-    priority,
-    review,
-    view,
-    queryParams.userId ?? null,
-    today,
-    offset,
-    pageSize,
-    queryParams.candidateId ?? "",
-    aeStageFilter,
-    timeWindowHours,
-    idSearchNumber,
-    idSearchKind,
-    statusStageFilter,
-    workMode,
-  ]);
-
-  const countSql = `
-    SELECT COUNT(*)::int as total
-    FROM applications a
-    LEFT JOIN candidates c ON a.candidate_id = c.id
-    LEFT JOIN jobs j ON a.job_id = j.id
-    LEFT JOIN LATERAL (
-      SELECT id, status, current_stage, updated_at FROM application_ai_workflows
-      WHERE application_id = a.id AND status IN ('queued','running','waiting','completed','failed')
-      ORDER BY created_at DESC LIMIT 1
-    ) w ON true
-    ${fitScoreArtifactJoin}
-    WHERE NOT (a.status = ANY($1))
-      AND (($2 = '' AND $13::int IS NULL)
-        OR ($2 <> '' AND (c.name ILIKE $3 OR j.title ILIKE $3 OR j.company ILIKE $3 OR j.location ILIKE $3))
-        OR ($13::int IS NOT NULL AND (
-          ($14 = 'any' AND (a.app_number = $13 OR c.candidate_number = $13 OR j.job_number = $13))
-          OR ($14 = 'app' AND a.app_number = $13)
-          OR ($14 = 'candidate' AND c.candidate_number = $13)
-          OR ($14 = 'job' AND j.job_number = $13)
-        )))
-      AND ($4 = '' OR a.assigned_to_user_id::text = $4 OR a.assigned_to = $4)
-      AND ($5 = '' OR a.priority = $5)
-      AND ($6 = '' OR a.review_status = $6)
-      AND ($7 <> 'mine' OR $8::text IS NULL OR a.assigned_to_user_id::text = $8::text)
-      AND ($7 <> 'overdue' OR (a.assignment_due_at IS NOT NULL AND a.assignment_due_at <= $9))
-      AND ($7 <> 'review' OR a.review_status = 'pending')
-      AND ($7 <> 'ae_review' OR a.ae_stage = 'ready_for_review')
-      AND ($7 <> 'ae_application' OR a.ae_stage = 'ready_for_application')
-      AND ($7 <> 'workflow' OR a.ae_stage = 'in_ai_pipeline')
-      AND ($7 <> 'failed' OR w.status = 'failed')
-      AND ($10 = '' OR a.candidate_id::text = $10)
-      AND ($11 = '' OR a.ae_stage = $11)
-      AND ($15 = '' OR a.status = $15)
-      AND ($12::int IS NULL OR (CASE WHEN $7 = 'failed' THEN w.updated_at ELSE a.created_at END) >= NOW() - ($12::int * INTERVAL '1 hour'))
-      AND ($16 = '' OR j.work_mode = $16)
-      ${fitScoreFilterSql}
+  const statsSql = `
+    SELECT ${Object.entries(viewPredicates).map(([name, predicate]) =>
+      `COUNT(*) FILTER (WHERE ${predicate})::int AS "${name}"`
+    ).join(",\n      ")}
+    ${fromJoins}
+    ${fitScoreBand ? fitScoreJoin : ""}
+    WHERE ${commonWhere}
   `;
-  const countRow = await queryOne<{ total: number }>(countSql, [
-    excludeStatuses,
-    search,
-    searchParam,
-    owner,
-    priority,
-    review,
-    view,
-    queryParams.userId ?? null,
-    today,
-    queryParams.candidateId ?? "",
-    aeStageFilter,
-    timeWindowHours,
-    idSearchNumber,
-    idSearchKind,
-    statusStageFilter,
-    workMode,
-  ]);
-
-  const stats = await buildQueueStats({
-    excludeStatuses,
-    search,
-    searchParam,
-    idSearchNumber,
-    idSearchKind,
-    owner,
-    priority,
-    review,
-    candidateId: queryParams.candidateId ?? "",
-    aeStageFilter,
-    statusStageFilter,
-    workMode,
-    fitScoreBand,
-    timeWindowHours,
-    userId: queryParams.userId ?? "",
-  });
-
+  // The rows and aggregate-statistics statements are both large reads over
+  // the same joins. Running them together can exhaust PostgreSQL's shared
+  // memory when it allocates parallel workers, leaving the whole queue blank.
+  // Serialize them and keep parallel workers off for these two queue reads.
+  const queueReadOptions = { maxParallelWorkersPerGather: 0 } as const;
+  const items = await query<ApplicationRow>(
+    dataSql,
+    [...params, (page - 1) * pageSize, pageSize],
+    queueReadOptions,
+  );
+  const counts = await queryOne<Record<keyof typeof viewPredicates, number>>(
+    statsSql,
+    params,
+    queueReadOptions,
+  );
   return {
     items,
-    total: countRow?.total ?? 0,
+    total: counts?.[view] ?? 0,
     page,
     pageSize,
-    stats,
+    stats: {
+      all: counts?.all ?? 0,
+      mine: counts?.mine ?? 0,
+      pendingAeReview: counts?.ae_review ?? 0,
+      pendingAeApplication: counts?.ae_application ?? 0,
+      aiPipeline: counts?.workflow ?? 0,
+      failed: counts?.failed ?? 0,
+    },
   };
 }
 
-interface QueueStatsFilters {
-  excludeStatuses: string[];
-  search: string;
-  searchParam: string;
-  idSearchNumber: number | null;
-  idSearchKind: string;
-  owner: string;
-  priority: string;
-  review: string;
-  candidateId: string;
-  aeStageFilter: string;
-  statusStageFilter: string;
-  workMode: string;
-  fitScoreBand: string;
-  timeWindowHours: number | null;
-  userId: string;
-}
-
-/**
- * Computes the 6 top-of-queue tile counts (All / Mine / AE Review pending /
- * AE Application pending / AI Pipeline / Failed).
- *
- * Every filter the caller currently has active (search incl. ID search,
- * owner, priority, review status, stage, qualification fit score, work mode,
- * and the Activity time-window picker) is applied here too, via predicates that mirror
- * listApplicationQueue's own dataSql/countSql above - so these numbers
- * always describe exactly what's currently filtered, never a fixed
- * all-time snapshot. Confirmed live: before this fix, picking "Past 7
- * days" (or any other filter) correctly narrowed the table underneath but
- * left every one of these numbers frozen at their all-time value
- * regardless of any active filter.
- *
- * Deliberately kept as its own WHERE fragment rather than extracted into a
- * shared builder with dataSql/countSql above: those are proven, currently
- * working queries, and rewriting them to share code is a larger, riskier
- * change than this fix calls for. If a new filter is ever added to this
- * queue, add it in all four places (dataSql, countSql, commonWhere, and
- * commonWhereFailed below) or this exact class of bug (a filter that
- * narrows the list but not the tile counts) will resurface.
- */
-async function buildQueueStats(f: QueueStatsFilters): Promise<ApplicationQueueStats> {
-  const fitScorePredicate = qualificationFitScoreBandPredicate(f.fitScoreBand);
-  const fitScoreFilterSql = fitScorePredicate ? `AND (${fitScorePredicate})` : "";
-  // Every filter shared across all 5 buckets. Deliberately excludes the
-  // `view` tab itself (all/mine/ae_review/ae_application/workflow) - each
-  // bucket below defines its own membership condition instead, since that
-  // IS the distinction between the 5 tiles.
-  const commonWhere = `
-    NOT (a.status = ANY($1))
-    AND (($2 = '' AND $9::int IS NULL)
-      OR ($2 <> '' AND (c.name ILIKE $3 OR j.title ILIKE $3 OR j.company ILIKE $3 OR j.location ILIKE $3))
-      OR ($9::int IS NOT NULL AND (
-        ($10 = 'any' AND (a.app_number = $9 OR c.candidate_number = $9 OR j.job_number = $9))
-        OR ($10 = 'app' AND a.app_number = $9)
-        OR ($10 = 'candidate' AND c.candidate_number = $9)
-        OR ($10 = 'job' AND j.job_number = $9)
-      )))
-    AND ($4 = '' OR a.assigned_to_user_id::text = $4 OR a.assigned_to = $4)
-    AND ($5 = '' OR a.priority = $5)
-    AND ($6 = '' OR a.review_status = $6)
-    AND ($7 = '' OR a.candidate_id::text = $7)
-    AND ($8 = '' OR a.ae_stage = $8)
-    AND ($11::int IS NULL OR a.created_at >= NOW() - ($11::int * INTERVAL '1 hour'))
-    AND ($12 = '' OR a.status = $12)
-    AND ($13 = '' OR j.work_mode = $13)
-    ${fitScoreFilterSql}
-  `;
-  const commonParams: unknown[] = [
-    f.excludeStatuses,
-    f.search,
-    f.searchParam,
-    f.owner,
-    f.priority,
-    f.review,
-    f.candidateId,
-    f.aeStageFilter,
-    f.idSearchNumber,
-    f.idSearchKind,
-    f.timeWindowHours,
-    f.statusStageFilter,
-    f.workMode,
-  ];
-  // c/j/w are only referenced by the predicates above (w only by the
-  // failed-bucket variant below), but every bucket query needs the joins
-  // present regardless of whether that particular query uses them, since
-  // they're baked into commonWhere/commonWhereFailed.
-  const fromJoins = `
-    FROM applications a
-    LEFT JOIN candidates c ON a.candidate_id = c.id
-    LEFT JOIN jobs j ON a.job_id = j.id
-    LEFT JOIN LATERAL (
-      SELECT id, status, updated_at FROM application_ai_workflows
-      WHERE application_id = a.id AND status IN ('queued','running','waiting','completed','failed')
-      ORDER BY created_at DESC LIMIT 1
-    ) w ON true
-    ${f.fitScoreBand ? `
-      LEFT JOIN LATERAL (
-        SELECT data FROM application_ai_artifacts
-        WHERE workflow_id = w.id AND automation_id = 'application_qualification_fit'
-        ORDER BY created_at DESC LIMIT 1
-      ) qf ON true
-    ` : ""}
-  `;
-
-  // Same as commonWhere, except the Activity time-window applies to the
-  // workflow's own failure timestamp (w.updated_at) rather than the
-  // ticket's creation time (a.created_at) - matches dataSql/countSql's
-  // `failed` view branch above. "Failed in the last 7 days" means the
-  // failure happened in that window, not that the ticket itself is that
-  // recent - a ticket created weeks ago can still fail today on a retry.
-  const commonWhereFailed = `
-    NOT (a.status = ANY($1))
-    AND (($2 = '' AND $9::int IS NULL)
-      OR ($2 <> '' AND (c.name ILIKE $3 OR j.title ILIKE $3 OR j.company ILIKE $3 OR j.location ILIKE $3))
-      OR ($9::int IS NOT NULL AND (
-        ($10 = 'any' AND (a.app_number = $9 OR c.candidate_number = $9 OR j.job_number = $9))
-        OR ($10 = 'app' AND a.app_number = $9)
-        OR ($10 = 'candidate' AND c.candidate_number = $9)
-        OR ($10 = 'job' AND j.job_number = $9)
-      )))
-    AND ($4 = '' OR a.assigned_to_user_id::text = $4 OR a.assigned_to = $4)
-    AND ($5 = '' OR a.priority = $5)
-    AND ($6 = '' OR a.review_status = $6)
-    AND ($7 = '' OR a.candidate_id::text = $7)
-    AND ($8 = '' OR a.ae_stage = $8)
-    AND ($11::int IS NULL OR w.updated_at >= NOW() - ($11::int * INTERVAL '1 hour'))
-    AND ($12 = '' OR a.status = $12)
-    AND ($13 = '' OR j.work_mode = $13)
-    ${fitScoreFilterSql}
-  `;
-
-  const [allRow, mineRow, reviewRow, applicationRow, aiPipelineRow, failedRow] = await Promise.all([
-    queryOne<{ total: number }>(
-      `SELECT COUNT(*)::int as total ${fromJoins} WHERE ${commonWhere}`,
-      commonParams
-    ),
-    queryOne<{ total: number }>(
-      `SELECT COUNT(*)::int as total ${fromJoins} WHERE ${commonWhere} AND a.assigned_to_user_id::text = $14::text`,
-      [...commonParams, f.userId]
-    ),
-    queryOne<{ total: number }>(
-      `SELECT COUNT(*)::int as total ${fromJoins} WHERE ${commonWhere} AND a.ae_stage = 'ready_for_review'`,
-      commonParams
-    ),
-    queryOne<{ total: number }>(
-      `SELECT COUNT(*)::int as total ${fromJoins} WHERE ${commonWhere} AND a.ae_stage = 'ready_for_application'`,
-      commonParams
-    ),
-    queryOne<{ total: number }>(
-      `SELECT COUNT(*)::int as total ${fromJoins} WHERE ${commonWhere} AND a.ae_stage = 'in_ai_pipeline'`,
-      commonParams
-    ),
-    queryOne<{ total: number }>(
-      `SELECT COUNT(*)::int as total ${fromJoins} WHERE ${commonWhereFailed} AND w.status = 'failed'`,
-      commonParams
-    ),
-  ]);
-
-  return {
-    all: allRow?.total ?? 0,
-    mine: mineRow?.total ?? 0,
-    pendingAeReview: reviewRow?.total ?? 0,
-    pendingAeApplication: applicationRow?.total ?? 0,
-    aiPipeline: aiPipelineRow?.total ?? 0,
-    failed: failedRow?.total ?? 0,
-  };
+export function listApplicationQueueCandidates() {
+  return query<{ id: string; name: string }>(
+    `SELECT c.id, c.name
+       FROM candidates c
+       WHERE EXISTS (SELECT 1 FROM applications a WHERE a.candidate_id = c.id)
+       ORDER BY c.name ASC, c.id ASC`
+  );
 }
 
 /**
@@ -1001,7 +989,7 @@ export async function listApplicationsForCandidate(
 ): Promise<ApplicationRow[]> {
   const sql = `
     SELECT a.*,
-      jsonb_build_object('id', j.id, 'title', j.title, 'company', j.company, 'location', j.location, 'source_url', j.source_url, 'job_category', j.job_category, 'category_relevance_score', j.category_relevance_score) as jobs,
+      jsonb_build_object('id', j.id, 'title', j.title, 'company', j.company, 'location', j.location, 'source_url', j.source_url, 'job_category', j.job_category, 'category_relevance_score', j.category_relevance_score, 'listing_platform_id', to_jsonb(j)->>'listing_platform_id', 'listing_platform_status', to_jsonb(j)->>'listing_platform_status', 'listing_platform_source', to_jsonb(j)->>'listing_platform_source', 'application_platform_id', to_jsonb(j)->>'application_platform_id', 'application_platform_status', to_jsonb(j)->>'application_platform_status') as jobs,
       COALESCE(
         (SELECT jsonb_agg(ap.*) FROM application_packets ap WHERE ap.application_id = a.id),
         '[]'::jsonb

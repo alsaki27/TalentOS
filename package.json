@@ -23,6 +23,7 @@
     "cf:types:check": "node scripts/verify-cloudflare-types.mjs"
   },
   "dependencies": {
+    "@cloudflare/puppeteer": "^2.0.0",
     "@neondatabase/serverless": "^1.1.0",
     "@radix-ui/react-accordion": "^1.2.14",
     "@radix-ui/react-alert-dialog": "^1.1.17",
@@ -60,6 +61,7 @@
     "cmdk": "^1.1.1",
     "date-fns": "^4.4.0",
     "docx": "^9.7.1",
+    "dompurify": "^3.4.12",
     "input-otp": "^1.4.2",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.21.0",
@@ -94,6 +96,7 @@
     "eslint-config-next": "^14.2.35",
     "postcss": "^8.5.15",
     "tailwindcss": "^3.4.19",
+    "tsx": "^4.23.15",
     "typescript": "^5.6.0",
     "vitest": "^4.1.10",
     "wrangler": "^4.135.0"

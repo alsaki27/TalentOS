@@ -7,6 +7,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { query, queryOne, execute } from "@/server/db/neon";
 import { guardedSafetyCheck } from "@/lib/safetyCheck";
 import { requireCurrentUser } from "@/lib/auth";
+import { SUBMISSION_RECORD_SCOPE, SUBMISSION_UUID } from "@/lib/submissionRecords";
+import { EXTENSION_SCOPES } from "@/lib/extensionAuth";
 
 const VALID_SCOPES = [
   "extension:job:capture",
@@ -16,6 +18,9 @@ const VALID_SCOPES = [
   "extension:adapters:read",
   "extension:resume:read",
   "extension:application:assign",
+  "extension:submission-records:write",
+  EXTENSION_SCOPES.credentialsWrite,
+  EXTENSION_SCOPES.easyApplyRecheck,
 ];
 
 async function sha256(input: string): Promise<string> {
@@ -68,11 +73,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const recheckKey = requestedScopes.includes(EXTENSION_SCOPES.easyApplyRecheck);
+    const credentialAssistKey = requestedScopes.includes(EXTENSION_SCOPES.credentialsWrite);
+    if (recheckKey && (requestedScopes.length !== 1 || candidateId)) {
+      return NextResponse.json({ error: "Easy Apply Check requires a separate key with no candidate binding." }, { status: 400 });
+    }
+    if (credentialAssistKey && (requestedScopes.length !== 1 || typeof candidateId !== "string" || !SUBMISSION_UUID.test(candidateId))) {
+      return NextResponse.json({ error: "Credential Assist requires its own key bound to one TalentOS candidate." }, { status: 400 });
+    }
+    if (recheckKey && (typeof ownerUserId !== "string" || !SUBMISSION_UUID.test(ownerUserId))) {
+      return NextResponse.json({ error: "Choose an active team member to own the Easy Apply Check key." }, { status: 400 });
+    }
     const needsTeamMemberOwner = requestedScopes.some((scope) =>
-      scope === "extension:job:capture" || scope === "extension:application:assign"
+      scope === "extension:job:capture" || scope === "extension:application:assign" || scope === "extension:submission-records:write"
+      || scope === EXTENSION_SCOPES.credentialsWrite
     );
     if (needsTeamMemberOwner && (typeof ownerUserId !== "string" || !ownerUserId.trim())) {
-      return NextResponse.json({ error: "An active team member must own job-capture and candidate-logging keys." }, { status: 400 });
+      return NextResponse.json({ error: "An active team member must own job-capture, candidate-logging, submission-recorder, and Credential Assist keys." }, { status: 400 });
     }
     if (ownerUserId) {
       const owner = await queryOne<{ user_id: string }>(
@@ -81,6 +98,16 @@ export async function POST(request: NextRequest) {
         [ownerUserId],
       );
       if (!owner) return NextResponse.json({ error: "Key owner must be an active team member." }, { status: 400 });
+    }
+
+    if ((requestedScopes.includes(SUBMISSION_RECORD_SCOPE) || credentialAssistKey) && candidateId) {
+      if (typeof candidateId !== "string" || !SUBMISSION_UUID.test(candidateId)) {
+        return NextResponse.json({ error: "Candidate binding must be a TalentOS candidate ID." }, { status: 400 });
+      }
+      const candidate = await queryOne<{ id: string }>(
+        "SELECT id FROM candidates WHERE id=$1 AND status='active' AND COALESCE(pipeline_stage,'not_started') NOT IN ('paused','placed','dropped')", [candidateId],
+      );
+      if (!candidate) return NextResponse.json({ error: "Choose an active, available candidate for this recorder key." }, { status: 400 });
     }
 
     // Generate the key and hash it for storage

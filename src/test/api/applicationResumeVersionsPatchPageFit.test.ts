@@ -32,6 +32,10 @@ import { PATCH } from "@/app/api/application-resume-versions/[id]/route";
 const NEW_CONTENT = { header: { fullName: "Candidate" }, skills: [], experience: [], education: [] };
 const FRESH_PAGE_FIT = { pageCount: 1, contentUtilization: 0.9, overflow: false, readable: true, recommendation: "pass" };
 
+function savedUpdate() {
+  return mocks.queryOne.mock.calls.find(([sql]) => sql.startsWith("UPDATE application_resume_versions"))!;
+}
+
 function req(id: string, body: unknown) {
   return new NextRequest(`https://talentos.test/api/application-resume-versions/${id}`, {
     method: "PATCH",
@@ -45,7 +49,11 @@ beforeEach(() => {
     context: { profile: { user_id: "ae-1", display_name: "AE One" } },
     response: null,
   });
-  mocks.queryOne.mockResolvedValue({ id: "rv-1", content: NEW_CONTENT, page_fit_metrics: FRESH_PAGE_FIT });
+  mocks.queryOne.mockImplementation(async (sql: string) =>
+    sql.startsWith("UPDATE application_resume_versions")
+      ? { id: "rv-1", content: NEW_CONTENT, page_fit_metrics: FRESH_PAGE_FIT }
+      : null
+  );
 });
 
 describe("PATCH /api/application-resume-versions/[id] - page fit recompute", () => {
@@ -56,7 +64,7 @@ describe("PATCH /api/application-resume-versions/[id] - page fit recompute", () 
 
     expect(res.status).toBe(200);
     expect(mocks.measureResumePageFitMetrics).toHaveBeenCalledWith(NEW_CONTENT);
-    const [sql, values] = mocks.queryOne.mock.calls[0];
+    const [sql, values] = savedUpdate();
     expect(sql).toContain("page_fit_metrics");
     expect(values).toContain(FRESH_PAGE_FIT);
   });
@@ -67,8 +75,20 @@ describe("PATCH /api/application-resume-versions/[id] - page fit recompute", () 
     const res = await PATCH(req("rv-1", { content: NEW_CONTENT }), { params: { id: "rv-1" } });
 
     expect(res.status).toBe(200);
-    const [sql] = mocks.queryOne.mock.calls[0];
+    const [sql] = savedUpdate();
     expect(sql).not.toContain("page_fit_metrics");
+  });
+
+  it("measures and saves the exact linked base email when an edit contains a different email", async () => {
+    const sourceEmail = "Saved.Email@example.test";
+    mocks.queryOne.mockResolvedValueOnce({ content: { header: { email: sourceEmail } } });
+    mocks.measureResumePageFitMetrics.mockReturnValue(FRESH_PAGE_FIT);
+    const content = { ...NEW_CONTENT, header: { ...NEW_CONTENT.header, email: "different@example.test" } };
+    const response = await PATCH(req("rv-1", { content }), { params: { id: "rv-1" } });
+    expect(response.status).toBe(200);
+    const corrected = { ...content, header: { ...content.header, email: sourceEmail } };
+    expect(mocks.measureResumePageFitMetrics).toHaveBeenCalledWith(corrected);
+    expect(savedUpdate()[1]).toContainEqual(corrected);
   });
 
   it("does not call the measurer at all for a save that doesn't touch content (e.g. status-only)", async () => {

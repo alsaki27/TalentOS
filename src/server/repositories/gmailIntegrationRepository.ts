@@ -101,6 +101,24 @@ export async function markGmailAccountError(id: string, error: string) {
   );
 }
 
+// Keep transient provider, network, and database failures retryable. A failed
+// sync is not evidence that the user's OAuth grant has been revoked. Reset
+// legacy error rows to active so the scheduled sync can recover them too.
+export async function recordGmailAccountSyncIssue(
+  id: string,
+  issue: "provider_retry_pending" | "access_token_refresh_pending",
+) {
+  await execute(
+    `UPDATE integration_accounts
+        SET status = 'active',
+            token_expires_at = CASE WHEN $2::boolean THEN NULL ELSE token_expires_at END,
+            sync_error = $3,
+            updated_at = now()
+      WHERE id = $1`,
+    [id, issue === "access_token_refresh_pending", issue],
+  );
+}
+
 export async function updateGmailHistoryId(id: string, historyId: string) {
   await execute(
     `UPDATE integration_accounts
@@ -122,5 +140,7 @@ export async function updateGmailBackfillState(id: string, nextPageToken: string
 }
 
 export async function saveGmailWatch(id: string, channelId: string, expiration: string, historyId: string) {
-  await execute(`UPDATE integration_accounts SET gmail_watch_channel_id=$1, gmail_watch_expiration=$2, gmail_history_id=COALESCE($3,gmail_history_id), updated_at=now() WHERE id=$4`, [channelId, expiration, historyId, id]);
+  // Watch renewal returns Gmail's current cursor. Keep the last committed
+  // cursor so mail arriving before renewal is still fetched on the next sync.
+  await execute(`UPDATE integration_accounts SET gmail_watch_channel_id=$1, gmail_watch_expiration=$2, gmail_history_id=CASE WHEN gmail_backfill_complete THEN COALESCE(gmail_history_id,$3) ELSE gmail_history_id END, updated_at=now() WHERE id=$4`, [channelId, expiration, historyId, id]);
 }

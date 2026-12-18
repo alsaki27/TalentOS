@@ -21,6 +21,7 @@
 
 import { queryOne, execute } from "@/server/db/neon";
 import { logActivity } from "@/lib/activity";
+import { readResumeContact, readResumeEmail, withResumeEmail } from "@/lib/falood/resumeEmail";
 
 export interface IdentityAuditResult {
   checked: boolean;
@@ -50,12 +51,6 @@ function sameText(a: string, b: string): boolean {
   return a.trim().toLocaleLowerCase("en-US") === b.trim().toLocaleLowerCase("en-US");
 }
 
-function baseHeader(baseContent: any): Rec {
-  if (isRec(baseContent?.header) && readText((baseContent.header as Rec).fullName)) return baseContent.header as Rec;
-  if (isRec(baseContent?.personalInfo)) return baseContent.personalInfo as Rec;
-  return {};
-}
-
 /**
  * Audits (and, unless dryRun, repairs) one persisted resume version against
  * its base resume. Returns { checked: false } if either row can't be
@@ -83,26 +78,31 @@ export async function auditAndRepairResumeVersionIdentity(
     return { checked: false, changed: false, mismatches: [] };
   }
 
-  const doc: Rec = isRec(version.content) ? { ...version.content } : {};
+  let doc: Rec = isRec(version.content) ? { ...version.content } : {};
   const mismatches: string[] = [];
   let changed = false;
 
   // ── header / personalInfo ──
-  const base = baseHeader(baseContent);
+  const sourceEmail = readResumeEmail(baseContent);
+  if (sourceEmail !== undefined && readResumeEmail(doc) !== sourceEmail) {
+    doc = withResumeEmail(doc, sourceEmail) as Rec;
+    mismatches.push("Resume email restored from the linked base resume");
+    changed = true;
+  }
+  const base = readResumeContact(baseContent);
   const correctHeader: Rec = {
-    fullName: readText(base.fullName ?? base.name),
-    email: readText(base.email),
-    phone: readText(base.phone),
-    github: readText(base.github),
-    linkedin: readText(base.linkedin),
-    location: readText(base.location),
+    fullName: readText(base?.fullName ?? base?.name),
+    phone: readText(base?.phone),
+    github: readText(base?.github),
+    linkedin: readText(base?.linkedin),
+    location: readText(base?.location),
   };
   const docHeader: Rec = isRec(doc.header) ? doc.header : {};
   const nextHeader: Rec = { ...docHeader };
-  for (const field of ["fullName", "email", "phone", "github", "linkedin", "location"] as const) {
+  for (const field of ["fullName", "phone", "github", "linkedin", "location"] as const) {
     const want = readText(correctHeader[field]);
     const have = readText(docHeader[field]);
-    if (want && !sameText(want, have)) {
+    if (base && (field !== "fullName" || want) && !sameText(want, have)) {
       mismatches.push(`header.${field}: had "${have}", restored "${want}"`);
       nextHeader[field] = want;
       changed = true;

@@ -1,0 +1,596 @@
+import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
+import { createHash } from "node:crypto";
+import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { parseAiApplyQueueFilters, type AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { AI_APPLY_MANUAL_REASONS } from '@/lib/aiApplyStaffHandoff';
+import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
+import { answerChecksEnabled } from "./aiApplyAgents/answerHandoff";
+import { aiApplyEnrollmentSql, aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
+import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
+import { browserPolicySiteJoin, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
+import { applicationRouteUrlSql, jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
+import { ensureJobApplicationRouteCase } from "./jobApplicationRouteService";
+import { query, queryOne, sql } from "@/server/db/neon";
+import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, isAtsPreparationOnly, registeredAtsPreparationOrigins, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
+import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention, canResetAnswerHandoffSql } from "../repositories/aiApplyQueueProjection";
+import { easyApplyProjectionSql } from "../repositories/jobEasyApplyRepository";
+import { aiApplyQueueFilterSql } from "../repositories/aiApplyQueueFiltersSql";
+import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
+import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
+import { approvedPdfDiagnosticMessages, recoverMissingApprovedPdf } from "./recoverMissingApprovedPdf";
+
+const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+const activityTimestamp = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
+function checkTicket(id: unknown): asserts id is string {
+  if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
+  if (typeof id !== "string" || !uuid.test(id)) throw new BrowserWorkerQueueError(400, "Invalid application ID");
+}
+
+export async function listAiApplyCandidateWorkers(applicationId: string, manualSelection = false) {
+  checkTicket(applicationId);
+  const routesEnabled = jobApplicationRoutesEnabled();
+  const sites = routesEnabled ? configuredAtsPreparationPolicies() : configuredBrowserRoutePolicies();
+  const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
+  const routeJoin = routesEnabled ? `LEFT JOIN LATERAL (SELECT r.* FROM job_application_routes r
+    WHERE r.job_id=j.id AND r.posting_key=job_application_posting_key(
+      COALESCE(NULLIF(BTRIM(j.source_url),''),NULLIF(BTRIM(j.apply_url),''))) LIMIT 1) application_route ON true` : "";
+  const routeUrl = routesEnabled ? applicationRouteUrlSql("j", "application_route") : undefined;
+  return { workers: await query<{ id: string; label: string }>(
+    `SELECT w.id, w.label FROM applications a JOIN browser_worker_queue_workers w
+       ON w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
+     JOIN jobs j ON j.id=a.job_id
+     ${routeJoin} ${browserEnabled ? browserPolicySiteJoin("$2", routeUrl, !routesEnabled) : ""}
+     WHERE a.id = $1 AND ${manualSelection ? "TRUE" : aiApplyEnrollmentSql("a")} ${routesEnabled ? `AND w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'
+       AND application_route.destination_status='verified' AND application_route.route_kind IN ('board_native','direct_site','external')
+       AND ${routeUrl} IS NOT NULL` : ""} ${browserEnabled ? `AND ((${linkedInBrowserEnabled() && !routesEnabled ? `site.policy IS NULL AND ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL` : "FALSE"})
+       OR (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins))
+       OR (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(w.browser_submission_origins)))` : ""}
+     ORDER BY w.label,w.id`, [applicationId,...(browserEnabled ? [JSON.stringify(sites)] : [])]) };
+}
+
+type RouteResult = { status: string; requestId: string | null; reason: string | null; resetEventId?: string | null; error?: string };
+const recoveryMessages = {
+  ...approvedPdfDiagnosticMessages,
+  missing_proof: "TalentOS could not verify the selected résumé’s approval, version and export together. Check the approved version in Studio.",
+  content_changed: "The saved résumé content differs from the approved version. Review the current version in Studio.",
+  render_failed: "TalentOS could not print and validate the saved résumé. Check the Studio preview before retrying.",
+  pdf_changed: "The PDF made from the saved résumé differs from the approved file. Restore the original PDF or review a new export in Studio.",
+  storage_unavailable: "TalentOS could not store and verify the approved résumé. Check PDF storage before retrying.",
+  ticket_changed: "The ticket or its approved export changed during recovery. Refresh the ticket before retrying.",
+  unavailable: "The approved PDF recovery check failed. Please retry or check the approved export in Studio.",
+};
+const centralRouteReasons = new Set(["application_route_unresolved", "application_route_platform_not_qualified", "application_route_worker_unavailable"]);
+
+async function persistCentralRouteCase(applicationId: string, reason: string) {
+  const context = await queryOne<{ jobId: string; sourceObservationId: string; platformId: string | null; routeKind: string | null; workerFamily: string | null }>(`
+    SELECT j.id AS "jobId",o.id AS "sourceObservationId",r.destination_platform_id AS "platformId",
+      r.route_kind AS "routeKind",p.worker_family AS "workerFamily"
+    FROM applications a JOIN jobs j ON j.id=a.job_id
+    JOIN candidates c ON c.id=a.candidate_id
+    -- The source observation writer derives identity only from the exact saved
+    -- primary posting URL; invalid/search URLs produce no observation or case.
+    JOIN LATERAL record_job_source_observation(j.id,
+      COALESCE(NULLIF(BTRIM(j.source_url),''),NULLIF(BTRIM(j.apply_url),'')),j.source,false) seeded ON true
+    JOIN job_source_observations o ON o.id=seeded.source_observation_id AND o.posting_key=seeded.observed_posting_key
+    LEFT JOIN job_application_routes r ON r.job_id=j.id AND r.posting_key=seeded.observed_posting_key
+    LEFT JOIN job_platforms p ON p.id=r.destination_platform_id
+    WHERE a.id=$1 AND j.is_active IS TRUE AND c.status='active' AND c.pipeline_stage='applying'
+      AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application'
+      AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+      AND a.status IN ('ready_for_application','assigned','in_progress','stacked')
+      AND CASE $2::text WHEN 'application_route_unresolved' THEN (r.id IS NULL OR r.destination_status<>'verified')
+        ELSE r.destination_status='verified' END
+    ORDER BY (o.source_url=COALESCE(NULLIF(BTRIM(j.source_url),''),NULLIF(BTRIM(j.apply_url),''))) DESC,
+      o.first_observed_at,o.id LIMIT 1`, [applicationId,reason]);
+  if (!context) throw new BrowserWorkerQueueError(409,
+    "application_route_state_changed_or_posting_identity_unavailable: the ticket or exact saved posting no longer qualifies for route review");
+  const caseRow = await ensureJobApplicationRouteCase(context.jobId, context.sourceObservationId,
+    reason as "application_route_unresolved" | "application_route_platform_not_qualified" | "application_route_worker_unavailable",
+    { platformId: context.platformId, workerFamily: context.workerFamily, routeKind: context.routeKind, reason });
+  if (!caseRow) throw new BrowserWorkerQueueError(503, "The central application route case could not be recorded");
+}
+
+export type AiApplyResetExpected = { runId: string | null; createdAt: string };
+type BulkResetView = "ai_apply" | "ai_apply_history" | "ai_apply_attention" | "ai_apply_easy";
+type ResetRouteContext = AiApplyResetExpected & {
+  dispatching?: boolean;
+  bulk?: { view: BulkResetView; cutoff: string; filters: AiApplyQueueFilters };
+};
+const BULK_RESET_BATCH_SIZE = 25;
+const bulkViews = new Set<string>(["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy"]);
+const activityId = `(CASE WHEN ai_issue.application_id IS NOT NULL THEN (${aiHandoffEventId}) ELSE ai_job.id END)`;
+const activityCreatedAt = "coalesce(ai_issue.created_at,ai_job.created_at)";
+const bulkResetJoins = "JOIN jobs j ON j.id=a.job_id LEFT JOIN candidates c ON c.id=a.candidate_id";
+// Bulk reset never retires a queued or leased request as a side effect.
+function bulkResetActivity(view: BulkResetView) {
+  const predicates = {
+    ai_apply: "FALSE",
+    ai_apply_history: aiApplyHasAssignedActivity,
+    ai_apply_attention: aiApplyNeedsAttention,
+    ai_apply_easy: `(${easyApplyProjectionSql()}->>'mode') = 'native'`,
+  };
+  const routingBlock = view === "ai_apply_attention" || view === "ai_apply_easy" ? `OR (ai_state.status='routing_blocked'
+    AND ai_issue.reason NOT IN ('manual_takeover','review_handoff_pending') AND (${aiHandoffEventId}) IS NOT NULL)` : "";
+  return `(${predicates[view]}) AND ((ai_state.status IN ('needs_human','failed') AND ai_job.worker_id IS NOT NULL
+    AND ai_job.status IN ('needs_human','failed','prepared')) ${routingBlock}) AND ai_attempt.request_id IS NULL
+    AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application' AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+    AND a.status IN ('ready_for_application','assigned','in_progress','stacked') AND a.source_type IS DISTINCT FROM 'custom_interview'
+    AND NOT (${aiApplyManualTakeoverSql("a")}) AND ${aiApplyEnrollmentSql("a")}`;
+}
+
+export async function resetAiApplyActivity(applicationId: string, actor: string, expected: AiApplyResetExpected, workerId: string | null = null): Promise<RouteResult> {
+  checkTicket(applicationId);
+  if (!expected || typeof expected !== "object" || Array.isArray(expected) ||
+      Object.keys(expected).some(key => key !== "runId" && key !== "createdAt") ||
+      (expected.runId !== null && (typeof expected.runId !== "string" || !uuid.test(expected.runId))) ||
+      typeof expected.createdAt !== "string" ||
+      !activityTimestamp.test(expected.createdAt) ||
+      !Number.isFinite(Date.parse(expected.createdAt))) {
+    throw new BrowserWorkerQueueError(400, "Refresh the activity before resetting it.");
+  }
+  return resetAiApplyActivityVersion(applicationId, actor, expected, workerId);
+}
+
+function resetAiApplyActivityVersion(applicationId: string, actor: string, expected: ResetRouteContext, workerId: string | null) {
+  const version = createHash("sha256").update(JSON.stringify([
+    applicationId.toLowerCase(), expected.runId?.toLowerCase() ?? null, expected.createdAt, workerId,
+    ...(expected.bulk ? [expected.bulk.cutoff, ...(expected.bulk.view === "ai_apply_history" ? [] : [expected.bulk.view])] : []),
+  ])).digest("hex");
+  return routeAiApplyTicket(applicationId, actor, "reset:" + version, workerId, false, false, undefined, expected);
+}
+
+export async function resetAllAiApplyActivities(actor: string, cursor: string | null, requestedView: string | null = null,
+  filters: AiApplyQueueFilters = parseAiApplyQueueFilters(new URLSearchParams())) {
+  if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
+  if (!uuid.test(actor)) throw new BrowserWorkerQueueError(400, "Invalid reset requester");
+  const view = (requestedView ?? "ai_apply_history") as BulkResetView;
+  if (!bulkViews.has(view)) throw new BrowserWorkerQueueError(400, "Invalid bulk reset view");
+  const parts = cursor?.split("/") ?? [];
+  const isFiltered = Object.values(filters).some(Boolean);
+  const filterScope = createHash("sha256").update(JSON.stringify([actor, filters])).digest("hex");
+  // Older cursors were issued for unfiltered lists only.
+  const [cursorView, cutoff = null, after = null, cursorScope, extra] = parts.length === 2 ? ["ai_apply_history", ...parts] : parts;
+  if (cursor !== null && (cursorView !== view || !after || !uuid.test(after) || !cutoff ||
+      !activityTimestamp.test(cutoff) || !Number.isFinite(Date.parse(cutoff)) || extra !== undefined ||
+      (cursorScope === undefined ? isFiltered : cursorScope !== filterScope))) {
+    throw new BrowserWorkerQueueError(400, "Invalid bulk reset cursor for this view and filters");
+  }
+  const skippedReasons: Record<string, number> = {};
+  if (view === "ai_apply") return { resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons };
+
+  const values: unknown[] = [BULK_RESET_BATCH_SIZE + 1, actor, cutoff, after];
+  const filter = aiApplyQueueFilterSql(filters, values, "settings.cutoff");
+  const activities = await query<{ applicationId: string; runId: string; createdAt: string; cutoff: string }>(`
+    SELECT a.id AS "applicationId", ${activityId} AS "runId", to_jsonb(${activityCreatedAt})#>>'{}' AS "createdAt",
+      to_jsonb(settings.cutoff)#>>'{}' AS cutoff
+    FROM applications a ${bulkResetJoins} ${aiApplyStateJoins(await answerChecksEnabled())}
+    CROSS JOIN (SELECT LEAST($3::timestamptz, statement_timestamp()) AS cutoff) settings
+    WHERE ${bulkResetActivity(view)} AND EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active)
+      AND ($4::uuid IS NULL OR a.id > $4::uuid) AND ${activityCreatedAt} <= settings.cutoff
+      AND CASE WHEN ai_issue.application_id IS NOT NULL THEN ai_issue.created_at WHEN ai_job.status = 'prepared' THEN ai_job.lease_expires_at
+        ELSE COALESCE(ai_job.completed_at, ai_job.created_at) END <= settings.cutoff
+      ${filter}
+    ORDER BY a.id LIMIT $1`, values);
+  const batch = activities.slice(0, BULK_RESET_BATCH_SIZE);
+  const last = batch.at(-1);
+  const nextCursor = activities.length > batch.length && last ? `${view}/${last.cutoff}/${last.applicationId}/${filterScope}` : null;
+
+  const resetApplications: string[] = [];
+  let failedCount = 0;
+  const skipped = (reason: string) => { skippedReasons[reason] = (skippedReasons[reason] ?? 0) + 1; };
+  for (const { applicationId, runId, createdAt, cutoff } of batch) {
+    try {
+      const result = await resetAiApplyActivityVersion(applicationId, actor, { runId, createdAt, bulk: { view, cutoff, filters } }, null);
+      if (!result.reason && result.resetEventId) resetApplications.push(applicationId);
+      else skipped(result.reason ?? "staff_handoff_changed");
+    } catch (error) {
+      // The original version may lose eligibility while another request changes this ticket.
+      if (error instanceof BrowserWorkerQueueError && [403, 404, 409].includes(error.status)) {
+        skipped(error.status === 403 ? "pilot_not_enrolled" : "staff_handoff_changed");
+        continue;
+      }
+      failedCount++;
+      console.error("[AI Apply] Bulk activity reset failed", (error as { code?: string })?.code ?? "unknown");
+    }
+  }
+  if (resetApplications.length) await deliverAiApplyStaffNotices({ applications: resetApplications });
+  return { resetCount: resetApplications.length, skippedCount: batch.length - resetApplications.length - failedCount, failedCount, nextCursor, skippedReasons };
+}
+
+// The first statement takes the same ticket lock used when reserving a submission.
+// The second then reads a fresh snapshot, pins the PDF, and either routes the ticket
+// or records a specific explanation for the regular queue, all in the same commit.
+export async function routeAiApplyTicket(applicationId: string, actor: string, key: string, workerId: string | null = null,
+  pendingOnly = false, requireLinkedInSubmission = false, recovery?: AiApplyRecovery, reset?: ResetRouteContext,
+  eventActorType: "ae" | "system" = "ae", atsOrigins?: readonly string[],
+  options: { manualSelection?: boolean } = {}): Promise<RouteResult> {
+  const manualSelection = options.manualSelection === true;
+  if (manualSelection && (pendingOnly || requireLinkedInSubmission || recovery || reset || eventActorType !== "ae" || atsOrigins)) {
+    throw new BrowserWorkerQueueError(400, "Manual selection is only available for an explicit staff preparation handoff");
+  }
+  checkTicket(applicationId);
+  if (requireLinkedInSubmission && jobApplicationRoutesEnabled()) {
+    throw new BrowserWorkerQueueError(409, "Canonical application routes only prepare an application; an AE must review and submit it");
+  }
+  if (requireLinkedInSubmission && !linkedInBrowserEnabled()) throw new BrowserWorkerQueueError(409, "LinkedIn browser submission is disabled");
+  if (!/^[a-z0-9][a-z0-9._:-]{0,110}$/i.test(key) || !uuid.test(actor) || (workerId !== null && !uuid.test(workerId))) {
+    throw new BrowserWorkerQueueError(400, "Invalid worker or handoff request ID");
+  }
+  await refreshAutomationSnapshot();
+  // Pause stops new routing; nothing is written so resuming picks the ticket up as before.
+  if (await isAiApplyPaused()) return { status: "routing_blocked", requestId: null, reason: "automation_paused" };
+  const connection = sql();
+  const routesEnabled = jobApplicationRoutesEnabled();
+  const routeJoin = routesEnabled ? `LEFT JOIN LATERAL (SELECT r.* FROM job_application_routes r
+    WHERE r.job_id=j.id AND r.posting_key=job_application_posting_key(
+      COALESCE(NULLIF(BTRIM(j.source_url),''),NULLIF(BTRIM(j.apply_url),''))) LIMIT 1) application_route ON true` : "";
+  const routeUrl = routesEnabled ? applicationRouteUrlSql("j", "application_route") : undefined;
+  // Canonical route dispatch is prepare-only and requires the existing reviewed
+  // ATS policy for that exact destination. Legacy dispatch keeps its old policy set.
+  const employerSites = routesEnabled ? configuredAtsPreparationPolicies() : configuredBrowserRoutePolicies();
+  const employerEnabled = employerSites.length > 0 || linkedInBrowserEnabled();
+  const siteJoin = employerEnabled ? browserPolicySiteJoin("$6", routeUrl, !routesEnabled) : "";
+  const url = routesEnabled
+    ? employerEnabled ? `(CASE WHEN application_route.destination_status='verified' AND site.policy->>'kind'='ats_preparation'
+        THEN ${employerJobUrlSql("site.policy", routeUrl ?? "NULL::text")} END)` : "NULL::text"
+    : employerEnabled ? `(CASE WHEN site.policy->>'kind'='linkedin_easy_apply' THEN ${BROWSER_QUEUE_JOB_URL_SQL}
+      ELSE ${employerJobUrlSql("site.policy")} END)` : BROWSER_QUEUE_JOB_URL_SQL;
+  const params: unknown[] = [applicationId, actor, `ai:${manualSelection ? "manual:" : ""}${key}`, workerId, pendingOnly,
+    ...(employerEnabled ? [JSON.stringify(employerSites)] : [])];
+  const ticketEnrollment = manualSelection ? "TRUE" : aiApplyEnrollmentSql("a");
+  const poolReset = Boolean(reset && !reset.dispatching && workerId === null);
+  const bulkReset = reset?.bulk;
+  const bulkFilter = bulkReset
+    ? aiApplyQueueFilterSql(bulkReset.filters, params,
+      bulkReset.filters.timeline ? `$${params.push(bulkReset.cutoff)}::timestamptz` : undefined)
+    : "";
+  const manualReasons = reset ? null : '$' + params.push(AI_APPLY_MANUAL_REASONS);
+  const checkAnswers = !!reset && await answerChecksEnabled();
+  const singleReset = `ai_state.status IN ('needs_human','failed','routing_blocked')
+    AND (ai_issue.reason IS DISTINCT FROM 'review_handoff_pending' OR ${canResetAnswerHandoffSql})`;
+  const resetSelection = (run: string, created: string) => `SELECT 1 FROM applications a
+    ${bulkReset ? bulkResetJoins : ""} ${aiApplyStateJoins(checkAnswers)}
+    WHERE a.id=$1 AND ${reset?.dispatching ? "ai_issue.reason='staff_reset_waiting_worker'" : bulkReset ? bulkResetActivity(bulkReset.view) : singleReset}
+      AND ${activityId} IS NOT DISTINCT FROM ${run}::uuid
+      AND ${activityCreatedAt}=${created}::timestamptz
+      ${bulkFilter}`;
+  let selectedReset = "";
+  if (reset) {
+    const run = "$" + params.push(reset.runId), created = "$" + params.push(reset.createdAt);
+    selectedReset = resetSelection(run, created);
+  }
+  const recordTicketEvents = await isTicketEventRecordingAvailable();
+  const isAutomaticRecovery = eventActorType === "system" || Boolean(recovery || reset?.dispatching);
+  let recoveryGate = "";
+  let grantProfile = "";
+  let restoredParameter = 0;
+  if (recovery) {
+    const run = "$" + params.push(recovery.runId), reason = "$" + params.push(recovery.reason);
+    const facts = recovery.answerEvidence ? `AND ${answerEvidenceSql("b.candidate_id")}=$${params.push(recovery.answerEvidence)}` : "";
+    if (recovery.grantProfileVersion) grantProfile = "$" + params.push(recovery.grantProfileVersion);
+    const grant = grantProfile ? `AND ${browserGrantRetrySql("old", "b.reason")}
+          AND old.worker_id=$4 AND old.requested_by=$2 AND old.profile_version=${grantProfile}
+          AND old.browser_policy IS NOT NULL AND old.expected_dialog_heading=s.heading
+          AND old.resume_version_id=s.version_id AND old.resume_revision=s.revision AND old.byte_length=s.file_size_bytes` : "";
+    // A lost archive breaks the normal source join. Only the exact previous
+    // ATS snapshot can reach the repair preflight. The original export ID may
+    // requeue only after this request has verified and published its bytes.
+    let missingSnapshot = "", restoredSnapshot = "";
+    if (recovery.reason === "approved_pdf_unavailable" && workerId && employerEnabled && eventActorType === "ae"
+        && !grantProfile && !pendingOnly && !atsOrigins && !requireLinkedInSubmission) {
+      restoredParameter = params.push(false);
+      missingSnapshot = `(NOT EXISTS (SELECT 1 FROM source) AND EXISTS (
+        SELECT FROM browser_worker_queue_jobs old JOIN application_resume_versions v ON v.id=old.resume_version_id
+        WHERE old.id=b.run_id AND old.worker_id=$4 AND old.application_id=a.id AND old.candidate_id=a.candidate_id
+          AND old.job_id=a.job_id AND old.job_url=${url} AND old.job_version=${snapshot.jobVersionForUrl(url)}
+          AND old.browser_policy=site.policy AND site.policy->>'kind'='ats_preparation'
+          AND old.expected_dialog_heading=${snapshot.dialogHeading}
+          ${routesEnabled ? `AND old.application_route_id=application_route.id
+          AND old.application_route_version=application_route.route_version
+          AND old.application_route_destination_url=${url}
+          AND old.application_route_posting_key=application_route.posting_key` : ""}
+          AND v.id=a.tailored_resume_version_id AND old.resume_revision=${snapshot.resumeVersion}
+          AND old.export_id::text=to_jsonb(v)->'release_receipt'->>'exportId'
+          AND old.content_sha256=to_jsonb(v)->'release_receipt'->>'pdfHash')) OR `;
+      restoredSnapshot = ` OR ($${restoredParameter}::boolean AND old.worker_id=$4 AND old.job_version=s.job_version
+        AND old.expected_dialog_heading=s.heading AND old.browser_policy->>'kind'='ats_preparation'
+        AND old.resume_version_id=s.version_id AND old.resume_revision=s.revision AND old.export_id=s.export_id
+        AND old.content_sha256=s.content_sha256 AND old.byte_length=s.file_size_bytes)`;
+    }
+    recoveryGate = `WHEN NOT EXISTS (SELECT 1 FROM profiles p WHERE p.user_id=$2 AND p.is_active) THEN 'reviewer_unavailable'
+      WHEN NOT EXISTS (SELECT 1 FROM (${currentAiBlockSql()}) b
+      WHERE b.application_id=a.id AND b.run_id=${run}::uuid AND b.reason=${reason} AND (b.worker_id IS NULL OR b.worker_id=$4)
+      ${facts} AND (${grantProfile ? "" : "b.worker_id IS NULL OR "}${missingSnapshot}EXISTS (SELECT 1 FROM browser_worker_queue_jobs old JOIN source s ON s.id=old.application_id
+        WHERE old.id=b.run_id AND old.candidate_id=s.candidate_id AND old.job_id=s.job_id AND old.job_url=s.url
+          ${routesEnabled ? `AND old.application_route_id IS NOT DISTINCT FROM s.application_route_id
+          AND old.application_route_version IS NOT DISTINCT FROM s.application_route_version
+          AND old.application_route_destination_url IS NOT DISTINCT FROM s.application_route_destination_url
+          AND old.application_route_posting_key IS NOT DISTINCT FROM s.application_route_posting_key` : ""}
+          AND old.browser_policy IS NOT DISTINCT FROM ${employerEnabled ? 's.policy' : 'NULL::jsonb'}
+          AND (${reason} NOT IN ('chrome_window_not_ready','resume_not_verified') OR (old.browser_policy->>'kind'='ats_preparation'
+            AND old.status IN ('needs_human','failed') AND old.completed_at IS NOT NULL AND old.worker_id=$4))
+          ${grant}
+          AND (${reason}<>'employer_sign_in_required' OR (old.browser_policy IS NOT NULL AND old.browser_policy->>'kind' IS DISTINCT FROM 'linkedin_easy_apply'))
+          AND (${reason}<>'linkedin_sign_in_required' OR old.browser_policy IS NULL OR old.browser_policy->>'kind'='linkedin_easy_apply')
+          AND CASE WHEN ${reason}='approved_pdf_unavailable' THEN old.export_id<>s.export_id${restoredSnapshot}
+            ELSE old.export_id=s.export_id AND old.content_sha256=s.content_sha256 END)))
+      THEN 'staff_handoff_changed'`;
+  }
+  // Poll-only scope survives selection-to-routing races. Default staff/background routing is unchanged.
+  const atsScope = atsOrigins ? (employerEnabled
+    ? `(site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($${params.push(atsOrigins)}::text[]))`
+    : "FALSE") : null;
+  const decision = (forRecovery = false) => `WITH candidate_workers AS MATERIALIZED (
+      SELECT w.id FROM applications a JOIN browser_worker_queue_workers w ON
+        w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
+      JOIN jobs j ON j.id=a.job_id ${routeJoin} ${siteJoin}
+      WHERE a.id = $1 AND ${ticketEnrollment} AND ($4::uuid IS NULL OR w.id = $4)
+        ${routesEnabled ? "AND w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'" : ""}
+        ${employerEnabled ? `AND (site.policy IS NULL OR
+          (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins)) OR
+          (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(w.browser_submission_origins)))` : ""}
+      ORDER BY w.id LIMIT 2 FOR SHARE OF w
+    ), existing AS MATERIALIZED (
+      SELECT q.* FROM browser_worker_queue_jobs q WHERE q.requested_by=$2 AND q.idempotency_key=$3
+    ${poolReset ? `), existing_reset AS MATERIALIZED (
+      SELECT e.id FROM browser_worker_queue_routing_events e ${bulkReset ? '' : `JOIN browser_worker_queue_handoffs h
+        ON h.application_id=e.application_id AND h.requested_by=e.requested_by AND h.created_at=e.created_at AND h.reason=e.reason`}
+      WHERE e.application_id=$1 AND e.requested_by=$2 AND e.idempotency_key=$3 AND e.reason='staff_reset_waiting_worker'` : ''}
+    ), source AS MATERIALIZED (
+      SELECT a.id, a.candidate_id, a.job_id, ${url} AS url, ${snapshot.dialogHeading} AS heading,
+        ${employerEnabled ? "site.policy," : ""}
+        ${snapshot.jobVersionForUrl(url)} AS job_version, ${snapshot.resumeVersion} AS revision, x.id AS export_id,
+        v.id AS version_id, x.content_sha256, x.file_size_bytes
+        ${routesEnabled ? `,application_route.id AS application_route_id,application_route.route_version AS application_route_version,
+          ${url} AS application_route_destination_url,application_route.posting_key AS application_route_posting_key` : ""}
+      FROM applications a ${snapshot.sourceJoins} ${routeJoin}
+      ${siteJoin} WHERE a.id=$1 AND ${ticketEnrollment} AND ${snapshot.ready} AND ${url} IS NOT NULL
+        ${routesEnabled ? "AND application_route.destination_status='verified' AND application_route.route_kind IN ('board_native','direct_site','external')" : ""}
+    ), decision AS MATERIALIZED (
+      SELECT a.id, CASE${atsScope ? `
+        WHEN (${atsScope}) IS NOT TRUE THEN 'staff_handoff_changed'` : ""}
+        WHEN NOT (${ticketEnrollment}) THEN 'pilot_not_enrolled'
+        ${reset ? `WHEN NOT EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active) THEN 'reviewer_unavailable'
+          WHEN EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=a.id) THEN 'submission_already_reserved'
+          WHEN COALESCE(a.application_stage,a.ae_stage,'') <> 'ready_for_application' OR a.applied_at IS NOT NULL
+            OR a.ae_applied_at IS NOT NULL OR a.status NOT IN ('ready_for_application','assigned','in_progress','stacked')
+            OR a.source_type='custom_interview' THEN 'ticket_not_ready'` : ''}
+        ${poolReset ? `WHEN EXISTS (SELECT FROM existing_reset) THEN '${bulkReset ? "staff_handoff_changed" : "duplicate_reset"}'` : ''}
+        WHEN EXISTS (SELECT 1 FROM existing) THEN CASE WHEN EXISTS
+          (SELECT 1 FROM existing WHERE application_id=$1 AND ($4::uuid IS NULL OR worker_id=$4) AND queue_lane='ai_apply'
+           ${requireLinkedInSubmission ? "AND browser_policy->>'kind'='linkedin_easy_apply'" : ""})
+          THEN 'duplicate' ELSE 'idempotency_conflict' END
+        WHEN EXISTS (SELECT 1 FROM browser_worker_submission_attempts t WHERE t.application_id=a.id) THEN 'submission_already_reserved'
+        ${reset ? `WHEN EXISTS (SELECT FROM browser_worker_queue_jobs q WHERE q.application_id=a.id AND
+          (q.status IN ('queued','leased','parked','submission_unknown') OR (q.status='prepared' AND q.lease_expires_at>now())))
+          THEN 'existing_worker_request'
+          WHEN NOT EXISTS (${selectedReset}) THEN 'staff_handoff_changed'` : `
+        WHEN ${aiApplyManualTakeoverSql("a")} THEN 'staff_handoff_changed'
+        WHEN EXISTS (SELECT FROM browser_worker_queue_handoffs h WHERE h.application_id=a.id
+          AND (h.reason LIKE 'external\\_apply\\_%' OR h.reason=ANY(${manualReasons}::text[]))) THEN 'staff_handoff_changed'`}
+        ${recoveryGate}
+        ${recovery || reset ? '' : `WHEN EXISTS (SELECT FROM LATERAL (SELECT q.status,q.attempt,q.result FROM browser_worker_queue_jobs q
+          WHERE q.application_id=a.id AND q.queue_lane='ai_apply' ORDER BY q.created_at DESC,q.id DESC LIMIT 1) last
+          WHERE last.status IN ('needs_human','failed') AND NOT (last.attempt=0 AND coalesce(last.result->>'reason','')='worker_pickup_timed_out'))
+          THEN 'staff_handoff_changed'`}
+        WHEN $5 AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_handoffs h WHERE h.application_id=a.id
+          AND h.reason='review_handoff_pending' AND h.requested_by=$2
+          AND $3='ai:'||h.application_id::text||':'||extract(epoch FROM h.created_at)::text) THEN 'not_pending'
+        WHEN EXISTS (SELECT 1 FROM browser_worker_queue_jobs q WHERE q.application_id=a.id
+          AND (q.status IN ('queued','leased','parked','submission_unknown') OR
+            (q.queue_lane='ai_apply' AND q.status='prepared' AND q.lease_expires_at > now()))) THEN 'existing_worker_request'
+        WHEN COALESCE(a.application_stage,a.ae_stage,'') <> 'ready_for_application' OR a.applied_at IS NOT NULL
+          OR a.ae_applied_at IS NOT NULL OR a.status NOT IN ('ready_for_application','assigned','in_progress','stacked')
+          OR a.source_type='custom_interview' THEN 'ticket_not_ready'
+        WHEN a.review_status IS NULL OR a.review_status NOT IN ('approved','not_required')
+          OR (a.ae_reviewed_at IS NULL AND a.review_status <> 'approved') THEN 'review_incomplete'
+        WHEN c.status IS DISTINCT FROM 'active' THEN 'candidate_inactive'
+        WHEN c.pipeline_stage IS DISTINCT FROM 'applying' THEN 'candidate_not_applying'
+        WHEN j.is_active IS DISTINCT FROM TRUE THEN 'posting_closed'
+        ${routesEnabled ? `WHEN application_route.route_kind='closed' THEN 'application_route_closed'
+        WHEN application_route.id IS NULL OR application_route.destination_status<>'verified' THEN 'application_route_unresolved'
+        WHEN ${employerEnabled ? "site.policy IS NULL" : "application_route.id IS NOT NULL"} THEN 'application_route_platform_not_qualified'` : ""}
+        WHEN coalesce(nullif(btrim(j.apply_url),''),nullif(btrim(j.source_url),'')) IS NULL THEN 'posting_url_missing'
+        ${pendingOnly && !linkedInBrowserEnabled() && !employerSites.some(site => "portal" in site && site.portal === "linkedin") ? `WHEN ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL THEN 'linkedin_browser_submission_unavailable'` : ""}
+        ${requireLinkedInSubmission ? "WHEN site.policy->>'kind' IS DISTINCT FROM 'linkedin_easy_apply' THEN 'linkedin_browser_submission_unavailable'" : ""}
+        WHEN ${url} IS NULL THEN 'unsupported_platform'
+        WHEN octet_length(BTRIM(j.company)) NOT BETWEEN 1 AND 160 OR j.company IS NULL OR j.company ~ '[[:cntrl:]]' THEN 'posting_company_unverified'
+        WHEN NOT EXISTS (SELECT 1 FROM source) THEN 'approved_pdf_unavailable'
+        ${routesEnabled ? "WHEN NOT EXISTS (SELECT 1 FROM candidate_workers) THEN 'application_route_worker_unavailable'" : ""}
+        ${!poolReset && employerEnabled ? `WHEN site.policy IS NOT NULL AND NOT EXISTS (SELECT 1 FROM candidate_workers)
+          THEN CASE WHEN site.policy->>'kind'='linkedin_easy_apply' THEN 'linkedin_submit_worker_unavailable' ELSE 'employer_worker_unavailable' END` : ''}
+        ${poolReset ? '' : `WHEN NOT EXISTS (SELECT 1 FROM candidate_workers) THEN 'candidate_profile_not_registered'
+        WHEN (SELECT count(*) FROM candidate_workers)>1 THEN 'multiple_candidate_workers'`}
+        ELSE NULL END AS reason${forRecovery && employerEnabled ? ", site.policy->>'kind'='ats_preparation' AS ats" : ""}
+      FROM applications a LEFT JOIN candidates c ON c.id=a.candidate_id LEFT JOIN jobs j ON j.id=a.job_id ${routeJoin} ${siteJoin} WHERE a.id=$1
+    )`;
+  // An explicit single-ticket request may recover the exact approved bytes.
+  // Use the same eligibility decision before and after rendering. Background
+  // polling, batch resets and submission lanes must never initiate a repair.
+  let recoveryError: string | undefined;
+  if (employerEnabled && !pendingOnly && !bulkReset && !reset?.dispatching && !requireLinkedInSubmission &&
+      eventActorType === "ae" && !atsOrigins && (!recovery || recovery.reason === "approved_pdf_unavailable")) {
+    const recovered = await recoverMissingApprovedPdf({ decision: decision(true), params }).catch(() => {
+      console.warn("[AI Apply] Could not recover the approved PDF.");
+      return "unavailable" as const;
+    });
+    if (recovered !== "recovered") recoveryError = recoveryMessages[recovered];
+    else {
+      if (await isAiApplyPaused()) return { status: "routing_blocked", requestId: null, reason: "automation_paused" };
+      if (restoredParameter) params[restoredParameter - 1] = true;
+    }
+  }
+  const routedEvent = recordTicketEvents ? emitTicketEventFromRows("event_source", {
+    stage: "queued",
+    eventType: "ticket_routed",
+    actorType: isAutomaticRecovery ? "system" : "ae",
+    actorId: isAutomaticRecovery ? null : actor,
+    payload: { source: "ai_apply_queue" },
+  }, params.length + 1) : null;
+  if (routedEvent) params.push(...routedEvent.values);
+  const routedEventCte = routedEvent ? `, event_source AS (
+      SELECT source.id AS application_id, source.candidate_id, enqueued.id::text AS request_id
+        FROM source CROSS JOIN enqueued
+    )${routedEvent.sql}` : "";
+  const statement = `${decision()}, enqueued AS (
+      INSERT INTO browser_worker_queue_jobs(application_id,candidate_id,job_id,worker_id,requested_by,idempotency_key,queue_lane,
+        job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length${employerEnabled ? ",browser_policy" : ""}${grantProfile ? ",profile_version" : ""}${routesEnabled ? ",application_route_id,application_route_version,application_route_destination_url,application_route_posting_key" : ""})
+      SELECT s.id,s.candidate_id,s.job_id,w.id,$2,$3,'ai_apply',s.url,s.heading,s.job_version,s.revision,s.export_id,s.version_id,
+        s.content_sha256,s.file_size_bytes${employerEnabled ? ",s.policy" : ""}${grantProfile ? ` ,${grantProfile}` : ""}${routesEnabled ? ",s.application_route_id,s.application_route_version,s.application_route_destination_url,s.application_route_posting_key" : ""} FROM source s CROSS JOIN candidate_workers w JOIN decision d ON d.reason IS NULL
+      WHERE ${poolReset ? 'FALSE' : 'TRUE'}
+      ON CONFLICT DO NOTHING RETURNING id
+    ), outcome AS (
+      SELECT d.id, CASE WHEN d.reason IS NULL AND NOT EXISTS (SELECT 1 FROM enqueued) AND ${poolReset ? 'FALSE' : 'TRUE'} THEN 'existing_worker_request'
+        ELSE d.reason END AS reason FROM decision d
+    ), logged AS (
+      INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
+      SELECT id,$2,$3,reason FROM outcome WHERE ${recovery || bulkReset ? 'FALSE' : 'TRUE'} AND reason IS NOT NULL AND reason NOT IN ('duplicate','duplicate_reset','idempotency_conflict','not_pending','pilot_not_enrolled','staff_handoff_changed','application_route_closed'${reset ? ",'submission_already_reserved','existing_worker_request','ticket_not_ready'" : ''}${reset && !reset.dispatching ? ",'reviewer_unavailable'" : ''})
+      ON CONFLICT(application_id,requested_by,idempotency_key) DO NOTHING
+    ), reset_logged AS (
+      INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason,created_at)
+      SELECT $1,$2,$3,'staff_reset',clock_timestamp() FROM enqueued WHERE ${reset ? 'TRUE' : 'FALSE'}
+      ON CONFLICT(application_id,requested_by,idempotency_key) DO NOTHING
+    ), pool_pending AS (
+      INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at)
+      SELECT id,$2,'staff_reset_waiting_worker',clock_timestamp() FROM outcome
+      WHERE ${poolReset ? 'TRUE' : 'FALSE'} AND reason IS NULL
+      ON CONFLICT(application_id) DO UPDATE SET requested_by=EXCLUDED.requested_by,reason=EXCLUDED.reason,created_at=EXCLUDED.created_at
+      RETURNING application_id,requested_by,reason,created_at
+    ), pool_logged AS (
+      INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason,created_at)
+      SELECT application_id,requested_by,$3,reason,created_at FROM pool_pending
+      ON CONFLICT(application_id,requested_by,idempotency_key) DO NOTHING RETURNING id
+    ), returned AS (
+      INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason)
+      SELECT id,$2,reason FROM outcome WHERE ${recovery || bulkReset ? 'FALSE' : 'TRUE'} AND reason IS NOT NULL
+        AND reason NOT IN ('duplicate','duplicate_reset','idempotency_conflict','not_pending','pilot_not_configured','pilot_not_enrolled','submission_already_reserved','existing_worker_request','ticket_not_ready','staff_handoff_changed','application_route_closed'${reset && !reset.dispatching ? ",'reviewer_unavailable'" : ''})
+      ON CONFLICT(application_id) DO UPDATE SET requested_by=EXCLUDED.requested_by,created_at=now(),reason=EXCLUDED.reason
+    ), cleared AS (
+      DELETE FROM browser_worker_queue_handoffs h USING outcome o WHERE ${poolReset ? 'FALSE' : 'TRUE'} AND h.application_id=o.id AND
+      (o.reason IS NULL ${reset?.dispatching ? "OR (h.reason='staff_reset_waiting_worker' AND o.reason IN ('ticket_not_ready','submission_already_reserved'))" :
+        reset ? '' : "OR (h.reason='review_handoff_pending' AND o.reason IN ('existing_worker_request','ticket_not_ready','submission_already_reserved','pilot_not_enrolled'))"})
+    )${routedEventCte}
+    SELECT CASE WHEN reason='duplicate' THEN (SELECT status FROM existing) WHEN reason IS NULL OR reason='duplicate_reset' THEN 'queued'
+        ELSE 'routing_blocked' END AS status, CASE WHEN reason='duplicate' THEN (SELECT id FROM existing)
+        ELSE (SELECT id FROM enqueued) END AS "requestId", CASE WHEN reason IN ('duplicate','duplicate_reset') THEN NULL ELSE reason END AS reason
+      ${poolReset ? `,CASE WHEN reason='duplicate_reset' THEN (SELECT id FROM existing_reset) ELSE (SELECT id FROM pool_logged) END AS "resetEventId"` : ''}
+      FROM outcome`;
+  const cleanupParams: unknown[] = reset ? [applicationId,reset.runId,reset.createdAt,actor] : [applicationId];
+  let cleanupScope = "";
+  if (atsOrigins) {
+    if (!employerEnabled) cleanupScope = "AND FALSE";
+    else {
+      const policies = "$" + cleanupParams.push(JSON.stringify(employerSites));
+      const origins = "$" + cleanupParams.push(atsOrigins);
+      cleanupScope = `AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY(${origins}::text[])
+        AND EXISTS (SELECT 1 FROM applications a JOIN jobs j ON j.id=a.job_id ${browserPolicySiteJoin(policies)}
+          WHERE a.id=$1 AND site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(${origins}::text[]))`;
+    }
+  }
+  const results = await connection.transaction<RouteResult[]>([
+    connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE", [applicationId]),
+    // Stabilize the posting from the scope recheck through cleanup and the canonical decision.
+    ...(atsOrigins ? [connection.query("SELECT j.id FROM jobs j JOIN applications a ON a.job_id=j.id WHERE a.id=$1 FOR SHARE OF j", [applicationId])] : []),
+    ...(recovery?.answerEvidence ? [connection.query("SELECT c.id FROM candidates c JOIN applications a ON a.candidate_id=c.id WHERE a.id=$1 FOR UPDATE OF c", [applicationId])] : []),
+    ...(recovery || bulkReset ? [] : [connection.query(`UPDATE browser_worker_queue_jobs q SET status='failed',completed_at=now(),
+      result=jsonb_build_object('status','failed','reason',CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),
+      result_hash=encode(sha256(convert_to((CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),'UTF8')),'hex')
+      FROM browser_worker_queue_workers w WHERE q.application_id=$1 AND q.queue_lane='ai_apply' AND q.worker_id=w.id
+        AND ${aiApplyQueueEnrollmentSql("q")}${cleanupScope ? `
+        ${cleanupScope}` : ""}
+        AND ((q.status='leased' AND q.lease_expires_at<=now()) OR
+          (q.status='queued' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes'))
+        AND NOT EXISTS (SELECT 1 FROM browser_worker_submission_attempts t WHERE t.application_id=q.application_id)
+        ${reset ? `AND EXISTS (${resetSelection("$2", "$3")})
+          AND EXISTS (SELECT FROM profiles p WHERE p.user_id=$4 AND p.is_active)
+          AND EXISTS (SELECT FROM applications a WHERE a.id=$1 AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
+            AND a.applied_at IS NULL AND a.ae_applied_at IS NULL)` : ''}`, cleanupParams)]),
+    connection.query(statement, params),
+  ]);
+  const rows = results[results.length - 1];
+  if (!rows[0]) throw new BrowserWorkerQueueError(404, "Application not found");
+  if (rows[0].reason === "pilot_not_enrolled") {
+    if (pendingOnly) return rows[0];
+    throw new BrowserWorkerQueueError(403, "This ticket is outside the AI Apply pilot");
+  }
+  if (rows[0].reason === "idempotency_conflict") throw new BrowserWorkerQueueError(409, "Request ID belongs to a different ticket or worker");
+  if (routesEnabled && rows[0].reason && centralRouteReasons.has(rows[0].reason)) {
+    await persistCentralRouteCase(applicationId, rows[0].reason);
+  }
+  // A scoped poll losing its selection is a quiet no-op, before notices as well as queue/audit writes.
+  if (atsOrigins && rows[0].reason === 'staff_handoff_changed') return rows[0];
+  if (rows[0].reason === 'staff_handoff_changed' && !recovery) {
+    throw new BrowserWorkerQueueError(409, reset ? "This activity changed. Refresh before resetting it." : "Open the current handoff to resolve this ticket.");
+  }
+  if (!recovery && !bulkReset && !centralRouteReasons.has(rows[0].reason ?? "") &&
+      (rows[0].status === "routing_blocked" || reset && (rows[0].requestId || rows[0].resetEventId))) {
+    await deliverAiApplyStaffNotices({applications:[applicationId]});
+  }
+  if (rows[0].reason === "approved_pdf_unavailable" && recoveryError) return { ...rows[0], error: recoveryError };
+  return rows[0];
+}
+
+export async function dispatchReviewedAiTicket(applicationId: string, atsOrigins?: readonly string[]) {
+  if (!isAiApplyQueueEnabled()) return;
+  const pending = await queryOne<{ requested_by: string; key: string }>(
+    `SELECT requested_by, application_id::text || ':' || extract(epoch from created_at)::text AS key
+       FROM browser_worker_queue_handoffs WHERE application_id=$1 AND reason='review_handoff_pending'`, [applicationId]);
+  if (pending) await routeAiApplyTicket(applicationId, pending.requested_by, pending.key, null, true,
+    undefined, undefined, undefined, "system", atsOrigins);
+}
+
+// The claims endpoint authenticates the PC and validates its advertised registry first.
+// Only the winning poll creates the immutable request, with that PC as its owner.
+export async function dispatchPendingAiReset(request: Request, input: unknown): Promise<boolean> {
+  if (!isAiApplyQueueEnabled() || aiApplyEnrollmentSql("a") === "FALSE") return false;
+  const profiles = (input as { profiles?: { candidateId: string }[] } | null)?.profiles;
+  if (!Array.isArray(profiles) || !profiles.length || profiles.some(profile => !uuid.test(profile.candidateId))) return false;
+  const origins = registeredBrowserOrigins(input);
+  const atsOrigins = registeredAtsPreparationOrigins(input);
+  const atsOnly = isAtsPreparationOnly(input);
+  const pending = await queryOne<{ applicationId: string; actor: string; workerId: string; runId: string; createdAt: string }>(`
+    SELECT a.id AS "applicationId", h.requested_by AS actor, w.id AS "workerId", e.id AS "runId",
+      h.created_at::text AS "createdAt"
+    FROM browser_worker_queue_workers w
+    JOIN applications a ON a.candidate_id=ANY($2::uuid[]) AND a.candidate_id=ANY(w.advertised_candidate_ids)
+    JOIN browser_worker_queue_handoffs h ON h.application_id=a.id AND h.reason='staff_reset_waiting_worker'
+    JOIN jobs j ON j.id=a.job_id
+    ${browserPolicySiteJoin("$4")}
+    JOIN LATERAL (SELECT r.id FROM browser_worker_queue_routing_events r
+      WHERE r.application_id=h.application_id AND r.requested_by=h.requested_by
+        AND r.reason=h.reason AND r.created_at=h.created_at ORDER BY r.id DESC LIMIT 1) e ON true
+    WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND ${aiApplyEnrollmentSql("a")}
+      AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
+      ${atsOnly ? `AND site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($5::text[])` : ""}
+      AND (site.policy IS NULL OR
+        (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($5::text[]) AND
+          ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins)) OR
+        (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY($3::text[]) AND
+          site.policy->>'origin'=ANY(w.browser_submission_origins)))
+      AND NOT ${pcCompletingAiSubmissionSql}
+      AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs busy WHERE busy.worker_id=w.id AND busy.status='leased')
+    ORDER BY h.created_at,h.application_id LIMIT 1`,
+  [workerHash(request),profiles.map(profile => profile.candidateId),origins,JSON.stringify(configuredBrowserRoutePolicies()),atsOrigins]);
+  if (!pending) return false;
+  try {
+    const result = await routeAiApplyTicket(pending.applicationId, pending.actor, "reset-pickup:" + pending.runId,
+      pending.workerId, false, false, undefined, { runId: pending.runId, createdAt: pending.createdAt, dispatching: true }, "system", atsOnly ? atsOrigins : undefined);
+    return Boolean(result.requestId && result.reason === null);
+  } catch (error) {
+    // Another eligible PC or a staff action may have consumed this exact intent.
+    if (error instanceof BrowserWorkerQueueError && error.status === 409) return false;
+    throw error;
+  }
+}
+
+export async function recoverPendingAiHandoff() {
+  if (!isAiApplyQueueEnabled()) return false;
+  const pending = await queryOne<{ application_id: string }>(
+    `SELECT h.application_id FROM browser_worker_queue_handoffs h JOIN applications a ON a.id=h.application_id
+       WHERE h.reason='review_handoff_pending' AND ${aiApplyEnrollmentSql("a")}
+       ORDER BY h.created_at,h.application_id LIMIT 1`);
+  if (!pending) return false;
+  await dispatchReviewedAiTicket(pending.application_id);
+  return true;
+}

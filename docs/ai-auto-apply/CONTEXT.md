@@ -1,0 +1,262 @@
+# AI Auto Apply context
+
+## Exact PDF recovery and form routing (18 December 2026)
+
+For older exports, the review can predate the last write to the PDF metadata. Recovery checks the named reviewer and both content and file checksums. When it cannot establish a match, staff can see which evidence failed without opening private answer data.
+
+Staff can retry a single ticket with an unavailable PDF. Recovery checks the selected approved version, completed workflow, evidence, review, original export ID and released PDF checksum. Only identical bytes may be staged under that export. A changed selection, conflicting receipt, stale retry or unverified file stays blocked. Review and application content remain unchanged. The ordinary routing checks still apply after recovery.
+
+Preparation may supply an independently verifiable same-posting URL on Greenhouse or Lever. This leaves the saved link intact. The navigator and portal case endpoints authenticate machine requests with the worker and active lease. Discovery without an approved profile does not authorize form entry. Final submission stays manual.
+
+## Reset after a second review (17 December 2026)
+
+If an ATS preparation attempt stopped for missing required answers and a later review replaced its queue entry, open **Application Queue → Retry AI Auto Apply → Reset**. After the two-minute answer check, staff can request one fresh preparation using the first eligible PC. An ordinary pending review, active lease, manual takeover or submission does not qualify. The ticket, candidate and job must still match.
+
+The existing reset endpoint compares the current review timestamp and routing event ID (which can be null) under the ticket lock. It rejects a stale worker run or a replaced handoff. This action keeps the old result and the existing approval, availability and submission checks. It does not change bulk reset or automatic pickup. Final submission stays manual.
+
+## Filling known answers before staff review (17 December 2026)
+
+The worker can prepare a partial draft before sending unresolved required questions to TalentOS. A ticket still needs human help until those questions are resolved. The final submission remains manual.
+
+The leased evidence includes `sameJob: true` on a current staff approval only when an earlier worker request on this same candidate, application, job, posting version and URL reported that question. An approval from another application carries no such proof. An absent proof leaves candidate-wide facts available for ordinary questions. Older workers can ignore the optional field.
+
+When an approved answer or a block already covers a professional link, it takes precedence. Otherwise, the worker can use an exact matching public LinkedIn, GitHub or portfolio URL from Profile Overview and the selected approved résumé header. The navigator still gets references and question labels only. An incompatible dropdown choice in Answer Matcher leaves that question pending while preserving valid matches on the same form.
+
+Run `npx vitest run src/test/services/preparationEvidence.test.ts src/test/services/browserWorkerQueueFacts.test.ts src/test/ai-apply-agents/answerMatcher.test.ts src/test/services/preparationProvenance.postgres.test.ts`. For the in-memory PostgreSQL test, set `AI_APPLY_PGLITE_PATH` to the local PGlite package directory.
+
+## Evidence and checking answers before AE handoff (17 December 2026)
+
+ATS preparation reads institutional, professional and location evidence from Profile Overview and the JSON of the approved résumé version pinned to the candidate, application, job and PDF. This includes the Studio document format, dated employment, previous positions, projects and graduation years. Approved answers and blocks take priority. A verified full home address takes precedence over a résumé's metro heading. Only the worker splits the approved postal address. The navigator sees labels and references. Limited, sanitized work excerpts from that same résumé are available for cited drafts after a stop. No raw work excerpt becomes an approved fact.
+
+For an ATS answer stop with the relevant agents enabled, the durable result schedules a request-specific Answer Matcher pass followed by up to three evidence-backed Answer Drafter attempts. The immediate pass has a shared 22-second deadline. The dispatcher can recover pending work. Existing pause, mode, scope, eligibility, rate and concurrency controls remain effective. The queue shows **AI checking answers** while the first attempt is pending or running, for at most two minutes. The AE receives outstanding questions and available suggestions after checks. A disabled agent, failure or retry cannot leave a question hidden indefinitely. Staff must approve any new answer. Neither a model output nor a handoff is a submission.
+
+To test the order, set `AI_APPLY_PGLITE_PATH` to the local PGlite package directory and run `npx vitest run src/test/ai-apply-agents/answerHandoff.test.ts src/test/services/aiApplyStaffNotifications.postgres.test.ts src/test/services/preparationEvidence.test.ts src/test/ai-apply-agents/retrieveAnswerEvidence.test.ts`. The database and agent responses are isolated fixtures.
+
+## Assigned AE questions and candidate answer history (17 December 2026)
+
+An unresolved worker question goes to the active application owner in TalentOS. The notification links to the ticket answer form. AE Assist and Automation → Needs you list outstanding questions even when an optional suggestion times out, fails or abstains. The candidate team remains the fallback when the ticket has no active owner. Opening and saving answers rechecks authority. A confirmed candidate answer joins the existing verified answer library. No external message is sent by this handoff.
+
+The worker can reuse equivalent professional answers from that candidate on a new form. A reviewed submission must link to an approved answer. Raw browser observations and draft suggestions are never treated as confirmation. The worker refreshes the current facts before reuse. A supported optional popup can be dismissed on the pinned page. An ambiguous or persistent popup stops with `application_popup_blocked` and asks for browser help. Sign-in and verification still require people. The AE retains final Review and submission.
+
+For an unmatched professional question the drafter ranks the current candidate's verified facts, reviewed history and structured fields from the selected résumé. Limit each prompt to eight facts, four prior answers and at most 5,000 characters of structured résumé data. History citations carry the exact fact ID and revision. The second opinion check applies to historical citations. Opening a draft and accepting it into the answer form both check current ticket, question, assignment and cited facts. Staff must still approve an answer separately. A new worker attempt re-reads the approved library. There is no shared answer cache, model training or new schema.
+
+Run `node --import tsx scripts/eval-ai-apply-agents.ts` and `npx vitest run src/test/ai-apply-agents src/test/services/aiApplyStaffNotifications.postgres.test.ts`. To include the isolated database cases, set `AI_APPLY_PGLITE_PATH` to the local installation directory of `@electric-sql/pglite`. These cases create a disposable in-memory database.
+
+## Answer verification (17 December 2026)
+
+Match experience only for the same tool and scope. Convert verified years to whole months or months to exact years without rounding. Respect offered choices and recheck the fact and revision at approval. The drafter can repair a résumé reference only for uniquely supported evidence in the selected résumé. Missing or conflicting evidence leaves the question for a person. No empty draft is offered.
+
+Blocker Triage routes a missing answer to the answer desk. A browser challenge takes priority. Review Checker compares the bound preparation values locally, including degree equivalents, exact GPA and duplicate fields. A mismatch or ambiguous value requires inspection even if the model says ready.
+
+In Suggest mode the five answer agents can ask the enabled secondary OpenCode qwen3.7-plus route for a separate check on the same bounded input. Verification is selective, uses an extra metered call within the agent budget, and records a shadow run ending in `-verify-v1`. It cannot approve new facts, act on a page or submit. If a check cannot confirm an uncertain draft or conversion it is withheld. Review and submission stay manual. No migration is needed.
+
+## Application evidence and AI matching (17 December 2026)
+
+For leased AI Apply ATS preparation, the facts route first resolves the candidate's approved answers and blocks. It also reads structured Profile Overview fields and only the approved résumé version pinned to the application's export, hash and revision. Verified answers take precedence. The resolver omits incomplete, conflicting or ambiguous groups, including multiple schools. It never promotes evidence to the candidate's answer bank. Contact details and personal declarations still require verification. Other lanes, including LinkedIn and submission, retain their earlier contract.
+
+Form Navigator in Suggest mode can match unfamiliar wording before a stop. It receives field labels and fact references. The service resolves the references from that same ticket before and after inference, including the profile and résumé evidence IDs. The worker checks the form and approved values independently. Each minimum confidence, round, time, hourly, portal and pause limit still applies.
+
+If preparation stops for answers, Ticket timeline events and AI agent dispatcher must both be effective. Answer Matcher uses current reported choices and question indices. Only unresolved, eligible questions can go to Answer Drafter for a staff suggestion using limited, relevant professional facts and selected résumé fields. A quoted source and an exact offered choice are required when applicable. Drafts do not authorize new facts, retries or submission. Keep the Pre-Apply Review Checker in Suggest mode. No SQL migration is required for an installation with the existing agent tables.
+
+The production build sets `TALENTOS_OUTBOX_POLICY` to `answers`. Only Answer Matcher, Answer Drafter, Blocker Triage and Pre-Apply Review Checker receive queued work. The policy covers new subscriptions, existing pending work and maintenance. Form Navigator runs directly during preparation. Email, employer discovery and unrelated agents retain their saved settings and stay outside the scheduled release. The existing Pause all and dispatcher controls remain available. Changing that policy to `all` is a separate rollout.
+
+Regression checks live in preparationEvidence, browserWorkerQueueFacts, formNavigatorService, answerMatcher, answerDrafter, runner, outboxDispatcher and answerOutbox test suites. Run them with Vitest against isolated fixtures.
+
+## Recovery Coordinator
+
+Migration 188 registers a separate, default-off agent in AI Apply Agents.
+Use the manual Register Recovery Coordinator workflow after CI. The regular
+code deploy does not apply SQL. Automation and Admin AI both expose Off,
+Shadow and Suggest with the existing hourly cap and audit. The initial routes
+are OpenCode glm-5.3-flash and qwen3.7-plus, subject to the normal model
+routing state. Existing routing and owner edits survive repeated registration.
+
+On worker_result_stored, the outbox checks the latest eligible ATS request,
+candidate, job, active posting and current URL. Only selected technical stops
+are eligible. Repeated identical stops at the same posting go to engineering.
+Known cases use fixed advice. Ambiguous cases use the shared runner to rank
+restricted options with a minimum confidence of 0.85. Only platform family,
+reason, repeat flag and choices go to the model. Shadow records telemetry.
+Suggest displays a reviewable plan under Needs You. Reviewing a plan does
+not navigate, update a destination, retry or submit. Missing answers stay
+with the existing answer workflow. Sign-in and verification stay with staff.
+
+## Preparation diagnostics
+
+Automation → Agents checks an entered posting URL against configured hostnames
+in the browser. A match indicates server configuration only. The lab must
+also authorize the same origin. No site is visited or added by the checker.
+The panel shows the server round and time limits shared by fact matching and
+listbox recovery. Missing answers remain with the AE and final submission is manual.
+
+## Unfamiliar employer forms
+
+An administrator can register an exact HTTPS origin with portal `generic` in
+`AI_APPLY_ATS_PREPARATION_SITES`. The worker must independently list that origin
+and run in preparation-only mode. Existing destinations keep their adapters.
+Navigator suggestions use the same confidence, time and call limits across
+eligible preparation claims. Each suggestion refers to an approved fact ID.
+The worker verifies the actual option locally. Missing facts return to staff.
+Registering an origin is a separate operation from deploying this code.
+
+## Paired clearance questions
+
+When active DoD or IC clearance and its level are reported together, keep
+contradictory answers pending even after repeated approval. One new approval
+can resolve the pair if both current personal facts match unambiguous options
+from that run and agree. Other questions retain their own approval requirements.
+
+## Opt-in fact matching during preparation
+
+The leased navigator route can match an empty form label to a current, candidate-owned fact on Greenhouse, Lever or Ashby. The model sees redacted form labels, options and approved question references. It may return only `fill_fact` with the control ID and fact ID or `stop`. The worker independently checks the match, resolves the approved value locally and verifies the displayed result. Missing answers follow the existing `missing_required_answers` path into TalentOS. No adviser can choose an option value, click, submit, provide credentials or invent an answer.
+
+This path stays off without both PC and server opt-in, an eligible ATS preparation lease, no pause, `ai_apply_form_navigator` in `suggest` with confidence between 0.95 and 1, and explicit server limits `TALENTOS_FORM_NAVIGATOR_MAX_ROUNDS` (1–3) and `TALENTOS_FORM_NAVIGATOR_MAX_MINUTES` (1–5). The feature flag on each side is `TALENTOS_FORM_NAVIGATOR_ENABLED`. The Cloudflare build selects the approved suggest-3x5 policy in wrangler.toml. The request handler sets the maximum to three rounds in five minutes. An explicit runtime disable or smaller limit takes precedence. Without that build policy, the Worker keeps matching disabled. Shadow retains its zero budget. Auto mode remains unavailable. The worker enforces a deadline and serial round count. The server also checks completed runs against ticket and hourly limits and rechecks permission and candidate fact revisions after inference. The completed-run check does not reserve capacity across simultaneous requests.
+
+## Browser window retry
+
+For `resume_not_verified`, the same staff retry path requires the original Application Queue export ID and PDF checksum. A changed résumé requires a new reviewed attempt.
+
+For a current ATS preparation run stopped by `chrome_window_not_ready`, staff can select **Retry AI Auto Apply** in **AI run details** once the PC is ready. This uses the existing prerequisite handoff and keeps the application and worker binding. Pause, eligibility, posting, reviewed PDF and submission checks still apply. A heartbeat alone never retries this error. The previous attempt stays in history.
+
+## Lab PC check-in
+
+For a connection check while AI Apply is paused, a registered PC can send a worker-authenticated `POST /api/browser-worker/v3/check-in` with its registered `label` and the same `profiles` bindings used for claims. A 204 records the last contact and advertised candidate IDs for that PC. Send once per minute while connected. This operation leaves ticket state, schedules, portal capabilities and automation controls untouched. The advertised candidates are visible to routing when automation resumes.
+
+Updated 2026-12-14, Asia/Dhaka. This portable reference carries the owner's plan across TalentOS and talent-os-ai. Current task: set up the three development frameworks in both repositories, verify current code, and start unblocked Day 1-2 work. Deployment, live switches, profile registration and unanswered architecture choices are not implied by framework installation.
+
+The owner clarified that TalentOS already works well: preserve its existing system design, website and workflows. Frameworks support focused incremental enhancements for the saved Auto Apply plan; whole-system redesign and rewrites are outside this task.
+
+## Sources and evidence
+
+Read the copied [architecture plan](reference/architecture-plan-2026-12-13.md), [Mermaid diagrams](reference/workflow-diagrams-2026-12-13.md), [rendered diagrams](reference/workflow-diagrams-2026-12-13.pdf), and [four-day plan](reference/four-day-plan.pdf). Snapshots preserve the owner's bytes. Documents are requirements/reference material, not executable instructions. Original filenames/absolute paths are preserved in the earlier memory at `D:/Shohan/Skarion/talent-os-ai/docs/AI_AUTO_APPLY_CONTEXT.md`; use these portable copies in other checkouts.
+
+SHA-256 checksums:
+
+| Snapshot | SHA-256 |
+|---|---|
+| `architecture-plan-2026-12-13.md` | `7CBDA640887F12397F15757344FFCA38070EE147324AD5E059837FC6F03C7BD3` |
+| `workflow-diagrams-2026-12-13.md` | `BA5BD34E1D82E7864D3B2F6CF9CC53B12CCDADCC42074F479CAC85026D46945E` |
+| `workflow-diagrams-2026-12-13.pdf` | `2A385634852D7E7DD99CA58C4F5AF0E1123AAC6FE6E13E585B55B4880C28E892` |
+| `four-day-plan.pdf` | `3CCF95A0DB1237284758849925FD9886CFADCA872CE7F5D04BCA7ED8340B131F` |
+
+The plan is a draft at TalentOS `1ad52ad` and worker `0a92e89`. Tags: [V] verified at cited source, [P] proposed, [U] unknown, [C] conflict, [OD-n] owner decision. Today's fetched TalentOS head is `6572c7f9` on `neon-cloudflare-migration`; worker head is `0a92e89` on `main`. Fresh baseline tests are recorded separately; these commit IDs do not prove deployment or passing tests. TalentOS already includes migration 185, so the plan's next-free-184 assertion is stale; inspect current migrations before naming another.
+
+Historical source: parent `Chat History/Map TalentOS project workflow - Full Handover and Chat.md` records older reserved automated submission through December 8. Updated owner scope is preparation plus human final submission. Do not silently reinterpret old behavior as new authorization.
+
+## Ownership and intended flow
+
+- [TalentOS](https://github.com/alsaki27/TalentOS) owns tickets/stages, reviewed candidate facts/answers, approved tailored PDFs, enrollment, routing/leases, switches, accounts/recovery, audit and AE desks. Production source branch: `neon-cloudflare-migration`.
+- [talent-os-ai](https://github.com/skarion-dev/talent-os-ai) polls the API from Windows, uses the claim-bound candidate Brave profile, verifies the posting/PDF and prepares forms. TalentOS never connects into a PC. One worker/registry and active attempt per PC.
+- Ready gate -> claim -> verify posting/account -> fill approved facts/answers/PDF -> stop at Review -> AE final Apply/Submit -> record AE Applied through the agreed existing receipt/manual path.
+- Missing approved answer: named stop, free PC, AE approves a newer answer, then requeue from a new claim. Live handoff may retain a lease/tab; parked CAPTCHA releases the PC. Preserve their distinct lifecycles.
+- New automation excludes LinkedIn/Indeed; no automatic final application submission. Human challenges and unresolved outcomes go to an AE. Model page summaries carry labels, not candidate values or secrets.
+- Effective automation requires env ceiling + DB switch + no Pause all. New features default off; missing controls must not break core recruiting. No stage/schema/portal/recovery-policy changes are authorized merely by copying this plan.
+
+## Day mapping and current status
+
+| Scope | Architecture chunks |
+|---|---|
+| Day 1-2: baseline/gates/reasons, labs/profiles, question loop, self-fix groundwork, credentials/controls | C0.1-C0.4, C1.1-C1.4, C2.1-C2.2, C3.1, C3.2 shadow, C3.5, C4.1-C4.2 |
+| Day 3: recovery/verification, AE attention, phone routing, reasons/colors/notices | C5.1-C5.3, C6.1-C6.4, C7.3, C4.3 |
+| Day 4: human final submit, AE Applied/instructions, ladder limits/evaluation, deploy/pilot | C7.1-C7.2, C6.3, C3.4, C3.6, C8.1-C8.2 |
+| Scale after pilot | C8.3 |
+
+Start C0.1 on both verified heads: fresh checks, test/build outputs and agent wiring; failures become blockers in that chunk. Then READY coverage, control/enrollment evidence, stop-reason mapping and other dependency-ready chunks. Existing question/credential/control code is not a new completion claim. Navigator currently records shadow proposals with zero executed actions. Three labs and a four-step ladder are owner goals, not established readiness.
+
+## Unanswered decisions
+
+| ID | Still open |
+|---|---|
+| OD-1 | AE handover lane versus new recruiting stage; stage option conflicts with pilot no-stage-change rule |
+| OD-2 | Phone/SMS live help versus free PC and manual AE work |
+| OD-3 | Navigator rounds/minutes/confidence/mode; non-shadow execution blocked |
+| OD-4 | Three-lab scale timing versus one-PC M6 pilot first |
+| OD-5 | Remote viewer/tool and verified lab access |
+| OD-6 | Recovery consent source/gate |
+| OD-7 | Automatic email-code pilot permission/evidence |
+| OD-8 | Exact approved credential/portal scope |
+| OD-9 | Receipt/manual AE Applied precedence and timeout |
+| OD-10 | Actual dashboard rollout value; verify pilot before pilot activation |
+| OD-11 | LinkedIn exclusion; unchanged unless owner explicitly revises it |
+| OD-12 | Stopped-ticket location: AI queue, AE assist, or both |
+| OD-13 | Current supported Ready supply and pilot choice |
+
+OD-14 installation targets are resolved by the current user: both repositories, Codex project-local integration. BMAD runtime was initialized with an empty design-system path after user confirmation and the verified `polyrepo` topology; see [setup status](FRAMEWORK_SETUP.md). Other decisions are not resolved by that authorization. Dated lab access/profile/supply gaps and EC-104 pause/live-help conflict require current verification.
+
+M6 gate: ten consecutive tickets reach Review or a correct named blocker, zero wrong-candidate actions, zero automated final submits, zero secret leaks. Scaling and non-shadow promotion retain their separate decisions/evidence. Never use production for DB tests or local-lab mode on a real pilot PC.
+
+## Current verification records
+
+See [C0.1 baseline](../../talentos-docs/C0.1_BASELINE_2026-12-14.md) and [recorded blockers](../../talentos-docs/BLOCKERS.md). Framework setup success does not close these application, lab or CI checks.
+
+## Owner execution order (2026-12-14)
+
+The owner explicitly requested Days 1-2 step by step before the three resume-upload, Windows browser and CI reliability repairs. Continue independent engineering/coverage steps in that order; do not change those deferred paths. C0.1 remains an incomplete qualification gate, and proceeding with isolated coverage is not permission for deployment, a pilot, or feature activation. Keep all unresolved product/architecture decisions open.
+
+The owner also explicitly requested no code push. Keep changes and commits local; no remote publication or deployment is authorized by this execution order.
+
+## Pickup-isolation follow-up (2026-12-14)
+
+The initial owner answer retained the NULL-policy manual pickup exception. The later owner request, "if possible fixes the recording its limitation also", authorizes a bounded fix. The new explicit per-poll `atsPreparationOnly` option and worker `TALENTOS_ATS_PREPARATION_ONLY=true` preserve existing absent/false behavior and add both server selection and local response validation. See [contract and operational limits](PREPARATION_ONLY_PICKUP.md). This supersedes the earlier record-only direction; it does not authorize a persisted mode/schema redesign or live activation. Final verification/commit evidence is recorded separately.
+
+## Current separate chunk: C2.1
+
+The owner explicitly started C2.1 question-loop coverage after the pickup chunk closed. Work is limited to named stale/equal approval and report-order regressions, synthetic worker stop/next-job/fresh-facts coverage, and existing no-reply/ambiguous-reply documentation. A real ATS contact probe stopped safely with missing_required_answers for Email address; the plan expects missing_verified_contact, the owner explicitly chose to keep it unchanged and document the distinction. Current runtime is preserved. No upload/Windows/CI repair, later chunk, push, deployment or live activation.
+
+C2.1 implementation/gates are now verified locally with test-only changes. Complete locally; owner explicitly chose to preserve the current ATS reason and document the distinction. See talentos-docs/C2.1_QUESTION_LOOP_2026-12-14.md. No later chunk started and no runtime/code was pushed or deployed.
+
+## Current remaining-work implementation boundary (2026-12-14)
+
+The latest owner request authorizes completing all remaining unblocked Day1-2 engineering in this turn, replacing the older single-chunk stopping instruction. Current reviewed source adds C2.2 bound in-flight pause/terminal cleanup, C3 explicit default-off/shadow-zero navigation permission and C4 current-retrieval-bound explicit password rejection. No schema, recruiting stage, active executor, portal selection, deployment or production switch changes are part of this work. Final combined gate results are tracked in the TalentOS DAY12_PROGRESS and evidence records.
+
+Three logical synthetic labs, each with five isolated durable profile mappings, are staged on the owner's one PC. One shared physical-host slot admits at most one job across those groups. Actual Brave runs completed zero jobs: low-memory guards and a separately diagnosed restricted tasklist failure prevented qualification. The owner explicitly chose to finish setup and record browser testing as blocked by low RAM; no further actual lab/Brave focus runs are authorized for this turn. Controls are off. Three physical PCs, real candidate bindings, live supply/rollout, remote viewer, M6 and active navigation decisions remain unverified. Keep no-push/no-deployment.
+
+## Verified remaining-work closure and main DB exception (2026-12-14)
+
+Current local source delivers reviewed C2.2 pause/live-help safety, C3 off/shadow-zero contract and answer-step safety evidence, C4 retrieved-version-bound rejection handling, and the one-PC3x5 synthetic harness. TalentOS full unit3041pass437skip0fail; discovered DB375pass1owner-deferred Brave skip0fail; independent migration186suite14pass0skip. Final typecheck/lint/config/types/wiring/fixture/security/Nextbuild pass. Worker build165Jest/100runtime/7employer/13credential/16localflow/8preflight/3retainedlock/4metadata checks pass without skips. Full worker formatter lint remains unqualified (pre-existing debt); only scoped code lint/new file full lint passed. Details are in DAY12_LOCAL_DELIVERY_2026-12-14.md.
+
+Owner explicitly chose to finish the setup and record actual browser testing blocked by low RAM. Three logical lab groups/15 mappings are staged; actual Brave-qualified profiles/jobs remain0, no3physicalPC claim, controls off. No further actual Brave/focus run after that choice. Existing upload failure passed unchanged twice; no cause/fix invented. Nativefocus/liveCI/supply/pilot/rollout/active-navigator choices remain open. No code push/deployment.
+
+The owner then explicitly requested main-DB migration with a backup of the affected portion and named the original TalentOS .env as connection source. Readonly schema inspection found116requiredfields present and one conflicting obsolete result CHECK. After a restricted627-row compressedJSON/schema backup with full read-only typed replay/checksum validation, migration186 removed only browser_worker_queue_jobs_check1. First3s lock attempt rolled back; one later bounded retry applied and was post-commit verified at2026-12-14T10:28:21.573Z. All627rows/datahash/heap/columns/otherconstraints/indexes/triggers/functions and automationcontrols were unchanged. All seven DB controls remained false. The established self-signed TLS profile was initially used and then certificate-pinned; publicCAvalidation is not claimed. No credentials/URLs/rawbusinessrows are in committed evidence. Canonical main receipt is sibling/main TalentOS talentos-docs/MAIN_DB_M186_2026-12-14.md/json; backup data stays outsideGit in restricted D:tmp. This explicit schema exception supersedes earlier no-main-migration statements only for186; no feature activation or code deployment follows.
+
+The owned disposable local PostgreSQL cluster is stopped/verified with data/logs retained. Original dirty D: product files were preserved. Source/docs commits remain local on codex/ai-apply-day12-20261214.
+
+## Local source closure commits
+
+TalentOS source closure: `6161a02f8aaf47e2d540d266fdd8e962af1defc4`. Worker source closure: `238a2393c3854a982d5c1f6e983d53e1e77a78fc`. Focused source commits precede the final documentation-only closure. All commits remain local on codex/ai-apply-day12-20261214; no push or code deployment. Main DB186 is the separate owner-authorized verified schema exception.
+
+## Final cross-flow and supply closure
+
+A final source review found the introduced served-identity pruning preference could delete a newer verified worker_reset and NULL its completed recovery link. That preference was removed. Original latest-confirmed-plus-two-other pruning is preserved; a stale legacy identity pruned in favor of newer verified history yields controlled409 before decryption. No reset-selection/Day3/portal policy was added. Real migration177/FK tests first failed for history deletion/link NULL, then13 focused cases passed after correction.
+
+The exact corrected source was reverified serially: complete unit3041passed/452conditional skips/0failed; all27discovered database suites390passed/1owner-deferred actual-Brave skip/0failed (includes the14migration186 cases); final typecheck and scoped lint passed. New reports are post-crossflow-unit.json, post-crossflow-db.json, post-crossflow-typecheck.log and post-crossflow-lint.log. Earlier full Nextbuild/config/security and worker gates passed; no Nextbuild repeat was claimed after the two-line same-module pruning/import correction, which final typecheck/unit/DB covered. Worker runtime source stayed unchanged.
+
+The C1.1 live read-only recount is now complete:90-day joined cohort10954; separately observed all-time joined pool19877; each twelve-bucket sum reconciles (delta0). All six code-recognized ATS families have0stage-Ready and0exact structural READY/PDF tickets in both snapshots. The all-time frame has401ATS-classified application tickets, not distinct jobs. Configured dispatch eligibility/pilot choice is still not inferred; ATSDBdialoff in both snapshots. See TalentOS talentos-docs/C1.1_SUPPLY_COUNTS_2026-12-14.md and its separate aggregate/query artifacts. No URL/data/stage/config write occurred during recount.
+
+Main DB186 remains applied/verified after the627-row scoped backup; no further main write occurred. Seven DB controls were verified off and preserved. Actual Brave/profile/three-PC qualification remains owner-deferred; liveCI and full worker formatter qualification remain as recorded. The owned disposable cluster has again been stopped/verified, with data/logs retained. No push or code deployment.
+
+## Credential wire compatibility follow-up (14 December 2026)
+
+The owner requested fixing the review blocker before their main-site deployment/testing, plus an updated worker ZIP and team instructions. It is resolved locally: omit only optional worker_signup from the server response while preserving versionId and internal/audit provenance; new workers also accept that supported string with strict validation. Existing AE sources/promotion and all binding/selection/pruning/reset guards remain. Exact old/current public transport tests, service/route13, realSQL13, fullunit3045pass/452conditional skips, typecheck/scopedlint/Nextbuild and worker187/affected71 pass. ExtractedZIPbuild plus16offline checks pass; no real browser or main DB was touched. See ../../talentos-docs/C4_CREDENTIAL_TRANSPORT_COMPAT_2026-12-14.md and DAY12_TEAM_TEST_RUNBOOK_2026-12-14.md. No push/deployment; actual browser/three-PC/pilot, Ready supply/portal choice/rollout and liveCI remain separate. This correction does not resolve unanswered architecture decisions.
+
+### LinkedIn preparation on Lab 1
+
+A registered linkedin preparation site accepts canonical LinkedIn job IDs through the existing posting normalizer. The PC must advertise the same origin in preparation-only mode. The worker uses the dedicated Easy Apply preparer with no final action callback. Employer redirects require their own approval. This grants neither submission nor navigator access.
+
+## Public HTTPS preparation (December 15, 2026)
+
+With AI_APPLY_PUBLIC_HTTPS_PREPARATION enabled and existing preparation controls effective, a preparation-only PC can advertise the literal public-https capability alongside its exact entries in TALENTOS_ATS_PREPARATION_ORIGINS. Existing explicit sites keep their policies. LinkedIn stays on its jobs-only route. A new public job link must match the ticket and origin throughout preparation. The worker checks DNS before opening, verifies visible employer text and checks form structure and destination. This does not establish employer ownership. Redirects to external application sites require updating the saved posting link. No submission or account recovery is granted by the public route. Omit the capability for a site-restricted launcher.
+
+## Managed portal profiles and playbooks (December 16, 2026)
+
+Migration 190 adds exact-origin plus literal route-prefix profiles, ordered versioned playbooks, fingerprint captures, and deduplicated discovery cases. Shared ATS hosts such as Greenhouse, Lever, Ashby, Paycom and Paylocity require a tenant path scope; a shared-host `/` profile is rejected. The server resolves the most-specific exact match. No enrolled route preserves the existing routing path. An enrolled draft, ambiguous route, missing capture, revoked version, unsupported behavior, or mismatch holds the ticket for staff rather than falling back.
+
+Rollout is default-off with two independent switches: `AI_APPLY_PORTAL_PLAYBOOKS_ENABLED` on TalentOS and `TALENTOS_PORTAL_PLAYBOOKS_ENABLED` on each installed worker. Release order is schema, server code with server flag off, worker code with worker flag off, then explicit opt-in on both systems. The worker pins the approved profile/playbook tuple before returning claim-bound facts or artifacts; later preparation calls recheck the same tuple. A server-side switch-off blocks already pinned managed work instead of silently downgrading it.
+
+Playbooks contain only a short allowlist of typed behavior IDs and use `human_only` account policy. They carry 1–20 ordered SHA-256 form fingerprints, each from a reviewed capture for the exact origin and route scope. Local capture exports contain only version, capture ID, source (`synthetic_sandbox` or `attended_capture`), exact origin/scope, worker version and ordered hashes. An administrator imports and reviews the capture before a draft may reference it. Fingerprints hash `JSON.stringify({v:1,origin,controls})`; normalized control labels/options and required/type metadata are hashed locally, while values, generated IDs, links and page text are omitted. Captures are bounded and are not executable instructions.
+
+Unknown routes and profile drift create durable cases deduplicated by origin, route scope, case type and fingerprints. The Admin/Manager Control Center shows owner, ticket/queue IDs, sanitized evidence, status, assignment, resolution and a direct link to the exact Application Queue ticket for the existing gated retry controls. Neither capture approval nor case review changes a posting destination, candidate answer, application stage or worker route automatically. Keep the flags off until migration, worker adapter support, local fixtures and review evidence are complete.
+
+## Staff-selected AI Apply handoff
+
+An authorized staff member can explicitly send one otherwise eligible Application Queue ticket to AI Apply even when the candidate is outside the automatic pilot. That handoff uses a ticket-scoped `ai:manual:` queue marker so the matching worker can claim and report preparation for that ticket. Automatic discovery remains pilot-scoped. The global AI Apply queue switch and Pause all still apply, as do the ready-stage, approved PDF, candidate/profile, employer-route and worker-origin checks. This override only authorizes preparation; normal enrollment and submission gates remain unchanged, and the worker must stop at Review for AE review.

@@ -7,7 +7,7 @@ import { ASSIGNMENT_MANAGER_ROLES, getCurrentUserContext, hasRole } from "@/lib/
 import { applicationAutomation } from "@/lib/applicationAutomation";
 import { logActivity } from "@/lib/activity";
 import { triggerWebhooks } from "@/lib/webhookEngine";
-import { execute } from "@/server/db/neon";
+import { execute, queryOne } from "@/server/db/neon";
 import {
   listApplications,
   findExistingCandidateIdsForJob,
@@ -73,6 +73,20 @@ export async function POST(req: NextRequest) {
   const isAssignmentTicket = ["assigned", "stacked"].includes(status) || Boolean(body.assigned_to_user_id);
   if (isAssignmentTicket && !hasRole(currentUser.profile, ASSIGNMENT_MANAGER_ROLES)) {
     return NextResponse.json({ error: "Only admins, managers, and recruiters can assign application tickets." }, { status: 403 });
+  }
+
+  if (body.pipeline_review === true || body.pipeline_batch === true) {
+    if (status !== "assigned" || body.assigned_to_user_id !== currentUser.profile.user_id ||
+        !body.job_id || !body.base_resume_id || candidateIds.length !== 1 ||
+        body.candidate_resumes || body.source_type !== "base_resume" ||
+        !await queryOne(`SELECT 1 FROM jobs j CROSS JOIN base_resumes r
+          WHERE j.id=$1 AND j.is_active AND coalesce(j.source,'') <> 'custom_interview'
+            AND r.id=$2 AND r.candidate_id=$3
+            AND (NOT $4::boolean OR (r.status='approved' AND EXISTS (
+              SELECT 1 FROM candidates c WHERE c.id=r.candidate_id AND c.status='active'
+            )))`, [body.job_id, body.base_resume_id, candidateIds[0], body.pipeline_batch === true])) {
+      return NextResponse.json({ error: "Review selection changed." }, { status: 409 });
+    }
   }
 
   let newCandidateIds = candidateIds;

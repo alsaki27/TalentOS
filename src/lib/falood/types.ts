@@ -4,8 +4,13 @@
 // store resumes as plain HTML/PDF only; this JSON is what Falood CLI commands read and
 // propose changes to, and what the PDF/DOCX export pipeline (Phase 5) renders from.
 
+import type { ExperienceDescriptionStyle, ResumeCertification, ResumeSectionDates } from "@/lib/falood/resumeSectionOptions";
+
 export interface ResumeHeader {
   fullName: string;
+  jobTitle?: string;
+  profileImage?: string;
+  birthDate?: string;
   location?: string;
   phone?: string;
   email?: string;
@@ -41,13 +46,19 @@ export interface ExperienceBlock {
   startDate: string;
   endDate?: string;
   isCurrent?: boolean;
+  description?: string;
+  descriptionStyle?: ExperienceDescriptionStyle;
   bullets: ResumeBullet[];
 }
 
-export interface ProjectBlock {
+export interface ProjectBlock extends ResumeSectionDates {
   id: string;
   name: string;
   description?: string;
+  descriptionType?: "paragraph" | "bullets";
+  placement?: "left" | "right";
+  liveUrl?: string;
+  githubUrl?: string;
   technologies?: string[];
   bullets: ResumeBullet[];
   url?: string;
@@ -59,6 +70,8 @@ export interface EducationBlock {
   school: string;
   location?: string;
   graduationDate?: string;
+  gpa?: string;
+  honors?: string;
 }
 
 export interface CertificationBlock {
@@ -68,10 +81,15 @@ export interface CertificationBlock {
   date?: string;
 }
 
-export interface ResumeCustomSection {
+export interface ResumeCustomSection extends ResumeSectionDates {
   id: string;
   title: string;
   bullets: ResumeBullet[];
+  content?: string;
+  type?: "paragraph" | "bullets";
+  visible?: boolean;
+  order?: number;
+  placement?: "left" | "right";
 }
 
 export interface ResumeFormatting {
@@ -96,6 +114,7 @@ export interface ResumeDocument {
   projects?: ProjectBlock[];
   education: EducationBlock[];
   certifications?: CertificationBlock[];
+  certificationEntries?: ResumeCertification[];
   customSections?: ResumeCustomSection[];
   formatting: ResumeFormatting;
 }

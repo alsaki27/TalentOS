@@ -3,22 +3,48 @@
 // DELETE -> remove an application (and its status-change history)
 
 import { NextRequest, NextResponse } from "next/server";
+import { INTERVIEW_ROUND_TYPES, type InterviewRoundType } from "@/lib/applicationInterviewPreparation";
 import { ASSIGNMENT_MANAGER_ROLES, getCurrentUserContext, hasRole } from "@/lib/auth";
 import { applicationAutomation } from "@/lib/applicationAutomation";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { logActivity } from "@/lib/activity";
 import { EASTERN_TIME_ZONE, isInterviewTimeZone } from "@/lib/easternTime";
 import { triggerWebhooks } from "@/lib/webhookEngine";
 import { queryOne, execute } from "@/server/db/neon";
 import { backgroundDispatch } from "@/server/lib/waitUntil";
 import {
+  ApplicationStageChangedError,
+  assertManualApplyAvailable,
   findApplicationById,
   updateApplication,
   deleteApplication,
 } from "@/server/repositories/applicationsRepository";
 import { APPLICATION_STAGES } from "@/lib/applicationStages";
 import { recordExtensionActivity } from "@/server/services/extensionActivityService";
+import {
+  approveEvidenceResumeForApplication, findResumeApprovalDetails, isResumeReleaseGateError, resumePdfRefreshError,
+  RESUME_RELEASE_REQUIRED_MESSAGE, ResumeReleaseChangedError, ResumeReleaseError, ResumeReleaseUpdatingError,
+} from "@/server/services/resumeEvidenceReleaseService";
+import { buildAppliedApplicationUpdates } from "@/server/services/applicationAppliedStage";
+import { dispatchReviewedAiTicket } from "@/server/services/aiApplyRoutingService";
 
 const AE_STAGES = ["in_ai_pipeline", "ready_for_review", "ready_for_application", "applied"] as const;
+type CustomInterviewStatusTransition = {
+  applicationStage: (typeof APPLICATION_STAGES)[number];
+  aeStage: (typeof AE_STAGES)[number];
+};
+
+const CUSTOM_INTERVIEW_STATUS_TRANSITIONS: Record<string, CustomInterviewStatusTransition> = {
+  assigned: { applicationStage: "ready_for_review", aeStage: "ready_for_review" },
+  stacked: { applicationStage: "ready_for_review", aeStage: "ready_for_review" },
+  in_progress: { applicationStage: "ready_for_review", aeStage: "ready_for_review" },
+  applied: { applicationStage: "applied", aeStage: "applied" },
+  replied: { applicationStage: "screening", aeStage: "applied" },
+  interview: { applicationStage: "interview", aeStage: "applied" },
+  offer: { applicationStage: "offer", aeStage: "applied" },
+  rejected: { applicationStage: "rejected", aeStage: "applied" },
+  withdrawn: { applicationStage: "withdrawn", aeStage: "applied" },
+};
 
 // Had no GET handler at all (only PATCH/DELETE) - same missing-method pattern
 // already found and fixed on the workflow status route. Confirmed live via
@@ -51,6 +77,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (!currentUser) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
+  if (needsCurrentApplication && !prefetchedApplication) {
+    return NextResponse.json({ error: "Application not found" }, { status: 404 });
+  }
 
   const allowedFields = [
     "status", "notes", "resume_url", "resume_filename", "resume_id",
@@ -69,6 +98,41 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (f in body) updates[f] = body[f];
   }
 
+  // Custom Interview Hub applications participate in the normal candidate
+  // lifecycle, but do not use the AI hand-off stage. Keep status, canonical
+  // stage, and audit timestamps aligned without applying the AE hand-off
+  // compatibility behavior below (which maps non-AE stages to `in_progress`).
+  const customInterviewTransition =
+    prefetchedApplication?.source_type === "custom_interview" && typeof updates.status === "string"
+      ? CUSTOM_INTERVIEW_STATUS_TRANSITIONS[updates.status]
+      : undefined;
+  const isCustomInterviewStatusUpdate = Boolean(customInterviewTransition);
+  if (customInterviewTransition) {
+    const changedAt = new Date().toISOString();
+    const actorName = currentUser.profile.display_name || currentUser.profile.email;
+    const currentApplicationStage = prefetchedApplication?.application_stage ?? prefetchedApplication?.ae_stage;
+    if (currentApplicationStage !== customInterviewTransition.applicationStage) {
+      updates.application_stage = customInterviewTransition.applicationStage;
+      updates.application_stage_changed_at = changedAt;
+      updates.application_stage_changed_by_user_id = currentUser.profile.user_id;
+      updates.application_stage_changed_by_name = actorName;
+    }
+    // `ae_stage` is constrained to the four AE queue values. The actual
+    // candidate lifecycle belongs in `application_stage`; later lifecycle
+    // states stay at the allowed `applied` AE marker after leaving that queue.
+    if (prefetchedApplication?.ae_stage !== customInterviewTransition.aeStage) {
+      updates.ae_stage = customInterviewTransition.aeStage;
+      updates.ae_stage_updated_at = changedAt;
+      updates.ae_stage_updated_by_user_id = currentUser.profile.user_id;
+      updates.ae_stage_updated_by_name = actorName;
+    }
+    updates.updated_at = changedAt;
+    if (updates.status === "applied") {
+      updates.applied_at = prefetchedApplication?.applied_at ?? changedAt;
+      updates.completed_at = prefetchedApplication?.completed_at ?? changedAt;
+    }
+  }
+
   if ("ae_stage" in updates && !AE_STAGES.includes(updates.ae_stage as typeof AE_STAGES[number])) {
     return NextResponse.json({ error: "Invalid AE stage." }, { status: 400 });
   }
@@ -78,7 +142,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   // application_stage is the canonical lifecycle field. ae_stage remains a
   // compatibility mirror until the queue and old clients are fully migrated.
-  if ("application_stage" in updates && !("ae_stage" in updates)) {
+  if ("application_stage" in updates && !("ae_stage" in updates) && !isCustomInterviewStatusUpdate) {
     updates.ae_stage = updates.application_stage;
   }
 
@@ -116,6 +180,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   let previousStatus: string | null = null;
   let previousReviewStatus: string | null = null;
   let previousAeStage: string | null = null;
+  let previousApplicationStage: string | null = null;
   let currentApplication: Awaited<ReturnType<typeof findApplicationById>> = null;
   
   if ("status" in updates || "ae_stage" in updates) {
@@ -123,6 +188,28 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     previousStatus = currentApplication?.status ?? null;
     previousReviewStatus = currentApplication?.review_status ?? null;
     previousAeStage = currentApplication?.ae_stage ?? null;
+    previousApplicationStage = currentApplication?.application_stage ?? null;
+  }
+
+  const effectiveStage = previousApplicationStage ?? previousAeStage;
+  if (updates.status === "applied" && !("ae_stage" in updates) && effectiveStage === "ready_for_application") {
+    updates.ae_stage = "applied";
+  }
+  const marksAeApplied = updates.ae_stage === "applied" && !isCustomInterviewStatusUpdate;
+  const reapproveResume = body.approve_resume === true;
+  const approveAndApply = reapproveResume && body.ae_stage === "applied";
+  const approvalRevision = typeof body.resume_approval_revision === "string" ? body.resume_approval_revision : undefined;
+  if (reapproveResume && ((!approveAndApply && body.ae_stage !== "ready_for_application") || Object.keys(updates).length !== 1)) {
+    return NextResponse.json({ error: "Résumé approval must be requested separately from other updates." }, { status: 400 });
+  }
+  if (approveAndApply && !approvalRevision) {
+    return NextResponse.json({ error: "Confirm the current saved résumé before marking the application applied." }, { status: 400 });
+  }
+  if (approveAndApply && effectiveStage === "applied" && currentApplication?.applied_at) {
+    return NextResponse.json(currentApplication);
+  }
+  if (reapproveResume && (effectiveStage !== "ready_for_application" || currentApplication?.applied_at)) {
+    return NextResponse.json({ error: "The application changed. Reload the queue before approving the résumé." }, { status: 409 });
   }
 
   // AE hand-off stage: In AI Pipeline -> Ready for AE Review -> Ready for AE
@@ -130,7 +217,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   // gate here, unlike assignmentFields above) gets stamped as the last editor.
   // The reviewer identity is captured separately and persists even after the
   // ticket moves on to "applied", so whoever applies can see who reviewed it.
-  if ("ae_stage" in updates && updates.ae_stage !== previousAeStage) {
+  if (marksAeApplied && currentApplication) {
+    Object.assign(updates, buildAppliedApplicationUpdates(currentApplication, {
+      userId: currentUser.profile.user_id,
+      name: currentUser.profile.display_name || currentUser.profile.email,
+    }, new Date().toISOString()));
+  } else if ("ae_stage" in updates && updates.ae_stage !== effectiveStage && !isCustomInterviewStatusUpdate) {
     if (updates.ae_stage === "in_ai_pipeline" && currentApplication?.resume_generation_status === "ready") {
       return NextResponse.json(
         { error: "Cannot move back to AI Pipeline when a resume is already generated. Please use 'Regenerate' if you need a new draft." },
@@ -139,39 +231,24 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     }
 
     updates.application_stage = updates.ae_stage;
-    updates.ae_stage_updated_at = new Date().toISOString();
+    const changedAt = new Date().toISOString();
+    updates.ae_stage_updated_at = changedAt;
     updates.ae_stage_updated_by_user_id = currentUser.profile.user_id;
     updates.ae_stage_updated_by_name = currentUser.profile.display_name || currentUser.profile.email;
+    updates.application_stage_changed_at = changedAt;
+    updates.application_stage_changed_by_user_id = updates.ae_stage_updated_by_user_id;
+    updates.application_stage_changed_by_name = updates.ae_stage_updated_by_name;
 
-    if (previousAeStage === "ready_for_review" && updates.ae_stage === "ready_for_application") {
+    if (effectiveStage === "ready_for_review" && updates.ae_stage === "ready_for_application") {
       updates.ae_reviewed_by_user_id = currentUser.profile.user_id;
       updates.ae_reviewed_by_name = currentUser.profile.display_name || currentUser.profile.email;
       updates.ae_reviewed_at = new Date().toISOString();
     }
 
-    // Same pattern as the reviewer capture above, for the final hand-off:
-    // whoever moves it to "applied" is attributed here, and (like the
-    // reviewer field) this is never overwritten by any later transition.
-    if (updates.ae_stage === "applied") {
-      updates.ae_applied_by_user_id = currentUser.profile.user_id;
-      updates.ae_applied_by_name = currentUser.profile.display_name || currentUser.profile.email;
-      updates.ae_applied_at = new Date().toISOString();
-    }
-
-    // AE Applied is a real lifecycle transition, not only a display label.
-    // Keep the legacy status fields synchronized so candidate dashboards,
-    // follow-up views, exports, and analytics all see the same truth.
-    if (updates.ae_stage === "applied") {
-      const appliedAt = currentApplication?.applied_at ?? new Date().toISOString();
-      updates.status = "applied";
-      updates.applied_at = appliedAt;
-      updates.completed_at = currentApplication?.completed_at ?? appliedAt;
-    } else {
-      updates.status = "in_progress";
-      if (previousAeStage === "applied") {
-        updates.applied_at = null;
-        updates.completed_at = null;
-      }
+    updates.status = "in_progress";
+    if (effectiveStage === "applied") {
+      updates.applied_at = null;
+      updates.completed_at = null;
     }
 
   }
@@ -193,7 +270,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     }
   }
 
-  if ("status" in updates) {
+  if ("status" in updates && !(marksAeApplied && previousStatus === "applied")) {
     const automated = applicationAutomation({
       status: String(updates.status),
       explicitFollowUp: "follow_up_at" in body,
@@ -212,10 +289,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   // required here - other status='interview' writers (e.g. email-detected
   // interview approvals) must keep working without ever sending this field;
   // the UI enforces "required" by gating the status write behind the modal.
-  let interviewToCreate: { scheduledAt: string; format: "online" | "onsite"; timeZone: string } | null = null;
+  let interviewToCreate: { scheduledAt: string; format: "online" | "onsite"; timeZone: string; roundType: InterviewRoundType } | null = null;
   if (updates.status === "interview" && body.interview) {
     const scheduledAt = body.interview.scheduledAt;
     const format = body.interview.format;
+    const roundType = body.interview.roundType ?? "interview";
+    if (!Object.hasOwn(INTERVIEW_ROUND_TYPES, roundType)) return NextResponse.json({ error: "Choose a valid round type." }, { status: 400 });
     const timeZone = body.interview.timeZone ?? body.interview.time_zone ?? EASTERN_TIME_ZONE;
     const validDate = typeof scheduledAt === "string" && !Number.isNaN(new Date(scheduledAt).getTime());
     const validFormat = format === "online" || format === "onsite";
@@ -225,11 +304,46 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         { status: 400 }
       );
     }
-    interviewToCreate = { scheduledAt, format, timeZone };
+    interviewToCreate = { scheduledAt, format, timeZone, roundType };
   }
 
   try {
-    const data = await updateApplication(params.id, updates);
+    let resumeRelease: Awaited<ReturnType<typeof approveEvidenceResumeForApplication>>;
+    if (approveAndApply && isAiApplyQueueEnabled()) await assertManualApplyAvailable(params.id);
+    const entersReadyStage = updates.ae_stage === "ready_for_application" && effectiveStage !== "ready_for_application";
+    if (entersReadyStage || reapproveResume) {
+      try {
+        resumeRelease = await approveEvidenceResumeForApplication(
+          params.id, currentUser.profile.user_id, effectiveStage, approveAndApply ? approvalRevision : undefined,
+          entersReadyStage || approveAndApply ? { advance: { updates, previousReviewStatus } } : undefined,
+        );
+      } catch (error) {
+        if (error instanceof ResumeReleaseChangedError) {
+          return NextResponse.json({ error: error.message, code: "resume_release_changed" }, { status: 409 });
+        }
+        if (error instanceof ResumeReleaseUpdatingError) {
+          return NextResponse.json({ error: error.message, code: "resume_pdf_updating" }, { status: 409 });
+        }
+        if (error instanceof ResumeReleaseError) return NextResponse.json({ error: error.message }, { status: 409 });
+        throw error;
+      }
+    }
+    if (reapproveResume && !approveAndApply) {
+      return NextResponse.json({
+        ...currentApplication,
+        ...(resumeRelease ? { resume_release: { pageCount: resumeRelease.pageCount } } : {}),
+      });
+    }
+    const stageWriteStarted = performance.now();
+    const data = resumeRelease?.application ?? await updateApplication(params.id, updates, marksAeApplied && effectiveStage === "ready_for_application"
+      ? { stage: effectiveStage, reviewStatus: previousReviewStatus }
+      : undefined);
+    const stageWriteMs = Math.round(performance.now() - stageWriteStarted);
+    if (updates.ae_reviewed_by_user_id || updates.review_status === "approved") {
+      // The review and its handoff row have committed. An idle authorized worker
+      // can pick up the durable handoff if this request ends before dispatch.
+      await dispatchReviewedAiTicket(params.id).catch(() => console.error("[AI Apply] Reviewed ticket still pending dispatch", params.id));
+    }
 
     // Team reports count completed workflow actions, not page views or repeated
     // saves. These events are written only when the application crosses the
@@ -237,9 +351,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     // successful application update.
     if (currentUser.profile.is_active) {
       const reachedReviewComplete =
-        previousAeStage === "ready_for_review" && updates.ae_stage === "ready_for_application";
+        !isCustomInterviewStatusUpdate && effectiveStage === "ready_for_review" && updates.ae_stage === "ready_for_application";
       const reachedApplied =
-        (updates.ae_stage === "applied" && previousAeStage !== "applied") ||
+        (!isCustomInterviewStatusUpdate && updates.ae_stage === "applied" && effectiveStage !== "applied") ||
         (updates.status === "applied" && previousStatus !== "applied");
 
       const activityWrites: Promise<unknown>[] = [];
@@ -278,30 +392,38 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (interviewToCreate) {
       createdInterview = await queryOne(
         `INSERT INTO interview_schedules
-           (application_id, round_number, round_name, scheduled_at, time_zone, interview_format, created_by)
+           (application_id, round_number, round_name, scheduled_at, time_zone, interview_format, created_by, round_type)
          VALUES (
            $1,
            COALESCE((SELECT MAX(round_number) + 1 FROM interview_schedules WHERE application_id = $1), 1),
-           'Interview', $2, $3, $4, $5
+           $7, $2, $3, $4, $5, $6
          )
          RETURNING id, application_id, round_number, round_name, scheduled_at, time_zone, interview_format`,
-        [params.id, interviewToCreate.scheduledAt, interviewToCreate.timeZone, interviewToCreate.format, currentUser.profile.display_name || currentUser.profile.email]
+        [params.id, interviewToCreate.scheduledAt, interviewToCreate.timeZone, interviewToCreate.format, currentUser.profile.display_name || currentUser.profile.email,
+          interviewToCreate.roundType, INTERVIEW_ROUND_TYPES[interviewToCreate.roundType]]
       );
     }
 
     const backgroundTasks: Promise<unknown>[] = [];
 
-    if ("ae_stage" in updates && updates.ae_stage !== previousAeStage) {
+    const historyTargetStage = customInterviewTransition?.applicationStage ??
+      ("ae_stage" in updates ? String(updates.ae_stage) : null);
+    if (historyTargetStage && historyTargetStage !== effectiveStage) {
       backgroundTasks.push(execute(
         'INSERT INTO application_stage_history (application_id, from_stage, to_stage, changed_by_user_id, changed_by_name, reason, source) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-        [params.id, previousAeStage, updates.ae_stage, currentUser.profile.user_id, currentUser.profile.display_name || currentUser.profile.email, body.event_note ?? null, 'queue']
+        [params.id, effectiveStage, historyTargetStage, currentUser.profile.user_id,
+          currentUser.profile.display_name || currentUser.profile.email,
+          body.event_note ?? (isCustomInterviewStatusUpdate ? "Custom interview status changed." : null),
+          isCustomInterviewStatusUpdate ? 'manual' : 'queue']
       ));
     }
 
     if ("status" in updates && updates.status !== previousStatus) {
       backgroundTasks.push(execute(
         'INSERT INTO application_events (application_id, from_status, to_status, note) VALUES ($1, $2, $3, $4)',
-        [params.id, previousStatus, updates.status, body.event_note ?? ("ae_stage" in updates ? `AE stage moved to ${updates.ae_stage}.` : null)]
+        [params.id, previousStatus, updates.status, body.event_note ?? (isCustomInterviewStatusUpdate
+          ? `Custom interview status changed to ${customInterviewTransition?.applicationStage}.`
+          : "ae_stage" in updates ? `AE stage moved to ${updates.ae_stage}.` : null)]
       ));
     }
 
@@ -350,8 +472,38 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       backgroundDispatch(Promise.all(backgroundTasks));
     }
 
-    return NextResponse.json(createdInterview ? { ...data, interview: createdInterview } : data);
+    if (!createdInterview && !resumeRelease) return NextResponse.json(data);
+    const headers = new Headers();
+    if (resumeRelease) {
+      const timings = { ...resumeRelease.timings, stage_write: stageWriteMs };
+      const timing = Object.entries(timings)
+        .filter(([, ms]) => typeof ms === "number")
+        .map(([name, ms]) => `${name};dur=${ms}`)
+        .join(", ");
+      headers.set("Server-Timing", timing);
+      console.info("[resume-approval] completed", { prepared: resumeRelease.prepared, ...timings });
+    }
+    return NextResponse.json({
+      ...data,
+      ...(createdInterview ? { interview: createdInterview } : {}),
+      ...(resumeRelease ? { resume_release: { pageCount: resumeRelease.pageCount } } : {}),
+    }, { headers });
   } catch (error: any) {
+    if (isResumeReleaseGateError(error)) {
+      const details = marksAeApplied && effectiveStage === "ready_for_application"
+        ? await findResumeApprovalDetails(params.id).catch(() => null) : null;
+      const pending = resumePdfRefreshError(details);
+      if (pending) return NextResponse.json({ error: pending, code: "resume_pdf_updating" }, { status: 409 });
+      const revision = details?.revision;
+      return NextResponse.json({
+        error: revision ? RESUME_RELEASE_REQUIRED_MESSAGE : "Review and approve the current résumé PDF before moving this application forward.",
+        code: "resume_release_required",
+        ...(revision ? { resume_approval_revision: revision } : {}),
+      }, { status: 409 });
+    }
+    if (error instanceof ApplicationStageChangedError) {
+      return NextResponse.json({ error: error.message, code: "application_stage_changed" }, { status: 409 });
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

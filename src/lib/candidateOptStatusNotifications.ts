@@ -1,23 +1,28 @@
-import { formatOptCalendarDate, addDaysToIsoDate, OPT_APPROVAL_WINDOW_DAYS } from "@/lib/candidateOptStatus";
+import { formatOptCalendarDate, optApprovalStartDate, optDurationLabel, optEndDate, type OptTrackerSettings } from "@/lib/candidateOptStatus";
 import { query } from "@/server/db/neon";
+import { CANDIDATE_IS_CITIZEN_SQL } from "@/server/repositories/candidatesRepository";
 
-/** Notify every active internal TalentOS user after an exact approval date is saved. */
+/** Notify active staff when a saved approval defines a countdown. */
 export async function notifyTeamOfOptApproval(opts: {
   candidateId: string;
   candidateName: string;
   approvalDate: string;
+  tracker: OptTrackerSettings;
 }): Promise<void> {
-  const endDate = addDaysToIsoDate(opts.approvalDate, OPT_APPROVAL_WINDOW_DAYS);
-  if (!endDate) return;
+  const startDate = optApprovalStartDate(opts.approvalDate);
+  const endDate = optEndDate(opts.approvalDate, opts.tracker);
+  if (!startDate || !endDate) return;
 
-  const title = `90-day OPT countdown: ${opts.candidateName} (${opts.approvalDate})`;
-  const body = `Approval date: ${formatOptCalendarDate(opts.approvalDate, "en-US")}. The ${OPT_APPROVAL_WINDOW_DAYS}-day countdown starts on this date and reaches 0 on ${formatOptCalendarDate(endDate, "en-US")}.`;
+  const duration = optDurationLabel(opts.tracker);
+  const title = `${opts.tracker.country} ${duration} OPT countdown: ${opts.candidateName} (${opts.approvalDate})`;
+  const body = `Approval recorded: ${formatOptCalendarDate(opts.approvalDate, "en-US")}. The ${duration} countdown starts on ${formatOptCalendarDate(startDate, "en-US")} and reaches 0 on ${formatOptCalendarDate(endDate, "en-US")}.`;
 
   await query(
     `INSERT INTO notifications (user_id, type, title, body, link, entity_type, entity_id)
      SELECT p.user_id::text, 'warning', $1, $2, $3, 'candidate_opt_status', $4
        FROM profiles p
       WHERE p.is_active = true
+        AND EXISTS (SELECT 1 FROM candidates c WHERE c.id = $4 AND ${CANDIDATE_IS_CITIZEN_SQL} IS NOT TRUE)
         AND NOT EXISTS (
           SELECT 1 FROM notifications n
            WHERE n.user_id = p.user_id::text
@@ -27,6 +32,6 @@ export async function notifyTeamOfOptApproval(opts: {
              AND n.entity_id = $4
         )
      ON CONFLICT DO NOTHING`,
-    [title, body, `/candidates/${opts.candidateId}`, opts.candidateId],
+    [title, body, `/candidates/${opts.candidateId}?tab=OPT%20Status`, opts.candidateId],
   );
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUserContext, ALL_USER_ROLES } from "@/lib/auth";
 import { query, queryOne } from "@/server/db/neon";
-import { DISPLAY_GROUPS, STATUSES_BY_GROUP, emptyStatusCounts } from "@/lib/applicationDisplayStatus";
+import { DISPLAY_GROUPS, INTERVIEW_COUNT_STATUSES, STATUSES_BY_GROUP, emptyStatusCounts } from "@/lib/applicationDisplayStatus";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +22,7 @@ function escapeLikeTerm(term: string): string {
 interface DashboardRow {
   application_id: string;
   status: string;
+  source_type: string | null;
   ae_stage: string;
   priority: string | null;
   applied_at: string | null;
@@ -49,10 +50,13 @@ interface DashboardRow {
   recommendation: string | null;
   tailored_resume_version_id: string | null;
   sharepoint_resume_url: string | null;
+  resume_id: string | null;
+  application_resume_url: string | null;
+  application_resume_filename: string | null;
   interview_scheduled_at: string | null;
   interview_time_zone: string | null;
   interview_format: "online" | "onsite" | null;
-  interview_stages: { round_number: number; scheduled_at: string | null; time_zone: string | null; interview_format: "online" | "onsite" | null; status: string; rescheduled_at: string | null }[] | null;
+  interview_stages: { round_number: number; round_type?: "screening" | "interview"; scheduled_at: string | null; time_zone: string | null; interview_format: "online" | "onsite" | null; status: string; notes: string | null; rescheduled_at: string | null }[] | null;
 }
 
 interface CandidateOption {
@@ -123,7 +127,7 @@ export async function GET(req: NextRequest) {
       candidateParams
     );
     var sourceCountRows = await query<{ src: string; n: number }>(
-      `SELECT LOWER(COALESCE(j.source, 'unknown')) AS src, COUNT(*)::int AS n
+      `SELECT CASE WHEN a.source_type = 'custom_interview' THEN 'custom_interview' ELSE LOWER(COALESCE(j.source, 'unknown')) END AS src, COUNT(*)::int AS n
          FROM applications a
          JOIN jobs j ON a.job_id = j.id
        ${candidateWhere}
@@ -132,9 +136,12 @@ export async function GET(req: NextRequest) {
     );
 
     var statusCounts: Record<string, number> = emptyStatusCounts();
+    var currentStatusCounts = emptyStatusCounts();
     for (var sRow of statusCountRows) {
       var group = DISPLAY_GROUPS[sRow.raw_status] || sRow.raw_status;
       statusCounts[group] = (statusCounts[group] || 0) + sRow.n;
+      currentStatusCounts[group] = (currentStatusCounts[group] || 0) + sRow.n;
+      if (["Offer", "Rejected", "Withdrawn"].includes(group)) statusCounts.Interview += sRow.n;
     }
     var sourceCounts: Record<string, number> = {};
     for (var srcRow of sourceCountRows) sourceCounts[srcRow.src] = srcRow.n;
@@ -161,7 +168,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (statusGroup) {
-      var rawStatuses = STATUSES_BY_GROUP[statusGroup] || [];
+      var rawStatuses = statusGroup === "Interview" || statusGroup === "Screening" ? INTERVIEW_COUNT_STATUSES : STATUSES_BY_GROUP[statusGroup] || [];
       if (rawStatuses.length) {
         whereClause += " AND " + EDITABLE_STATUS_EXPR + " = ANY($" + (params.length + 1) + ")";
         params.push(rawStatuses);
@@ -171,7 +178,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (source) {
-      whereClause += " AND LOWER(j.source) = LOWER($" + (params.length + 1) + ")";
+      whereClause += " AND (CASE WHEN a.source_type = 'custom_interview' THEN 'custom_interview' ELSE LOWER(j.source) END) = LOWER($" + (params.length + 1) + ")";
       params.push(source);
     }
 
@@ -184,10 +191,12 @@ export async function GET(req: NextRequest) {
       `SELECT
         a.id AS application_id,
         ${EDITABLE_STATUS_EXPR} AS status,
+        a.source_type,
         a.ae_stage,
         a.priority,
         COALESCE(a.applied_at, CASE WHEN a.ae_stage = 'applied' THEN a.ae_applied_at END) AS applied_at,
         a.follow_up_at, a.next_action, a.tailored_resume_version_id,
+        a.resume_id, a.resume_url AS application_resume_url, a.resume_filename AS application_resume_filename,
         a.candidate_id, c.name AS candidate_name, c.timezone AS candidate_timezone,
         j.id AS job_id, j.title AS job_title, j.company AS company_name,
         j.company_website,
@@ -243,15 +252,16 @@ export async function GET(req: NextRequest) {
       LEFT JOIN LATERAL (
         SELECT json_agg(json_build_object(
           'round_number', s.round_number,
+          'round_type', COALESCE(to_jsonb(s)->>'round_type', 'interview'),
           'scheduled_at', s.scheduled_at,
           'time_zone', to_jsonb(s)->>'time_zone',
           'interview_format', to_jsonb(s)->>'interview_format',
           'status', COALESCE(s.status, 'scheduled'),
+          'notes', to_jsonb(s)->>'notes',
           'rescheduled_at', to_jsonb(s)->>'rescheduled_at'
         ) ORDER BY s.round_number) AS interview_stages
         FROM interview_schedules s
         WHERE s.application_id = a.id
-          AND COALESCE(s.status, 'scheduled') <> 'cancelled'
       ) stages ON true
       ${whereClause}
       ORDER BY ${orderSql}
@@ -259,9 +269,18 @@ export async function GET(req: NextRequest) {
       params
     );
 
+    const documents = rows.length ? await query<{ application_id: string }>(
+      `SELECT DISTINCT application_id FROM interview_preparation_files
+       WHERE application_id = ANY($1::uuid[]) AND removed_at IS NULL AND content_type NOT LIKE 'audio/%'`,
+      [rows.map(row => row.application_id)],
+    ).catch((cause: { code?: string }) => {
+      if (cause.code === "42P01") return [];
+      throw cause;
+    }) : [];
+    const prepared = new Set(documents.map(row => row.application_id));
     var total = rows.length > 0 ? Number(rows[0].total_count) : 0;
     var paged: DashboardRow[] = rows.map(function (r) {
-      var copy: any = { ...r };
+      var copy: any = { ...r, status_group: DISPLAY_GROUPS[r.status] || r.status, has_preparation: prepared.has(r.application_id) };
       delete copy.total_count;
       return copy;
     });
@@ -307,7 +326,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       applications: paged, total, page, pageSize,
-      statusCounts, sourceCounts, candidates,
+      statusCounts, currentStatusCounts, sourceCounts, candidates,
       selectedCandidateName,
       emailTaskCounts,
     });

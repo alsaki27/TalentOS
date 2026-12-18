@@ -70,6 +70,26 @@ describe("callWithUsageTracking error paths", () => {
     mockGetActiveProviderWithFallback.mockReset().mockResolvedValue(null);
   });
 
+  it("restricts independent AI Apply checks to an enabled Qwen fallback on the agent", async () => {
+    const { callWithUsageTracking } = await import("@/lib/ai/routing");
+    const rows = ["glm-5.3-flash","qwen3.7-plus"].map((model_override,i)=>({
+      id: "r"+i, automation_id:"ai_apply_answer_drafter", provider:"opencode", ai_key_id:null,
+      rank:i+1, is_enabled:true, model_override }));
+    mockQuery.mockImplementation(async sql => sql.includes("ai_automation_routes") ? rows : []);
+    const entry = {id:"test",provider:"opencode",status:"working",is_enabled:true};
+    mockListEnabledAiKeys.mockResolvedValue([entry]);
+    mockGetAiKeyWithDecryptedKey.mockResolvedValue({...entry,decrypted_key:"fixture"});
+    mockBuildProviderFromDbKey.mockReturnValue({send:vi.fn()});
+    const check = () => callWithUsageTracking("ai_apply_answer_drafter", {aiApplyVerification:true}, async () => "ok");
+    expect(await check()).toMatchObject({model:"qwen3.7-plus",routeRank:2});
+    expect(mockBuildProviderFromDbKey.mock.calls[0][8]).toEqual("ai_apply_qwen");
+    rows[1].is_enabled=false;
+    await expect(check()).rejects.toThrow();
+    expect(mockGetActiveProviderWithFallback).not.toHaveBeenCalled();
+    expect(mockBuildProviderFromDbKey).toHaveBeenCalledTimes(1);
+    await expect(callWithUsageTracking("chat_assistant",{aiApplyVerification:true},async()=>"no")).rejects.toThrow();
+  });
+
   it("throws when no provider can be resolved for an automation", async () => {
     mockGetActiveProviderWithFallback.mockResolvedValue(null);
 
@@ -300,7 +320,7 @@ describe("callWithUsageTracking error paths", () => {
 
     expect(mockBuildProviderFromDbKey).toHaveBeenCalledWith(
       "google_vertex_proxy", "secret", "gemini-2.5-pro", "https://vertex.example.com/v1",
-      "/chat/completions", null, {}
+      "/chat/completions", null, {}, undefined, undefined
     );
     expect(resolved?.model).toBe("gemini-2.5-pro");
     expect(resolved?.provider).toBe(routedProvider);
@@ -1213,6 +1233,148 @@ describe("OpenCode shared route breaker and model-scoped retries", () => {
 
     expect(modelsTried).toEqual(["glm-5.3"]);
   });
+});
+
+describe("configurable evidence pipeline routing", () => {
+  const keys = [
+    { id: "opencode-a", provider: "opencode", model: "glm-5.3-flash", priority: 1 },
+    { id: "opencode-b", provider: "opencode", model: "glm-5.3-flash", priority: 2 },
+    { id: "opencode-c", provider: "opencode", model: "glm-5.3-flash", priority: 3 },
+    { id: "haiku", provider: "anthropic", model: "claude-haiku-5-5", priority: 4, provider_mode: "anthropic_compatible" },
+    { id: "luna", provider: "openai", model: "gpt-6-luna", priority: 5 },
+  ].map(key => ({ ...key, status: "working", is_enabled: true, decrypted_key: key.id }));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockQuery.mockResolvedValue([]);
+    mockQueryOne.mockImplementation(async sql => sql.includes("ai_key_pool_cursors") ? { start_index: 0 } : null);
+    mockGetAiRuntimeConfig.mockResolvedValue({ active_routing_state_id: "changed-live-state", allow_unrouted_fallback: false });
+    mockListEnabledAiKeys.mockResolvedValue(keys);
+    mockGetAiKeyWithDecryptedKey.mockImplementation(async id => keys.find(key => key.id === id) ?? null);
+    mockBuildProviderFromDbKey.mockReturnValue({ send: vi.fn() });
+  });
+
+  it.each([
+    ["application_resume_forge_evidence_v2", "opencode-a", "opencode", "qwen3.7-plus"],
+    ["application_hiring_panel_evidence_v2", "opencode-a", "opencode", "qwen3.7-plus"],
+    ["application_final_polish_evidence_v2", "opencode-a", "opencode", "deepseek-v4-flash"],
+    ["application_opportunity_reviewer", "haiku", "anthropic", "claude-haiku-5-5"],
+    ["application_release_editor", "luna", "openai", "gpt-6-luna"],
+  ])("uses the configured key and model for %s", async (id, key, provider, model) => {
+    const { callWithUsageTracking } = await import("@/lib/ai/routing");
+    const routes = [{ automation_id: id, ai_key_id: key, provider, model_override: model, rank: 1 }];
+    const call = await callWithUsageTracking(id, { resumeEvidenceRoute: { routes } }, async () => "valid output");
+    expect(call).toMatchObject({ providerName: provider, aiKeyId: key, model, routeRank: 1 });
+    expect(mockQuery.mock.calls.some(([sql]) => sql.includes("ai_routing_state_routes"))).toBe(false);
+  });
+
+  it("tries a healthy OpenCode sibling and then the configured provider fallback", async () => {
+    const { callWithUsageTracking } = await import("@/lib/ai/routing");
+    const id = "application_resume_forge_evidence_v2";
+    const routes = [
+      { automation_id: id, ai_key_id: null, provider: "opencode", model_override: "qwen3.7-plus", rank: 1 },
+      { automation_id: id, ai_key_id: "haiku", provider: "anthropic", model_override: null, rank: 2 },
+    ];
+    const attempts: string[] = [];
+    mockBuildProviderFromDbKey.mockImplementation((_provider, key, model) => ({
+      send: vi.fn(async () => {
+        attempts.push(`${key}:${model}`);
+        if (key.startsWith("opencode")) throw new Error("OpenCode API error (429): Too many requests");
+        return { content: [], stopReason: "end_turn" };
+      }),
+    }));
+    const call = await callWithUsageTracking(id, { resumeEvidenceRoute: { routes }, maxProviderAttempts: 3 },
+      provider => provider.send({ system: "Return JSON", messages: [], tools: [] }));
+    expect(attempts).toEqual(["opencode-a:qwen3.7-plus", "opencode-b:qwen3.7-plus", "haiku:claude-haiku-5-5"]);
+    expect(call).toMatchObject({ providerName: "anthropic", routeRank: 2 });
+  });
+
+  it("skips an unconfirmed Luna request and uses the alternate route without another Luna call", async () => {
+    const { AiAttemptCheckpointError, callWithUsageTracking } = await import("@/lib/ai/routing");
+    const id = "application_resume_forge_evidence_v2";
+    const routes = [
+      { automation_id: id, ai_key_id: "luna", provider: "openai", model_override: "gpt-6-luna", rank: 1 },
+      { automation_id: id, ai_key_id: "haiku", provider: "anthropic", model_override: "claude-haiku-5-5", rank: 2 },
+    ];
+    const paidAttempt = vi.fn().mockResolvedValue("valid draft");
+    const call = await callWithUsageTracking(id, {
+      resumeEvidenceRoute: { routes },
+      checkpointResumeDraft: async (route, run) => {
+        if (route.name === "openai") throw new AiAttemptCheckpointError("Unconfirmed Luna draft");
+        return { result: await run(), reused: false };
+      },
+    }, paidAttempt);
+    expect(call).toMatchObject({ providerName: "anthropic", model: "claude-haiku-5-5" });
+    expect(paidAttempt).toHaveBeenCalledTimes(1);
+    expect(mockRecordAiKeyFailure).not.toHaveBeenCalled();
+  });
+
+  it("returns a completed Luna checkpoint without another provider request or usage charge", async () => {
+    const { callWithUsageTracking } = await import("@/lib/ai/routing");
+    const id = "application_resume_forge_evidence_v2";
+    const paidAttempt = vi.fn().mockResolvedValue("new draft");
+    const call = await callWithUsageTracking(id, {
+      resumeEvidenceRoute: { routes: [{
+        automation_id: id, ai_key_id: "luna", provider: "openai", model_override: "gpt-6-luna", rank: 1,
+      }] },
+      checkpointResumeDraft: async <T>() => ({
+        result: { result: "saved draft" as T, providerName: "openai", aiKeyId: "prior-key", model: "gpt-6-luna",
+          routeRank: 1, inputTokens: 200, outputTokens: 20, estimatedCostUsd: 0.1, latencyMs: 100 },
+        reused: true,
+      }),
+    }, paidAttempt);
+    expect(call).toMatchObject({ result: "saved draft", providerName: "checkpoint", model: "gpt-6-luna",
+      inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0, aiKeyId: null });
+    expect(paidAttempt).not.toHaveBeenCalled();
+    expect(mockRecordAiKeySuccess).not.toHaveBeenCalled();
+  });
+});
+
+describe("evidence review OpenCode fallback", () => {
+  it.each([
+    ["application_hiring_panel_evidence_v2", "anthropic_hiring_panel_json", "Invalid model output: expected one JSON object"],
+    ["application_hiring_panel_evidence_v2", "anthropic_hiring_panel_json", "Anthropic API error (400): strict tool options unsupported"],
+    ["application_final_polish_evidence_v2", "anthropic_tool_json", "Invalid model output: expected one JSON object"],
+  ])(
+    "%s uses configured OpenCode rotation when %s fails with %s",
+    async (automationId, primaryTransport, primaryError) => {
+      const keys = [
+        { id: "proxy", provider: "anthropic", provider_mode: "anthropic_compatible", priority: 1 },
+        { id: "opencode-a", provider: "opencode", priority: 2 },
+        { id: "opencode-b", provider: "opencode", priority: 3 },
+      ].map(key => ({ ...key, status: "working", is_enabled: true, decrypted_key: key.id }));
+      const routes = [
+        { id: "primary", ai_key_id: "proxy", provider: null, rank: 1, model_override: "claude-haiku-5-5" },
+        { id: "fallback", ai_key_id: "opencode-b", provider: null, rank: 2, model_override: "glm-5.3-flash" },
+      ].map(route => ({ ...route, automation_id: automationId, is_enabled: true }));
+      mockGetAiRuntimeConfig.mockResolvedValue({ active_routing_state_id: "state", allow_unrouted_fallback: false });
+      mockQuery.mockImplementation(async (sql, args) =>
+        sql.includes("ai_routing_state_routes") && args?.[1] === automationId ? routes : []);
+      mockQueryOne.mockImplementation(async sql => sql.includes("ai_key_pool_cursors") ? { start_index: 0 } : null);
+      mockListEnabledAiKeys.mockResolvedValue(keys);
+      mockGetAiKeyWithDecryptedKey.mockImplementation(async id => keys.find(key => key.id === id) ?? null);
+      const attempted: string[] = [];
+      mockBuildProviderFromDbKey.mockImplementation((_provider, key, model, _base, _path, _headers, _config, _effort, transport) => ({
+        send: vi.fn(async () => {
+          attempted.push(`${key}:${model}`);
+          if (key === "proxy") {
+            expect(transport).toBe(primaryTransport);
+            throw new Error(primaryError);
+          }
+          expect(transport).toBe("opencode_go");
+          if (key === "opencode-a") throw new Error("OpenCode API error (429): Too many requests");
+          return { content: [{ type: "text", text: "{}" }], stopReason: "end_turn" };
+        }),
+      }));
+      const { callWithUsageTracking } = await import("@/lib/ai/routing");
+      const result = await callWithUsageTracking(automationId, {
+        maxProviderAttempts: 3,
+        resumeEvidenceRoute: { provider: "anthropic", model: "claude-haiku-5-5", allowOpenCodeFallback: true },
+      }, provider => provider.send({ system: "Return JSON", messages: [], tools: [] }));
+      expect(attempted).toEqual(["proxy:claude-haiku-5-5", "opencode-a:glm-5.3-flash", "opencode-b:glm-5.3-flash"]);
+      expect(result).toMatchObject({ aiKeyId: "opencode-b", model: "glm-5.3-flash", routeRank: 2 });
+    },
+  );
 });
 
 describe("scheduled logging scoped OpenCode recovery",()=>{

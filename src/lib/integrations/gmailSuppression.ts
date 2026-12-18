@@ -126,13 +126,17 @@ const NON_ACTIONABLE_PROMOTION =
 const NO_REPLY_LOCAL =
   /(^|[._+-])(no[_-]?reply|do[_-]?not[_-]?reply|donotreply|noreply|automated|auto[_-]?reply|mailer-daemon|bounce[sd]?|postmaster|unsubscribe|notification|notifications)([._+-]|$)/i;
 
+export function isPersonalTransactionalSender(from: string | null | undefined): boolean {
+  return /(doordash|ubereats|uber\.com|lyft|instacart|amazon|walmart|target|bestbuy|fedex|ups|usps|dhl|delta|united|airbnb|booking\.com|venmo|paypal|chase|bankofamerica|wellsfargo|citi|capitalone|cvs|walgreens|mychart)/i.test(from || "");
+}
+
 export function classifyGmailMessage(msg: GmailFilterInput): GmailFilterVerdict {
   const { local, domain } = parseSender(msg.from);
   const subjectRaw = (msg.subject || "").trim();
   const subject = subjectRaw.toLowerCase();
   const preview = `${subject}\n${msg.snippet || ""}\n${msg.bodyText || ""}`.toLowerCase().slice(0, 4000);
   const senderRaw = (msg.from || "").toLowerCase();
-  const personalSender = /(doordash|ubereats|uber\.com|lyft|instacart|amazon|walmart|target|bestbuy|fedex|ups|usps|dhl|delta|united|airbnb|booking\.com|venmo|paypal|chase|bankofamerica|wellsfargo|citi|capitalone|cvs|walgreens|mychart)/i.test(senderRaw);
+  const personalSender = isPersonalTransactionalSender(senderRaw);
 
   const onJobBoardDomain = JOB_BOARD_DOMAIN.test(domain);
   const onAtsDomain = ATS_DOMAIN.test(domain);

@@ -1,0 +1,13 @@
+# Explicit ATS preparation-only pickup
+
+This local enhancement implements the owner's follow-up to the C0.2 manual-pickup limitation. It preserves TalentOS's existing architecture and current manual workers. No live worker configuration, server deployment or rollout was changed.
+
+For the updated ATS preparation workflow, the worker can explicitly opt in with `TALENTOS_ATS_PREPARATION_ONLY=true` in its approved local launcher environment. It also needs nonempty exact ATS origins already authorized/configured on TalentOS. The worker sends `atsPreparationOnly:true` on claims and availability, omits submission origins, and validates returned policy/portal/URL locally before any preparation, facts or artifact access. Malformed values or no ATS origins fail configuration. Unset/false preserves legacy behavior.
+
+TalentOS applies this per-poll option before queue mutation, including queued and expired candidates, and scopes poll-triggered discovery/recovery. Only eligible AI-lane work with current ATS preparation policy and exact advertised origin qualifies. The worker rejects a legacy/NULL, LinkedIn/Indeed, employer-submit or forged/mismatched ATS response even if an older server ignores the new field. It does not retry automatically in legacy mode. An older strict server can return 400; update the compatible API before enabling the option.
+
+This is pickup isolation, not a persisted exclusive PC mode or a staff-routing/UI guarantee. Staff can still assign manual work to the PC; such work is left for appropriate legacy handling. Excluded queued rows remain unchanged. An excluded expired legacy lease retains the existing single-lease block and may hold the PC until the existing appropriate reconciliation path settles it. No lease invariant, automatic migration or cancellation was introduced.
+
+The existing API validates ATS origins against currently effective configured sites; a nonempty ATS list can still receive 400 when ATS controls are off/paused. Graceful paused idling is not part of this fix. Existing credentials, candidate/profile/PDF binding, review gates and human final Apply remain required. Do not use this change to authorize new portals, resolve open consent/rollout decisions or bypass C0.1/lab qualification.
+
+Configuration source check: the current transport expects TALENTOS_ATS_PREPARATION_ORIGINS as a JSON-array string, for example `["https://jobs.lever.co"]` as syntax only. The comma-separated example in the dated C1.4 plan is not valid for this transport. Use only the exact currently approved/server-configured sites; this example is not portal or pilot authorization.

@@ -1,0 +1,382 @@
+import { createHash } from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { middleware } from "@/middleware";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as list, POST as enqueue } from "@/app/api/browser-worker/v3/jobs/route";
+import { POST as register } from "@/app/api/browser-worker/v3/workers/route";
+import { POST as claim } from "@/app/api/browser-worker/v3/claims/route";
+import { POST as checkIn } from "@/app/api/browser-worker/v3/check-in/route";
+import { POST as availability } from "@/app/api/browser-worker/v3/availability/route";
+import { POST as record } from "@/app/api/browser-worker/v3/jobs/[id]/result/route";
+import { POST as authorize } from "@/app/api/browser-worker/v3/jobs/[id]/browser-attempt/route";
+import { POST as receipt } from "@/app/api/browser-worker/v3/jobs/[id]/browser-receipt/route";
+import { POST as observe } from "@/app/api/browser-worker/v3/jobs/[id]/submission-observation/route";
+import { browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
+import { validateBrowserQueueResult } from "@/server/services/browserWorkerQueueService";
+import { readPrepareJson } from "@/server/services/browserWorkerPrepareService";
+import { clearAutomationControlCache } from "@/server/services/automationControls";
+
+const mocks = vi.hoisted(() => ({
+  query: vi.fn(),
+  queryOne: vi.fn(),
+  connectionQuery: vi.fn(),
+  transaction: vi.fn(),
+  requireCurrentUser: vi.fn(),
+}));
+vi.mock("@/server/db/neon", () => ({
+  query: mocks.query,
+  queryOne: mocks.queryOne,
+  sql: () => ({ query: mocks.connectionQuery, transaction: mocks.transaction }),
+}));
+vi.mock("@/lib/auth", () => ({
+  MASTER_DATA_MANAGER_ROLES: ["admin", "manager"],
+  requireCurrentUser: mocks.requireCurrentUser,
+}));
+vi.mock("@/lib/resumeStorage", () => ({ downloadResumeFile: vi.fn() }));
+
+const applicationId = "10000000-0000-4000-8000-000000000001";
+
+it("has room for 100 profile versions plus site origins and bounds streamed registry input", async () => {
+  const profiles=Array.from({length:100},(_,i)=>{
+    const candidateId="00000000-0000-4000-8000-"+i.toString().padStart(12,"0");
+    return {candidateId,profileRef:candidateId,profileVersion:"v".repeat(128)};
+  });
+  const origins=Array.from({length:32},(_,i)=>"https://"+("a".repeat(60)+".").repeat(3)+"b".repeat(54)+i+".test");
+  const body={profiles,browserSubmissionOrigins:origins,timeZone:"UTC",acceptingClaims:true,nextOpenAt:null};
+  expect(JSON.stringify(body).length).toBeGreaterThan(32*1024);
+  await expect(readPrepareJson(post("availability",body))).rejects.toMatchObject({status:413});
+  await expect(readPrepareJson(post("availability",body),64)).resolves.toEqual(body);
+  vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true"); vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+  try {
+    for (const handler of [claim,availability,checkIn]) {
+      expect((await handler(post("worker",{oversized:"x".repeat(65536)}))).status).toBe(413);
+    }
+  } finally { vi.unstubAllEnvs(); }
+});
+const workerId = "10000000-0000-4000-8000-000000000002";
+const operatorId = "10000000-0000-4000-8000-000000000003";
+const requestId = "10000000-0000-4000-8000-000000000004";
+const origin = "https://talentos.example.test";
+const workerHeaders = {
+  Authorization: `Bearer tbwq_${"a".repeat(64)}`,
+  "X-Browser-Worker-Lease": `tblq_${"b".repeat(64)}`,
+};
+
+function post(path: string, body: object, headers: HeadersInit = { Origin: origin }) {
+  return new Request(`${origin}/api/browser-worker/v3/${path}`, {
+    method: "POST", body: JSON.stringify(body), headers,
+  });
+}
+
+describe("dedicated browser worker queue routes", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
+    // These legacy route tests exercise the explicitly enabled grant path.
+    vi.stubEnv("AI_APPLY_AUTOMATED_FINAL_ACTION_ENABLED", "true");
+    vi.stubEnv("TALENTOS_BASE_URL", origin);
+    mocks.requireCurrentUser.mockResolvedValue({ response: null, context: { user: { id: operatorId } } });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  describe("lab PC check-in", () => {
+    const headers = { Authorization: workerHeaders.Authorization };
+    const profiles = [operatorId, applicationId].map(candidateId =>
+      ({ candidateId, profileRef: candidateId, profileVersion: "v1" }));
+    const registration = { label: "Lab PC", profiles };
+    beforeEach(() => { vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true"); });
+
+    it("authenticates the PC without a staff cookie and only updates presence and profiles", async () => {
+      const request = new NextRequest(post("check-in", registration, headers));
+      expect((await middleware(request)).headers.get("x-middleware-next")).toBe("1");
+      mocks.queryOne.mockResolvedValueOnce({ id: workerId });
+      const response = await checkIn(request);
+      expect(response.status).toBe(204);
+      expect(response.headers.get("cache-control")).toBe("no-store, private");
+      expect(mocks.queryOne).toHaveBeenCalledTimes(1);
+      const [statement, values] = mocks.queryOne.mock.calls[0];
+      expect(statement.replace(/\s+/g, " ")).toBe(
+        "UPDATE browser_worker_queue_workers SET last_seen_at = now(), advertised_candidate_ids = $2::uuid[] " +
+        "WHERE credential_hash = $1 AND revoked_at IS NULL AND label = $3 RETURNING id",
+      );
+      expect(values).toEqual([
+        createHash("sha256").update(headers.Authorization.slice(7)).digest("hex"),
+        [applicationId, operatorId], registration.label,
+      ]);
+      expect(mocks.query).not.toHaveBeenCalled();
+      expect(mocks.requireCurrentUser).not.toHaveBeenCalled();
+    });
+
+    it("stores route capability only when canonical route schema rollout is enabled", async () => {
+      vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", "true");
+      const request = new NextRequest(post("check-in", { ...registration, applicationRouteSupport: 1 }, headers));
+      mocks.queryOne.mockResolvedValueOnce({ id: workerId });
+
+      expect((await checkIn(request)).status).toBe(204);
+      const [statement, values] = mocks.queryOne.mock.calls[0];
+      expect(statement).toContain("application_route_support=$4::boolean");
+      expect(values).toEqual([
+        createHash("sha256").update(headers.Authorization.slice(7)).digest("hex"),
+        [applicationId, operatorId], registration.label, true,
+      ]);
+    });
+
+    it("requires an active registration and rejects pickup fields or duplicate mappings", async () => {
+      expect((await checkIn(post("check-in", registration))).status).toBe(401);
+      for (const body of [{ ...registration, acceptingClaims: true }, { ...registration, profiles: [] },
+        { ...registration, profiles: [profiles[0], profiles[0]] }, { ...registration, label: " " }]) {
+        expect((await checkIn(post("check-in", body, headers))).status).toBe(400);
+      }
+      expect(mocks.queryOne).not.toHaveBeenCalled();
+      mocks.queryOne.mockResolvedValueOnce(null);
+      expect((await checkIn(post("check-in", registration, headers))).status).toBe(401);
+      vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "false");
+      expect((await checkIn(post("check-in", registration, headers))).status).toBe(404);
+      expect(mocks.queryOne).toHaveBeenCalledTimes(1);
+    });
+
+    it("limits worker authentication to the exact check-in POST", async () => {
+      const url = origin + "/api/browser-worker/v3/check-in";
+      expect((await middleware(new NextRequest(url, { headers }))).status).toBe(401);
+      expect((await middleware(new NextRequest(post("check-in/extra", registration, headers)))).status).toBe(401);
+    });
+  });
+
+  describe("lab PC availability", () => {
+    const headers = { Authorization: workerHeaders.Authorization };
+    const greenhouseOrigin = "https://job-boards.greenhouse.io";
+    const state = {
+      profiles: [{ candidateId: applicationId, profileRef: applicationId, profileVersion: "v1" }],
+      timeZone: "UTC",
+      acceptingClaims: true,
+      nextOpenAt: null,
+      atsPreparationOnly: true,
+      atsPreparationOrigins: [greenhouseOrigin],
+    };
+    beforeEach(() => {
+      clearAutomationControlCache();
+      vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ origin: greenhouseOrigin, portal: "greenhouse" }]));
+    });
+    afterEach(clearAutomationControlCache);
+
+    it("routes only the availability POST to worker bearer authentication", async () => {
+      const request = new NextRequest(post("availability", state, headers));
+      expect((await middleware(request)).headers.get("x-middleware-next")).toBe("1");
+      expect((await availability(post("availability", state, {}))).status).toBe(401);
+      expect((await middleware(new NextRequest(request.url, { headers }))).status).toBe(401);
+      expect((await middleware(new NextRequest(post("availability/extra", state, headers)))).status).toBe(401);
+      expect(mocks.transaction).not.toHaveBeenCalled();
+    });
+
+    it("accepts an approved ATS origin on the first availability request", async () => {
+      mocks.query
+        .mockResolvedValueOnce([{ controls: "automation_controls", pilots: null }])
+        .mockResolvedValueOnce([{ key: "ats_preparation", enabled: true }]);
+      mocks.transaction.mockResolvedValueOnce([[{ id: workerId }], []]);
+
+      expect((await availability(post("availability", state, headers))).status).toBe(204);
+      expect(mocks.connectionQuery.mock.calls[0][1]).toContainEqual([greenhouseOrigin]);
+    });
+  });
+
+  it.each([
+    ["browser-attempt", authorize], ["browser-receipt", receipt], ["submission-observation", observe],
+  ] as const)("routes the %s POST to worker authentication without a staff cookie", async (action, handler) => {
+    const path = `jobs/${requestId}/${action}`;
+    const req = new NextRequest(post(path, {}, {}));
+    expect((await middleware(req)).headers.get("x-middleware-next")).toBe("1");
+    expect((await handler(req, { params: { id: requestId } })).status).toBe(401);
+    expect((await handler(post(path, {}, { Authorization: workerHeaders.Authorization }), { params: { id: requestId } })).status).toBe(409);
+    expect(mocks.queryOne).not.toHaveBeenCalled();
+  });
+
+  it("keeps staff operations and unrelated paths behind staff authentication", async () => {
+    for (const path of ["workers", `workers/${workerId}`, "jobs", `jobs/${requestId}/reset`,
+      "jobs/bad-id/browser-attempt", `jobs/${requestId}/browser-receipt/extra`]) {
+      expect((await middleware(new NextRequest(post(path, {}, workerHeaders)))).status).toBe(401);
+    }
+    const url = `${origin}/api/browser-worker/v3/jobs/${requestId}/browser-attempt`;
+    expect((await middleware(new NextRequest(url, { headers: workerHeaders }))).status).toBe(401);
+  });
+
+  it("strips tracking from a native posting and rejects deceptive or noncanonical URL shapes", () => {
+    const posting = "https://www.linkedin.com/jobs/view/123";
+    expect(browserQueueJobUrl(` ${posting}/?trackingId=EG%3D&refId=test `)).toBe(posting);
+    expect(browserQueueJobUrl("https://www.linkedin.com/jobs/view/3d-designer-at-example-123/?refId=test")).toBe(posting);
+    for (const invalid of [`${posting}#other`, `${posting}?x=1#fragment`, `${posting}/apply`,
+      `${posting}${"0".repeat(25)}`, "https://www.linkedin.com.evil.test/jobs/view/123",
+      "https://www.indeed.com/jobs/view/123", "https://www.linkedin.com/jobs/search/?currentJobId=123",
+      "https://www.linkedin.com/jobs/collections/recommended/?currentJobId=123", "https://www.linkedin.com/jobs/view/123-456",
+      "https://www.linkedin.com/jobs/view/role--123", "https://www.linkedin.com/jobs/view/role-00123",
+      "https://www.linkedin.com/jobs/view/role-123/more", `${posting}?raw=space x`, `${posting}\n`]) {
+      expect(browserQueueJobUrl(invalid)).toBeNull();
+    }
+  });
+
+  it("returns 404 before staff or database lookups when the feature is disabled", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "false");
+    expect((await list(new Request(`${origin}/api/browser-worker/v3/jobs`))).status).toBe(404);
+    expect(mocks.requireCurrentUser).not.toHaveBeenCalled();
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+
+  it("returns a fixed grant refusal code without revealing an unrecognized request's state", async () => {
+    mocks.queryOne.mockResolvedValueOnce(null);
+    const response = await authorize(post("browser-attempt", {
+      profileVersion: "v1", factsDigest: "b".repeat(64),
+    }, workerHeaders), { params: { id: requestId } });
+    expect(response.status).toBe(409);
+    expect(response.headers.get("cache-control")).toBe("no-store, private");
+    expect(await response.json()).toEqual({
+      error: "TalentOS could not authorize this browser submission", code: "request_unavailable",
+    });
+  });
+
+  it("logs an unexpected grant failure with the request ID and keeps its private details out of the response and log", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      mocks.queryOne.mockRejectedValueOnce(new Error("private database details"));
+      const response = await authorize(post("browser-attempt", {
+        profileVersion: "v1", factsDigest: "b".repeat(64),
+      }, workerHeaders), { params: { id: requestId } });
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: "Dedicated browser worker queue operation failed" });
+      expect(logged.mock.calls).toEqual([["[AI Apply] Browser submission authorization failed", { requestId }]]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("requires a manager or admin before returning worker labels", async () => {
+    mocks.requireCurrentUser.mockResolvedValueOnce({
+      response: NextResponse.json({ error: "Permission denied" }, { status: 403 }),
+    });
+    const request = new Request(`${origin}/api/browser-worker/v3/jobs`);
+    expect((await list(request)).status).toBe(403);
+    expect(mocks.requireCurrentUser).toHaveBeenCalledWith(["admin", "manager"]);
+    expect(mocks.query).not.toHaveBeenCalled();
+
+    mocks.query.mockResolvedValueOnce([{ id: workerId, label: "Dedicated PC" }]);
+    const response = await list(request);
+    expect(response.headers.get("cache-control")).toBe("no-store, private");
+    expect(await response.json()).toEqual({ enabled: true, workers: [{ id: workerId, label: "Dedicated PC" }] });
+    expect(mocks.query.mock.calls[0][0]).toContain("SELECT id, label");
+  });
+
+  it.each([{}, { Origin: "https://other.example.test" }])("rejects staff writes without same-origin confirmation (%j)", async headers => {
+    const response = await enqueue(post("jobs", { applicationId }, headers as HeadersInit));
+    expect(response.status).toBe(403);
+    expect(mocks.queryOne).not.toHaveBeenCalled();
+  });
+
+  it("returns the worker bearer once, persisting only its digest for the authenticated operator", async () => {
+    mocks.queryOne.mockResolvedValueOnce({ id: workerId });
+    const response = await register(post("workers", { label: "  Dedicated PC  " }));
+    const { credential } = await response.json();
+    expect(response.status).toBe(201);
+    expect(credential).toMatch(/^tbwq_[a-f0-9]{64}$/);
+    expect(mocks.queryOne.mock.calls[0][1]).toEqual([
+      "Dedicated PC", createHash("sha256").update(credential).digest("hex"), operatorId,
+    ]);
+  });
+
+  it("binds enqueue idempotency replay to the same application and operator", async () => {
+    const row = { id: requestId, application_id: applicationId, worker_id: workerId, requested_by: operatorId, status: "queued" };
+    const headers = { Origin: origin, "Idempotency-Key": "request-one" };
+    mocks.queryOne.mockResolvedValueOnce(row).mockResolvedValueOnce(null).mockResolvedValueOnce(row);
+    const first = await enqueue(post("jobs", { applicationId }, headers));
+    expect(first.status).toBe(201);
+    expect(await first.json()).toMatchObject({ job: { requestId, requestedBy: operatorId }, duplicate: false });
+    const replay = await enqueue(post("jobs", { applicationId }, headers));
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toMatchObject({ job: { requestId }, duplicate: true });
+    mocks.queryOne.mockResolvedValueOnce(null).mockResolvedValueOnce(row);
+    expect((await enqueue(post("jobs", { applicationId: workerId }, headers))).status).toBe(409);
+  });
+
+  it("rejects an invalid worker bearer or a cross-candidate profile reference", async () => {
+    const profiles = [{ candidateId: applicationId, profileRef: workerId, profileVersion: "v1" }];
+    expect((await claim(post("claims", { profiles }, {}))).status).toBe(401);
+    expect((await claim(post("claims", { profiles }, workerHeaders))).status).toBe(400);
+    expect(mocks.queryOne).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      label: "valid candidate and job labels",
+      labels: { candidate_name: "  শারমিন রহমান  ", job_title: "Senior Developer / Platform\n Engineering" },
+      expectedNaming: { candidateName: "শারমিন রহমান", jobTitle: "Senior Developer / Platform Engineering" },
+    },
+    { label: "a missing label", labels: { candidate_name: "Example Candidate", job_title: null } },
+    { label: "a control character", labels: { candidate_name: "Example Candidate", job_title: "Developer\u0007" } },
+    { label: "legacy claims without labels", labels: {} },
+  ])("serializes claim expiry and handles résumé naming with $label", async ({ labels, expectedNaming }) => {
+    mocks.queryOne.mockResolvedValueOnce({ authorized: true, job: {
+      id: requestId, attempt: 1, application_id: applicationId, candidate_id: applicationId, job_id: applicationId,
+      lease_expires_at: "2026-11-15T07:30:59.123456+00:00", job_url: "https://www.linkedin.com/jobs/view/123",
+      expected_dialog_heading: "Apply to Example", job_version: "a".repeat(64), profile_version: "v1",
+      export_id: requestId, resume_version_id: workerId, content_sha256: "c".repeat(64), byte_length: 700,
+      ...labels,
+    } });
+    const profiles = [{ candidateId: applicationId, profileRef: applicationId, profileVersion: "v1" }];
+    const response = await claim(post("claims", { profiles }, workerHeaders));
+    expect(response.status).toBe(200);
+    const envelope = await response.json();
+    expect(envelope).toMatchObject({
+      attempt: 1, leaseExpiresAt: "2026-11-15T07:30:59.123Z", expectedDialogHeading: "Apply to Example",
+      manifest: { mode: "prepare", applicationId, profileRef: applicationId, artifact: { exportId: requestId, byteLength: 700 } },
+    });
+    if (expectedNaming) expect(envelope.resumeNaming).toEqual(expectedNaming);
+    else expect(envelope).not.toHaveProperty("resumeNaming");
+  });
+
+  it("rejects employer submission, evidence claims and fixture outcomes before writes", async () => {
+    for (const result of [
+      { status: "applied", reason: "confirmed" },
+      { status: "submission_unknown", reason: "external_status_unknown" },
+      { status: "prepared", reason: "final_review_ready", receipt: { externalReference: "unverified" } },
+      { status: "needs_human", reason: "fixture_missing_required_answers" },
+      { status: "needs_human", reason: "missing_verified_contact" },
+    ]) {
+      const response = await record(post("result", result, workerHeaders), { params: { id: requestId } });
+      expect(response.status).toBe(400);
+    }
+    expect(mocks.queryOne).not.toHaveBeenCalled();
+    expect(validateBrowserQueueResult({
+      status: "needs_human", reason: "missing_required_answers", missingQuestions: ["  Are you available?  ", "Are you available?"],
+    })).toEqual({ status: "needs_human", reason: "missing_required_answers", missingQuestions: ["Are you available?"] });
+  });
+
+  it("accepts a manual final Review without a submission offer", () => {
+    const ready = { status: "prepared", reason: "final_review_ready", missingQuestions: [], manualReview: true };
+    expect(validateBrowserQueueResult(ready)).toEqual({ status: "prepared", reason: "final_review_ready", manualReview: true });
+    for (const invalid of [
+      { ...ready, submissionReady: true },
+      { ...ready, browserReview: true },
+      { ...ready, manualReview: false },
+      { ...ready, status: "needs_human" },
+    ]) expect(() => validateBrowserQueueResult(invalid)).toThrow();
+  });
+
+  it("accepts bounded observed choices only on the matching blocker and reports ambiguous labels separately", () => {
+    const question = "Location (city)";
+    const result = { status: "needs_human", reason: "missing_verified_contact", missingQuestions: [question] };
+    const report = { question, choices: ["City A, Region", "City B, Region"], ambiguousChoices: ["City A, Region"] };
+    expect(validateBrowserQueueResult({ ...result, missingQuestionChoices: [report] }))
+      .toEqual({ ...result, missingQuestionChoices: [report] });
+    for (const invalid of [
+      { ...report, question: "Unreported question" },
+      { ...report, choices: ["City A, Region", "CITY  A, Region"], ambiguousChoices: [] },
+      { ...report, ambiguousChoices: ["City C, Region"] },
+      { ...report, ambiguousChoices: ["City A, Region", "City A, Region"] },
+      { ...report, choices: ["a".repeat(201)], ambiguousChoices: [] },
+      { ...report, choices: Array.from({ length: 21 }, (_, i) => `Place ${i}`), ambiguousChoices: [] },
+    ]) {
+      expect(() => validateBrowserQueueResult({ ...result, missingQuestionChoices: [invalid] })).toThrow("Invalid missing question choices");
+    }
+    expect(() => validateBrowserQueueResult({ status: "prepared", reason: "final_review_ready", missingQuestionChoices: [] }))
+      .toThrow("Invalid missing question choices");
+  });
+});

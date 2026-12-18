@@ -6,6 +6,12 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { TailorResumeModal } from "@/components/TailorResumeModal";
 import { openFaloodStudio } from "@/lib/falood/openStudio";
+import { EasyApplyBadge } from "@/components/EasyApplyBadge";
+import type { EasyApplyCheck } from "@/lib/easyApply";
+import { JobPlatformBadge } from "@/components/JobPlatformBadge";
+import { JOB_PLATFORM_REGISTRY } from "@/lib/jobPlatformClassifier";
+import { JobPostingLinks } from "../../ai-apply-queue/AiApplyActivity";
+import type { ApplicationRouteProjection } from "@/lib/aiApplyQueueDisplay";
 
 interface Applicant {
   application_id: string;
@@ -17,12 +23,20 @@ interface Applicant {
 
 interface JobDetail {
   id: string;
+  easy_apply?: EasyApplyCheck | null;
   company_id: string | null;
   title: string;
   company: string | null;
   location: string | null;
   work_mode: "remote" | "hybrid" | "onsite" | null;
   source: string;
+  listing_platform_id?: string | null;
+  listing_platform_status?: string | null;
+  listing_platform_source?: string | null;
+  application_platform_id?: string | null;
+  application_platform_status?: string | null;
+  application_route?: ApplicationRouteProjection | null;
+  application_routes_enabled?: boolean;
   role_tier: string | null;
   salary_range: string | null;
   source_url: string | null;
@@ -117,6 +131,11 @@ export default function JobDetailPage() {
   const [addingTag, setAddingTag] = useState(false);
   const [newTagValue, setNewTagValue] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
+  const [isPlatformManager, setIsPlatformManager] = useState(false);
+  const [platformOverride, setPlatformOverride] = useState("");
+  const [platformReason, setPlatformReason] = useState("");
+  const [platformBusy, setPlatformBusy] = useState(false);
+  const [platformError, setPlatformError] = useState("");
 
   async function addTag() {
     if (!job || !newTagValue.trim()) {
@@ -182,6 +201,32 @@ export default function JobDetailPage() {
     setLoading(false);
   }
 
+  useEffect(() => {
+    void fetch("/api/bootstrap", { cache: "no-store" }).then((res) => res.ok ? res.json() : null)
+      .then((data) => setIsPlatformManager(["admin", "manager"].includes(data?.profile?.role)))
+      .catch(() => setIsPlatformManager(false));
+  }, []);
+
+  useEffect(() => { setPlatformOverride(job?.listing_platform_id ?? ""); }, [job?.id, job?.listing_platform_id]);
+
+  async function savePlatformOverride(clear = false) {
+    if (!job || platformBusy) return;
+    setPlatformBusy(true); setPlatformError("");
+    try {
+      const response = await fetch(`/api/jobs/${encodeURIComponent(job.id)}/platform`, {
+        method: clear ? "DELETE" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...(clear ? {} : { platformId: platformOverride }), reason: platformReason }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Could not save the platform correction.");
+      setJob((previous) => previous ? { ...previous, ...body } : previous);
+      setPlatformReason("");
+    } catch (error) {
+      setPlatformError(error instanceof Error ? error.message : "Could not save the platform correction.");
+    } finally { setPlatformBusy(false); }
+  }
+
   async function loadComments() {
     if (!id) return;
     const res = await fetch(`/api/jobs/${id}/comments`);
@@ -216,7 +261,8 @@ export default function JobDetailPage() {
         <div style={{ display: "flex", width: "100%", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
           <div>
             <h1 style={{ margin: "0 0 8px 0", fontSize: "1.8rem" }}>{job.title}</h1>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, color: "var(--ink-soft)", fontSize: "0.95rem" }}>
+            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12, color: "var(--ink-soft)", fontSize: "0.95rem" }}>
+               <EasyApplyBadge check={job.easy_apply} />
                {job.company && <span style={{ fontWeight: 600, color: "var(--accent)" }}>{job.company}</span>}
                {job.location && <span style={{ display: "flex", alignItems: "center", gap: 4 }}><svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg> {job.location}</span>}
                {job.work_mode && (
@@ -330,6 +376,25 @@ export default function JobDetailPage() {
             <h3 style={{ fontSize: "1.1rem", margin: "0 0 16px 0", color: "var(--ink)" }}>Job Details</h3>
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               <Field label="Source" value={<span className="badge" style={{ padding: "4px 8px" }}>{job.source}</span>} />
+              <Field label="Job platform" value={<div style={{ display: "grid", gap: 8 }}>
+                <JobPlatformBadge job={job} />
+                {isPlatformManager && Object.hasOwn(job, "listing_platform_id") && <div style={{ display: "grid", gap: 6, minWidth: 220 }}>
+                  <label htmlFor="job-platform-override">Correct listing platform</label>
+                  <select id="job-platform-override" value={platformOverride} onChange={(event) => setPlatformOverride(event.target.value)}>
+                    <option value="" disabled>Choose a platform</option>
+                    {JOB_PLATFORM_REGISTRY.map((platform) => <option key={platform.key} value={platform.key}>{platform.label}</option>)}
+                  </select>
+                  <input value={platformReason} onChange={(event) => setPlatformReason(event.target.value)} maxLength={500}
+                    placeholder="Reason for this correction" aria-label="Reason for platform correction" />
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <button type="button" className="btn-outline btn-sm" disabled={platformBusy || !platformOverride || platformReason.trim().length < 5}
+                      onClick={() => void savePlatformOverride(false)}>{platformBusy ? "Saving…" : "Save correction"}</button>
+                    {job.listing_platform_source === "manual_override" && <button type="button" className="btn-outline btn-sm"
+                      disabled={platformBusy || platformReason.trim().length < 5} onClick={() => void savePlatformOverride(true)}>Clear override</button>}
+                  </div>
+                  {platformError && <span className="alert alert-error" role="alert">{platformError}</span>}
+                </div>}
+              </div>} />
               <Field label="Category" value={
                 job.category_status === "pending" ? <span className="muted">Categorizing…</span> :
                 job.category_status === "needs_review" ? <span className="badge" title={job.ai_suggested_category ? `AI suggested: ${job.ai_suggested_category}` : undefined}>Needs review</span> :
@@ -392,16 +457,7 @@ export default function JobDetailPage() {
             </div>
             
             <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 20, paddingTop: 20, borderTop: "1px solid var(--border)" }}>
-              {job.source_url && (
-                <a href={job.source_url} target="_blank" rel="noreferrer" style={{ display: "block", textAlign: "center", padding: "10px", background: "var(--bg)", border: "1px solid var(--border)", borderRadius: "6px", textDecoration: "none", color: "var(--ink)", fontWeight: 500, transition: "background 0.2s" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--surface)"} onMouseOut={(e) => e.currentTarget.style.background = "var(--bg)"}>
-                  View Original Posting ↗
-                </a>
-              )}
-              {job.apply_url && (
-                <a href={job.apply_url} target="_blank" rel="noreferrer" style={{ display: "block", textAlign: "center", padding: "10px", background: "var(--accent)", color: "white", borderRadius: "6px", textDecoration: "none", fontWeight: 600, transition: "opacity 0.2s" }} onMouseOver={(e) => e.currentTarget.style.opacity = "0.85"} onMouseOut={(e) => e.currentTarget.style.opacity = "1"}>
-                  Apply Now ↗
-                </a>
-              )}
+              <JobPostingLinks job={job} />
             </div>
           </div>
 

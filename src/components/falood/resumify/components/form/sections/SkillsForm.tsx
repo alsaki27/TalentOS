@@ -37,10 +37,10 @@ export const SkillsForm: React.FC = () => {
   };
 
   const addCategory = () => {
-    if (!newCategoryName.trim() || skills.categorized.length >= 4) return;
+    if (!newCategoryName.trim()) return;
     
     const newCategory: SkillCategory = {
-      id: Date.now().toString(),
+      id: crypto.randomUUID(),
       name: newCategoryName.trim(),
       skills: []
     };
@@ -115,7 +115,13 @@ export const SkillsForm: React.FC = () => {
   };
 
   const changeMode = (mode: 'simple' | 'categorized') => {
-    updateSkills({ ...skills, mode });
+    if (mode === 'simple' && !skills.simple.length) {
+      updateSkills({ ...skills, mode, simple: [...new Set(skills.categorized.flatMap((group) => group.skills))] });
+    } else if (mode === 'categorized' && !skills.categorized.length && skills.simple.length) {
+      updateSkills({ ...skills, mode, categorized: [{ id: crypto.randomUUID(), name: 'Skills', skills: [...skills.simple] }] });
+    } else {
+      updateSkills({ ...skills, mode });
+    }
   };
 
   return (
@@ -183,7 +189,7 @@ export const SkillsForm: React.FC = () => {
         {skills.mode === 'categorized' && (
           <div className="space-y-6">
             {/* Add Category */}
-            {skills.categorized.length < 4 && (
+            {(
               <div className="space-y-2">
                 <Label>Add New Category</Label>
                 <div className="flex gap-2">
@@ -191,17 +197,19 @@ export const SkillsForm: React.FC = () => {
                     placeholder="Category name (e.g., Frontend, Backend, Tools)"
                     value={newCategoryName}
                     onChange={(e) => setNewCategoryName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCategory(); } }}
                   />
                   <Button 
                     type="button" 
                     onClick={addCategory} 
-                    disabled={!newCategoryName.trim() || skills.categorized.length >= 4}
+                    aria-label="Add skill category"
+                    disabled={!newCategoryName.trim()}
                   >
                     <Plus className="w-4 h-4" />
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Maximum 4 categories allowed ({skills.categorized.length}/4 used)
+                  {skills.categorized.length} categories added. Add as many as you need.
                 </p>
               </div>
             )}

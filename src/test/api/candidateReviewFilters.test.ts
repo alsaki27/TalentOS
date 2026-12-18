@@ -45,8 +45,30 @@ describe("Review Queue filtered API and bulk approval",()=>{
     expect(candidateOptions[1]).toEqual([["applying","not_started","paused"]]);
     expect(ownerOptions[1]).toEqual([["admin","manager","application_engineer"]]);
     expect(candidateOptions[0]).not.toContain("candidate_job_review_queue");
+    expect(candidateOptions[0]).toContain("to_jsonb(c)->>'pipeline_stage'");
     expect(ownerOptions[0]).not.toContain("candidate_job_review_queue");
     expect(ownerOptions[0]).toContain("p.is_active = true");
+  });
+  it.each(["candidate", "staff"])("loads review rows when the %s filter roster fails",async failedRoster=>{
+    mocks.query.mockImplementation(async(text:string)=>{
+      if(text.includes("GROUP BY q.status"))return [{status:"pending",count:1,strong_count:1,adjacent_count:0,stretch_count:0}];
+      if(text.includes("FROM candidates c WHERE")) {
+        if(failedRoster==="candidate")throw new Error("candidate roster unavailable");
+        return [{id:candidate,name:"Candidate",pipeline_stage:"applying"}];
+      }
+      if(text.includes("FROM profiles p WHERE")) {
+        if(failedRoster==="staff")throw new Error("staff roster unavailable");
+        return [{id:staff,name:"Owner",role:"manager"}];
+      }
+      if(text.includes("q.base_resume_id"))return [{id:"review-item",candidate_id:candidate}];
+      return [];
+    });
+    const response=await GET(request());
+    const data=await response.json();
+    expect(response.status).toBe(200);
+    expect(data.items).toEqual([{id:"review-item",candidate_id:candidate}]);
+    expect(data.filterOptionsWarning).toMatch(/Queue items are still available/);
+    expect(data.filterOptions[failedRoster==="candidate"?"candidates":"staff"]).toEqual([]);
   });
   it("clamps an out-of-range page after approvals reduce the result count",async()=>{
     const data=await(await GET(request({page:"1000"}))).json();expect(data.pagination.page).toBe(3);
@@ -62,6 +84,11 @@ describe("Review Queue filtered API and bulk approval",()=>{
   });
   it("returns a visible storage error rather than misleading empty success",async()=>{
     mocks.query.mockRejectedValue(new Error("fixture"));expect((await GET(request())).status).toBe(500);
+  });
+  it("returns a retryable message when PostgreSQL shared memory is exhausted",async()=>{
+    mocks.query.mockRejectedValue(Object.assign(new Error("shared memory unavailable"),{code:"53100"}));
+    const response=await GET(request());expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({error:"The review queue is temporarily under database load. Please retry in a moment."});
   });
   it("passes the current filter scope to bulk approval",async()=>{
     const filters=new URLSearchParams({candidate_id:candidate,staff_id:staff,start:"2026-11-04T00:00:00Z"}).toString();

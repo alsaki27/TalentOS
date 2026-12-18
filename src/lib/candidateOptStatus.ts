@@ -18,7 +18,76 @@ export const CANDIDATE_OPT_STATUS_FIELDS = [
 ] as const;
 
 export const CANDIDATE_OPT_STATUS_NOT_PROVIDED = "Not Provided" as const;
-export const OPT_APPROVAL_WINDOW_DAYS = 90;
+export const OPT_PRESETS = {
+  us: { country: "United States", length: 90, unit: "days" },
+  ca: { country: "Canada", length: 2, unit: "years" },
+} as const;
+export const OPT_APPROVAL_WINDOW_DAYS = OPT_PRESETS.us.length;
+
+export type OptTrackerType = keyof typeof OPT_PRESETS | "custom";
+export type OptCountdownUnit = "days" | "years";
+export interface OptCountdownLength {
+  length: number;
+  unit: OptCountdownUnit;
+}
+export interface OptTrackerSettings extends OptCountdownLength {
+  type: OptTrackerType;
+  country: string;
+  fields: { label: string; value: string }[];
+}
+
+export interface OptTrackerSummary extends OptCountdownLength {
+  id: string;
+  country: string;
+  approvalDate: string | null;
+}
+
+export const OPT_CUSTOM_LIMITS = { days: 36500, years: 100, fields: 30, label: 100, value: 3000 };
+
+export function newOptTracker(type: OptTrackerType = "us"): OptTrackerSettings {
+  return { type, ...(type === "custom" ? { country: "", length: 0, unit: "days" } : OPT_PRESETS[type]), fields: [] };
+}
+
+type OptTrackerParseResult = { ok: true; tracker: OptTrackerSettings } | { ok: false; error: string };
+
+export function parseOptTracker(input: unknown): OptTrackerParseResult {
+  if (input === undefined) return { ok: true, tracker: newOptTracker() };
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, error: "Select a tracker type." };
+  const { type, country, length, unit, fields } = input as Record<string, unknown>;
+  if (type === "us" || type === "ca") return { ok: true, tracker: newOptTracker(type) };
+  if (type !== "custom") return { ok: false, error: "Select a tracker type." };
+  if (typeof country !== "string" || !country.trim() || country.trim().length > OPT_CUSTOM_LIMITS.label) {
+    return { ok: false, error: "Choose a country for the custom tracker." };
+  }
+  if (unit !== "days" && unit !== "years") return { ok: false, error: "Choose days or years for the countdown." };
+  if (typeof length !== "number" || !Number.isInteger(length) || length < 1 || length > OPT_CUSTOM_LIMITS[unit]) {
+    return { ok: false, error: `Enter a whole number of ${unit} from 1 to ${OPT_CUSTOM_LIMITS[unit].toLocaleString("en-US")}.` };
+  }
+  if (!Array.isArray(fields) || fields.length > OPT_CUSTOM_LIMITS.fields) {
+    return { ok: false, error: `Add up to ${OPT_CUSTOM_LIMITS.fields} custom fields.` };
+  }
+  const customFields: OptTrackerSettings["fields"] = [];
+  for (const field of fields) {
+    if (typeof field?.label !== "string" || !field.label.trim() || field.label.trim().length > OPT_CUSTOM_LIMITS.label ||
+      typeof field?.value !== "string" || field.value.length > OPT_CUSTOM_LIMITS.value) {
+      return { ok: false, error: "Give each custom field a name and keep its value within the length limit." };
+    }
+    customFields.push({ label: field.label.trim(), value: field.value.trim() });
+  }
+  return { ok: true, tracker: { type, country: country.trim(), length, unit, fields: customFields } };
+}
+
+export function optTrackerFromRow(row: Record<string, unknown>): OptTrackerSettings {
+  const type = row.tracker_type;
+  if (type !== "custom") return newOptTracker(type === "ca" ? "ca" : "us");
+  return { type, country: String(row.country), length: Number(row.countdown_length),
+    unit: row.countdown_unit === "years" ? "years" : "days",
+    fields: Array.isArray(row.custom_fields) ? row.custom_fields as OptTrackerSettings["fields"] : [] };
+}
+
+export function optDurationLabel({ length, unit }: OptCountdownLength): string {
+  return `${length}-${unit === "years" ? "year" : "day"}`;
+}
 
 export type CandidateOptStatusFieldKey = (typeof CANDIDATE_OPT_STATUS_FIELDS)[number]["key"];
 export type CandidateOptStatusData = Record<CandidateOptStatusFieldKey, string | null>;
@@ -29,6 +98,7 @@ export interface CandidateOptStatusRecord {
   version: number;
   createdAt: string;
   updatedAt: string;
+  tracker: OptTrackerSettings;
   data: CandidateOptStatusData;
 }
 
@@ -54,13 +124,32 @@ export function addDaysToIsoDate(value: string, days: number): string | null {
   return date.toISOString().slice(0, 10);
 }
 
+export function optEndDate(value: string, { length, unit }: OptCountdownLength): string | null {
+  if (!Number.isInteger(length) || length < 1) return null;
+  const startDate = optApprovalStartDate(value);
+  if (!startDate) return null;
+  if (unit === "days") return addDaysToIsoDate(startDate, length);
+  const date = isoDateUtc(startDate);
+  if (!date) return null;
+  const month = date.getUTCMonth();
+  date.setUTCFullYear(date.getUTCFullYear() + length);
+  if (date.getUTCMonth() !== month) date.setUTCDate(0);
+  return date.toISOString().slice(0, 10);
+}
+
+export function optApprovalStartDate(value: string): string | null {
+  const start = isValidMonthYear(value) ? `${value}-01` : value;
+  return isValidIsoDate(start) ? start : null;
+}
+
 export function formatOptCalendarDate(value: string, locale?: string): string {
-  const date = isoDateUtc(value);
+  const start = optApprovalStartDate(value);
+  const date = start ? isoDateUtc(start) : null;
   if (!date) return value;
   return new Intl.DateTimeFormat(locale, {
     year: "numeric",
     month: "long",
-    day: "numeric",
+    ...(value.length === 7 ? {} : { day: "numeric" as const }),
     timeZone: "UTC",
   }).format(date);
 }
@@ -72,21 +161,23 @@ export function localCalendarDateIso(date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-export function getOptApprovalCountdown(approvalDate: string, today = localCalendarDateIso()) {
-  const approval = isoDateUtc(approvalDate);
-  const endDate = addDaysToIsoDate(approvalDate, OPT_APPROVAL_WINDOW_DAYS);
+export function getOptApprovalCountdown(approvalDate: string, today = localCalendarDateIso(), duration: OptCountdownLength = OPT_PRESETS.us) {
+  const startDate = optApprovalStartDate(approvalDate);
+  const approval = startDate ? isoDateUtc(startDate) : null;
+  const endDate = optEndDate(approvalDate, duration);
   const current = isoDateUtc(today);
   const end = endDate ? isoDateUtc(endDate) : null;
-  if (!approval || !endDate || !current || !end) return null;
+  if (!startDate || !approval || !endDate || !current || !end) return null;
 
   const daysUntilStart = Math.max(0, Math.round((approval.getTime() - current.getTime()) / 86_400_000));
   const daysAfterEnd = Math.max(0, Math.round((current.getTime() - end.getTime()) / 86_400_000));
   const daysRemaining = current.getTime() < approval.getTime()
-    ? OPT_APPROVAL_WINDOW_DAYS
+    ? Math.round((end.getTime() - approval.getTime()) / 86_400_000)
     : Math.max(0, Math.round((end.getTime() - current.getTime()) / 86_400_000));
 
   return {
     approvalDate,
+    startDate,
     endDate,
     daysUntilStart,
     daysRemaining,

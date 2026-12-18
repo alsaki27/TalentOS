@@ -3,18 +3,37 @@
 // PATCH  -> update candidate fields (incl. resume_url after upload)
 // DELETE -> remove a candidate (cascades to their applications + resume variants)
 
+import { candidateHasPortalAccount } from "@/lib/candidateHasPortalAccount";
 import { NextRequest, NextResponse } from "next/server";
-import { DESTRUCTIVE_MANAGER_ROLES, MASTER_DATA_MANAGER_ROLES, requireCurrentUser } from "@/lib/auth";
+import { DESTRUCTIVE_MANAGER_ROLES, isCandidateContractRoleKey, MASTER_DATA_MANAGER_ROLES, requireCurrentUser, getTeamRoleKey } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { triggerWebhooks } from "@/lib/webhookEngine";
 import { deleteStorageFile } from "@/lib/storage";
 import { deleteResumeFile } from "@/lib/resumeStorage";
-import { deletePrivateCandidateContract } from "@/server/storage/storageApi";
+import { deleteCandidateContract } from "@/server/storage/candidateContractStorage";
 import { query, queryOne, execute } from "@/server/db/neon";
 import { backgroundDispatch } from "@/server/lib/waitUntil";
 import { isCandidatePipelineStage } from "@/lib/candidatePipeline";
-import { deriveTimezoneFromLocation } from "@/lib/usTimezoneFromLocation";
+import { candidateTimezoneForSave } from "@/server/services/locationTimezoneService";
 import { isMissingPostgresColumn } from "@/server/db/schemaCompatibility";
+import { CANDIDATE_CITIZENSHIP_FIELDS, parseCandidateCitizenship } from "@/lib/candidateCitizenship";
+import { isMissingCitizenshipColumn } from "@/server/repositories/candidatesRepository";
+
+export const dynamic = "force-dynamic";
+
+const profileFields = [
+  "name", "email", "phone", "target_roles", "preferred_locations", "salary_expectation", "work_authorization",
+  "linkedin_url", "github_url", "portfolio_url", "visa_status", "target_industries", "current_location",
+  "location_preference", "work_mode_preference", "available_start_date", "verified_skills",
+  "eeo_gender", "eeo_race", "eeo_veteran", "eeo_disability",
+];
+
+const managerFields = [
+  "status", "pipeline_stage", "target_tier", "notes", "resume_url", "resume_filename",
+  "portal_token_expires_at", "portal_token_revoked_at", "home_address", "birth_date", "open_to_relocation",
+  "driving_license", "driving_license_state", "driving_license_expiry", "pe_license_il", "education_gpa",
+  "education_gpa_year", ...CANDIDATE_CITIZENSHIP_FIELDS,
+];
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -25,6 +44,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     // with the candidates-list compatibility behavior until it is applied.
     if (typeof candidate.has_contract !== "boolean") candidate.has_contract = true;
     // Never send the candidate's password hash to the browser, even to staff.
+    candidate.has_portal_account = candidateHasPortalAccount(candidate);
     delete candidate.password_hash;
 
     const rawApplications = await query<Record<string, any>>(`
@@ -45,17 +65,23 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
     const resumes = await query<Record<string, any>>('SELECT * FROM resumes WHERE candidate_id = $1 ORDER BY created_at DESC', [params.id]);
 
-    return NextResponse.json({ ...candidate, applications, resumes });
+    return NextResponse.json({ ...candidate, applications, resumes }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const { context, response } = await requireCurrentUser(MASTER_DATA_MANAGER_ROLES);
+  const { context, response } = await requireCurrentUser();
   if (response) return response;
 
-  const body = await req.json();
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Expected candidate fields" }, { status: 400 });
+  }
+  if (!MASTER_DATA_MANAGER_ROLES.includes(context.profile.role) && managerFields.some((field) => field in body)) {
+    return NextResponse.json({ error: "Permission denied" }, { status: 403 });
+  }
 
   if (body.pipeline_stage !== undefined && !isCandidatePipelineStage(body.pipeline_stage)) {
     return NextResponse.json({ error: "Invalid candidate pipeline stage" }, { status: 400 });
@@ -63,30 +89,27 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (body.has_contract !== undefined && typeof body.has_contract !== "boolean") {
     return NextResponse.json({ error: "has_contract must be true or false" }, { status: 400 });
   }
-
-  const allowedFields = [
-    "name", "email", "phone", "status", "pipeline_stage", "target_tier",
-    "notes", "resume_url", "resume_filename",
-    "target_roles", "preferred_locations", "salary_expectation", "work_authorization",
-    "linkedin_url", "github_url", "portfolio_url", "visa_status",
-    "target_industries", "current_location", "location_preference", "work_mode_preference", "available_start_date",
-    "portal_token_expires_at", "portal_token_revoked_at", "verified_skills",
-    "eeo_gender", "eeo_race", "eeo_veteran", "eeo_disability",
-    "home_address", "birth_date", "open_to_relocation",
-    "driving_license", "driving_license_state", "driving_license_expiry",
-    "pe_license_il", "education_gpa", "education_gpa_year", "has_contract",
-  ];
-  const updates: Record<string, unknown> = {};
-  for (const f of allowedFields) {
-    if (f in body) updates[f] = body[f];
+  const citizenship = parseCandidateCitizenship(body);
+  if (!citizenship.ok) return NextResponse.json({ error: citizenship.error }, { status: 400 });
+  if ("has_contract" in body && !isCandidateContractRoleKey(getTeamRoleKey(context.profile.role, context.profile.role_variant))) {
+    return NextResponse.json({ error: "Permission denied" }, { status: 403 });
   }
 
-  // Re-derive server-side whenever current_location changes, so timezone can never drift
-  // from it (never trusted directly from the client) — same mapper the create path and the
-  // backfill script use, kept in sync by being the one shared implementation.
+  const updates: Record<string, unknown> = {};
+  for (const f of [...profileFields, ...managerFields, "has_contract"]) {
+    if (f in body) updates[f] = body[f];
+  }
+  Object.assign(updates, citizenship.value);
+
   if ("current_location" in updates) {
-    const { timezone } = deriveTimezoneFromLocation(updates.current_location as string | null);
-    updates.timezone = timezone;
+    if (updates.current_location !== null && (typeof updates.current_location !== "string" || updates.current_location.length > 300)) {
+      return NextResponse.json({ error: "Enter a valid current location." }, { status: 400 });
+    }
+    try {
+      updates.timezone = await candidateTimezoneForSave(updates.current_location, body.timezone_choice);
+    } catch (error) {
+      return NextResponse.json({ error: error instanceof Error ? error.message : "Timezone lookup failed." }, { status: 400 });
+    }
   }
 
   try {
@@ -94,12 +117,17 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (keys.length === 0) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
-    const setClause = keys.map((k, i) => `${k} = $${i + 1}`).join(", ");
+    let setClause = keys.map((k, i) => `${k} = $${i + 1}`).join(", ");
+    if (updates.has_contract === false) {
+      // Reopening a signed agreement requires a fresh acceptance, even for identical text.
+      setClause += ", contract_terms_version = CASE WHEN has_contract THEN gen_random_uuid()::text ELSE contract_terms_version END";
+    }
     const values = Object.values(updates) as (string | number | boolean | object | Date | null)[];
     values.push(params.id);
     const sql = `UPDATE candidates SET ${setClause}, updated_at = NOW() WHERE id = $${keys.length + 1} RETURNING *`;
     const data = await queryOne<Record<string, any>>(sql, values);
     if (!data) throw new Error("Update failed");
+    delete data.password_hash;
 
     if (context && data) {
       backgroundDispatch(logActivity({
@@ -121,6 +149,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
     return NextResponse.json(data);
   } catch (error: any) {
+    if (citizenship.value && isMissingCitizenshipColumn(error)) {
+      return NextResponse.json({ error: "Citizenship settings require database migration 158." }, { status: 503 });
+    }
     if ("has_contract" in body && isMissingPostgresColumn(error, "has_contract")) {
       return NextResponse.json({ error: "Apply candidate contract migration 117 before changing contract status." }, { status: 503 });
     }
@@ -149,8 +180,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
       deleteResumeFile(candidate?.resume_url),
       deleteStorageFile(candidate?.avatar_url),
       ...(resumes ?? []).map((r: any) => deleteResumeFile(r.file_url)),
-      ...contractFiles.map((file) => deletePrivateCandidateContract(file.storage_key).catch((error) => {
-        console.error("[Candidate contracts] Private file cleanup failed.", error instanceof Error ? error.message : "unknown error");
+      ...contractFiles.map((file) => deleteCandidateContract(file.storage_key).catch((error) => {
+        console.error("[Candidate contracts] File cleanup failed.", error instanceof Error ? error.message : "unknown error");
       })),
     ]);
 

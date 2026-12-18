@@ -4,6 +4,7 @@
 
 import { query, queryOne, execute } from "@/server/db/neon";
 import { isGraphMailConfigured, sendGraphMail } from "@/lib/msGraphMail";
+import { localFakeGmailEnabled } from "@/server/services/localFakeGmailMailbox";
 
 export interface SendEmailOptions {
   to: string;
@@ -21,6 +22,16 @@ export interface SendEmailResult {
   success: boolean;
   logId?: string;
   error?: string;
+}
+
+/** True only when sendEmail can deliver outside the local email log. */
+export function isExternalEmailDeliveryConfigured(): boolean {
+  return isGraphMailConfigured() || Boolean(process.env.RESEND_API_KEY);
+}
+
+/** Explicit fake mail is a local-only log delivery used by the synthetic lab loop. */
+export function isEmailDeliveryConfigured(): boolean {
+  return isExternalEmailDeliveryConfigured() || localFakeGmailEnabled();
 }
 
 const ALLOWED_TAGS = [
@@ -43,6 +54,7 @@ export function renderTemplate(templateBody: string, mergeData: Record<string, s
 
 export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult> {
   try {
+    const mockOnly = localFakeGmailEnabled();
     // Delivery priority: Microsoft Graph (via Microsoft 365, mailbox set by MS_GRAPH_SENDER_EMAIL)
     // if configured, then Resend, then log-only mock — same graceful-degrade
     // pattern as encryptSecret() elsewhere in this codebase, so this is safe to
@@ -51,6 +63,9 @@ export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult
 
     if (!opts.to) {
       deliveryError = "No recipient address provided";
+    } else if (mockOnly) {
+      // In the synthetic local lab, record only to the local email log. Never
+      // fall through to Graph or Resend even if a developer machine has keys.
     } else if (isGraphMailConfigured()) {
       const result = await sendGraphMail({ to: opts.to, subject: opts.subject, html: opts.body });
       if (!result.success) deliveryError = result.error ?? "Microsoft Graph send failed";

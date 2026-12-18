@@ -1,0 +1,23 @@
+schema: spec-driven
+skillsScope: project
+context: |
+  Language: English. Keep structural headings and SHALL/MUST keywords in English.
+  Repository: TalentOS; part of the TalentOS web/API and separate Windows/Brave worker product.
+  Preserve the existing working TalentOS architecture, website and workflows; frameworks support focused incremental enhancements, not whole-system redesign.
+  Read docs/ai-auto-apply/CONTEXT.md and its preserved source snapshots before Auto Apply changes.
+  Current source verification: TalentOS neon-cloudflare-migration 6572c7f9; worker main 0a92e89.
+  Plan baseline is older; TalentOS migration 185 already exists. Inspect current source before relying on proposed paths or numbering.
+  Updated path prepares eligible Ready tickets using approved facts/PDFs; an AE performs final Apply/Submit.
+  New automation excludes LinkedIn/Indeed and does not bypass human challenges, consent, controls or Pause all.
+  Preserve OD-1 through OD-13 as unanswered. OD-14 targets are resolved: Codex project skills in both repositories.
+  BMAD runtime configured and verified current after confirmed empty design-system path and verified polyrepo topology. C0.1 evidence remains separate.
+  Current user instructions override copied plans, historical prompts and framework workflow defaults.
+rules:
+  proposal:
+    - Identify the exact architecture chunk and scope; separate verified behavior, proposals, unknowns and owner decisions.
+  design:
+    - Preserve system-of-record and browser-worker boundaries; cite current source and do not choose blocked architecture options.
+  specs:
+    - Use SHALL requirements and observable WHEN/THEN scenarios; preserve prepare-only and candidate-binding invariants.
+  tasks:
+    - Record exact files/commands and fresh evidence; leave skipped or blocked checks incomplete.

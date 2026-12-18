@@ -1,0 +1,527 @@
+{
+  "schema_version": 1,
+  "name": "superpowers",
+  "version": "7.1.0",
+  "source_repository": "https://github.com/obra/superpowers",
+  "source_commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+  "installation_date": "2026-12-14",
+  "installation_mode": "project-local-source-skills",
+  "native_plugin_installed": false,
+  "installer": "Codex skill-installer/scripts/install-skill-from-github.py",
+  "skill_count": 15,
+  "skill_names": [
+    "brainstorming",
+    "diagnosing-superpowers",
+    "dispatching-parallel-agents",
+    "executing-plans",
+    "finishing-a-development-branch",
+    "receiving-code-review",
+    "requesting-code-review",
+    "subagent-driven-development",
+    "systematic-debugging",
+    "test-driven-development",
+    "using-git-worktrees",
+    "using-superpowers",
+    "verification-before-completion",
+    "writing-plans",
+    "writing-skills"
+  ],
+  "verification": {
+    "method": "Every installed file compared with pinned upstream Git blob SHA-1; SHA-256 recorded for each installed file",
+    "all_files_match": true,
+    "file_count": 81
+  },
+  "license": {
+    "source_path": "LICENSE",
+    "installed_path": "talentos-docs/framework-attribution/superpowers-LICENSE.txt",
+    "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+  },
+  "files": [
+    {
+      "installed_path": ".agents/skills/brainstorming/builder-check-prompt.md",
+      "source_path": "skills/brainstorming/builder-check-prompt.md",
+      "sha256": "36d51a4723d6f0a3ce5811a0ea3b3a8424f07533947e1355f5d8cb8cce40c55e",
+      "git_blob_sha1": "136e9c1d516ee1852abc5e556e76ce1b085d3827"
+    },
+    {
+      "installed_path": ".agents/skills/brainstorming/scripts/frame-template.html",
+      "source_path": "skills/brainstorming/scripts/frame-template.html",
+      "sha256": "82b828d8cb1551238550355eff264e065482272961457e226598b25f9fb9cf0a",
+      "git_blob_sha1": "87002a988149b0ec7b642d99439a71b683bfa7a6"
+    },
+    {
+      "installed_path": ".agents/skills/brainstorming/scripts/helper.js",
+      "source_path": "skills/brainstorming/scripts/helper.js",
+      "sha256": "e295414bfd3e8c96fa8b805bdff987d07df32499506bc371b91b67b89b89d7c3",
+      "git_blob_sha1": "2a84135e54916be053e9897f593860bacc48c619"
+    },
+    {
+      "installed_path": ".agents/skills/brainstorming/scripts/server.cjs",
+      "source_path": "skills/brainstorming/scripts/server.cjs",
+      "sha256": "763abf96510e0b892a1141397b31aa82ef900cf87ed34dde94bc8782baf4a7ca",
+      "git_blob_sha1": "fdc796122583f5d6687d9582eb265c2fa0cb7781"
+    },
+    {
+      "installed_path": ".agents/skills/brainstorming/scripts/start-server.sh",
+      "source_path": "skills/brainstorming/scripts/start-server.sh",
+      "sha256": "e017fb924d456497e1ebc903dd59e8f06dfaef922b436e5bd02f9c128b7a5048",
+      "git_blob_sha1": "1c10313564e134aa33eb293309924a13bc7af38e"
+    },
+    {
+      "installed_path": ".agents/skills/brainstorming/scripts/stop-server.sh",
+      "source_path": "skills/brainstorming/scripts/stop-server.sh",
+      "sha256": "0b5ccbbd57f62d3ed88993f7940b5ee0e5c0fc9b21c550c623da4f6292e47daf",
+      "git_blob_sha1": "7cacfe9440043f7a46eac555cd835fad0769c425"
+    },
+    {
+      "installed_path": ".agents/skills/brainstorming/SKILL.md",
+      "source_path": "skills/brainstorming/SKILL.md",
+      "sha256": "76fc1645fc9f1d0945e523808d7cbcc4df5edc03dfa6b634f52bc20d7f7733d3",
+      "git_blob_sha1": "742286abdee17f63de7dde95b3e665ab0ebea124"
+    },
+    {
+      "installed_path": ".agents/skills/brainstorming/visual-companion.md",
+      "source_path": "skills/brainstorming/visual-companion.md",
+      "sha256": "508018aaf70a317f74b3c74e6c8f8f32aecf8f05765826fd909a26a1b3cd3cc9",
+      "git_blob_sha1": "7b45c1aef86cf976c0fccb6c30a4317a8e335bfe"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/prompts/analyst-common.md",
+      "source_path": "skills/diagnosing-superpowers/prompts/analyst-common.md",
+      "sha256": "ea5f9019161fc53b4aa13678e708d871d67371f0cd0dedc0410cadf7501c981f",
+      "git_blob_sha1": "647733dbbeec562c2a324e8ca60e41b13988a77c"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/prompts/cost-and-time.md",
+      "source_path": "skills/diagnosing-superpowers/prompts/cost-and-time.md",
+      "sha256": "fe97a66d4db3b436816ef82694bda413b522b3a862dd41978da01e358fffecc4",
+      "git_blob_sha1": "fb9cc0a196e504d7dac46f4a6b5bfe059d34f7db"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/prompts/plan-adherence.md",
+      "source_path": "skills/diagnosing-superpowers/prompts/plan-adherence.md",
+      "sha256": "1dcbab82033598a2e9c9ee42e950d4b1822d2c871c02cef9e102cdd5cbbda113",
+      "git_blob_sha1": "aaaeac740e9fd65f587025d5e29df1f9a7681e34"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/prompts/quality-evidence.md",
+      "source_path": "skills/diagnosing-superpowers/prompts/quality-evidence.md",
+      "sha256": "749d11cf678f379ed77a29274cad456634e0284aa523639a1a214a9f2b986eb1",
+      "git_blob_sha1": "26ca5643dc940d67caaa6dcb1791b0473d3c999e"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/prompts/repeated-work.md",
+      "source_path": "skills/diagnosing-superpowers/prompts/repeated-work.md",
+      "sha256": "895027f2dfa4b1b8bcdb7ac9aec8d45a80bff212fad6ec6cad5ab38fa68322f5",
+      "git_blob_sha1": "da2645a4164c8ac4e6ff894de37a3da3e7da061a"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/prompts/request-conflicts.md",
+      "source_path": "skills/diagnosing-superpowers/prompts/request-conflicts.md",
+      "sha256": "e800e38d8b7752c212c76c5c3ed75cd78b749684263ea0c313586f26af6f4b5c",
+      "git_blob_sha1": "4532236e754ae22e1f9f41a1ed6e6c462f04ac38"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/prompts/scrub-audit.md",
+      "source_path": "skills/diagnosing-superpowers/prompts/scrub-audit.md",
+      "sha256": "ad8a8d26d3b3140a97147bc5533a057679dcefd0f430a699bdcf1bd80da553e4",
+      "git_blob_sha1": "601fe52b379c4c05b146bd7d563a427b5c65c741"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/prompts/scrub.md",
+      "source_path": "skills/diagnosing-superpowers/prompts/scrub.md",
+      "sha256": "8d5d10ca00740d4694dfd525a674c087620bbabc305f932ab470b50f9ebaef94",
+      "git_blob_sha1": "103a175e2a3c76892fe76d492c946a18e363a8fc"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/prompts/similar-session.md",
+      "source_path": "skills/diagnosing-superpowers/prompts/similar-session.md",
+      "sha256": "96b144a84af96bb154c052133aa40c8827450aef182a3f8420a826f11308d205",
+      "git_blob_sha1": "566c8fa391bd5b6cce09f41388b6feda9e25e862"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/prompts/skill-timeline.md",
+      "source_path": "skills/diagnosing-superpowers/prompts/skill-timeline.md",
+      "sha256": "45d604d583b57a77b9033eced8eb875ef342af70fcd66cf7d15c6dc89964890f",
+      "git_blob_sha1": "ecbe21d113d7d34bf3c9d18720f19d88d31cd070"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/prompts/stumbles.md",
+      "source_path": "skills/diagnosing-superpowers/prompts/stumbles.md",
+      "sha256": "1f2d1f048aff7b8b400006301f1ce8c232ecc7e9d5f705af27a849b2c03ea2e7",
+      "git_blob_sha1": "22b3705fc29dbe88c6a9a9639ce348b83b14712e"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/references/context-safety.md",
+      "source_path": "skills/diagnosing-superpowers/references/context-safety.md",
+      "sha256": "10e18ebff744536d5f1eef5b98a4fe142560a47e2402d944b7786c5378e3b8b8",
+      "git_blob_sha1": "af78c0666bc1e55c7482ed29bbd68e210321eedb"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/references/github-issues.md",
+      "source_path": "skills/diagnosing-superpowers/references/github-issues.md",
+      "sha256": "63b2b837ab29d54259cde4da4abbb9923d18154db2088809c288930355062946",
+      "git_blob_sha1": "4131c03de2d354183a5dd0d3e1fbbad5716191b7"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/references/redaction-policy.md",
+      "source_path": "skills/diagnosing-superpowers/references/redaction-policy.md",
+      "sha256": "2a5f1b52b8eba457a840daf979fbd6bc6793e2b27544f7e3799d26760ee77e21",
+      "git_blob_sha1": "12ad69efa4c17e828ad33fd88b48041f44072899"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/references/session-discovery.md",
+      "source_path": "skills/diagnosing-superpowers/references/session-discovery.md",
+      "sha256": "6d1dced083e5d978448a78df298cf515531b0eb39b2854a4a2afbffeb69a7435",
+      "git_blob_sha1": "d069ff8b975e31997dd3196b53d95d261c6b24af"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/SKILL.md",
+      "source_path": "skills/diagnosing-superpowers/SKILL.md",
+      "sha256": "ab305a571efeeaf0273c2401328e8ab87caf99747664360da4b420846260b601",
+      "git_blob_sha1": "4fc8bcc051b20add71312a7f6e9303551853d449"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/templates/bundle-README.md",
+      "source_path": "skills/diagnosing-superpowers/templates/bundle-README.md",
+      "sha256": "2e6ddc6b106028d5ebd00a50ad93a77111d675c219ee1273cd0857869e8d51ec",
+      "git_blob_sha1": "c469b157b511c073abc787b102e5383637cb0cf2"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/templates/case.md",
+      "source_path": "skills/diagnosing-superpowers/templates/case.md",
+      "sha256": "597892462be83bc478536ec91f7c285f6dd25d119c560734a3a180fe8471301d",
+      "git_blob_sha1": "c1a182beefa64a5f92ff33074aa8b7246d33c205"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/templates/issue.md",
+      "source_path": "skills/diagnosing-superpowers/templates/issue.md",
+      "sha256": "594b1076a739d174027f8ac59cc85f06164f717d356543f965ffc14564f8e539",
+      "git_blob_sha1": "a4a9877a9c3d989bddb39a9f595164ba08445049"
+    },
+    {
+      "installed_path": ".agents/skills/diagnosing-superpowers/templates/report.md",
+      "source_path": "skills/diagnosing-superpowers/templates/report.md",
+      "sha256": "38295d0fd785e8608f330815c59ebd7047942002ec7085aecbed54681f56b0c1",
+      "git_blob_sha1": "1ab721204f1d92b27385828b06713dc0605ace7a"
+    },
+    {
+      "installed_path": ".agents/skills/dispatching-parallel-agents/SKILL.md",
+      "source_path": "skills/dispatching-parallel-agents/SKILL.md",
+      "sha256": "1968923066f3b707eb01d1992cdf4c42284c3855f70253b9cd5000ff45fca13c",
+      "git_blob_sha1": "3fa091b348bbe0a18eaa0e17e9092c97f7005cbe"
+    },
+    {
+      "installed_path": ".agents/skills/executing-plans/scripts/task-done",
+      "source_path": "skills/executing-plans/scripts/task-done",
+      "sha256": "0b25f331d6e49af337ebec5602cf7eed03f7aa557fb111c044fd05025cfe9e33",
+      "git_blob_sha1": "b968e9876cbc13e75cf3ca30c464dbbe1d34b877"
+    },
+    {
+      "installed_path": ".agents/skills/executing-plans/scripts/task-start",
+      "source_path": "skills/executing-plans/scripts/task-start",
+      "sha256": "285c5126779fb5c30456ab3c1808999c7707cb0c8c31bd012bf634b8641937b5",
+      "git_blob_sha1": "9090803d409d0cf5cfdf52b40f65a06c740f09cb"
+    },
+    {
+      "installed_path": ".agents/skills/executing-plans/SKILL.md",
+      "source_path": "skills/executing-plans/SKILL.md",
+      "sha256": "a567f05258a0613e5dce5f00c4e56a0d1be10f58278f8de0855365135890f45e",
+      "git_blob_sha1": "b6c166c6fa75ae20ee19e37708ea0119089d21db"
+    },
+    {
+      "installed_path": ".agents/skills/finishing-a-development-branch/SKILL.md",
+      "source_path": "skills/finishing-a-development-branch/SKILL.md",
+      "sha256": "7824c297fbe22e14d21d7622c7ebdc24c23aac3e2887762586ab2de860a8f9b9",
+      "git_blob_sha1": "88794d2723179b2eb546c9145b981df462dfab9e"
+    },
+    {
+      "installed_path": ".agents/skills/receiving-code-review/SKILL.md",
+      "source_path": "skills/receiving-code-review/SKILL.md",
+      "sha256": "091df1629510af1b92fc4abd6f96732ebedb4cb2c0f3457e8f2740b0504a2438",
+      "git_blob_sha1": "950da7b74bf6dbed6b8726d12ddadd65a9f5fda7"
+    },
+    {
+      "installed_path": ".agents/skills/requesting-code-review/code-reviewer.md",
+      "source_path": "skills/requesting-code-review/code-reviewer.md",
+      "sha256": "82e370be6b3447523816286195571e4216ba56ba1ad6ad0e87862294c4c78dcb",
+      "git_blob_sha1": "6d358b5d7d450c83cacbe450b7dbd4e673b694ad"
+    },
+    {
+      "installed_path": ".agents/skills/requesting-code-review/SKILL.md",
+      "source_path": "skills/requesting-code-review/SKILL.md",
+      "sha256": "945314838339f49893344b64a86a3efc6cefba961a369595d46d7c16ca82d331",
+      "git_blob_sha1": "be75605981baf26ef0b1d450129894c8fbb92c52"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/implementer-prompt.md",
+      "source_path": "skills/subagent-driven-development/implementer-prompt.md",
+      "sha256": "b8ddb561a3a0e881be025f89f96978d9bacd9c07e117a4f75104362534f8b2f0",
+      "git_blob_sha1": "a14d5b64a84ada9c4baea59d0cf7b3b6353df016"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/re-review-prompt.md",
+      "source_path": "skills/subagent-driven-development/re-review-prompt.md",
+      "sha256": "ad54d0a10f1c2c8e656456e0a46e654af5dfe5ee6bcef63428cfd69b8dcd9311",
+      "git_blob_sha1": "eb520dfe7fc1b3d027feef4d4bf5e4abc4c1624e"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/references/batching.md",
+      "source_path": "skills/subagent-driven-development/references/batching.md",
+      "sha256": "b54dc7e23dbfb90db89bcb2fb3af591aabf6a271a165fbc0da4c6f9439980eac",
+      "git_blob_sha1": "6224e4ba255ed8359d608aaa4b8af785b6fdee70"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/references/branch-guard.md",
+      "source_path": "skills/subagent-driven-development/references/branch-guard.md",
+      "sha256": "e411798d30dbc55beda46011ed4100e578b823d304d3804f66648b08ceeddffc",
+      "git_blob_sha1": "cff98b87ff36e076e2c494c854f9a0311f7587a7"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/references/cannot-verify.md",
+      "source_path": "skills/subagent-driven-development/references/cannot-verify.md",
+      "sha256": "e698713a15e0eabf1a2ab26ffe1bb04bf70c9d6d2e2060d44a0f9a1bdd4408bf",
+      "git_blob_sha1": "e952f2d40c2646840f33f7856707f08828cbd46a"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/references/final-review.md",
+      "source_path": "skills/subagent-driven-development/references/final-review.md",
+      "sha256": "800f8f406660c859b2d5d2a24e5100d5f567e2e32f0a1063da92489d568184cb",
+      "git_blob_sha1": "e33205af0e316de14fd6b09be1c13d3144f2d39f"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/references/fix-loop.md",
+      "source_path": "skills/subagent-driven-development/references/fix-loop.md",
+      "sha256": "1938ce707915efc44021e563ebc29666329e20ad861b6c50b89f305b8f4e8d8b",
+      "git_blob_sha1": "34e4a48fe16b69171e09a436857bdd57260fff58"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/references/handling-reports.md",
+      "source_path": "skills/subagent-driven-development/references/handling-reports.md",
+      "sha256": "8f759cdd4936220c38aab05b6d6c48c6df8ac8f146b0f37a6d2facbf87133c67",
+      "git_blob_sha1": "cf91cdcddde1e051bf2fc51329197af4063b9dbc"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/references/preflight.md",
+      "source_path": "skills/subagent-driven-development/references/preflight.md",
+      "sha256": "3ea21c5fc1af1a190ac8a9d19ceb0849b47bf2ffe27b87dffcc21b6a0539776c",
+      "git_blob_sha1": "170164883949e00aace6297b600b2c5a72bc6d5a"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/references/resuming.md",
+      "source_path": "skills/subagent-driven-development/references/resuming.md",
+      "sha256": "ff6e38bde2276faa2a7e93513086caded0ea10edbf2ec7f349a7e3b0d7c668c4",
+      "git_blob_sha1": "409b826eb8c875c51dd3799add37fcaab43b69b3"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/scripts/review-package",
+      "source_path": "skills/subagent-driven-development/scripts/review-package",
+      "sha256": "de0843ce7daa96ef261240557771a86c39a9356d42f1548939c50c6fbc29cbae",
+      "git_blob_sha1": "80415f3a1bc8dc20646b6070fe5400ec02e74c47"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/scripts/sdd-repo",
+      "source_path": "skills/subagent-driven-development/scripts/sdd-repo",
+      "sha256": "6f8256a776968d394bae679572e41ce572fd45c72074b98f9a8eb8b4f160e06f",
+      "git_blob_sha1": "b1756b975cf7df470bd4f8b8a0ed9e24f3d64c5f"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/scripts/sdd-workspace",
+      "source_path": "skills/subagent-driven-development/scripts/sdd-workspace",
+      "sha256": "3cfcc391e7239daa7818c234f524ef076b8a588a9805cb297d52ae4f5fb3b8d6",
+      "git_blob_sha1": "a3e0d205895a865ff008a5c03788b712e8ad1083"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/scripts/task-brief",
+      "source_path": "skills/subagent-driven-development/scripts/task-brief",
+      "sha256": "bb37c1394cbe6509b0cdcacc775fe1cb7e854405892f36c4be1b17025094961b",
+      "git_blob_sha1": "00eebac8ea8d83d4868d1335a1cd619c5681847b"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/SKILL.md",
+      "source_path": "skills/subagent-driven-development/SKILL.md",
+      "sha256": "f1fb1d55d7d3b98b35c6991851fbdcb8183ea9c72fa95e87513e3e643eb6d25c",
+      "git_blob_sha1": "a58a66434953139af6c04fde9afd69028f96eb80"
+    },
+    {
+      "installed_path": ".agents/skills/subagent-driven-development/task-reviewer-prompt.md",
+      "source_path": "skills/subagent-driven-development/task-reviewer-prompt.md",
+      "sha256": "61a04c2fb29907887d8babee1594f5e35ae26d461e7e584f5b7c283215165e08",
+      "git_blob_sha1": "4cf7860a45d386800fc3eaa6f346210146f3c397"
+    },
+    {
+      "installed_path": ".agents/skills/systematic-debugging/condition-based-waiting-example.ts",
+      "source_path": "skills/systematic-debugging/condition-based-waiting-example.ts",
+      "sha256": "40ae5ebe497fdf310200e43fe986552546d0a22837c0d39e855db1cfd33eb88e",
+      "git_blob_sha1": "703a06b653160d060bbf46ab5c6e0cd7446bd592"
+    },
+    {
+      "installed_path": ".agents/skills/systematic-debugging/condition-based-waiting.md",
+      "source_path": "skills/systematic-debugging/condition-based-waiting.md",
+      "sha256": "e8318032f57e4c93727f426a4a54c7ece688b5e5303061f8bf987d0c926918bd",
+      "git_blob_sha1": "8f08dfe34600651e502bf09e0546f987c6f250f9"
+    },
+    {
+      "installed_path": ".agents/skills/systematic-debugging/defense-in-depth.md",
+      "source_path": "skills/systematic-debugging/defense-in-depth.md",
+      "sha256": "09859b8ddde6fc68802c82565308403f9e19dbd8014c9760be6160dcf25f6f41",
+      "git_blob_sha1": "3505fb0df769b4ae1a6b52687a4f04dfaefabb3e"
+    },
+    {
+      "installed_path": ".agents/skills/systematic-debugging/find-polluter.sh",
+      "source_path": "skills/systematic-debugging/find-polluter.sh",
+      "sha256": "dd7b8f13c4cc2a24b33ff87b18da9248f3e1c80a085c3316224f69ff0fa5c43c",
+      "git_blob_sha1": "985f5d08ccf8a3f2d40739cfcaf4413bb24bf1cb"
+    },
+    {
+      "installed_path": ".agents/skills/systematic-debugging/root-cause-tracing.md",
+      "source_path": "skills/systematic-debugging/root-cause-tracing.md",
+      "sha256": "75b933b6a8c40bdb2031b10f21654395b56ec6ab6bc7b018c18d3fe57aeb7fb8",
+      "git_blob_sha1": "0e72e8f9566b7ef85e814633d1feacad9d0c5868"
+    },
+    {
+      "installed_path": ".agents/skills/systematic-debugging/SKILL.md",
+      "source_path": "skills/systematic-debugging/SKILL.md",
+      "sha256": "4dde5f76c1be1fa303299b7396dfe628ea91ed46e77287886894192647ef7ea8",
+      "git_blob_sha1": "49ac00f03e8d6cd4e5bcc231baab562530e0841d"
+    },
+    {
+      "installed_path": ".agents/skills/test-driven-development/SKILL.md",
+      "source_path": "skills/test-driven-development/SKILL.md",
+      "sha256": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d",
+      "git_blob_sha1": "46838cc9e893c06259e3bdad0fc2425b36242f15"
+    },
+    {
+      "installed_path": ".agents/skills/test-driven-development/writing-good-tests.md",
+      "source_path": "skills/test-driven-development/writing-good-tests.md",
+      "sha256": "51471c853306ff92ca8bb41dcaea05f31c0e46b03651f8f3c99754b7172f4ae1",
+      "git_blob_sha1": "d3c4482fd30b4f9084bb61545fe73939a7502c28"
+    },
+    {
+      "installed_path": ".agents/skills/using-git-worktrees/SKILL.md",
+      "source_path": "skills/using-git-worktrees/SKILL.md",
+      "sha256": "6bbbcfc3efe0babb016239d0a9faa487a5dc4714e4a20f45994c19950a3ecdd0",
+      "git_blob_sha1": "6c582179f7859f267ff34de225828f69dd208430"
+    },
+    {
+      "installed_path": ".agents/skills/using-superpowers/references/antigravity-tools.md",
+      "source_path": "skills/using-superpowers/references/antigravity-tools.md",
+      "sha256": "4880f6de3da4e32f9659ebe7a72b9e0ebfff04e028c2ed96173f86d0387a04c0",
+      "git_blob_sha1": "2e1eac90534af6e1f27df4e18410be8a7b442448"
+    },
+    {
+      "installed_path": ".agents/skills/using-superpowers/references/claude-code-tools.md",
+      "source_path": "skills/using-superpowers/references/claude-code-tools.md",
+      "sha256": "5a7c8f2c9581525601cdbb572cec33fe318ff74f7bdc21c93eed33204462713e",
+      "git_blob_sha1": "0ee4b5f3165bbaeb5d4095dc0d7e245e534c861e"
+    },
+    {
+      "installed_path": ".agents/skills/using-superpowers/references/codex-tools.md",
+      "source_path": "skills/using-superpowers/references/codex-tools.md",
+      "sha256": "43985d1b0920c09da26abceba33497721ba588949924d5f8a3ef658463e299a3",
+      "git_blob_sha1": "b12cae7b43e13220af807720c164569e7c59f383"
+    },
+    {
+      "installed_path": ".agents/skills/using-superpowers/references/gemini-tools.md",
+      "source_path": "skills/using-superpowers/references/gemini-tools.md",
+      "sha256": "3bfd8e6e168458f2d1096f293c4b62d2ae445d4130f7de58c6327b2625fba0b9",
+      "git_blob_sha1": "f1953bb655bd5246197e13c47504ccb6160f6e5c"
+    },
+    {
+      "installed_path": ".agents/skills/using-superpowers/references/hermes-tools.md",
+      "source_path": "skills/using-superpowers/references/hermes-tools.md",
+      "sha256": "994ba908f7555ddae085188612348790049d1b44d0e43243ee9fbfb6ffd62956",
+      "git_blob_sha1": "e1b685e3f4c4b5641ccf6bd18746ff5cbb343ce5"
+    },
+    {
+      "installed_path": ".agents/skills/using-superpowers/references/muse-tools.md",
+      "source_path": "skills/using-superpowers/references/muse-tools.md",
+      "sha256": "388630c08b649d79b1e16c49ba6a9a9f7716a55f8f5672be03c043d51c358916",
+      "git_blob_sha1": "12e3ca1549a1e16cc8e4e693b0e8713ab9489d80"
+    },
+    {
+      "installed_path": ".agents/skills/using-superpowers/references/pi-tools.md",
+      "source_path": "skills/using-superpowers/references/pi-tools.md",
+      "sha256": "703dbc83d23ecab9c6f388460c38abc482e9dee2fe6772a8c7a255152ad3a4d5",
+      "git_blob_sha1": "0c1f21713a45255ece4144fd2fee353e4ed4f90e"
+    },
+    {
+      "installed_path": ".agents/skills/using-superpowers/SKILL.md",
+      "source_path": "skills/using-superpowers/SKILL.md",
+      "sha256": "82c5c8866ad7f5dd4440ce66bd7806ba48a2f13771beae5cf112e53f08fe36ba",
+      "git_blob_sha1": "069d578445805a28b8dacbf70cdf045e1673def0"
+    },
+    {
+      "installed_path": ".agents/skills/verification-before-completion/SKILL.md",
+      "source_path": "skills/verification-before-completion/SKILL.md",
+      "sha256": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3",
+      "git_blob_sha1": "7d45333cc4a49c57a80df6c1fe2fa777a207afbc"
+    },
+    {
+      "installed_path": ".agents/skills/writing-plans/SKILL.md",
+      "source_path": "skills/writing-plans/SKILL.md",
+      "sha256": "8b9dc99f47da6f61983203fe4dc0f47d4ca7bdb75bfe81964b2ccbf3b32e3b3b",
+      "git_blob_sha1": "28c09bbf30026af83b23a6f51749f6cbbe65b7df"
+    },
+    {
+      "installed_path": ".agents/skills/writing-skills/references/anthropic-best-practices.md",
+      "source_path": "skills/writing-skills/references/anthropic-best-practices.md",
+      "sha256": "217629b356c09c9bd11017c9788e8fc654ca1b32c92d4a51cd490e16dd65e59a",
+      "git_blob_sha1": "15ea9eae223d9081b602618849791c07a7758f3d"
+    },
+    {
+      "installed_path": ".agents/skills/writing-skills/references/bulletproofing.md",
+      "source_path": "skills/writing-skills/references/bulletproofing.md",
+      "sha256": "9423fe353eb4772fe9b6b899714a7ce5969426496d48873953a1513579a5c576",
+      "git_blob_sha1": "3f0564d481468f66b82e435916734ce5a5f79aa3"
+    },
+    {
+      "installed_path": ".agents/skills/writing-skills/references/CLAUDE_MD_TESTING.md",
+      "source_path": "skills/writing-skills/references/CLAUDE_MD_TESTING.md",
+      "sha256": "0b379a3415e185d3c434b3ad283d8aa132f3022c2a4f210f168865b5986bcef0",
+      "git_blob_sha1": "47881fc85bd6c01b32b84d52ed9a0c73c8d6a089"
+    },
+    {
+      "installed_path": ".agents/skills/writing-skills/references/discovery.md",
+      "source_path": "skills/writing-skills/references/discovery.md",
+      "sha256": "18f7312e871cacdd7fbd687079a77f5bd2c03439a5a72a59611f47e3fba18657",
+      "git_blob_sha1": "d924a849758fc4d56cfb6c7e04791fe80821227d"
+    },
+    {
+      "installed_path": ".agents/skills/writing-skills/references/flowcharts.md",
+      "source_path": "skills/writing-skills/references/flowcharts.md",
+      "sha256": "8b1f542391f274f0d33f3457ac099a3d317d6877eaa3b8d3b1ebef151b55fda7",
+      "git_blob_sha1": "63f9bfae675585652e7c0052392c170e2f00c0a1"
+    },
+    {
+      "installed_path": ".agents/skills/writing-skills/references/graphviz-conventions.dot",
+      "source_path": "skills/writing-skills/references/graphviz-conventions.dot",
+      "sha256": "e2890a593c91370e384b42f2f67b1a6232c9e69dddea7891a0c1c46d7b20b694",
+      "git_blob_sha1": "3509e2f028cacaa8118cbc8c80025efb089ec28e"
+    },
+    {
+      "installed_path": ".agents/skills/writing-skills/references/persuasion-principles.md",
+      "source_path": "skills/writing-skills/references/persuasion-principles.md",
+      "sha256": "a51bc9bf75189ea73a27b3fb504a2fdfdb966fb1f7f1cdf03203230a216ccc03",
+      "git_blob_sha1": "9756416a59600b70ecca4044e0919ee7d4a37b21"
+    },
+    {
+      "installed_path": ".agents/skills/writing-skills/references/testing-skills-with-subagents.md",
+      "source_path": "skills/writing-skills/references/testing-skills-with-subagents.md",
+      "sha256": "1b2c3c8bf545021e843c90ef36b233e13367a550f8e6368a4e6bb1521f4ca757",
+      "git_blob_sha1": "b13812e70c7377b7dbb939567bd4e23c37726283"
+    },
+    {
+      "installed_path": ".agents/skills/writing-skills/render-graphs.js",
+      "source_path": "skills/writing-skills/render-graphs.js",
+      "sha256": "7e5592ceb3182a8b79b751d719550a8a6f0216270e9cc3ca0a80426e52d94454",
+      "git_blob_sha1": "09292c1e10bd080fc5520a48798d23e544be9260"
+    },
+    {
+      "installed_path": ".agents/skills/writing-skills/SKILL.md",
+      "source_path": "skills/writing-skills/SKILL.md",
+      "sha256": "cbcc3623470fe1a73b81c5f67fd61856e7fe9318129661949355976872bab233",
+      "git_blob_sha1": "fc60efbf2fef0eef1a2380a003eaa690ae4d246e"
+    }
+  ]
+}

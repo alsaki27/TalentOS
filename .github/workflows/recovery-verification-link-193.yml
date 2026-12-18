@@ -1,0 +1,70 @@
+name: TalentOS recovery verification link migration 193
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate production, snapshot schema, apply 193 and verify
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          echo 'c3e169469358695bc127dbbbd2d6e0742d8692a9e798dda710a59c0e71547297  sql/neon_fixes/193_recovery_verification_link.sql' | sha256sum -c -
+          python3 - <<'PY'
+          import os, subprocess, urllib.parse
+          db = urllib.parse.urlsplit(os.environ['DATABASE_URL'])
+          if (db.hostname, db.port or 5432, db.path) != ('40.160.139.188', 5432, '/talentos'):
+              raise SystemExit('Unexpected production target')
+          env = dict(os.environ, PGHOST=db.hostname, PGPORT='5432', PGDATABASE='talentos',
+                     PGUSER=urllib.parse.unquote(db.username), PGPASSWORD=urllib.parse.unquote(db.password),
+                     PGSSLMODE='require', PGCONNECT_TIMEOUT='10', PGAPPNAME='talentos-migration-193',
+                     PGOPTIONS='-c lock_timeout=5s -c statement_timeout=45s -c search_path=public')
+          def sql(*args, output=None, script=None):
+              subprocess.run(['psql', '-X', '-v', 'ON_ERROR_STOP=1', *args], env=env, stdout=output, check=True, input=script, text=True)
+          sql('-c', 'SELECT current_database(), current_schema(), ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()',
+              '-c', 'SELECT recovery_id,payload_kind,expires_at,consumed_at FROM employer_account_recovery_secrets LIMIT 0',
+              '-c', 'SELECT id,kind,state FROM employer_account_recovery_requests LIMIT 0')
+          with open('schema-before-193.txt','w') as out:
+              sql('-c', r'\d+ public.employer_account_recovery_secrets', output=out)
+          if 'employer_account_recovery_secrets' not in open('schema-before-193.txt').read():
+              raise SystemExit('Missing pre-migration schema snapshot')
+          sql('-f', '-', script=r"""
+          SELECT payload_kind, count(*) AS rows_before FROM employer_account_recovery_secrets GROUP BY payload_kind;
+          \i sql/neon_fixes/193_recovery_verification_link.sql
+          DO $$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                WHERE conrelid = 'public.employer_account_recovery_secrets'::regclass AND convalidated
+                  AND conname = 'employer_account_recovery_secrets_payload_kind_check'
+                  AND pg_get_constraintdef(oid) LIKE '%verification_link%'
+                  AND pg_get_constraintdef(oid) LIKE '%verification_code%'
+                  AND pg_get_constraintdef(oid) LIKE '%reset_link%')
+            THEN RAISE EXCEPTION 'Migration 193 verification failed'; END IF;
+          END $$;
+          SELECT payload_kind, count(*) AS rows_after FROM employer_account_recovery_secrets GROUP BY payload_kind;
+          """)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('Migration 193 verified on TalentOS. The payload_kind constraint now allows verification_link.\n')
+          PY
+      - name: Preserve pre-migration schema metadata only
+        if: always() && hashFiles('schema-before-193.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-before-193
+          path: schema-before-193.txt
+          if-no-files-found: error
+          retention-days: 7

@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useMemo, useReducer, ReactNode } from 'react';
-import { ResumeData, DEFAULT_COLORS, DEFAULT_PAGE_PADDING, DEFAULT_LINE_SPACING, DEFAULT_TITLE_SPACING, DEFAULT_SECTIONS, DEFAULT_FONT_SIZE, normalizeTitleSpacing } from '@/components/falood/resumify/types/resume';
+import { type ResumeData, normalizeTitleSpacing } from '@/components/falood/resumify/types/resume';
+import { INITIAL_RESUME_DATA as initialResumeData, normalizeImportedResumeData } from '@/components/falood/resumify/utils/importedResumeData';
 
 export interface ResumeVersion {
   id: string;
@@ -24,6 +25,7 @@ type ResumeAction =
   | { type: 'UPDATE_SUMMARY'; payload: string }
   | { type: 'UPDATE_EXPERIENCE'; payload: ResumeData['experience'] }
   | { type: 'UPDATE_EDUCATION'; payload: ResumeData['education'] }
+  | { type: 'UPDATE_CERTIFICATIONS'; payload: NonNullable<ResumeData['certificationEntries']> }
   | { type: 'UPDATE_PROJECTS'; payload: ResumeData['projects'] }
   | { type: 'UPDATE_SKILLS'; payload: ResumeData['skills'] }
   | { type: 'UPDATE_CUSTOM_SECTIONS'; payload: ResumeData['customSections'] }
@@ -45,40 +47,6 @@ type ResumeAction =
   | { type: 'SET_PREVIEW_SUGGESTION'; payload: any | null }
   | { type: 'SET_VERSIONS'; payload: ResumeVersion[] }
   | { type: 'RESTORE_VERSION'; payload: ResumeVersion };
-
-const initialResumeData: ResumeData = {
-  personalInfo: {
-    fullName: '',
-    jobTitle: '',
-    email: '',
-    phone: '',
-    location: '',
-    website: '',
-    linkedin: '',
-    github: '',
-    profileImage: '',
-    birthDate: ''
-  },
-  summary: '',
-  experience: [],
-  education: [],
-  projects: [],
-  skills: {
-    mode: 'simple',
-    simple: [],
-    categorized: []
-  },
-  customSections: [],
-  sections: DEFAULT_SECTIONS,
-  colors: DEFAULT_COLORS,
-  template: 'business-professional',
-  pageFormat: 'a4',
-  fontSize: DEFAULT_FONT_SIZE,
-  fontFamily: 'Inter',
-  pagePadding: DEFAULT_PAGE_PADDING,
-  lineSpacing: DEFAULT_LINE_SPACING,
-  titleSpacing: DEFAULT_TITLE_SPACING,
-};
 
 const initialState: ResumeState = {
   resumeData: initialResumeData,
@@ -121,6 +89,9 @@ function resumeReducer(state: ResumeState, action: ResumeAction): ResumeState {
         ...state,
         resumeData: { ...state.resumeData, education: action.payload }
       };
+    case 'UPDATE_CERTIFICATIONS':
+      return { ...state, resumeData: { ...state.resumeData, certificationEntries: action.payload } };
+
     case 'UPDATE_PROJECTS':
       return {
         ...state,
@@ -187,26 +158,8 @@ function resumeReducer(state: ResumeState, action: ResumeAction): ResumeState {
       return { ...state, selectedSection: action.payload };
     case 'RESET_RESUME':
       return { ...initialState, resumeData: initialResumeData };
-    case 'IMPORT_RESUME_DATA': {
-      const newData = { ...initialResumeData, ...action.payload };
-      // Normalize at the single funnel every load path goes through (base
-      // resume fetch, JSON import, AI-tailored seed data): a fontSize that
-      // isn't a valid number - e.g. a legacy named size like "medium" from
-      // before this field was point-based, or a hand-edited JSON import -
-      // would otherwise silently persist as-is and never coerce back to a
-      // usable value on its own.
-      if (typeof newData.fontSize !== 'number' || !Number.isFinite(newData.fontSize)) {
-        newData.fontSize = DEFAULT_FONT_SIZE;
-      }
-      newData.titleSpacing = normalizeTitleSpacing(newData.titleSpacing);
-      if (newData.skills?.categorized) {
-        newData.skills.categorized = newData.skills.categorized.map((cat, idx) => ({
-          ...cat,
-          id: cat.id || `import-cat-${Date.now()}-${idx}`
-        }));
-      }
-      return { ...state, resumeData: newData };
-    }
+    case 'IMPORT_RESUME_DATA':
+      return { ...state, resumeData: normalizeImportedResumeData(action.payload) };
     case 'SET_CHAT_HISTORY':
       return { ...state, chatHistory: action.payload };
     case 'SET_JOB_DESCRIPTION':
@@ -216,14 +169,7 @@ function resumeReducer(state: ResumeState, action: ResumeAction): ResumeState {
     case 'SET_VERSIONS':
       return { ...state, versions: action.payload };
     case 'RESTORE_VERSION': {
-      const restoredData = { ...initialResumeData, ...action.payload.resumeData };
-      restoredData.titleSpacing = normalizeTitleSpacing(restoredData.titleSpacing);
-      if (restoredData.skills?.categorized) {
-        restoredData.skills.categorized = restoredData.skills.categorized.map((cat, idx) => ({
-          ...cat,
-          id: cat.id || `restore-cat-${Date.now()}-${idx}`
-        }));
-      }
+      const restoredData = normalizeImportedResumeData(action.payload.resumeData);
       return {
         ...state,
         resumeData: restoredData,
@@ -242,6 +188,7 @@ interface ResumeContextType {
   updateSummary: (summary: string) => void;
   updateExperience: (experience: ResumeData['experience']) => void;
   updateEducation: (education: ResumeData['education']) => void;
+  updateCertificationEntries: (entries: NonNullable<ResumeData['certificationEntries']>) => void;
   updateProjects: (projects: ResumeData['projects']) => void;
   updateSkills: (skills: ResumeData['skills']) => void;
   updateCustomSections: (sections: ResumeData['customSections']) => void;
@@ -268,8 +215,8 @@ interface ResumeContextType {
 
 const ResumeContext = createContext<ResumeContextType | undefined>(undefined);
 
-export const ResumeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [state, dispatch] = useReducer(resumeReducer, initialState);
+export const ResumeProvider: React.FC<{ children: ReactNode; initialResume?: ResumeData }> = ({ children, initialResume }) => {
+  const [state, dispatch] = useReducer(resumeReducer, initialResume ? { ...initialState, resumeData: initialResume } : initialState);
 
   const updatePersonalInfo = useCallback((data: Partial<ResumeData['personalInfo']>) => {
     dispatch({ type: 'UPDATE_PERSONAL_INFO', payload: data });
@@ -285,6 +232,10 @@ export const ResumeProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   const updateEducation = useCallback((education: ResumeData['education']) => {
     dispatch({ type: 'UPDATE_EDUCATION', payload: education });
+  }, []);
+
+  const updateCertificationEntries = useCallback((entries: NonNullable<ResumeData['certificationEntries']>) => {
+    dispatch({ type: 'UPDATE_CERTIFICATIONS', payload: entries });
   }, []);
 
   const updateProjects = useCallback((projects: ResumeData['projects']) => {
@@ -383,6 +334,7 @@ export const ResumeProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     updateExperience,
     updateEducation,
     updateProjects,
+    updateCertificationEntries,
     updateSkills,
     updateCustomSections,
     updateSections,
@@ -411,6 +363,7 @@ export const ResumeProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     updateExperience,
     updateEducation,
     updateProjects,
+    updateCertificationEntries,
     updateSkills,
     updateCustomSections,
     updateSections,

@@ -3,6 +3,12 @@
 
 const GMAIL_BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
 
+export class GmailHttpError extends Error {
+  constructor(readonly status: number, responseText: string) {
+    super("Gmail API failed (" + status + "): " + responseText.slice(0, 300));
+  }
+}
+
 export async function watchGmailMailbox(accessToken: string, topicName: string): Promise<{ historyId: string; expiration: string }> {
   const res = await gmailFetch("/watch", accessToken, {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -19,7 +25,7 @@ export async function gmailFetch(path: string, accessToken: string, init?: Reque
   const headers = new Headers(init?.headers);
   headers.set("Authorization", "Bearer " + accessToken);
   const res = await fetch(GMAIL_BASE + path, { ...init, headers });
-  if (!res.ok) throw new Error("Gmail API failed (" + res.status + "): " + (await res.text().catch(() => "")).slice(0, 300));
+  if (!res.ok) throw new GmailHttpError(res.status, await res.text().catch(() => ""));
   return res;
 }
 
@@ -77,13 +83,13 @@ interface GmailMessageListResponse {
 // Narrow to candidate-relevant mail only: sender/domain filter built by the
 // caller from the candidate's known application companies, kept short (Gmail
 // caps query length generously, but a huge OR list is still worth avoiding).
-export async function listMessageIds(accessToken: string, query: string, pageToken?: string): Promise<GmailMessageListResponse> {
+export async function listMessageIds(accessToken: string, query: string, pageToken?: string, maxResults = 500): Promise<GmailMessageListResponse> {
   const url = new URL(`${GMAIL_BASE}/messages`);
   url.searchParams.set("q", query);
   // Gmail permits up to 500 results per list call.  The sync worker still
   // bounds detail fetch concurrency, but using the full page size means a
   // historical mailbox is not artificially slowed by 50-message pages.
-  url.searchParams.set("maxResults", "500");
+  url.searchParams.set("maxResults", String(Math.max(1, Math.min(500, maxResults))));
   if (pageToken) url.searchParams.set("pageToken", pageToken);
 
   const res = await fetch(url.toString(), { headers: { Authorization: `Bearer ${accessToken}` } });
@@ -247,6 +253,27 @@ export async function getAttachment(accessToken: string, messageId: string, atta
   const res = await gmailFetch(`/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`, accessToken);
   const data = await res.json();
   return { data: data.data, size: data.size };
+}
+
+// Calendar parts can be inline without a filename, or stored by attachment ID.
+export async function getGmailCalendarParts(accessToken: string, messageId: string): Promise<string[]> {
+  const response = await gmailFetch(`/messages/${encodeURIComponent(messageId)}?format=full`, accessToken);
+  const message = await response.json();
+  const calendars: string[] = [];
+  const maxBytes = 256 * 1024;
+  async function visit(part: any) {
+    if (!part || calendars.length >= 4) return;
+    if (/^(?:text\/calendar|application\/(?:ics|icalendar))(?:;|$)/i.test(part.mimeType ?? "") || /\.ics$/i.test(part.filename ?? "")) {
+      if (Number(part.body?.size) > maxBytes) { calendars.push(""); return; }
+      const data = part.body?.data ?? (part.body?.attachmentId
+        ? (await getAttachment(accessToken, messageId, part.body.attachmentId)).data : null);
+      calendars.push(typeof data === "string" && data.length <= Math.ceil(maxBytes * 4 / 3) + 4 ? decodeBase64Url(data) : "");
+      return;
+    }
+    for (const child of part.parts ?? []) await visit(child);
+  }
+  await visit(message.payload);
+  return calendars;
 }
 
 export function extractAttachments(payload: any, result: GmailMessage["attachments"] = []) {

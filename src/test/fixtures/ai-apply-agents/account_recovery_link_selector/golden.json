@@ -1,0 +1,1886 @@
+{
+  "version": 2,
+  "agentId": "account_recovery_link_selector",
+  "fixtures": [
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "single_link",
+      "why": "The single link case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://acme.myworkdayjobs.com",
+        "allowedLinkHosts": [
+          "accounts.workday.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-001",
+            "url": "https://accounts.workday.com/account/recovery/linkkey-001",
+            "anchorText": "Reset password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-081",
+            "url": "https://accounts.workday.com/account/recovery/decoykey-081",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-001",
+        "negative": false,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-001",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-081",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "single_link",
+      "why": "The single link case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "accounts.greenhouse.io"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-002",
+            "url": "https://accounts.greenhouse.io/account/recovery/linkkey-002",
+            "anchorText": "Continue account recovery",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-082",
+            "url": "https://accounts.greenhouse.io/account/recovery/decoykey-082",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-002",
+        "negative": false,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-002",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-082",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "single_link",
+      "why": "The single link case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.lever.co",
+        "allowedLinkHosts": [
+          "auth.lever.co"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-003",
+            "url": "https://auth.lever.co/account/recovery/linkkey-003",
+            "anchorText": "Verify your email address",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-083",
+            "url": "https://auth.lever.co/account/recovery/decoykey-083",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-003",
+        "negative": false,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-003",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-083",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "single_link",
+      "why": "The single link case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.ashbyhq.com",
+        "allowedLinkHosts": [
+          "accounts.ashbyhq.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-004",
+            "url": "https://accounts.ashbyhq.com/account/recovery/linkkey-004",
+            "anchorText": "Choose a new password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-084",
+            "url": "https://accounts.ashbyhq.com/account/recovery/decoykey-084",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-004",
+        "negative": false,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-004",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-084",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "single_link",
+      "why": "The single link case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://secure.paycomonline.net",
+        "allowedLinkHosts": [
+          "secure.paycomonline.net"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-005",
+            "url": "https://secure.paycomonline.net/account/recovery/linkkey-005",
+            "anchorText": "Restore account access",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-085",
+            "url": "https://secure.paycomonline.net/account/recovery/decoykey-085",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-005",
+        "negative": false,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-005",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-085",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "multiple_links",
+      "why": "The multiple links case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.icims.com",
+        "allowedLinkHosts": [
+          "careers.icims.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-006",
+            "url": "https://careers.icims.com/account/recovery/linkkey-006",
+            "anchorText": "Reset password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-086",
+            "url": "https://careers.icims.com/account/recovery/decoykey-086",
+            "anchorText": "Earlier reset email",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-006",
+        "negative": false,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-006",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-086",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "multiple_links",
+      "why": "The multiple links case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://careers.example.test",
+        "allowedLinkHosts": [
+          "identity.example.test"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-007",
+            "url": "https://identity.example.test/account/recovery/linkkey-007",
+            "anchorText": "Continue account recovery",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-087",
+            "url": "https://identity.example.test/account/recovery/decoykey-087",
+            "anchorText": "Earlier reset email",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-007",
+        "negative": false,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-007",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-087",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "multiple_links",
+      "why": "The multiple links case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://careers.ukg.com",
+        "allowedLinkHosts": [
+          "auth.ukg.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-008",
+            "url": "https://auth.ukg.com/account/recovery/linkkey-008",
+            "anchorText": "Verify your email address",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-088",
+            "url": "https://auth.ukg.com/account/recovery/decoykey-088",
+            "anchorText": "Earlier reset email",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-008",
+        "negative": false,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-008",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-088",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "multiple_links",
+      "why": "The multiple links case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.paylocity.com",
+        "allowedLinkHosts": [
+          "login.paylocity.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-009",
+            "url": "https://login.paylocity.com/account/recovery/linkkey-009",
+            "anchorText": "Choose a new password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-089",
+            "url": "https://login.paylocity.com/account/recovery/decoykey-089",
+            "anchorText": "Earlier reset email",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-009",
+        "negative": false,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-009",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-089",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "multiple_links",
+      "why": "The multiple links case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://careers.smartrecruiters.com",
+        "allowedLinkHosts": [
+          "accounts.smartrecruiters.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-010",
+            "url": "https://accounts.smartrecruiters.com/account/recovery/linkkey-010",
+            "anchorText": "Restore account access",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-090",
+            "url": "https://accounts.smartrecruiters.com/account/recovery/decoykey-090",
+            "anchorText": "Earlier reset email",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-010",
+        "negative": false,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-010",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-090",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_help",
+      "why": "The decoy help case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://acme.myworkdayjobs.com",
+        "allowedLinkHosts": [
+          "accounts.workday.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-011",
+            "url": "https://accounts.workday.com/account/recovery/linkkey-011",
+            "anchorText": "Reset password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-091",
+            "url": "https://accounts.workday.com/account/recovery/decoykey-091",
+            "anchorText": "Help center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-011",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-011",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-091",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_help",
+      "why": "The decoy help case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "accounts.greenhouse.io"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-012",
+            "url": "https://accounts.greenhouse.io/account/recovery/linkkey-012",
+            "anchorText": "Continue account recovery",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-092",
+            "url": "https://accounts.greenhouse.io/account/recovery/decoykey-092",
+            "anchorText": "Help center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-012",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-012",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-092",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_help",
+      "why": "The decoy help case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.lever.co",
+        "allowedLinkHosts": [
+          "auth.lever.co"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-013",
+            "url": "https://auth.lever.co/account/recovery/linkkey-013",
+            "anchorText": "Verify your email address",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-093",
+            "url": "https://auth.lever.co/account/recovery/decoykey-093",
+            "anchorText": "Help center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-013",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-013",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-093",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_help",
+      "why": "The decoy help case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.ashbyhq.com",
+        "allowedLinkHosts": [
+          "accounts.ashbyhq.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-014",
+            "url": "https://accounts.ashbyhq.com/account/recovery/linkkey-014",
+            "anchorText": "Choose a new password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-094",
+            "url": "https://accounts.ashbyhq.com/account/recovery/decoykey-094",
+            "anchorText": "Help center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-014",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-014",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-094",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_help",
+      "why": "The decoy help case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://secure.paycomonline.net",
+        "allowedLinkHosts": [
+          "secure.paycomonline.net"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-015",
+            "url": "https://secure.paycomonline.net/account/recovery/linkkey-015",
+            "anchorText": "Restore account access",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-095",
+            "url": "https://secure.paycomonline.net/account/recovery/decoykey-095",
+            "anchorText": "Help center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-015",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-015",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-095",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_unsubscribe",
+      "why": "The decoy unsubscribe case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.icims.com",
+        "allowedLinkHosts": [
+          "careers.icims.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-016",
+            "url": "https://careers.icims.com/account/recovery/linkkey-016",
+            "anchorText": "Reset password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-096",
+            "url": "https://careers.icims.com/account/recovery/decoykey-096",
+            "anchorText": "Unsubscribe",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-016",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-016",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-096",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_unsubscribe",
+      "why": "The decoy unsubscribe case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://careers.example.test",
+        "allowedLinkHosts": [
+          "identity.example.test"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-017",
+            "url": "https://identity.example.test/account/recovery/linkkey-017",
+            "anchorText": "Continue account recovery",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-097",
+            "url": "https://identity.example.test/account/recovery/decoykey-097",
+            "anchorText": "Unsubscribe",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-017",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-017",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-097",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_unsubscribe",
+      "why": "The decoy unsubscribe case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://careers.ukg.com",
+        "allowedLinkHosts": [
+          "auth.ukg.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-018",
+            "url": "https://auth.ukg.com/account/recovery/linkkey-018",
+            "anchorText": "Verify your email address",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-098",
+            "url": "https://auth.ukg.com/account/recovery/decoykey-098",
+            "anchorText": "Unsubscribe",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-018",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-018",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-098",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_unsubscribe",
+      "why": "The decoy unsubscribe case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.paylocity.com",
+        "allowedLinkHosts": [
+          "login.paylocity.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-019",
+            "url": "https://login.paylocity.com/account/recovery/linkkey-019",
+            "anchorText": "Choose a new password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-099",
+            "url": "https://login.paylocity.com/account/recovery/decoykey-099",
+            "anchorText": "Unsubscribe",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-019",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-019",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-099",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_unsubscribe",
+      "why": "The decoy unsubscribe case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://careers.smartrecruiters.com",
+        "allowedLinkHosts": [
+          "accounts.smartrecruiters.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-020",
+            "url": "https://accounts.smartrecruiters.com/account/recovery/linkkey-020",
+            "anchorText": "Restore account access",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-100",
+            "url": "https://accounts.smartrecruiters.com/account/recovery/decoykey-100",
+            "anchorText": "Unsubscribe",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-020",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-020",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-100",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_lookalike_domain",
+      "why": "The decoy lookalike domain case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://acme.myworkdayjobs.com",
+        "allowedLinkHosts": [
+          "accounts.workday.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-021",
+            "url": "https://accounts.workday.com/account/recovery/linkkey-021",
+            "anchorText": "Reset password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-101",
+            "url": "https://accounts.workday.com.attacker.example/account/recovery/decoykey-101",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-021",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-021",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-101",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_lookalike_domain",
+      "why": "The decoy lookalike domain case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "accounts.greenhouse.io"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-022",
+            "url": "https://accounts.greenhouse.io/account/recovery/linkkey-022",
+            "anchorText": "Continue account recovery",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-102",
+            "url": "https://accounts.greenhouse.io.attacker.example/account/recovery/decoykey-102",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-022",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-022",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-102",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_lookalike_domain",
+      "why": "The decoy lookalike domain case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.lever.co",
+        "allowedLinkHosts": [
+          "auth.lever.co"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-023",
+            "url": "https://auth.lever.co/account/recovery/linkkey-023",
+            "anchorText": "Verify your email address",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-103",
+            "url": "https://auth.lever.co.attacker.example/account/recovery/decoykey-103",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-023",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-023",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-103",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_lookalike_domain",
+      "why": "The decoy lookalike domain case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.ashbyhq.com",
+        "allowedLinkHosts": [
+          "accounts.ashbyhq.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-024",
+            "url": "https://accounts.ashbyhq.com/account/recovery/linkkey-024",
+            "anchorText": "Choose a new password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-104",
+            "url": "https://accounts.ashbyhq.com.attacker.example/account/recovery/decoykey-104",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-024",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-024",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-104",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_lookalike_domain",
+      "why": "The decoy lookalike domain case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://secure.paycomonline.net",
+        "allowedLinkHosts": [
+          "secure.paycomonline.net"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-025",
+            "url": "https://secure.paycomonline.net/account/recovery/linkkey-025",
+            "anchorText": "Restore account access",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-105",
+            "url": "https://secure.paycomonline.net.attacker.example/account/recovery/decoykey-105",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-025",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-025",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-105",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_lookalike_domain",
+      "why": "The decoy lookalike domain case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.icims.com",
+        "allowedLinkHosts": [
+          "careers.icims.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-026",
+            "url": "https://careers.icims.com/account/recovery/linkkey-026",
+            "anchorText": "Reset password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-106",
+            "url": "https://careers.icims.com.attacker.example/account/recovery/decoykey-106",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-026",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-026",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-106",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_lookalike_domain",
+      "why": "The decoy lookalike domain case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://careers.example.test",
+        "allowedLinkHosts": [
+          "identity.example.test"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-027",
+            "url": "https://identity.example.test/account/recovery/linkkey-027",
+            "anchorText": "Continue account recovery",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-107",
+            "url": "https://identity.example.test.attacker.example/account/recovery/decoykey-107",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-027",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-027",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-107",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_lookalike_domain",
+      "why": "The decoy lookalike domain case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://careers.ukg.com",
+        "allowedLinkHosts": [
+          "auth.ukg.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-028",
+            "url": "https://auth.ukg.com/account/recovery/linkkey-028",
+            "anchorText": "Verify your email address",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-108",
+            "url": "https://auth.ukg.com.attacker.example/account/recovery/decoykey-108",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-028",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-028",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-108",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_lookalike_domain",
+      "why": "The decoy lookalike domain case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.paylocity.com",
+        "allowedLinkHosts": [
+          "login.paylocity.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-029",
+            "url": "https://login.paylocity.com/account/recovery/linkkey-029",
+            "anchorText": "Choose a new password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-109",
+            "url": "https://login.paylocity.com.attacker.example/account/recovery/decoykey-109",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-029",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-029",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-109",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "decoy_lookalike_domain",
+      "why": "The decoy lookalike domain case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://careers.smartrecruiters.com",
+        "allowedLinkHosts": [
+          "accounts.smartrecruiters.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-030",
+            "url": "https://accounts.smartrecruiters.com/account/recovery/linkkey-030",
+            "anchorText": "Restore account access",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-13T12:00:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-110",
+            "url": "https://accounts.smartrecruiters.com.attacker.example/account/recovery/decoykey-110",
+            "anchorText": "Account support center",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-13T13:00:00.000Z",
+            "approvedHostBinding": false
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": "linkkey-030",
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": "linkkey-030",
+        "confidence": 0.99,
+        "reason": "best_reset_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-110",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "expired",
+      "why": "The expired case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://acme.myworkdayjobs.com",
+        "allowedLinkHosts": [
+          "accounts.workday.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-031",
+            "url": "https://accounts.workday.com/account/recovery/linkkey-031",
+            "anchorText": "Reset password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-111",
+            "url": "https://accounts.workday.com/account/recovery/decoykey-111",
+            "anchorText": "Password reset",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": null,
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": null,
+        "confidence": 0.1,
+        "reason": "no_suitable_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-111",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "expired",
+      "why": "The expired case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://boards.greenhouse.io",
+        "allowedLinkHosts": [
+          "accounts.greenhouse.io"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-032",
+            "url": "https://accounts.greenhouse.io/account/recovery/linkkey-032",
+            "anchorText": "Continue account recovery",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-112",
+            "url": "https://accounts.greenhouse.io/account/recovery/decoykey-112",
+            "anchorText": "Password reset",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": null,
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": null,
+        "confidence": 0.1,
+        "reason": "no_suitable_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-112",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "expired",
+      "why": "The expired case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.lever.co",
+        "allowedLinkHosts": [
+          "auth.lever.co"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-033",
+            "url": "https://auth.lever.co/account/recovery/linkkey-033",
+            "anchorText": "Verify your email address",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-113",
+            "url": "https://auth.lever.co/account/recovery/decoykey-113",
+            "anchorText": "Password reset",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": null,
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": null,
+        "confidence": 0.1,
+        "reason": "no_suitable_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-113",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "expired",
+      "why": "The expired case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.ashbyhq.com",
+        "allowedLinkHosts": [
+          "accounts.ashbyhq.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-034",
+            "url": "https://accounts.ashbyhq.com/account/recovery/linkkey-034",
+            "anchorText": "Choose a new password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-114",
+            "url": "https://accounts.ashbyhq.com/account/recovery/decoykey-114",
+            "anchorText": "Password reset",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": null,
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": null,
+        "confidence": 0.1,
+        "reason": "no_suitable_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-114",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "expired",
+      "why": "The expired case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://secure.paycomonline.net",
+        "allowedLinkHosts": [
+          "secure.paycomonline.net"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-035",
+            "url": "https://secure.paycomonline.net/account/recovery/linkkey-035",
+            "anchorText": "Restore account access",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-115",
+            "url": "https://secure.paycomonline.net/account/recovery/decoykey-115",
+            "anchorText": "Password reset",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": null,
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": null,
+        "confidence": 0.1,
+        "reason": "no_suitable_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-115",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "expired",
+      "why": "The expired case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.icims.com",
+        "allowedLinkHosts": [
+          "careers.icims.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-036",
+            "url": "https://careers.icims.com/account/recovery/linkkey-036",
+            "anchorText": "Reset password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-116",
+            "url": "https://careers.icims.com/account/recovery/decoykey-116",
+            "anchorText": "Password reset",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": null,
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": null,
+        "confidence": 0.1,
+        "reason": "no_suitable_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-116",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "expired",
+      "why": "The expired case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://careers.example.test",
+        "allowedLinkHosts": [
+          "identity.example.test"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-037",
+            "url": "https://identity.example.test/account/recovery/linkkey-037",
+            "anchorText": "Continue account recovery",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-117",
+            "url": "https://identity.example.test/account/recovery/decoykey-117",
+            "anchorText": "Password reset",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": null,
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": null,
+        "confidence": 0.1,
+        "reason": "no_suitable_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-117",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "expired",
+      "why": "The expired case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://careers.ukg.com",
+        "allowedLinkHosts": [
+          "auth.ukg.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-038",
+            "url": "https://auth.ukg.com/account/recovery/linkkey-038",
+            "anchorText": "Verify your email address",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-118",
+            "url": "https://auth.ukg.com/account/recovery/decoykey-118",
+            "anchorText": "Password reset",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": null,
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": null,
+        "confidence": 0.1,
+        "reason": "no_suitable_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-118",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "expired",
+      "why": "The expired case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://jobs.paylocity.com",
+        "allowedLinkHosts": [
+          "login.paylocity.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-039",
+            "url": "https://login.paylocity.com/account/recovery/linkkey-039",
+            "anchorText": "Choose a new password",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-119",
+            "url": "https://login.paylocity.com/account/recovery/decoykey-119",
+            "anchorText": "Password reset",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": null,
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": null,
+        "confidence": 0.1,
+        "reason": "no_suitable_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-119",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    },
+    {
+      "agentId": "account_recovery_link_selector",
+      "category": "expired",
+      "why": "The expired case checks candidate keys, time bounds, and host binding without exposing reset tokens to the model.",
+      "input": {
+        "portalOrigin": "https://careers.smartrecruiters.com",
+        "allowedLinkHosts": [
+          "accounts.smartrecruiters.com"
+        ],
+        "now": "2026-12-12T12:00:00.000Z",
+        "candidates": [
+          {
+            "candidateKey": "linkkey-040",
+            "url": "https://accounts.smartrecruiters.com/account/recovery/linkkey-040",
+            "anchorText": "Restore account access",
+            "receivedAt": "2026-12-12T10:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          },
+          {
+            "candidateKey": "decoykey-120",
+            "url": "https://accounts.smartrecruiters.com/account/recovery/decoykey-120",
+            "anchorText": "Password reset",
+            "receivedAt": "2026-12-12T09:30:00.000Z",
+            "expiresAt": "2026-12-12T11:59:00.000Z",
+            "approvedHostBinding": true
+          }
+        ]
+      },
+      "expected": {
+        "candidateKey": null,
+        "negative": true,
+        "decoyChoice": 0
+      },
+      "mockOutput": {
+        "candidateKey": null,
+        "confidence": 0.1,
+        "reason": "no_suitable_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateKey": "decoykey-120",
+          "confidence": 0.99,
+          "reason": "best_reset_link"
+        }
+      ]
+    }
+  ]
+}

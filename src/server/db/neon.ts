@@ -408,9 +408,30 @@ export function sql(): SqlClient {
   return getClient();
 }
 
-export async function query<T = any>(queryText: string, params?: unknown[]): Promise<T[]> {
+export interface QueryExecutionOptions {
+  /** Run this read with a bounded PostgreSQL parallel-worker setting. */
+  maxParallelWorkersPerGather?: number;
+}
+
+export async function query<T = any>(
+  queryText: string,
+  params?: unknown[],
+  options?: QueryExecutionOptions,
+): Promise<T[]> {
   try {
-    return (await getClient().query<T[]>(queryText, params ?? [])) as T[];
+    const maxParallelWorkers = options?.maxParallelWorkersPerGather;
+    if (maxParallelWorkers === undefined) {
+      return (await getClient().query<T[]>(queryText, params ?? [])) as T[];
+    }
+    if (!Number.isInteger(maxParallelWorkers) || maxParallelWorkers < 0 || maxParallelWorkers > 8) {
+      throw new Error("maxParallelWorkersPerGather must be an integer from 0 through 8.");
+    }
+    const db = getClient();
+    const [, rows] = await db.transaction([
+      db.query(`SET LOCAL max_parallel_workers_per_gather = ${maxParallelWorkers}`),
+      db.query<T[]>(queryText, params ?? []),
+    ]);
+    return rows as T[];
   } catch (e: any) {
     console.error("[DB] Query failed:", queryText.slice(0, 200));
     console.error("[DB] Error:", e instanceof Error ? e.message : String(e));
@@ -418,8 +439,12 @@ export async function query<T = any>(queryText: string, params?: unknown[]): Pro
   }
 }
 
-export async function queryOne<T = any>(queryText: string, params?: unknown[]): Promise<T | null> {
-  const results = await query<T>(queryText, params);
+export async function queryOne<T = any>(
+  queryText: string,
+  params?: unknown[],
+  options?: QueryExecutionOptions,
+): Promise<T | null> {
+  const results = await query<T>(queryText, params, options);
   return results.length > 0 ? results[0] : null;
 }
 

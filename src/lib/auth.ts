@@ -2,18 +2,26 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { verifyJWT } from "@/server/auth/jwt";
 import { queryOne } from "@/server/db/neon";
-import { normalizeUserRole } from "@/lib/auth-edge";
+import { getEffectiveUserRole, getRoleLabel, getTeamRoleKey, isCandidateContractRoleKey } from "@/lib/auth-edge";
 import type { UserRole } from "@/lib/auth-edge";
 
 export {
   ALL_USER_ROLES,
   CANDIDATE_JOB_REVIEW_ROLES,
+  CANDIDATE_CONTRACT_ACCESS_ROLE_KEYS,
+  isCandidateContractRoleKey,
+  getEffectiveUserRole,
+  getRoleLabel,
+  getTeamRoleKey,
+  getTeamRoleStorage,
+  isTeamRoleKey,
+  TEAM_ROLE_DEFINITIONS,
+  TEAM_ROLE_KEYS,
   canAccessPath,
   getDefaultRouteForRole,
-  getRoleLabel,
   normalizeUserRole,
 } from "@/lib/auth-edge";
-export type { LegacyUserRole, UserRole } from "@/lib/auth-edge";
+export type { LegacyUserRole, TeamRoleKey, UserRole } from "@/lib/auth-edge";
 
 export const ACCESS_TOKEN_COOKIE = "skarion_access_token";
 export const REFRESH_TOKEN_COOKIE = "skarion_refresh_token";
@@ -25,6 +33,7 @@ export interface UserProfile {
   email: string | null;
   display_name: string;
   role: UserRole;
+  role_variant?: string | null;
   is_active: boolean;
 }
 
@@ -36,6 +45,7 @@ export interface CurrentUserContext {
 export const ASSIGNMENT_MANAGER_ROLES: UserRole[] = ["admin", "manager", "application_engineer"];
 export const APPLICATION_WORKER_ROLES: UserRole[] = ["admin", "manager", "application_engineer"];
 export const JOB_EDITOR_ROLES: UserRole[] = ["admin", "manager", "application_engineer"];
+export const JOB_CREATOR_ROLES: UserRole[] = ["admin", "manager", "application_engineer"];
 export const MASTER_DATA_MANAGER_ROLES: UserRole[] = ["admin", "manager"];
 export const DESTRUCTIVE_MANAGER_ROLES: UserRole[] = ["admin", "manager"];
 export const FALOOD_REVIEWER_ROLES: UserRole[] = ["admin", "manager", "application_engineer"];
@@ -46,13 +56,13 @@ export function sanitizeInternalPath(path: string | null | undefined) {
 }
 
 export function hasRole(profile: UserProfile, roles: UserRole[]) {
-  return roles.includes(normalizeUserRole(profile.role));
+  return roles.includes(getEffectiveUserRole(profile.role, profile.role_variant));
 }
 
-function normalizeUserProfile<T extends Pick<UserProfile, "role">>(profile: T): T {
+function normalizeUserProfile(profile: UserProfile): UserProfile {
   return {
     ...profile,
-    role: normalizeUserRole(profile.role),
+    role: getEffectiveUserRole(profile.role, profile.role_variant),
   };
 }
 
@@ -64,7 +74,11 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
   if (!jwtPayload) return null;
 
   const profile = await queryOne<UserProfile>(
-    "SELECT user_id, email, display_name, role, is_active FROM profiles WHERE user_id = $1",
+    `SELECT p.user_id, p.email, p.display_name, p.role,
+            to_jsonb(p)->>'role_variant' AS role_variant,
+            p.is_active
+       FROM profiles p
+      WHERE p.user_id = $1`,
     [jwtPayload.user_id]
   );
 
@@ -90,13 +104,32 @@ export async function requireCurrentUser(allowedRoles?: UserRole[]) {
   return { context, response: null };
 }
 
+/** Restrict contract file access to the approved contract role keys. */
+export async function requireCandidateContractAccess() {
+  const { context, response } = await requireCurrentUser(["admin", "manager"]);
+  if (response) return { context: null, response };
+  if (!context) {
+    return { context: null, response: NextResponse.json({ error: "Authentication required" }, { status: 401 }) };
+  }
+
+  const roleKey = getTeamRoleKey(context.profile.role, context.profile.role_variant);
+  if (!isCandidateContractRoleKey(roleKey)) {
+    return { context: null, response: NextResponse.json({ error: "Permission denied" }, { status: 403 }) };
+  }
+
+  return { context, response: null };
+}
+
 export function publicUserProfile(profile: UserProfile) {
   const normalizedProfile = normalizeUserProfile(profile);
+  const roleKey = getTeamRoleKey(normalizedProfile.role, normalizedProfile.role_variant);
   return {
     user_id: normalizedProfile.user_id,
     email: normalizedProfile.email,
     display_name: normalizedProfile.display_name,
     role: normalizedProfile.role,
+    role_key: roleKey,
+    role_label: getRoleLabel(roleKey),
     is_active: normalizedProfile.is_active,
   };
 }

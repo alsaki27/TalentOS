@@ -1,6 +1,10 @@
 "use client";
 
 import { useMemo, useState, useRef, useEffect } from "react";
+import { ResumeDatedRow } from "@/components/falood/resumify/components/preview/ResumeSectionOptions";
+import { customSectionDateLabel, projectDescriptionBullets, type ResumeCertification, type ResumeProjectPresentation, type ResumeSectionDates } from "@/lib/falood/resumeSectionOptions";
+import type { ResumeCustomSection } from "@/lib/falood/types";
+import { visibleCertificationEntries } from "@/lib/falood/resumeDocumentAdapters";
 
 /* ──────────── types ──────────── */
 
@@ -27,8 +31,9 @@ interface ResumeDocument {
   }[];
   education: { id: string; degree: string; school: string; graduationDate?: string }[];
   certifications?: { id: string; name: string; issuer?: string; date?: string }[];
-  projects?: { id: string; title: string; description?: string; bullets: { id: string; text: string }[] }[];
-  customSections?: { id: string; title: string; bullets: { id: string; text: string }[] }[];
+  certificationEntries?: ResumeCertification[];
+  projects?: ({ id: string; title: string; name?: string; description?: string; bullets: { id: string; text: string }[] } & ResumeProjectPresentation & ResumeSectionDates)[];
+  customSections?: ResumeCustomSection[];
 }
 
 interface KeywordHighlight {
@@ -138,6 +143,7 @@ export default function A4Preview({
   const MARGIN_PX = 56; // ~0.5 inch
 
   const isActive = (section: string) => activeSection === section;
+  const certificationEntries = visibleCertificationEntries(content);
 
   return (
     <div className="a4-preview-wrapper">
@@ -269,12 +275,17 @@ export default function A4Preview({
               <h2 className="a4-section-title">Projects</h2>
               {content.projects!.map((proj) => (
                 <div key={proj.id} className="a4-project">
-                  <div className="a4-project-title">{proj.title}</div>
-                  {proj.description && (
+                  <ResumeDatedRow date={customSectionDateLabel(proj)}>
+                    <div className="a4-project-title">{proj.title || proj.name}</div>
+                  </ResumeDatedRow>
+                  {proj.description && proj.descriptionType !== "bullets" && (
                     <p className="a4-project-desc">{proj.description}</p>
                   )}
                   <ul className="a4-bullets">
-                    {proj.bullets.map((b) => (
+                    {proj.descriptionType === "bullets" && projectDescriptionBullets(proj.description ?? "").map((line, index) => (
+                      <li key={index} className="a4-bullet">{highlightText(line, highlights)}</li>
+                    ))}
+                    {proj.bullets.filter(b => proj.descriptionType !== "bullets" || b.text !== proj.description).map((b) => (
                       <li key={b.id} className="a4-bullet">
                         {highlightText(b.text, highlights)}
                       </li>
@@ -305,14 +316,14 @@ export default function A4Preview({
           )}
 
           {/* ─── CERTIFICATIONS ─── */}
-          {(content.certifications ?? []).length > 0 && (
+          {((content.certifications ?? []).length > 0 || certificationEntries.length > 0) && (
             <div
               className={`a4-section a4-certifications ${isActive("certifications") ? "a4-section-active" : ""}`}
               onClick={() => onSectionClick?.("certifications")}
             >
               <h2 className="a4-section-title">Certifications</h2>
               <div className="a4-cert-list">
-                {content.certifications!.map((cert) => (
+                {(content.certifications ?? []).map((cert) => (
                   <span key={cert.id} className="a4-cert-item">
                     {cert.name}
                     {cert.issuer && ` — ${cert.issuer}`}
@@ -320,24 +331,44 @@ export default function A4Preview({
                   </span>
                 ))}
               </div>
+              {certificationEntries.map(entry => (
+                <div key={entry.id} className="a4-project">
+                  <ResumeDatedRow date={customSectionDateLabel(entry)}>
+                    <div className="a4-project-title">{entry.title}</div>
+                  </ResumeDatedRow>
+                  {entry.descriptionType === "bullets" ? (
+                    <ul className="a4-bullets">
+                      {projectDescriptionBullets(entry.description).map((line, index) => (
+                        <li key={index} className="a4-bullet">{highlightText(line, highlights)}</li>
+                      ))}
+                    </ul>
+                  ) : entry.description && <p className="a4-project-desc">{entry.description}</p>}
+                </div>
+              ))}
             </div>
           )}
 
           {/* ─── CUSTOM SECTIONS ─── */}
-          {(content.customSections ?? []).map((section) => (
+          {(content.customSections ?? []).filter(section => section.visible !== false).map((section) => (
             <div
               key={section.id}
               className={`a4-section a4-custom-section ${isActive(`customSections:${section.id}`) ? "a4-section-active" : ""}`}
               onClick={() => onSectionClick?.(`customSections:${section.id}`)}
             >
               <h2 className="a4-section-title">{section.title}</h2>
-              <ul className="a4-bullets">
-                {section.bullets.map((b) => (
-                  <li key={b.id} className="a4-bullet">
-                    {highlightText(b.text, highlights)}
-                  </li>
-                ))}
-              </ul>
+              <ResumeDatedRow date={customSectionDateLabel(section)}>
+                {section.type === "paragraph" && typeof section.content === "string" ? (
+                  <p className="a4-project-desc">{section.content}</p>
+                ) : (
+                  <ul className="a4-bullets">
+                    {(typeof section.content === "string"
+                      ? projectDescriptionBullets(section.content).map((text, index) => ({ id: String(index), text }))
+                      : section.bullets ?? []).map(b => (
+                      <li key={b.id} className="a4-bullet">{highlightText(b.text, highlights)}</li>
+                    ))}
+                  </ul>
+                )}
+              </ResumeDatedRow>
             </div>
           ))}
         </div>

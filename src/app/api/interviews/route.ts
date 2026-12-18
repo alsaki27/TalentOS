@@ -38,7 +38,14 @@ export async function GET(req: NextRequest) {
         a.id AS application_id,
         s.id AS schedule_id,
         COALESCE(s.round_name, 'Not scheduled') AS round_name,
+        COALESCE(to_jsonb(s)->>'round_type', 'interview') AS round_type,
         COALESCE(s.round_number, 1) AS round_number,
+        CASE WHEN s.id IS NULL THEN 1 ELSE (
+          SELECT COUNT(*)::int FROM interview_schedules earlier
+          WHERE earlier.application_id = a.id
+            AND COALESCE(to_jsonb(earlier)->>'round_type', 'interview') = COALESCE(to_jsonb(s)->>'round_type', 'interview')
+            AND earlier.round_number <= s.round_number
+        ) END AS type_round_number,
         s.scheduled_at,
         s.time_zone,
         s.duration_minutes,
@@ -135,7 +142,9 @@ export async function GET(req: NextRequest) {
     schedule_id: r.schedule_id,
     application_id: r.application_id,
     round_name: r.round_name,
+    round_type: r.round_type === "screening" ? "screening" : "interview",
     round_number: r.round_number,
+    type_round_number: Number(r.type_round_number ?? r.round_number ?? 1),
     scheduled_at: r.scheduled_at,
     time_zone: r.time_zone || EASTERN_TIME_ZONE,
     duration_minutes: r.duration_minutes,

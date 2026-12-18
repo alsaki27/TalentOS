@@ -5,7 +5,9 @@
 // action items -> track unreplied threads -> enqueue follow-up sequence entries
 // via the existing email_sequences engine. Entry point is /api/cron/gmail-sync.
 
-import { query, queryOne, execute } from "@/server/db/neon";
+import { query, queryOne, execute, sql } from "@/server/db/neon";
+import { emitTicketEvent, isCandidateQuestionThreadStoreAvailable, isTicketEventRecordingAvailable, type TicketEventInput } from "./aiApplyAgents/ticketEvents";
+import { isBoundCandidateReply, isVerifiedConfirmation } from "./aiApplyAgents/eventSourceContracts";
 import {
   // Retained fully intact for the per-candidate mailbox model (not deleted -
   // see the SHARED MAILBOX MODE comment in runGmailSync/registerGmailWatches
@@ -16,18 +18,25 @@ import {
   getDecryptedGmailAccount,
   saveEncryptedGmailTokens,
   markGmailAccountError,
+  recordGmailAccountSyncIssue,
   updateGmailHistoryId,
   updateGmailBackfillState,
   saveGmailWatch,
   type GmailAccountRow,
 } from "@/server/repositories/gmailIntegrationRepository";
-import { refreshGmailAccessToken, listMessageIds, listHistory, getMessage, getProfile, modifyMessage, ensureUserLabel, watchGmailMailbox, type GmailMessage } from "@/lib/integrations/gmailApi";
+import { refreshGmailAccessToken, listMessageIds, listHistory, getMessage, getGmailCalendarParts, getProfile, modifyMessage, ensureUserLabel, watchGmailMailbox, type GmailMessage } from "@/lib/integrations/gmailApi";
 import { matchCandidateForMessage, type CandidateMatchMethod } from "@/server/services/candidateEmailMatcher";
 import { triageEmail, INTERVIEW_EXTRACTION_CONFIDENCE, type TriageCandidateContext } from "@/lib/ai/emailTriage";
 import { extractInterviewDetails } from "@/lib/ai/emailInterviewExtraction";
-import { classifyGmailMessage } from "@/lib/integrations/gmailSuppression";
+import { getInterviewBookingIdentity, getSingleInterviewCalendarInvite } from "@/lib/integrations/interviewCalendarInvite";
+import { syncInterviewEmail } from "@/server/services/interviewCalendarSync";
+import { classifyGmailMessage, isPersonalTransactionalSender } from "@/lib/integrations/gmailSuppression";
+import { parseForwardedHeaders } from "@/lib/integrations/forwardedMessageParser";
+import { classifyAccountMail } from "@/lib/integrations/accountMail";
+import { getAccountMailBackfill, saveAccountMailBackfill, saveAccountMailMetadata } from "@/server/repositories/accountMailRepository";
 import { changeApplicationStatus, emailStageTarget } from "@/server/services/applicationStatusService";
 import { loadEmailTriagePolicy, decideStatusWrite, type EmailTriagePolicy } from "@/server/services/emailApprovalPolicy";
+import { classifyGmailSyncFailure } from "@/server/services/gmailSyncFailure";
 
 const UNREPLIED_FOLLOWUP_HOURS = 72;
 const BACKFILL_PAGES_PER_RUN = Math.max(1, Number(process.env.GMAIL_BACKFILL_PAGES_PER_RUN || 8));
@@ -55,12 +64,14 @@ interface SyncOutcome {
   fetched: number;
   triaged: number;
   suppressed: number;
+  accountMail?: number;
   /** Messages rejected before insertion because no unique candidate identity
    * was available in the shared mailbox. */
   unmatched?: number;
   /** True when another sync request currently owns the account lease. */
   busy?: boolean;
   error?: string;
+  retryable?: boolean;
 }
 
 // Exported for the "Unassigned" manual-assign route (new
@@ -87,6 +98,7 @@ type MessageFetchResult = {
   nextBackfillPageToken: string | null;
   backfillComplete: boolean;
   fromHistory: boolean;
+  historyId: string | null;
 };
 
 async function fetchNewMessageIds(accessToken: string, account: GmailAccountRow): Promise<MessageFetchResult> {
@@ -94,7 +106,7 @@ async function fetchNewMessageIds(accessToken: string, account: GmailAccountRow)
   // fresh" state used after an administrative inbox purge. Establish a new
   // cursor from Gmail's profile below without replaying every old message.
   if (!account.gmail_history_id && account.gmail_backfill_complete) {
-    return { ids: [], nextBackfillPageToken: null, backfillComplete: true, fromHistory: false };
+    return { ids: [], nextBackfillPageToken: null, backfillComplete: true, fromHistory: false, historyId: null };
   }
   if (account.gmail_history_id) {
     try {
@@ -109,10 +121,11 @@ async function fetchNewMessageIds(accessToken: string, account: GmailAccountRow)
         latestHistoryId = page.historyId || latestHistoryId;
         pageToken = page.nextPageToken;
       } while (pageToken);
-      await updateGmailHistoryId(account.id, latestHistoryId);
-      return { ids: Array.from(ids), nextBackfillPageToken: null, backfillComplete: true, fromHistory: true };
-    } catch {
-      // historyId likely expired (Gmail retains ~1 week) — fall through to backfill.
+      return { ids: Array.from(ids), nextBackfillPageToken: null, backfillComplete: true, fromHistory: true, historyId: latestHistoryId };
+    } catch (error) {
+      // Only an expired cursor requires a bounded backfill. Provider failures
+      // leave the committed cursor in place for a later retry.
+      if (!/Gmail history\.list failed \(404\)/.test(String(error))) throw error;
     }
   }
 
@@ -129,6 +142,7 @@ async function fetchNewMessageIds(accessToken: string, account: GmailAccountRow)
     nextBackfillPageToken: page.nextPageToken ?? null,
     backfillComplete: !page.nextPageToken,
     fromHistory: false,
+    historyId: null,
   };
 }
 
@@ -339,6 +353,11 @@ export async function triageStoredMessage(id: string, accessToken: string, polic
     return;
   }
 
+  // This deterministic event does not depend on the separate AI classifier.
+  // Persist it first so a classifier outage cannot mark a bound candidate
+  // reply as triaged without ever scheduling its fact parser.
+  await emitBoundCandidateReplyEvents(id, row);
+
   const applications = await getCandidateApplicationContext(row.candidate_id);
   const bodyText = row.body_text || "";
   const subject = (row.subject || "").toLowerCase();
@@ -408,17 +427,50 @@ export async function triageStoredMessage(id: string, accessToken: string, polic
   }
   const stillNeedsReply = needsReply && !repliedAt;
 
-  await execute(
-    `UPDATE email_communications SET
+  const ticketEvents: TicketEventInput[] = [];
+  // Receipts are evidence-only. Bind the classification to an application for
+  // this candidate before queueing the matcher; no stage or status is changed.
+  if (triage.relevant && triage.category === "application_confirmation" && triage.confidence >= 0.9 && triage.matchedApplicationId &&
+      await isTicketEventRecordingAvailable()) {
+    const matched = await queryOne<{ id: string }>(
+      // Only applications already handed to AI Apply (which happens at Ready for AE
+      // Application) are in scope; the rest of the inbox workflow is untouched.
+      `SELECT a.id::text AS id FROM applications a WHERE a.id=$1::uuid AND a.candidate_id=$2::uuid
+         AND EXISTS (SELECT 1 FROM browser_worker_queue_jobs q WHERE q.application_id=a.id
+           AND to_jsonb(q)->>'queue_lane'='ai_apply') LIMIT 1`,
+      [triage.matchedApplicationId, row.candidate_id]);
+    if (matched && isVerifiedConfirmation({ category: triage.category, confidence: triage.confidence,
+      matchedApplicationId: triage.matchedApplicationId, sameCandidateApplication: Boolean(matched) })) {
+      ticketEvents.push({
+        applicationId: matched.id, candidateId: row.candidate_id!, requestId: id,
+        stage: "email_triage", eventType: "email_triaged", actorType: "system",
+        idempotencyKey: `email_triaged:${id}:${matched.id}`,
+        payload: { classification: "application_confirmation", confidence: triage.confidence },
+      });
+    }
+  }
+
+  // Inbox triage is committed on its own so an AI Apply event problem can never
+  // hold up the existing email workflow. Receipt events are evidence only and
+  // idempotent; a failed insert is logged and the triage stands.
+  const triageUpdate = `UPDATE email_communications SET
        ai_relevant = $1::boolean, ai_category = $2::text, ai_confidence = $3::numeric, ai_summary = $4::text,
        ai_matched_application_id = $5::uuid, needs_reply = $6::boolean, replied_at = $8::timestamptz,
        response_due_at = CASE WHEN $6 THEN $9::timestamptz + interval '24 hours' ELSE NULL END,
        workflow_state = CASE WHEN $6 THEN 'needs_action' WHEN NOT $1 THEN 'suppressed' WHEN $8::timestamptz IS NOT NULL THEN 'resolved' ELSE 'observed' END,
        ai_evidence = jsonb_build_object('category', $2, 'confidence', $3, 'summary', $4, 'matched_application_id', $5),
        triaged_at = now()
-       WHERE id = $7::uuid`,
-    [triage.relevant, triage.category, triage.confidence, triage.summary, triage.matchedApplicationId, stillNeedsReply, id, repliedAt, row.sent_at]
-  );
+       WHERE id = $7::uuid`;
+  const triageValues = [triage.relevant, triage.category, triage.confidence, triage.summary,
+    triage.matchedApplicationId, stillNeedsReply, id, repliedAt, row.sent_at];
+  await execute(triageUpdate, triageValues);
+  if (ticketEvents.length) {
+    try {
+      await sql().transaction(tx => ticketEvents.map(event => emitTicketEvent(tx, event)));
+    } catch {
+      console.error("[AI Apply] Receipt evidence event was not recorded; inbox triage is unaffected.");
+    }
+  }
 
   if (!triage.relevant) return;
   await logWorkflowEvent({ candidateId: row.candidate_id, applicationId: triage.matchedApplicationId, emailCommunicationId: id, eventType: "email_triaged_relevant", payload: { category: triage.category, confidence: triage.confidence, needsReply: triage.needsReply } });
@@ -462,15 +514,38 @@ export async function triageStoredMessage(id: string, accessToken: string, polic
     );
   }
 
-  if (triage.matchedApplicationId && (triage.category === "interview_invite" || triage.category === "scheduling")) {
+  if (row.direction === "inbound" && triage.matchedApplicationId && (triage.category === "interview_invite" || triage.category === "scheduling")) {
     try {
-      const details = await extractInterviewDetails(row.subject, bodyText);
-      await execute("UPDATE email_communications SET interview_details = $1 WHERE id = $2", [JSON.stringify(details), id]);
-      const interviewText = `${row.subject || ""}\n${bodyText}`;
-      const cancelled = /\b(cancel(?:led|lation)?|no longer moving forward|position has been filled)\b/i.test(interviewText);
-      const rescheduled = /\b(reschedul|new time|different time|calendar update)\b/i.test(interviewText);
+      const [extracted, parts] = await Promise.all([
+        extractInterviewDetails(row.subject, bodyText).catch(() => null),
+        getGmailCalendarParts(accessToken, row.gmail_message_id).catch(() => null),
+      ]);
+      const calendar = parts ? getSingleInterviewCalendarInvite(parts) : null;
+      const subject = row.subject ?? "";
+      const bookingKey = parts?.length === 0 ? await getInterviewBookingIdentity(bodyText) : null;
+      const bookingCancelled = /\b(?:meeting|interview)\b.{0,120}\b(?:cancelled|canceled)\b/i.test(subject);
+      const invite = calendar ?? (bookingKey ? {
+        key: bookingKey, sequence: 0, versionAt: row.sent_at, cancelled: bookingCancelled,
+        scheduledAt: null, timeZone: null, durationMinutes: null,
+      } : null);
+      const availabilityRequest = !invite && (/\binterview availability\b/i.test(subject)
+        || /\bplease confirm if you are available\b/i.test(bodyText));
+      const scheduledAt = calendar ? calendar.scheduledAt
+        : !availabilityRequest && extracted?.scheduledAt && extracted.confidence >= INTERVIEW_EXTRACTION_CONFIDENCE
+          && /(?:Z|[+-]\d{2}:\d{2})$/i.test(extracted.scheduledAt) && Number.isFinite(Date.parse(extracted.scheduledAt))
+          ? new Date(extracted.scheduledAt).toISOString() : null;
+      const durationMinutes = invite?.durationMinutes ?? extracted?.durationMinutes ?? null;
+      if (extracted || invite) await execute("UPDATE email_communications SET interview_details = $1 WHERE id = $2",
+        [JSON.stringify({ ...extracted, scheduledAt, durationMinutes, timezone: invite?.timeZone ?? extracted?.timezone ?? null }), id]);
+      const cancelled = invite?.cancelled ?? /\b(cancel(?:led|ed|lation)?|no longer moving forward|position has been filled)\b/i.test(subject);
+      const rescheduleHint = /\b(reschedul(?:e[ds]?|ing)|new time|different time|calendar update)\b/i.test(subject)
+        || /\b(?:has been|was|is now) rescheduled\b/i.test(bodyText);
+      if (parts && (parts.length === 0 || invite)) await syncInterviewEmail({
+        applicationId: triage.matchedApplicationId, emailId: id, sentAt: row.sent_at,
+        invite, scheduledAt, durationMinutes, timeZone: invite?.timeZone ?? extracted?.timezone ?? null,
+        location: extracted?.location ?? null, meetingLink: extracted?.meetingLink ?? null, cancelled, rescheduleHint,
+      }).catch((error) => console.warn("[Gmail sync] Could not persist interview schedule:", (error as { code?: string }).code ?? "unknown"));
       if (cancelled) {
-        await execute("UPDATE interview_schedules SET status = 'cancelled' WHERE application_id = $1 AND status NOT IN ('completed','cancelled')", [triage.matchedApplicationId]);
         await execute(
           `INSERT INTO action_items (candidate_id, application_id, email_communication_id, type, title, description, priority, status, resolution_rule, dedupe_key)
            VALUES ($1, $2, $3, 'interview_followup', 'Interview cancellation requires review', 'An email appears to cancel or withdraw an interview. Confirm the application stage and notify the candidate if needed.', 'high', 'open', 'manual_only', $4)
@@ -478,14 +553,7 @@ export async function triageStoredMessage(id: string, accessToken: string, polic
           [row.candidate_id, triage.matchedApplicationId, id, `email:${id}:interview-cancelled`]
         );
       }
-      if (details.scheduledAt && details.confidence >= INTERVIEW_EXTRACTION_CONFIDENCE) {
-        const existing = await queryOne<{ id: string }>("SELECT id FROM interview_schedules WHERE application_id = $1 AND scheduled_at = $2 LIMIT 1", [triage.matchedApplicationId, details.scheduledAt]);
-        if (existing) {
-          await execute("UPDATE interview_schedules SET status = 'scheduled', duration_minutes = COALESCE($2, duration_minutes), location = COALESCE($3, location), meeting_link = COALESCE($4, meeting_link) WHERE id = $1", [existing.id, details.durationMinutes || null, details.location, details.meetingLink]);
-        } else await execute(
-            "INSERT INTO interview_schedules (application_id, round_number, round_name, scheduled_at, duration_minutes, location, meeting_link, status, created_by) VALUES ($1, 1, $2, $3, $4, $5, $6, 'scheduled', 'email-ai')",
-            [triage.matchedApplicationId, rescheduled ? "Rescheduled interview" : "Email-detected interview", details.scheduledAt, details.durationMinutes || 60, details.location, details.meetingLink]
-          );
+      if (scheduledAt && !cancelled) {
         const conflict = await queryOne<{ id: string }>(
           `SELECT s.id FROM interview_schedules s
            JOIN applications a ON a.id = s.application_id
@@ -494,7 +562,7 @@ export async function triageStoredMessage(id: string, accessToken: string, polic
              AND s.scheduled_at < ($3::timestamptz + ($4 * interval '1 minute'))
              AND (s.scheduled_at + (COALESCE(s.duration_minutes, 60) * interval '1 minute')) > $3::timestamptz
            LIMIT 1`,
-          [row.candidate_id, triage.matchedApplicationId, details.scheduledAt, details.durationMinutes || 60]
+          [row.candidate_id, triage.matchedApplicationId, scheduledAt, durationMinutes || 60]
         );
         if (conflict) {
           await execute(
@@ -509,7 +577,7 @@ export async function triageStoredMessage(id: string, accessToken: string, polic
         `INSERT INTO action_items (candidate_id, application_id, email_communication_id, type, title, description, priority, status, resolution_rule, dedupe_key)
          VALUES ($1, $2, $3, 'interview_followup', $4, $5, 'urgent', 'open', 'manual_or_thread_reply', $6)
          ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
-        [row.candidate_id, triage.matchedApplicationId, id, details.scheduledAt ? "Interview detected — confirm attendance" : "Interview email detected — review details", details.scheduledAt || "Interview logistics need AE review.", `email:${id}:interview`]
+        [row.candidate_id, triage.matchedApplicationId, id, scheduledAt && !cancelled ? "Interview detected — confirm attendance" : "Interview email detected — review details", scheduledAt && !cancelled ? scheduledAt : "Interview logistics need AE review.", `email:${id}:interview`]
       );
       await execute("UPDATE action_items SET due_at = COALESCE(due_at, $2::timestamptz + interval '24 hours') WHERE email_communication_id = $1 AND status = 'open'", [id, row.sent_at]);
     } catch (interviewError) {
@@ -618,6 +686,33 @@ export async function triageStoredMessage(id: string, accessToken: string, polic
     ]
   );
   await execute("UPDATE action_items SET due_at = COALESCE(due_at, $2::timestamptz + interval '24 hours') WHERE email_communication_id = $1 AND status = 'open'", [id, row.sent_at]);
+}
+
+async function emitBoundCandidateReplyEvents(id: string, row: {
+  candidate_id: string | null; from_email: string | null; direction: string; gmail_thread_id: string | null;
+}) {
+  if (row.direction !== "inbound" || !row.candidate_id || !row.from_email || !row.gmail_thread_id ||
+      !await isCandidateQuestionThreadStoreAvailable()) return;
+
+  const bindings = await query<{ applicationId: string; requestId: string; questionIndex: number }>(
+    `SELECT t.application_id::text AS "applicationId", t.request_id::text AS "requestId", t.question_index AS "questionIndex"
+       FROM ai_apply_candidate_question_threads t
+       JOIN candidates c ON c.id=t.candidate_id
+      WHERE t.active=true AND t.candidate_id=$1::uuid AND t.gmail_thread_id=$2
+        AND lower(c.email)=lower($3)`, [row.candidate_id, row.gmail_thread_id, row.from_email]);
+  if (!isBoundCandidateReply({ direction: row.direction, candidateIdMatches: true,
+    threadMatches: bindings.length > 0, senderMatchesApprovedCandidate: bindings.length > 0 })) return;
+
+  const events: TicketEventInput[] = bindings.map((binding) => ({
+    applicationId: binding.applicationId, candidateId: row.candidate_id!, requestId: id,
+    stage: "candidate_reply", eventType: "candidate_reply_ingested", actorType: "candidate",
+    idempotencyKey: `candidate_reply_ingested:${id}:${binding.requestId}:${binding.questionIndex}`,
+    payload: { questionRequestId: binding.requestId, questionIndices: [binding.questionIndex],
+      threadMatchedBySystem: true, candidateMatchedBySystem: true },
+  }));
+  if (events.length) {
+    await sql().transaction(tx => events.map(event => emitTicketEvent(tx, event)));
+  }
 }
 
 async function escalateOverdueActionItems() {
@@ -794,7 +889,40 @@ async function triageStoredBacklogAny(accessToken: string, limit: number) {
   return processed;
 }
 
-export async function runGmailSync(options: { retryErrored?: boolean } = {}): Promise<{ accounts: SyncOutcome[]; followUpsEnqueued: number }> {
+async function indexAccountMail(message: GmailMessage, account: GmailAccountRow,
+  verdict = classifyGmailMessage(message)): Promise<boolean> {
+  const originalSender = parseForwardedHeaders(message.bodyText)?.from || message.from;
+  const category = !isPersonalTransactionalSender(originalSender) && (
+    classifyAccountMail({ direction: message.direction, subject: message.subject, bodyText: "" }) ||
+    (verdict.suppress && (verdict.reason === "non_actionable_account" || verdict.reason === "non_actionable_application")
+      ? classifyAccountMail(message) : null)
+  );
+  if (!category) return false;
+  const match = account.candidate_id ? { candidateId: account.candidate_id, method: null } : await matchCandidateForMessage({
+    gmailThreadId: message.threadId, fromEmail: message.from, toEmails: message.to,
+    subject: message.subject, bodyText: message.bodyText,
+  });
+  await saveAccountMailMetadata({ message, accountId: account.id,
+    candidateId: match.candidateId, matchMethod: match.method, category });
+  return true;
+}
+
+async function backfillRecentAccountMail(account: GmailAccountRow, accessToken: string): Promise<number> {
+  const state = await getAccountMailBackfill(account.id);
+  if (state?.completed_at) return 0;
+  const page = await listMessageIds(accessToken, "newer_than:30d in:anywhere -in:spam -in:trash",
+    state?.next_page_token || undefined, 100);
+  const messages = await mapWithConcurrency(page.messages || [], MESSAGE_FETCH_CONCURRENCY, async item => {
+    try { return await getMessage(accessToken, item.id, account.email); }
+    catch (error: any) { if (error?.status === 404 || error?.status === 410) return null; throw error; }
+  });
+  let indexed = 0;
+  for (const message of messages) if (message && await indexAccountMail(message, account)) indexed++;
+  await saveAccountMailBackfill(account.id, page.nextPageToken || null);
+  return indexed;
+}
+
+export async function runGmailSync(options: { retryErrored?: boolean; backfillAccountMail?: boolean } = {}): Promise<{ accounts: SyncOutcome[]; followUpsEnqueued: number }> {
   // SHARED MAILBOX MODE (single Gmail inbox redesign, Sept 2026): the sync
   // loop now targets the one shared, forwarded-to mailbox instead of one
   // mailbox per candidate. listActiveCandidateGmailAccounts() above is left
@@ -830,9 +958,14 @@ export async function runGmailSync(options: { retryErrored?: boolean } = {}): Pr
           try {
             return await getMessage(accessToken, messageId, account.email);
           } catch (error: any) {
-            // Gmail can return FAILED_PRECONDITION for an individual message
-            // (deleted/invalidated message, attachment state, or a transient
-            // provider inconsistency). Do not abort the entire mailbox batch.
+            // A rejected access token must abort the batch so the account
+            // cursor is not advanced past messages that could not be read.
+            // The outer handler expires the cached token and lets the next
+            // scheduled run refresh it silently.
+            if (classifyGmailSyncFailure(error).kind === "refresh_access_token") throw error;
+            // Deleted messages no longer need importing. Transient failures
+            // must keep the cursor unchanged so a later push can retry.
+            if (error?.status !== 404 && error?.status !== 410) throw error;
             console.warn(`[Gmail sync] Skipping message ${messageId}: ${error?.message || error}`);
             return null;
           }
@@ -849,6 +982,12 @@ export async function runGmailSync(options: { retryErrored?: boolean } = {}): Pr
           let resolvedCandidateId: string | null = account.candidate_id;
           try {
             const filterVerdict = classifyGmailMessage(msg);
+            if (await indexAccountMail(msg, account, filterVerdict)) {
+              outcome.accountMail = (outcome.accountMail || 0) + 1;
+              outcome.suppressed++;
+              processedMessages++;
+              continue;
+            }
             // Both hard suppression and the former recoverable-hide tier are
             // excluded from the shared mailbox database. The product inbox is
             // intentionally limited to actionable job communication now.
@@ -881,9 +1020,9 @@ export async function runGmailSync(options: { retryErrored?: boolean } = {}): Pr
             storedId = await storeRawMessage(resolvedCandidateId, account.id, msg, matchMethod);
             outcome.fetched++;
           } catch (replicationError: any) {
-            // A single malformed row/enrichment write must not prevent the
-            // page cursor from advancing or the rest of the mailbox importing.
-            console.warn(`[Gmail sync] Message replication skipped for ${msg.id}; cursor will continue: ${replicationError?.message || replicationError}`);
+            // A failed persistence must not advance the history cursor.
+            console.warn(`[Gmail sync] Message replication failed for ${msg.id}; cursor remains unchanged: ${replicationError?.message || replicationError}`);
+            throw replicationError;
           }
         // Mailbox replication is the critical path.  AI triage is deliberately
         // capped so a large historical page cannot hold the Gmail cursor open
@@ -914,9 +1053,12 @@ export async function runGmailSync(options: { retryErrored?: boolean } = {}): Pr
           nextBackfillPageToken: nextPage.nextPageToken ?? null,
           backfillComplete: !nextPage.nextPageToken,
           fromHistory: false,
+          historyId: null,
         };
       }
-      if (fetchResult.fromHistory || fetchResult.backfillComplete) {
+      if (fetchResult.fromHistory) {
+        await updateGmailHistoryId(accountRow.id, fetchResult.historyId || account.gmail_history_id!);
+      } else if (fetchResult.backfillComplete) {
         const profile = await getProfile(accessToken);
         if (profile.historyId) await updateGmailHistoryId(accountRow.id, profile.historyId);
       }
@@ -927,12 +1069,24 @@ export async function runGmailSync(options: { retryErrored?: boolean } = {}): Pr
         ? await triageStoredBacklog(account.candidate_id, accessToken, TRIAGE_MESSAGES_PER_RUN)
         : await triageStoredBacklogAny(accessToken, TRIAGE_MESSAGES_PER_RUN);
       outcome.triaged += backlogTriaged;
+      if (options.backfillAccountMail && Date.now() - startedAt < SYNC_TIME_BUDGET_MS) {
+        try { outcome.accountMail = (outcome.accountMail || 0) + await backfillRecentAccountMail(account, accessToken); }
+        catch (error: any) { console.warn(`[Gmail sync] Account-mail backfill will retry: ${error?.message || error}`); }
+      }
     } catch (err: any) {
-      const message = err?.message === "invalid_grant" || err?.message === "no_refresh_token"
-        ? "Gmail access was revoked or expired — candidate needs to reconnect."
-        : err?.message || "Gmail sync failed";
-      outcome.error = message;
-      await markGmailAccountError(accountRow.id, message);
+      const failure = classifyGmailSyncFailure(err);
+      outcome.error = failure.userMessage;
+      outcome.retryable = failure.kind !== "reauthorize";
+      if (failure.kind === "reauthorize") {
+        await markGmailAccountError(accountRow.id, failure.storedCode);
+      } else if (failure.kind === "refresh_access_token") {
+        await recordGmailAccountSyncIssue(accountRow.id, "access_token_refresh_pending");
+      } else {
+        // Network, provider, and database hiccups do not mean the OAuth grant
+        // is invalid. Keep the mailbox active so cron retries it without
+        // asking a manager to reconnect Gmail.
+        await recordGmailAccountSyncIssue(accountRow.id, "provider_retry_pending");
+      }
     } finally {
       await releaseAccountLock(accountRow.id);
     }

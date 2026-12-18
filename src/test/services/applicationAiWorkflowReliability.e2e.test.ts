@@ -73,6 +73,13 @@ const h = vi.hoisted(() => {
     artifacts.set(input.workflowId, rows);
     return row;
   });
+  const commitStageResult = vi.fn(async (input: any) => {
+    const rows = await Promise.all([input.output, ...(input.analysis ? [input.analysis] : [])].map(entry =>
+      createArtifact({ ...entry, contentHash: entry.digest, sequenceNumber: input.sequence, workflowId: input.workflowId }),
+    ));
+    await updateStageRun(input.stageRunId, { status: "success", output_artifact_id: rows[0].id });
+    return rows;
+  });
 
   return {
     workflows,
@@ -85,6 +92,7 @@ const h = vi.hoisted(() => {
     createStageRun,
     updateStageRun,
     createArtifact,
+    commitStageResult,
     listStageRuns: vi.fn(async (id: string) => stageRuns.get(id) ?? []),
     listArtifacts: vi.fn(async (id: string) => artifacts.get(id) ?? []),
     updateWorkflowHeartbeat: vi.fn(async () => true),
@@ -103,7 +111,8 @@ vi.mock("@/server/repositories/applicationAiWorkflowRepository", () => ({
   ...h,
 }));
 
-vi.mock("@/server/repositories/aiRuntimeConfigRepository", () => ({
+vi.mock("@/server/repositories/aiRuntimeConfigRepository", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/server/repositories/aiRuntimeConfigRepository")>(),
   getAiRuntimeConfig: vi.fn().mockResolvedValue({ active_routing_state_id: "state-test" }),
 }));
 
@@ -151,9 +160,21 @@ vi.mock("@/lib/ai/application-agents/finalizationService", () => ({
   }),
 }));
 
+vi.mock("@/server/repositories/resumeModelCheckpointRepository", () => ({
+  findCompletedResumeModelCheckpoint: vi.fn().mockResolvedValue(null),
+  withResumeModelCheckpoint: vi.fn(async (_input: unknown, run: () => Promise<unknown>) => ({ result: await run(), reused: false })),
+  ResumeModelCheckpointError: class extends Error {},
+}));
+
 vi.mock("@/lib/ai/routing", () => ({
-  callWithUsageTracking: vi.fn(async (_automationId: string, _context: unknown, fn: (provider: any) => Promise<unknown>) => ({
-    result: await fn({ send: vi.fn() }),
+  callWithUsageTracking: vi.fn(async (automationId: string, _context: unknown, fn: (provider: any) => Promise<unknown>) => ({
+    result: await fn({ send: async () => ({
+      stopReason: "end_turn", content: [{ type: "text", text: JSON.stringify(
+        automationId === "application_hiring_panel_evidence_v2"
+          ? { atsScore: 8, recruiterScore: 8, roleFitScore: 8, risk: "clear", issues: [] }
+          : { prioritize: ["s1"] },
+      ) }],
+    }) }),
     providerName: "test-provider",
     aiKeyId: "test-key",
     model: "test-model",
@@ -163,6 +184,8 @@ vi.mock("@/lib/ai/routing", () => ({
 
 import { processWorkflowStage } from "@/server/services/applicationAiWorkflowService";
 import { finalizeWorkflow } from "@/lib/ai/application-agents/finalizationService";
+import { callWithUsageTracking } from "@/lib/ai/routing";
+import { findCompletedResumeModelCheckpoint, withResumeModelCheckpoint } from "@/server/repositories/resumeModelCheckpointRepository";
 
 describe("application AI pipeline reliability — 10-log E2E state machine", () => {
   beforeEach(() => {
@@ -221,4 +244,72 @@ describe("application AI pipeline reliability — 10-log E2E state machine", () 
     expect(h.updateStageRun).toHaveBeenCalled();
     expect(h.markOrphanedStageRuns).not.toHaveBeenCalled();
   });
+
+  it("runs the five-stage version with one Luna draft and skips clean downstream edits", async () => {
+    const id = "historical-log-1";
+    const workflow = h.workflows.get(id);
+    const forge = "application_resume_forge_evidence_v2";
+    const panel = "application_hiring_panel_evidence_v2";
+    const config = { is_active: true, max_output_tokens: 800, timeout_ms: 1000, max_attempts: 1 };
+    Object.assign(workflow.config_snapshot, {
+      pipelineVariant: "resume_evidence_v2",
+      evidenceConfigs: Object.fromEntries([
+        forge, panel, "application_final_polish_evidence_v2", "application_opportunity_reviewer", "application_release_editor",
+      ].map(key => [key, config])),
+      evidenceRoutes: {
+        [forge]: {provider: "openai", model: "gpt-6-luna"},
+        [panel]: {provider: "anthropic", model: "claude-haiku-5-5"},
+      },
+      verifiedSkills: ["Kubernetes"], forgeInputChars: 6000, resumeMaxPages: 2,
+      job: { title: "Engineer", description: "Required qualifications\nMust know Kubernetes." },
+      baseResume: { content: { header: {fullName:"Example Person"}, experience: [], education: [], skills: ["Linux"] } },
+    });
+    for (let index = 0; index < 5; index++) await processWorkflowStage(id);
+    expect(workflow.status).toBe("completed");
+    expect(h.stageRuns.get(id)?.map(run => run.status)).toEqual(Array(5).fill("success"));
+    expect(vi.mocked(callWithUsageTracking).mock.calls.map(call => call[0])).toEqual([forge, panel]);
+    const release = h.artifacts.get(id)?.find(row => row.automation_id === "application_release_editor");
+    expect(release?.data.exportReady).toBe(true);
+    expect(release?.data.documentValidation.pdfHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it.each([[null, 850], ["off", 850], ["high", 4096]] as const)(
+    "uses reasoning %s in the Forge checkpoint and sends at most %i tokens for the fixture",
+    async (effort, expectedBudget) => {
+      const id = "historical-log-1";
+      const workflow = h.workflows.get(id);
+      const forge = "application_resume_forge_evidence_v2";
+      const route = { name: "openai", model: "gpt-6-luna", reasoningEffort: effort };
+      Object.assign(workflow.config_snapshot, {
+        pipelineVariant: "resume_evidence_v2",
+        evidenceConfigs: { [forge]: { is_active: true, max_output_tokens: 850, timeout_ms: 1000, max_attempts: 1 } },
+        evidenceRouteChains: {
+          [forge]: [{ automation_id: forge, provider: "openai", model_override: route.model,
+            ai_key_id: "luna-test", rank: 1, reasoning_effort: effort }],
+        },
+        verifiedSkills: ["Kubernetes"], forgeInputChars: 6000,
+        job: { title: "Engineer", description: "Required qualifications\nMust know Kubernetes." },
+        baseResume: { content: { skills: ["Linux"], experience: [], education: [] } },
+      });
+      const send = vi.fn(async () => ({
+        stopReason: "end_turn",
+        content: [{ type: "text" as const, text: '{"prioritize":["s1"]}' }],
+      }));
+      vi.mocked(callWithUsageTracking).mockImplementationOnce(async (_id, ctx, fn) =>
+        (await ctx!.checkpointResumeDraft!(route, async () => ({
+          result: await fn({ send }, route), providerName: route.name, aiKeyId: "luna-test",
+          model: route.model, routeRank: 1, inputTokens: 200, outputTokens: 100, estimatedCostUsd: null, latencyMs: 200,
+        }))).result,
+      );
+      await processWorkflowStage(id);
+      expect(send).toHaveBeenCalledOnce();
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ maxTokens: expectedBudget }));
+      const lookup = vi.mocked(findCompletedResumeModelCheckpoint).mock.calls[0][0];
+      const reservation = vi.mocked(withResumeModelCheckpoint).mock.calls[0][0];
+      expect(lookup.identity).toEqual(reservation.identity);
+      if (effort === "high") expect(lookup.identity).toHaveProperty("reasoningEffort", "high");
+      else expect(lookup.identity).not.toHaveProperty("reasoningEffort");
+      expect(h.stageRuns.get(id)?.[0]?.status).toBe("success");
+    },
+  );
 });

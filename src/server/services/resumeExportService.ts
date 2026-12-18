@@ -18,7 +18,12 @@ import {
   ApplicationResumeExportRow,
 } from "@/server/repositories/applicationResumeExportsRepository";
 import { ResumeDocument } from "@/lib/falood/types";
+import { currentExperienceIndices, employmentEndDate } from "@/lib/falood/currentEmployment";
+import { customSectionDateLabel, projectDescriptionBullets } from "@/lib/falood/resumeSectionOptions";
+import { normalizeResumeContentForExport, visibleCertificationEntries, visibleDocumentExtras } from "@/lib/falood/resumeDocumentAdapters";
 import { query, execute } from "@/server/db/neon";
+import { withResumeEmail } from "@/lib/falood/resumeEmail";
+import { linkedBaseResumeEmail } from "@/server/services/linkedBaseResumeEmail";
 
 // Cloudflare Workers: PDF/DOCX export disabled — @react-pdf/renderer and docx are Node.js-only
 // and exceed the free tier bundle size limit. Re-enable by externalizing to a Node.js microservice.
@@ -74,7 +79,8 @@ export async function runExportSafetyChecks(
     content.summary?.text?.trim() ||
     content.skills?.length > 0 ||
     content.experience?.length > 0 ||
-    content.education?.length > 0;
+    content.education?.length > 0 ||
+    visibleCertificationEntries(content).length > 0;
 
   if (!hasContent) {
     errors.push("Resume draft is empty — no exportable content found");
@@ -207,7 +213,8 @@ async function exportResume(
   const version = await findResumeVersionById(resumeVersionId);
   if (!version) throw new Error("Resume version not found");
 
-  const content = formatContentForExport(version.content as unknown as ResumeDocument, options);
+  const sourceEmail = version.base_resume_id ? await linkedBaseResumeEmail(resumeVersionId) : undefined;
+  const content = formatContentForExport(withResumeEmail(version.content, sourceEmail) as ResumeDocument, options);
   const fileName = buildFileName(content, applicationId, exportType);
 
   // 2. Create export record (pending)
@@ -226,7 +233,7 @@ async function exportResume(
     if (exportType === "docx" || exportType === "pdf") {
       throw new Error(`${exportType.toUpperCase()} export is temporarily disabled on this deployment. Use Markdown export instead.`);
     } else if (exportType === "markdown" || exportType === "text") {
-      buffer = new TextEncoder().encode(renderResumeAsMarkdownText(content));
+      buffer = new TextEncoder().encode(renderResumeAsMarkdownText(normalizeResumeContentForExport(content)));
     } else {
       throw new Error(`Unsupported export type: ${exportType}`);
     }
@@ -289,10 +296,16 @@ function renderResumeAsMarkdownText(content: ResumeDocument): string {
 
   if (content.experience.length > 0) {
     lines.push("## Professional Experience");
-    for (const exp of content.experience) {
-      const dates = exp.endDate ? `${exp.startDate} – ${exp.endDate}` : `${exp.startDate} – Present`;
+    const currentIndices = currentExperienceIndices(content.experience);
+    for (const [index, exp] of content.experience.entries()) {
+      const end = employmentEndDate(exp.endDate, currentIndices.has(index));
+      const dates = [exp.startDate, end].filter(Boolean).join(" – ");
       lines.push(`### ${exp.title} — ${exp.company}${exp.location ? `, ${exp.location}` : ""}`);
-      lines.push(`*${dates}*`);
+      if (dates) lines.push(`*${dates}*`);
+      if (exp.description?.trim()) {
+        const marker = exp.descriptionStyle === "bold" ? "**" : exp.descriptionStyle === "italic" ? "*" : "";
+        lines.push(...exp.description.split(/\r?\n/).map(line => line.trim() ? `${marker}${line}${marker}` : line));
+      }
       for (const b of exp.bullets) lines.push(`- ${b.text}`);
       lines.push("");
     }
@@ -303,8 +316,14 @@ function renderResumeAsMarkdownText(content: ResumeDocument): string {
     for (const p of content.projects) {
       const techs = p.technologies?.length ? ` (${p.technologies.join(", ")})` : "";
       lines.push(`### ${p.name}${techs}`);
-      if (p.description) lines.push(p.description);
-      for (const b of p.bullets) lines.push(`- ${b.text}`);
+      const date = customSectionDateLabel(p);
+      if (date) lines.push(`*${date}*`);
+      if (p.descriptionType === "bullets") {
+        for (const line of projectDescriptionBullets(p.description ?? "")) lines.push(`- ${line}`);
+      } else if (p.description) lines.push(p.description);
+      for (const b of p.bullets) {
+        if (p.descriptionType !== "bullets" || b.text !== p.description) lines.push(`- ${b.text}`);
+      }
       lines.push("");
     }
   }
@@ -318,15 +337,31 @@ function renderResumeAsMarkdownText(content: ResumeDocument): string {
     lines.push("");
   }
 
-  if (content.certifications && content.certifications.length > 0) {
+  const entries = visibleCertificationEntries(content);
+  if (content.certifications?.length || entries.length) {
     lines.push("## Certifications");
-    for (const c of content.certifications) {
+    for (const c of content.certifications ?? []) {
       const issuer = c.issuer ? ` — ${c.issuer}` : "";
       const date = c.date ? ` (${c.date})` : "";
       lines.push(`- ${c.name}${issuer}${date}`);
     }
+    for (const entry of entries) {
+      lines.push(`### ${entry.title}`);
+      const date = customSectionDateLabel(entry);
+      if (date) lines.push(`*${date}*`);
+      if (entry.descriptionType === "bullets") {
+        for (const line of projectDescriptionBullets(entry.description)) lines.push(`- ${line}`);
+      } else if (entry.description.trim()) lines.push(entry.description);
+      lines.push("");
+    }
     lines.push("");
   }
 
+  for (const section of visibleDocumentExtras(content).customSections) {
+    lines.push(`## ${section.title}`);
+    if (section.dateLabel) lines.push(`*${section.dateLabel}*`);
+    for (const line of section.lines) lines.push(section.type === "paragraph" ? line : `- ${line}`);
+    lines.push("");
+  }
   return lines.join("\n");
 }

@@ -3,10 +3,11 @@
 // Neon is the canonical provider-credential store; deployment configuration only
 // supplies the independent encryption bootstrap.
 
-import { AiProvider } from "@/lib/ai/provider";
+import { AiProvider, requestSignal, textOf, type AiContentBlock } from "@/lib/ai/provider";
 import { callVertexProxy } from "@/lib/ai/googleVertexProxyProvider";
 import { createOpenAiCompatibleProvider } from "@/lib/ai/openAiCompatibleProvider";
 import { createOpenAiResponsesProvider } from "@/lib/ai/openAiResponsesProvider";
+import { configuredOpenAiReasoningEffort, isOpenAiLuna } from "@/lib/ai/openAiReasoning";
 import { PROVIDER_NATIVE_DEFAULTS } from "@/lib/ai/providerPresets";
 import {
   listEnabledAiKeys,
@@ -25,6 +26,17 @@ interface ActiveProvider {
 }
 
 const TEST_PROMPT = "Say 'TalentOS test OK' and nothing else.";
+export { isOpenAiLuna } from "@/lib/ai/openAiReasoning";
+const STRUCTURED_OUTPUT_TOOL_NAME = "emit_result";
+
+function unwrapProxyReviewText(text: string): string {
+  // A compatible proxy can return the result as text with a heading or fence.
+  // Preserve arrays and ambiguous responses for the stage validator to reject.
+  const first = text.indexOf("{");
+  const last = text.lastIndexOf("}");
+  if (first < 0 || last < first || /[{}\[\]]/.test(text.slice(0, first) + text.slice(last + 1))) return text;
+  return text.slice(first, last + 1);
+}
 
 // Single source of truth for the fallback maxTokens ceiling used by every
 // DB-managed-key provider builder below. Matches the native Google env-key
@@ -76,9 +88,12 @@ function createOpenCodeMessagesProvider(
   apiUrl: string,
   customHeaders?: Record<string, string> | null,
   providerConfig?: Record<string, unknown> | null,
+  structuredOutput = false,
+  directAnswer = false,
 ): AiProvider {
   return {
-    async send({ system, messages, tools, temperature, maxTokens, timeoutMs }) {
+    async send({ system, messages, tools, temperature, maxTokens, timeoutMs, signal, responseSchema }) {
+      const schema = structuredOutput ? responseSchema : undefined;
       const controller = new AbortController();
       const timer = timeoutMs && timeoutMs > 0
         ? setTimeout(() => controller.abort(), timeoutMs)
@@ -87,7 +102,7 @@ function createOpenCodeMessagesProvider(
       try {
         const response = await fetch(apiUrl, {
           method: "POST",
-          signal: controller.signal,
+          signal: requestSignal(controller, signal),
           headers: {
             ...buildOpenCodeHeaders(customHeaders, providerConfig),
             "x-api-key": apiKey,
@@ -97,6 +112,7 @@ function createOpenCodeMessagesProvider(
           body: JSON.stringify({
             model,
             max_tokens: maxTokens ?? FALLBACK_MAX_TOKENS,
+            ...(directAnswer ? { thinking: { type: "disabled" } } : {}),
             ...(temperature === undefined ? {} : { temperature }),
             system,
             messages: messages.map((message) => ({
@@ -114,11 +130,16 @@ function createOpenCodeMessagesProvider(
                 };
               }),
             })),
-            tools: tools.map((tool) => ({
+            tools: [...tools.map((tool) => ({
               name: tool.name,
               description: tool.description,
               input_schema: tool.inputSchema,
-            })),
+            })), ...(schema ? [{
+              name: STRUCTURED_OUTPUT_TOOL_NAME,
+              description: "Return the JSON result for this stage.",
+              input_schema: schema,
+            }] : [])],
+            ...(schema ? { tool_choice: { type: "tool", name: STRUCTURED_OUTPUT_TOOL_NAME } } : {}),
           }),
         });
 
@@ -128,20 +149,25 @@ function createOpenCodeMessagesProvider(
         }
 
         const data = await response.json();
+        const blocks: Record<string, unknown>[] = Array.isArray(data.content) ? data.content : [];
+        const result = schema && data.stop_reason === "tool_use"
+          ? blocks.find(block => block?.type === "tool_use" && block.name === STRUCTURED_OUTPUT_TOOL_NAME
+            && block.input && typeof block.input === "object")
+          : undefined;
         return {
-          content: (Array.isArray(data.content) ? data.content : []).flatMap((block: any) => {
+          content: result ? [{ type: "text", text: JSON.stringify(result.input) }] : blocks.flatMap<AiContentBlock>((block) => {
             if (block?.type === "text") return [{ type: "text" as const, text: String(block.text ?? "") }];
             if (block?.type === "tool_use") {
               return [{
                 type: "tool_use" as const,
                 id: String(block.id ?? ""),
                 name: String(block.name ?? ""),
-                input: block.input && typeof block.input === "object" ? block.input : {},
+                input: block.input && typeof block.input === "object" ? block.input as Record<string, unknown> : {},
               }];
             }
             return [];
           }),
-          stopReason: data.stop_reason ?? "end_turn",
+          stopReason: result ? "end_turn" : data.stop_reason ?? "end_turn",
           usage: data.usage
             ? { input_tokens: data.usage.input_tokens, output_tokens: data.usage.output_tokens }
             : undefined,
@@ -196,6 +222,7 @@ export function buildProviderFromDbKey(
   customHeaders?: Record<string, string> | null,
   providerConfig?: Record<string, unknown> | null,
   reasoningEffort?: string | null,
+  routeTransport?: "opencode_go" | "ai_apply_qwen" | "anthropic_tool_json" | "anthropic_hiring_panel_json",
 ): AiProvider | null {
   switch (provider) {
     case "google_vertex_proxy": {
@@ -215,7 +242,7 @@ export function buildProviderFromDbKey(
         return null;
       }
       return {
-        send({ system, messages, tools, temperature, maxTokens, responseSchema, responseMimeType }) {
+        send({ system, messages, tools, temperature, maxTokens, timeoutMs, signal, responseSchema, responseMimeType }) {
           return callVertexProxy({
             proxyUrl,
             proxySecret,
@@ -227,6 +254,8 @@ export function buildProviderFromDbKey(
             tools,
             temperature,
             maxTokens,
+            timeoutMs,
+            signal,
             responseSchema,
             responseMimeType,
           });
@@ -240,19 +269,15 @@ export function buildProviderFromDbKey(
       const ANTHROPIC_VERSION = "2023-06-01";
       const DEFAULT_MODEL = "claude-sonnet-4-6";
       const DEFAULT_MAX_TOKENS = FALLBACK_MAX_TOKENS;
-      // Claude has no "return only JSON" text mode the way OpenAI-compatible
-      // APIs do. Forcing a single synthetic tool call is Anthropic's own
-      // documented pattern for guaranteed-schema-valid structured output -
-      // the response parsing below unwraps the forced tool's `input` back
-      // into a plain text block, so every existing caller's
-      // textOf(response.content) keeps working completely unchanged; the
-      // forced-tool mechanism is invisible outside this one case. No
-      // anthropic-provider key exists in production today, so this has zero
-      // effect on any current live call - it only activates the first time
-      // one is added.
-      const STRUCTURED_OUTPUT_TOOL_NAME = "emit_result";
+      const isHaiku55 = /^claude-haiku-5-5(?:-|$)/.test(model ?? "");
+      const hiringPanelProxy = routeTransport === "anthropic_hiring_panel_json";
+      const toolJsonTransport = hiringPanelProxy || routeTransport === "anthropic_tool_json";
+      const nativeStructuredOutput = isHaiku55 && !toolJsonTransport;
+      // Some Messages-compatible proxies accept native output_config but
+      // return prose. A forced tool provides the schema over the tool API.
       return {
-        async send({ system, messages, tools, temperature, maxTokens, timeoutMs, responseSchema }) {
+        async send({ system, messages, tools, temperature, maxTokens, timeoutMs, signal, responseSchema }) {
+          const strictReview = hiringPanelProxy && Boolean(responseSchema);
           const controller = new AbortController();
           let timer: ReturnType<typeof setTimeout> | undefined;
           if (timeoutMs && timeoutMs > 0) {
@@ -265,18 +290,19 @@ export function buildProviderFromDbKey(
               description: tool.description,
               input_schema: tool.inputSchema,
             })),
-            ...(responseSchema
+            ...(responseSchema && !nativeStructuredOutput
               ? [{
                   name: STRUCTURED_OUTPUT_TOOL_NAME,
                   description: "Return the result. Always call this tool with the complete result - never respond with plain text.",
                   input_schema: responseSchema,
+                  ...(strictReview ? { strict: true } : {}),
                 }]
               : []),
           ];
 
           try {
             const res = await fetch(apiUrl, {
-              signal: controller.signal,
+              signal: requestSignal(controller, signal),
               method: "POST",
               headers: {
                 "x-api-key": apiKey,
@@ -286,8 +312,10 @@ export function buildProviderFromDbKey(
               body: JSON.stringify({
                 model: model || DEFAULT_MODEL,
                 max_tokens: maxTokens ?? DEFAULT_MAX_TOKENS,
-                temperature,
-                system,
+                ...(!isHaiku55 ? { temperature } : {}),
+                system: strictReview
+                  ? system + "\nCall emit_result exactly once with all five fields as tool arguments. Send scores as numbers and include issues as an array, even when empty."
+                  : system,
                 messages: messages.map((m) => ({
                   role: m.role,
                   content: m.content.map((block) => {
@@ -304,11 +332,16 @@ export function buildProviderFromDbKey(
                   }),
                 })),
                 tools: requestTools,
-                ...(responseSchema ? { tool_choice: { type: "tool", name: STRUCTURED_OUTPUT_TOOL_NAME } } : {}),
+                ...(nativeStructuredOutput ? {
+                  output_config: {
+                    effort: reasoningEffort && reasoningEffort !== "off" ? reasoningEffort : "low",
+                    ...(responseSchema ? { format: { type: "json_schema", schema: responseSchema } } : {}),
+                  },
+                } : responseSchema ? { tool_choice: { type: "tool", name: STRUCTURED_OUTPUT_TOOL_NAME } } : {}),
               }),
             });
             if (!res.ok) {
-              const body = await res.text();
+              const body = nativeStructuredOutput ? res.statusText : await res.text();
               throw new Error(`Anthropic API error (${res.status}): ${body}`);
             }
             const data = await res.json();
@@ -318,14 +351,23 @@ export function buildProviderFromDbKey(
                 ? { id: block.id, name: block.name, input: block.input }
                 : { text: block.text ?? "" }),
             }));
-            const forcedResult = responseSchema
-              ? rawContent.find((block: any) => block.type === "tool_use" && block.name === STRUCTURED_OUTPUT_TOOL_NAME)
-              : undefined;
+            const results = responseSchema
+              ? rawContent.filter((block: any) => block.type === "tool_use" && block.name === STRUCTURED_OUTPUT_TOOL_NAME)
+              : [];
+            if (strictReview && results.length > 1) {
+              throw new Error("Invalid model output: duplicate Hiring Panel tool results");
+            }
+            const forcedResult = results[0];
+            const input = forcedResult?.input;
             return {
               content: forcedResult
-                ? [{ type: "text" as const, text: JSON.stringify((forcedResult as any).input) }]
-                : rawContent,
-              stopReason: data.stop_reason ?? "end_turn",
+                ? [{ type: "text" as const, text: strictReview && typeof input === "string" ? input : JSON.stringify(input) }]
+                : strictReview && data.stop_reason === "end_turn"
+                  ? [{ type: "text" as const, text: unwrapProxyReviewText(textOf(rawContent)) }]
+                  : rawContent,
+              stopReason: forcedResult && toolJsonTransport && data.stop_reason === "tool_use"
+                ? "end_turn"
+                : data.stop_reason ?? "end_turn",
               usage: data.usage ? { input_tokens: data.usage.input_tokens, output_tokens: data.usage.output_tokens } : undefined,
             };
           } catch (error: any) {
@@ -348,9 +390,10 @@ export function buildProviderFromDbKey(
       const apiUrl = baseUrl || (preset ? preset.baseUrl + preset.chatEndpoint : "https://integrate.api.nvidia.com/v1/chat/completions");
       const DEFAULT_MODEL = "moonshotai/kimi-k2.6";
       return {
-        async send({ system, messages, temperature, maxTokens }) {
+        async send({ system, messages, temperature, maxTokens, signal }) {
           const res = await fetch(apiUrl, {
             method: "POST",
+            signal,
             headers: {
               Authorization: `Bearer ${apiKey}`,
               "Content-Type": "application/json",
@@ -382,7 +425,7 @@ export function buildProviderFromDbKey(
       const apiBase = baseUrl || (preset ? `${preset.baseUrl}/v1beta/models` : "https://generativelanguage.googleapis.com/v1beta/models");
       const DEFAULT_MODEL = "gemini-2.5-flash-lite";
       return {
-        async send({ system, messages, temperature, maxTokens }) {
+        async send({ system, messages, temperature, maxTokens, signal }) {
           const resolvedModel = model || DEFAULT_MODEL;
           const url = `${apiBase}/${resolvedModel}:generateContent`;
 
@@ -411,6 +454,7 @@ export function buildProviderFromDbKey(
 
           const res = await fetch(url, {
             method: "POST",
+            signal,
             headers: {
               "Content-Type": "application/json",
               "x-goog-api-key": apiKey,
@@ -433,6 +477,14 @@ export function buildProviderFromDbKey(
     }
     case "openai": {
       const preset = PROVIDER_NATIVE_DEFAULTS["openai"];
+      const effort = configuredOpenAiReasoningEffort(model, reasoningEffort);
+      if (model && effort) {
+        return createOpenAiResponsesProvider({
+          apiUrl: resolveApiUrl(baseUrl, "/responses", "https://api.openai.com/v1/responses"),
+          apiKey, model, native: true, errorLabel: "OpenAI API",
+          reasoningEffort: effort,
+        });
+      }
       const defaultUrl = preset ? preset.baseUrl + preset.chatEndpoint : "https://api.openai.com/v1/chat/completions";
       return createOpenAiCompatibleProvider({
         apiUrl: resolveApiUrl(baseUrl, chatEndpoint, defaultUrl),
@@ -494,6 +546,8 @@ export function buildProviderFromDbKey(
             : "https://opencode.ai/zen/go/v1/messages",
           customHeaders,
           providerConfig,
+          routeTransport === "opencode_go" || routeTransport === "ai_apply_qwen",
+          routeTransport === "ai_apply_qwen",
         );
       }
       const isGpt56Luna = /^gpt-5\.6-luna$/i.test(selectedModel);
@@ -539,7 +593,9 @@ export function buildProviderFromDbKey(
         ? { temperature: 1 }
         : undefined;
       return createOpenAiCompatibleProvider({
-        apiUrl: configuredApiUrl
+        apiUrl: routeTransport === "opencode_go" && (!configuredHost || configuredHost === "api.opencode.ai")
+          ? "https://opencode.ai/inference/go/openai/v1/chat/completions"
+          : configuredApiUrl
           ? useOpenCodeGoEndpoint
             ? OPENCODE_GO_CHAT_COMPLETIONS_URL
             : configuredApiUrl
@@ -609,11 +665,16 @@ export async function testAiKey(id: string): Promise<{
   }
 
   try {
-    await provider.send({
-      system: "You are a test assistant.",
-      messages: [{ role: "user", content: [{ type: "text", text: TEST_PROMPT }] }],
+    const luna = keyRow.provider === "openai" && isOpenAiLuna(keyRow.model);
+    const response = await provider.send({
+      system: luna ? "" : "You are a test assistant.",
+      messages: [{ role: "user", content: [{ type: "text", text: luna ? "Reply OK" : TEST_PROMPT }] }],
       tools: [],
+      ...(luna ? { maxTokens: 16, timeoutMs: 20_000 } : {}),
     });
+    if (luna && (response.stopReason !== "end_turn" || textOf(response.content).trim() !== "OK")) {
+      throw new Error("OpenAI Luna test did not return the expected response");
+    }
     await recordAiKeySuccess(id);
     return { success: true, latencyMs: Date.now() - start };
   } catch (err: any) {

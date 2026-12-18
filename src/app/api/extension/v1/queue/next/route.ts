@@ -4,6 +4,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { queryOne } from "@/server/db/neon";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { manualApplyBlockedFor } from "@/server/repositories/aiApplyQueueProjection";
 import { authenticateExtension, checkRequiredHeaders, extensionError, EXTENSION_SCOPES, withExtensionCors } from "@/lib/extensionAuth";
 
 export async function GET(request: NextRequest) {
@@ -21,6 +23,7 @@ export async function GET(request: NextRequest) {
 
       const queryParams: any[] = [];
       let whereClause = `WHERE a.status = 'assigned' AND a.review_status = 'approved'`;
+      if (isAiApplyQueueEnabled()) whereClause += ` AND NOT (${manualApplyBlockedFor("a")})`;
       if (candidateId) {
         whereClause += ` AND a.candidate_id = $1`;
         queryParams.push(candidateId);

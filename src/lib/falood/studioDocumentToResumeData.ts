@@ -29,10 +29,16 @@ import {
   DEFAULT_SECTIONS,
 } from "@/components/falood/resumify/types/resume";
 import { readResumePresentation } from "@/lib/falood/resumePresentation";
+import { currentExperienceIndices, isPresentEndDate } from "@/lib/falood/currentEmployment";
+import { readResumeEmail } from "@/lib/falood/resumeEmail";
+import { readCertificationEntries, readCustomSectionDates, readExperienceDescriptionStyle, readProjectPresentation, type ResumeSectionDates, type ResumeProjectPresentation } from "@/lib/falood/resumeSectionOptions";
 
 export interface StudioDocumentLike {
   header?: {
     fullName?: string;
+    jobTitle?: string;
+    profileImage?: string;
+    birthDate?: string;
     location?: string;
     phone?: string;
     email?: string;
@@ -42,21 +48,32 @@ export interface StudioDocumentLike {
     website?: string;
   };
   summary?: { text?: string } | string | null;
-  skills?: { title?: string; skills?: string[] }[];
+  skills?: { id?: string; title?: string; name?: string; skills?: string[] }[];
+  skillDisplayMode?: ResumeData["skills"]["mode"];
+  studioSkills?: ResumeData["skills"];
   experience?: {
+    id?: string;
     title?: string;
     company?: string;
     location?: string;
     startDate?: string;
     endDate?: string;
+    isCurrent?: boolean;
+    description?: string;
+    descriptionStyle?: ResumeData["experience"][number]["descriptionStyle"];
     bullets?: { text?: string }[] | string[];
   }[];
-  education?: { degree?: string; school?: string; graduationDate?: string; location?: string }[];
-  certifications?: { name?: string; issuer?: string; date?: string }[];
-  projects?: {
+  education?: { id?: string; degree?: string; school?: string; graduationDate?: string; location?: string; gpa?: string; honors?: string }[];
+  certificationEntries?: ResumeData['certificationEntries'];
+  certifications?: (string | { name?: string; issuer?: string; date?: string })[];
+  projects?: ({
+    id?: string;
     title?: string;
     name?: string;
     description?: string;
+    technologies?: string[];
+    startDate?: string;
+    endDate?: string;
     bullets?: { text?: string }[] | string[];
     url?: string;
     liveUrl?: string;
@@ -67,8 +84,8 @@ export interface StudioDocumentLike {
     repository_url?: string;
     repoUrl?: string;
     repo_url?: string;
-  }[];
-  customSections?: {
+  } & ResumeProjectPresentation & ResumeSectionDates)[];
+  customSections?: ({
     id?: string;
     title?: string;
     bullets?: { text?: string }[] | string[];
@@ -87,7 +104,7 @@ export interface StudioDocumentLike {
     visible?: boolean;
     order?: number;
     placement?: "left" | "right";
-  }[];
+  } & ResumeSectionDates)[];
 }
 
 function bulletTexts(bullets: { text?: string }[] | string[] | undefined): string[] {
@@ -108,6 +125,11 @@ function asArray<T>(v: unknown): T[] {
 
 function asString(v: unknown): string {
   return typeof v === "string" ? v : "";
+}
+
+function readGpa(value: unknown): string | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return asOptionalString(value);
 }
 
 function asOptionalString(...values: unknown[]): string | undefined {
@@ -156,15 +178,18 @@ function uid(prefix: string): string {
 /** Normalizes an already-Resumify-shaped document (personalInfo/jobTitle/bulletPoints/institution/...) - fills in any missing pieces rather than re-mapping field names. */
 function normalizeResumifyNative(d: any): ResumeData {
   const personalInfo = d.personalInfo && typeof d.personalInfo === "object" ? d.personalInfo : {};
-  const experience = asArray<any>(d.experience).map((e) => ({
+  const roles = asArray<any>(d.experience);
+  const currentIndices = currentExperienceIndices(roles);
+  const experience = roles.map((e, index) => ({
     id: asString(e?.id) || uid("exp"),
     jobTitle: asString(e?.jobTitle),
     company: asString(e?.company),
     location: asString(e?.location),
     startDate: asString(e?.startDate),
-    endDate: asString(e?.endDate),
-    current: Boolean(e?.current),
+    endDate: isPresentEndDate(e?.endDate) ? "" : asString(e?.endDate),
+    current: currentIndices.has(index),
     description: asString(e?.description),
+    descriptionStyle: readExperienceDescriptionStyle(e?.descriptionStyle),
     bulletPoints: asArray<string>(e?.bulletPoints),
   }));
   const education = asArray<any>(d.education).map((e) => ({
@@ -173,7 +198,7 @@ function normalizeResumifyNative(d: any): ResumeData {
     institution: asString(e?.institution),
     location: asString(e?.location),
     graduationYear: asString(e?.graduationYear),
-    gpa: e?.gpa ? asString(e.gpa) : undefined,
+    gpa: readGpa(e?.gpa),
     honors: e?.honors ? asString(e.honors) : undefined,
   }));
   const projects = asArray<any>(d.projects).map((p) => ({
@@ -186,8 +211,8 @@ function normalizeResumifyNative(d: any): ResumeData {
     // again, because this mapping only carried title/description/
     // technologies through - the round trip silently dropped the rest.
     ...projectLinkFields(p),
-    startDate: p?.startDate ? asString(p.startDate) : undefined,
-    endDate: p?.endDate ? asString(p.endDate) : undefined,
+    ...readProjectPresentation(p),
+    ...readCustomSectionDates(p),
   }));
   const skillsRaw = d.skills && typeof d.skills === "object" && !Array.isArray(d.skills) ? d.skills : {};
   const categorized = asArray<any>(skillsRaw.categorized).map((g) => ({
@@ -200,17 +225,20 @@ function normalizeResumifyNative(d: any): ResumeData {
     personalInfo: {
       fullName: asString(personalInfo.fullName),
       jobTitle: asString(personalInfo.jobTitle),
-      email: asString(personalInfo.email),
+      email: readResumeEmail(d) ?? "",
       phone: asString(personalInfo.phone),
       location: asString(personalInfo.location),
       website: personalInfo.website ? asString(personalInfo.website) : undefined,
       linkedin: personalInfo.linkedin ? asString(personalInfo.linkedin) : undefined,
       github: personalInfo.github ? asString(personalInfo.github) : undefined,
+      profileImage: asOptionalString(personalInfo.profileImage),
+      birthDate: asOptionalString(personalInfo.birthDate),
     },
     summary: asString(d.summary),
     experience,
     education,
     projects,
+    ...(Array.isArray(d.certificationEntries) ? { certificationEntries: readCertificationEntries(d.certificationEntries) } : {}),
     skills: {
       mode: skillsRaw.mode === "simple" ? "simple" : "categorized",
       simple: asArray<string>(skillsRaw.simple),
@@ -224,6 +252,7 @@ function normalizeResumifyNative(d: any): ResumeData {
       visible: c?.visible !== false,
       order: typeof c?.order === "number" ? c.order : DEFAULT_SECTIONS.length + 1,
       placement: c?.placement === "left" || c?.placement === "right" ? c.placement : undefined,
+      ...readCustomSectionDates(c),
     })),
     ...readResumePresentation(d),
   };
@@ -235,39 +264,47 @@ function convertStudioDocument(d: StudioDocumentLike): ResumeData {
 
   const summaryText = typeof d.summary === "string" ? d.summary : d.summary?.text ?? "";
 
-  const experience = asArray<NonNullable<StudioDocumentLike["experience"]>[number]>(d.experience).map((e) => ({
-    id: uid("exp"),
+  const roles = asArray<NonNullable<StudioDocumentLike["experience"]>[number]>(d.experience);
+  const currentIndices = currentExperienceIndices(roles);
+  const experience = roles.map((e, index) => ({
+    id: e?.id || uid("exp"),
     jobTitle: e?.title ?? "",
     company: e?.company ?? "",
     location: e?.location ?? "",
     startDate: e?.startDate ?? "",
-    endDate: e?.endDate ?? "",
-    current: !e?.endDate,
-    description: "",
+    endDate: isPresentEndDate(e?.endDate) ? "" : asString(e?.endDate),
+    current: currentIndices.has(index),
+    description: asString(e?.description),
+    descriptionStyle: readExperienceDescriptionStyle(e?.descriptionStyle),
     bulletPoints: bulletTexts(e?.bullets),
   }));
   const education = asArray<NonNullable<StudioDocumentLike["education"]>[number]>(d.education).map((e) => ({
-    id: uid("edu"),
+    id: e?.id || uid("edu"),
     degree: e?.degree ?? "",
     institution: e?.school ?? "",
     location: e?.location ?? "",
     graduationYear: e?.graduationDate ?? "",
+    gpa: readGpa(e?.gpa),
+    honors: asOptionalString(e?.honors),
   }));
 
   const projects = asArray<NonNullable<StudioDocumentLike["projects"]>[number]>(d.projects).map((p) => ({
-    id: uid("proj"),
+    id: p?.id || uid("proj"),
     title: (typeof p?.title === "string" ? p.title.trim() : "") || (typeof p?.name === "string" ? p.name.trim() : ""),
-    description: p?.description ?? "",
-    technologies: [] as string[],
+    description: p?.description ?? bulletTexts(p?.bullets).join("\n"),
+    technologies: asArray<string>(p?.technologies),
+    ...readCustomSectionDates(p),
     ...projectLinkFields(p),
+    ...readProjectPresentation(p),
   }));
 
   const skillGroups = asArray<NonNullable<StudioDocumentLike["skills"]>[number]>(d.skills);
   const categorized = skillGroups.map((g) => ({
-    id: uid("skg"),
-    name: (g as any)?.name ?? g?.title ?? "Skills",
+    id: g?.id || uid("skg"),
+    name: g?.name ?? g?.title ?? "Skills",
     skills: asArray<string>(g?.skills),
   }));
+  const mode = d.studioSkills?.mode ?? d.skillDisplayMode ?? (categorized.length > 1 ? "categorized" : "simple");
 
   // Custom sections (Awards, Languages, Publications, etc.) can arrive here
   // in two shapes: the canonical { id, title, bullets: [{text}] } shape
@@ -290,23 +327,23 @@ function convertStudioDocument(d: StudioDocumentLike): ResumeData {
   // /falood/studio/base/[baseResumeId]/page.tsx, which already tolerates
   // both shapes for the same reason.
   const customSections: ResumeData["customSections"] = asArray<NonNullable<StudioDocumentLike["customSections"]>[number]>(d.customSections)
-    .filter((cs) => cs && (cs.title || (Array.isArray(cs.bullets) && cs.bullets.length > 0) || (typeof cs.content === "string" && cs.content.trim().length > 0)))
+    .filter((cs) => cs && (cs.title || typeof cs.content === "string" || bulletTexts(cs.bullets).length > 0))
     .map((cs, idx) => ({
       id: cs.id || uid("cs"),
       title: cs.title?.trim() || "Additional Information",
-      content: Array.isArray(cs.bullets) ? bulletTexts(cs.bullets).join("\n") : asString(cs.content),
+      content: typeof cs.content === "string" ? cs.content : bulletTexts(cs.bullets).join("\n"),
       type: cs.type === "paragraph" ? "paragraph" as const : "bullets" as const,
       visible: cs.visible !== false,
       order: typeof cs.order === "number" ? cs.order : DEFAULT_SECTIONS.length + 1 + idx,
       placement: cs.placement === "left" || cs.placement === "right" ? cs.placement : undefined,
-    }))
-    .filter((cs) => cs.content.trim().length > 0);
+      ...readCustomSectionDates(cs),
+    }));
   const certifications = asArray<NonNullable<StudioDocumentLike["certifications"]>[number]>(d.certifications);
   if (certifications.length > 0) {
     customSections.push({
       id: uid("cs"),
       title: "Certifications",
-      content: certifications.map((c) => [c?.name, c?.issuer, c?.date].filter(Boolean).join(" — ")).join("\n"),
+      content: certifications.map((c) => typeof c === "string" ? c : [c?.name, c?.issuer, c?.date].filter(Boolean).join(" — ")).join("\n"),
       type: "bullets",
       visible: true,
       order: DEFAULT_SECTIONS.length + 1 + customSections.length,
@@ -316,22 +353,25 @@ function convertStudioDocument(d: StudioDocumentLike): ResumeData {
   return {
     personalInfo: {
       fullName: header.fullName ?? "",
-      jobTitle: "",
-      email: header.email ?? "",
+      jobTitle: header.jobTitle ?? "",
+      email: readResumeEmail(d) ?? "",
       phone: header.phone ?? "",
       location: header.location ?? "",
       website: header.portfolio ?? header.website ?? undefined,
       linkedin: header.linkedin ?? undefined,
       github: header.github ?? undefined,
+      profileImage: header.profileImage,
+      birthDate: header.birthDate,
     },
     summary: summaryText,
     experience,
     education,
     projects,
+    ...(Array.isArray(d.certificationEntries) ? { certificationEntries: readCertificationEntries(d.certificationEntries) } : {}),
     skills: {
-      mode: categorized.length > 1 ? "categorized" : "simple",
-      simple: categorized.length <= 1 ? categorized[0]?.skills ?? [] : [],
-      categorized,
+      mode,
+      simple: mode === "simple" ? [...new Set(categorized.flatMap((group) => group.skills))] : asArray<string>(d.studioSkills?.simple),
+      categorized: mode === "categorized" || !d.studioSkills ? categorized : asArray(d.studioSkills.categorized),
     },
     customSections,
     // Read from the document rather than hardcoded here. A canonical base

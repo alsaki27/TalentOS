@@ -1,0 +1,9 @@
+# Design
+
+Migration 145 created `browser_worker_queue_jobs_check1`, with empty-result membership queued/leased. Migration 170 added `browser_worker_queue_park_result_check`, with empty-result membership queued/leased/parked, but did not remove the original anonymous check. Live metadata confirmed both definitions. The older constraint alone is the incompatible object.
+
+Use an explicit transaction, 3-second lock timeout and 10-second statement timeout. Acquire ACCESS EXCLUSIVE on the fully qualified public table before catalog checks so another DDL statement cannot change the checked constraints before the drop. Refuse a missing target, a partition/inheritance layout, a missing/wrong/unvalidated replacement or an unexpected legacy definition. Compare canonical `pg_get_constraintdef` text exactly with the known definitions. Do not remove or normalize whitespace inside quoted status literals; unexpected canonical text is refused. After the replacement passes, absent legacy is an idempotent no-op. The only retained DDL is DROP CONSTRAINT for the known old name; there is no CASCADE.
+
+Tests own a private random database on the existing loopback cluster, create actual 145/152/154/165/170 fixtures, and close/drop only that database. They preserve all rows, indexes and functions across the migration and test real park/state/snapshot behavior. Error cases roll back explicitly before catalog re-read. A competing connection proves lock timeout leaves constraints unchanged.
+
+Before main apply, root must verify exact live definitions, replacement validation, ordinary-table shape and relevant functions/triggers, then capture/verify the selected table archive plus schema/constraint/function definitions. Main code remains undeployed and controls unchanged. A backup is not permission to restore stale rows over concurrent production work. Prefer retaining the corrected invariant; reinstating the obsolete check is unsafe if valid parked rows exist.

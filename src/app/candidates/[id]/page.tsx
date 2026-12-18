@@ -3,21 +3,38 @@
 
 import { Fragment, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ApplicationResumeAttach, TailorResumeModal } from "@/components/TailorResumeModal";
 import { buildResumeDocumentFromParsedResume } from "@/lib/falood/seedFromParsedResume";
-import { openFaloodStudio, resolveFaloodStudioUrl } from "@/lib/falood/openStudio";
+import { openFaloodSavedApplicationStudio, openFaloodStudio, resolveFaloodStudioUrl } from "@/lib/falood/openStudio";
 import { SourceOfTruthPanel } from "@/components/candidates/SourceOfTruthPanel";
 import { CandidateNotesPanel } from "@/components/candidates/CandidateNotesPanel";
 import { AuditPanel } from "@/components/candidates/AuditPanel";
 import { TrainingAuditPanel } from "@/components/candidates/TrainingAuditPanel";
 import { CandidateOptCountdownCard } from "@/components/candidates/CandidateOptCountdownCard";
+import { CandidateCitizenshipField } from "@/components/candidates/CandidateCitizenshipField";
+import { CANDIDATE_CITIZENSHIP_FIELDS, optTrackingEnabled, readCitizenship, type CandidateCitizenship } from "@/lib/candidateCitizenship";
 import { CandidateTimezoneCard } from "@/components/candidates/CandidateTimezoneCard";
 import { CandidateOptStatusPanel } from "@/components/candidates/CandidateOptStatusPanel";
 import { CandidateContractsPanel } from "@/components/candidates/CandidateContractsPanel";
+import { ALL_USER_ROLES, isCandidateContractRoleKey } from "@/lib/auth-edge";
+import { CandidateResumeParseSummary } from "@/components/candidates/CandidateResumeParseSummary";
+import { CandidateParsedResumeDetails as ParsedResults } from "@/components/candidates/CandidateParsedResumeDetails";
+import { getCandidateResumePreview } from "@/lib/candidateResumePreview";
+import { CandidateResumeFiles } from "@/components/candidates/CandidateResumeFiles";
+import { CandidateProfileSummary } from "@/components/candidates/CandidateProfileSummary";
+import overviewStyles from "@/components/candidates/CandidateProfileOverview.module.css";
+import { CandidateApplicationFactsPanel } from "@/components/candidates/CandidateApplicationFactsPanel";
+import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
+import { CandidateApplicationTeam } from "@/components/candidates/CandidateApplicationTeam";
+import { EmployerTermsAuthorizationCard } from "@/components/candidates/EmployerTermsAuthorizationCard";
+import { takeAnswerAfterLogin } from "@/lib/candidateAnswerNavigation";
+import { CandidateSubmissionRecords } from "@/components/candidates/CandidateSubmissionRecords";
 import CandidateApplicationsDashboard from "@/components/candidates/CandidateApplicationsDashboard";
-import { deriveTimezoneFromLocation } from "@/lib/usTimezoneFromLocation";
+import CustomInterviewHub from "@/components/candidates/CustomInterviewHub";
+import { CANDIDATE_PROFILE_TABS, initialCandidateProfileTab, type CandidateProfileTab } from "@/lib/candidateProfileTabs";
+import { CandidateLocationField } from "@/components/candidates/CandidateLocationField";
 
 interface BaseResumeSummary {
   id: string;
@@ -31,6 +48,7 @@ interface BaseResumeSummary {
 
 interface Application {
   id: string;
+  app_number?: number | null;
   status: string;
   applied_at: string;
   resume_filename: string | null;
@@ -68,7 +86,7 @@ interface Evidence {
   created_at: string;
 }
 
-interface CandidateDetail {
+interface CandidateDetail extends CandidateCitizenship {
   id: string;
   name: string;
   has_contract: boolean;
@@ -100,6 +118,7 @@ interface CandidateDetail {
   eeo_veteran?: string | null;
   eeo_disability?: string | null;
   portal_token: string;
+  has_portal_account: boolean;
   account_created_at: string | null;
   account_email: string | null;
   last_login_at: string | null;
@@ -345,8 +364,10 @@ function ConfirmDeleteModal({
 }
 
 export default function CandidateProfilePage() {
+  const uploadedResumeFilesRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   const id = params?.id;
   const [candidate, setCandidate] = useState<CandidateDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -363,7 +384,36 @@ export default function CandidateProfilePage() {
   const [linkCopied, setLinkCopied] = useState(false);
   const [passwordResetting, setPasswordResetting] = useState(false);
   const [passwordResetMessage, setPasswordResetMessage] = useState("");
-  const [activeTab, setActiveTab] = useState<"Applications" | "Profile Overview" | "Training Audit" | "OPT Status" | "Contract" | "Source of Truth" | "Evidence Bank" | "Base Resumes" | "Tailored Resumes" | "Notes & Caveats" | "Audit">("Applications");
+  const [activeTab, setActiveTab] = useState<CandidateProfileTab>(() => initialCandidateProfileTab(searchParams.get("tab")));
+  const aiApplyTicket = searchParams.get("aiApplyTicket");
+  const [profileFragment, setProfileFragment] = useState("");
+  const readinessPanel = useRef<HTMLDivElement>(null);
+  const answerTicket = aiApplyTicket ? candidate?.applications.find(app => app.id === aiApplyTicket) : undefined;
+  useEffect(() => {
+    function followLink() {
+      let hash = window.location.hash;
+      if (aiApplyTicket || searchParams.get("tab") === "Profile Overview") {
+        try {
+          const restored = takeAnswerAfterLogin(window.sessionStorage,window.location.pathname + window.location.search);
+          if (!hash && restored) {
+            hash = restored;
+            window.history.replaceState(window.history.state,"",window.location.pathname + window.location.search + hash);
+          }
+        } catch { /* Storage disabled. The staff member can choose from the pending questions. */ }
+      }
+      setProfileFragment(hash);
+      if (aiApplyTicket || hash === "#application-readiness") setActiveTab("Profile Overview");
+    }
+    followLink();
+    window.addEventListener("hashchange",followLink);
+    return () => window.removeEventListener("hashchange",followLink);
+  }, [aiApplyTicket,searchParams]);
+  useEffect(() => {
+    if (profileFragment === "#application-readiness" && activeTab === "Profile Overview" && candidate?.id === id) {
+      readinessPanel.current?.scrollIntoView({block:"start"});
+      readinessPanel.current?.focus({preventScroll:true});
+    }
+  },[profileFragment,activeTab,candidate?.id,id]);
   const [evidence, setEvidence] = useState<Evidence[]>([]);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [showAddEvidence, setShowAddEvidence] = useState(false);
@@ -391,10 +441,13 @@ export default function CandidateProfilePage() {
   const [parseModalText, setParseModalText] = useState("");
   const [parseModalResumeId, setParseModalResumeId] = useState("");
   const [parsingMarkitdown, setParsingMarkitdown] = useState(false);
-  const [markitdownResult, setMarkitdownResult] = useState<{ parsed: any; parseStatus?: any; markdown?: string } | null>(null);
+  const [markitdownResult, setMarkitdownResult] = useState<{ parsed: any; resumeId: string } | null>(null);
   const [markitdownAvailable, setMarkitdownAvailable] = useState<boolean | null>(null);
-  const [me, setMe] = useState<{ profile?: { role?: string } } | null>(null);
+  const [me, setMe] = useState<{ profile?: { role?: string; role_key?: string } } | null>(null);
   const isManager = ["admin", "manager"].includes(me?.profile?.role ?? "");
+  const canReviewSubmissionRecords = ALL_USER_ROLES.includes(me?.profile?.role as (typeof ALL_USER_ROLES)[number]);
+  const trackOpt = optTrackingEnabled(candidate?.is_citizen);
+  const canAccessContractTab = isCandidateContractRoleKey(me?.profile?.role_key);
 
   async function resetCandidatePassword() {
     if (!confirm("Reset this candidate's portal password and issue a temporary password?")) return;
@@ -429,6 +482,11 @@ export default function CandidateProfilePage() {
   }
 
   useEffect(() => { load(); }, [id]);
+
+  useEffect(() => {
+    if (activeTab === "Contract" && !canAccessContractTab) setActiveTab("Applications");
+    if (activeTab === "OPT Status" && !trackOpt) setActiveTab("Profile Overview");
+  }, [activeTab, canAccessContractTab, trackOpt]);
 
   useEffect(() => {
     fetch("/api/bootstrap").then(r => r.ok ? r.json() : null).then(setMe).catch(() => setMe(null));
@@ -795,7 +853,7 @@ export default function CandidateProfilePage() {
         return;
       }
 
-      setMarkitdownResult(data);
+      setMarkitdownResult({ parsed: data.parsed, resumeId });
       // After successful parse, create a base resume
       await createBaseResumeFromParsed(data.parsed);
     } catch (err: any) {
@@ -819,7 +877,7 @@ export default function CandidateProfilePage() {
         alert(data.error || "Failed to parse resume text");
         return;
       }
-      setMarkitdownResult(data);
+      setMarkitdownResult({ parsed: data.parsed, resumeId: parseModalResumeId });
       setShowParseModal(false);
       await createBaseResumeFromParsed(data.parsed);
     } catch (err: any) {
@@ -905,18 +963,18 @@ export default function CandidateProfilePage() {
   async function acceptParsedData(resume: Resume) {
     if (!candidate) return;
     setAcceptingParsed(true);
-    const p = resume.parsed_json;
+    const p = getCandidateResumePreview(resume.parsed_json).contact;
     const res = await fetch(`/api/candidates/${candidate.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        name: p.name ?? candidate.name,
-        email: p.email ?? candidate.email,
-        phone: p.phone ?? candidate.phone,
-        linkedin_url: p.linkedin_url ?? candidate.linkedin_url,
-        github_url: p.github_url ?? candidate.github_url,
-        portfolio_url: p.portfolio_url ?? candidate.portfolio_url,
-        location_preference: p.location ?? candidate.location_preference,
+        name: p.name || candidate.name,
+        email: p.email || candidate.email,
+        phone: p.phone || candidate.phone,
+        linkedin_url: p.linkedin_url || candidate.linkedin_url,
+        github_url: p.github_url || candidate.github_url,
+        portfolio_url: p.portfolio_url || candidate.portfolio_url,
+        location_preference: p.location || candidate.location_preference,
       }),
     });
     setAcceptingParsed(false);
@@ -1042,19 +1100,21 @@ export default function CandidateProfilePage() {
   if (!candidate) return <p className="muted">Candidate not found.</p>;
 
   const primaryResume = candidate.resumes.find((r) => r.is_original_upload) ?? candidate.resumes[0] ?? null;
+  const primaryParsed = markitdownResult?.resumeId === primaryResume?.id ? markitdownResult?.parsed : primaryResume?.parsed_json;
 
   return (
     <div className="candidate-detail-page">
-      <div className="page-header">
-        <h1>{candidate.name}</h1>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
-          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            {candidate.account_created_at ? (
-              <span className="muted" style={{ fontSize: 12 }}>
-                Portal active since {new Date(candidate.account_created_at).toLocaleDateString()}
-                {candidate.last_login_at ? ` · last login ${new Date(candidate.last_login_at).toLocaleDateString()}` : " · never logged in"}
-              </span>
-            ) : (
+      <div className="page-header candidate-profile-header">
+        <div className="candidate-profile-heading">
+          <h1>{candidate.name}</h1>
+          {candidate.account_created_at && <span className="candidate-portal-meta">
+            Portal active since {new Date(candidate.account_created_at).toLocaleDateString()}
+            {candidate.last_login_at ? ` · last login ${new Date(candidate.last_login_at).toLocaleDateString()}` : " · never logged in"}
+          </span>}
+        </div>
+        <div className="candidate-profile-actions">
+          <div className="candidate-profile-controls">
+            {candidate.has_portal_account === false && (
               <>
                 <button onClick={sendPortalInvite} disabled={inviteSending}>
                   {inviteSending ? "Inviting..." : "Invite to portal"}
@@ -1085,7 +1145,10 @@ export default function CandidateProfilePage() {
           WebkitOverflowScrolling: "touch",
         }}
       >
-        {(["Applications", "Profile Overview", "Training Audit", "OPT Status", "Contract", "Source of Truth", "Evidence Bank", "Base Resumes", "Tailored Resumes", "Notes & Caveats", "Audit"] as const).map((tab) => (
+        {CANDIDATE_PROFILE_TABS
+          .filter((tab) => tab !== "Contract" || canAccessContractTab)
+          .filter((tab) => tab !== "OPT Status" || trackOpt)
+          .map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -1107,92 +1170,34 @@ export default function CandidateProfilePage() {
 
       {activeTab === "Profile Overview" && (
         <>
-          <div className="card" style={{ marginBottom: 20 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 16 }}>
-              {candidate.avatar_url ? (
-                <img className="avatar-circle" style={{ width: 56, height: 56, fontSize: 18 }} src={candidate.avatar_url} alt={candidate.name} />
-              ) : (
-                <span className="avatar-circle" style={{ width: 56, height: 56, fontSize: 18 }}>{initials(candidate.name)}</span>
-              )}
-              <div>
-                <label>Profile picture</label>
-                <input type="file" accept="image/*" onChange={handlePhotoUpload} disabled={uploadingPhoto} />
-                {uploadingPhoto && <span className="muted" style={{ fontSize: 12 }}> Uploading…</span>}
-              </div>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-              <div>
-                <label>Email</label>
-                <p>{candidate.email || "—"}</p>
-              </div>
-              <div>
-                <label>Phone</label>
-                <p>{candidate.phone || "—"}</p>
-              </div>
-              <div>
-                <label>Status</label>
-                <p>{candidate.status}</p>
-              </div>
-              <div>
-                <label>Target tier</label>
-                <p>{candidate.target_tier ? <span className="badge">{candidate.target_tier}</span> : "—"}</p>
-              </div>
-              <div>
-                <label>Target roles</label>
-                <p>{candidate.target_roles || "—"}</p>
-              </div>
-              <div>
-                <label>Preferred locations</label>
-                <p>{candidate.preferred_locations || "—"}</p>
-              </div>
-              <div>
-                <label>Salary expectation</label>
-                <p>{candidate.salary_expectation || "—"}</p>
-              </div>
-              <div>
-                <label>Work authorization</label>
-                <p>{candidate.work_authorization || "—"}</p>
-              </div>
-              <div>
-                <label>LinkedIn</label>
-                <p>{candidate.linkedin_url ? <a href={candidate.linkedin_url} target="_blank" rel="noreferrer">{candidate.linkedin_url}</a> : "—"}</p>
-              </div>
-              <div>
-                <label>GitHub</label>
-                <p>{candidate.github_url ? <a href={candidate.github_url} target="_blank" rel="noreferrer">{candidate.github_url}</a> : "—"}</p>
-              </div>
-              <div>
-                <label>Portfolio</label>
-                <p>{candidate.portfolio_url ? <a href={candidate.portfolio_url} target="_blank" rel="noreferrer">{candidate.portfolio_url}</a> : "—"}</p>
-              </div>
-              <div>
-                <label>Visa status</label>
-                <p>{candidate.visa_status || "—"}</p>
-              </div>
-              <div>
-                <label>Target industries</label>
-                <p>{candidate.target_industries?.length ? candidate.target_industries.join(", ") : "—"}</p>
-              </div>
-              <div>
-                <label>Verified skills</label>
-                <p>{candidate.verified_skills?.length ? candidate.verified_skills.join(", ") : "—"}</p>
-              </div>
-              <div>
-                <label>Location preference</label>
-                <p>{candidate.location_preference || "—"}</p>
-              </div>
-              <div>
-                <label>Work mode preference</label>
-                <p>{candidate.work_mode_preference || "—"}</p>
-              </div>
-              <div>
-                <label>Available start date</label>
-                <p>{candidate.available_start_date ? new Date(candidate.available_start_date).toLocaleDateString() : "—"}</p>
-              </div>
-            </div>
-
-            <div style={{ marginTop: 16 }}>
-              <label>Primary resume</label>
+          <CandidateProfileSummary profile={candidate} uploadingPhoto={uploadingPhoto}
+            onPhotoUpload={handlePhotoUpload} onEdit={() => setShowEdit(true)} />
+          <div className={overviewStyles.timingGrid}>
+            <CandidateTimezoneCard compact candidateName={candidate.name} timezone={candidate.timezone} currentLocation={candidate.current_location} />
+            {trackOpt && <CandidateOptCountdownCard candidateId={candidate.id} candidateName={candidate.name} />}
+          </div>
+          <CandidateApplicationTeam key={candidate.id} candidateId={candidate.id} canManage={isManager} />
+          {isManager && <EmployerTermsAuthorizationCard key={candidate.id} candidateId={candidate.id} />}
+          <div id="application-readiness" ref={readinessPanel} tabIndex={-1} style={{scrollMarginTop:80}}>
+            {answerTicket && <AiApplyTicketAnswer key={answerTicket.id}
+              candidateId={candidate.id} applicationId={answerTicket.id} appNumber={answerTicket.app_number ?? null}
+              requestedQuestion={new URLSearchParams(profileFragment.slice(1)).get("question")} />}
+            {aiApplyTicket && !answerTicket && <p className="card" role="alert">The linked ticket does not belong to this candidate.</p>}
+            <CandidateApplicationFactsPanel
+              key={candidate.id}
+              candidateId={candidate.id}
+              canManage={isManager}
+              profile={candidate}
+              hasPrimaryResume={Boolean(primaryResume)}
+              jobs={[...new Map(
+                candidate.applications.flatMap(({ jobs }) => jobs ? [[jobs.id, jobs] as const] : []),
+              ).values()]}
+            />
+          </div>
+          <section className={overviewStyles.resumeCard} aria-label="Primary resume">
+            <div>
+              <div className={overviewStyles.resumeHeading}>
+              <h2>Primary resume</h2>
               {primaryResume ? (
                 <p>
                   <a href={primaryResume.file_url} target="_blank" rel="noreferrer">{primaryResume.filename}</a>
@@ -1200,7 +1205,9 @@ export default function CandidateProfilePage() {
               ) : (
                 <p className="muted">No resume uploaded yet.</p>
               )}
-              <input type="file" accept=".pdf,.doc,.docx" onChange={handleResumeUpload} disabled={uploading} />
+              <button type="button" className="btn-outline btn-sm" onClick={() => uploadedResumeFilesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>View resume files ({candidate.resumes.length})</button>
+              </div>
+              <input aria-label="Upload primary resume" type="file" accept=".pdf,.doc,.docx" onChange={handleResumeUpload} disabled={uploading} />
               {uploading && <p className="muted">Uploading…</p>}
               {uploadError && (
                 <p style={{ color: "var(--danger)", fontSize: 13, marginTop: 6 }}>
@@ -1209,7 +1216,7 @@ export default function CandidateProfilePage() {
               )}
 
               {primaryResume && (
-                <div style={{ marginTop: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <div className={overviewStyles.resumeActions}>
                   <button
                     onClick={() => parseWithMarkitdown(primaryResume.id)}
                     disabled={parsingMarkitdown || markitdownAvailable === false}
@@ -1222,7 +1229,7 @@ export default function CandidateProfilePage() {
                           : "Markitdown service not deployed — parsing will use AI fallback. See docs/cloudflare-known-limitations.md for deployment instructions."
                     }
                   >
-                    {parsingMarkitdown ? "Parsing…" : markitdownAvailable === false ? "Parse with AI & Create Base Resume" : "Parse with markitdown & Create Base Resume"}
+                    {parsingMarkitdown ? "Parsing…" : primaryParsed ? "Re-parse & create base resume" : "Parse & create base resume"}
                   </button>
                   <button onClick={() => setShowCreateBaseResume(true)}>
                     + Create blank base resume
@@ -1230,105 +1237,53 @@ export default function CandidateProfilePage() {
                 </div>
               )}
 
-              {markitdownResult && (
-                <div className="card" style={{ marginTop: 12, background: "var(--bg)" }}>
-                  <h3 style={{ fontSize: 14, margin: "0 0 10px" }}>Parsed Resume</h3>
-                  {markitdownResult.parseStatus && (
-                    <div style={{ fontSize: 12, marginBottom: 10, display: "flex", flexWrap: "wrap", gap: "6px 12px" }}>
-                      <span className={markitdownResult.parseStatus.hasName ? "badge" : "badge-closed"}>Name</span>
-                      <span className={markitdownResult.parseStatus.hasEmail ? "badge" : "badge-closed"}>Email</span>
-                      <span className={markitdownResult.parseStatus.hasPhone ? "badge" : "badge-closed"}>Phone</span>
-                      <span className={markitdownResult.parseStatus.hasSummary ? "badge" : "badge-closed"}>Summary</span>
-                      <span className={markitdownResult.parseStatus.skillsCount > 0 ? "badge" : "badge-closed"}>Skills ({markitdownResult.parseStatus.skillsCount})</span>
-                      <span className={markitdownResult.parseStatus.experienceCount > 0 ? "badge" : "badge-closed"}>Jobs ({markitdownResult.parseStatus.experienceCount})</span>
-                      <span className={markitdownResult.parseStatus.educationCount > 0 ? "badge" : "badge-closed"}>Education ({markitdownResult.parseStatus.educationCount})</span>
-                      <span className={markitdownResult.parseStatus.certificationsCount > 0 ? "badge" : "badge-closed"}>Certs ({markitdownResult.parseStatus.certificationsCount})</span>
-                      <span className={markitdownResult.parseStatus.totalBulletPoints > 0 ? "badge" : "badge-closed"}>Bullets ({markitdownResult.parseStatus.totalBulletPoints})</span>
-                    </div>
-                  )}
-                  <p className="muted" style={{ fontSize: 12 }}>Skills: {markitdownResult.parsed.skills?.join(", ") || "—"}</p>
-                  <p className="muted" style={{ fontSize: 12 }}>Experience: {markitdownResult.parsed.experience?.length || 0} entries</p>
-                  <p className="muted" style={{ fontSize: 12 }}>Education: {markitdownResult.parsed.education?.length || 0} entries</p>
-                </div>
-              )}
-
-              {primaryResume?.parsed_json && (
-                <div className="card" style={{ marginTop: 12, background: "var(--bg)" }}>
-                  <h3 style={{ fontSize: 14, margin: "0 0 10px" }}>Parsed Results</h3>
-                  <ParsedResults parsed={primaryResume.parsed_json} />
-                  <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
-                    <button onClick={() => acceptParsedData(primaryResume)} disabled={acceptingParsed}>
-                      {acceptingParsed ? "Accepting…" : "Accept parsed data into profile"}
+              {primaryResume && primaryParsed && (
+                <>
+                  <CandidateResumeParseSummary parsed={primaryParsed}>
+                    <ParsedResults parsed={primaryParsed} />
+                  </CandidateResumeParseSummary>
+                  {!primaryParsed.parse_error && <div className={overviewStyles.resumeActions}>
+                    <button type="button" onClick={() => acceptParsedData({ ...primaryResume, parsed_json: primaryParsed })} disabled={acceptingParsed}>
+                      {acceptingParsed ? "Applying…" : "Apply parsed data to profile"}
                     </button>
-                    <button onClick={() => generateEvidenceFromResume(primaryResume.id)} disabled={generatingEvidence}>
-                      {generatingEvidence ? "Generating…" : "Generate evidence from resume"}
+                    <button type="button" onClick={() => generateEvidenceFromResume(primaryResume.id)} disabled={generatingEvidence}>
+                      {generatingEvidence ? "Generating…" : "Generate evidence"}
                     </button>
-                    <button
-                      onClick={() => parseWithMarkitdown(primaryResume.id)}
-                      disabled={parsingMarkitdown}
-                      style={{ marginLeft: "auto" }}
-                    >
-                      {parsingMarkitdown ? "Parsing…" : "Re-parse"}
-                    </button>
-                  </div>
-                </div>
+                  </div>}
+                </>
               )}
             </div>
-          </div>
+          </section>
 
-          <div className="page-header">
-            <h2 style={{ fontSize: 16, margin: 0 }}>Resume variants ({candidate.resumes.length})</h2>
-            <button onClick={() => setShowAddVariant(true)}>+ Add variant</button>
+          <div ref={uploadedResumeFilesRef}>
+            <CandidateResumeFiles files={candidate.resumes} primaryResumeId={primaryResume?.id ?? null}
+              onAdd={() => setShowAddVariant(true)} onDelete={deleteVariant} />
           </div>
-
-          {candidate.resumes.length === 0 ? (
-            <div className="empty" style={{ marginBottom: 20 }}>
-              No tailored resumes or cover letters yet.
-            </div>
-          ) : (
-            <div className="table-shell" style={{ marginBottom: 20 }}>
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Label</th>
-                    <th>Kind</th>
-                    <th>File</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {candidate.resumes.map((r) => (
-                    <tr key={r.id}>
-                      <td><strong>{r.label}</strong></td>
-                      <td><span className="badge">{r.kind}</span></td>
-                      <td><a href={r.file_url} target="_blank" rel="noreferrer">{r.filename}</a></td>
-                      <td><button onClick={() => deleteVariant(r.id)}>Delete</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
         </>
+      )}
+
+      {activeTab === "Submission Records" && (
+        <CandidateSubmissionRecords key={id} candidateId={id} canReview={canReviewSubmissionRecords} canManageKeys={me?.profile?.role === "admin"} />
       )}
 
       {activeTab === "Training Audit" && (
         <TrainingAuditPanel candidateId={candidate.id} />
       )}
 
-      {activeTab === "OPT Status" && (
-        <>
-          <CandidateOptCountdownCard candidateId={candidate.id} candidateName={candidate.name} />
-          <CandidateOptStatusPanel candidateId={candidate.id} canEdit={isManager} />
-        </>
+      {activeTab === "OPT Status" && trackOpt && (
+        <CandidateOptStatusPanel key={candidate.id} candidateId={candidate.id} canEdit={isManager} />
       )}
 
-      {activeTab === "Contract" && (
+      {activeTab === "Custom Interview" && (
+        <CustomInterviewHub candidateId={candidate.id} candidateName={candidate.name} />
+      )}
+
+      {activeTab === "Contract" && canAccessContractTab && (
         <CandidateContractsPanel
           candidateId={candidate.id}
           candidateName={candidate.name}
           hasContract={Boolean(candidate.has_contract)}
-          canManage={isManager}
+          canManage={canAccessContractTab}
           onContractStatusChange={updateHasContract}
           onContractUploaded={markContractUploaded}
         />
@@ -1391,16 +1346,16 @@ export default function CandidateProfilePage() {
 
       {activeTab === "Base Resumes" && (
         <div>
-          <div className="page-header">
+          <section className={overviewStyles.variants} aria-label="Base resumes">
+          <div className={overviewStyles.summaryHeader}>
             <h2 style={{ fontSize: 16, margin: 0 }}>Base resumes ({baseResumes.length})</h2>
-            <div style={{ display: "flex", gap: 8 }}>
+            <div className={overviewStyles.summaryActions}>
               <button onClick={() => setTailorContext({})}>Tailor resume for job</button>
               <button onClick={() => setShowCreateBaseResume(true)}>+ Create base resume</button>
             </div>
           </div>
-          <p className="muted" style={{ fontSize: 12, marginTop: -8, marginBottom: 12 }}>
-            Reusable, structured starting points built with the Falood CLI — not job-specific
-            exports. Use one of these as the base when tailoring an application later.
+          <p className="muted" style={{ fontSize: 12, marginTop: 8, marginBottom: 12 }}>
+            Structured resumes you can edit in Studio and reuse when tailoring job applications.
           </p>
           {baseResumesLoading ? (
             <p className="muted">Loading…</p>
@@ -1414,9 +1369,7 @@ export default function CandidateProfilePage() {
                 <button className="btn-primary" onClick={() => setShowCreateBaseResume(true)}>
                   + Create blank base resume
                 </button>
-                <Link href={`/candidates/${candidate.id}`} onClick={() => setActiveTab("Profile Overview")}>
-                  <button>Upload resume first</button>
-                </Link>
+                <button type="button" onClick={() => setActiveTab("Profile Overview")}>Upload resume first</button>
               </div>
             </div>
           ) : (
@@ -1489,6 +1442,7 @@ export default function CandidateProfilePage() {
               </table>
             </div>
           )}
+          </section>
         </div>
       )}
 
@@ -1562,7 +1516,7 @@ export default function CandidateProfilePage() {
                           <button
                             className="row-link"
                             style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}
-                            onClick={() => t.isAiGenerated ? openFaloodStudio("application_resume_version", t.id) : window.open(`/falood/studio/tailor/${t.id}`, "_blank")}
+                            onClick={() => t.isAiGenerated ? openFaloodStudio("application_resume_version", t.id) : openFaloodSavedApplicationStudio(t.id)}
                           >
                             Open in studio
                           </button>
@@ -1621,13 +1575,6 @@ export default function CandidateProfilePage() {
 
       {activeTab === "Applications" && (
         <>
-          <CandidateOptCountdownCard candidateId={candidate.id} candidateName={candidate.name} marginBottom={20} />
-          <CandidateTimezoneCard
-            candidateName={candidate.name}
-            timezone={candidate.timezone}
-            currentLocation={candidate.current_location}
-            marginBottom={20}
-          />
           <Suspense fallback={<div style={{ padding: 20, color: "var(--ink-soft)" }}>Loading dashboard...</div>}>
             <CandidateApplicationsDashboard candidateId={candidate.id} />
           </Suspense>
@@ -1637,6 +1584,7 @@ export default function CandidateProfilePage() {
       {showEdit && (
         <EditProfileModal
           candidate={candidate}
+          canEditCitizenship={isManager}
           onClose={() => setShowEdit(false)}
           onSaved={(updates) => {
             setShowEdit(false);
@@ -1738,72 +1686,6 @@ export default function CandidateProfilePage() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function ParsedResults({ parsed }: { parsed: any }) {
-  const skills = parsed?.skills ?? [];
-  const experience = parsed?.experience ?? [];
-  const education = parsed?.education ?? [];
-  const certifications = parsed?.certifications ?? [];
-
-  if (parsed?.parse_error || (!skills.length && !experience.length && !education.length && !certifications.length && !parsed?.name && !parsed?.email)) {
-    return (
-      <div>
-        {parsed?.parse_error ? (
-          <div style={{ padding: "8px 12px", borderRadius: 6, background: "rgba(211, 38, 30, 0.12)", fontSize: 13 }}>
-            <strong>Parsing failed:</strong> {parsed.parse_error}
-          </div>
-        ) : (
-          <p className="muted" style={{ fontSize: 14 }}>No structured data was extracted from this resume.</p>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
-      <div><label>Name</label><p className="muted">{parsed?.name || "—"}</p></div>
-      <div><label>Email</label><p className="muted">{parsed?.email || "—"}</p></div>
-      <div><label>Phone</label><p className="muted">{parsed?.phone || "—"}</p></div>
-      <div><label>Location</label><p className="muted">{parsed?.location || "—"}</p></div>
-      <div style={{ gridColumn: "1 / -1" }}>
-        <label>Skills</label>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
-          {skills.length ? skills.map((s: string) => <span key={s} className="badge">{s}</span>) : <span className="muted">—</span>}
-        </div>
-      </div>
-      <div style={{ gridColumn: "1 / -1" }}>
-        <label>Experience</label>
-        {experience.length ? (
-          <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
-            {experience.map((exp: any, i: number) => (
-              <li key={i} className="muted">{exp.company} — {exp.title}</li>
-            ))}
-          </ul>
-        ) : <p className="muted">—</p>}
-      </div>
-      <div style={{ gridColumn: "1 / -1" }}>
-        <label>Education</label>
-        {education.length ? (
-          <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
-            {education.map((edu: any, i: number) => (
-              <li key={i} className="muted">{edu.school} — {edu.degree}</li>
-            ))}
-          </ul>
-        ) : <p className="muted">—</p>}
-      </div>
-      <div style={{ gridColumn: "1 / -1" }}>
-        <label>Certifications</label>
-        {certifications.length ? (
-          <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
-            {certifications.map((cert: any, i: number) => (
-              <li key={i} className="muted">{cert.name || cert}</li>
-            ))}
-          </ul>
-        ) : <p className="muted">—</p>}
-      </div>
     </div>
   );
 }
@@ -1912,7 +1794,12 @@ function ApplicationComments({ applicationId, comments, onCommented }: { applica
   );
 }
 
-function EditProfileModal({ candidate, onClose, onSaved }: { candidate: CandidateDetail; onClose: () => void; onSaved: (updates: Partial<CandidateDetail>) => void }) {
+function EditProfileModal({ candidate, canEditCitizenship, onClose, onSaved }: {
+  candidate: CandidateDetail;
+  canEditCitizenship: boolean;
+  onClose: () => void;
+  onSaved: (updates: Partial<CandidateDetail>) => void;
+}) {
   const [name, setName] = useState(candidate.name ?? "");
   const [email, setEmail] = useState(candidate.email ?? "");
   const [phone, setPhone] = useState(candidate.phone ?? "");
@@ -1924,9 +1811,11 @@ function EditProfileModal({ candidate, onClose, onSaved }: { candidate: Candidat
   const [githubUrl, setGithubUrl] = useState(candidate.github_url ?? "");
   const [portfolioUrl, setPortfolioUrl] = useState(candidate.portfolio_url ?? "");
   const [visaStatus, setVisaStatus] = useState(candidate.visa_status ?? "");
+  const [citizenship, setCitizenship] = useState(() => readCitizenship(candidate));
   const [targetIndustries, setTargetIndustries] = useState(candidate.target_industries?.join(", ") ?? "");
   const [verifiedSkills, setVerifiedSkills] = useState(candidate.verified_skills?.join(", ") ?? "");
   const [currentLocation, setCurrentLocation] = useState(candidate.current_location ?? "");
+  const [timezoneChoice, setTimezoneChoice] = useState("");
   const [locationPreference, setLocationPreference] = useState(candidate.location_preference ?? "");
   const [workModePreference, setWorkModePreference] = useState(candidate.work_mode_preference ?? "");
   const [availableStartDate, setAvailableStartDate] = useState(candidate.available_start_date ?? "");
@@ -1956,9 +1845,11 @@ function EditProfileModal({ candidate, onClose, onSaved }: { candidate: Candidat
       github_url: githubUrl.trim() || null,
       portfolio_url: portfolioUrl.trim() || null,
       visa_status: visaStatus.trim() || null,
+      ...(canEditCitizenship && CANDIDATE_CITIZENSHIP_FIELDS.some((field) => citizenship[field] !== (candidate[field] ?? null))
+        ? citizenship : {}),
       target_industries: targetIndustries ? targetIndustries.split(",").map((s) => s.trim()).filter(Boolean) : null,
       verified_skills: verifiedSkills ? verifiedSkills.split(",").map((s) => s.trim()).filter(Boolean) : [],
-      current_location: currentLocation.trim() || null,
+      ...((currentLocation.trim() || null) !== candidate.current_location || !candidate.timezone || timezoneChoice ? { current_location: currentLocation.trim() || null, timezone_choice: timezoneChoice || undefined } : {}),
       location_preference: locationPreference.trim() || null,
       work_mode_preference: workModePreference.trim() || null,
       available_start_date: availableStartDate || null,
@@ -2012,18 +1903,7 @@ function EditProfileModal({ candidate, onClose, onSaved }: { candidate: Candidat
                 <label>Phone number</label>
                 <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. +1 (555) 010-2030" />
               </div>
-              <div className="field-group">
-                <label>Current location</label>
-                <input value={currentLocation} onChange={(e) => setCurrentLocation(e.target.value)} placeholder="e.g. Dallas, TX" />
-                {currentLocation.trim() && (() => {
-                  const { timezone } = deriveTimezoneFromLocation(currentLocation);
-                  return (
-                    <p style={{ margin: "4px 0 0", fontSize: 12, color: timezone ? "var(--accent)" : "var(--ink-soft)" }}>
-                      {timezone ? `Detected timezone: ${timezone}` : "Timezone not detected yet — use \"City, ST\" format"}
-                    </p>
-                  );
-                })()}
-              </div>
+              <CandidateLocationField value={currentLocation} onChange={setCurrentLocation} timezoneChoice={timezoneChoice} onTimezoneChoice={setTimezoneChoice} />
               <div className="field-group">
                 <label>Location preference</label>
                 <input value={locationPreference} onChange={(e) => setLocationPreference(e.target.value)} placeholder="e.g. Remote, NYC" />
@@ -2054,6 +1934,7 @@ function EditProfileModal({ candidate, onClose, onSaved }: { candidate: Candidat
                 <label>Visa status</label>
                 <input value={visaStatus} onChange={(e) => setVisaStatus(e.target.value)} placeholder="e.g. H1B, Green Card" />
               </div>
+              {canEditCitizenship && <CandidateCitizenshipField value={citizenship} onChange={setCitizenship} />}
               <div className="field-group">
                 <label>Work mode preference</label>
                 <input value={workModePreference} onChange={(e) => setWorkModePreference(e.target.value)} placeholder="e.g. Remote, Hybrid, Onsite" />
@@ -2162,7 +2043,7 @@ function AddVariantModal({ candidateId, onClose, onAdded }: { candidateId: strin
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>Add resume variant</h2>
+        <h2>Add resume file</h2>
         <div className="field-group">
           <label>Label</label>
           <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. OSP-tailored resume" />

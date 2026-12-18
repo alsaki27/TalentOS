@@ -4,6 +4,7 @@ import React, { useCallback, useState, useRef, useEffect, Suspense } from 'react
 import { ResumeProvider, useResume } from '@/components/falood/resumify/contexts/ResumeContext';
 import { ResumeForm } from '@/components/falood/resumify/components/form/ResumeForm';
 import { ResumePreview } from '@/components/falood/resumify/components/preview/ResumePreview';
+import { printStudioResume } from '@/components/falood/resumify/components/preview/resumePagination';
 import { AiSuggestions } from '@/components/falood/resumify/components/preview/AiSuggestions';
 import { Button } from '@/components/ui/button';
 import { AlertTriangle, ArrowLeft, Download, FileDown, Palette, Save, Settings, Sparkles, Upload } from 'lucide-react';
@@ -13,10 +14,13 @@ import { exportResumeAsJSON, importResumeFromJSON } from '@/components/falood/re
 import { generateResumePdfBlob, resumifyResumeDataToExportDocument, uploadResumeExport } from '@/lib/falood/clientExport';
 import { isResumeDataEffectivelyEmpty } from '@/lib/falood/resumeEmptyCheck';
 import { useStudioPersistence } from '@/components/falood/resumify/hooks/useStudioPersistence';
+import { normalizeImportedResumeData } from '@/components/falood/resumify/utils/importedResumeData';
+import { STUDIO_PAGE_FIT_CHANNEL } from '@/lib/falood/studioPageFit';
 import type { ResumeData } from '@/components/falood/resumify/types/resume';
 import type { ResumeVersion } from '@/components/falood/resumify/contexts/ResumeContext';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { safeStudioReturnPath } from '@/lib/falood/openStudio';
 
 interface TailorSnapshot {
     resumeData: ResumeData;
@@ -30,6 +34,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
     const searchParams = useSearchParams();
     const jobTitle = searchParams.get('jobTitle') || 'Untitled Position';
     const company = searchParams.get('company') || '';
+    const returnTo = safeStudioReturnPath(searchParams.get('returnTo'));
     const { state, dispatch } = useResume();
     const [isLoading, setIsLoading] = useState(true);
     const [isSavingVersion, setIsSavingVersion] = useState(false);
@@ -39,7 +44,58 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [candidateId, setCandidateId] = useState<string | null>(null);
+    const [sourceEmail, setSourceEmail] = useState<string | undefined>();
+    const [jobLocation, setJobLocation] = useState<string | null>(null);
+    const [jobLocationSyncEnabled, setJobLocationSyncEnabled] = useState(false);
+    const [jobLocationLookupError, setJobLocationLookupError] = useState<string | null>(null);
     const [archiveContext, setArchiveContext] = useState<{ applicationId: string; resumeVersionId: string } | null>(null);
+    const layoutRef = useRef<{ resumeData: ResumeData; pageUtilizations: number[] | null } | null>(null);
+    const recordPageLayout = useCallback((resumeData: ResumeData, pageUtilizations: number[] | null) => {
+        layoutRef.current = { resumeData, pageUtilizations };
+    }, []);
+
+    const resolveJobLocation = useCallback(async () => {
+        const res = await fetch(`/api/falood/applications/${encodeURIComponent(applicationId)}/job-location`, { method: 'POST' });
+        const json = await res.json().catch(() => ({}));
+        const location = typeof json?.data?.location === 'string' ? json.data.location.trim() : '';
+        if (!res.ok || !json?.success || !location) {
+            throw new Error(typeof json?.error === 'string' ? json.error : 'TalentOS could not verify a location from the job links. No resume changes were made.');
+        }
+        setJobLocation(location);
+        setJobLocationLookupError(null);
+        return location;
+    }, [applicationId]);
+
+    const pageUtilizationsFor = (resumeData: ResumeData) => {
+        const layout = layoutRef.current;
+        return layout?.resumeData === resumeData ? layout.pageUtilizations : null;
+    };
+
+    const saveBody = (snapshot: TailorSnapshot, versions?: ResumeVersion[], prepareApprovalPdf?: boolean) => JSON.stringify({
+        jobDescription: snapshot.jobDescription,
+        companyName: company || null,
+        resumeData: snapshot.resumeData,
+        chatHistory: snapshot.chatHistory,
+        pageUtilizations: pageUtilizationsFor(snapshot.resumeData),
+        prepareApprovalPdf,
+        versions,
+    });
+
+    const saveSnapshot = async (snapshot: TailorSnapshot, versions?: ResumeVersion[], prepareApprovalPdf?: boolean) => {
+        if (!pageUtilizationsFor(snapshot.resumeData)) await document.fonts.ready;
+        const res = await fetch(`/api/falood/applications?id=${applicationId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: saveBody(snapshot, versions, prepareApprovalPdf),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (res.ok && json?.success && json.data?.resumeVersionId && typeof BroadcastChannel !== 'undefined') {
+            const channel = new BroadcastChannel(STUDIO_PAGE_FIT_CHANNEL);
+            channel.postMessage(json.data.resumeVersionId);
+            channel.close();
+        }
+        return { ok: res.ok && !!json?.success, error: json?.error };
+    };
 
     const showToast = (msg: string) => {
         setToastMsg(msg);
@@ -50,27 +106,9 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
         enabled: true,
         snapshot: { resumeData: state.resumeData, chatHistory: state.chatHistory, jobDescription: state.jobDescription, versions: state.versions },
         getResumeData: (snapshot) => snapshot.resumeData,
-        save: async (snapshot) => {
-            const res = await fetch(`/api/falood/applications?id=${applicationId}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    jobDescription: snapshot.jobDescription,
-                    companyName: company || null,
-                    resumeData: snapshot.resumeData,
-                    chatHistory: snapshot.chatHistory,
-                }),
-            });
-            const json = await res.json().catch(() => ({}));
-            return res.ok && !!json?.success;
-        },
+        save: async (snapshot, { force }) => (await saveSnapshot(snapshot, undefined, force).catch(() => ({ ok: false }))).ok,
         flush: (snapshot) => {
-            const body = JSON.stringify({
-                jobDescription: snapshot.jobDescription,
-                companyName: company || null,
-                resumeData: snapshot.resumeData,
-                chatHistory: snapshot.chatHistory,
-            });
+            const body = saveBody(snapshot);
             // Browsers cap in-flight keepalive bodies at 64KB total and reject
             // anything over it outright. Use keepalive only when it fits;
             // otherwise a plain fetch (still completes on in-app navigation,
@@ -90,6 +128,10 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
     const load = useCallback(async () => {
                 setIsLoading(true);
                 setLoadError(null);
+                setJobLocation(null);
+                setSourceEmail(undefined);
+                setJobLocationSyncEnabled(false);
+                setJobLocationLookupError(null);
             try {
                 const res = await fetch(`/api/falood/applications?id=${applicationId}`);
                 const json = await res.json();
@@ -107,7 +149,8 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
                     throw new Error('The server returned no resume content for this session.');
                 }
                 {
-                    dispatch({ type: 'IMPORT_RESUME_DATA', payload: json.data.resumeData });
+                    const loadedResume = normalizeImportedResumeData(json.data.resumeData);
+                    dispatch({ type: 'IMPORT_RESUME_DATA', payload: loadedResume });
                     dispatch({ type: 'SET_JOB_DESCRIPTION', payload: json.data.jobDescription || '' });
                     // candidateId may also be embedded in a legacy "meta-candidate"
                     // chatHistory entry (how this was stashed before candidate_id
@@ -116,6 +159,10 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
                         ? json.data.chatHistory.find((m: any) => m?.id === 'meta-candidate')?.candidateId
                         : null;
                     setCandidateId(json.data.candidateId || legacyCandidateId || null);
+                    setSourceEmail(typeof json.data.sourceEmail === 'string' ? json.data.sourceEmail : undefined);
+                    setJobLocation(typeof json.data.jobLocation === 'string' ? json.data.jobLocation : null);
+                    setJobLocationSyncEnabled(json.data.jobLocationSyncEnabled === true);
+                    setJobLocationLookupError(typeof json.data.jobLocationLookupError === 'string' ? json.data.jobLocationLookupError : null);
                     setArchiveContext(json.data.archiveContext || null);
 
                     // Pre-seed the chat with a system message about the job
@@ -132,7 +179,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
                     dispatch({ type: 'SET_VERSIONS', payload: loadedVersions });
 
                     studio.markLoaded({
-                        resumeData: json.data.resumeData,
+                        resumeData: loadedResume,
                         chatHistory: seededHistory,
                         jobDescription: json.data.jobDescription || '',
                         versions: loadedVersions,
@@ -163,7 +210,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
     }, [applicationId]);
 
     const handleSave = async () => {
-        const ok = await studio.persist();
+        const ok = await studio.persist({ force: true });
         if (ok) {
             showToast('Tailored resume saved!');
         } else if (studio.lastBlockReason === 'not_loaded') {
@@ -176,12 +223,6 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
     };
 
     const handleSaveVersion = async () => {
-        // Same guard shouldPersistResumeSnapshot encodes for the shared
-        // studio hook, applied directly here since this is its own
-        // independent PATCH (including overwriting `versions`, which the
-        // hook's regular save/flush deliberately never sends - see the save/
-        // flush functions above) and so needs its own check rather than
-        // relying on the hook's guard, which only wraps its own persist().
         if (!studio.hasLoadedInitialData) {
             showToast('Still loading this resume - please wait a moment and try again.');
             return;
@@ -208,23 +249,21 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
             chatHistory: state.chatHistory,
         };
         const updatedVersions = [newVersion, ...(state.versions || [])];
-        dispatch({ type: 'SET_VERSIONS', payload: updatedVersions });
-
         setIsSavingVersion(true);
         try {
-            const saveRes = await fetch(`/api/falood/applications?id=${applicationId}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    versions: updatedVersions,
-                    resumeData: state.resumeData,
-                    chatHistory: state.chatHistory,
-                    jobDescription: state.jobDescription,
-                    companyName: company || null,
-                }),
+            let saveError: string | undefined;
+            const saved = await studio.persist({
+                versionSave: {
+                    snapshot: { resumeData: state.resumeData, chatHistory: state.chatHistory, jobDescription: state.jobDescription, versions: updatedVersions },
+                    save: async (snapshot) => {
+                        const result = await saveSnapshot(snapshot, snapshot.versions);
+                        saveError = result.error;
+                        return result.ok;
+                    },
+                },
             });
-            const saveJson = await saveRes.json().catch(() => ({}));
-            if (!saveRes.ok || !saveJson?.success) throw new Error(saveJson?.error || 'Failed to save version');
+            if (!saved) throw new Error(saveError || 'Failed to save version');
+            dispatch({ type: 'SET_VERSIONS', payload: updatedVersions });
 
             if (archiveContext) {
                 const pdfBlob = await generateResumePdfBlob(resumifyResumeDataToExportDocument(state.resumeData));
@@ -240,16 +279,6 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
             } else {
                 showToast(`Saved version: ${versionName} (no linked application archive)`);
             }
-            // Fast-forward the shared hook's notion of "last known saved
-            // snapshot" to include the versions this just persisted out of
-            // band, so the regular autosave/exit-flush paths don't treat the
-            // version bump alone as still-dirty content to re-send.
-            studio.markLoaded({
-                resumeData: state.resumeData,
-                chatHistory: state.chatHistory,
-                jobDescription: state.jobDescription,
-                versions: updatedVersions,
-            });
         } catch (error) {
             showToast(error instanceof Error ? error.message : 'Failed to save version');
         } finally {
@@ -257,7 +286,9 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
         }
     };
 
-    const handleDownloadPDF = () => window.print();
+    const handleDownloadPDF = async () => {
+        if (!(await printStudioResume())) showToast('The resume preview is still loading. Try again in a moment.');
+    };
 
     const handleExportJSON = () => {
         const success = exportResumeAsJSON(state.resumeData);
@@ -272,6 +303,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
 
         try {
             const resumeData = await importResumeFromJSON(file);
+            if (sourceEmail !== undefined) resumeData.personalInfo.email = sourceEmail;
             dispatch({ type: 'IMPORT_RESUME_DATA', payload: resumeData });
             showToast('Resume imported.');
         } catch {
@@ -300,7 +332,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
                 </div>
                 <div className="flex gap-2">
                     <Button size="sm" onClick={() => void load()}>Retry</Button>
-                    <Link href="/falood"><Button size="sm" variant="outline">Back to Falood</Button></Link>
+                    <Link href={returnTo}><Button size="sm" variant="outline">Back to previous page</Button></Link>
                 </div>
             </div>
         );
@@ -326,7 +358,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
                 {/* Header */}
                 <div className="print:hidden" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <Link href="/falood" style={{ color: 'inherit' }}>
+                        <Link href={returnTo} style={{ color: 'inherit' }}>
                             <ArrowLeft size={20} />
                         </Link>
                         <div>
@@ -389,11 +421,11 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
                             "w-full xl:w-[520px] bg-white dark:bg-[var(--card)] rounded-xl shadow-lg overflow-hidden flex flex-col print:hidden",
                             "xl:flex"
                         )} style={{ height: 780, flexShrink: 0 }}>
-                            <div style={{ borderBottom: '1px solid var(--border, #e5e7eb)', flexShrink: 0 }}>
+                            <div className="studio-panel-tabs" style={{ borderBottom: '1px solid var(--border, #e5e7eb)', flexShrink: 0 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', gap: 8 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                                         <Button
-                                            variant={activePanel === 'form' ? 'default' : 'ghost'}
+                                            aria-pressed={activePanel === 'form'} variant={activePanel === 'form' ? 'default' : 'ghost'}
                                             size="sm"
                                             onClick={() => setActivePanel('form')}
                                             style={{ borderRadius: 8 }}
@@ -401,7 +433,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
                                             Content
                                         </Button>
                                         <Button
-                                            variant={activePanel === 'customize' ? 'default' : 'ghost'}
+                                            aria-pressed={activePanel === 'customize'} variant={activePanel === 'customize' ? 'default' : 'ghost'}
                                             size="sm"
                                             onClick={() => setActivePanel('customize')}
                                             style={{ borderRadius: 8 }}
@@ -410,7 +442,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
                                             Customize
                                         </Button>
                                         <Button
-                                            variant={activePanel === 'settings' ? 'default' : 'ghost'}
+                                            aria-pressed={activePanel === 'settings'} variant={activePanel === 'settings' ? 'default' : 'ghost'}
                                             size="sm"
                                             onClick={() => setActivePanel('settings')}
                                             style={{ borderRadius: 8 }}
@@ -432,7 +464,15 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
                                 </div>
                             </div>
                             <div style={{ flex: 1, overflow: 'hidden' }}>
-                                <ResumeForm activePanel={activePanel} />
+                                <ResumeForm
+                                    activePanel={activePanel}
+                                    jobLocation={jobLocation}
+                                    sourceEmailLocked={sourceEmail !== undefined}
+                                    jobLocationSyncEnabled={jobLocationSyncEnabled}
+                                    jobLocationLookupError={jobLocationLookupError}
+                                    resolveJobLocation={resolveJobLocation}
+                                    saveStatus={studio.saveStatus}
+                                />
                             </div>
                         </div>
                     )}
@@ -445,7 +485,7 @@ const TailorContent: React.FC<{ applicationId: string }> = ({ applicationId }) =
                             style={{ flex: 1, overflow: 'hidden', background: 'var(--bg-secondary, #f9fafb)' }}
                             className="print:overflow-visible print:bg-white"
                         >
-                            <ResumePreview />
+                            <ResumePreview onPageLayoutChange={recordPageLayout} />
                         </div>
                     </div>
 

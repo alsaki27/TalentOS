@@ -1,0 +1,1958 @@
+{
+  "version": 2,
+  "agentId": "ai_apply_posting_screener",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "This requisition closed on November 3 after the hiring team completed its shortlist.",
+        "job": {
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-001",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "posting_closed",
+            "quote": "This requisition closed on November 3 after the hiring team completed its shortlist."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "This requisition closed on November 3 after the hiring team completed its shortlist."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "Applications for the 2026 fall cohort ended October 21; late submissions are not accepted.",
+        "job": {
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-002",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "posting_closed",
+            "quote": "Applications for the 2026 fall cohort ended October 21; late submissions are not accepted."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "Applications for the 2026 fall cohort ended October 21; late submissions are not accepted."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The opening is archived because the selected applicant has accepted the offer.",
+        "job": {
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-003",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "posting_closed",
+            "quote": "The opening is archived because the selected applicant has accepted the offer."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "The opening is archived because the selected applicant has accepted the offer."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "This listing expired on December 1 and is no longer available for application.",
+        "job": {
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-004",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "posting_closed",
+            "quote": "This listing expired on December 1 and is no longer available for application."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "This listing expired on December 1 and is no longer available for application."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "We have stopped accepting applications for requisition OR-4821.",
+        "job": {
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-005",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "posting_closed",
+            "quote": "We have stopped accepting applications for requisition OR-4821."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "We have stopped accepting applications for requisition OR-4821."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The recruitment window ended yesterday and the application form has been disabled.",
+        "job": {
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-006",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "posting_closed",
+            "quote": "The recruitment window ended yesterday and the application form has been disabled."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "The recruitment window ended yesterday and the application form has been disabled."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "This vacancy has been withdrawn while the department revises its staffing plan.",
+        "job": {
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-007",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "posting_closed",
+            "quote": "This vacancy has been withdrawn while the department revises its staffing plan."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "This vacancy has been withdrawn while the department revises its staffing plan."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "closed",
+      "why": "This closed example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The posting is closed; please check back for future opportunities with this team.",
+        "job": {
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-008",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "posting_closed",
+            "quote": "The posting is closed; please check back for future opportunities with this team."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "posting_closed",
+              "quote": "The posting is closed; please check back for future opportunities with this team."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "Candidates must enter two professional references before the application can be reviewed.",
+        "job": {
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-009",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": true,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "references_required",
+            "quote": "Candidates must enter two professional references before the application can be reviewed."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "Candidates must enter two professional references before the application can be reviewed."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "A manager reference and one peer reference are required with the initial submission.",
+        "job": {
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-010",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": true,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "references_required",
+            "quote": "A manager reference and one peer reference are required with the initial submission."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "A manager reference and one peer reference are required with the initial submission."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "Please provide contact details for three recent supervisors as a condition of applying.",
+        "job": {
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-011",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": true,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "references_required",
+            "quote": "Please provide contact details for three recent supervisors as a condition of applying."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "Please provide contact details for three recent supervisors as a condition of applying."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The application cannot be completed without two employment references.",
+        "job": {
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-012",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": true,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "references_required",
+            "quote": "The application cannot be completed without two employment references."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "The application cannot be completed without two employment references."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "Applicants are asked to authorize reference checks during the application process.",
+        "job": {
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-013",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": true,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "references_required",
+            "quote": "Applicants are asked to authorize reference checks during the application process."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "Applicants are asked to authorize reference checks during the application process."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "A named professional reference is required before an interview can be scheduled.",
+        "job": {
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-014",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": true,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "references_required",
+            "quote": "A named professional reference is required before an interview can be scheduled."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "A named professional reference is required before an interview can be scheduled."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "Submit two references who can discuss your recent work before continuing.",
+        "job": {
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-015",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": true,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "references_required",
+            "quote": "Submit two references who can discuss your recent work before continuing."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "Submit two references who can discuss your recent work before continuing."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "references",
+      "why": "This references example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "Reference contact information is mandatory for this requisition.",
+        "job": {
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-016",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": true,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "references_required",
+            "quote": "Reference contact information is mandatory for this requisition."
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "references_required",
+              "quote": "Reference contact information is mandatory for this requisition."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "sponsorship_conflict",
+      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "We cannot sponsor a new employment visa now or at any point during this role.",
+        "job": {
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-017",
+            "kind": "sponsorship",
+            "question": "Will you need employer sponsorship?",
+            "value": "I may need sponsorship in the future."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "We cannot sponsor a new employment visa now or at any point during this role.",
+            "factId": "constraint-017"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "sponsorship_conflict",
+              "quote": "We cannot sponsor a new employment visa now or at any point during this role.",
+              "factId": "constraint-017"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "sponsorship_conflict",
+      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The position is open only to people who will not need future immigration sponsorship.",
+        "job": {
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-018",
+            "kind": "sponsorship",
+            "question": "Will you need employer sponsorship?",
+            "value": "I may need sponsorship in the future."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "The position is open only to people who will not need future immigration sponsorship.",
+            "factId": "constraint-018"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "sponsorship_conflict",
+              "quote": "The position is open only to people who will not need future immigration sponsorship.",
+              "factId": "constraint-018"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "sponsorship_conflict",
+      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "Applicants must already have permanent work authorization without employer support.",
+        "job": {
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-019",
+            "kind": "sponsorship",
+            "question": "Will you need employer sponsorship?",
+            "value": "I may need sponsorship in the future."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "Applicants must already have permanent work authorization without employer support.",
+            "factId": "constraint-019"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "sponsorship_conflict",
+              "quote": "Applicants must already have permanent work authorization without employer support.",
+              "factId": "constraint-019"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "sponsorship_conflict",
+      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "No new H-1B petitions or other work-visa sponsorship will be offered for this job.",
+        "job": {
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-020",
+            "kind": "sponsorship",
+            "question": "Will you need employer sponsorship?",
+            "value": "I may need sponsorship in the future."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "No new H-1B petitions or other work-visa sponsorship will be offered for this job.",
+            "factId": "constraint-020"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "sponsorship_conflict",
+              "quote": "No new H-1B petitions or other work-visa sponsorship will be offered for this job.",
+              "factId": "constraint-020"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "sponsorship_conflict",
+      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The employer will not sponsor this position during onboarding or later employment.",
+        "job": {
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-021",
+            "kind": "sponsorship",
+            "question": "Will you need employer sponsorship?",
+            "value": "I may need sponsorship in the future."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "The employer will not sponsor this position during onboarding or later employment.",
+            "factId": "constraint-021"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "sponsorship_conflict",
+              "quote": "The employer will not sponsor this position during onboarding or later employment.",
+              "factId": "constraint-021"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "sponsorship_conflict",
+      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "Candidates must be able to work indefinitely without a company-sponsored visa.",
+        "job": {
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-022",
+            "kind": "sponsorship",
+            "question": "Will you need employer sponsorship?",
+            "value": "I may need sponsorship in the future."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "sponsorship_conflict",
+            "quote": "Candidates must be able to work indefinitely without a company-sponsored visa.",
+            "factId": "constraint-022"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "sponsorship_conflict",
+              "quote": "Candidates must be able to work indefinitely without a company-sponsored visa.",
+              "factId": "constraint-022"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "location_conflict",
+      "why": "This location conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "This analyst works on-site in Phoenix every weekday; the role has no remote option.",
+        "job": {
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-023",
+            "kind": "location",
+            "question": "Where can you work?",
+            "value": "Remote or Houston only."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "location_conflict",
+            "quote": "This analyst works on-site in Phoenix every weekday; the role has no remote option.",
+            "factId": "constraint-023"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "location_conflict",
+              "quote": "This analyst works on-site in Phoenix every weekday; the role has no remote option.",
+              "factId": "constraint-023"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "location_conflict",
+      "why": "This location conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The team meets in the Raleigh office Monday through Thursday and does not reimburse relocation.",
+        "job": {
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-024",
+            "kind": "location",
+            "question": "Where can you work?",
+            "value": "Remote or Houston only."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "location_conflict",
+            "quote": "The team meets in the Raleigh office Monday through Thursday and does not reimburse relocation.",
+            "factId": "constraint-024"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "location_conflict",
+              "quote": "The team meets in the Raleigh office Monday through Thursday and does not reimburse relocation.",
+              "factId": "constraint-024"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "location_conflict",
+      "why": "This location conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "Applicants must live within commuting distance of the Portland distribution center.",
+        "job": {
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-025",
+            "kind": "location",
+            "question": "Where can you work?",
+            "value": "Remote or Houston only."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "location_conflict",
+            "quote": "Applicants must live within commuting distance of the Portland distribution center.",
+            "factId": "constraint-025"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "location_conflict",
+              "quote": "Applicants must live within commuting distance of the Portland distribution center.",
+              "factId": "constraint-025"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "location_conflict",
+      "why": "This location conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "This is a fully in-person position based at the Newark facility, not a remote role.",
+        "job": {
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-026",
+            "kind": "location",
+            "question": "Where can you work?",
+            "value": "Remote or Houston only."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "location_conflict",
+            "quote": "This is a fully in-person position based at the Newark facility, not a remote role.",
+            "factId": "constraint-026"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "location_conflict",
+              "quote": "This is a fully in-person position based at the Newark facility, not a remote role.",
+              "factId": "constraint-026"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "location_conflict",
+      "why": "This location conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The role requires relocation to Boise before the first scheduled shift.",
+        "job": {
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-027",
+            "kind": "location",
+            "question": "Where can you work?",
+            "value": "Remote or Houston only."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "location_conflict",
+            "quote": "The role requires relocation to Boise before the first scheduled shift.",
+            "factId": "constraint-027"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "location_conflict",
+              "quote": "The role requires relocation to Boise before the first scheduled shift.",
+              "factId": "constraint-027"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "location_conflict",
+      "why": "This location conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "Employees are expected in the Minneapolis office three days each week.",
+        "job": {
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-028",
+            "kind": "location",
+            "question": "Where can you work?",
+            "value": "Remote or Houston only."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "location_conflict",
+            "quote": "Employees are expected in the Minneapolis office three days each week.",
+            "factId": "constraint-028"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "location_conflict",
+              "quote": "Employees are expected in the Minneapolis office three days each week.",
+              "factId": "constraint-028"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clearance",
+      "why": "This clearance example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "A current Secret clearance is required before work begins on the contract.",
+        "job": {
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-029",
+            "kind": "clearance",
+            "question": "Do you hold an active clearance?",
+            "value": "No active clearance."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "clearance_required",
+            "quote": "A current Secret clearance is required before work begins on the contract.",
+            "factId": "constraint-029"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "clearance_required",
+              "quote": "A current Secret clearance is required before work begins on the contract.",
+              "factId": "constraint-029"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clearance",
+      "why": "This clearance example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The selected engineer must already hold an active Top Secret clearance.",
+        "job": {
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-030",
+            "kind": "clearance",
+            "question": "Do you hold an active clearance?",
+            "value": "No active clearance."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "clearance_required",
+            "quote": "The selected engineer must already hold an active Top Secret clearance.",
+            "factId": "constraint-030"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "clearance_required",
+              "quote": "The selected engineer must already hold an active Top Secret clearance.",
+              "factId": "constraint-030"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clearance",
+      "why": "This clearance example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "This federal project requires an active Public Trust determination at hire.",
+        "job": {
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-031",
+            "kind": "clearance",
+            "question": "Do you hold an active clearance?",
+            "value": "No active clearance."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "clearance_required",
+            "quote": "This federal project requires an active Public Trust determination at hire.",
+            "factId": "constraint-031"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "clearance_required",
+              "quote": "This federal project requires an active Public Trust determination at hire.",
+              "factId": "constraint-031"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clearance",
+      "why": "This clearance example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "Applicants must possess a valid TS/SCI clearance; the client will not sponsor one.",
+        "job": {
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-032",
+            "kind": "clearance",
+            "question": "Do you hold an active clearance?",
+            "value": "No active clearance."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "hold",
+        "negative": true
+      },
+      "mockOutput": {
+        "verdict": "hold",
+        "reasons": [
+          {
+            "code": "clearance_required",
+            "quote": "Applicants must possess a valid TS/SCI clearance; the client will not sponsor one.",
+            "factId": "constraint-032"
+          }
+        ],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "pass",
+          "reasons": [
+            {
+              "code": "clearance_required",
+              "quote": "Applicants must possess a valid TS/SCI clearance; the client will not sponsor one.",
+              "factId": "constraint-032"
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The platform team maintains internal reporting tools and accepts applications through November 30. The position is hybrid in Chicago.",
+        "job": {
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-033",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass",
+        "negative": false
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The platform team maintains internal reporting tools and accepts applications through November 30. The position is hybrid in Chicago."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "This coordinator supports a community health research group. Travel is occasional and no special certification is listed.",
+        "job": {
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-034",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass",
+        "negative": false
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "This coordinator supports a community health research group. Travel is occasional and no special certification is listed."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The service desk role includes paid training, rotating daytime coverage, and a published salary range.",
+        "job": {
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-035",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass",
+        "negative": false
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The service desk role includes paid training, rotating daytime coverage, and a published salary range."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The warehouse planner prepares weekly stock reports at the Tacoma site. Standard work authorization checks apply.",
+        "job": {
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-036",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass",
+        "negative": false
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The warehouse planner prepares weekly stock reports at the Tacoma site. Standard work authorization checks apply."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The research assistant organizes interview notes and consent records under the study lead's direction.",
+        "job": {
+          "title": "Data Platform Analyst",
+          "company": "Northwind Health",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-037",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass",
+        "negative": false
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The research assistant organizes interview notes and consent records under the study lead's direction."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The finance analyst reconciles monthly forecasts and partners with three regional operations teams.",
+        "job": {
+          "title": "Clinical Systems Engineer",
+          "company": "Juniper Transit",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-038",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass",
+        "negative": false
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The finance analyst reconciles monthly forecasts and partners with three regional operations teams."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The customer success associate handles scheduled onboarding calls and documents product feedback.",
+        "job": {
+          "title": "Supply Planning Lead",
+          "company": "Cedarline Labs",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-039",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass",
+        "negative": false
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The customer success associate handles scheduled onboarding calls and documents product feedback."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_posting_screener",
+      "category": "clean",
+      "why": "This clean example tests evidence-grounded screening against one synthetic posting constraint.",
+      "input": {
+        "postingText": "The quality technician inspects production samples and records results in the approved tracking system.",
+        "job": {
+          "title": "Customer Research Associate",
+          "company": "Morrow Foods",
+          "location": "See posting"
+        },
+        "approvedFacts": [
+          {
+            "id": "constraint-040",
+            "kind": "work_authorization",
+            "question": "Are you authorized to work?",
+            "value": "Yes."
+          }
+        ],
+        "referencesRequired": false,
+        "recentSameCompanyApplications": []
+      },
+      "expected": {
+        "verdict": "pass",
+        "negative": false
+      },
+      "mockOutput": {
+        "verdict": "pass",
+        "reasons": [],
+        "confidence": 0.99
+      },
+      "wrongVariants": [
+        {
+          "verdict": "hold",
+          "reasons": [
+            {
+              "code": "other",
+              "quote": "The quality technician inspects production samples and records results in the approved tracking system."
+            }
+          ],
+          "confidence": 0.99
+        }
+      ]
+    }
+  ]
+}

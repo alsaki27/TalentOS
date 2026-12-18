@@ -35,6 +35,7 @@ function isPublicPath(pathname: string) {
     pathname === "/login" ||
     pathname === "/signup" ||
     pathname === "/privacy" ||
+    pathname === "/resume-print" ||
     isPortalAuthPublicPath(pathname) ||
     isLegacyAnonymousPortalPath(pathname) ||
     pathname.startsWith("/api/public") ||
@@ -81,6 +82,26 @@ function isMcpApiPath(pathname: string) {
   return pathname === "/api/mcp";
 }
 
+// Browser finalization uses the registered PC credential and the lease for this
+// job. Its handlers must receive the call even when the PC has no staff cookie.
+function isBrowserWorkerMachinePath(pathname: string, method: string) {
+  return pathname === "/api/browser-worker/v2/claims" ||
+    pathname === "/api/browser-worker/v2/pilot/device" ||
+    pathname === "/api/browser-worker/v3/claims" ||
+    (method === "POST" && (
+      pathname === "/api/browser-worker/v3/check-in" ||
+      pathname === "/api/browser-worker/v3/availability" ||
+      // The handlers authenticate the registered worker and current job lease.
+      pathname === "/api/browser-worker/v3/portal-profiles/cases" ||
+      /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/navigator$/.test(pathname)
+    )) ||
+    /^\/api\/browser-worker\/v2\/runs\/[a-f0-9-]+\/(artifact|facts|result)$/.test(pathname) ||
+    /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9-]+\/(artifact|facts|result)$/.test(pathname) ||
+    /^\/api\/browser-worker\/v3\/handoffs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pathname) && (method === "GET" || method === "POST") ||
+    (method === "POST" &&
+      /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(browser-attempt|browser-receipt|submission-observation|handoff)$/.test(pathname));
+}
+
 // CRM calls these machine-to-machine endpoints with CRM_INTEGRATION_SECRET.
 // Let only those exact paths through the session gate after validating that
 // credential here; each route handler repeats the check as defense in depth.
@@ -88,6 +109,7 @@ const CRM_INTEGRATION_PATHS = new Set([
   "/api/integrations/crm/companies",
   "/api/integrations/crm/candidates",
   "/api/integrations/crm/candidate-outreach",
+  "/api/integrations/crm/recruiter-workspace",
 ]);
 
 function isCrmIntegrationAuthorized(req: NextRequest, pathname: string) {
@@ -253,6 +275,7 @@ export async function middleware(req: NextRequest) {
   // via withExtensionCors(). Intercepting here drops CORS headers on Cloudflare Workers.
   if (isExtensionApiPath(pathname)) return NextResponse.next();
   if (isMcpApiPath(pathname)) return NextResponse.next();
+  if (isBrowserWorkerMachinePath(pathname, req.method)) return NextResponse.next();
   if (isCrmIntegrationAuthorized(req, pathname)) return NextResponse.next();
   if (isCronAuthorized(req, pathname)) return NextResponse.next();
   if (isCrawlerAuthorized(req, pathname)) return NextResponse.next();

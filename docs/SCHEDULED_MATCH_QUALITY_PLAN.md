@@ -26,7 +26,7 @@ For example: a junior OSP/CAD resume and a role requiring five years of GIS admi
 - `src/lib/scheduledMatchQuality.ts`: pure admission rules, input quality and quote/mandatory-clause validation.
 - `candidateJobScoring.ts`: scoped precision prompt/schema/parser, full bounded inputs, source hashes; legacy manual scoring remains available.
 - `scheduledCandidateLoggingService.ts`: approved-only opt-in loading, publisher freshness, deterministic holds, precision admission and candidate-scoped dedup.
-- `134_scheduled_match_quality.sql`: additive JSON evidence columns and default-off candidate rules. It does not alter existing selections or remove jobs, queue items or applications.
+- `197_scheduled_match_quality.sql`: additive JSON evidence columns and default-off candidate rules. It does not alter existing selections or remove jobs, queue items or applications.
 - Review API/UI: structured evidence display. Review service: matching policy on scheduled retries, candidate-scoped duplicate check, stale-resume detection.
 
 ## Live evidence and calibration before activation
@@ -52,7 +52,7 @@ If a live model repeatedly fabricates or omits evidence, keep suggestions disabl
 ## Deployment and rollback
 
 1. Review this PR and run the included typecheck and focused regression suite.
-2. Apply migration 134 before deploying code that selects/writes `match_quality`.
+2. Apply migration 197 before deploying code that selects/writes `match_quality`.
 3. Review existing candidate selections and approve the resume lanes/profile constraints. Missing rules remain off; the migration does not silently disable saved rules.
 4. Run the labeled replay and inspect missing publisher dates, description failures and unresolved eligibility flags. Repair source/profile data instead of weakening gates to restore volume.
 5. Pilot a small explicitly enabled candidate group. Inspect every admitted suggestion initially and track Green/Gray/Red/Data Hold counts. Keep the human approval gate in use.

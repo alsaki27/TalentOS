@@ -1,12 +1,14 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
   Briefcase,
+  ChevronDown,
   Code2,
   MoreHorizontal,
+  Search,
   Shield,
   Trash2,
   Users,
@@ -21,13 +23,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "../../lib/utils";
+import { isAssignableTeamRole, TEAM_ROLE_DEFINITIONS, TEAM_ROLE_KEYS } from "@/lib/auth-edge";
+import { matchesTeamMemberFilters, type TeamRoleGroupFilter, type TeamStatusFilter } from "@/lib/teamMemberFilters";
+import styles from "./team.module.css";
 
 interface TeamMember {
   user_id: string;
   display_name: string;
   email: string | null;
   role: string;
+  role_key?: string;
+  role_label?: string;
   is_active: boolean;
 }
 
@@ -38,11 +46,14 @@ interface MeResponse {
   };
 }
 
-const roleOptions = [
-  { value: "admin", label: "Admin", icon: Shield },
-  { value: "manager", label: "Manager", icon: Briefcase },
-  { value: "application_engineer", label: "Application Engineer", icon: Code2 },
-];
+const roleOptions = TEAM_ROLE_KEYS.map((value) => {
+  const definition = TEAM_ROLE_DEFINITIONS[value];
+  const icon = definition.accessRole === "admin" ? Shield : definition.accessRole === "manager" ? Briefcase : Code2;
+  return { value, label: definition.label, icon };
+});
+
+const REPEATED_TAP_WINDOW_MS = 500;
+const assignableRoleOptions = roleOptions.filter(option => isAssignableTeamRole(option.value));
 
 function roleLabel(role: string) {
   return roleOptions.find((r) => r.value === role)?.label || role;
@@ -51,6 +62,12 @@ function roleLabel(role: string) {
 function roleIcon(role: string) {
   const Icon = roleOptions.find((r) => r.value === role)?.icon || Users;
   return Icon;
+}
+
+function roleRank(role: string) {
+  if (role === "admin") return 0;
+  if (["manager", "co_manager", "application_engineer_manager_reviewer"].includes(role)) return 1;
+  return 2;
 }
 
 function initials(name: string) {
@@ -70,7 +87,7 @@ export default function TeamPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState("application_engineer");
+  const [role, setRole] = useState("");
   const [formError, setFormError] = useState("");
   const [formSaving, setFormSaving] = useState(false);
   const [actionId, setActionId] = useState("");
@@ -79,7 +96,14 @@ export default function TeamPage() {
   const [deleteError, setDeleteError] = useState("");
   const [deleteSaving, setDeleteSaving] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const lastMenuOpen = useRef<{ memberId: string; time: number } | null>(null);
+  const [pendingRole, setPendingRole] = useState<{ member: TeamMember; newRole: string } | null>(null);
+  const [roleError, setRoleError] = useState("");
+  const roleTrigger = useRef<HTMLButtonElement | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const [search, setSearch] = useState("");
+  const [roleGroup, setRoleGroup] = useState<TeamRoleGroupFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<TeamStatusFilter>("all");
 
   useEffect(() => {
     load();
@@ -87,6 +111,21 @@ export default function TeamPage() {
 
   function isValidEmail(email: string) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  }
+
+  function toggleMemberMenu(event: MouseEvent<HTMLButtonElement>, memberId: string) {
+    if (event.ctrlKey) return;
+    if (openMenuId === memberId) {
+      const previous = lastMenuOpen.current;
+      // Touch browsers can report two single clicks for one double tap.
+      const repeatedTap = event.detail > 0 && previous?.memberId === memberId
+        && event.timeStamp - previous.time < REPEATED_TAP_WINDOW_MS;
+      if (event.detail > 1 || repeatedTap) return;
+      setOpenMenuId(null);
+    } else {
+      lastMenuOpen.current = { memberId, time: event.timeStamp };
+      setOpenMenuId(memberId);
+    }
   }
 
   async function load() {
@@ -112,15 +151,16 @@ export default function TeamPage() {
     }
   }
 
-  const sortedMembers = useMemo(
-    () =>
-      [...members].sort((a, b) => {
-        const aRank = a.role === "admin" ? 0 : a.role === "manager" ? 1 : 2;
-        const bRank = b.role === "admin" ? 0 : b.role === "manager" ? 1 : 2;
+  const visibleMembers = useMemo(
+    () => [...members]
+      .filter((member) => matchesTeamMemberFilters(member, { search, roleGroup, status: statusFilter }))
+      .sort((a, b) => {
+        const aRank = roleRank(a.role_key ?? a.role);
+        const bRank = roleRank(b.role_key ?? b.role);
         if (aRank !== bRank) return aRank - bRank;
         return (a.display_name || a.email || "").localeCompare(b.display_name || b.email || "");
       }),
-    [members]
+    [members, search, roleGroup, statusFilter]
   );
 
   async function createMember(event: FormEvent<HTMLFormElement>) {
@@ -165,29 +205,42 @@ export default function TeamPage() {
     setName("");
     setEmail("");
     setPassword("");
-    setRole("application_engineer");
+    setRole("");
     setModalOpen(false);
     setFeedback({ kind: "success", text: "User created." });
   }
 
-  async function changeRole(memberId: string, newRole: string) {
-    setActionId(memberId);
+  function selectRole(member: TeamMember, newRole: string) {
+    if (newRole === (member.role_key ?? member.role)) return;
+    roleTrigger.current = document.getElementById(`member-actions-${member.user_id}`) as HTMLButtonElement | null;
+    setRoleError("");
+    setPendingRole({ member, newRole });
+  }
+
+  async function confirmRoleChange() {
+    if (!pendingRole || actionId) return;
+    const { member, newRole } = pendingRole;
+    setActionId(member.user_id);
+    setRoleError("");
     setFeedback(null);
-    const res = await fetch(`/api/users/${memberId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role: newRole }),
-    });
-    setActionId("");
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setFeedback({ kind: "error", text: data.error || "Could not update role." });
-      return;
+    try {
+      const res = await fetch(`/api/users/${member.user_id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: newRole }),
+      });
+      const updated = await res.json().catch(() => null);
+      if (!res.ok || updated?.user_id !== member.user_id) {
+        throw new Error(updated?.error || "Could not update role. Refresh the team list and try again.");
+      }
+      setMembers((current) => current.map((m) => m.user_id === updated.user_id ? updated : m));
+      setFeedback({ kind: "success", text: `Updated ${updated.display_name} to ${updated.role_label || roleLabel(newRole)}.` });
+      setPendingRole(null);
+    } catch (error) {
+      setRoleError(error instanceof Error ? error.message : "Could not update role.");
+    } finally {
+      setActionId("");
     }
-    const updated = (await res.json()) as TeamMember;
-    setMembers((current) => current.map((m) => (m.user_id === memberId ? updated : m)));
-    setFeedback({ kind: "success", text: "Role updated." });
-    setOpenMenuId(null);
   }
 
   async function toggleStatus(memberId: string) {
@@ -255,136 +308,188 @@ export default function TeamPage() {
 
       <div className="card" style={{ marginBottom: 16 }}>
         <p className="muted" style={{ margin: 0 }}>
-          Roles:
-          {" "}
-          <strong>Admin</strong> can access everything.
-          {" "}
-          <strong>Manager</strong> can access everything except the Team page.
-          {" "}
-          <strong>Application Engineer</strong> can access everything except Team, Jobs, and Companies.
+          Admins manage team roles. All staff can edit candidate profiles and custom candidate activities.
+          Managers, Co-managers, and Application Engineers (Reviewer &amp; Manager) can also manage candidate stages.
         </p>
       </div>
 
-      <div>
-        <h2 className="section-title flex items-center gap-2">
-          <Users className="w-4 h-4 text-ink-soft" />
-          Members
-        </h2>
+      <section className={styles.directory} aria-labelledby="team-members-heading">
+        <div className={styles.directoryHeader}>
+          <div>
+            <h2 id="team-members-heading" className="section-title flex items-center gap-2">
+              <Users className="w-4 h-4 text-ink-soft" /> Team members
+            </h2>
+            <p className={styles.resultCount} aria-live="polite">
+              {loading ? "Loading team members…" : `Showing ${visibleMembers.length} of ${members.length} members`}
+            </p>
+          </div>
+          <button className="btn btn-compact" onClick={() => void load()} disabled={loading}>
+            Refresh
+          </button>
+        </div>
+
+        <div className={styles.filters} role="search" aria-label="Filter team members">
+          <label className={styles.searchField}>
+            <Search aria-hidden="true" size={17} />
+            <span className={styles.visuallyHidden}>Search by name or email</span>
+            <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or email" />
+          </label>
+          <label className={styles.selectField}>
+            <span>Role group</span>
+            <span className={styles.selectControl}>
+              <select value={roleGroup} onChange={(event) => setRoleGroup(event.target.value as TeamRoleGroupFilter)}>
+                <option value="all">All role groups</option>
+                <option value="admin">Admin</option>
+                <option value="manager">Manager access</option>
+                <option value="application_engineer">Application Engineer access</option>
+              </select>
+              <ChevronDown aria-hidden="true" size={16} />
+            </span>
+          </label>
+          <label className={styles.selectField}>
+            <span>Status</span>
+            <span className={styles.selectControl}>
+              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as TeamStatusFilter)}>
+                <option value="all">All statuses</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+              <ChevronDown aria-hidden="true" size={16} />
+            </span>
+          </label>
+          {(search || roleGroup !== "all" || statusFilter !== "all") && (
+            <button className={styles.clearFilters} onClick={() => { setSearch(""); setRoleGroup("all"); setStatusFilter("all"); }}>
+              Clear filters
+            </button>
+          )}
+        </div>
 
         {loading ? (
-          <p className="muted">Loading team…</p>
-        ) : sortedMembers.length === 0 ? (
+          <div className={styles.loadingState}>Loading team members…</div>
+        ) : members.length === 0 ? (
           <div className="empty">
             <Users className="w-8 h-8 text-ink-soft mx-auto mb-2" />
             No team members found.
           </div>
+        ) : visibleMembers.length === 0 ? (
+          <div className={styles.emptyState}>
+            <Users aria-hidden="true" size={22} />
+            <strong>No members match these filters</strong>
+            <span>Try a different name, role group, or status.</span>
+            <button className="btn btn-compact" onClick={() => { setSearch(""); setRoleGroup("all"); setStatusFilter("all"); }}>Clear filters</button>
+          </div>
         ) : (
-          <div className="table-shell" style={{ overflow: "visible" }}>
-            <div style={{ overflowX: "auto" }}>
-              <table className="table table-compact">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    <th className="text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedMembers.map((member) => {
-                    const RoleIcon = roleIcon(member.role);
+          <div className={styles.memberGrid}>
+                  {visibleMembers.map((member) => {
+                    const memberRoleKey = member.role_key ?? member.role;
+                    const RoleIcon = roleIcon(memberRoleKey);
                     return (
-                    <tr key={member.user_id}>
-                      <td>
-                        <div className="flex items-center gap-2.5">
-                          <div className="avatar-circle w-8 h-8 text-xs">
+                    <article key={member.user_id} className={styles.memberCard}>
+                      <div className={styles.memberCardTop}>
+                        <div className={styles.identity}>
+                          <div className={styles.avatar} aria-hidden="true">
                             {initials(member.display_name || member.email || "User")}
                           </div>
-                          <div>
-                            <div className="font-semibold text-ink">{member.display_name || member.email || "User"}</div>
-                            {me?.profile.user_id === member.user_id && <div className="muted text-xs">You</div>}
+                          <div className={styles.identityText}>
+                            <div className={styles.memberName}>{member.display_name || member.email || "User"}</div>
+                            {me?.profile.user_id === member.user_id && <span className={styles.youBadge}>You</span>}
                           </div>
                         </div>
-                      </td>
-                      <td className="muted">{member.email || "—"}</td>
-                      <td>
-                        <span className="badge flex items-center gap-1 w-fit">
-                          <RoleIcon className="w-3 h-3" />
-                          {roleLabel(member.role)}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={cn("badge", member.is_active ? "bg-accent-soft text-accent" : "bg-gray-100 text-gray-500")}>
-                          {member.is_active ? "Active" : "Inactive"}
-                        </span>
-                      </td>
-                      <td className="text-right">
                         <DropdownMenu
+                          modal={false}
                           open={openMenuId === member.user_id}
-                          onOpenChange={(open) => setOpenMenuId(open ? member.user_id : null)}
+                          onOpenChange={open => {
+                            if (open) setOpenMenuId(member.user_id);
+                            else setOpenMenuId(current => current === member.user_id ? null : current);
+                          }}
                         >
-                          <DropdownMenuTrigger asChild>
+                          <DropdownMenuTrigger asChild
+                            onPointerDown={(event) => { if (event.button === 0 && !event.ctrlKey) event.preventDefault(); }}
+                            onClick={event => toggleMemberMenu(event, member.user_id)}
+                          >
                             <button
-                              className="btn btn-compact p-1.5"
+                              type="button"
+                              id={`member-actions-${member.user_id}`}
+                              className={styles.actionButton}
                               disabled={actionId === member.user_id}
                               aria-label={`Open actions for ${member.display_name || member.email || "user"}`}
                             >
-                              <MoreHorizontal className="w-4 h-4" />
+                              <MoreHorizontal size={18} />
                             </button>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent
-                            align="end"
-                            className="min-w-[220px] border-border bg-surface p-1 shadow-lg"
-                          >
-                            <DropdownMenuLabel className="px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-ink-soft">
-                              Change Role
-                            </DropdownMenuLabel>
-                            {roleOptions.map((roleOption) => (
+                          <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[220px] overflow-y-auto border-border bg-surface p-1 shadow-lg"
+                            onInteractOutside={event => {
+                              // The trigger handles its own toggle on click, after pointer-down.
+                              if (document.getElementById(`member-actions-${member.user_id}`)?.contains(event.target as Node)) {
+                                event.preventDefault();
+                              }
+                            }}
+                            onCloseAutoFocus={event => { if (roleTrigger.current) event.preventDefault(); }}>
+                            <DropdownMenuLabel className="px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-ink-soft">Change Role</DropdownMenuLabel>
+                            {assignableRoleOptions.map(roleOption => (
                               <DropdownMenuItem
                                 key={roleOption.value}
                                 className={cn(
                                   "cursor-pointer gap-2 rounded-md px-2 py-1.5 text-sm text-ink focus:bg-bg focus:text-ink",
-                                  member.role === roleOption.value && "bg-accent-soft text-accent focus:bg-accent-soft focus:text-accent"
+                                  memberRoleKey === roleOption.value && "bg-accent-soft text-accent focus:bg-accent-soft focus:text-accent"
                                 )}
-                                onSelect={() => changeRole(member.user_id, roleOption.value)}
-                                disabled={me?.profile.user_id === member.user_id}
+                                disabled={!me || me.profile.user_id === member.user_id || !!actionId}
+                                onSelect={() => selectRole(member, roleOption.value)}
                               >
-                                <roleOption.icon className="h-3.5 w-3.5" />
-                                {roleOption.label}
+                                <roleOption.icon className="h-3.5 w-3.5" />{roleOption.label}
                               </DropdownMenuItem>
                             ))}
                             <DropdownMenuSeparator className="my-1 bg-border" />
-                            <DropdownMenuItem
-                              className="cursor-pointer rounded-md px-2 py-1.5 text-sm text-ink focus:bg-bg focus:text-ink"
-                              onSelect={() => toggleStatus(member.user_id)}
-                            >
+                            <DropdownMenuItem className="cursor-pointer rounded-md px-2 py-1.5 text-sm text-ink focus:bg-bg focus:text-ink" onSelect={() => toggleStatus(member.user_id)}>
                               {member.is_active ? "Deactivate" : "Activate"}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator className="my-1 bg-border" />
                             <DropdownMenuItem
                               className="cursor-pointer gap-2 rounded-md px-2 py-1.5 text-sm text-danger focus:bg-danger focus:text-white"
-                              onSelect={() => {
-                                setDeleteError("");
-                                setDeleteConfirmation("");
-                                setMemberToDelete(member);
-                              }}
+                              onSelect={() => { setDeleteError(""); setDeleteConfirmation(""); setMemberToDelete(member); }}
                               disabled={me?.profile.user_id === member.user_id}
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Permanently delete
+                              <Trash2 className="h-3.5 w-3.5" />Permanently delete
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
-                      </td>
-                    </tr>
+                      </div>
+                      <div className={styles.memberEmail}>{member.email || "No email on file"}</div>
+                      <div className={styles.cardFooter}>
+                        <span className={styles.roleBadge}><RoleIcon size={14} />{member.role_label || roleLabel(memberRoleKey)}</span>
+                        <span className={cn(styles.statusBadge, member.is_active ? styles.active : styles.inactive)}>
+                          <span aria-hidden="true" className={styles.statusDot} />{member.is_active ? "Active" : "Inactive"}
+                        </span>
+                      </div>
+                    </article>
                   )})}
-                </tbody>
-              </table>
-            </div>
           </div>
         )}
-      </div>
+      </section>
+
+      <Dialog open={!!pendingRole} onOpenChange={open => { if (!open && !actionId) setPendingRole(null); }}>
+        {pendingRole && (
+          <DialogContent className="bg-surface text-ink" onCloseAutoFocus={event => {
+            event.preventDefault();
+            roleTrigger.current?.focus({ preventScroll: true });
+            roleTrigger.current = null;
+          }}>
+            <DialogTitle>Confirm role change</DialogTitle>
+            <DialogDescription>
+              Change <strong>{pendingRole.member.display_name || pendingRole.member.email}</strong> from{" "}
+              <strong>{pendingRole.member.role_label || roleLabel(pendingRole.member.role_key ?? pendingRole.member.role)}</strong> to{" "}
+              <strong>{roleLabel(pendingRole.newRole)}</strong>?
+            </DialogDescription>
+            {roleError && <p role="alert" className="text-danger">{roleError}</p>}
+            <div className="modal-actions">
+              <button type="button" disabled={!!actionId} onClick={() => setPendingRole(null)}>Cancel</button>
+              <button type="button" className="btn-primary" disabled={!!actionId} onClick={confirmRoleChange}>
+                {actionId ? "Saving…" : "Confirm change"}
+              </button>
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
 
       {modalOpen && (
         <div className="modal-overlay" onClick={() => setModalOpen(false)}>
@@ -441,12 +546,15 @@ export default function TeamPage() {
             </div>
 
             <div className="field-group">
-              <label>Role *</label>
+              <label htmlFor="create-member-role">Role *</label>
               <select
+                id="create-member-role"
+                required
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
               >
-                {roleOptions.map((roleOption) => (
+                <option value="" disabled>Select a role</option>
+                {assignableRoleOptions.map((roleOption) => (
                   <option key={roleOption.value} value={roleOption.value}>
                     {roleOption.label}
                   </option>

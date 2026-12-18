@@ -2,25 +2,57 @@
 // GET -> download a previously created export
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireCurrentUser } from "@/lib/auth";
+import { APPLICATION_WORKER_ROLES, hasRole, requireCurrentUser } from "@/lib/auth";
 import { findExportById } from "@/server/repositories/applicationResumeExportsRepository";
 import { findResumeVersionById } from "@/server/repositories/applicationResumeVersionsRepository";
 import { downloadFromSharePoint } from "@/lib/integrations/sharepoint";
 import { exportResumeAsDocx, exportResumeAsPdf, exportResumeAsMarkdown } from "@/server/services/resumeExportService";
+import { evidenceResumeExportIsAllowed } from "@/server/services/resumeEvidenceReleaseService";
+import { sha256Hex } from "@/lib/sha256";
+import { readApprovedResumePdf } from "@/server/services/approvedResumePdfDownload";
+import { canRecoverApprovedStudioPdf } from "@/server/services/approvedStudioPdfRecovery";
+import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: NextRequest, { params }: { params: { id: string; exportId: string } }) {
-  const { response } = await requireCurrentUser();
+export async function GET(request: NextRequest, { params }: { params: { id: string; exportId: string } }) {
+  const { context, response } = await requireCurrentUser();
   if (response) return response;
 
   const exportRecord = await findExportById(params.exportId);
   if (!exportRecord || exportRecord.application_id !== params.id) {
     return NextResponse.json({ error: "Export not found" }, { status: 404 });
   }
+  const canUseApprovedPdf = context && hasRole(context.profile, APPLICATION_WORKER_ROLES);
+  const canUseStudioRecovery = canUseApprovedPdf && exportRecord.export_type === "pdf" && exportRecord.status === "created"
+    && await canRecoverApprovedStudioPdf(exportRecord);
+  if (!canUseStudioRecovery && !await evidenceResumeExportIsAllowed(params.id, exportRecord.resume_version_id, exportRecord.id)) {
+    return NextResponse.json({ error: "This is not the current approved resume PDF" }, { status: 409 });
+  }
 
   if (exportRecord.status === "failed") {
     return NextResponse.json({ error: "This export failed previously. Please generate a new export." }, { status: 400 });
+  }
+
+  if (exportRecord.storage_provider === TEMPORARY_RESUME_PDF_PROVIDER || canUseStudioRecovery) {
+    if (!canUseApprovedPdf) {
+      return NextResponse.json({ error: "Permission denied." }, { status: 403 });
+    }
+    try {
+      const bytes = await readApprovedResumePdf(exportRecord, {
+        allowStudioRecovery: Boolean(canUseStudioRecovery), signal: request.signal,
+      });
+      const archivedName = exportRecord.storage_provider === "sharepoint" ? exportRecord.file_name : null;
+      return new NextResponse(new Blob([new Uint8Array(bytes)]), {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="${archivedName || "Approved resume.pdf"}"`,
+          "Cache-Control": "private, no-store",
+        },
+      });
+    } catch {
+      return NextResponse.json({ error: "The approved PDF could not be retrieved. Please retry the download." }, { status: 502 });
+    }
   }
 
   // Prefer the exact archived bytes. Re-generating here would not only be
@@ -30,6 +62,9 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string;
   if (exportRecord.storage_provider === "sharepoint" && exportRecord.storage_url) {
     try {
       const stored = await downloadFromSharePoint(exportRecord.storage_url);
+      if (exportRecord.content_sha256 && await sha256Hex(new Uint8Array(stored.buffer)) !== exportRecord.content_sha256) {
+        return NextResponse.json({ error: "The archived file does not match its recorded checksum" }, { status: 409 });
+      }
       const contentType = exportRecord.export_type === "pdf"
         ? "application/pdf"
         : exportRecord.export_type === "docx"
@@ -39,6 +74,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string;
         status: 200,
         headers: {
           "Content-Type": contentType,
+          "Cache-Control": "private, no-store",
           "Content-Disposition": `attachment; filename="${exportRecord.file_name || stored.fileName}"`,
         },
       });

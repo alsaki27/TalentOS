@@ -12,6 +12,8 @@ import { getCurrentUserContext } from "@/lib/auth";
 import { execute, queryOne } from "@/server/db/neon";
 import { studioDocumentToResumeData } from "@/lib/falood/studioDocumentToResumeData";
 import { resolveJobDescription } from "@/lib/ai/application-agents/prompts/jobLens";
+import { withResumeEmail } from "@/lib/falood/resumeEmail";
+import { linkedBaseResumeEmail } from "@/server/services/linkedBaseResumeEmail";
 
 export const dynamic = "force-dynamic";
 
@@ -38,10 +40,10 @@ export async function POST(req: NextRequest) {
 
     if (source === "application_resume_version") {
       const row = await queryOne<{
-        content: any; job_title: string | null; job_company: string | null; candidate_id: string | null;
+        content: any; base_resume_id: string | null; job_title: string | null; job_company: string | null; candidate_id: string | null;
         description_text: string | null; description_html: string | null; notes: string | null; raw_source_payload: unknown;
       }>(
-        `SELECT arv.content,
+        `SELECT arv.content, arv.base_resume_id,
                 j.title AS job_title,
                 j.company AS job_company,
                 j.description_text, j.description_html, j.notes, j.raw_source_payload,
@@ -53,7 +55,7 @@ export async function POST(req: NextRequest) {
         [id]
       );
       if (!row) return NextResponse.json({ error: "Application resume version not found" }, { status: 404 });
-      content = row.content;
+      content = withResumeEmail(row.content, row.base_resume_id ? await linkedBaseResumeEmail(id) : undefined);
       jobTitle = row.job_title ?? "";
       companyName = row.job_company ?? "";
       // Bug fix: this previously stored jobTitle (a few words) as the "job
@@ -101,8 +103,11 @@ export async function POST(req: NextRequest) {
                   skills = $2,
                   resume_data = $3,
                   updated_at = NOW()
-            WHERE id = $4`,
-          [companyName || null, skills, JSON.stringify(resumeData), existing.id]
+            WHERE id = $4
+              AND EXISTS (
+                SELECT 1 FROM base_resumes WHERE id = $5 AND content IS NOT DISTINCT FROM $6::jsonb
+              )`,
+          [companyName || null, skills, JSON.stringify(resumeData), existing.id, id, JSON.stringify(parsedContent)]
         );
       } else {
         // Content/chat history stay immutable for these sessions (see above),
