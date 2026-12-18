@@ -1,5 +1,11 @@
 # AI Auto Apply context
 
+## Candidate-scoped LinkedIn link and graduation year (18 December 2026)
+
+An authenticated worker can request a résumé LinkedIn URL on an individual ATS preparation lease. Enable this only for the selected candidate. On each GET to the leased job’s `/facts` endpoint the worker sends `X-TalentOS-Resume-LinkedIn-Candidate` with that candidate’s exact UUID. The default is off. This request cannot change the candidate or résumé being read. If the overview link is blank and no LinkedIn answer or block exists, the server can return the selected approved résumé’s public HTTPS LinkedIn profile link with evidence `document:tailored.header.linkedin`. It never updates the profile or answer bank. Drafts, navigator requests, prepared reviews and other lanes do not receive this fallback.
+
+When the selected résumé contains one school with a graduation date and no separate major field, a saved major no longer prevents use of that year alone. The school and degree must match approved answers, including the subject if the degree names it. Conflicting or blocked education answers still prevent reuse.
+
 ## P29 ticket releases (18 December 2026)
 
 On an individual staff retry, identify P29 by the recorded command and exact version ID plus the P29 document digest. The original writer used Python JSON with sorted keys, ASCII escapes and spaces after separators. Check this representation separately from Studio's compact JSON. Keep the complete Ready snapshot and edit audit checks. Require the AE review, stage actor, snapshot reviewer, release approver and export creator to agree at the Ready transition. A later approved application review can have another reviewer and must not replace that résumé approval.

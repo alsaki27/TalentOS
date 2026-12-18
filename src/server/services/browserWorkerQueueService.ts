@@ -1083,6 +1083,7 @@ export const sameJobRevisionsSql = `(
 export async function getBoundPreparationAnswers(
   requestId: string, applicationId: string, candidateId: string, jobId: string,
   status: "leased" | "needs_human" | "prepared",
+  resumeLinkedInCandidate?: string | null,
 ) {
   const latest = `q.id = (SELECT latest.id FROM browser_worker_queue_jobs latest
           WHERE latest.application_id = q.application_id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)`;
@@ -1117,12 +1118,16 @@ export async function getBoundPreparationAnswers(
   if (!source || !UUID.test(source.resumeVersionId) || !/^[a-f0-9]{64}$/.test(source.pdfHash)) {
     throw new BrowserWorkerQueueError(409, "The approved preparation evidence is no longer current");
   }
-  return withPreparationEvidence(approved, source, { applicationId, candidateId, jobId },
+  // A per-read opt-in cannot select another candidate, alter the lease query
+  // or carry over to a later answer check or prepared review.
+  const scope = status === "leased" && resumeLinkedInCandidate === candidateId && UUID.test(candidateId)
+    ? candidateId : undefined;
+  return withPreparationEvidence(approved, { ...source, resumeLinkedInCandidate: scope }, { applicationId, candidateId, jobId },
     status === "needs_human" ? "draft" : "preparation");
 }
 
-export function getPreparationAnswers(job: JobClaim) {
-  return getBoundPreparationAnswers(job.id, job.application_id, job.candidate_id, job.job_id, "leased");
+export function getPreparationAnswers(job: JobClaim, resumeLinkedInCandidate?: string | null) {
+  return getBoundPreparationAnswers(job.id, job.application_id, job.candidate_id, job.job_id, "leased", resumeLinkedInCandidate);
 }
 
 export function getBrowserQueueFacts(request: Request, value: unknown) {
@@ -1138,7 +1143,8 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
       return withAccountEmail({ ...snapshot.facts, browserSubmission: { factsDigest: snapshot.factsDigest } });
     }
     if (browser && "kind" in browser && browser.kind === "ats_preparation" && browser.portal !== "linkedin") {
-      const answers = await getPreparationAnswers(job);
+      const answers = await getPreparationAnswers(job, request.method === "GET"
+        ? request.headers.get("X-TalentOS-Resume-LinkedIn-Candidate") : null);
       // Older workers ignore unknown response keys. The field is present only when it is true.
       const employerTermsAuthorized = await isEmployerTermsAuthorizedForTicket({ candidateId: job.candidate_id, jobUrl: job.job_url,
         policyOrigin: browser.origin, policyPortal: browser.portal, routeDestinationUrl: job.application_route_destination_url });

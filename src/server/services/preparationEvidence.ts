@@ -9,6 +9,8 @@ export interface PreparationEvidence {
   profile: unknown;
   resume: unknown;
   sameJobRevisions?: Record<string, number> | null;
+  /** Present only for a candidate-scoped GET /facts on the current ATS lease. */
+  resumeLinkedInCandidate?: string;
 }
 
 // Only a stopped ticket can request draft context. Excerpts are never
@@ -122,10 +124,9 @@ function selectedDocument(raw: unknown): Record<string, unknown> {
   };
 }
 
-// Read only explicit profile links, corroborated by the same field in the
-// selected PDF's source document. Never follow a URL or copy a project link.
-function confirmedLink(kind: string, profile: unknown, header: unknown) {
-  if (typeof profile !== "string" || profile !== header || profile.length > 300 ||
+// Validate the entire literal profile URL. Never follow it or copy a project link.
+function publicLink(kind: string, profile: unknown) {
+  if (typeof profile !== "string" || profile.length > 300 ||
       !/^https:\/\/(?:[a-z0-9-]+\.)+[a-z]{2,63}(?:\/[a-z0-9._~-]+)*\/?$/i.test(profile) ||
       /\/\.{1,2}(?:\/|$)|\b(?:password|token|secret|api[-_]?key)\b|tbwq_|tblq_|sk-proj-|sk-ant-/i.test(profile)) return;
   const link = URL.canParse(profile) ? new URL(profile) : undefined;
@@ -313,20 +314,31 @@ export function withPreparationEvidence(
   }
   // Do not splice a degree from one institution onto a different approved
   // school, or a current title onto an unrelated employer.
-  function group(items: Record<string, string | undefined>) {
+  function group(items: Record<string, string | undefined>, only?: "Graduation year") {
     const pairs = Object.entries(items);
     if (pairs.some(([label, value]) => reserved.get(label)?.some((saved, index, all) =>
       !saved || !value || !consistent(label, saved, value) ||
       all.slice(0, index).some(other => !other || !consistent(label, saved, other))))) return;
-    for (const [label, value] of pairs) add(label, value, "document:tailored." + label.toLowerCase().replaceAll(" ", "_"));
+    for (const [label, value] of pairs) {
+      if (!only || label === only) add(label, value, "document:tailored." + label.toLowerCase().replaceAll(" ", "_"));
+    }
   }
 
   const profile = record(source.profile);
   const resume = selectedDocument(source.resume);
   const header = record(resume.header);
   for (const [field, label] of Object.entries({ linkedin: "LinkedIn URL", github: "GitHub URL", portfolio: "Portfolio URL" })) {
-    add(label, confirmedLink(field, profile[field + "_url"], header[field]),
-      "document:tailored.header." + field + "+profile:overview." + field + "_url");
+    if (profile[field + "_url"] === header[field]) {
+      add(label, publicLink(field, header[field]), "document:tailored.header." + field + "+profile:overview." + field + "_url");
+    }
+  }
+  // Only a missing overview link may fall back. Treat even unrecognized
+  // LinkedIn question variants as reserved instead of bypassing a decision.
+  if (purpose === "preparation" && source.resumeLinkedInCandidate === identity.candidateId &&
+    (profile.linkedin_url === null || (typeof profile.linkedin_url === "string" && !profile.linkedin_url.trim())) &&
+    ![...Object.keys(approved.answers), ...approved.blocked.map(item => item.question)]
+      .some(label => /linked[\s_-]*in/.test(normalizeApplicationQuestion(label)))) {
+    add("LinkedIn URL", publicLink("linkedin", header.linkedin), "document:tailored.header.linkedin");
   }
   const local = residence(profile, resume, reserved);
   if (local) {
@@ -337,12 +349,25 @@ export function withPreparationEvidence(
   const schools = list(resume.education);
   if (schools.length === 1) {
     const entry = record(schools[0]);
-    const disciplines = new Set(names([entry.field, entry.fieldOfStudy, entry.major, entry.discipline]));
-    group({
+    const subjects = [entry.field, entry.fieldOfStudy, entry.major, entry.discipline];
+    const disciplines = new Set(names(subjects));
+    const education = {
       School: text(entry.school), Degree: text(entry.degree),
-      Discipline: disciplines.size === 1 ? [...disciplines][0] : undefined,
       "Graduation date": text(entry.graduationDate), "Graduation year": period(entry.graduationDate)?.year, GPA: text(entry.gpa),
-    });
+    };
+    // A separately approved major can coexist with a résumé that has no
+    // major column. Use only its year, and only for the same school and
+    // degree. An explicit subject in the degree must also agree.
+    const major = reserved.get("Discipline");
+    if (subjects.every(value => value == null || (typeof value === "string" && !value.trim())) &&
+        major?.length === 1 && text(major[0]) && reserved.has("School") && reserved.has("Degree")) {
+      const qualified = /^(Bachelor of Science) in (.+)$/i.exec(education.Degree ?? "");
+      if (!qualified || consistent("Discipline", major[0]!, qualified[2])) {
+        group({ ...education, Degree: qualified?.[1] ?? education.Degree }, "Graduation year");
+      }
+    } else {
+      group({ ...education, Discipline: disciplines.size === 1 ? [...disciplines][0] : undefined });
+    }
   }
   const roles = list(resume.experience).map(record);
   const current = roles.filter(role => savedCurrentFlag(role) ?? isPresentEndDate(role.endDate));

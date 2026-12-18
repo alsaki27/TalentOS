@@ -26,9 +26,11 @@ const source = {
   pdfHash: "f".repeat(64), profile: null, resume: null,
 };
 
-function readFacts() {
+function readFacts(linkedinCandidate?: string, method = "GET") {
   return getBrowserQueueFacts(new Request("https://talentos.test/api/browser-worker/v3/jobs/" + requestId + "/facts", {
-    headers: { Authorization: "Bearer tbwq_" + "a".repeat(64), "X-Browser-Worker-Lease": "tblq_" + "b".repeat(64) },
+    method,
+    headers: { Authorization: "Bearer tbwq_" + "a".repeat(64), "X-Browser-Worker-Lease": "tblq_" + "b".repeat(64),
+      ...(linkedinCandidate && { "X-TalentOS-Resume-LinkedIn-Candidate": linkedinCandidate }) },
   }), requestId);
 }
 
@@ -73,6 +75,26 @@ describe("ATS worker facts on a fresh server instance", () => {
   it("omits accountEmail when the active candidate has no valid profile email", async () => {
     accountEmail.mockResolvedValue(null);
     await expect(readFacts()).resolves.toEqual(facts);
+  });
+
+  it("limits the selected résumé LinkedIn fallback to a matching opt-in on an authenticated leased ATS facts read",async()=>{
+    const linkedin="https://www.linkedin.com/in/synthetic-user";
+    const selected={ ...source,profile:{linkedin_url:null},resume:{header:{linkedin}} };
+    db.queryOne.mockImplementation(async (sql:string)=>sql.includes('AS "resumeVersionId"') ? selected : job);
+    accountEmail.mockResolvedValue(null);
+    for (const scope of [undefined,applicationId,"*",candidateId+","+applicationId]) {
+      await expect(readFacts(scope)).resolves.toEqual(facts);
+    }
+    await expect(readFacts(candidateId,"POST")).resolves.toEqual(facts);
+    await expect(readFacts(candidateId)).resolves.toMatchObject({answers:{"LinkedIn URL":linkedin},
+      evidence:{"LinkedIn URL":{sourceRef:"document:tailored.header.linkedin"}}});
+    for (const status of ["prepared","needs_human"] as const) {
+      await expect(getBoundPreparationAnswers(requestId,applicationId,candidateId,job.job_id,status,candidateId))
+        .resolves.toEqual(facts);
+    }
+    await expect(getBoundPreparationAnswers(requestId,applicationId,candidateId,job.job_id,"leased")).resolves.toEqual(facts);
+    db.queryOne.mockResolvedValueOnce(job).mockResolvedValueOnce(selected).mockResolvedValueOnce(null);
+    await expect(readFacts(candidateId)).rejects.toMatchObject({status:409});
   });
 
   it("does not expose accountEmail on non-AI-Apply leases", async () => {

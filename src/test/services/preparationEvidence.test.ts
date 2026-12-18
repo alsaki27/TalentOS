@@ -31,6 +31,11 @@ const approved = (question: string, answer: string, sourceRef = "candidate_attes
 const read = (partial: Partial<PreparationEvidence> = {}, facts = empty) =>
   withPreparationEvidence(facts, { ...source, ...partial }, identity);
 
+function savedAnswers(values: Record<string,string>): ApprovedApplicationAnswers {
+  return { answers:values, blocked:[], evidence:Object.fromEntries(Object.entries(values).map(([label,value]) =>
+    [label,{...approved(label,value).evidence[label],factId:crypto.randomUUID()}])) };
+}
+
 describe("candidate-bound preparation evidence", () => {
   it("marks only the current staff-approved revision for this application without changing the saved bank", () => {
     const question = "How did you learn about this position?";
@@ -63,6 +68,49 @@ describe("candidate-bound preparation evidence", () => {
     const bank = approved("LinkedIn profile", "https://www.linkedin.com/in/alternate");
     expect(read({ profile, resume: { header: { linkedin } } }, bank)).toEqual(bank);
     expect(read({ profile, resume: { header: { linkedin: "https://www.linkedin.com/in/other" } } })).toEqual(empty);
+  });
+
+  it("uses an opted-in public LinkedIn profile from the active document only when the overview link is blank",()=>{
+    const linkedin="https://www.linkedin.com/in/public-fixture/";
+    const scoped={resumeLinkedInCandidate:identity.candidateId,profile:{linkedin_url:null},
+      resume:{header:{linkedin,github:"https://github.com/fixture",portfolio:"https://example.org"}}};
+    const packet=read(scoped);
+    expect(packet.answers).toEqual({"LinkedIn URL":linkedin});
+    expect(packet.evidence["LinkedIn URL"].sourceRef).toBe("document:tailored.header.linkedin");
+    expect(read({...scoped,profile:{linkedin_url:"  "},resume:{personalInfo:{linkedin}}})).toEqual(packet);
+    expect(read({...scoped,resume:{personalInfo:{},...scoped.resume}})).toEqual(empty);
+    expect(read({...scoped,resumeLinkedInCandidate:"another"})).toEqual(empty);
+    expect(read({...scoped,resumeLinkedInCandidate:undefined})).toEqual(empty);
+    expect(withPreparationEvidence(empty,{...source,...scoped},identity,"draft")).toEqual(empty);
+    expect(read({...scoped,profile:{linkedin_url:linkedin}}).evidence["LinkedIn URL"].sourceRef)
+      .toBe("document:tailored.header.linkedin+profile:overview.linkedin_url");
+    for (const linkedin_url of ["https://linkedin.com/in/other","unknown",0,false,{}]) {
+      expect(read({...scoped,profile:{linkedin_url}})).toEqual(empty);
+    }
+    expect(read({...scoped,pdfHash:"f".repeat(64)}).evidence["LinkedIn URL"].factId)
+      .not.toBe(packet.evidence["LinkedIn URL"].factId);
+    expect(scoped.profile.linkedin_url).toBeNull();
+    expect(empty).toEqual({answers:{},blocked:[],evidence:{}});
+  });
+
+  it("never circumvents LinkedIn answers, blocks, or URL restrictions for the selected candidate",()=>{
+    const url="https://linkedin.com/in/test-profile";
+    const scoped={resumeLinkedInCandidate:identity.candidateId,profile:{linkedin_url:""},resume:{header:{linkedin:url}}};
+    for (const question of ["LinkedIn URL","LinkedIn profile","Please share your LinkedIn link (optional)","URL to your LinkedIn profile"]) {
+      const bank=approved(question,"https://linkedin.com/in/other");
+      expect(read(scoped,bank)).toEqual(bank);
+      for (const reason of ["unknown","conflict","declined","expired","unreviewed"] as const) {
+        const blocked={...empty,blocked:[{question,reason}]};
+        expect(read(scoped,blocked)).toEqual(blocked);
+      }
+    }
+    for (const linkedin of ["http://linkedin.com/in/public","https://linkedin.com/company/fixture",
+      "https://sub.linkedin.com/in/public","https://linkedin.com.example.org/in/public","https://linkedin.com:443/in/public",
+      "https://user@linkedin.com/in/profile","https://linkedin.com/in/user/private","https://linkedin.com/in/",
+      "https://linkedin.com/in/user?key=test","https://linkedin.com/in/test#id","https://linkedin.com/in/tbwq_abc",
+      "https://linkedin.com/in/%2F","https://linkedin.com/in/"+ "a".repeat(300),url+"\n",url+" ","  "+url]) {
+      expect(read({...scoped,resume:{header:{linkedin}}})).toEqual(empty);
+    }
   });
 
   it.each([
@@ -105,6 +153,50 @@ describe("candidate-bound preparation evidence", () => {
     expect(packet.answers).not.toHaveProperty("Discipline");
     expect(read({}, approved("Current company", "Another firm")).answers).not.toHaveProperty("Current job title");
     expect(read({}, approved("School", "example college")).answers.Degree).toBe("BSc");
+  });
+
+  it("checks an embedded field of study against the saved discipline and verified degree before reusing the year",()=>{
+    const entry={school:"Example University",degree:"Bachelor of Science in Computer Science",graduationDate:"Jul 2024"};
+    const data={profile:{},resume:{education:[entry]}};
+    const saved={School:entry.school,Degree:"Bachelor's Degree",Discipline:"Computer Science"};
+    const bank=savedAnswers(saved);
+    const result=read(data,bank);
+    expect(result.answers).toEqual({...saved,"Graduation year":"2024"});
+    expect(result.evidence["Graduation year"].sourceRef).toBe("document:tailored.graduation_year");
+    expect(result.evidence.Degree).toBe(bank.evidence.Degree);
+    const conflicting: Record<string,string>[] = [
+      {School:entry.school,Degree:"Bachelor’s Degree",Discipline:"Computer Engineering"},
+      {School:entry.school,Degree:"BA",Discipline:"Computer Science"},
+      {School:"Another university",Degree:"Bachelor's Degree",Discipline:"Computer Science"},
+      {School:entry.school,Degree:"Bachelor's Degree",Discipline:"Computer Science","Graduation date":"Jul 2023"},
+    ];
+    for (const values of conflicting) expect(read(data,savedAnswers(values)).answers).not.toHaveProperty("Graduation year");
+  });
+
+  it("keeps the approved major while using only the graduation year from one matching school and degree",()=>{
+    const entry={school:"North College",degree:"Bachelor of Science",graduationDate:"May 2024"};
+    const saved={School:"North College",Degree:"BSc","Field of study":"Civil Engineering"};
+    const data={profile:{},resume:{education:[entry]}};
+    const bank=savedAnswers(saved);
+    const result=read(data,bank);
+    expect(result.answers).toEqual({...saved,"Graduation year":"2024"});
+    expect(result.evidence["Graduation year"].sourceRef).toBe("document:tailored.graduation_year");
+    expect(result.evidence["Field of study"]).toEqual(bank.evidence["Field of study"]);
+    expect(read({...data,resume:{education:[entry,entry]}},bank)).toEqual(bank);
+    for (const change of [{school:"Another College"},{degree:"BA"},{graduationDate:"2024-13"},
+      {major:"Different"},{major:"Civil Engineering",field:"Different"},{field:"unspecified"},{fieldOfStudy:"unknown"}]) {
+      expect(read({...data,resume:{education:[{...entry,...change}]}},bank)).toEqual(bank);
+    }
+    const conflicts: Record<string,string>[] = [{Major:"Other"},{"Graduation date":"May 2023"},
+      {University:"Other College"},{"Degree type":"BA"},{"Year of graduation":"2025"}];
+    for (const conflict of conflicts) {
+      const facts=savedAnswers({...saved,...conflict});
+      expect(read(data,facts)).toEqual(facts);
+    }
+    for (const question of ["Major","School","Degree type","Year of graduation","Graduation date","GPA"]) {
+      const blocked={...bank,blocked:[{question,reason:"expired" as const}]};
+      expect(read(data,blocked)).toEqual(blocked);
+    }
   });
 
   it.each([
