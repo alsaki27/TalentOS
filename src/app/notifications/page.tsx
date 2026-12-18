@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { NotificationDestination, notificationHref } from "@/components/NotificationDestination";
 import {
   Bell,
   Check,
@@ -88,6 +88,7 @@ export default function NotificationsPage() {
       const res = await fetch(`/api/notifications/${id}/read`, {
         method: "POST",
         cache: "no-store",
+        keepalive: true,
       });
       if (res.ok) {
         setNotifications((prev) =>
@@ -126,14 +127,6 @@ export default function NotificationsPage() {
     } catch {
       // ignore
     }
-  }
-
-  function linkFor(n: Notification): string {
-    if (n.link) return n.link;
-    if (n.entity_type === "candidate" && n.entity_id) return `/candidates/${n.entity_id}`;
-    if (n.entity_type === "job" && n.entity_id) return `/jobs/${n.entity_id}`;
-    if (n.entity_type === "application" && n.entity_id) return `/application-queue`;
-    return "#";
   }
 
   return (
@@ -191,10 +184,10 @@ export default function NotificationsPage() {
                   {!n.read_at && <span className="badge badge-priority-urgent">New</span>}
                 </div>
                 <p className="text-sm font-medium text-ink mt-1">
-                  {n.entity_id ? (
-                    <Link href={linkFor(n)} className="row-link">
+                  {n.entity_id || n.link ? (
+                    <NotificationDestination href={notificationHref(n)} className="row-link" onClick={() => { if (!n.read_at) void markRead(n.id); }}>
                       {n.title}
-                    </Link>
+                    </NotificationDestination>
                   ) : (
                     n.title
                   )}

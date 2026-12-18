@@ -8,9 +8,11 @@ import ManageInterviewStagesModal from "./ManageInterviewStagesModal";
 import { formatZonedDateTime, formatAnyZonedTime } from "@/lib/easternTime";
 import { ShieldAlert } from "lucide-react";
 import { formatEligibilityRestrictionLabel } from "@/lib/jobEligibilityRestrictions";
+import { INTERVIEW_ROUND_TYPES, numberInterviewStagesByType } from "@/lib/applicationInterviewPreparation";
 
 export interface InterviewStageSummary {
   round_number: number;
+  round_type?: "screening" | "interview";
   scheduled_at: string | null;
   time_zone: string | null;
   interview_format: "online" | "onsite" | null;
@@ -223,7 +225,6 @@ export default function ApplicationsDataTable({
           </thead>
           <tbody>
             {applications.map(function (app) {
-              var isScreening = app.status === "replied";
               var isInterview = app.status === "interview";
               var isLoading = localStatusLoading[app.application_id];
 
@@ -438,12 +439,12 @@ export default function ApplicationsDataTable({
                       >
                         {(app.source_type === "custom_interview"
                           ? [
-                              ["applied", "Applied"], ["replied", "Screening"], ["interview", "Interview"],
+                              ["applied", "Applied"], ["interview", "Interview"],
                               ["offer", "Offer"], ["rejected", "Rejected"], ["withdrawn", "Withdrawn"],
                             ]
                           : [
                               ["assigned", "Assigned"], ["stacked", "Stacked"], ["in_progress", "In Progress"],
-                              ["applied", "Applied"], ["replied", "Screening"], ["interview", "Interview"],
+                              ["applied", "Applied"], ["interview", "Interview"],
                               ["offer", "Offer"], ["rejected", "Rejected"], ["withdrawn", "Withdrawn"],
                             ]
                         ).map(function (option) { return <option key={option[0]} value={option[0]}>{option[1]}</option>; })}
@@ -457,16 +458,17 @@ export default function ApplicationsDataTable({
                       // (matching this file's existing emoji icons: 📞🎯📝📂📄☁️🗓️, not a
                       // new icon library), so 1-4 stages don't stack past a glance.
                       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                        {app.interview_stages.map(function (stage) {
+                        {numberInterviewStagesByType(app.interview_stages).map(function (stage) {
                           var cancelled = stage.status === "cancelled";
                           var candidateLocal = cancelled ? null : candidateLocalTimeLabel(stage.scheduled_at, stage.time_zone, app.candidate_timezone);
+                          var stageLabel = `${INTERVIEW_ROUND_TYPES[stage.round_type ?? "interview"]} ${stage.type_round_number}`;
                           return (
                             <div key={stage.round_number} title={cancelled ? "Cancelled" : stage.rescheduled_at ? "Rescheduled" : undefined} style={{ display: "flex", flexDirection: "column", gap: 1 }}>
                               <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
                                 <span style={{
                                   fontSize: 9, fontWeight: 800, color: "var(--ink-soft)", flexShrink: 0,
                                   background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 4, padding: "1px 4px", lineHeight: "13px",
-                                }}>S{stage.round_number}</span>
+                                }}>{stageLabel}</span>
                                 <span style={{
                                   color: cancelled ? "var(--ink-soft)" : "var(--ink)", fontWeight: 600, fontSize: 11,
                                   textDecoration: cancelled ? "line-through" : "none",
@@ -488,8 +490,8 @@ export default function ApplicationsDataTable({
                                   type="button"
                                   className="interview-stage-notes-trigger"
                                   onClick={function () { setManageStageRound(stage.round_number); setManageStagesApp(app); }}
-                                  title={stage.notes?.trim() ? `View or edit notes for Stage ${stage.round_number}` : `Add notes for Stage ${stage.round_number}`}
-                                  aria-label={stage.notes?.trim() ? `View or edit notes for Stage ${stage.round_number}` : `Add notes for Stage ${stage.round_number}`}
+                                  title={stage.notes?.trim() ? `View or edit notes for ${stageLabel}` : `Add notes for ${stageLabel}`}
+                                  aria-label={stage.notes?.trim() ? `View or edit notes for ${stageLabel}` : `Add notes for ${stageLabel}`}
                                   aria-haspopup="dialog"
                                   style={{
                                     width: 24, height: 24, marginLeft: 24, marginTop: 3,
@@ -547,19 +549,7 @@ export default function ApplicationsDataTable({
                           <button type="button" onClick={function () { onCustomInterviewRemove(app); }} title="Remove custom interview"
                             style={{ height: 28, borderRadius: 6, cursor: "pointer", padding: "0 8px", border: "1px solid rgba(244,63,94,0.35)", background: "rgba(244,63,94,0.08)", color: "#f43f5e", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>Remove</button>
                         )}
-                        <button
-                          onClick={function () { handleToggle(app, "replied"); }}
-                          disabled={isLoading}
-                          title={isScreening ? "Remove Screening" : "Mark Screening"}
-                          style={{
-                            width: 28, height: 28, borderRadius: 6, cursor: isLoading ? "not-allowed" : "pointer",
-                            display: "inline-flex", alignItems: "center", justifyContent: "center",
-                            border: "1px solid " + (isScreening ? "#06b6d440" : "var(--border)"),
-                            background: isScreening ? "#06b6d415" : "var(--bg)",
-                            color: isScreening ? "#06b6d4" : "var(--ink-soft)",
-                            fontSize: 14, opacity: isLoading ? 0.5 : 1, transition: "all 0.15s",
-                          }}
-                        >📞</button>
+
                         <button
                           onClick={function () { handleToggle(app, "interview"); }}
                           disabled={isLoading}

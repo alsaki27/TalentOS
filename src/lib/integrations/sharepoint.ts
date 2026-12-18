@@ -11,7 +11,7 @@ function requireEnv(name: string): string {
   return value;
 }
 
-async function getGraphToken(): Promise<string> {
+async function getGraphToken(signal?: AbortSignal): Promise<string> {
   if (cachedToken && cachedToken.expiresAt > Date.now() + 30_000) return cachedToken.token;
 
   const tenantId = requireEnv("MS_TENANT_ID");
@@ -20,6 +20,7 @@ async function getGraphToken(): Promise<string> {
 
   const res = await fetch(`https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       client_id: clientId,
@@ -52,6 +53,36 @@ function encodeGraphPath(path: string): string {
   return path.split("/").map(encodeURIComponent).join("/");
 }
 
+class SharePointRequestError extends Error {
+  readonly status: number;
+  readonly retryAfterSeconds: number;
+
+  constructor(response: Response, message: string) {
+    super(message);
+    this.status = response.status;
+    const retry = response.headers.get("retry-after");
+    const seconds = retry && (/^\d+$/.test(retry) ? Number(retry) : Math.ceil((Date.parse(retry) - Date.now()) / 1000));
+    this.retryAfterSeconds = seconds && Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  }
+}
+
+let archiveRoot: { drive: string; path: string } | undefined;
+
+export async function sharePointResumeArchiveRoot(): Promise<string> {
+  const siteId = requireEnv("SHAREPOINT_SITE_ID");
+  const folder = process.env.SHAREPOINT_DRIVE_FOLDER || "resumes";
+  if (archiveRoot?.drive === siteId) return `${archiveRoot.path}/${folder}`;
+  const token = await getGraphToken();
+  const response = await fetch(`https://graph.microsoft.com/v1.0/sites/${siteId}/drive/root?$select=webUrl`, {
+    headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new SharePointRequestError(response, `SharePoint library lookup failed (${response.status}).`);
+  const data = await response.json();
+  const path = decodeURIComponent(new URL(data.webUrl).pathname).replace(/\/+$/, "");
+  archiveRoot = { drive: siteId, path };
+  return `${path}/${folder}`;
+}
+
 // Ensure every folder in the chain exists. SharePoint PUT /content fails with 404
 // if the parent folder does not already exist, so we create them first.
 async function ensureFolderPath(token: string, siteId: string, folderPath: string): Promise<void> {
@@ -81,27 +112,22 @@ async function ensureFolderPath(token: string, siteId: string, folderPath: strin
     // 201 = created, 409 = already exists (conflict). Anything else is a real error.
     if (!res.ok && res.status !== 409) {
       const text = await res.text().catch(() => "");
-      throw new Error(
+      throw new SharePointRequestError(res,
         `SharePoint folder creation failed (${res.status}) for '${folderName}' under '${parentPath || "root"}': ${text}`.trim()
       );
     }
   }
 }
 
-export async function uploadToSharePoint(path: string, buffer: Uint8Array, contentType: string): Promise<{ url: string; itemId: string; name: string }> {
+export async function uploadToSharePoint(path: string, content: Uint8Array | Blob, contentType: string,
+  options?: { preferExistingFolder?: boolean; driveFolder?: string },
+): Promise<{ url: string; itemId: string; name: string }> {
   const token = await getGraphToken();
   const siteId = requireEnv("SHAREPOINT_SITE_ID");
-  const folder = process.env.SHAREPOINT_DRIVE_FOLDER || "resumes";
+  const folder = (options?.driveFolder?.trim() || process.env.SHAREPOINT_DRIVE_FOLDER || "resumes").replace(/^\/+|\/+$/g, "");
   const graphPath = `${folder}/${path}`;
 
-  // Ensure parent folders exist before uploading (SharePoint PUT /content does not auto-create parents)
-  const lastSlash = graphPath.lastIndexOf("/");
-  if (lastSlash > 0) {
-    const parentPath = graphPath.substring(0, lastSlash);
-    await ensureFolderPath(token, siteId, parentPath);
-  }
-
-  const res = await fetch(
+  const upload = () => fetch(
     `https://graph.microsoft.com/v1.0/sites/${siteId}/drive/root:/${encodeGraphPath(graphPath)}:/content`,
     {
       method: "PUT",
@@ -112,15 +138,97 @@ export async function uploadToSharePoint(path: string, buffer: Uint8Array, conte
       // `new Uint8Array(buffer)` copy guarantees a plain ArrayBuffer-backed view
       // (not the generic ArrayBufferLike/SharedArrayBuffer-compatible type some
       // @types/node versions infer), which is what BlobPart actually requires.
-      body: new Blob([new Uint8Array(buffer)]),
+      body: content instanceof Blob ? content : new Blob([new Uint8Array(content)]),
     },
   );
+  // Reviewed resumes often have an archive folder already. The direct PUT
+  // avoids recreating each ancestor. A missing parent still gets created.
+  const parentPath = graphPath.slice(0, graphPath.lastIndexOf("/"));
+  let res: Response;
+  if (options?.preferExistingFolder) {
+    res = await upload();
+    if (res.status === 404 && parentPath) {
+      await res.body?.cancel().catch(() => undefined);
+      await ensureFolderPath(token, siteId, parentPath);
+      res = await upload();
+    }
+  } else {
+    if (parentPath) await ensureFolderPath(token, siteId, parentPath);
+    res = await upload();
+  }
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`SharePoint upload failed (${res.status}) ${text}`.trim());
+    throw new SharePointRequestError(res, `SharePoint upload failed (${res.status}) ${text}`.trim());
   }
   const item = await res.json();
   return { url: item.webUrl as string, itemId: item.id as string, name: item.name as string };
+}
+
+function archiveItemByPath(path: string) {
+  const siteId = requireEnv("SHAREPOINT_SITE_ID");
+  const folder = (process.env.SHAREPOINT_DRIVE_FOLDER || "resumes").replace(/^\/+|\/+$/g, "");
+  const graphPath = `${folder}/${path}`;
+  return { siteId, graphPath, url: `https://graph.microsoft.com/v1.0/sites/${siteId}/drive/root:/${encodeGraphPath(graphPath)}` };
+}
+
+export async function createSharePointUploadSession(path: string): Promise<string> {
+  const token = await getGraphToken();
+  const { siteId, graphPath, url } = archiveItemByPath(path);
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const start = () => fetch(`${url}:/createUploadSession`, {
+    method: "POST", headers, body: JSON.stringify({ item: { "@microsoft.graph.conflictBehavior": "fail" } }),
+  });
+  let response = await start();
+  if (response.status === 404) {
+    await response.body?.cancel();
+    await ensureFolderPath(token, siteId, graphPath.slice(0, graphPath.lastIndexOf("/")));
+    response = await start();
+  }
+  if (!response.ok) throw new SharePointRequestError(response, "SharePoint could not start the upload.");
+  const { uploadUrl } = await response.json();
+  if (typeof uploadUrl !== "string" || new URL(uploadUrl).protocol !== "https:") throw new Error("Missing SharePoint upload URL.");
+  return uploadUrl;
+}
+
+export async function findSharePointUpload(path: string): Promise<{ id: string; size: number } | null> {
+  const token = await getGraphToken();
+  const response = await fetch(`${archiveItemByPath(path).url}?$select=id,size`, { headers: { Authorization: `Bearer ${token}` } });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new SharePointRequestError(response, "SharePoint could not confirm the recording.");
+  return response.json();
+}
+
+function driveItemUrl(itemId: string) {
+  const siteId = requireEnv("SHAREPOINT_SITE_ID");
+  return `https://graph.microsoft.com/v1.0/sites/${siteId}/drive/items/${encodeURIComponent(itemId)}`;
+}
+
+export async function openSharePointItem(itemId: string, options: { range?: string; asPdf?: boolean; signal?: AbortSignal } = {}) {
+  const token = await getGraphToken(options.signal);
+  const response = await fetch(`${driveItemUrl(itemId)}/content${options.asPdf ? "?format=pdf" : ""}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    redirect: "manual",
+    signal: options.signal,
+  });
+  const redirect = response.status === 302 ? response.headers.get("location") : null;
+  // Graph redirects to a short-lived file URL. Fetch separately so the
+  // Graph authorization header is never sent to the storage host.
+  const download = redirect
+    ? await fetch(redirect, { headers: options.range ? { Range: options.range } : undefined, signal: options.signal })
+    : response;
+  if (download.status !== 416 && (!download.ok || !download.body)) {
+    throw new SharePointRequestError(download, `SharePoint file download failed (${download.status})`);
+  }
+  return download;
+}
+
+export async function deleteSharePointItem(itemId: string): Promise<void> {
+  const token = await getGraphToken();
+  const response = await fetch(driveItemUrl(itemId), {
+    headers: { Authorization: `Bearer ${token}` },
+    method: "DELETE",
+  });
+  if (!response.ok && response.status !== 404) throw new Error(`SharePoint file cleanup failed (${response.status})`);
 }
 
 export async function deleteFromSharePoint(webUrl: string): Promise<void> {
@@ -154,12 +262,13 @@ export async function deleteFromSharePoint(webUrl: string): Promise<void> {
 }
 
 /** Resolves a SharePoint webUrl to its drive item via Graph's shares API, then streams the file bytes. */
-export async function downloadFromSharePoint(webUrl: string): Promise<{ buffer: Uint8Array; contentType: string; fileName: string }> {
-  const token = await getGraphToken();
+export async function downloadFromSharePoint(webUrl: string, { signal }: { signal?: AbortSignal } = {}): Promise<{ buffer: Uint8Array; contentType: string; fileName: string }> {
+  const token = await getGraphToken(signal);
   const encodedShareId = "u!" + base64urlEncodeString(webUrl);
 
   const itemRes = await fetch(`https://graph.microsoft.com/v1.0/shares/${encodedShareId}/driveItem`, {
     headers: { Authorization: `Bearer ${token}` },
+    signal,
   });
   if (!itemRes.ok) throw new Error(`Failed to resolve SharePoint item (${itemRes.status})`);
   const item = await itemRes.json();
@@ -167,7 +276,7 @@ export async function downloadFromSharePoint(webUrl: string): Promise<{ buffer: 
   const downloadUrl = item["@microsoft.graph.downloadUrl"] as string | undefined;
   if (!downloadUrl) throw new Error("SharePoint item has no download URL.");
 
-  const fileRes = await fetch(downloadUrl);
+  const fileRes = await fetch(downloadUrl, { signal });
   if (!fileRes.ok) throw new Error(`SharePoint download failed (${fileRes.status})`);
 
   return {

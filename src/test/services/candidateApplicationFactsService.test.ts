@@ -1,0 +1,111 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getApprovedApplicationAnswers, getCurrentApprovedAnswerMatcherSource, listCandidateApplicationFacts } from "@/server/services/candidateApplicationFactsService";
+import { pendingReportedQuestions } from "@/server/services/candidateApplicationFactsService";
+import { applicationQuestionKey, type CandidateApplicationFact } from "@/lib/candidateApplicationFacts";
+
+const mocks = vi.hoisted(() => ({ query: vi.fn(), queryOne: vi.fn() }));
+vi.mock("@/server/db/neon", () => ({ query: mocks.query, queryOne: mocks.queryOne, sql: vi.fn() }));
+
+const candidateId = "00000000-0000-0000-0000-000000000001";
+const requestedJob = "00000000-0000-0000-0000-000000000002";
+const legacyJob = "00000000-0000-0000-0000-000000000003";
+const approvedName = {
+  id: "00000000-0000-0000-0000-000000000004", candidateId, jobId: legacyJob, revision: 1,
+  section: "Contact", question: "Name", disposition: "known", valueKind: "text", value: "Sample Applicant",
+  sourceKind: "profile", sourceRef: "name", expiresAt: null, reviewState: "approved",
+  reviewedBy: "reviewer", reviewedAt: "2026-11-18T00:00:00.000Z",
+};
+
+describe("candidate-wide application facts retrieval", () => {
+  it("keeps contradictory choices pending and accepts either verified correction without repeating the other", async () => {
+    const status = "Do you hold a current, active DoD or IC security clearance? Note: Confirm.";
+    const level = "If you hold an active DOD or IC security clearance, what level?";
+    const labels = [status, level];
+    const at = new Map(labels.map(q => [applicationQuestionKey(q), Date.parse("2026-12-15T12:00:00Z")]));
+    const choices = new Map(labels.map((question, i) => [applicationQuestionKey(question),
+      {question, choices: i ? ["Secret", "None"] : ["Yes", "No"]}]));
+    function check(values: string[], fresh: number[]) {
+      const facts: CandidateApplicationFact[] = labels.map((question, i) => ({
+        ...approvedName, id: i ? legacyJob : requestedJob, question, jobId: null, section: "Screening",
+        valueKind: "option", disposition: "known", value: values[i], reviewState: "approved",
+        sourceKind: "document", sourceRef: "staff-entry:test",
+        reviewedAt: fresh.includes(i) ? "2026-12-15T12:01:00Z" : approvedName.reviewedAt,
+      }));
+      return pendingReportedQuestions(candidateId, {}, facts, labels, at, choices, []);
+    }
+    expect(await check(["Yes","None"], [0,1])).toEqual(new Set(labels));
+    expect(await check(["No","Secret"], [0])).toEqual(new Set(labels));
+    expect(await check(["No","None"], [0])).toEqual(new Set());
+    expect(await check(["Yes","Secret"], [1])).toEqual(new Set());
+    expect(await check(["Yes","Secret"], [])).toEqual(new Set(labels));
+    expect(await check(["Yes","Top Secret"], [0])).toEqual(new Set([level]));
+  });
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.query.mockResolvedValue([approvedName]);
+    mocks.queryOne.mockResolvedValue({ name: "Sample Applicant" });
+  });
+
+  it("revalidates a duration against current aliases including blocked and conflicting evidence", async () => {
+    const fact = { ...approvedName, section: "Screening", question: "Years of professional experience with Civil 3D",
+      sourceKind: "document", sourceRef: "verified", value: 2.5, valueKind: "decimal", revision: 4 };
+    const alias = { ...fact, id: legacyJob, question: "How many months have you used Civil 3D professionally?", value: 12 };
+    const getSource = () => getCurrentApprovedAnswerMatcherSource(candidateId, requestedJob, "candidate_fact", fact.id);
+    const facts = (rows: object[]) => mocks.query.mockImplementation((sql: string) =>
+      sql.includes("global_application_answers") ? [] : rows);
+    facts([fact, { ...alias, question: "Months of professional experience with AutoCAD" }]);
+    expect(await getSource()).toEqual({ question: fact.question, value: 2.5, valueKind: "decimal", revision: 4 });
+    for (const extra of [alias, { ...alias, disposition: "declined", value: null },
+      { ...alias, reviewState: "draft" }, { ...alias, expiresAt: "2000-01-01T00:00:00Z" }]) {
+      facts([fact, extra]);
+      expect(await getSource()).toBeNull();
+    }
+    facts([{ ...fact, revision: 5, value: 3 }]);
+    mocks.query.mockResolvedValueOnce([fact]);
+    expect(await getSource()).toBeNull();
+  });
+
+  it("loads the candidate's legacy facts without filtering them to the requested job", async () => {
+    await expect(listCandidateApplicationFacts(candidateId, requestedJob)).resolves.toMatchObject([approvedName]);
+    const [statement, values] = mocks.query.mock.calls[0];
+    expect(values).toEqual([candidateId]);
+    expect(statement).not.toContain('WHERE "jobId"');
+    expect(statement).toContain("WHERE candidate_id = $1");
+  });
+
+  it("provides the worker's canonical contact label with the existing approval evidence", async () => {
+    const result = await getApprovedApplicationAnswers(candidateId, requestedJob);
+    expect(result.answers).toEqual({ "Full name": "Sample Applicant" });
+    expect(result.evidence["Full name"]).toEqual({ factId: approvedName.id, revision: 1, sourceRef: "profile:name" });
+    expect(result.blocked).toEqual([]);
+    expect(mocks.query).toHaveBeenCalledWith(expect.any(String), [candidateId]);
+  });
+
+  it("withholds a previously approved profile fact after the profile value changes", async () => {
+    mocks.queryOne.mockResolvedValue({ name: "New Name" });
+    const result = await getApprovedApplicationAnswers(candidateId, requestedJob, ["Full name"]);
+    expect(result.answers).toEqual({});
+    expect(result.blocked).toEqual([{ question: "Full name", reason: "unreviewed" }]);
+  });
+
+  it("uses an exact normalized global answer when no candidate-local fact exists", async () => {
+    mocks.query.mockImplementation((statement: string) => statement.includes("global_application_answers")
+      ? [{ id: "global-1", question: "What is the standard interview format?", questionKey: "what is the standard interview format?", valueKind: "text", value: "Video", sourceRef: "staff-entry", revision: 2, state: "active", updatedAt: "2026-11-18T00:00:00.000Z" }]
+      : []);
+    const question = "What is the standard interview format?";
+    const result = await getApprovedApplicationAnswers(candidateId, requestedJob, [question]);
+    expect(result.answers).toEqual({ [question]: "Video" });
+    expect(result.evidence[question]).toMatchObject({ factId: "global-1", revision: 2, sourceRef: "global_application_answer" });
+    expect(result.blocked).toEqual([]);
+  });
+
+  it("does not use a global answer when the candidate has a local unknown fact", async () => {
+    const localUnknown = { ...approvedName, question: "What is the standard interview format?", sourceKind: "document", sourceRef: "test", reviewedBy: "reviewer", disposition: "unknown", value: null, reviewState: "approved" };
+    mocks.query.mockImplementation((statement: string) => statement.includes("global_application_answers")
+      ? [{ id: "global-1", question: "What is the standard interview format?", questionKey: "what is the standard interview format?", valueKind: "text", value: "Video", sourceRef: "staff-entry", revision: 1, state: "active", updatedAt: "2026-11-18T00:00:00.000Z" }]
+      : [localUnknown]);
+    const result = await getApprovedApplicationAnswers(candidateId, requestedJob, ["What is the standard interview format?"]);
+    expect(result.answers).toEqual({});
+    expect(result.blocked).toEqual([{ question: "What is the standard interview format?", reason: "unknown" }]);
+  });
+});

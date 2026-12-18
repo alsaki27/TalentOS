@@ -1,3 +1,5 @@
+import type { ExperienceDescriptionStyle, ResumeCertification, ResumeSectionDates } from '@/lib/falood/resumeSectionOptions';
+
 export interface PersonalInfo {
   fullName: string;
   jobTitle: string;
@@ -20,6 +22,7 @@ export interface Experience {
   endDate: string;
   current: boolean;
   description: string;
+  descriptionStyle?: ExperienceDescriptionStyle;
   bulletPoints: string[];
 }
 
@@ -33,15 +36,15 @@ export interface Education {
   honors?: string;
 }
 
-export interface Project {
+export interface Project extends ResumeSectionDates {
   id: string;
   title: string;
   description: string;
+  descriptionType?: 'paragraph' | 'bullets';
+  placement?: 'left' | 'right';
   technologies: string[];
   liveUrl?: string;
   githubUrl?: string;
-  startDate?: string;
-  endDate?: string;
 }
 
 export interface SkillCategory {
@@ -56,7 +59,7 @@ export interface Skills {
   categorized: SkillCategory[];
 }
 
-export interface CustomSection {
+export interface CustomSection extends ResumeSectionDates {
   id: string;
   title: string;
   content: string;
@@ -87,6 +90,7 @@ export interface ResumeData {
   experience: Experience[];
   education: Education[];
   projects: Project[];
+  certificationEntries?: ResumeCertification[];
   skills: Skills;
   customSections: CustomSection[];
   sections: ResumeSection[];
@@ -179,13 +183,19 @@ export function getPageSizeCss(pageFormat: ResumeData['pageFormat']) {
   return { width: `${width}${unit}`, height: `${height}${unit}` };
 }
 
+export const CUSTOM_SECTION_GROUP: ResumeSection = {
+  id: 'custom', title: 'Custom Sections', visible: true, order: 6,
+};
+
+export const CERTIFICATION_SECTION_ID = 'certification-entries';
+
 export const DEFAULT_SECTIONS: ResumeSection[] = [
   { id: 'summary', title: 'Professional Summary', visible: true, order: 1 },
   { id: 'skills', title: 'Skills', visible: true, order: 2 },
   { id: 'experience', title: 'Experience', visible: true, order: 3 },
   { id: 'projects', title: 'Projects', visible: true, order: 4 },
   { id: 'education', title: 'Education', visible: true, order: 5 },
-  { id: 'custom', title: 'Custom Sections', visible: true, order: 6 }
+  CUSTOM_SECTION_GROUP,
 ];
 
 export const TEMPLATE_CONFIGS: TemplateConfig[] = [

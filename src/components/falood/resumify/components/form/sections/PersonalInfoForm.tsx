@@ -10,6 +10,7 @@ type LocationNotice = { kind: 'success' | 'error'; message: string } | null;
 
 interface PersonalInfoFormProps {
   jobLocation?: string | null;
+  sourceEmailLocked?: boolean;
   jobLocationSyncEnabled?: boolean;
   jobLocationLookupError?: string | null;
   resolveJobLocation?: () => Promise<string>;
@@ -18,6 +19,7 @@ interface PersonalInfoFormProps {
 
 export const PersonalInfoForm: React.FC<PersonalInfoFormProps> = ({
   jobLocation,
+  sourceEmailLocked = false,
   jobLocationSyncEnabled = false,
   jobLocationLookupError,
   resolveJobLocation,
@@ -213,7 +215,9 @@ export const PersonalInfoForm: React.FC<PersonalInfoFormProps> = ({
               placeholder="john@example.com"
               value={personalInfo.email}
               onChange={(e) => handleInputChange('email', e.target.value)}
+              readOnly={sourceEmailLocked}
             />
+            {sourceEmailLocked && <p className="text-xs text-muted-foreground">Edit this email on the linked base resume.</p>}
           </div>
           
           <div className="space-y-2">

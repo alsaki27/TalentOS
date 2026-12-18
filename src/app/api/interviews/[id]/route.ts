@@ -15,7 +15,11 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
   const interview = await queryOne(
     `
-    SELECT s.*,
+    SELECT s.*, COALESCE(to_jsonb(s)->>'round_type', 'interview') AS round_type,
+      (SELECT COUNT(*)::int FROM interview_schedules earlier
+       WHERE earlier.application_id = s.application_id
+         AND COALESCE(to_jsonb(earlier)->>'round_type', 'interview') = COALESCE(to_jsonb(s)->>'round_type', 'interview')
+         AND earlier.round_number <= s.round_number) AS type_round_number,
       jsonb_build_object(
         'candidate_id', a.candidate_id,
         'job_id', a.job_id,

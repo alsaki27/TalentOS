@@ -52,6 +52,8 @@ export function isResumeDataEffectivelyEmpty(data: Partial<ResumeData> | null | 
   const hasExperience = Array.isArray(data.experience) && data.experience.length > 0;
   const hasEducation = Array.isArray(data.education) && data.education.length > 0;
   const hasProjects = Array.isArray(data.projects) && data.projects.length > 0;
+  const hasCertifications = Array.isArray(data.certificationEntries)
+    && data.certificationEntries.some(entry => readText(entry?.title).trim());
   const skills = raw.skills;
   // Resumify-native: { mode, simple: string[], categorized: SkillCategory[] }.
   const hasSimpleSkills = Array.isArray((skills as { simple?: unknown })?.simple)
@@ -63,7 +65,7 @@ export function isResumeDataEffectivelyEmpty(data: Partial<ResumeData> | null | 
     && (skills as { skills?: unknown[] }[]).some((group) => Array.isArray(group?.skills) && group.skills.length > 0);
   return (
     !hasName && !hasEmail && !hasSummary && !hasExperience && !hasEducation && !hasProjects
-    && !hasSimpleSkills && !hasCategorizedSkills && !hasCanonicalSkills
+    && !hasCertifications && !hasSimpleSkills && !hasCategorizedSkills && !hasCanonicalSkills
   );
 }
 

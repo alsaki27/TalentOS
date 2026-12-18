@@ -3,13 +3,16 @@
 // POST -> manually add one job
 
 import { NextRequest, NextResponse } from "next/server";
-import { MASTER_DATA_MANAGER_ROLES, requireCurrentUser } from "@/lib/auth";
+import { JOB_CREATOR_ROLES, requireCurrentUser } from "@/lib/auth";
 import { syncCompanyDirectoryFromJobs } from "@/lib/companyDirectory";
 import { logActivity } from "@/lib/activity";
 import { triggerWebhooks } from "@/lib/webhookEngine";
 import { query, queryOne } from "@/server/db/neon";
 import { createJob } from "@/server/repositories/jobsRepository";
+import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 import { notifyInteractiveDuplicateBlocked } from "@/lib/jobDuplicateNotify";
+import { isKnownJobPlatform } from "@/lib/jobPlatformClassifier";
+import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +26,11 @@ const LIST_COLUMNS = `
   job_function, industries, input_url, company_linkedin_url,
   company_logo_url, company_slogan, job_poster_name, job_poster_title,
   job_poster_profile_url, job_poster_photo_url, job_category, category_tags,
+  (to_jsonb(j)->>'listing_platform_id') AS listing_platform_id,
+  (to_jsonb(j)->>'listing_platform_status') AS listing_platform_status,
+  (to_jsonb(j)->>'listing_platform_source') AS listing_platform_source,
+  (to_jsonb(j)->>'application_platform_id') AS application_platform_id,
+  (to_jsonb(j)->>'application_platform_status') AS application_platform_status,
   category_relevance_score, category_status, ai_suggested_category,
   salary_min, salary_max, salary_currency, salary_period,
   work_authorization, work_authorization_evidence, last_seen_at, created_at,
@@ -30,12 +38,17 @@ const LIST_COLUMNS = `
 `;
 
 const JOB_COLUMNS = `
-  id, company_id, title, company, location, source, role_tier, salary_range, source_url, notes,
+  id, job_number, company_id, title, company, location, source, role_tier, salary_range, source_url, notes,
   is_active, seniority_level, employment_type, applicants_count, company_employees_count,
   company_website, posted_at, external_job_id, tracking_id, ref_id, apply_url,
   job_function, industries, input_url, company_linkedin_url,
   company_logo_url, company_slogan, job_poster_name, job_poster_title,
   job_poster_profile_url, job_poster_photo_url, job_category, category_tags,
+  (to_jsonb(j)->>'listing_platform_id') AS listing_platform_id,
+  (to_jsonb(j)->>'listing_platform_status') AS listing_platform_status,
+  (to_jsonb(j)->>'listing_platform_source') AS listing_platform_source,
+  (to_jsonb(j)->>'application_platform_id') AS application_platform_id,
+  (to_jsonb(j)->>'application_platform_status') AS application_platform_status,
   category_relevance_score, category_status, ai_suggested_category,
   salary_min, salary_max, salary_currency, salary_period,
   work_authorization, work_authorization_evidence, last_seen_at, created_at,
@@ -49,6 +62,10 @@ export async function GET(req: NextRequest) {
   const pageSize = Math.min(100, Math.max(1, parseInt(url.searchParams.get("pageSize") || "50", 10) || 50));
   const search = (url.searchParams.get("search") || "").trim().replace(/[,()]/g, "");
   const source = url.searchParams.get("source") || "";
+  const platform = url.searchParams.get("platform") || "";
+  if (platform && platform !== "__unknown__" && !isKnownJobPlatform(platform)) {
+    return NextResponse.json({ error: "Invalid job platform filter." }, { status: 400 });
+  }
   const roleTier = url.searchParams.get("roleTier") || "";
   const active = url.searchParams.get("active") || "";
   const employmentType = url.searchParams.get("employmentType") || "";
@@ -74,10 +91,22 @@ export async function GET(req: NextRequest) {
   }
 
   const offset = (page - 1) * pageSize;
-  const searchParam = `%${search}%`;
+  const jobNumberMatch = /^J#?(\d+)$/i.exec(search);
+  const jobNumber = jobNumberMatch ? Number(jobNumberMatch[1]) : null;
+  const searchParam = jobNumber === null ? `%${search}%` : Number.isSafeInteger(jobNumber) ? jobNumber : -1;
+  const listingPlatform = jobApplicationRoutesEnabled() ? "j.listing_platform_id" : "(to_jsonb(j)->>'listing_platform_id')";
+  const applicationPlatform = jobApplicationRoutesEnabled() ? "j.application_platform_id" : "(to_jsonb(j)->>'application_platform_id')";
+  const searchPredicate = jobNumberMatch
+    ? "j.job_number = $1::bigint"
+    : "($1 = '' OR j.title ILIKE $1 OR j.company ILIKE $1 OR j.location ILIKE $1)";
+  const postedDateRange = "(j.posted_at >= NULLIF($8, '')::timestamp OR $8 = '') AND (j.posted_at <= NULLIF($9, '')::timestamp OR $9 = '')";
+  const platformPredicate = !platform ? "" : platform === "__unknown__"
+    ? `AND ${listingPlatform} IS NULL AND ${applicationPlatform} IS NULL`
+    : `AND (${listingPlatform} = $19 OR ${applicationPlatform} = $19)`;
 
   const dataSql = `
-    SELECT ${JOB_COLUMNS},
+    SELECT ${JOB_COLUMNS}, ${easyApplyProjectionSql()} AS easy_apply,
+      ${jobApplicationRouteProjectionSql()} AS application_route,
       COALESCE(
         (SELECT jsonb_agg(
           jsonb_build_object(
@@ -90,20 +119,20 @@ export async function GET(req: NextRequest) {
       ) as applications
     FROM jobs j
     WHERE COALESCE(j.source, '') <> 'custom_interview'
-      AND ($1 = '' OR j.title ILIKE $1 OR j.company ILIKE $1 OR j.location ILIKE $1)
+      AND (${searchPredicate})
       AND ($2 = '' OR j.source = $2)
       AND ($3 = '' OR j.role_tier = $3)
       AND ($4 = '' OR j.is_active = ($4 = 'active'))
       AND ($5 = '' OR j.employment_type = $5)
       AND ($6 = '' OR j.job_category ILIKE '%' || $6 || '%' OR array_to_string(j.category_tags, ',') ILIKE '%' || $6 || '%')
       AND ($7 = '' OR j.work_authorization = $7)
-      AND ($8 = '' OR j.posted_at >= $8::timestamp)
-      AND ($9 = '' OR j.posted_at <= $9::timestamp)
+      AND ${postedDateRange}
       AND ($10 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND a.candidate_id::text = $10))
       AND ($11 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND (a.assigned_by_user_id::text = $11 OR a.assigned_by = $11)))
       AND ($12 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND (a.assigned_to_user_id::text = $12 OR a.assigned_to = $12)))
       AND ($13 = -1 OR (j.category_relevance_score >= $13::int AND j.category_relevance_score <= $14::int))
       AND ($18 = '' OR j.work_mode = $18)
+      ${platformPredicate}
     ORDER BY
       CASE WHEN $15 = 'posted_asc' THEN j.posted_at END ASC NULLS LAST,
       CASE WHEN $15 = 'posted_desc' THEN j.posted_at END DESC NULLS LAST,
@@ -115,30 +144,32 @@ export async function GET(req: NextRequest) {
     SELECT COUNT(*)::int as total
     FROM jobs j
     WHERE COALESCE(j.source, '') <> 'custom_interview'
-      AND ($1 = '' OR j.title ILIKE $1 OR j.company ILIKE $1 OR j.location ILIKE $1)
+      AND (${searchPredicate})
       AND ($2 = '' OR j.source = $2)
       AND ($3 = '' OR j.role_tier = $3)
       AND ($4 = '' OR j.is_active = ($4 = 'active'))
       AND ($5 = '' OR j.employment_type = $5)
       AND ($6 = '' OR j.job_category ILIKE '%' || $6 || '%' OR array_to_string(j.category_tags, ',') ILIKE '%' || $6 || '%')
       AND ($7 = '' OR j.work_authorization = $7)
-      AND ($8 = '' OR j.posted_at >= $8::timestamp)
-      AND ($9 = '' OR j.posted_at <= $9::timestamp)
+      AND ${postedDateRange}
       AND ($10 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND a.candidate_id::text = $10))
       AND ($11 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND (a.assigned_by_user_id::text = $11 OR a.assigned_by = $11)))
       AND ($12 = '' OR EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND (a.assigned_to_user_id::text = $12 OR a.assigned_to = $12)))
       AND ($13 = -1 OR (j.category_relevance_score >= $13::int AND j.category_relevance_score <= $14::int))
       AND ($15 = '' OR j.work_mode = $15)
+      ${!platform ? "" : platform === "__unknown__" ? `AND ${listingPlatform} IS NULL AND ${applicationPlatform} IS NULL` : `AND (${listingPlatform} = $16 OR ${applicationPlatform} = $16)`}
   `;
 
   try {
     const jobs = await query<Record<string, any>>(dataSql, [
       searchParam, source, roleTier, active, employmentType, category, workAuthorization,
       dateStart, dateEnd, candidate, assignedBy, owner, scoreMin, scoreMax, sort, offset, pageSize, workMode,
+      ...(platform && platform !== "__unknown__" ? [platform] : []),
     ]);
     const countRow = await queryOne<{ total: number }>(countSql, [
       searchParam, source, roleTier, active, employmentType, category, workAuthorization,
       dateStart, dateEnd, candidate, assignedBy, owner, scoreMin, scoreMax, workMode,
+      ...(platform && platform !== "__unknown__" ? [platform] : []),
     ]);
 
     const shaped = (jobs ?? []).map((job: any) => ({
@@ -168,20 +199,22 @@ export async function GET(req: NextRequest) {
 
     const shapedWithScores = shaped.map((job: any) => ({
       ...job,
+      application_routes_enabled: jobApplicationRoutesEnabled(),
       match_scores: matchScores.filter((ms) => 
         ms.job_id === job.id && 
         job.applicants.some((a: any) => a.candidate_id === ms.candidate_id)
       ),
     }));
 
-    return NextResponse.json({ jobs: shapedWithScores, total: countRow?.total ?? 0, page, pageSize });
+    return NextResponse.json({ jobs: shapedWithScores, total: countRow?.total ?? 0, page, pageSize,
+      application_routes_enabled: jobApplicationRoutesEnabled() });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
-  const { context, response } = await requireCurrentUser(MASTER_DATA_MANAGER_ROLES);
+  const { context, response } = await requireCurrentUser(JOB_CREATOR_ROLES);
   if (response) return response;
 
   const body = await req.json();

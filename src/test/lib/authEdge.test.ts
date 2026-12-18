@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAccessPath, getDefaultRouteForRole, getEffectiveUserRole, getTeamRoleStorage, isTeamRoleKey, normalizeUserRole } from "@/lib/auth-edge";
+import { canAccessPath, getDefaultRouteForRole, getEffectiveUserRole, getTeamRoleKey, getTeamRoleStorage, isCandidateContractRoleKey, isTeamRoleKey, normalizeUserRole } from "@/lib/auth-edge";
 
 describe("canAccessPath", () => {
   it("lets only admins into the /team management page and /api/users/<id> (role edits, deactivation)", () => {
@@ -10,14 +10,6 @@ describe("canAccessPath", () => {
     }
     expect(canAccessPath("admin", "/team")).toBe(true);
     expect(canAccessPath("admin", "/api/users/some-id")).toBe(true);
-  });
-
-  it("restricts public API key management to admins", () => {
-    for (const path of ["/settings/api-keys", "/api/api-keys", "/api/api-keys/example-id"]) {
-      expect(canAccessPath("admin", path)).toBe(true);
-      expect(canAccessPath("manager", path)).toBe(false);
-      expect(canAccessPath("application_engineer", path)).toBe(false);
-    }
   });
 
   it("lets every authenticated role read the team list from GET /api/users - the assignment picker used by jobs, the application queue, inbox, and interview scheduling, not just /team", () => {
@@ -63,6 +55,18 @@ describe("getDefaultRouteForRole", () => {
 });
 
 describe("team role variants", () => {
+  it("shows and permits contract actions for manager roles while excluding other engineers", () => {
+    for (const roleKey of ["admin", "manager", "co_manager", "application_engineer_manager_reviewer"] as const) {
+      const stored = getTeamRoleStorage(roleKey);
+      expect(getEffectiveUserRole(stored.role, stored.role_variant)).toBe(stored.role);
+      expect(isCandidateContractRoleKey(getTeamRoleKey(stored.role, stored.role_variant))).toBe(true);
+    }
+    for (const roleKey of ["application_engineer", "application_engineer_reviewer", "application_engineer_grunter"] as const) {
+      const stored = getTeamRoleStorage(roleKey);
+      expect(isCandidateContractRoleKey(getTeamRoleKey(stored.role, stored.role_variant))).toBe(false);
+    }
+  });
+
   it("stores distinct labels while preserving the currently approved access profiles", () => {
     expect(getTeamRoleStorage("application_engineer_manager_reviewer"))
       .toEqual({ role: "manager", role_variant: "application_engineer_manager_reviewer" });

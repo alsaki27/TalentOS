@@ -1,0 +1,35 @@
+{
+  "worker": "skarion-talent-os",
+  "observedAt": "2026-12-14T05:52:12.809Z",
+  "readOnly": true,
+  "flags": {
+    "AI_APPLY_ROLLOUT": {
+      "state": "value_not_readable",
+      "bindingType": "secret_text"
+    },
+    "AI_APPLY_PILOT_SOURCE": {
+      "state": "plaintext",
+      "value": "database"
+    },
+    "AI_APPLY_TICKET_EVENTS_ENABLED": {
+      "state": "plaintext",
+      "value": "true"
+    },
+    "AI_APPLY_AGENTS_ENABLED": {
+      "state": "plaintext",
+      "value": "true"
+    },
+    "AI_APPLY_ATS_PREPARATION_ENABLED": {
+      "state": "plaintext",
+      "value": "true"
+    },
+    "AE_LIVE_HANDOFF_ENABLED": {
+      "state": "plaintext",
+      "value": "true"
+    },
+    "ACCOUNT_RECOVERY_ENABLED": {
+      "state": "plaintext",
+      "value": "true"
+    }
+  }
+}

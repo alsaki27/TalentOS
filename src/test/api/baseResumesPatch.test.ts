@@ -68,6 +68,30 @@ beforeEach(() => {
 });
 
 describe("PATCH /api/base-resumes/[id] - blank-overwrite guard", () => {
+  it.each(["", "https://www.linkedin.com/in/saved-profile"])(
+    "synchronizes a legacy LinkedIn header with the saved Studio field (%j)",
+    async (linkedin) => {
+      const content = {
+        ...REAL_NATIVE,
+        header: { fullName: REAL_NATIVE.personalInfo.fullName, linkedin: "https://www.linkedin.com/in/old-profile", importedTag: "keep" },
+        personalInfo: { ...REAL_NATIVE.personalInfo, linkedin },
+        certifications: ["Verified saved certification"],
+        customSections: [],
+      };
+      mocks.queryOne.mockResolvedValue({ id: "resume-1", content });
+      expect((await PATCH(req("resume-1", { content }), { params: { id: "resume-1" } })).status).toBe(200);
+      const saved = mocks.queryOne.mock.calls.find(([text]) => text.includes("UPDATE base_resumes"))![1]
+        .find((value: unknown) => value && typeof value === "object" && "personalInfo" in value);
+      expect(saved).toMatchObject({
+        header: { linkedin, importedTag: "keep" },
+        personalInfo: { linkedin },
+        experience: REAL_NATIVE.experience,
+        certifications: content.certifications,
+        customSections: content.customSections,
+      });
+    },
+  );
+
   it("refuses to overwrite a non-empty canonical-shape row with empty content, without throwing", async () => {
     mocks.queryOne.mockImplementation((sql: string) => {
       if (sql.includes("SELECT content FROM base_resumes")) {

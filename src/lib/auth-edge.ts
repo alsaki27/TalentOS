@@ -50,9 +50,24 @@ export const TEAM_ROLE_DEFINITIONS: Record<TeamRoleKey, TeamRoleDefinition> = {
 };
 
 export const TEAM_ROLE_KEYS = Object.keys(TEAM_ROLE_DEFINITIONS) as TeamRoleKey[];
+export const CANDIDATE_CONTRACT_ACCESS_ROLE_KEYS: TeamRoleKey[] = [
+  "admin",
+  "manager",
+  "co_manager",
+  "application_engineer_manager_reviewer",
+];
+
+export function isCandidateContractRoleKey(roleKey: unknown): roleKey is TeamRoleKey {
+  return typeof roleKey === "string" && CANDIDATE_CONTRACT_ACCESS_ROLE_KEYS.includes(roleKey as TeamRoleKey);
+}
 
 export function isTeamRoleKey(role: unknown): role is TeamRoleKey {
   return typeof role === "string" && Object.prototype.hasOwnProperty.call(TEAM_ROLE_DEFINITIONS, role);
+}
+
+// The plain AE title is retained for existing profiles and is still the access role for AE variants.
+export function isAssignableTeamRole(role: unknown): role is Exclude<TeamRoleKey, "application_engineer"> {
+  return isTeamRoleKey(role) && role !== "application_engineer";
 }
 
 export function getTeamRoleStorage(role: TeamRoleKey) {
@@ -112,9 +127,6 @@ export function canAccessPath(role: string | null | undefined, pathname: string)
   // the route handler ever ran. /team itself and /api/users/<id> (role
   // edits, deactivation) are the actual admin-only team-management surface.
   const isTeamArea = pathname === "/team" || pathname.startsWith("/team/") || pathname.startsWith("/api/users/");
-  const isApiKeyArea =
-    pathname === "/settings/api-keys" || pathname.startsWith("/settings/api-keys/") ||
-    pathname === "/api/api-keys" || pathname.startsWith("/api/api-keys/");
   const isJobsArea = pathname === "/jobs" || pathname.startsWith("/jobs/") || pathname === "/api/jobs" || pathname.startsWith("/api/jobs/");
   const isCompaniesArea =
     pathname === "/companies" ||
@@ -123,7 +135,6 @@ export function canAccessPath(role: string | null | undefined, pathname: string)
     pathname.startsWith("/api/companies/");
 
   if (isTeamArea) return normalizedRole === "admin";
-  if (isApiKeyArea) return normalizedRole === "admin";
   if (normalizedRole === "application_engineer" && isCompaniesArea) return false;
   return true;
 }

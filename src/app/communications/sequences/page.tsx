@@ -255,7 +255,8 @@ export default function SequencesPage() {
                       </span>
                     </td>
                     <td>
-                      <span className="muted" style={{ fontSize: 12 }}>Not tracked</span>
+                      <div style={{ fontSize: 12 }}>Open: <strong>Not tracked</strong></div>
+                      <div style={{ fontSize: 12 }}>Reply: <strong>Not tracked</strong></div>
                     </td>
                     <td>
                       <div className="action-group">

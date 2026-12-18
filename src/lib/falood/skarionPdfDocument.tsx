@@ -1,3 +1,4 @@
+import { customSectionDateLabel, projectDescriptionBullets } from "@/lib/falood/resumeSectionOptions";
 // src/lib/falood/skarionPdfDocument.tsx
 // Renders a ResumeDocument into a PDF using jsPDF - same "Skarion Compact
 // Professional" layout intent as before (one page target, compact but readable,
@@ -28,7 +29,9 @@
 
 import { jsPDF } from "jspdf";
 import { ResumeDocument } from "@/lib/falood/types";
+import { visibleCertificationEntries, visibleDocumentExtras } from "@/lib/falood/resumeDocumentAdapters";
 import { READABILITY_FLOOR_FONT_SIZE } from "@/lib/falood/pageFitThresholds";
+import { currentExperienceIndices, employmentEndDate } from "@/lib/falood/currentEmployment";
 export { READABILITY_FLOOR_FONT_SIZE } from "@/lib/falood/pageFitThresholds";
 
 const PAGE_WIDTH_IN = 8.5;
@@ -43,6 +46,7 @@ export interface ResumePageMetrics {
   bottomWhitespaceInches: number;
   overflow: boolean;
   readable: boolean;
+  horizontalOverflow?: boolean;
 }
 
 function contactLine(content: ResumeDocument): string {
@@ -63,6 +67,7 @@ interface RenderResult {
   pageHeight: number;
   marginTop: number;
   marginBottom: number;
+  horizontalOverflow: boolean;
 }
 
 function renderInternal(content: ResumeDocument): RenderResult {
@@ -90,6 +95,7 @@ function renderInternal(content: ResumeDocument): RenderResult {
   // real, measured "how full is this page" signal renderResumePdfWithMetrics
   // reports, as opposed to guessing from character/word counts.
   const maxYPerPage: number[] = [marginTop];
+  let horizontalOverflow = false;
 
   function bumpY(delta: number) {
     y += delta;
@@ -110,6 +116,7 @@ function renderInternal(content: ResumeDocument): RenderResult {
     const lines = doc.splitTextToSize(text, maxWidth) as string[];
     for (const line of lines) {
       ensureSpace(lineHeight);
+      horizontalOverflow ||= doc.getTextWidth(line) > maxWidth + 0.01;
       doc.text(line, x, y, { align: opts.align });
       bumpY(lineHeight);
     }
@@ -126,11 +133,20 @@ function renderInternal(content: ResumeDocument): RenderResult {
     bumpY(lineHeight + 0.02);
   }
 
-  function bullet(text: string) {
+  function dateOnRow(date: string) {
+    if (!date) return contentWidth;
+    ensureSpace(lineHeight);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(baseFontSize - 0.5);
+    doc.text(date, marginLeft + contentWidth, y, { align: "right" });
+    return contentWidth - doc.getTextWidth(date) - 0.16;
+  }
+
+  function bullet(text: string, width = contentWidth) {
     const bulletIndent = 0.14;
     doc.setFont("helvetica", "normal");
     doc.setFontSize(baseFontSize - 0.5);
-    const lines = doc.splitTextToSize(text, contentWidth - bulletIndent) as string[];
+    const lines = doc.splitTextToSize(text, width - bulletIndent) as string[];
     lines.forEach((line, i) => {
       ensureSpace(lineHeight);
       if (i === 0) doc.text("•", marginLeft, y);
@@ -143,6 +159,7 @@ function renderInternal(content: ResumeDocument): RenderResult {
   // Header
   doc.setFont("helvetica", "bold");
   doc.setFontSize(baseFontSize + 4);
+  horizontalOverflow ||= doc.getTextWidth(content.header.fullName) > contentWidth;
   doc.text(content.header.fullName, pageWidth / 2, y, { align: "center" });
   bumpY(lineHeight + 0.01);
 
@@ -168,6 +185,7 @@ function renderInternal(content: ResumeDocument): RenderResult {
       const label = `${s.title}: `;
       doc.text(label, marginLeft, y);
       const labelWidth = doc.getTextWidth(label);
+      horizontalOverflow ||= labelWidth >= contentWidth;
       doc.setFont("helvetica", "normal");
       writeWrapped(s.skills.join(", "), marginLeft + labelWidth, contentWidth - labelWidth, baseFontSize - 0.5);
     }
@@ -176,15 +194,25 @@ function renderInternal(content: ResumeDocument): RenderResult {
 
   if (content.experience.length > 0) {
     sectionTitle("Professional Experience");
-    for (const exp of content.experience) {
+    const currentIndices = currentExperienceIndices(content.experience);
+    for (const [index, exp] of content.experience.entries()) {
       ensureSpace(lineHeight * 2);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(baseFontSize - 0.5);
-      doc.text(`${exp.title} — ${exp.company}${exp.location ? `, ${exp.location}` : ""}`, marginLeft, y);
+      const heading = `${exp.title} — ${exp.company}${exp.location ? `, ${exp.location}` : ""}`;
+      const headingWidth = doc.getTextWidth(heading);
+      doc.text(heading, marginLeft, y);
       doc.setFont("helvetica", "italic");
-      const dates = `${exp.startDate} – ${exp.isCurrent ? "Present" : exp.endDate ?? ""}`;
+      const dates = [exp.startDate, employmentEndDate(exp.endDate, currentIndices.has(index))].filter(Boolean).join(" – ");
+      horizontalOverflow ||= headingWidth + doc.getTextWidth(dates) > contentWidth;
       doc.text(dates, marginLeft + contentWidth, y, { align: "right" });
       bumpY(lineHeight);
+      if (exp.description?.trim()) {
+        writeWrapped(exp.description, marginLeft, contentWidth, baseFontSize - 0.5, {
+          bold: exp.descriptionStyle === "bold",
+          italic: exp.descriptionStyle === "italic",
+        });
+      }
       for (const b of exp.bullets) bullet(b.text);
     }
     bumpY(sectionSpacing * 0.5);
@@ -196,10 +224,18 @@ function renderInternal(content: ResumeDocument): RenderResult {
       ensureSpace(lineHeight);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(baseFontSize - 0.5);
-      doc.text(p.name + (p.technologies?.length ? ` (${p.technologies.join(", ")})` : ""), marginLeft, y);
-      bumpY(lineHeight);
-      if (p.description) writeWrapped(p.description, marginLeft, contentWidth, baseFontSize - 0.5);
-      for (const b of p.bullets) bullet(b.text);
+      const title = p.name + (p.technologies?.length ? ` (${p.technologies.join(", ")})` : "");
+      const date = customSectionDateLabel(p);
+      if (date) writeWrapped(title, marginLeft, dateOnRow(date), baseFontSize - 0.5, { bold: true });
+      else {
+        horizontalOverflow ||= doc.getTextWidth(title) > contentWidth;
+        doc.text(title, marginLeft, y);
+        bumpY(lineHeight);
+      }
+      if (p.descriptionType === "bullets") {
+        for (const line of projectDescriptionBullets(p.description || "")) bullet(line);
+      } else if (p.description) writeWrapped(p.description, marginLeft, contentWidth, baseFontSize - 0.5);
+      for (const b of p.bullets) if (p.descriptionType !== "bullets" || b.text !== p.description) bullet(b.text);
     }
     bumpY(sectionSpacing * 0.5);
   }
@@ -217,9 +253,11 @@ function renderInternal(content: ResumeDocument): RenderResult {
     bumpY(sectionSpacing * 0.5);
   }
 
-  if (content.certifications && content.certifications.length > 0) {
+  const extras = visibleDocumentExtras(content);
+  const entries = visibleCertificationEntries(content);
+  if (extras.certifications.length > 0 || entries.length > 0) {
     sectionTitle("Certifications");
-    for (const c of content.certifications) {
+    for (const c of extras.certifications) {
       writeWrapped(
         `${c.name}${c.issuer ? ` — ${c.issuer}` : ""}${c.date ? ` (${c.date})` : ""}`,
         marginLeft,
@@ -227,19 +265,32 @@ function renderInternal(content: ResumeDocument): RenderResult {
         baseFontSize - 0.5
       );
     }
+    for (const entry of entries) {
+      writeWrapped(entry.title, marginLeft, dateOnRow(customSectionDateLabel(entry)), baseFontSize - 0.5, { bold: true });
+      if (entry.descriptionType === "bullets") {
+        for (const line of projectDescriptionBullets(entry.description)) bullet(line);
+      } else if (entry.description.trim()) {
+        writeWrapped(entry.description, marginLeft, contentWidth, baseFontSize - 0.5);
+      }
+    }
     bumpY(sectionSpacing * 0.5);
   }
 
-  for (const section of content.customSections ?? []) {
+  for (const section of extras.customSections) {
+    if (section.dateLabel) ensureSpace(lineHeight * 2 + sectionSpacing);
     sectionTitle(section.title);
-    for (const b of section.bullets) bullet(b.text);
+    for (const [index, line] of section.lines.entries()) {
+      const width = index === 0 ? dateOnRow(section.dateLabel ?? "") : contentWidth;
+      if (section.type === "paragraph") writeWrapped(line, marginLeft, width, baseFontSize - 0.5);
+      else bullet(line, width);
+    }
   }
 
-  return { doc, maxYPerPage, baseFontSize, pageHeight, marginTop, marginBottom };
+  return { doc, maxYPerPage, baseFontSize, pageHeight, marginTop, marginBottom, horizontalOverflow };
 }
 
 function computeMetrics(result: RenderResult): ResumePageMetrics {
-  const { doc, maxYPerPage, baseFontSize, pageHeight, marginTop, marginBottom } = result;
+  const { doc, maxYPerPage, baseFontSize, pageHeight, marginTop, marginBottom, horizontalOverflow } = result;
   const usableHeight = Math.max(0.01, pageHeight - marginTop - marginBottom);
   const pageCount = doc.getNumberOfPages();
   const lastPageMaxY = maxYPerPage[maxYPerPage.length - 1] ?? marginTop;
@@ -269,6 +320,7 @@ function computeMetrics(result: RenderResult): ResumePageMetrics {
     bottomWhitespaceInches,
     overflow: pageCount > 1,
     readable: baseFontSize >= READABILITY_FLOOR_FONT_SIZE,
+    ...(horizontalOverflow ? { horizontalOverflow: true } : {}),
   };
 }
 

@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/db/neon", () => ({
@@ -8,12 +9,91 @@ vi.mock("@/server/db/neon", () => ({
 
 import { query, queryOne } from "@/server/db/neon";
 import { listApplicationQueue } from "@/server/repositories/applicationsRepository";
+import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 import { parseQueueSort } from "@/lib/applicationQueueFilters";
 
 describe("application queue query", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (query as unknown as { mockResolvedValue: (value: unknown) => void }).mockResolvedValue([]);
+  });
+
+  it("separates AI work before counting and paginating, and does not require the new schema while disabled", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+    try {
+      vi.stubEnv("AI_APPLY_QUEUE_ENABLED","false");
+      await listApplicationQueue({page:1});
+      expect(vi.mocked(query).mock.calls[0][0]).not.toContain("browser_worker_queue_handoffs");
+      vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true");
+      await listApplicationQueue({page:2,pageSize:10});
+      for (const sql of [vi.mocked(query).mock.calls[1][0],vi.mocked(queryOne).mock.calls[1][0]]) {
+        expect(sql).toContain("queue_lane='ai_apply'");
+        expect(sql).toContain("AND NOT ((ai_state.status IN ('scheduled','queued','leased','prepared','submitting','checking_answers')");
+      }
+      const ordinary=vi.mocked(query).mock.calls[1][0];
+      expect(ordinary.indexOf("AND NOT ((ai_state.status")).toBeLessThan(ordinary.indexOf("OFFSET"));
+      await listApplicationQueue({view:"ai_apply"});
+      expect(vi.mocked(query).mock.calls[2][0]).toContain("AND ai_state.status IS NOT NULL");
+      expect(vi.mocked(query).mock.calls[2][0]).not.toContain("AND NOT ((ai_state.status");
+      expect(vi.mocked(query).mock.calls[2][1]?.[0]).toEqual([]);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("keeps platform filters schema-safe with route rollout off and indexed after schema rollout", async () => {
+    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", "false");
+    await listApplicationQueue({ page: 1, pageSize: 25, platform: "workday" });
+    for (const [sql] of [vi.mocked(query).mock.calls[0], vi.mocked(queryOne).mock.calls[0]]) {
+      expect(sql).toContain("(to_jsonb(j)->>'listing_platform_id')");
+      expect(sql).toContain("(to_jsonb(j)->>'application_platform_id')");
+      expect(sql).not.toMatch(/j\.(?:listing|application)_platform_id/);
+    }
+
+    vi.clearAllMocks();
+    (query as unknown as { mockResolvedValue: (value: unknown) => void }).mockResolvedValue([]);
+    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", "true");
+    await listApplicationQueue({ page: 1, pageSize: 25, platform: "workday" });
+    for (const [sql] of [vi.mocked(query).mock.calls[0], vi.mocked(queryOne).mock.calls[0]]) {
+      expect(sql).toMatch(/j\.listing_platform_id/);
+      expect(sql).toMatch(/j\.application_platform_id/);
+    }
+  });
+
+  it("paginates and counts assigned activity and pending shared-pool resets", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+    const db = new DatabaseSync(":memory:");
+    try {
+      await listApplicationQueue({ view: "ai_apply_history", search: "engineer", page: 2, pageSize: 10 });
+      const [rowsSql, rowsParams] = vi.mocked(query).mock.calls[0];
+      const [countsSql, countsParams] = vi.mocked(queryOne).mock.calls[0];
+      const predicate = countsSql.match(/COUNT\(\*\) FILTER \(WHERE ([^\n]+)\)::int AS "ai_apply_history"/)?.[1];
+      expect(predicate).toBeTruthy();
+      expect(rowsSql.slice(0, rowsSql.lastIndexOf("ORDER BY"))).toContain(`AND (${predicate})`);
+      expect(rowsParams?.slice(0, -2)).toEqual(countsParams);
+      expect(countsParams).toContain("%engineer%");
+      expect(rowsParams?.slice(-2)).toEqual([10, 10]);
+
+      // Exercise the same predicate used for both rows and totals. A new handoff can
+      // hide the previous worker, and an assigned worker can have no display label.
+      const visible = db.prepare(`WITH activity(ticket, status, worker_id, label, reason) AS (
+        VALUES ('never assigned', 'routing_blocked', NULL, NULL, 'unsupported_platform'),
+               ('new handoff', 'routing_blocked', 'older-pc', 'Lab', 'unsupported_platform'),
+               ('id fallback', 'needs_human', 'pc-1', NULL, NULL),
+               ('pool reset', 'queued', NULL, 'First available eligible PC', 'staff_reset_waiting_worker'),
+               ('queued', 'queued', 'pc-2', 'Lab', NULL))
+        SELECT ai_state.ticket FROM activity ai_state
+        JOIN activity ai_job USING (ticket) JOIN activity ai_pc USING (ticket) JOIN activity ai_issue USING (ticket)
+        WHERE ${predicate} ORDER BY ai_state.ticket`).all();
+      expect(visible.map(row => row.ticket)).toEqual(["id fallback", "pool reset", "queued"]);
+
+      for (const view of ["ai_apply_attention", "ai_apply", "all"]) {
+        await listApplicationQueue({ view });
+        expect(vi.mocked(query).mock.lastCall![0]).not.toContain(`AND (${predicate})`);
+      }
+    } finally {
+      db.close();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("projects every workflow field referenced through the lateral alias", async () => {
@@ -43,6 +123,75 @@ describe("application queue query", () => {
       expect(projectedColumns, `workflow alias column ${column} must be selected in its lateral query`)
         .toContain(column);
     }
+  });
+
+  it("serializes queue rows and counts with parallel PostgreSQL workers disabled", async () => {
+    const order: string[] = [];
+    vi.mocked(query).mockImplementation(async () => {
+      order.push("rows-start");
+      await Promise.resolve();
+      order.push("rows-finished");
+      return [] as any;
+    });
+    vi.mocked(queryOne).mockImplementation(async () => {
+      order.push("counts-start");
+      return { all: 0, mine: 0, ae_review: 0, ae_application: 0, workflow: 0, failed: 0 } as any;
+    });
+
+    await listApplicationQueue({ page: 1, pageSize: 25 });
+
+    expect(order).toEqual(["rows-start", "rows-finished", "counts-start"]);
+    expect(vi.mocked(query).mock.calls[0][2]).toEqual({ maxParallelWorkersPerGather: 0 });
+    expect(vi.mocked(queryOne).mock.calls[0][2]).toEqual({ maxParallelWorkersPerGather: 0 });
+  });
+
+  it("applies the verified native route filter before Easy Apply pagination and counting", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+    vi.stubEnv("EASY_APPLY_TAGS_ENABLED", "true");
+    try {
+      vi.mocked(queryOne).mockResolvedValueOnce({ ai_apply_easy: 26 });
+      const result = await listApplicationQueue({ view: "ai_apply_easy", page: 2, pageSize: 25 });
+      const [rowsSql, rowParams] = vi.mocked(query).mock.calls[0];
+      const [countsSql, countParams] = vi.mocked(queryOne).mock.calls[0];
+      const predicate = `(${easyApplyProjectionSql()}->>'mode') = 'native'`;
+      expect(rowsSql).toContain(`AND (${predicate})`);
+      expect(countsSql).toContain(`FILTER (WHERE ${predicate})::int AS "ai_apply_easy"`);
+      expect(rowsSql.indexOf(predicate)).toBeLessThan(rowsSql.indexOf("OFFSET"));
+      expect(rowParams).toEqual([...(countParams ?? []), 25, 25]);
+      expect(result.total).toBe(26);
+
+      vi.stubEnv("EASY_APPLY_TAGS_ENABLED", "false");
+      await listApplicationQueue({ view: "ai_apply_easy" });
+      for (const [sql] of [vi.mocked(query).mock.lastCall!, vi.mocked(queryOne).mock.lastCall!]) {
+        expect(sql).not.toContain("job_easy_apply_checks");
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("pins linked ticket rows and counts, including when another filter binds a parameter", async () => {
+    const ticket = "79eee42e-11be-4003-a04d-2eb08b83e7bb";
+    await listApplicationQueue({ applicationId: ticket, qcStatus: "qualified" });
+    for (const [statement, params] of [vi.mocked(query).mock.calls[0], vi.mocked(queryOne).mock.calls[0]]) {
+      expect(statement).toContain("rq.status = $16");
+      expect(statement).toContain("a.id = $17::uuid");
+      expect(params?.slice(15, 17)).toEqual(["qualified", ticket]);
+    }
+  });
+
+  it("checks the current approval receipt on ready evidence tickets without changing queue counts", async () => {
+    await listApplicationQueue({ page: 1, pageSize: 25 });
+    const [dataSql] = vi.mocked(query).mock.calls[0];
+    const [statsSql] = vi.mocked(queryOne).mock.calls[0];
+    expect(dataSql).toContain("= 'ready_for_application' AND a.applied_at IS NULL THEN");
+    expect(dataSql).toContain("release_workflow.id = a.ai_workflow_id");
+    expect(dataSql).toContain("release_workflow.config_snapshot->>'pipelineVariant' = 'resume_evidence_v2'");
+    expect(dataSql).toContain("x.application_id = a.id AND x.resume_version_id = rv.id");
+    expect(dataSql).toContain("x.content_sha256 = to_jsonb(rv)->'release_receipt'->>'pdfHash'");
+    expect(dataSql).toContain("ELSE FALSE END AS resume_approval_required");
+    expect(statsSql).not.toContain("resume_approval_required");
   });
 
   it("applies the selected fit score band to rows, total, and queue counts", async () => {

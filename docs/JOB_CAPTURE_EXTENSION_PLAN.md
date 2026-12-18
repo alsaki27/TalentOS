@@ -1,5 +1,19 @@
 # TalentOS Job Capture Extension — Implementation Plan
 
+## Easy Apply capture in extension 1.4.8
+
+Download and unpack the [Job Capture extension](../outputs/talentos-job-capture-1.4.8-2026-12-07.zip). Load the unpacked folder in Brave or Chrome and use the extension's team-member key. On an individual LinkedIn, Indeed, Glassdoor, or SimplyHired posting, clicking **Add with Easy Apply** confirms the tag as the signed-in staff member. The extension binds the tag to the exact selected posting and saves both together. **Add this job** keeps its automatic route check. When TalentOS has a native tag for the current posting, the verifier skips it.
+
+Apply migrations 159, 160, and 161 in order on a newly provisioned database. TalentOS production sets `EASY_APPLY_TAGS_ENABLED=true` in `wrangler.toml`. Set the same flag after preparing the schema in other environments to enable badges on Jobs and the Application Queue, the AI Auto Apply Queue's **Easy Apply** view, and priority for eligible native LinkedIn tickets. The existing queue eligibility and submission settings govern the candidate worker.
+
+For recurring link checks, also set `EASY_APPLY_RECHECKS_ENABLED=true` and `EASY_APPLY_RECHECK_ALLOWED_ORIGINS` to the approved HTTPS board origins. Issue a key with the single **Easy Apply Check** permission and an active staff owner. Run the [standalone verifier](https://github.com/skarion-dev/talent-os-ai/blob/main/docs/DEDICATED_WORKER_ARCHITECTURE.md#scheduled-public-easy-apply-verification) separately from the application worker. The verifier reads postings and records route evidence without starting applications.
+
+For a staff-selected check, use the scoped `claim_job` action with the exact TalentOS job UUID as `jobId`. The server verifies the current posting and approved origin, then leases that job when it is due. An empty result means the requested job is unavailable, cooling down, leased or already verified. The regular `claim` action uses the oldest due work.
+
+Both claim modes check active jobs added to TalentOS in the past 72 hours and older jobs linked to a candidate ticket from the regular Application Queue. Tickets qualify at every stage, including Applied, Rejected, and Withdrawn. The linked-ticket rule excludes custom interview tickets. This scope applies to posting verification, and the original publication date does not affect eligibility. Saved badges continue to follow the exact posting even after a job ages out of verification.
+
+## Original capture plan
+
 A Chrome MV3 extension that captures job postings from LinkedIn, Indeed, and any generic job board, sends them into TalentOS, and falls back to the existing crawler when in-page DOM extraction fails.
 
 Modeled on the existing Skarion CRM `LinkedIn Profile Capture v6.0.3` extension (same manifest shape, same side-panel UX, same Bearer-key settings pattern).

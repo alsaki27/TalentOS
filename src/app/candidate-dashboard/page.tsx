@@ -3,13 +3,10 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import StatCard from "@/components/StatCard";
 import ApplicationStatusChart from "@/components/candidates/shared/ApplicationStatusChart";
 import ApplicationSourceChart from "@/components/candidates/shared/ApplicationSourceChart";
-import ApplicationsDataTable from "@/components/candidates/shared/ApplicationsDataTable";
-import ApplicationNotesModal from "@/components/candidates/shared/ApplicationNotesModal";
-import type { InterviewDetails } from "@/components/candidates/shared/ScheduleInterviewModal";
-import { DISPLAY_GROUPS } from "@/lib/applicationDisplayStatus";
+import ApplicationRecordsTable, { type CandidateApplicationRow } from "@/components/candidates/shared/ApplicationRecordsTable";
+import dashboardStyles from "@/components/candidates/CandidateApplicationWorkspace.module.css";
 
 interface CandidateOption {
   id: string;
@@ -17,36 +14,10 @@ interface CandidateOption {
   application_count: number;
 }
 
-interface DashboardRow {
-  application_id: string;
+interface DashboardRow extends CandidateApplicationRow {
   status: string;
-  source_type?: string | null;
-  priority: string | null;
-  applied_at: string | null;
-  follow_up_at: string | null;
-  next_action: string | null;
   candidate_id: string;
   candidate_name: string;
-  job_id: string;
-  job_title: string;
-  company_name: string;
-  company_website: string | null;
-  job_source: string;
-  source_url: string | null;
-  location: string | null;
-  salary_min: number | null;
-  salary_max: number | null;
-  salary_currency: string | null;
-  fit_score: number | null;
-  recommendation: string | null;
-  tailored_resume_version_id: string | null;
-  sharepoint_resume_url: string | null;
-  resume_id?: string | null;
-  application_resume_url?: string | null;
-  application_resume_filename?: string | null;
-  interview_scheduled_at: string | null;
-  interview_time_zone: string | null;
-  interview_format: "online" | "onsite" | null;
 }
 
 interface EmailTaskCounts {
@@ -63,13 +34,14 @@ interface DashboardData {
   page: number;
   pageSize: number;
   statusCounts: Record<string, number>;
+  currentStatusCounts?: Record<string, number>;
   sourceCounts: Record<string, number>;
   candidates: CandidateOption[];
   selectedCandidateName: string | null;
   emailTaskCounts: EmailTaskCounts;
 }
 
-var STATUS_ICONS: Record<string, string> = { Applied: "✅", "In Progress": "⏳", Screening: "📞", Interview: "🎯", Offer: "🏆", Rejected: "❌" };
+var STATUS_ICONS: Record<string, string> = { Applied: "✅", "In Progress": "⏳", Screening: "📞", Interview: "🎯", Offer: "🏆", Rejected: "❌", Withdrawn: "↩" };
 
 function CandidateDashboardInner() {
   var router = useRouter();
@@ -78,10 +50,10 @@ function CandidateDashboardInner() {
   var [loading, setLoading] = useState(true);
   var [syncingEmails, setSyncingEmails] = useState(false);
   var [error, setError] = useState<string | null>(null);
-  var [notesAppId, setNotesAppId] = useState<string | null>(null);
 
   var candidateId = searchParams.get("candidateId") || "";
-  var statusGroup = searchParams.get("statusGroup") || "";
+  var requestedStatus = searchParams.get("statusGroup");
+  var statusGroup = requestedStatus === "Screening" ? "Interview" : requestedStatus || "";
   var source = searchParams.get("source") || "";
   var page = parseInt(searchParams.get("page") || "1", 10) || 1;
   var sort = searchParams.get("sort") || "applied_at";
@@ -124,77 +96,6 @@ function CandidateDashboardInner() {
     router.push("/candidate-dashboard?" + next.toString());
   }
 
-  async function handleStatusChange(applicationId: string, newStatus: string, interview?: InterviewDetails) {
-    var previousStatus = data?.applications.find(function (application) {
-      return application.application_id === applicationId;
-    })?.status;
-    if (previousStatus === undefined) return;
-    var rollbackStatus = previousStatus;
-
-    function shiftStatusCounts(counts: Record<string, number>, fromStatus: string, toStatus: string) {
-      var fromGroup = DISPLAY_GROUPS[fromStatus] || fromStatus;
-      var toGroup = DISPLAY_GROUPS[toStatus] || toStatus;
-      if (fromGroup === toGroup) return counts;
-      var next = { ...counts };
-      if (fromGroup in next) next[fromGroup] = Math.max(0, (next[fromGroup] || 0) - 1);
-      next[toGroup] = (next[toGroup] || 0) + 1;
-      return next;
-    }
-
-    // Update the visible row and summary cards before the network request.
-    // The PATCH is still authoritative; a failed request rolls this change back.
-    setData(function (previous) {
-      if (!previous) return previous;
-      return {
-        ...previous,
-        statusCounts: shiftStatusCounts(previous.statusCounts, rollbackStatus, newStatus),
-        applications: previous.applications.map(function (application) {
-          return application.application_id === applicationId
-            ? {
-                ...application, status: newStatus,
-                ...(interview ? { interview_scheduled_at: interview.scheduledAt, interview_time_zone: interview.timeZone, interview_format: interview.format } : {}),
-              }
-            : application;
-        }),
-      };
-    });
-
-    try {
-      var res = await fetch("/api/applications/" + applicationId, {
-        method: "PATCH", cache: "no-store", keepalive: true,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(interview ? { status: newStatus, interview: interview } : { status: newStatus }),
-      });
-      if (!res.ok) throw new Error("Failed");
-      var updated = await res.json().catch(function () { return {}; });
-      setData(function (previous) {
-        if (!previous) return previous;
-        return {
-          ...previous,
-          applications: previous.applications.map(function (application) {
-            return application.application_id === applicationId
-              ? { ...application, status: newStatus, applied_at: updated?.applied_at ?? application.applied_at }
-              : application;
-          }),
-        };
-      });
-    } catch (err) {
-      setData(function (previous) {
-        if (!previous) return previous;
-        return {
-          ...previous,
-          statusCounts: shiftStatusCounts(previous.statusCounts, newStatus, rollbackStatus),
-          applications: previous.applications.map(function (application) {
-            return application.application_id === applicationId
-              ? { ...application, status: rollbackStatus }
-              : application;
-          }),
-        };
-      });
-      console.error("Status change failed:", err);
-    }
-  }
-
   async function forceSyncEmails() {
     setSyncingEmails(true);
     try {
@@ -213,7 +114,7 @@ function CandidateDashboardInner() {
   var sourceCounts = data?.sourceCounts ?? {};
   var candidates = data?.candidates ?? [];
 
-  var statusChartData = ["Applied", "In Progress", "Screening", "Interview", "Offer", "Rejected"].map(function (l) { return { label: l, count: statusCounts[l] || 0 }; });
+  var statusChartData = ["Applied", "In Progress", "Interview", "Offer", "Rejected", "Withdrawn"].map(function (l) { return { label: l, count: (data?.currentStatusCounts ?? statusCounts)[l] || 0 }; });
   var sourceChartData = Object.keys(sourceCounts).sort().map(function (k) { return { label: k === "company_site" ? "Company Site" : k === "custom_interview" ? "Custom added" : k.charAt(0).toUpperCase() + k.slice(1), count: sourceCounts[k] }; });
 
   if (error) return <div style={{ color: "var(--danger)", padding: 20, background: "rgba(244,63,94,0.08)", borderRadius: 10, fontSize: 13, border: "1px solid var(--danger-soft, rgba(244,63,94,0.25))" }}>Failed to load dashboard: {error}. <button onClick={fetchData} style={{ color: "var(--danger)", textDecoration: "underline", background: "none", border: "none", cursor: "pointer", fontWeight: 600 }}>Retry</button></div>;
@@ -280,19 +181,21 @@ function CandidateDashboardInner() {
       </div>
 
       {/* Metrics */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
+      <div className={dashboardStyles.summaryGrid} role="group" aria-label="Quick application status filters">
         {[
-          { label: "Total", value: String(data?.total ?? 0), group: "" },
+          { label: "Total", value: String(Object.values(sourceCounts).reduce((sum, value) => sum + value, 0)), group: "" },
           { label: "Applied", value: String(statusCounts["Applied"] || 0), group: "Applied" },
           { label: "In Progress", value: String(statusCounts["In Progress"] || 0), group: "In Progress" },
-          { label: "Screening", value: String(statusCounts["Screening"] || 0), group: "Screening" },
           { label: "Interview", value: String(statusCounts["Interview"] || 0), group: "Interview" },
           { label: "Offer", value: String(statusCounts["Offer"] || 0), group: "Offer" },
           { label: "Rejected", value: String(statusCounts["Rejected"] || 0), group: "Rejected" },
+          { label: "Withdrawn", value: String(statusCounts["Withdrawn"] || 0), group: "Withdrawn" },
         ].map(function (card) { return (
-          <div key={card.label} onClick={function () { setParamMultiple({ statusGroup: card.group, source: "" }); }} style={{ cursor: card.group ? "pointer" : "default", opacity: loading ? 0.7 : 1 }} title={card.group ? "Filter by " + card.group : ""}>
-            <StatCard label={card.label} value={card.value} icon={STATUS_ICONS[card.label] ? <span style={{ fontSize: 18 }}>{STATUS_ICONS[card.label]}</span> : undefined} />
-          </div>
+          <button key={card.label} type="button" className={dashboardStyles.summaryCard} aria-pressed={statusGroup === card.group}
+            onClick={() => setParamMultiple({ statusGroup: card.group, source: "" })} style={{ opacity: loading ? 0.7 : 1 }}>
+            {STATUS_ICONS[card.label] && <span className={dashboardStyles.summaryIcon} aria-hidden="true">{STATUS_ICONS[card.label]}</span>}
+            <span><span className="stat-label">{card.label}</span><strong className="stat-value">{card.value}</strong></span>
+          </button>
         ); })}
       </div>
 
@@ -318,7 +221,7 @@ function CandidateDashboardInner() {
       )}
 
       {/* Charts */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: 16 }}>
         <div className="card" style={{ padding: 18, border: "1px solid var(--border)", borderRadius: 12 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
             <span style={{ width: 32, height: 32, borderRadius: 8, background: "rgba(99,102,241,0.15)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14 }}>📊</span>
@@ -346,7 +249,7 @@ function CandidateDashboardInner() {
           <label style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px", color: "var(--ink-soft)" }}>Status</label>
           <select value={statusGroup} onChange={function (e) { setParamMultiple({ statusGroup: e.target.value, source: "" }); }} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--bg)", color: "var(--ink)", fontSize: 13, outline: "none", cursor: "pointer", minWidth: 130 }}>
             <option value="">All Statuses</option>
-            <option value="Applied">Applied</option><option value="Screening">Screening</option><option value="Interview">Interview</option><option value="Offer">Offer</option><option value="Rejected">Rejected</option>
+            <option value="Applied">Applied</option><option value="Interview">Interview</option><option value="Offer">Offer</option><option value="Rejected">Rejected</option><option value="Withdrawn">Withdrawn</option>
           </select>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -367,13 +270,11 @@ function CandidateDashboardInner() {
           </h3>
         </div>
         {data ? (
-          <ApplicationsDataTable
+          <ApplicationRecordsTable
             applications={data.applications}
-            onStatusChange={handleStatusChange}
-            onInterviewsChanged={function () { void fetchData(); }}
-            onNotesOpen={function (id) { setNotesAppId(id); }}
-            readOnly={false}
-            totalCount={data.total}
+            showCandidate
+            returnFilters={new URLSearchParams({ ...Object.fromEntries(searchParams.entries()), origin: "candidate-dashboard" }).toString()}
+            total={data.total}
             page={data.page}
             pageSize={data.pageSize}
             onPageChange={function (p) { setParam("page", String(p)); }}
@@ -389,14 +290,13 @@ function CandidateDashboardInner() {
         ) : loading ? <div style={{ textAlign: "center", padding: 40, color: "var(--ink-soft)" }}>Loading...</div> : null}
       </div>
 
-      {notesAppId && <ApplicationNotesModal applicationId={notesAppId} onClose={function () { setNotesAppId(null); }} />}
     </div>
   );
 }
 
 export default function CandidateDashboardPage() {
   return (
-    <div className="page app-queue-page" style={{ maxWidth: 1600 }}>
+    <div className="page app-queue-page" style={{ maxWidth: "none" }}>
       <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: "var(--ink-soft)" }}>Loading dashboard...</div>}>
         <CandidateDashboardInner />
       </Suspense>

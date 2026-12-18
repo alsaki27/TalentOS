@@ -4,6 +4,7 @@ import { SummaryForm } from './sections/SummaryForm';
 import { ExperienceForm } from './sections/ExperienceForm';
 import { EducationForm } from './sections/EducationForm';
 import { ProjectsForm } from './sections/ProjectsForm';
+import { CertificationsForm } from './sections/CertificationsForm';
 import { SkillsForm } from './sections/SkillsForm';
 import { CustomSectionsForm } from './sections/CustomSectionsForm';
 import { TemplateSelector } from './sections/TemplateSelector';
@@ -14,6 +15,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 interface ResumeFormProps {
   activePanel: 'form' | 'customize' | 'settings';
   jobLocation?: string | null;
+  sourceEmailLocked?: boolean;
   jobLocationSyncEnabled?: boolean;
   jobLocationLookupError?: string | null;
   resolveJobLocation?: () => Promise<string>;
@@ -23,6 +25,7 @@ interface ResumeFormProps {
 export const ResumeForm: React.FC<ResumeFormProps> = ({
   activePanel,
   jobLocation,
+  sourceEmailLocked,
   jobLocationSyncEnabled = false,
   jobLocationLookupError,
   resolveJobLocation,
@@ -35,6 +38,7 @@ export const ResumeForm: React.FC<ResumeFormProps> = ({
           <div className="space-y-6 p-6">
             <PersonalInfoForm
               jobLocation={jobLocation}
+              sourceEmailLocked={sourceEmailLocked}
               jobLocationSyncEnabled={jobLocationSyncEnabled}
               jobLocationLookupError={jobLocationLookupError}
               resolveJobLocation={resolveJobLocation}
@@ -44,6 +48,7 @@ export const ResumeForm: React.FC<ResumeFormProps> = ({
             <ExperienceForm />
             <ProjectsForm />
             <EducationForm />
+            <CertificationsForm />
             <SkillsForm />
             <CustomSectionsForm />
           </div>
@@ -70,7 +75,7 @@ export const ResumeForm: React.FC<ResumeFormProps> = ({
   };
 
   return (
-    <ScrollArea className="h-full">
+    <ScrollArea className="studio-editor-controls h-full">
       {renderPanel()}
     </ScrollArea>
   );

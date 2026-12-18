@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>TalentOS Extension Settings</title>
+  <link rel="stylesheet" href="settings.css" />
+</head>
+<body>
+  <main class="settings-shell">
+    <header class="settings-header">
+      <img src="icons/icon48.png" alt="" />
+      <div><span class="eyebrow">SKARION · JOB CAPTURE</span><h1>TalentOS connection</h1></div>
+    </header>
+    <section class="settings-card" aria-labelledby="settings-title">
+      <div class="card-heading">
+        <div><span class="eyebrow">EXTENSION SETTINGS</span><h2 id="settings-title">Workspace access</h2></div>
+        <span class="access-icon" aria-hidden="true">↗</span>
+      </div>
+      <p class="intro">Connect this browser extension to your TalentOS workspace. Your assigned API key determines which actions are available and attributes your activity to you.</p>
+      <form id="settingsForm">
+        <label class="field">TalentOS server address
+          <input id="baseUrl" type="url" autocomplete="url" spellcheck="false" required placeholder="https://talent.skarion.com" />
+          <span class="field-hint">Use your workspace URL, or your local development URL for local testing.</span>
+        </label>
+        <label class="field">Team API key
+          <input id="apiKey" type="password" autocomplete="off" spellcheck="false" required placeholder="tos_…" />
+          <span class="field-hint">Use the key issued to your team member profile.</span>
+        </label>
+        <div class="scope-note"><strong>Candidate logging access</strong><span>The key needs both Job Capture and Match &amp; Log Candidates scopes to use the candidate picker.</span></div>
+        <button id="saveSettings" class="save-button" type="submit">Save connection</button>
+      </form>
+      <div id="settingsStatus" class="settings-status" role="status" aria-live="polite" hidden></div>
+    </section>
+    <footer>Settings are stored in this browser profile and shared with the TalentOS extension panel.</footer>
+  </main>
+  <script src="settings.js"></script>
+</body>
+</html>

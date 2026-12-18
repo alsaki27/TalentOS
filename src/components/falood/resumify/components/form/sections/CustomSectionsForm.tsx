@@ -1,3 +1,4 @@
+import { ResumeDateFields } from './ResumeDateFields';
 import React from 'react';
 import { useResume } from '@/components/falood/resumify/contexts/ResumeContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,14 +10,16 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { Plus, Trash2, GripVertical } from 'lucide-react';
 import { CustomSection } from '@/components/falood/resumify/types/resume';
+import { customSectionSlot } from '@/lib/falood/resumePresentation';
 
 export const CustomSectionsForm: React.FC = () => {
-  const { state, updateCustomSections } = useResume();
-  const { customSections } = state.resumeData;
+  const { state, updateCustomSections, updateSections } = useResume();
+  const { customSections, sections } = state.resumeData;
+  const group = customSectionSlot(sections);
 
   const addCustomSection = () => {
     const newSection: CustomSection = {
-      id: Date.now().toString(),
+      id: crypto.randomUUID(),
       title: '',
       content: '',
       type: 'paragraph',
@@ -38,7 +41,6 @@ export const CustomSectionsForm: React.FC = () => {
   };
 
   const commonSectionExamples = [
-    { title: 'Certifications', type: 'bullets', placeholder: 'List your professional certifications...' },
     { title: 'Awards & Recognition', type: 'bullets', placeholder: 'List your awards and achievements...' },
     { title: 'Languages', type: 'paragraph', placeholder: 'English (Native), Spanish (Conversational), French (Basic)' },
     { title: 'Publications', type: 'bullets', placeholder: 'List your published work...' },
@@ -48,7 +50,7 @@ export const CustomSectionsForm: React.FC = () => {
 
   const addPredefinedSection = (example: typeof commonSectionExamples[0]) => {
     const newSection: CustomSection = {
-      id: Date.now().toString(),
+      id: crypto.randomUUID(),
       title: example.title,
       content: '',
       type: example.type as 'paragraph' | 'bullets',
@@ -71,6 +73,14 @@ export const CustomSectionsForm: React.FC = () => {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
+        {!group.visible && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">Custom sections are hidden in Settings.</p>
+            <Button type="button" size="sm" variant="outline" onClick={() =>
+              updateSections(sections.map(section => section === group ? { ...section, visible: true } : section))
+            }>Show custom sections</Button>
+          </div>
+        )}
         {/* Quick Add Common Sections */}
         {customSections.length === 0 && (
           <div className="space-y-4">
@@ -114,6 +124,7 @@ export const CustomSectionsForm: React.FC = () => {
                       <span className="text-sm font-medium">Section {index + 1}</span>
                       <div className="flex items-center space-x-2">
                         <Switch
+                          aria-label={`Show ${section.title || `section ${index + 1}`}`}
                           checked={section.visible}
                           onCheckedChange={(checked) => updateSection(section.id, 'visible', checked)}
                         />
@@ -189,6 +200,11 @@ export const CustomSectionsForm: React.FC = () => {
                      </p>
                    </div>
 
+                  <ResumeDateFields dates={section}
+                    onChange={(dates) => updateCustomSections(customSections.map((item) =>
+                      item.id === section.id ? { ...item, ...dates } : item
+                    ))} />
+
                   <div className="space-y-2">
                     <Label>Content *</Label>
                     <Textarea
@@ -217,7 +233,7 @@ export const CustomSectionsForm: React.FC = () => {
         {customSections.length === 0 && (
           <div className="text-center py-8 text-muted-foreground border-t">
             <p>No custom sections added yet.</p>
-            <p className="text-sm">Add sections like certifications, awards, or languages to enhance your resume.</p>
+            <p className="text-sm">Add sections like awards, languages, or publications to enhance your resume.</p>
           </div>
         )}
       </CardContent>

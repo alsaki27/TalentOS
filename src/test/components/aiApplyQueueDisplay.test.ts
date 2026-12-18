@@ -1,0 +1,357 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { AiApplyHandoff, RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
+import { SubmissionProofForm } from "@/app/ai-apply-queue/SubmissionProof";
+import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyResetUnavailable, aiApplyState, type AiApplyActivity, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaffHandoff";
+import * as queueDisplay from "@/lib/aiApplyQueueDisplay";
+
+it("shows pending checks without prompting an AE for answers or approval", () => {
+  const activity = { ...run, status: "checking_answers", reason: "checking_answers", missingQuestions: [] };
+  const html = renderToStaticMarkup(createElement(RunDetails, { activity, candidateId: "candidate", applicationId: "app" }));
+  expect(html).toContain("AI checking answers");
+  expect(html).toContain("within two minutes");
+  expect(html).not.toContain("Questions to answer");
+  expect(aiApplyResolutionLink(activity, "candidate", "app")).toBeNull();
+});
+
+it("recognizes an unavailable employer worker as an AI Apply attention handoff", () => {
+  const classify = (queueDisplay as unknown as {
+    isAiApplyAttentionHandoffReason?: (reason: string | null) => boolean;
+  }).isAiApplyAttentionHandoffReason;
+  expect(typeof classify === "function" && classify("employer_worker_unavailable")).toBe(true);
+  expect(typeof classify === "function" && classify("application_route_worker_unavailable")).toBe(true);
+  expect(typeof classify === "function" && classify("missing_required_answers")).toBe(false);
+});
+
+it("excludes reference-required roles and offers manual CAPTCHA completion", () => {
+  const props = { candidateId:"candidate", applicationId:"ticket" };
+  const reference = { ...run, reason:"references_required", missingQuestions:[] };
+  const referenceHtml = renderToStaticMarkup(createElement(RunDetails, { ...props, activity:reference }));
+  expect(aiApplyReason("references_required")).toContain("Exclude this ticket");
+  expect(aiApplyStaffHandoff("references_required")).toBeNull();
+  expect(canTakeOverAiWorkerBlock("needs_human", "references_required")).toBe(false);
+  expect(referenceHtml).toContain("Open ticket and exclude this role");
+  expect(referenceHtml).not.toContain("Take over manually");
+  const challenge = renderToStaticMarkup(createElement(RunDetails, {
+    ...props, activity:{ ...run, reason:"captcha_required", missingQuestions:[] },
+  }));
+  expect(aiApplyStaffHandoff("captcha_required")).toBe("prerequisite");
+  expect(challenge).toContain("Complete the site challenge");
+  expect(challenge).toContain("Challenge completed");
+});
+
+it.each(["challenge_tab_closed_retry_required", "challenge_handoff_reset_retry_required"])(
+  "requires an explicit fresh attempt after %s", (reason) => {
+    expect(aiApplyStaffHandoff(reason)).toBe("prerequisite");
+    expect(aiApplyReason(reason)).toContain("fresh preparation attempt");
+    expect(aiApplyResolutionLink({ ...run, reason, missingQuestions: [] }, "candidate", "ticket", "job")?.href)
+      .toBe("/application-queue?applicationId=ticket#worker-setup");
+    const html = renderToStaticMarkup(createElement(RunDetails, {
+      activity: { ...run, reason, missingQuestions: [] }, candidateId: "candidate", applicationId: "ticket",
+    }));
+    expect(html).toContain("Confirm a new check");
+    expect(html).toContain("Start a fresh ticket check");
+  },
+);
+
+const run: AiApplyActivity = {
+  requestId: "request-1", status: "needs_human", workerId: "pc-1", workerLabel: "Recruiting PC",
+  workerLastSeenAt: "2026-11-24T12:03:00Z", requestedBy: "staff-id", requestedByName: "Staff One",
+  createdAt: "2026-11-24T11:00:00Z", startedAt: "2026-11-24T12:00:00Z", completedAt: "2026-11-24T12:02:00Z",
+  attempt: 2, reason: "missing_required_answers", missingQuestions: ["Work on A&B / evenings?"],
+};
+
+it("offers an explicit reset in the retry dialog only for a confirmed pending answer handoff", () => {
+  const handoff: AiApplyActivity = {
+    ...run, requestId: null, routingEventId: null, status: "routing_blocked", reason: "review_handoff_pending",
+    canResetAnswerHandoff: true, createdAt: "2026-12-17T18:11:00.123456+00:00", missingQuestions: [],
+  };
+  const render = (changes: Partial<AiApplyActivity> = {}, retry = true, linkedInSubmit = false) =>
+    renderToStaticMarkup(createElement(AiApplyHandoff, {
+      applicationId: "ticket", activity: { ...handoff, ...changes }, retry, linkedInSubmit, onQueued() {},
+    }));
+  for (const routingEventId of [null, "routing-event"]) {
+    const html = render({ routingEventId });
+    expect(html).toContain(">Reset</button>");
+    expect(html).toContain("first eligible PC");
+    expect(html).not.toContain("Retry AI Auto Apply");
+  }
+  for (const changes of [
+    { canResetAnswerHandoff: undefined }, { canResetAnswerHandoff: false }, { requestId: "worker-request" },
+    { status: "queued" }, { reason: "employer_worker_unavailable" }, { createdAt: "" },
+    { submissionStartedAt: run.startedAt },
+  ]) {
+    expect(render(changes)).not.toContain(">Reset</button>");
+  }
+  expect(render({ reason: "employer_worker_unavailable" })).toContain("Retry AI Auto Apply");
+  expect(render({}, false)).toContain("Send to AI Auto Apply");
+  expect(render({}, true, true)).toContain("Submit LinkedIn application");
+});
+
+it("offers reset only for stopped, unapplied ready tickets and identifies staff resets in history", () => {
+  const ticket: AiApplyQueueTicket = {
+    id: "ticket", app_number: 12345, candidates: { id: "candidate", name: "Candidate" },
+    jobs: { id: "job", title: "Engineer", company: "Employer" },
+    effective_application_stage: "ready_for_application", ai_apply: run,
+  };
+  for (const status of ["needs_human", "failed", "routing_blocked"]) {
+    expect(aiApplyResetUnavailable({ ...ticket, ai_apply: { ...run, status } })).toBeNull();
+  }
+  for (const status of ["queued", "scheduled", "leased", "prepared", "submitting", "submission_unknown", "receipt_sync_pending", "submitted"]) {
+    expect(aiApplyResetUnavailable({ ...ticket, ai_apply: { ...run, status } })).toBeTruthy();
+  }
+  expect(aiApplyResetUnavailable({ ...ticket, ae_applied_at: "2026-12-01T10:00:00Z" })).toContain("already applied");
+  expect(aiApplyResetUnavailable({ ...ticket, effective_application_stage: "applied" })).toContain("already applied");
+  expect(aiApplyResetUnavailable({ ...ticket, effective_application_stage: "ready_for_review" })).toContain("Ready for AE Application");
+  expect(aiApplyResetUnavailable({ ...ticket, ai_apply: { ...run, submissionStartedAt: "2026-12-01T10:00:00Z" } })).toBeTruthy();
+  expect(aiApplyResetUnavailable({ ...ticket, ai_apply: { ...run, reason: "review_handoff_pending" } })).toBeTruthy();
+  expect(aiApplyResetUnavailable({ ...ticket, ai_apply_enrolled: false })).toContain("outside the current AI Apply enrollment");
+  expect(aiApplyState("staff_reset")[0]).toBe("Reset by staff");
+  expect(aiApplyReason("staff_reset")).toContain("fresh worker check");
+});
+
+it("gives staff a next action for LinkedIn's employer redirects", () => {
+  expect(aiApplyReason("external_apply_link")).toContain("application URL");
+  for (const [code,label] of [["workday","Workday"],["actalent","Actalent"],["glassdoor","Glassdoor"],["handshake","Handshake"]]) {
+    expect(aiApplyReason("external_apply_"+code)).toContain(label);
+    expect(aiApplyReason("external_apply_"+code)).toContain("qualify that destination");
+  }
+});
+
+describe("AI queue staff details", () => {
+  it.each([
+    ["external_apply_lever", "/jobs/job"],
+    ["external_apply_handshake_sign_in_required", "/jobs/job"],
+    ["external_apply_handshake_account_page", "/jobs/job"],
+    ["apply_controls_ambiguous", "/jobs/job"],
+    ["apply_control_missing", "/jobs/job"],
+    ["posting_scope_unverified", "/jobs/job"],
+    ["approved_pdf_unavailable", "/application-queue?applicationId=ticket"],
+    ["worker_not_polling", "/application-queue?applicationId=ticket#worker-setup"],
+    ["approved_answers_load_failed", "/candidates/candidate?tab=Profile+Overview#application-readiness"],
+    ["review_incomplete", "/application-queue?applicationId=ticket"],
+    ["candidate_not_applying", "/candidates/candidate"],
+  ])("provides a relevant destination for %s without changing ticket state", (reason, href) => {
+    expect(aiApplyResolutionLink({...run,reason,missingQuestions:[]}, "candidate","ticket","job")?.href).toEqual(href);
+  });
+
+  it("shows recorded questions as context once a newer attempt supersedes them", () => {
+    const html = renderToStaticMarkup(createElement(RunDetails, { activity:run, candidateId:"candidate", applicationId:"ticket", current:false }));
+    expect(html).toContain("earlier attempt");
+    expect(html).toContain("Work on A&amp;B / evenings?");
+    expect(html).not.toContain("aiApplyTicket=");
+  });
+  it.each([
+    ["external_apply_jobsync_directapply", "LinkedIn directs applicants to JobSync DirectApply. Verify the employer’s application URL"],
+    ["unsupported_open_control", "Open the job in the candidate’s signed-in browser and check where Apply leads"],
+    ["application_popup_blocked", "The worker could not safely close a popup."],
+    ["external_apply_handshake_sign_in_required", "Handshake showed “Log in or sign up to apply”"],
+    ["external_apply_handshake_account_page", "Brave opened Handshake’s “Log in or sign up” page."],
+    ["apply_control_disabled", "Apply control was disabled"],
+    ["apply_controls_ambiguous", "competing Apply controls"],
+    ["apply_control_unverified", "could not verify its action or destination"],
+    ["apply_control_unstable", "changed during the attempt"],
+    ["submission_endpoint_not_configured", "This worker PC has no validated submission endpoint"],
+    ["submission_endpoint_mismatch", "The worker PC and TalentOS point to different submission endpoints"],
+    ["submission_worker_update_required", "The worker PC did not confirm a compatible submission connection"],
+  ])("explains %s alongside the recorded code", (reason, message) => {
+    const html = renderToStaticMarkup(createElement(RunDetails, {
+      activity: { ...run, reason, missingQuestions: [] }, candidateId: "candidate", applicationId: "ticket",
+    }));
+    expect(html).toContain(message);
+    expect(html).toContain(reason);
+  });
+
+  it("shows the observed reason, worker PC, operator, times, and candidate-scoped question link", () => {
+    const html = renderToStaticMarkup(createElement(RunDetails, { activity: run, candidateId: "candidate", applicationId: "ticket" }));
+    for (const value of ["Recruiting PC", "Staff One", "missing_required_answers", run.startedAt!, run.completedAt!,
+      run.workerLastSeenAt!, "Worker attempts", "Work on A&amp;B / evenings?", "worker queue automatically"]) expect(html).toContain(value);
+    const target = new URL(aiApplyAnswerHref("candidate", "ticket", run.missingQuestions[0]), "https://talentos.test");
+    expect(target.pathname).toBe("/candidates/candidate");
+    expect(target.searchParams.get("tab")).toBe("Profile Overview");
+    expect(target.searchParams.get("aiApplyTicket")).toBe("ticket");
+    expect(target.searchParams.has("question")).toBe(false);
+    expect(new URLSearchParams(target.hash.slice(1)).get("question")).toBe(run.missingQuestions[0]);
+  });
+
+  it("distinguishes confirmed application, pending AE sync and ambiguous delivery", () => {
+    expect(aiApplyState("submitted")[0]).toBe("AE Applied · AI Auto Apply");
+    expect(aiApplyState("receipt_sync_pending")[0]).toContain("stage update pending");
+    const confirmed = renderToStaticMarkup(createElement(RunDetails, {
+      activity: { ...run, status: "submitted", reason: "submitted", missingQuestions: [], receiptReference: "employer-123",
+        submissionStartedAt: "2026-11-24T12:04:00Z", receiptConfirmedAt: "2026-11-24T12:05:00Z" },
+      candidateId: "candidate", applicationId: "ticket",
+    }));
+    expect(confirmed).toContain("employer-123");
+    expect(confirmed).toContain("Delivery confirmed");
+    expect(confirmed).toContain("2026-11-24T12:05:00Z");
+    const html = renderToStaticMarkup(createElement(RunDetails, {
+      activity: { ...run, status: "submission_unknown", reason: "submit_unconfirmed", missingQuestions: [] },
+      candidateId: "candidate", applicationId: "ticket",
+    }));
+    expect(html).toContain("Submission unconfirmed");
+    expect(html).toContain("Automatic retry is on hold");
+    expect(html).not.toContain("Take over manually");
+  });
+
+  it("offers proof verification for a current expired worker submission only", () => {
+    const props = {applicationId:"application", candidateId:"candidate", activity:{...run, status:"submission_unknown",
+      attemptId:"attempt", receiptEvidenceType:"worker_browser", submissionStartedAt:run.startedAt,
+      submissionExpiresAt:"2020-01-01T00:00:00Z", missingQuestions:[]}};
+    const html = (overrides: Partial<Parameters<typeof RunDetails>[0]> = {}) =>
+      renderToStaticMarkup(createElement(RunDetails, {...props, ...overrides}));
+    expect(html()).toContain("Verify submission evidence");
+    expect(html()).not.toContain("Take over manually");
+    for (const overrides of [{current:false}, {staffActionsAllowed:false}, {applied:true},
+      {activity:{...props.activity, status:"submitted"}}, {activity:{...props.activity, receiptEvidenceType:"signed_provider"}},
+      {activity:{...props.activity, attemptId:null}}, {activity:{...props.activity, receiptConfirmedAt:run.startedAt}},
+      {activity:{...props.activity, submissionExpiresAt:"2099-01-01T00:00:00Z"}}]) {
+      expect(html(overrides)).not.toContain("Verify submission evidence");
+    }
+    const form = renderToStaticMarkup(createElement(SubmissionProofForm,{applicationId:"application",runId:"run",
+      attemptId:"attempt", startedAt:run.startedAt!, onRecorded:()=>{}}));
+    expect(form).toContain('type="file"'); expect(form).toContain('type="checkbox"');
+    expect(form).toContain('accept="image/png,image/jpeg,image/webp"'); expect(form).toContain("up to 10 MB");
+    expect(form).not.toMatch(/application\/pdf|type="date"|type="time"/);
+    expect(form).toMatch(/<button[^>]*disabled/);
+  });
+
+  it("distinguishes posting confirmation and staff verification from employer receipt numbers", () => {
+    const render = (evidence: Partial<AiApplyActivity>) => renderToStaticMarkup(createElement(RunDetails, {
+      candidateId:"candidate", applicationId:"application", applied:true, activity:{...run, status:"submitted", reason:"submitted",
+        receiptConfirmedAt:run.completedAt, receiptEvidenceType:"worker_browser", ...evidence},
+    }));
+    const staff = render({staffVerifiedReceipt:true, receiptVerifiedByName:"Team Member", receiptProofId:"proof",
+      receiptReference:"talentos-proof/internal"});
+    expect(staff).toContain("Team Member"); expect(staff).toContain("Staff verification time");
+    expect(staff).toContain("View ticket proof"); expect(staff).not.toContain("talentos-proof/internal");
+    const posting = render({receiptPostingUrl:"https://www.linkedin.com/jobs/view/12345", receiptReference:"linkedin-posting/internal"});
+    expect(posting).toContain("LinkedIn confirmed on the posting");
+    expect(posting).toContain('href="https://www.linkedin.com/jobs/view/12345"');
+    expect(posting).not.toContain("linkedin-posting/internal");
+    const email = render({emailVerifiedReceipt:true, receiptProviderSentAt:"2026-12-08T16:36:50Z",
+      receiptReference:"linkedin-email/private-id"});
+    expect(email).toContain("Confirmed by LinkedIn email");
+    expect(email).toContain("2026-12-08T16:36:50Z");
+    expect(email).not.toContain("linkedin-email/private-id");
+    expect(email).not.toContain("View worker confirmation screenshot");
+    const screenshot = render({workerConfirmationImage:true});
+    expect(screenshot).toContain('href="/api/ai-apply-queue/runs/request-1/confirmation-image"');
+    expect(screenshot).toContain("View worker confirmation screenshot");
+    expect(render({workerConfirmationImage:true, receiptConfirmedAt:null})).not.toContain("confirmation-image");
+  });
+
+  it("offers the audited proof fallback only for expired LinkedIn browser confirmation failures", () => {
+    const recent = new Date(Date.now() - 120_000).toISOString();
+    const base = {...run, nativeLinkedInAttempt:true, receiptEvidenceType:"worker_browser", status:"submission_unknown",
+      reason:"browser_confirmation_mismatch", attemptId:"attempt", submissionStartedAt:recent, submissionExpiresAt:recent, missingQuestions:[]};
+    const render = (activity: AiApplyActivity) => renderToStaticMarkup(createElement(RunDetails, {
+      candidateId:"candidate", applicationId:"application", activity,
+    }));
+    const oldMismatch = {...base,submissionStartedAt:"2020-12-01T00:00:00Z",submissionExpiresAt:"2020-12-01T00:01:00Z"};
+    for (const activity of [base, {...base,reason:"browser_receipt_unavailable"}, oldMismatch]) {
+      if (activity === base || activity.reason === "browser_receipt_unavailable") {
+        expect(render(activity)).toContain("Awaiting automatic confirmation");
+      }
+      expect(render(activity)).toContain("Verify submission evidence");
+      expect(aiApplyResolutionLink(activity, "candidate", "application")).toMatchObject({label:"Verify submission evidence"});
+    }
+    for (const activity of [
+      {...base,reason:"browser_submit_unconfirmed"}, {...base,submissionExpiresAt:new Date(Date.now() + 60_000).toISOString()},
+      {...base,receiptConfirmedAt:recent}, {...base,receiptReference:"already-recorded"}, {...base,receiptEvidenceType:"signed_provider"},
+    ]) {
+      expect(render(activity)).not.toMatch(/Verify submission evidence|Upload confirmation image|What staff should do|Take over manually/);
+      expect(aiApplyResolutionLink(activity, "candidate", "application")).toBeNull();
+    }
+  });
+
+  it.each([
+    ["linkedin_sign_in_required", "Sign-in completed"], ["employer_sign_in_required", "Sign-in completed"],
+    ["chrome_connection_required", "Browser reconnected"], ["chrome_profile_not_active", "Candidate profile reopened"],
+    ["candidate_profile_not_registered", "Candidate profile registered"],
+    ["candidate_profile_busy", "Candidate profile is available"], ["employer_worker_unavailable", "Worker is ready"],
+  ])("shows a specific staff completion signal for current %s", (reason, label) => {
+    const props = { activity: {...run, reason, missingQuestions: []}, candidateId:"candidate", applicationId:"ticket" };
+    const render = (current: boolean) => renderToStaticMarkup(createElement(RunDetails, {...props,current}));
+    expect(render(true)).toContain(label);
+    expect(render(false)).not.toMatch(/Sign-in completed|Take over manually|Browser reconnected|Approved PDF is ready/);
+    expect(renderToStaticMarkup(createElement(RunDetails, { ...props, activity:{...props.activity, submissionStartedAt:run.startedAt} }))).not.toContain("Take over manually");
+  });
+
+  it("shows the queue PDF retry for a completed résumé blocker", () => {
+    const activity = { ...run, reason: "resume_not_verified", missingQuestions: [] };
+    const html = renderToStaticMarkup(createElement(RunDetails, {activity, candidateId:"candidate", applicationId:"ticket"}));
+    expect(html).toContain("Retry AI Auto Apply");
+    expect(html).toContain("same approved PDF");
+  });
+
+  it("offers a browser retry only for a current, completed, pre-submission window failure", () => {
+    const activity = { ...run, reason: "chrome_window_not_ready", missingQuestions: [] };
+    const render = (changes: Partial<AiApplyActivity> = {}, current = true, applied = false) =>
+      renderToStaticMarkup(createElement(RunDetails, { activity: { ...activity, ...changes }, current,
+        candidateId: "candidate", applicationId: "ticket", applied }));
+    expect(aiApplyStaffHandoff(activity.reason)).toBe("prerequisite");
+    expect(aiApplyReason(activity.reason)).toContain("browser window");
+    for (const status of ["needs_human", "failed"]) {
+      expect(render({status})).toContain("Retry AI Auto Apply");
+    }
+    expect(render({}, false)).not.toContain("Retry AI Auto Apply");
+    expect(render({}, true, true)).not.toContain("Retry AI Auto Apply");
+    for (const changes of [{completedAt:null}, {requestId:null}, {status:"submission_unknown"},
+      {submissionStartedAt:run.startedAt}, {receiptReference:"receipt"}, {status:"queued"}]) {
+      expect(render(changes)).not.toContain("Retry AI Auto Apply");
+    }
+  });
+
+  it("gives staff the manual ticket and job for a Handshake account page without a sign-in retry", () => {
+    const html = renderToStaticMarkup(createElement(RunDetails, { activity:{...run,reason:"external_apply_handshake_account_page",missingQuestions:[]},
+      candidateId:"candidate", applicationId:"ticket", jobId:"job" }));
+    expect(html).toContain('href="/jobs/job"');
+    expect(html).toContain("Open the manual application ticket");
+    expect(html).toContain("Take over manually");
+    expect(html).not.toContain("Sign-in completed");
+    expect(aiApplyStaffHandoff("unsupported_open_control")).toBe("manual");
+    expect(aiApplyStaffHandoff("application_popup_blocked")).toBe("manual");
+    expect(aiApplyStaffHandoff("unclassified_reason")).toBeNull();
+  });
+
+  it("uses the routing-event identity for an actionable block and attributes a completed takeover to its recorded operator", () => {
+    const props = {candidateId:"candidate",applicationId:"ticket"};
+    const activity = {...run, status:"routing_blocked", reason:"approved_pdf_unavailable", missingQuestions:[], requestId:null};
+    expect(renderToStaticMarkup(createElement(RunDetails, {...props,activity}))).not.toContain("Take over manually");
+    const waitingForPdf = renderToStaticMarkup(createElement(RunDetails, {...props,activity:{...activity,routingEventId:"event"}}));
+    expect(waitingForPdf).toContain("TalentOS checks this ticket again automatically");
+    expect(waitingForPdf).toContain("Take over manually");
+    expect(waitingForPdf).not.toContain("Approved PDF is ready");
+    const html = renderToStaticMarkup(createElement(RunDetails, {...props,activity:{...activity,reason:"manual_takeover"}}));
+    expect(html).toContain("Taken over by");
+    expect(html).toContain("Staff One");
+    expect(html).toContain("Open the manual application ticket");
+    expect(html).not.toContain("Take over manually");
+  });
+
+  it.each(["step_did_not_advance", "future_form_blocker"])("offers only manual takeover for the current terminal worker result %s", reason => {
+    const activity = {...run, reason, missingQuestions: []};
+    const render = (overrides: Partial<AiApplyActivity> = {}, current = true) => renderToStaticMarkup(createElement(RunDetails, {
+      activity:{...activity,...overrides}, candidateId:"candidate", applicationId:"ticket", current,
+    }));
+    for (const status of ["needs_human", "failed"]) {
+      const html = render({status});
+      expect(html).toContain("Take over manually");
+      expect(html).toContain("Open the manual application ticket");
+      expect(html).not.toMatch(/Sign-in completed|Request recorded|Send to AI Auto Apply|Submit LinkedIn application/);
+    }
+    expect(render({},false)).not.toContain("Take over manually");
+    for (const overrides of [{status:"submitted"}, {status:"submission_unknown"}, {status:"receipt_sync_pending"},
+      {submissionStartedAt:run.startedAt}, {receiptReference:"receipt"}, {reason:"worker_lease_expired"},
+      {reason:"unknown_receipt_format"}, {reason:"browser_delivery_unknown"}]) {
+      expect(render(overrides)).not.toContain("Take over manually");
+    }
+    if (reason === "future_form_blocker") {
+      expect(render({requestId:null,routingEventId:"routing-event",status:"routing_blocked"})).not.toContain("Take over manually");
+      expect(render({completedAt:null})).not.toContain("Take over manually");
+    }
+  });
+});

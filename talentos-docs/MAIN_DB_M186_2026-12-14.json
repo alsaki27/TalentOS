@@ -1,0 +1,41 @@
+{
+  "operationId": "8ed9487d-60fa-411b-909e-2c0b6d8a2a8e",
+  "status": "applied_verified",
+  "migration": "186_remove_legacy_queue_result_check.sql",
+  "migrationSha256": "386021c5e8c5635fd07ad245e293e74b0ad46949ed8b59914ba8f785a23222fc",
+  "scope": {
+    "database": "talentos",
+    "table": "public.browser_worker_queue_jobs",
+    "constraint": "browser_worker_queue_jobs_check1"
+  },
+  "authorization": "Owner requested main DB migration with a backup of the affected portion; named TalentOS .env as the connection source.",
+  "backup": {
+    "directory": "D:\\Shohan\\Skarion\\talent-os-ai\\tmp\\main-db-queue-backup-20261214T101511",
+    "archiveSha256": "f9899f787a6e633982d8438668509457e3a883cc37daed661301effbf58084de",
+    "rows": 627,
+    "typedReadOnlyReplayVerified": true
+  },
+  "startedUtc": "2026-12-14T10:28:16.804Z",
+  "databaseRowsBefore": 627,
+  "databaseRowsAfter": 627,
+  "removedConstraints": [
+    "browser_worker_queue_jobs_check1"
+  ],
+  "rowContentSha256Before": "18a98a08eb4721dc2f0b9956a211d2268d6ecbd3d1b76cbd9bb7307128ad64a9",
+  "rowContentSha256After": "18a98a08eb4721dc2f0b9956a211d2268d6ecbd3d1b76cbd9bb7307128ad64a9",
+  "verification": {
+    "dataUnchangedInTransaction": true,
+    "heapUnchanged": true,
+    "columnsUnchanged": true,
+    "otherConstraintsUnchanged": true,
+    "indexesUnchanged": true,
+    "triggersUnchanged": true,
+    "protectionFunctionsUnchanged": true,
+    "automationControlsUnchanged": true,
+    "postCommitOldConstraintAbsent": true,
+    "postCommitParkedConstraintValidated": true
+  },
+  "postCommitObservedRowHash": "18a98a08eb4721dc2f0b9956a211d2268d6ecbd3d1b76cbd9bb7307128ad64a9",
+  "postCommitControlsHash": "627c0367c024dd65b5755c870a166950",
+  "finishedUtc": "2026-12-14T10:28:21.573Z"
+}

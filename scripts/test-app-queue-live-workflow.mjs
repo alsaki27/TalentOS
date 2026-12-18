@@ -1,7 +1,13 @@
 // Runs the real App Queue component in Chromium with fixture API responses.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { chromium, expect } from "@playwright/test";
+import postcss from "postcss";
+import tailwindcss from "tailwindcss";
+
+const { css } = await postcss([tailwindcss()]).process(readFileSync("src/app/globals.css", "utf8"), {
+  from: "src/app/globals.css",
+});
 
 const bundle = await build({
   stdin: {
@@ -49,6 +55,11 @@ try {
   let documents = 0;
   let queueReads = 0;
   let polls = 0;
+  let aeStage = "in_ai_pipeline";
+  let finishApproval;
+  let needsApproval = false;
+  let finishApplied;
+  const approvedRevision = "fixture-version:saved-content-hash";
   let latest = { id: "old-failed-workflow", application_id: appId, status: "failed", current_stage: 2 };
   page.on("pageerror", (error) => errors.push(error.message));
   await page.clock.install();
@@ -57,7 +68,9 @@ try {
     switch (url.pathname) {
       case "/application-queue":
         documents++;
-        return route.fulfill({ contentType: "text/html", body: '<div id="root"></div><script src="/queue.js"></script>' });
+        return route.fulfill({ contentType: "text/html", body: '<link rel="stylesheet" href="/queue.css"><div id="root"></div><script src="/queue.js"></script>' });
+      case "/queue.css":
+        return route.fulfill({ contentType: "text/css", body: css });
       case "/queue.js":
         return route.fulfill({ contentType: "text/javascript", body: script });
       case "/api/application-queue":
@@ -69,7 +82,8 @@ try {
             id: appId,
             app_number: 35878,
             status: "assigned",
-            ae_stage: "in_ai_pipeline",
+            ae_stage: aeStage,
+            resume_approval_required: needsApproval,
             priority: "normal",
             candidates: { id: "candidate", name: "Fixture Candidate" },
             jobs: { id: "job", title: "Fixture Planner", company: "Fixture Company" },
@@ -88,6 +102,31 @@ try {
         polls++;
         return route.fulfill({ json: { workflows: [latest], needsDispatch: false } });
       case `/api/applications/${appId}`:
+        if (route.request().method() === "PATCH") {
+          const { ae_stage: requested, approve_resume, resume_approval_revision } = route.request().postDataJSON();
+          if (requested === "applied" && needsApproval) {
+            if (!approve_resume) {
+              return route.fulfill({ status: 409, json: {
+                code: "resume_release_required", resume_approval_revision: approvedRevision,
+                error: "The current saved résumé needs approval.",
+              } });
+            }
+            expect(resume_approval_revision).toBe(approvedRevision);
+            await new Promise(resolve => { finishApplied = resolve; });
+            needsApproval = false;
+            aeStage = "applied";
+            return route.fulfill({ json: { ae_stage: aeStage, resume_release: { pageCount: 1 } } });
+          }
+          if (requested === "ready_for_application") {
+            const confirmed = await new Promise(resolve => { finishApproval = resolve; });
+            if (!confirmed) return route.fulfill({ status: 409, json: { error: "The PDF archive could not be confirmed." } });
+          }
+          aeStage = requested;
+          return route.fulfill({ json: {
+            ae_stage: aeStage,
+            ...(aeStage === "ready_for_application" ? { resume_release: { pageCount: 2 } } : {}),
+          } });
+        }
         return route.fulfill({ json: { resume_generation_status: "failed" } });
       case `/api/applications/${appId}/ai-workflow`:
         return route.fulfill({ status: 409, json: {
@@ -99,7 +138,14 @@ try {
       default:
         if (url.searchParams.get("action") === "status") {
           detailRequests.push(url.pathname);
-          return route.fulfill({ json: { workflow: { status: "running" }, stages: [], artifacts: [] } });
+          return route.fulfill({ json: {
+            workflow: { status: "running" },
+            stages: [],
+            artifacts: [
+              { automation_id: "application_hiring_panel", data: { atsScore: 7, roleFitScore: 8, overallComment: "Fixture panel summary." } },
+              { automation_id: "application_release_editor", data: { exportReady: false, unresolvedWarnings: ["Fixture review warning."] } },
+            ],
+          } });
         }
         return route.fulfill({ status: 404 });
     }
@@ -130,8 +176,22 @@ try {
   await expect(row.getByText(/Hiring Panel/)).toBeVisible();
   await expect(row.locator(".pipeline-live-dot-running")).toHaveCount(1);
   await expect(retry).toHaveCount(0);
-  await row.getByRole("button", { name: /Details/ }).click();
+  const findings = row.getByRole("button", { name: /Findings/ });
+  await findings.click();
   await expect.poll(() => detailRequests).toEqual(["/api/application-ai-workflows/replacement-workflow"]);
+  const dialog = page.getByRole("dialog", { name: "Review findings · A#35878" });
+  await expect(dialog.getByText("Fixture Planner", { exact: false })).toBeVisible();
+  await expect(dialog.getByText("7.0/10", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Fixture review warning.")).toBeVisible();
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 760 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(async () => Math.round((await dialog.boundingBox()).width)).toBe(Math.round(viewport.width * 0.9));
+    await expect.poll(() => dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(findings).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   // A real terminal failure exposes Retry, and a concurrent start corrects it immediately.
   latest = { ...latest, status: "failed" };
@@ -146,6 +206,47 @@ try {
   expect(polls).toBe(pollsBeforeRetry);
   expect(documents).toBe(1);
   expect(queueReads).toBe(1);
+  const stage = row.locator('select').filter({ has: page.locator('option[value="ready_for_application"]') });
+  await stage.selectOption("ready_for_review");
+  await expect(stage).toHaveValue("ready_for_review");
+  await stage.selectOption("ready_for_application");
+  await expect(row.getByRole("status")).toHaveText("Checking and archiving the Studio PDF…");
+  await expect(stage).toBeDisabled();
+  await expect(stage).toHaveValue("ready_for_review");
+  await expect.poll(() => Boolean(finishApproval)).toBe(true);
+  finishApproval(false);
+  finishApproval = undefined;
+  await expect(stage).toBeEnabled();
+  await expect(stage).toHaveValue("ready_for_review");
+  await expect(page.getByText("The PDF archive could not be confirmed.")).toBeVisible();
+
+  await stage.selectOption("ready_for_application");
+  await expect.poll(() => Boolean(finishApproval)).toBe(true);
+  finishApproval(true);
+  await expect(stage).toHaveValue("ready_for_application");
+  await expect(page.getByText("The approved PDF has 2 pages.", { exact: false })).toBeVisible();
+
+  needsApproval = true;
+  await page.reload();
+  await expect(stage).toHaveValue("ready_for_application");
+  await expect(stage.locator('option[value="applied"]')).toBeEnabled();
+  const confirmation = page.getByRole("alertdialog", { name: "Confirm résumé and application" });
+  await stage.selectOption("applied");
+  await expect(confirmation.getByText(/A#35878/)).toBeVisible();
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(stage).toHaveValue("ready_for_application");
+  expect(finishApplied).toBeUndefined();
+
+  await stage.selectOption("applied");
+  await confirmation.getByRole("button", { name: "Approve PDF and mark applied" }).click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(stage).toBeDisabled();
+  await expect(stage).toHaveValue("ready_for_application");
+  await expect.poll(() => Boolean(finishApplied)).toBe(true);
+  finishApplied();
+  await expect(stage).toHaveValue("applied");
+  await expect(page.getByText("Saved résumé approved and application marked applied.")).toBeVisible();
   expect(errors).toEqual([]);
   console.log("App Queue live workflow test passed.");
 } finally {

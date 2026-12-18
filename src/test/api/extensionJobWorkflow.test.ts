@@ -96,6 +96,7 @@ describe("team extension job workflow", () => {
   // Regression guard for every capture/assign path: only the separately
   // authorized Review Queue approval route may create or start an application.
   afterEach(() => {
+    vi.unstubAllEnvs();
     expect(mocks.createApplications).not.toHaveBeenCalled();
     expect(mocks.triggerWorkflow).not.toHaveBeenCalled();
     const pipelineWrites = mocks.execute.mock.calls.filter(([sql]) => /(?:INSERT INTO|UPDATE)\s+applications\b|INSERT INTO\s+application_events\b/i.test(sql));
@@ -389,6 +390,35 @@ describe("team extension job workflow", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ jobId: canonicalId, duplicate: true, jobStatus: { state: "active" } });
     expect(mocks.recordActivity).toHaveBeenCalledWith(expect.objectContaining({ jobId: canonicalId, eventType: "job_duplicate" }));
+  });
+
+  it.each([["workflow", POST], ["capture-only", captureOnly]])("records route evidence without a posting date on the active original through %s capture", async (_name, handler) => {
+    vi.stubEnv("EASY_APPLY_TAGS_ENABLED", "true");
+    const previous = mocks.queryOne.getMockImplementation()!;
+    const check = { platform: "linkedin", mode: "native", checkedAt: "2026-12-06T05:00:00Z" };
+    mocks.queryOne.mockImplementation(async (sql: string, params: unknown[] = []) => sql.includes("INSERT INTO job_easy_apply_checks")
+      ? check : previous(sql, params));
+    const canonicalId = mockHiddenCopy();
+    const applyUrl = "https://www.linkedin.com/jobs/view/123456/";
+    const postingUrl = "https://www.linkedin.com/jobs/view/123456/?trackingId=sample";
+    const response = await handler(makeRequest({ title: "GIS Analyst", company: "Northwind", applyUrl,
+      jdText: LONG_DESCRIPTION, applyRoute: { mode: "native", postingUrl } }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ jobId: canonicalId, duplicate: true, applyRouteRecorded: true, applyRoute: check });
+    expect(mocks.queryOne).toHaveBeenCalledWith(expect.stringContaining("INSERT INTO job_easy_apply_checks"),
+      [canonicalId, actorId, postingUrl, "native", [applyUrl]]);
+    expect(mocks.queryOne.mock.calls.find(([sql]) => sql.includes("INSERT INTO job_easy_apply_checks"))?.[0])
+      .not.toContain("posted_at");
+  });
+
+  it.each([["workflow", POST], ["capture-only", captureOnly]])("keeps %s capture unchanged while Easy Apply tagging is disabled", async (_name, handler) => {
+    vi.stubEnv("EASY_APPLY_TAGS_ENABLED", "false");
+    const applyUrl = "https://www.linkedin.com/jobs/view/123456/";
+    const response = await handler(makeRequest({ title: "GIS Analyst", company: "Northwind", applyUrl,
+      jdText: LONG_DESCRIPTION, applyRoute: { mode: "native", postingUrl: applyUrl } }));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ jobId, applyRouteRecorded: false });
+    expect(mocks.queryOne.mock.calls.some(([sql]) => sql.includes("job_easy_apply_checks"))).toBe(false);
   });
 
   it("uses the original job when assigning a candidate from a hidden-copy link", async () => {

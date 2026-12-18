@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { formatZonedDate, formatZonedTime } from "@/lib/easternTime";
+import { INTERVIEW_ROUND_TYPES } from "@/lib/applicationInterviewPreparation";
 
 interface InterviewPanelMember {
   id: string;
@@ -18,8 +19,11 @@ interface InterviewPanelMember {
 
 interface Interview {
   id: string;
+  schedule_id?: string | null;
   round_name: string;
+  round_type?: "screening" | "interview";
   round_number: number;
+  type_round_number?: number;
   scheduled_at: string | null;
   time_zone: string;
   duration_minutes: number;
@@ -74,8 +78,10 @@ export default function InterviewCard({ interview }: { interview: Interview }) {
           </span>
         </div>
 
-        <div style={{ display: "flex", gap: 12, fontSize: 12, color: "var(--ink-soft)", marginBottom: 8 }}>
-          <span>{interview.round_name}</span>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 12, color: "var(--ink-soft)", marginBottom: 8 }}>
+          <span>{interview.schedule_id
+            ? `${INTERVIEW_ROUND_TYPES[interview.round_type ?? "interview"]} ${interview.type_round_number ?? interview.round_number}${interview.round_name !== INTERVIEW_ROUND_TYPES[interview.round_type ?? "interview"] ? ` · ${interview.round_name}` : ""}`
+            : interview.round_name}</span>
           <span>{date}</span>
           <span>{time}</span>
           <span>{interview.duration_minutes} min</span>

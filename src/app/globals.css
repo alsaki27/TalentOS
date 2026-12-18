@@ -493,6 +493,13 @@ body::before {
   .mob-panel         { display: none !important; }
 }
 
+/* Keep the extra queue link and staff controls accessible on smaller laptops. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .topnav[data-ai-queue] :is(.nav-desktop-links, .nav-desktop-user) { display: none; }
+  .topnav[data-ai-queue] .nav-mobile-right { display: flex; }
+  .topnav[data-ai-queue] + .mob-panel { display: block !important; }
+}
+
 /* ============================================================
    MOBILE PANEL (< 1024px)
    Fixed full-width dropdown below the sticky topnav.
@@ -805,6 +812,40 @@ body::before {
   max-width: calc(100vw - 32px);
   padding-left: 16px;
   padding-right: 16px;
+}
+
+/* Standalone activity history uses the full canvas, with responsive gutters. */
+.page:has(.candidate-activity-page) {
+  width: 100%;
+  max-width: none;
+  padding-inline: clamp(12px, 2vw, 32px);
+}
+
+.candidate-profile-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; }
+.candidate-profile-controls { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: nowrap; min-width: 0; }
+.candidate-profile-header .candidate-profile-heading { display: grid; gap: 4px; min-width: 0; }
+.candidate-profile-header .candidate-profile-heading h1 { margin: 0; }
+.candidate-profile-header .candidate-portal-meta { color: var(--ink-soft); font-size: 11px; line-height: 1.4; }
+.candidate-profile-header .candidate-profile-actions { flex: 0 0 auto; }
+.candidate-profile-header .candidate-profile-actions .candidate-profile-controls {
+  display: flex;
+  width: auto;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  padding: 0;
+  border: 0;
+}
+.candidate-profile-header .candidate-profile-actions .candidate-profile-controls > * { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 640px) {
+  .page:has(.candidate-detail-page) { max-width: none; padding-inline: 12px; }
+  .page-header.candidate-profile-header { flex-direction: column; align-items: flex-start; }
+  .candidate-profile-actions { align-items: flex-start; }
+  .candidate-profile-controls { justify-content: flex-start; flex-wrap: wrap; }
+  .candidate-profile-controls > span { flex: 0 0 100%; }
+  .candidate-profile-header .candidate-profile-actions { width: 100%; }
+  .candidate-profile-header .candidate-profile-actions .candidate-profile-controls { justify-content: flex-start; flex-wrap: wrap; }
 }
 
 /* Extension activity reports need a full-width canvas for team totals and the
@@ -1251,6 +1292,48 @@ button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
   transform: none;
+}
+
+:root { --studio-selection: #15803d; }
+.dark { --studio-selection: var(--success); }
+
+.studio-editor-controls button:is([role="radio"], [role="checkbox"]) {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--ink-soft);
+  box-shadow: none;
+}
+
+.studio-editor-controls button[role="radio"] { border-radius: 50%; }
+
+.studio-editor-controls button[role="switch"] {
+  padding: 0;
+  border: 2px solid transparent;
+  background: var(--border);
+  box-shadow: none;
+}
+
+.studio-editor-controls button:is([role="radio"], [role="checkbox"], [role="switch"])[aria-checked="true"] {
+  color: #fff;
+  background: var(--studio-selection);
+  border-color: var(--studio-selection);
+}
+
+.studio-editor-controls :is(label:has(+ button[aria-checked="true"]), button[aria-checked="true"] + label) {
+  color: var(--studio-selection);
+}
+
+.studio-editor-controls button[aria-pressed="true"],
+.studio-panel-tabs button[aria-pressed="true"],
+.studio-setting-option[data-state="checked"] {
+  background: color-mix(in srgb, var(--studio-selection) 14%, transparent);
+  color: var(--studio-selection);
+  border-color: var(--studio-selection);
 }
 
 .btn-primary {
@@ -3401,6 +3484,7 @@ label {
   gap: 18px;
   min-width: 0;
 }
+.candidates-page .pagination-bar > div { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 
 .candidate-profile-card {
   --candidate-stage-rgb: var(--accent-rgb);
@@ -3548,6 +3632,47 @@ label {
 
 .candidate-profile-tags:empty { display: none; }
 
+.candidate-application-counts {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  min-width: 0;
+}
+
+.candidate-application-count {
+  --candidate-count-rgb: var(--accent-rgb);
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 43px;
+  padding: 5px 2px;
+  border: 1px solid rgba(var(--candidate-count-rgb), 0.2);
+  border-radius: 9px;
+  background: rgba(var(--candidate-count-rgb), 0.055);
+}
+
+.candidate-application-count-applied { --candidate-count-rgb: 16, 185, 129; }
+.candidate-application-count-progress { --candidate-count-rgb: 6, 182, 212; }
+.candidate-application-count-screening { --candidate-count-rgb: 236, 72, 153; }
+.candidate-application-count-interview { --candidate-count-rgb: 99, 102, 241; }
+.candidate-application-count-offer { --candidate-count-rgb: 245, 158, 11; }
+.candidate-application-count-rejected { --candidate-count-rgb: 244, 63, 94; }
+.candidate-application-count-withdrawn { --candidate-count-rgb: var(--neutral-rgb); }
+
+.candidate-application-count-value {
+  display: block;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  color: rgb(var(--candidate-count-rgb));
+  line-height: 1;
+}
+
+.candidate-application-count-value strong { overflow: hidden; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
+.candidate-application-count-label { max-width: 100%; color: var(--ink-soft); font-size: 9px; font-weight: 750; line-height: 1.1; text-align: center; }
+
 .candidate-info-tag {
   padding: 4px 8px;
   border: 1px solid rgba(var(--info-rgb, 59, 130, 246), 0.3);
@@ -3601,11 +3726,25 @@ label {
 .candidate-contract-file-list li strong { overflow-wrap: anywhere; }
 .candidate-contract-file-list li span { color: var(--ink-soft); font-size: 11px; }
 .candidate-contract-file-list li a { flex: 0 0 auto; font-size: 12px; font-weight: 700; }
+.candidate-contract-show-button { flex: 0 0 auto; padding: 8px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 750; cursor: pointer; }
+.candidate-contract-show-button:hover { border-color: var(--accent); color: var(--accent-hover); }
+.candidate-contract-preview-dialog { display: flex; flex-direction: column; gap: 14px; width: min(92vw, 1440px); max-width: none; height: min(90vh, 1000px); }
+.candidate-contract-preview-body { flex: 1 1 auto; min-height: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.candidate-contract-pdf-preview { display: block; width: 100%; height: 100%; min-height: 0; border: 0; background: white; }
+.candidate-contract-docx-preview { height: 100%; overflow: auto; padding: 24px; background: var(--background); }
+.candidate-contract-docx-preview pre { margin: 0; color: var(--ink); font: inherit; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.candidate-contract-docx-preview > p { margin: 0; }
+.candidate-contract-preview-unavailable { display: grid; align-content: center; justify-items: center; gap: 8px; height: 100%; padding: 24px; text-align: center; color: var(--ink-soft); }
+.candidate-contract-preview-unavailable strong { color: var(--ink); }
+.candidate-contract-preview-unavailable p { max-width: 520px; margin: 0; }
+.candidate-contract-preview-footer { flex: 0 0 auto; }
+.candidate-contract-download-button { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
 .candidate-contract-restricted { margin: 0; padding: 13px 15px; border: 1px solid var(--border); border-radius: 10px; color: var(--ink-soft); font-size: 13px; }
 
 @media (max-width: 600px) {
   .candidate-contract-panel-heading { flex-direction: column; }
   .candidate-contract-file-list li { align-items: flex-start; }
+  .candidate-contract-preview-dialog { width: 96vw; height: 92vh; padding: 18px; }
 }
 
 .candidate-profile-controls {
@@ -3649,17 +3788,29 @@ label {
 .candidate-profile-stage.stage-select-dropped { background: rgba(251, 113, 133, 0.15); color: #fecdd3 !important; border-color: rgba(251, 113, 133, 0.38) !important; }
 .candidate-profile-stage:disabled { cursor: progress; opacity: 0.65; }
 .candidate-profile-opt-field { justify-content: flex-start; }
-.candidate-profile-opt-field > div { min-width: 0 !important; gap: 4px !important; }
+.candidate-profile-opt-field > div { display: grid; justify-items: start; min-width: 0 !important; gap: 4px !important; }
+.candidate-profile-opt-field > div + div { margin-top: 4px; }
+.candidate-profile-opt-field strong { font-size: 12px; overflow-wrap: anywhere; }
+.candidate-profile-opt-field .candidate-opt-inapplicable {
+  display: inline-block;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
 .candidate-profile-opt-field .badge { padding: 4px 8px; font-size: 11px; font-weight: 750; }
 .candidate-profile-opt-field .muted { font-size: 11px !important; white-space: normal !important; }
 
 .candidate-training-summary {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  padding: 10px;
+  gap: 7px;
+  padding: 8px 10px;
   border: 1px solid rgba(var(--accent-rgb), 0.18);
-  border-radius: 13px;
+  border-radius: 10px;
   background: rgba(var(--accent-rgb), 0.045);
 }
 
@@ -3669,30 +3820,32 @@ label {
   gap: 8px;
 }
 
-.candidate-training-heading .candidate-audit-status { padding: 5px 9px; font-size: 12px; font-weight: 750; }
+.candidate-training-heading .candidate-audit-status { padding: 3px 7px; font-size: 10px; font-weight: 750; }
 .candidate-audit-placed,
 .candidate-audit-excellent,
 .candidate-audit-good { color: #86efac; border: 1px solid rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.13); }
 .candidate-audit-excellent { color: #67e8f9; border-color: rgba(34, 211, 238, 0.36); background: rgba(34, 211, 238, 0.13); }
 .candidate-audit-attention { color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.38); background: rgba(251, 191, 36, 0.14); }
 .candidate-audit-risk { color: #fda4af; border: 1px solid rgba(251, 113, 133, 0.38); background: rgba(251, 113, 133, 0.14); }
-.candidate-training-not-recorded { font-size: 12px; font-weight: 600; }
+.candidate-training-not-recorded { font-size: 10px; font-weight: 600; }
 
 .candidate-training-metrics {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
-  gap: 9px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
 }
 
-.candidate-training-metric { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
-.candidate-training-metric strong { color: var(--ink); font-size: 16px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.candidate-training-metric { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 5px; min-width: 0; }
+.candidate-training-metric .candidate-profile-label { font-size: 10px; letter-spacing: 0; }
+.candidate-training-metric strong { color: var(--ink); font-size: 13px; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .candidate-training-metric:first-child strong { color: var(--accent-hover); }
-.candidate-training-unit { color: var(--ink-soft); font-size: 10px; line-height: 1.35; }
 
 .candidate-progress-track {
+  grid-column: 1 / -1;
   width: 100%;
-  height: 6px;
-  margin-top: 2px;
+  height: 4px;
+  margin-top: 0;
   overflow: hidden;
   border-radius: 999px;
   background: rgba(var(--neutral-rgb), 0.16);
@@ -3701,7 +3854,6 @@ label {
 .candidate-progress-track span {
   display: block;
   height: 100%;
-  min-width: 2px;
   border-radius: inherit;
   background: linear-gradient(90deg, var(--accent), var(--accent-hover));
   transition: width 220ms ease;

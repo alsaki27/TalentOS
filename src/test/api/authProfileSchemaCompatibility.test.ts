@@ -12,7 +12,7 @@ vi.mock("next/headers", () => ({
   cookies: () => ({ get: () => ({ value: mocks.cookieValue }) }),
 }));
 
-import { getCurrentUserContext } from "@/lib/auth";
+import { getCurrentUserContext, publicUserProfile, requireCandidateContractAccess } from "@/lib/auth";
 import { findProfileByEmail } from "@/server/auth/profiles";
 
 describe("auth profile schema compatibility", () => {
@@ -50,4 +50,34 @@ describe("auth profile schema compatibility", () => {
     expect(sql).toContain("to_jsonb(p)->>'role_variant' AS role_variant");
     expect(sql).not.toMatch(/\bp\.role_variant\b/);
   });
+
+  it.each([
+    ["admin", null],
+    ["manager", null],
+    ["manager", "co_manager"],
+    ["manager", "application_engineer_manager_reviewer"],
+    ["application_engineer", "application_engineer_manager_reviewer"],
+  ])("gives contract access and the Contract tab to %s with variant %s", async (role, roleVariant) => {
+    mocks.queryOne.mockResolvedValueOnce({
+      user_id: "staff-id", email: "staff@talentos.local", display_name: "Staff",
+      role, role_variant: roleVariant, is_active: true,
+    });
+    const { context, response } = await requireCandidateContractAccess();
+    expect(response).toBeNull();
+    expect(context).not.toBeNull();
+    expect(publicUserProfile(context!.profile).role_key).toBe(roleVariant ?? role);
+  });
+
+  it.each(["application_engineer", "application_engineer_reviewer", "application_engineer_grunter"])(
+    "keeps contract access restricted for %s", async (roleVariant) => {
+      mocks.queryOne.mockResolvedValueOnce({
+        user_id: "staff-id", email: "staff@talentos.local", display_name: "Staff",
+        role: "application_engineer", role_variant: roleVariant === "application_engineer" ? null : roleVariant,
+        is_active: true,
+      });
+      const { context, response } = await requireCandidateContractAccess();
+      expect(context).toBeNull();
+      expect(response?.status).toBe(403);
+    },
+  );
 });

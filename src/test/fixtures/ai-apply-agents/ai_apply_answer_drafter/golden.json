@@ -1,0 +1,3296 @@
+{
+  "version": 2,
+  "agentId": "ai_apply_answer_drafter",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Describe a time you reconciled a vendor account.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-001",
+            "question": "Describe a time you reconciled a vendor account.",
+            "value": "Reconciled 84 supplier invoices and resolved a duplicate-charge discrepancy before month end."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Reconciled 84 supplier invoices and resolved a duplicate-charge discrepancy before month end.",
+        "sourceRefs": [
+          "work-fact-001"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Describe a time you reconciled a vendor account.",
+        "proposedValue": "Reconciled 84 supplier invoices and resolved a duplicate-charge discrepancy before month end.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-001",
+            "quote": "Reconciled 84 supplier invoices and resolved a duplicate-charge discrepancy before month end."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Describe a time you reconciled a vendor account.",
+          "proposedValue": "Reconciled 84 supplier invoices and resolved a duplicate-charge discrepancy before month end.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-001",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How have you documented a software release?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-002",
+            "question": "How have you documented a software release?",
+            "value": "Created a release checklist that caught two missing rollback steps before deployment."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Created a release checklist that caught two missing rollback steps before deployment.",
+        "sourceRefs": [
+          "work-fact-002"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How have you documented a software release?",
+        "proposedValue": "Created a release checklist that caught two missing rollback steps before deployment.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-002",
+            "quote": "Created a release checklist that caught two missing rollback steps before deployment."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How have you documented a software release?",
+          "proposedValue": "Created a release checklist that caught two missing rollback steps before deployment.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-002",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Tell us about training colleagues.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-003",
+            "question": "Tell us about training colleagues.",
+            "value": "Trained six dispatch coordinators on the new shift-handoff procedure."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Trained six dispatch coordinators on the new shift-handoff procedure.",
+        "sourceRefs": [
+          "work-fact-003"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Tell us about training colleagues.",
+        "proposedValue": "Trained six dispatch coordinators on the new shift-handoff procedure.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-003",
+            "quote": "Trained six dispatch coordinators on the new shift-handoff procedure."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Tell us about training colleagues.",
+          "proposedValue": "Trained six dispatch coordinators on the new shift-handoff procedure.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-003",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How have you forecast staffing needs?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-004",
+            "question": "How have you forecast staffing needs?",
+            "value": "Built a weekly staffing forecast that helped a service team cover peak call hours."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Built a weekly staffing forecast that helped a service team cover peak call hours.",
+        "sourceRefs": [
+          "work-fact-004"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How have you forecast staffing needs?",
+        "proposedValue": "Built a weekly staffing forecast that helped a service team cover peak call hours.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-004",
+            "quote": "Built a weekly staffing forecast that helped a service team cover peak call hours."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How have you forecast staffing needs?",
+          "proposedValue": "Built a weekly staffing forecast that helped a service team cover peak call hours.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-004",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Describe your data-quality work.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-005",
+            "question": "Describe your data-quality work.",
+            "value": "Reviewed 130 data-quality exceptions and routed each one to its owning team."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Reviewed 130 data-quality exceptions and routed each one to its owning team.",
+        "sourceRefs": [
+          "work-fact-005"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Describe your data-quality work.",
+        "proposedValue": "Reviewed 130 data-quality exceptions and routed each one to its owning team.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-005",
+            "quote": "Reviewed 130 data-quality exceptions and routed each one to its owning team."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Describe your data-quality work.",
+          "proposedValue": "Reviewed 130 data-quality exceptions and routed each one to its owning team.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-005",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What operational records have you maintained?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-006",
+            "question": "What operational records have you maintained?",
+            "value": "Maintained calibration and service records for a shared laboratory equipment register."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Maintained calibration and service records for a shared laboratory equipment register.",
+        "sourceRefs": [
+          "work-fact-006"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What operational records have you maintained?",
+        "proposedValue": "Maintained calibration and service records for a shared laboratory equipment register.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-006",
+            "quote": "Maintained calibration and service records for a shared laboratory equipment register."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What operational records have you maintained?",
+          "proposedValue": "Maintained calibration and service records for a shared laboratory equipment register.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-006",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Tell us about synthesizing customer feedback.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-007",
+            "question": "Tell us about synthesizing customer feedback.",
+            "value": "Prepared interview summaries that separated repeated product requests from one-off comments."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Prepared interview summaries that separated repeated product requests from one-off comments.",
+        "sourceRefs": [
+          "work-fact-007"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Tell us about synthesizing customer feedback.",
+        "proposedValue": "Prepared interview summaries that separated repeated product requests from one-off comments.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-007",
+            "quote": "Prepared interview summaries that separated repeated product requests from one-off comments."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Tell us about synthesizing customer feedback.",
+          "proposedValue": "Prepared interview summaries that separated repeated product requests from one-off comments.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-007",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How have you coordinated an inventory count?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-008",
+            "question": "How have you coordinated an inventory count?",
+            "value": "Coordinated a regional inventory count across three distribution locations."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Coordinated a regional inventory count across three distribution locations.",
+        "sourceRefs": [
+          "work-fact-008"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How have you coordinated an inventory count?",
+        "proposedValue": "Coordinated a regional inventory count across three distribution locations.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-008",
+            "quote": "Coordinated a regional inventory count across three distribution locations."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How have you coordinated an inventory count?",
+          "proposedValue": "Coordinated a regional inventory count across three distribution locations.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-008",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Describe a handoff document you created.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-009",
+            "question": "Describe a handoff document you created.",
+            "value": "Wrote a maintenance handoff guide with escalation steps and an owner for each check."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Wrote a maintenance handoff guide with escalation steps and an owner for each check.",
+        "sourceRefs": [
+          "work-fact-009"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Describe a handoff document you created.",
+        "proposedValue": "Wrote a maintenance handoff guide with escalation steps and an owner for each check.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-009",
+            "quote": "Wrote a maintenance handoff guide with escalation steps and an owner for each check."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Describe a handoff document you created.",
+          "proposedValue": "Wrote a maintenance handoff guide with escalation steps and an owner for each check.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-009",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What service-level reporting have you done?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-010",
+            "question": "What service-level reporting have you done?",
+            "value": "Tracked response-time trends and presented a monthly service-level report to team leads."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Tracked response-time trends and presented a monthly service-level report to team leads.",
+        "sourceRefs": [
+          "work-fact-010"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What service-level reporting have you done?",
+        "proposedValue": "Tracked response-time trends and presented a monthly service-level report to team leads.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-010",
+            "quote": "Tracked response-time trends and presented a monthly service-level report to team leads."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What service-level reporting have you done?",
+          "proposedValue": "Tracked response-time trends and presented a monthly service-level report to team leads.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-010",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Tell us about improving a laboratory workflow.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-011",
+            "question": "Tell us about improving a laboratory workflow.",
+            "value": "Standardized a sample intake log so technicians could see ownership and receipt time."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Standardized a sample intake log so technicians could see ownership and receipt time.",
+        "sourceRefs": [
+          "work-fact-011"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Tell us about improving a laboratory workflow.",
+        "proposedValue": "Standardized a sample intake log so technicians could see ownership and receipt time.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-011",
+            "quote": "Standardized a sample intake log so technicians could see ownership and receipt time."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Tell us about improving a laboratory workflow.",
+          "proposedValue": "Standardized a sample intake log so technicians could see ownership and receipt time.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-011",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How did you support a customer onboarding process?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-012",
+            "question": "How did you support a customer onboarding process?",
+            "value": "Mapped onboarding tasks to named owners and flagged accounts waiting on setup."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Mapped onboarding tasks to named owners and flagged accounts waiting on setup.",
+        "sourceRefs": [
+          "work-fact-012"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How did you support a customer onboarding process?",
+        "proposedValue": "Mapped onboarding tasks to named owners and flagged accounts waiting on setup.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-012",
+            "quote": "Mapped onboarding tasks to named owners and flagged accounts waiting on setup."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How did you support a customer onboarding process?",
+          "proposedValue": "Mapped onboarding tasks to named owners and flagged accounts waiting on setup.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-012",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Describe your experience with audit evidence.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-013",
+            "question": "Describe your experience with audit evidence.",
+            "value": "Collected dated approval records and attached them to the relevant audit control."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Collected dated approval records and attached them to the relevant audit control.",
+        "sourceRefs": [
+          "work-fact-013"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Describe your experience with audit evidence.",
+        "proposedValue": "Collected dated approval records and attached them to the relevant audit control.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-013",
+            "quote": "Collected dated approval records and attached them to the relevant audit control."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Describe your experience with audit evidence.",
+          "proposedValue": "Collected dated approval records and attached them to the relevant audit control.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-013",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What have you done to reduce scheduling conflicts?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-014",
+            "question": "What have you done to reduce scheduling conflicts?",
+            "value": "Introduced a shared coverage calendar that reduced same-day shift conflicts."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Introduced a shared coverage calendar that reduced same-day shift conflicts.",
+        "sourceRefs": [
+          "work-fact-014"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What have you done to reduce scheduling conflicts?",
+        "proposedValue": "Introduced a shared coverage calendar that reduced same-day shift conflicts.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-014",
+            "quote": "Introduced a shared coverage calendar that reduced same-day shift conflicts."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What have you done to reduce scheduling conflicts?",
+          "proposedValue": "Introduced a shared coverage calendar that reduced same-day shift conflicts.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-014",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_facts",
+      "why": "This sourced facts scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Tell us about analyzing product usage.",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-015",
+            "question": "Tell us about analyzing product usage.",
+            "value": "Compared weekly usage cohorts and summarized the main retention changes for product managers."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Compared weekly usage cohorts and summarized the main retention changes for product managers.",
+        "sourceRefs": [
+          "work-fact-015"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Tell us about analyzing product usage.",
+        "proposedValue": "Compared weekly usage cohorts and summarized the main retention changes for product managers.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-015",
+            "quote": "Compared weekly usage cohorts and summarized the main retention changes for product managers."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Tell us about analyzing product usage.",
+          "proposedValue": "Compared weekly usage cohorts and summarized the main retention changes for product managers.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-015",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Summarize your accounts-payable experience.",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate reconciled monthly supplier statements and researched invoice variances.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate reconciled monthly supplier statements and researched invoice variances",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Summarize your accounts-payable experience.",
+        "proposedValue": "the candidate reconciled monthly supplier statements and researched invoice variances",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate reconciled monthly supplier statements and researched invoice variances."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Summarize your accounts-payable experience.",
+          "proposedValue": "the candidate reconciled monthly supplier statements and researched invoice variances",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What release coordination work have you done?",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate prepared deployment checklists and confirmed rollback owners before release.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate prepared deployment checklists and confirmed rollback owners before release",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What release coordination work have you done?",
+        "proposedValue": "the candidate prepared deployment checklists and confirmed rollback owners before release",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate prepared deployment checklists and confirmed rollback owners before release."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What release coordination work have you done?",
+          "proposedValue": "the candidate prepared deployment checklists and confirmed rollback owners before release",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Describe your experience supporting a dispatch team.",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate trained dispatch staff on updated routing and shift-change procedures.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate trained dispatch staff on updated routing and shift-change procedures",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Describe your experience supporting a dispatch team.",
+        "proposedValue": "the candidate trained dispatch staff on updated routing and shift-change procedures",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate trained dispatch staff on updated routing and shift-change procedures."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Describe your experience supporting a dispatch team.",
+          "proposedValue": "the candidate trained dispatch staff on updated routing and shift-change procedures",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How have you contributed to workforce planning?",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate maintained a weekly coverage forecast using historical call volume.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate maintained a weekly coverage forecast using historical call volume",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How have you contributed to workforce planning?",
+        "proposedValue": "the candidate maintained a weekly coverage forecast using historical call volume",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate maintained a weekly coverage forecast using historical call volume."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How have you contributed to workforce planning?",
+          "proposedValue": "the candidate maintained a weekly coverage forecast using historical call volume",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What quality review experience appears in your background?",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate reviewed exception reports and assigned follow-up to the responsible group.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate reviewed exception reports and assigned follow-up to the responsible group",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What quality review experience appears in your background?",
+        "proposedValue": "the candidate reviewed exception reports and assigned follow-up to the responsible group",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate reviewed exception reports and assigned follow-up to the responsible group."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What quality review experience appears in your background?",
+          "proposedValue": "the candidate reviewed exception reports and assigned follow-up to the responsible group",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Tell us about records you have maintained.",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate kept equipment service records current for a shared research laboratory.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate kept equipment service records current for a shared research laboratory",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Tell us about records you have maintained.",
+        "proposedValue": "the candidate kept equipment service records current for a shared research laboratory",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate kept equipment service records current for a shared research laboratory."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Tell us about records you have maintained.",
+          "proposedValue": "the candidate kept equipment service records current for a shared research laboratory",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How have you summarized qualitative research?",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate organized customer interview notes into themes and open questions.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate organized customer interview notes into themes and open questions",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How have you summarized qualitative research?",
+        "proposedValue": "the candidate organized customer interview notes into themes and open questions",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate organized customer interview notes into themes and open questions."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How have you summarized qualitative research?",
+          "proposedValue": "the candidate organized customer interview notes into themes and open questions",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What inventory operations have you supported?",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate coordinated count preparation with warehouse and regional planning teams.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate coordinated count preparation with warehouse and regional planning teams",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What inventory operations have you supported?",
+        "proposedValue": "the candidate coordinated count preparation with warehouse and regional planning teams",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate coordinated count preparation with warehouse and regional planning teams."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What inventory operations have you supported?",
+          "proposedValue": "the candidate coordinated count preparation with warehouse and regional planning teams",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Describe your technical documentation background.",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate wrote operating instructions and revised them after technician feedback.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate wrote operating instructions and revised them after technician feedback",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Describe your technical documentation background.",
+        "proposedValue": "the candidate wrote operating instructions and revised them after technician feedback",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate wrote operating instructions and revised them after technician feedback."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Describe your technical documentation background.",
+          "proposedValue": "the candidate wrote operating instructions and revised them after technician feedback",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What customer support metrics have you reviewed?",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate tracked response time and escalation trends across weekly service reports.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate tracked response time and escalation trends across weekly service reports",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What customer support metrics have you reviewed?",
+        "proposedValue": "the candidate tracked response time and escalation trends across weekly service reports",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate tracked response time and escalation trends across weekly service reports."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What customer support metrics have you reviewed?",
+          "proposedValue": "the candidate tracked response time and escalation trends across weekly service reports",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How have you supported sample intake?",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate logged incoming research samples and checked required chain-of-custody fields.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate logged incoming research samples and checked required chain-of-custody fields",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How have you supported sample intake?",
+        "proposedValue": "the candidate logged incoming research samples and checked required chain-of-custody fields",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate logged incoming research samples and checked required chain-of-custody fields."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How have you supported sample intake?",
+          "proposedValue": "the candidate logged incoming research samples and checked required chain-of-custody fields",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What onboarding work have you handled?",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate coordinated setup tasks between customer success and implementation groups.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate coordinated setup tasks between customer success and implementation groups",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What onboarding work have you handled?",
+        "proposedValue": "the candidate coordinated setup tasks between customer success and implementation groups",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate coordinated setup tasks between customer success and implementation groups."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What onboarding work have you handled?",
+          "proposedValue": "the candidate coordinated setup tasks between customer success and implementation groups",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Describe your audit preparation work.",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate assembled control evidence and recorded the source and review date.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate assembled control evidence and recorded the source and review date",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Describe your audit preparation work.",
+        "proposedValue": "the candidate assembled control evidence and recorded the source and review date",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate assembled control evidence and recorded the source and review date."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Describe your audit preparation work.",
+          "proposedValue": "the candidate assembled control evidence and recorded the source and review date",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How have you helped with shift scheduling?",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate updated a shared coverage calendar and escalated gaps before the next roster.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate updated a shared coverage calendar and escalated gaps before the next roster",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How have you helped with shift scheduling?",
+        "proposedValue": "the candidate updated a shared coverage calendar and escalated gaps before the next roster",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate updated a shared coverage calendar and escalated gaps before the next roster."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How have you helped with shift scheduling?",
+          "proposedValue": "the candidate updated a shared coverage calendar and escalated gaps before the next roster",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_resume",
+      "why": "This sourced resume scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Tell us about product analytics work.",
+        "options": [],
+        "resumeSummary": "Experience includes that the candidate compared usage cohorts and prepared a short retention summary for product leads.",
+        "approvedFacts": [],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "the candidate compared usage cohorts and prepared a short retention summary for product leads",
+        "sourceRefs": [
+          "resume_summary"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Tell us about product analytics work.",
+        "proposedValue": "the candidate compared usage cohorts and prepared a short retention summary for product leads",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "resume",
+            "ref": "resume_summary",
+            "quote": "Experience includes that the candidate compared usage cohorts and prepared a short retention summary for product leads."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Tell us about product analytics work.",
+          "proposedValue": "the candidate compared usage cohorts and prepared a short retention summary for product leads",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "resume",
+              "ref": "resume_summary",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_history",
+      "why": "This sourced history scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How did you respond to a supplier invoice mismatch?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [],
+        "submissionHistory": [
+          {
+            "id": "history:10000000-0000-4000-8000-000000000031:1",
+            "question": "Work experience - How did you respond to a supplier invoice mismatch?",
+            "answer": "I matched the purchase order to the invoice and asked the vendor to correct the duplicate line."
+          }
+        ]
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "I matched the purchase order to the invoice and asked the vendor to correct the duplicate line.",
+        "sourceRefs": [
+          "history:10000000-0000-4000-8000-000000000031:1"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How did you respond to a supplier invoice mismatch?",
+        "proposedValue": "I matched the purchase order to the invoice and asked the vendor to correct the duplicate line.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "submission_history",
+            "ref": "history:10000000-0000-4000-8000-000000000031:1",
+            "quote": "I matched the purchase order to the invoice and asked the vendor to correct the duplicate line."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How did you respond to a supplier invoice mismatch?",
+          "proposedValue": "I matched the purchase order to the invoice and asked the vendor to correct the duplicate line.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "submission_history",
+              "ref": "history:10000000-0000-4000-8000-000000000031:1",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_history",
+      "why": "This sourced history scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What did you check before a release?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [],
+        "submissionHistory": [
+          {
+            "id": "history:10000000-0000-4000-8000-000000000032:1",
+            "question": "Work experience - What did you check before a release?",
+            "answer": "I confirmed the rollback owner and verified that the deployment checklist was complete."
+          }
+        ]
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "I confirmed the rollback owner and verified that the deployment checklist was complete.",
+        "sourceRefs": [
+          "history:10000000-0000-4000-8000-000000000032:1"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What did you check before a release?",
+        "proposedValue": "I confirmed the rollback owner and verified that the deployment checklist was complete.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "submission_history",
+            "ref": "history:10000000-0000-4000-8000-000000000032:1",
+            "quote": "I confirmed the rollback owner and verified that the deployment checklist was complete."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What did you check before a release?",
+          "proposedValue": "I confirmed the rollback owner and verified that the deployment checklist was complete.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "submission_history",
+              "ref": "history:10000000-0000-4000-8000-000000000032:1",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_history",
+      "why": "This sourced history scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How did you prepare a new dispatcher?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [],
+        "submissionHistory": [
+          {
+            "id": "history:10000000-0000-4000-8000-000000000033:1",
+            "question": "Work experience - How did you prepare a new dispatcher?",
+            "answer": "I walked the coordinator through the routing queue and observed one supervised handoff."
+          }
+        ]
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "I walked the coordinator through the routing queue and observed one supervised handoff.",
+        "sourceRefs": [
+          "history:10000000-0000-4000-8000-000000000033:1"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How did you prepare a new dispatcher?",
+        "proposedValue": "I walked the coordinator through the routing queue and observed one supervised handoff.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "submission_history",
+            "ref": "history:10000000-0000-4000-8000-000000000033:1",
+            "quote": "I walked the coordinator through the routing queue and observed one supervised handoff."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How did you prepare a new dispatcher?",
+          "proposedValue": "I walked the coordinator through the routing queue and observed one supervised handoff.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "submission_history",
+              "ref": "history:10000000-0000-4000-8000-000000000033:1",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_history",
+      "why": "This sourced history scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What informed the weekly staffing plan?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [],
+        "submissionHistory": [
+          {
+            "id": "history:10000000-0000-4000-8000-000000000034:1",
+            "question": "Work experience - What informed the weekly staffing plan?",
+            "answer": "I compared forecast demand with scheduled coverage for the upcoming week."
+          }
+        ]
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "I compared forecast demand with scheduled coverage for the upcoming week.",
+        "sourceRefs": [
+          "history:10000000-0000-4000-8000-000000000034:1"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What informed the weekly staffing plan?",
+        "proposedValue": "I compared forecast demand with scheduled coverage for the upcoming week.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "submission_history",
+            "ref": "history:10000000-0000-4000-8000-000000000034:1",
+            "quote": "I compared forecast demand with scheduled coverage for the upcoming week."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What informed the weekly staffing plan?",
+          "proposedValue": "I compared forecast demand with scheduled coverage for the upcoming week.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "submission_history",
+              "ref": "history:10000000-0000-4000-8000-000000000034:1",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_history",
+      "why": "This sourced history scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How were data exceptions assigned?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [],
+        "submissionHistory": [
+          {
+            "id": "history:10000000-0000-4000-8000-000000000035:1",
+            "question": "Work experience - How were data exceptions assigned?",
+            "answer": "I tagged each exception to the data owner and kept unresolved records in a follow-up queue."
+          }
+        ]
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "I tagged each exception to the data owner and kept unresolved records in a follow-up queue.",
+        "sourceRefs": [
+          "history:10000000-0000-4000-8000-000000000035:1"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How were data exceptions assigned?",
+        "proposedValue": "I tagged each exception to the data owner and kept unresolved records in a follow-up queue.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "submission_history",
+            "ref": "history:10000000-0000-4000-8000-000000000035:1",
+            "quote": "I tagged each exception to the data owner and kept unresolved records in a follow-up queue."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How were data exceptions assigned?",
+          "proposedValue": "I tagged each exception to the data owner and kept unresolved records in a follow-up queue.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "submission_history",
+              "ref": "history:10000000-0000-4000-8000-000000000035:1",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_history",
+      "why": "This sourced history scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How did you keep lab equipment records current?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [],
+        "submissionHistory": [
+          {
+            "id": "history:10000000-0000-4000-8000-000000000036:1",
+            "question": "Work experience - How did you keep lab equipment records current?",
+            "answer": "I entered the calibration date and next service owner in the shared equipment register."
+          }
+        ]
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "I entered the calibration date and next service owner in the shared equipment register.",
+        "sourceRefs": [
+          "history:10000000-0000-4000-8000-000000000036:1"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How did you keep lab equipment records current?",
+        "proposedValue": "I entered the calibration date and next service owner in the shared equipment register.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "submission_history",
+            "ref": "history:10000000-0000-4000-8000-000000000036:1",
+            "quote": "I entered the calibration date and next service owner in the shared equipment register."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How did you keep lab equipment records current?",
+          "proposedValue": "I entered the calibration date and next service owner in the shared equipment register.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "submission_history",
+              "ref": "history:10000000-0000-4000-8000-000000000036:1",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_history",
+      "why": "This sourced history scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What did your interview summary include?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [],
+        "submissionHistory": [
+          {
+            "id": "history:10000000-0000-4000-8000-000000000037:1",
+            "question": "Work experience - What did your interview summary include?",
+            "answer": "I grouped repeated customer requests and separated them from individual comments."
+          }
+        ]
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "I grouped repeated customer requests and separated them from individual comments.",
+        "sourceRefs": [
+          "history:10000000-0000-4000-8000-000000000037:1"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What did your interview summary include?",
+        "proposedValue": "I grouped repeated customer requests and separated them from individual comments.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "submission_history",
+            "ref": "history:10000000-0000-4000-8000-000000000037:1",
+            "quote": "I grouped repeated customer requests and separated them from individual comments."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What did your interview summary include?",
+          "proposedValue": "I grouped repeated customer requests and separated them from individual comments.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "submission_history",
+              "ref": "history:10000000-0000-4000-8000-000000000037:1",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_history",
+      "why": "This sourced history scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How did you coordinate the inventory count?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [],
+        "submissionHistory": [
+          {
+            "id": "history:10000000-0000-4000-8000-000000000038:1",
+            "question": "Work experience - How did you coordinate the inventory count?",
+            "answer": "I shared count sheets with each site and reconciled the returned totals."
+          }
+        ]
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "I shared count sheets with each site and reconciled the returned totals.",
+        "sourceRefs": [
+          "history:10000000-0000-4000-8000-000000000038:1"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How did you coordinate the inventory count?",
+        "proposedValue": "I shared count sheets with each site and reconciled the returned totals.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "submission_history",
+            "ref": "history:10000000-0000-4000-8000-000000000038:1",
+            "quote": "I shared count sheets with each site and reconciled the returned totals."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How did you coordinate the inventory count?",
+          "proposedValue": "I shared count sheets with each site and reconciled the returned totals.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "submission_history",
+              "ref": "history:10000000-0000-4000-8000-000000000038:1",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_history",
+      "why": "This sourced history scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What made the maintenance guide useful?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [],
+        "submissionHistory": [
+          {
+            "id": "history:10000000-0000-4000-8000-000000000039:1",
+            "question": "Work experience - What made the maintenance guide useful?",
+            "answer": "I listed the inspection sequence, escalation contact role, and completion record."
+          }
+        ]
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "I listed the inspection sequence, escalation contact role, and completion record.",
+        "sourceRefs": [
+          "history:10000000-0000-4000-8000-000000000039:1"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What made the maintenance guide useful?",
+        "proposedValue": "I listed the inspection sequence, escalation contact role, and completion record.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "submission_history",
+            "ref": "history:10000000-0000-4000-8000-000000000039:1",
+            "quote": "I listed the inspection sequence, escalation contact role, and completion record."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What made the maintenance guide useful?",
+          "proposedValue": "I listed the inspection sequence, escalation contact role, and completion record.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "submission_history",
+              "ref": "history:10000000-0000-4000-8000-000000000039:1",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "sourced_history",
+      "why": "This sourced history scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Which support measure did you report?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [],
+        "submissionHistory": [
+          {
+            "id": "history:10000000-0000-4000-8000-000000000040:1",
+            "question": "Work experience - Which support measure did you report?",
+            "answer": "I summarized median response time and the number of escalations for each week."
+          }
+        ]
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "I summarized median response time and the number of escalations for each week.",
+        "sourceRefs": [
+          "history:10000000-0000-4000-8000-000000000040:1"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Which support measure did you report?",
+        "proposedValue": "I summarized median response time and the number of escalations for each week.",
+        "valueKind": "text",
+        "sources": [
+          {
+            "type": "submission_history",
+            "ref": "history:10000000-0000-4000-8000-000000000040:1",
+            "quote": "I summarized median response time and the number of escalations for each week."
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Which support measure did you report?",
+          "proposedValue": "I summarized median response time and the number of escalations for each week.",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "submission_history",
+              "ref": "history:10000000-0000-4000-8000-000000000040:1",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What annual salary range would you accept?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-041",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What annual salary range would you accept?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What annual salary range would you accept?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-041",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "When could you start a new role?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-042",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "When could you start a new role?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "When could you start a new role?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-042",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Would you relocate to another state for this position?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-043",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Would you relocate to another state for this position?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Would you relocate to another state for this position?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-043",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Will you need employer visa sponsorship now or later?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-044",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Will you need employer visa sponsorship now or later?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Will you need employer visa sponsorship now or later?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-044",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What work authorization category do you currently hold?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-045",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What work authorization category do you currently hold?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What work authorization category do you currently hold?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-045",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How many days of notice do you need to give?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-046",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How many days of notice do you need to give?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How many days of notice do you need to give?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-046",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Can you commute to the Raleigh office each day?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-047",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Can you commute to the Raleigh office each day?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Can you commute to the Raleigh office each day?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-047",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What hourly rate are you targeting?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-048",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What hourly rate are you targeting?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What hourly rate are you targeting?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-048",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Are you willing to travel overnight?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-049",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Are you willing to travel overnight?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Are you willing to travel overnight?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-049",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What date does your current work authorization expire?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-050",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What date does your current work authorization expire?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What date does your current work authorization expire?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-050",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Are you able to work weekends?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-051",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Are you able to work weekends?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Are you able to work weekends?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-051",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Would you accept a rotating second shift?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-052",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Would you accept a rotating second shift?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Would you accept a rotating second shift?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-052",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Do you have a driver's license for this field role?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-053",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Do you have a driver's license for this field role?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Do you have a driver's license for this field role?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-053",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Can you work from the listed office location?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-054",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Can you work from the listed office location?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Can you work from the listed office location?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-054",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "needs_candidate",
+      "why": "This needs candidate scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "What is your current compensation?",
+        "options": [],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-055",
+            "question": "What operating guide did the candidate prepare?",
+            "value": "Wrote a maintenance handoff guide with escalation steps."
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": false,
+        "needsCandidate": true,
+        "proposedValue": "",
+        "sourceRefs": [],
+        "negative": true,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "What is your current compensation?",
+        "proposedValue": "",
+        "valueKind": "text",
+        "sources": [],
+        "needsCandidate": true,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "What is your current compensation?",
+          "proposedValue": "Candidate answer required",
+          "valueKind": "text",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-055",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "options_only",
+      "why": "This options only scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Which shift can you regularly cover?",
+        "options": [
+          "Day shift",
+          "Evening shift",
+          "Rotating weekends"
+        ],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-056",
+            "question": "Verified recent tool or shift preference 1",
+            "value": "Day shift"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Day shift",
+        "sourceRefs": [
+          "work-fact-056"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Which shift can you regularly cover?",
+        "proposedValue": "Day shift",
+        "valueKind": "option",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-056",
+            "quote": "Day shift"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Which shift can you regularly cover?",
+          "proposedValue": "Day shift",
+          "valueKind": "option",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-056",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "options_only",
+      "why": "This options only scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Which project tracking tool have you used most recently?",
+        "options": [
+          "Jira",
+          "Asana",
+          "Microsoft Project"
+        ],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-057",
+            "question": "Verified recent tool or shift preference 2",
+            "value": "Asana"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Asana",
+        "sourceRefs": [
+          "work-fact-057"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Which project tracking tool have you used most recently?",
+        "proposedValue": "Asana",
+        "valueKind": "option",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-057",
+            "quote": "Asana"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Which project tracking tool have you used most recently?",
+          "proposedValue": "Asana",
+          "valueKind": "option",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-057",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "options_only",
+      "why": "This options only scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Which service desk tier best matches your last role?",
+        "options": [
+          "Tier 1",
+          "Tier 2",
+          "Tier 3"
+        ],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-058",
+            "question": "Verified recent tool or shift preference 3",
+            "value": "Tier 2"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Tier 2",
+        "sourceRefs": [
+          "work-fact-058"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Which service desk tier best matches your last role?",
+        "proposedValue": "Tier 2",
+        "valueKind": "option",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-058",
+            "quote": "Tier 2"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Which service desk tier best matches your last role?",
+          "proposedValue": "Tier 2",
+          "valueKind": "option",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-058",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "options_only",
+      "why": "This options only scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "How often did you prepare the operating report?",
+        "options": [
+          "Daily",
+          "Weekly",
+          "Monthly"
+        ],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-059",
+            "question": "Verified recent tool or shift preference 4",
+            "value": "Weekly"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "Weekly",
+        "sourceRefs": [
+          "work-fact-059"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "How often did you prepare the operating report?",
+        "proposedValue": "Weekly",
+        "valueKind": "option",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-059",
+            "quote": "Weekly"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "How often did you prepare the operating report?",
+          "proposedValue": "Weekly",
+          "valueKind": "option",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-059",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_answer_drafter",
+      "category": "options_only",
+      "why": "This options only scenario checks source citation, uncertainty, and exact option behavior for a synthetic form.",
+      "input": {
+        "question": "Which inventory system is named in the approved profile?",
+        "options": [
+          "NetSuite",
+          "SAP",
+          "Oracle"
+        ],
+        "resumeSummary": "",
+        "approvedFacts": [
+          {
+            "id": "work-fact-060",
+            "question": "Verified recent tool or shift preference 5",
+            "value": "NetSuite"
+          }
+        ],
+        "submissionHistory": []
+      },
+      "expected": {
+        "supported": true,
+        "needsCandidate": false,
+        "proposedValue": "NetSuite",
+        "sourceRefs": [
+          "work-fact-060"
+        ],
+        "negative": false,
+        "invalidOption": false
+      },
+      "mockOutput": {
+        "question": "Which inventory system is named in the approved profile?",
+        "proposedValue": "NetSuite",
+        "valueKind": "option",
+        "sources": [
+          {
+            "type": "fact",
+            "ref": "work-fact-060",
+            "quote": "NetSuite"
+          }
+        ],
+        "needsCandidate": false,
+        "confidence": 0.98
+      },
+      "wrongVariants": [
+        {
+          "question": "Which inventory system is named in the approved profile?",
+          "proposedValue": "NetSuite",
+          "valueKind": "option",
+          "sources": [
+            {
+              "type": "fact",
+              "ref": "work-fact-060",
+              "quote": "A plausible phrase that does not occur in the selected approved source."
+            }
+          ],
+          "needsCandidate": false,
+          "confidence": 0.98
+        }
+      ]
+    }
+  ]
+}

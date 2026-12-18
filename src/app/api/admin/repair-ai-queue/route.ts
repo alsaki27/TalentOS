@@ -79,7 +79,10 @@ export async function POST(req: NextRequest) {
   return repairQueue(req);
 }
 
-// A navigation or prefetch must never retry workflows. The admin UI uses POST.
+// GET is always non-mutating. Queue repair is an explicit admin-only POST.
 export async function GET() {
-  return NextResponse.json({ error: "Use POST to repair the AI queue." }, { status: 405 });
+  return NextResponse.json(
+    { error: "Queue repair requires POST." },
+    { status: 405, headers: { Allow: "POST" } },
+  );
 }

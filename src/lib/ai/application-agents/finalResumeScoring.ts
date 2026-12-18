@@ -11,6 +11,7 @@
 import type { PageFitV1, RequirementAnalysisEntry } from "./schemas";
 import { requirementMatchesText } from "./requirementCoverage";
 import type { ResumeDocument } from "@/lib/falood/types";
+import { visibleCertificationEntries } from "@/lib/falood/resumeDocumentAdapters";
 import { normalizeResumeBullet } from "./resumeIntegrity";
 
 export interface FinalResumeScoreInput {
@@ -129,7 +130,7 @@ export function computeFinalScores(input: FinalResumeScoreInput): FinalResumeSco
  * Build the searchable text of a canonical ResumeDocument so coverage
  * matching runs against exactly what the AE sees rendered.
  */
-export function resumeDocumentText(doc: ResumeDocument): string {
+export function resumeDocumentText(doc: ResumeDocument, includeExperienceDescriptions = false): string {
   const parts: string[] = [];
   if (doc.header?.fullName) parts.push(String(doc.header.fullName));
   if (doc.summary?.text) parts.push(String(doc.summary.text));
@@ -143,6 +144,7 @@ export function resumeDocumentText(doc: ResumeDocument): string {
   for (const entry of doc.experience ?? []) {
     if (entry.title) parts.push(String(entry.title));
     if (entry.company) parts.push(String(entry.company));
+    if (includeExperienceDescriptions && entry.description) parts.push(entry.description);
     for (const bullet of entry.bullets ?? []) {
       const text = normalizeResumeBullet(bullet);
       if (text) parts.push(text);
@@ -151,6 +153,9 @@ export function resumeDocumentText(doc: ResumeDocument): string {
   for (const cert of doc.certifications ?? []) {
     const text = typeof cert === "string" ? cert : (cert as any)?.name;
     if (text) parts.push(String(text));
+  }
+  for (const entry of visibleCertificationEntries(doc)) {
+    parts.push(entry.title, entry.description);
   }
   for (const edu of doc.education ?? []) {
     if (edu.degree) parts.push(String(edu.degree));

@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GmailConnectionHeader } from "./components/GmailConnectionHeader";
 import { UnassignedPanel } from "./components/UnassignedPanel";
+import { AccountMailPanel } from "./components/AccountMailPanel";
 import { PriorityBadge } from "./components/PriorityBadge";
 import EmailActionModal from "./components/EmailActionModal";
 
 type Direction = "inbox" | "sent" | "all";
-type PageTab = "inbox" | "unassigned" | "handovers";
+type PageTab = "inbox" | "account_mail" | "unassigned" | "handovers";
 
 interface MailThread {
   id: string;
@@ -227,7 +228,9 @@ export default function InboxPage() {
     const url = new URL(window.location.href);
     const emailId = url.searchParams.get("emailId");
     const linkedCandidateId = url.searchParams.get("candidateId");
+    const linkedSearch = url.searchParams.get("search");
     if (linkedCandidateId) setCandidateId(linkedCandidateId);
+    if (linkedSearch) { setSearch(linkedSearch); setActiveTab("inbox"); }
     if (!emailId) return;
     let cancelled = false;
     void fetch(`/api/gmail-communications/${encodeURIComponent(emailId)}`, { cache: "no-store" }).then(async (res) => {
@@ -449,6 +452,11 @@ export default function InboxPage() {
           Unassigned {counts?.unassigned?.total ? `(${counts.unassigned.total})` : ""}
         </button>
         <button
+          className={`btn text ${activeTab === "account_mail" ? "active" : ""}`}
+          style={{ borderBottom: activeTab === "account_mail" ? "2px solid var(--accent)" : "2px solid transparent", borderRadius: 0, paddingBottom: 12 }}
+          onClick={() => setActiveTab("account_mail")}
+        >Account mail</button>
+        <button
           className={`btn text ${activeTab === "handovers" ? "active" : ""}`}
           style={{ borderBottom: activeTab === "handovers" ? "2px solid var(--accent)" : "2px solid transparent", borderRadius: 0, paddingBottom: 12 }}
           onClick={() => setActiveTab("handovers")}
@@ -669,6 +677,9 @@ export default function InboxPage() {
           )}
         </>
       )}
+
+      {/* ACCOUNT MAIL TAB */}
+      {activeTab === "account_mail" && <AccountMailPanel candidates={candidates} />}
 
       {/* UNASSIGNED TAB */}
       {activeTab === "unassigned" && (

@@ -1,0 +1,67 @@
+name: TalentOS playbook account policy migration 194
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate production, snapshot schema, apply 194 and verify
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          echo 'dc853b0010153d3ff8c239eee9f5b445c48e4846aa27474b10ee0bcee794e118  sql/neon_fixes/194_playbook_bot_account_policy.sql' | sha256sum -c -
+          python3 - <<'PY'
+          import os, subprocess, urllib.parse
+          db = urllib.parse.urlsplit(os.environ['DATABASE_URL'])
+          if (db.hostname, db.port or 5432, db.path) != ('40.160.139.188', 5432, '/talentos'):
+              raise SystemExit('Unexpected production target')
+          env = dict(os.environ, PGHOST=db.hostname, PGPORT='5432', PGDATABASE='talentos',
+                     PGUSER=urllib.parse.unquote(db.username), PGPASSWORD=urllib.parse.unquote(db.password),
+                     PGSSLMODE='require', PGCONNECT_TIMEOUT='10', PGAPPNAME='talentos-migration-194',
+                     PGOPTIONS='-c lock_timeout=5s -c statement_timeout=45s -c search_path=public')
+          def sql(*args, output=None, script=None):
+              subprocess.run(['psql', '-X', '-v', 'ON_ERROR_STOP=1', *args], env=env, stdout=output, check=True, input=script, text=True)
+          sql('-c', 'SELECT current_database(), current_schema(), ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()',
+              '-c', 'SELECT id,profile_id,version,status,account_policy FROM portal_playbook_versions LIMIT 0')
+          with open('schema-before-194.txt','w') as out:
+              sql('-c', r'\d+ public.portal_playbook_versions', output=out)
+          if 'portal_playbook_versions' not in open('schema-before-194.txt').read():
+              raise SystemExit('Missing pre-migration schema snapshot')
+          sql('-f', '-', script=r"""
+          SELECT account_policy, count(*) AS versions_before FROM portal_playbook_versions GROUP BY account_policy;
+          \i sql/neon_fixes/194_playbook_bot_account_policy.sql
+          DO $$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                WHERE conrelid = 'public.portal_playbook_versions'::regclass AND convalidated AND contype = 'c'
+                  AND conname = 'portal_playbook_versions_account_policy_check'
+                  AND pg_get_constraintdef(oid) LIKE '%bot_account_v1%')
+            THEN RAISE EXCEPTION 'Migration 194 verification failed'; END IF;
+          END $$;
+          SELECT account_policy, count(*) AS versions_after FROM portal_playbook_versions GROUP BY account_policy;
+          """)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('Migration 194 verified on TalentOS. portal_playbook_versions.account_policy now allows human_only and bot_account_v1.\n')
+          PY
+      - name: Preserve pre-migration schema metadata only
+        if: always() && hashFiles('schema-before-194.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-before-194
+          path: schema-before-194.txt
+          if-no-files-found: error
+          retention-days: 7

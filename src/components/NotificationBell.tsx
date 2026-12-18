@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { NotificationDestination, notificationHref } from "./NotificationDestination";
 import { Bell, Check, Info, AlertTriangle, AlertCircle, AtSign, X } from "lucide-react";
 
 interface Notification {
@@ -52,10 +53,12 @@ export default function NotificationBell() {
   }
 
   useEffect(() => {
-    loadNotifications();
     const refreshWhenVisible = () => {
-      if (document.visibilityState === "visible") loadNotifications();
+      if (document.visibilityState === "visible" && panelRef.current?.getClientRects().length) {
+        void loadNotifications();
+      }
     };
+    refreshWhenVisible();
     const interval = setInterval(refreshWhenVisible, 10000);
     window.addEventListener("focus", refreshWhenVisible);
     document.addEventListener("visibilitychange", refreshWhenVisible);
@@ -94,9 +97,7 @@ export default function NotificationBell() {
     }
   }
 
-  async function dismissOne(id: string, e: React.MouseEvent) {
-    e.stopPropagation();
-    e.preventDefault();
+  async function dismissOne(id: string) {
     try {
       const res = await fetch(`/api/notifications/${id}/read`, {
         method: "POST",
@@ -111,19 +112,11 @@ export default function NotificationBell() {
     }
   }
 
-  function linkFor(n: Notification): string {
-    if (n.link) return n.link;
-    if (n.entity_type === "candidate" && n.entity_id) return `/candidates/${n.entity_id}`;
-    if (n.entity_type === "job" && n.entity_id) return `/jobs/${n.entity_id}`;
-    if (n.entity_type === "application" && n.entity_id) return `/application-queue`;
-    return "#";
-  }
-
   return (
     <div className="relative" ref={panelRef}>
       <button
         className="relative flex items-center justify-center w-11 h-11 rounded-md border border-transparent hover:border-border hover:bg-bg transition-colors"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { if (!open) void loadNotifications(); setOpen(!open); }}
         aria-label="Notifications"
         aria-expanded={open}
       >
@@ -159,37 +152,39 @@ export default function NotificationBell() {
               </div>
             ) : (
               notifications.map((n) => (
-                <Link
-                  key={n.id}
-                  href={linkFor(n)}
-                  className="flex items-start gap-3 px-4 py-3 hover:bg-bg transition-colors border-b border-border last:border-b-0"
-                  onClick={() => {
-                    setOpen(false);
-                    if (!n.read_at) {
-                      void fetch(`/api/notifications/${n.id}/read`, {
-                        method: "POST",
-                        cache: "no-store",
-                        keepalive: true,
-                      });
-                    }
-                  }}
-                >
-                  <div className="mt-0.5 shrink-0">{typeIcons[n.type] || typeIcons.info}</div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-ink truncate">{n.title}</p>
-                    {n.body && <p className="text-xs text-ink-soft mt-0.5 line-clamp-2">{n.body}</p>}
-                    <p className="text-[11px] text-ink-soft mt-1">
-                      {new Date(n.created_at).toLocaleString()}
-                    </p>
-                  </div>
+                <div key={n.id} className="flex items-start border-b border-border last:border-b-0 hover:bg-bg">
+                  <NotificationDestination
+                    href={notificationHref(n)}
+                    className="flex-1 min-w-0 flex items-start gap-3 pl-4 pr-2 py-3"
+                    onClick={() => {
+                      setOpen(false);
+                      if (!n.read_at) {
+                        void fetch(`/api/notifications/${n.id}/read`, {
+                          method: "POST",
+                          cache: "no-store",
+                          keepalive: true,
+                        });
+                      }
+                    }}
+                  >
+                    <div className="mt-0.5 shrink-0">{typeIcons[n.type] || typeIcons.info}</div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-ink truncate">{n.title}</p>
+                      {n.body && <p className="text-xs text-ink-soft mt-0.5 line-clamp-2">{n.body}</p>}
+                      <p className="text-[11px] text-ink-soft mt-1">
+                        {new Date(n.created_at).toLocaleString()}
+                      </p>
+                    </div>
+                  </NotificationDestination>
                   <button
-                    className="mt-0.5 p-1 rounded hover:bg-border text-ink-soft"
-                    onClick={(e) => dismissOne(n.id, e)}
+                    className="mt-3 mr-3 p-1 rounded hover:bg-border text-ink-soft"
+                    onClick={() => dismissOne(n.id)}
+                    aria-label={`Dismiss ${n.title}`}
                     title="Dismiss"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
-                </Link>
+                </div>
               ))
             )}
           </div>

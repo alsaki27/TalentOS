@@ -1,6 +1,8 @@
 import worker from "./.open-next/worker.js";
+import { applyNavigatorRuntime } from "./src/lib/navigatorRuntime.ts";
 import { getDueTeamActivityReportPeriods } from "./src/lib/teamActivityEmailSchedule.ts";
 import { getDueEmailReminderSlot } from "./src/lib/emailReminderSchedule.ts";
+import { isEasyApplyRecheckTick } from "./src/lib/easyApplyRecheckSchedule.ts";
 
 // TalentOS' Postgres moved from Neon (HTTP) to a self-hosted server, which a
 // Worker can only reach over TCP. A Worker cannot verify that server's
@@ -26,6 +28,9 @@ function applyHyperdrive(env) {
 }
 
 function applyRuntimeSecrets(env) {
+  // The answer rollout does not authorize unrelated queued agents or mail.
+  process.env.TALENTOS_OUTBOX_SCOPE = typeof TALENTOS_OUTBOX_POLICY === "undefined" ? "answers" : TALENTOS_OUTBOX_POLICY;
+  applyNavigatorRuntime(env, typeof TALENTOS_MATCHING_POLICY === "undefined" ? "" : TALENTOS_MATCHING_POLICY);
   const runtimeJwtSecret =
     env?.JWT_SECRET ??
     env?.AI_KEYS_ENCRYPTION_SECRET ??
@@ -42,8 +47,19 @@ function applyRuntimeSecrets(env) {
   }
   for (const name of [
     "BROWSER_WORKER_PREPARE_ENABLED",
+    "BROWSER_WORKER_QUEUE_ENABLED",
     "BROWSER_WORKER_ENVIRONMENT",
     "BROWSER_WORKER_PRODUCTION_PILOT_APPLICATION_ID",
+    "AI_APPLY_QUEUE_ENABLED",
+    "EASY_APPLY_TAGS_ENABLED",
+    "EASY_APPLY_RECHECKS_ENABLED",
+    "EASY_APPLY_RECHECK_ALLOWED_ORIGINS",
+    "AI_APPLY_ROLLOUT",
+    "AI_APPLY_PILOT_CANDIDATE_IDS",
+    "AI_APPLY_PILOT_APPLICATION_IDS",
+    "AI_APPLY_SUBMISSION_ENABLED",
+    "AI_APPLY_BROWSER_SUBMIT_SITES",
+    "AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED",
   ]) {
     const value = env?.[name];
     if (typeof value === "string") process.env[name] = value;
@@ -77,7 +93,7 @@ export default {
   // One stage per minute, awaited inside the Cron event. Cloudflare waits for
   // scheduled() (up to 15 minutes), unlike HTTP waitUntil which is cut off 30s
   // after the response. Claim locking makes UI/GitHub/Cron overlap safe.
-  async scheduled(controller, env) {
+  async scheduled(controller, env, ctx) {
     const cron = controller.cron;
     const isMinuteTick = cron === "* * * * *";
     const isNightlyStart = cron === "0 18 * * *"; // 12:00 AM Asia/Dhaka
@@ -92,6 +108,48 @@ export default {
 
     const baseUrl = env?.TALENTOS_BASE_URL || "https://talent.skarion.com";
     const tasks = [];
+    if (isMinuteTick) tasks.push((async () => {
+      const response = await fetch(`${baseUrl}/api/cron/browser-handoffs`, {
+        method: "POST", signal: AbortSignal.timeout(75_000),
+        headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`Browser handoff expiry failed with HTTP ${response.status}`);
+    })());
+    // Durable AI Apply work is processed from the outbox, awaited in this Cron
+    // invocation, and isolated from other minute tasks by Promise.allSettled.
+    if (isMinuteTick && env?.AI_APPLY_AGENTS_ENABLED === "true") tasks.push((async () => {
+      const response = await fetch(`${baseUrl}/api/cron/ai-apply-agents`, {
+        method: "POST", signal: AbortSignal.timeout(75_000),
+        headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`AI Apply agent outbox dispatch failed with HTTP ${response.status}`);
+      const outcome = await response.json();
+      if (outcome.claimed) console.log("[AI Apply agent outbox]", outcome);
+    })());
+    if (isEasyApplyRecheckTick(cron, controller.scheduledTime) &&
+        env?.EASY_APPLY_TAGS_ENABLED === "true" && env?.EASY_APPLY_RECHECKS_ENABLED === "true") {
+      tasks.push((async () => {
+        const request = new Request(`${baseUrl}/api/cron/easy-apply-recheck`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${secret}` },
+          signal: AbortSignal.timeout(75_000),
+        });
+        const response = await handleFetch(request, env, ctx);
+        if (!response.ok) throw new Error(`Scheduled Easy Apply verification failed with HTTP ${response.status}`);
+        const outcome = await response.json();
+        console.log("[scheduled Easy Apply verification]", outcome);
+      })());
+    }
+    if (isMinuteTick && env?.AI_APPLY_QUEUE_ENABLED === "true") tasks.push((async () => {
+      const response = await handleFetch(new Request(`${baseUrl}/api/cron/linkedin-submission-reconcile`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}` },
+        signal: AbortSignal.timeout(75_000),
+      }), env, ctx);
+      if (!response.ok) throw new Error(`Scheduled LinkedIn submission verification failed with HTTP ${response.status}`);
+      const outcome = await response.json();
+      if (outcome.checked || outcome.lookupErrors) console.log("[scheduled LinkedIn submission verification]", outcome);
+    })());
     if (isMinuteTick || isCandidateLoggingStart) tasks.push((async () => {
       const response = await fetch(`${baseUrl}/api/cron/scheduled-candidate-logging`, {
         method:"POST",signal:AbortSignal.timeout(75_000),headers:{Authorization:`Bearer ${secret}`,
@@ -102,6 +160,23 @@ export default {
       console.log(`[scheduled candidate logging] ${body.slice(0,500)}`);
     })());
     if (isMinuteTick) {
+      tasks.push((async () => {
+        const response = await fetch(`${baseUrl}/api/cron/account-recovery`, {
+          method: "POST", signal: AbortSignal.timeout(75_000),
+          headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+        });
+        if (!response.ok) throw new Error(`Employer account recovery expiry failed with HTTP ${response.status}`);
+      })());
+      tasks.push((async () => {
+        const response = await fetch(`${baseUrl}/api/cron/approved-resume-pdfs`, {
+            method: "POST", signal: AbortSignal.timeout(75_000),
+            headers: {
+              Authorization: `Bearer ${secret}`,
+              "X-Sweep-Unpublished": new Date(controller.scheduledTime).getUTCMinutes() === 10 ? "1" : "0",
+            },
+        });
+        if (!response.ok) throw new Error(`Approved résumé processing failed with HTTP ${response.status}`);
+      })());
       // Independent of scheduled matching: these reviews are already saved
       // with ATS; this task only fills their advisory AI assessment.
       tasks.push((async () => {

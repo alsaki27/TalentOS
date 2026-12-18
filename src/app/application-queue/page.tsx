@@ -4,14 +4,26 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { openFaloodStudio } from "@/lib/falood/openStudio";
 import { LEGACY_PAGE_FIT_BATCH_SIZE, STUDIO_PAGE_FIT_CHANNEL } from "@/lib/falood/studioPageFit";
-import { formatScoreOutOfTen, formatPageFitSummary } from "@/lib/scoreScale";
-import { classifyWorkflowFailure } from "@/lib/ai/application-agents/workflowFailureClassifier";
+import { formatPageFitSummary, formatScoreOutOfTen } from "@/lib/scoreScale";
 import { ShieldAlert } from "lucide-react";
 import { formatEligibilityRestrictionLabel } from "@/lib/jobEligibilityRestrictions";
-import { missingQualificationFitDisplay, qualificationFitScoreText } from "@/lib/qualificationFitDisplay";
+import { EasyApplyBadge } from "@/components/EasyApplyBadge";
+import type { EasyApplyCheck } from "@/lib/easyApply";
+import { hiringPanelScoreText, missingQualificationFitDisplay, qualificationFitScoreText } from "@/lib/qualificationFitDisplay";
 import { DEFAULT_QUEUE_SORT, QUEUE_ACTIVITY_WINDOWS, parseQueueSort, type QueueSort } from "@/lib/applicationQueueFilters";
 import { ResumeQcDialog } from "./components/ResumeQcDialog";
+import { WorkflowFindingsDialog } from "./components/WorkflowFindingsDialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { LegacyPageFitBatch, type LegacyPageFitResult } from "./components/LegacyPageFitBatch";
+import { LinkedInWorkerSetup, type RegisteredBrowserWorker } from "./components/LinkedInWorkerActions";
+import { QueueBrowserActions } from "./components/QueueBrowserActions";
+import { JobPostingLinks, RunBadge, RunDetails, RunTime } from "../ai-apply-queue/AiApplyActivity";
+import { JobPlatformBadge } from "@/components/JobPlatformBadge";
+import { JOB_PLATFORM_REGISTRY } from "@/lib/jobPlatformClassifier";
+import { aiApplyActivityReason, aiApplyRunHref, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 
 interface PageFitMetrics {
   pageCount: number;
@@ -25,6 +37,9 @@ interface PageFitMetrics {
 
 interface QueueItem {
   id: string;
+  ai_apply?: AiApplyActivity | null;
+  ai_apply_enrolled?: boolean;
+  ai_apply_manual_handoff_enabled?: boolean;
   app_number: number | null;
   status: string;
   assigned_by: string | null;
@@ -45,6 +60,7 @@ interface QueueItem {
   proof_uploaded_at: string | null;
   source_type: string | null;
   ae_stage: "in_ai_pipeline" | "ready_for_review" | "ready_for_application" | "applied";
+  effective_application_stage?: string | null;
   ae_review_pending_since?: string | null;
   ae_stage_updated_at: string | null;
   ae_stage_updated_by_name: string | null;
@@ -52,8 +68,14 @@ interface QueueItem {
   ae_reviewed_at: string | null;
   ae_applied_by_name: string | null;
   ae_applied_at: string | null;
-  candidates: { id: string; name: string; email: string | null; phone: string | null; resume_url: string | null; resume_filename: string | null; candidate_number: number | null; avatar_url: string | null } | null;
-  jobs: { id: string; title: string; company: string | null; location: string | null; source_url: string | null; job_category: string | null; category_relevance_score: number | null; job_number: number | null; eligibility_restricted?: boolean | null; requires_citizenship?: boolean | null; citizenship_countries?: string[] | null; export_control_restricted?: boolean | null; eligibility_restriction_evidence?: string | null } | null;
+  resume_approval_required?: boolean;
+  approved_resume_export_id?: string | null;
+  approved_resume_archive_pending?: boolean | null;
+  approved_resume_archive_state?: string | null;
+  pdf_refresh_state?: string | null;
+  pdf_refresh_error?: string | null;
+  candidates: { id: string; name: string; status?: string; pipeline_stage?: string; email: string | null; phone: string | null; resume_url: string | null; resume_filename: string | null; candidate_number: number | null; avatar_url: string | null } | null;
+  jobs: { id: string; title: string; company: string | null; location: string | null; is_active?: boolean; source_url: string | null; apply_url?: string | null; job_category: string | null; category_relevance_score: number | null; job_number: number | null; eligibility_restricted?: boolean | null; requires_citizenship?: boolean | null; citizenship_countries?: string[] | null; export_control_restricted?: boolean | null; eligibility_restriction_evidence?: string | null; easy_apply?: EasyApplyCheck | null; listing_platform_id?: string | null; listing_platform_status?: string | null; listing_platform_source?: string | null; application_platform_id?: string | null; application_platform_status?: string | null; application_route?: import("@/lib/aiApplyQueueDisplay").ApplicationRouteProjection | null; application_routes_enabled?: boolean } | null;
   workflow_status?: string | null;
   workflow_id?: string | null;
   workflow_stage?: number | null;
@@ -90,6 +112,7 @@ interface TeamUser {
   display_name: string;
   role: string;
 }
+
 
 interface QueueStats {
   all: number;
@@ -272,7 +295,13 @@ function CopyableId({ label, value }: { label: string; value: string | null | un
   );
 }
 
-export default function ApplicationQueuePage() {
+export default function ApplicationQueuePage({ searchParams }: { searchParams?: { applicationId?: string | string[] } }) {
+  const target = searchParams?.applicationId;
+  const ticketId = Array.isArray(target) ? "" : target;
+  return <ApplicationQueue key={ticketId ?? "queue"} ticketId={ticketId} />;
+}
+
+function ApplicationQueue({ ticketId }: { ticketId?: string }) {
   const loadRequestRef = useRef(0);
   const foregroundLoadRef = useRef<number | null>(null);
   const refreshAfterLoadRef = useRef(false);
@@ -301,6 +330,42 @@ export default function ApplicationQueuePage() {
   useEffect(() => { itemsRef.current = items; }, [items]);
   const [users, setUsers] = useState<TeamUser[]>([]);
   const [me, setMe] = useState<{ profile: { user_id: string; role: string } } | null>(null);
+  const [registeredWorkers, setRegisteredWorkers] = useState<RegisteredBrowserWorker[] | null>(null);
+  const [aiApplyEnabled, setAiApplyEnabled] = useState(false);
+  const [applicationRoutesEnabled, setApplicationRoutesEnabled] = useState(false);
+  const [workerListVersion, setWorkerListVersion] = useState(0);
+  const [setupRequested, setSetupRequested] = useState(false);
+  const [setupLoaded, setSetupLoaded] = useState(false);
+  const workerManager = me?.profile?.role === "admin" || me?.profile?.role === "manager";
+  useEffect(() => {
+    const readTarget = () => setSetupRequested(window.location.hash === "#worker-setup");
+    readTarget();
+    window.addEventListener("hashchange", readTarget);
+    window.addEventListener("popstate", readTarget);
+    return () => {
+      window.removeEventListener("hashchange", readTarget);
+      window.removeEventListener("popstate", readTarget);
+    };
+  }, []);
+  useEffect(() => {
+    if (!workerManager) {
+      setRegisteredWorkers(null);
+      return;
+    }
+    const controller = new AbortController();
+    setSetupLoaded(false);
+    void fetch("/api/browser-worker/v3/jobs", { cache: "no-store", signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!controller.signal.aborted) setRegisteredWorkers(data?.enabled === true && Array.isArray(data.workers) ? data.workers : null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRegisteredWorkers(null);
+      }).finally(() => {
+        if (!controller.signal.aborted) setSetupLoaded(true);
+      });
+    return () => controller.abort();
+  }, [workerManager, workerListVersion]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [pageSize] = useState(50);
@@ -313,6 +378,9 @@ export default function ApplicationQueuePage() {
   const [reviewFilter, setReviewFilter] = useState("");
   const [qcStatusFilter, setQcStatusFilter] = useState("");
   const [workModeFilter, setWorkModeFilter] = useState("");
+  const [platformFilter, setPlatformFilter] = useState("");
+  const [routeStatusFilter, setRouteStatusFilter] = useState("");
+  const [destinationPlatformFilter, setDestinationPlatformFilter] = useState("");
   const [viewFilter, setViewFilter] = useState<TabView>("all");
   const [candidateFilter, setCandidateFilter] = useState("");
   const [timeWindow, setTimeWindow] = useState("");
@@ -321,10 +389,21 @@ export default function ApplicationQueuePage() {
   const [filterCandidates, setFilterCandidates] = useState<{ id: string; name: string }[]>([]);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  useEffect(() => {
+    const ticketNumber = new URLSearchParams(window.location.search).get("ticket");
+    if (ticketNumber && /^\d{1,12}$/.test(ticketNumber)) {
+      setSearchInput(`A#${ticketNumber}`);
+      setSearch(`A#${ticketNumber}`);
+    }
+  }, []);
   const [pageInput, setPageInput] = useState("");
   const [pageError, setPageError] = useState("");
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const [pendingStages, setPendingStages] = useState<Record<string, string>>({});
+  const [resumeStageErrors, setResumeStageErrors] = useState<Record<string, string>>({});
+  const [approvalConfirmation, setApprovalConfirmation] = useState<{ item: QueueItem; revision: string } | null>(null);
+  const approvalTrigger = useRef<HTMLSelectElement | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOwnerId, setBulkOwnerId] = useState("");
   const [editing, setEditing] = useState<QueueItem | null>(null);
@@ -339,8 +418,8 @@ export default function ApplicationQueuePage() {
   const [transferTarget, setTransferTarget] = useState<{ id: string; name: string } | null>(null);
   const [transferBusy, setTransferBusy] = useState(false);
 
-  const [expandedWorkflow, setExpandedWorkflow] = useState<string | null>(null);
-  const [workflowDetails, setWorkflowDetails] = useState<Record<string, any>>({});
+  const [findingsItem, setFindingsItem] = useState<QueueItem | null>(null);
+  const findingsTrigger = useRef<HTMLElement | null>(null);
   const [faloodOpen, setFaloodOpen] = useState<string | null>(null);
   const [faloodResumes, setFaloodResumes] = useState<Record<string, any[]>>({});
 
@@ -367,6 +446,10 @@ export default function ApplicationQueuePage() {
     const p = new URLSearchParams();
     p.set("page", String(pn));
     p.set("pageSize", String(pageSize));
+    if (ticketId !== undefined) {
+      p.set("applicationId", ticketId);
+      return p;
+    }
     if (search) p.set("search", search);
     if (candidateFilter) p.set("candidate_id", candidateFilter);
     if (stageFilter) p.set("stage", stageFilter);
@@ -376,6 +459,9 @@ export default function ApplicationQueuePage() {
     if (reviewFilter) p.set("review", reviewFilter);
     if (qcStatusFilter) p.set("qc_status", qcStatusFilter);
     if (workModeFilter) p.set("work_mode", workModeFilter);
+    if (platformFilter) p.set("platform", platformFilter);
+    if (applicationRoutesEnabled && routeStatusFilter) p.set("routeStatus", routeStatusFilter);
+    if (applicationRoutesEnabled && destinationPlatformFilter) p.set("destinationPlatform", destinationPlatformFilter);
     if (viewFilter !== "all") p.set("view", viewFilter);
     if (timeWindow) p.set("time_window", timeWindow);
     if (sort !== DEFAULT_QUEUE_SORT) {
@@ -414,13 +500,21 @@ export default function ApplicationQueuePage() {
         isBackgroundPoll ? null : fetch("/api/users", { cache: "no-store" }),
         isBackgroundPoll ? null : fetch("/api/bootstrap", { cache: "no-store" }),
       ]);
-      if (!queueRes.ok) throw new Error("Could not load queue.");
+      if (!queueRes.ok) {
+        const errorBody = await queueRes.json().catch(() => null);
+        const fallback = ticketId !== undefined
+          ? "Could not open the requested ticket. Check its link and your access."
+          : "Could not load queue.";
+        throw new Error(typeof errorBody?.error === "string" ? errorBody.error : fallback);
+      }
       const [data, nextUsers, nextMe] = await Promise.all([
         queueRes.json(),
         usersRes?.ok ? usersRes.json() : null,
         meRes?.ok ? meRes.json() : null,
       ]);
       if (requestId !== loadRequestRef.current || currentQuery !== currentQueryRef.current) return;
+      setAiApplyEnabled(data.aiApplyEnabled === true);
+      setApplicationRoutesEnabled(data.applicationRoutesEnabled === true);
       const newTotal = data.total ?? 0;
       const tp = Math.max(1, Math.ceil(newTotal / pageSize));
       if (pn > tp && pn > 1) return load(tp, clearFeedback, isBackgroundPoll);
@@ -449,8 +543,7 @@ export default function ApplicationQueuePage() {
       } else {
         setSelected(new Set());
         setFaloodOpen(null);
-        setExpandedWorkflow(null);
-        setWorkflowDetails({});
+        setFindingsItem(null);
         setFaloodResumes({});
       }
       setPage(pn);
@@ -490,7 +583,20 @@ export default function ApplicationQueuePage() {
     return load(requestedPageRef.current, false, true);
   }
 
-  const hasOtherActiveFilters = Boolean(searchInput || candidateFilter || stageFilter || fitScoreFilter || ownerFilter || priorityFilter || reviewFilter || qcStatusFilter || workModeFilter);
+  useEffect(() => {
+    if (!aiApplyEnabled) return;
+    let refreshing = false;
+    async function refreshVisibleQueue() {
+      if (document.visibilityState !== "visible" || refreshing) return;
+      refreshing = true;
+      try { await refreshQueueInPlace(); } finally { refreshing = false; }
+    }
+    const interval = setInterval(refreshVisibleQueue, 30000);
+    window.addEventListener("focus", refreshVisibleQueue);
+    return () => { clearInterval(interval); window.removeEventListener("focus", refreshVisibleQueue); };
+  }, [aiApplyEnabled]);
+
+  const hasOtherActiveFilters = Boolean(searchInput || candidateFilter || stageFilter || fitScoreFilter || ownerFilter || priorityFilter || reviewFilter || qcStatusFilter || workModeFilter || platformFilter || routeStatusFilter || destinationPlatformFilter);
   const hasActiveFilters = hasOtherActiveFilters || Boolean(timeWindow) || viewFilter !== "all";
   const activityWindow = QUEUE_ACTIVITY_WINDOWS.find((window) => window.value === timeWindow);
   const activityEvent = viewFilter === "failed" ? "workflow failure time"
@@ -507,6 +613,9 @@ export default function ApplicationQueuePage() {
     setReviewFilter("");
     setQcStatusFilter("");
     setWorkModeFilter("");
+    setPlatformFilter("");
+    setRouteStatusFilter("");
+    setDestinationPlatformFilter("");
     setTimeWindow("");
     setViewFilter("all");
   }
@@ -534,7 +643,7 @@ export default function ApplicationQueuePage() {
       .catch(console.error);
   }, []);
 
-  useEffect(() => { load(1); }, [search, candidateFilter, stageFilter, fitScoreFilter, ownerFilter, priorityFilter, reviewFilter, qcStatusFilter, workModeFilter, viewFilter, timeWindow, sort, sortDirection, pageSize]);
+  useEffect(() => { load(1); }, [search, candidateFilter, stageFilter, fitScoreFilter, ownerFilter, priorityFilter, reviewFilter, qcStatusFilter, workModeFilter, platformFilter, routeStatusFilter, destinationPlatformFilter, applicationRoutesEnabled, viewFilter, timeWindow, sort, sortDirection, pageSize]);
 
   // Lightweight live-update: instead of re-fetching the whole queue (which
   // resets scroll/selection and feels like a page reload), poll just the
@@ -666,7 +775,8 @@ export default function ApplicationQueuePage() {
           signal: current.signal,
         });
         if (!res.ok) return;
-        const data: { items: Array<Pick<QueueItem, "id" | "one_page_fit_score" | "page_fit_metrics" | "page_fit_read_at" | "page_fit_resume_updated_at"> & {
+        const data: { items: Array<Pick<QueueItem, "id" | "one_page_fit_score" | "page_fit_metrics" | "page_fit_read_at" | "page_fit_resume_updated_at"
+          | "pdf_refresh_state" | "pdf_refresh_error" | "approved_resume_export_id" | "approved_resume_archive_pending" | "approved_resume_archive_state"> & {
           resume_version_id: string | null;
         }> } = await res.json();
         if (current.signal.aborted || loadId !== loadRequestRef.current) return;
@@ -682,6 +792,12 @@ export default function ApplicationQueuePage() {
               page_fit_metrics: fresh.page_fit_metrics,
               page_fit_read_at: fresh.page_fit_read_at,
               page_fit_resume_updated_at: fresh.page_fit_resume_updated_at,
+              pdf_refresh_state: fresh.pdf_refresh_state,
+              pdf_refresh_error: fresh.pdf_refresh_error,
+              approved_resume_export_id: fresh.approved_resume_export_id,
+              approved_resume_archive_pending: fresh.approved_resume_archive_pending,
+              approved_resume_archive_state: fresh.approved_resume_archive_state,
+              resume_approval_required: fresh.approved_resume_export_id ? false : item.resume_approval_required,
             };
           })
         );
@@ -791,28 +907,62 @@ export default function ApplicationQueuePage() {
     setSelected(p => p.size === items.length ? new Set() : new Set(items.map(i => i.id)));
   }
 
-  async function setStatus(id: string, s: string) {
-    setActionLoading(`${id}:${s}`);
+  async function startApplication(id: string) {
+    setActionLoading(`${id}:in_progress`);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/applications/${id}`, { method: "PATCH", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ application_stage: s, ...(s === "applied" ? { ae_stage: "applied" } : {}), completed_at: s === "applied" ? new Date().toISOString() : null, event_note: s === "applied" ? "Submitted from queue." : null }) });
+      const res = await fetch(`/api/applications/${id}`, { method: "PATCH", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "in_progress", completed_at: null }) });
       setActionLoading(null);
       if (!res.ok) { const d = await res.json().catch(() => ({})); setFeedback({ kind: "error", text: d.error || "Update failed." }); return; }
-      setFeedback({ kind: "success", text: s === "applied" ? "Marked applied." : "Updated." });
+      setFeedback({ kind: "success", text: "Application started." });
       load(page, false);
     } catch (err: any) { setActionLoading(null); setFeedback({ kind: "error", text: err.message || "Network error." }); }
   }
 
-  async function changeAeStage(id: string, stage: string) {
-    setActionLoading(`${id}:ae_stage`);
+  async function changeAeStage(id: string, stage: string, approvalRevision?: string) {
+    setPendingStages(prev => ({ ...prev, [id]: stage }));
     setFeedback(null);
     try {
-      const res = await fetch(`/api/applications/${id}`, { method: "PATCH", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ae_stage: stage }) });
-      if (!res.ok) { const d = await res.json().catch(() => ({})); setActionLoading(null); setFeedback({ kind: "error", text: d.error || "Update failed." }); return; }
+      const res = await fetch(`/api/applications/${id}`, {
+        method: "PATCH", cache: "no-store", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ae_stage: stage,
+          ...(approvalRevision && { approve_resume: true, resume_approval_revision: approvalRevision }),
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const error = data.error || "Update failed.";
+        if (data.code === "resume_release_required") {
+          const item = items.find(row => row.id === id);
+          const revision = typeof data.resume_approval_revision === "string" && data.resume_approval_revision;
+          if (!approvalRevision && stage === "applied" && item && revision) {
+            setItems(prev => prev.map(row => row.id === id ? { ...row, resume_approval_required: true } : row));
+            setApprovalConfirmation({ item, revision });
+            return;
+          }
+        }
+        if (approvalRevision || data.code === "resume_release_required") {
+          setResumeStageErrors(prev => ({ ...prev, [id]: error }));
+        } else {
+          setFeedback({ kind: "error", text: error });
+        }
+        if (data.code === "application_stage_changed" || data.code === "resume_release_changed" || data.code === "resume_pdf_updating") {
+          void refreshQueueInPlace();
+        }
+        return;
+      }
       const updated = await res.json().catch(() => null);
+      setResumeStageErrors(prev => {
+        if (!(id in prev)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
       setItems((prev) => prev.map((item) => item.id === id ? {
         ...item,
         ae_stage: updated?.ae_stage ?? stage,
+        resume_approval_required: false,
         status: updated?.status ?? item.status,
         applied_at: updated && Object.prototype.hasOwnProperty.call(updated, "applied_at") ? updated.applied_at : item.applied_at,
         completed_at: updated && Object.prototype.hasOwnProperty.call(updated, "completed_at") ? updated.completed_at : item.completed_at,
@@ -821,10 +971,20 @@ export default function ApplicationQueuePage() {
         ae_applied_at: updated?.ae_applied_at ?? item.ae_applied_at,
         ae_applied_by_name: updated?.ae_applied_by_name ?? item.ae_applied_by_name,
       } : item));
-      setActionLoading(null);
-      setFeedback({ kind: "success", text: `Moved to "${AE_STAGE_LABELS[stage] ?? stage}".` });
-      load(page, false);
-    } catch (err: any) { setActionLoading(null); setFeedback({ kind: "error", text: err.message || "Network error." }); }
+      const pageCount = updated?.resume_release?.pageCount;
+      const pageNotice = pageCount > 1 ? ` The approved PDF has ${pageCount} pages.` : "";
+      setFeedback({ kind: "success", text: approvalRevision && updated?.resume_release
+        ? `Saved résumé approved and application marked applied.${pageNotice}`
+        : `Moved to "${AE_STAGE_LABELS[stage] ?? stage}".${pageNotice}` });
+      void refreshQueueInPlace();
+    } catch (err: any) { setFeedback({ kind: "error", text: err.message || "Network error." }); }
+    finally {
+      setPendingStages(prev => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
   }
 
   async function requestReview(item: QueueItem) {
@@ -901,20 +1061,10 @@ export default function ApplicationQueuePage() {
     finally { setActionLoading(null); }
   }
 
-  async function fetchWorkflowDetails(item: QueueItem) {
+  function openWorkflowDetails(item: QueueItem) {
     if (!item.workflow_id) return;
-    if (workflowDetails[item.workflow_id]) {
-      setExpandedWorkflow(expandedWorkflow === item.workflow_id ? null : item.workflow_id);
-      return;
-    }
-    setExpandedWorkflow(item.workflow_id);
-    try {
-      const res = await fetch(`/api/application-ai-workflows/${item.workflow_id}?action=status`, { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setWorkflowDetails(p => ({ ...p, [item.workflow_id!]: data }));
-      }
-    } catch {}
+    findingsTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setFindingsItem(item);
   }
 
 
@@ -936,7 +1086,7 @@ export default function ApplicationQueuePage() {
     input.click();
   }
 
-  async function bulkStatus(s: string) {
+  async function bulkStatus(status: "in_progress" | "applied") {
     setFeedback(null);
     try {
       const res = await fetch("/api/bulk", {
@@ -946,16 +1096,31 @@ export default function ApplicationQueuePage() {
           action: "PATCH",
           table: "applications",
           ids: Array.from(selectedItems).map(i => i.id),
-            updateData: { application_stage: s, ...(s === "applied" ? { ae_stage: "applied" } : {}), completed_at: s === "applied" ? new Date().toISOString() : null }
+          updateData: status === "applied" ? { ae_stage: "applied" } : { status, completed_at: null },
         })
       });
       const data = await res.json().catch(() => ({}));
+      const failures: { id: string; error: string; code?: string }[] = Array.isArray(data.failures) ? data.failures : [];
+      const approvalFailures = failures.filter(row => row.code === "resume_release_required");
+      if (approvalFailures.length) {
+        setResumeStageErrors(prev => ({ ...prev, ...Object.fromEntries(approvalFailures.map(row => [row.id, row.error])) }));
+      }
+      const failure = approvalFailures[0] ?? failures[0];
       if (!res.ok && res.status !== 207) {
-        setFeedback({ kind: "error", text: data.error || "Bulk update failed." });
+        setFeedback({ kind: "error", text: failure?.error || data.error || "Bulk update failed." });
         return;
       }
-      setFeedback({ kind: data.failed ? "error" : "success", text: data.failed ? `${data.updated} updated; ${data.failed} failed.` : `${data.updated} applications updated.` });
-      setSelected(new Set());
+      if (data.failed) {
+        setFeedback({ kind: "error", text: `${data.updated} updated. ${data.failed} failed. ${failure?.error ?? ""}`.trim() });
+      } else {
+        setFeedback({ kind: "success", text: `${data.updated} applications updated.` });
+      }
+      const updatedIds: string[] = Array.isArray(data.updatedIds) ? data.updatedIds : [];
+      setSelected(previous => {
+        const next = new Set(previous);
+        for (const id of updatedIds) next.delete(id);
+        return next;
+      });
       load(page, false);
     } catch (err: any) {
       setFeedback({ kind: "error", text: err.message || "Network error." });
@@ -1201,11 +1366,20 @@ export default function ApplicationQueuePage() {
           <div className="page-kicker">Assigned tickets, AI agent pipeline, and review gates.</div>
         </div>
         <div className="header-actions">
+          <Link href="/ae-assist" className="btn-outline">AE assist desk</Link>
           <button className="btn-outline" onClick={() => load(page)} disabled={loading}>
             {loading ? "⟳" : "⟳ Refresh"}
           </button>
         </div>
       </div>
+
+      {registeredWorkers && <LinkedInWorkerSetup workers={registeredWorkers} reveal={setupRequested}
+        onWorkersChanged={() => setWorkerListVersion(version => version + 1)} />}
+      {setupRequested && me && !registeredWorkers && (!workerManager || setupLoaded) && (
+        <p id="worker-setup" className="card" role="status">{workerManager
+          ? "Worker setup is unavailable. Check that the dedicated worker queue is enabled and reload."
+          : "An admin or manager can register or check the worker PC in LinkedIn worker setup."}</p>
+      )}
 
       {feedback && (
         <div className={`alert ${feedback.kind === "error" ? "alert-error" : "alert-success"}`} style={{ marginBottom: 12 }}>
@@ -1214,7 +1388,10 @@ export default function ApplicationQueuePage() {
         </div>
       )}
 
-      <div className="page-kicker" style={{ marginBottom: 8 }}>
+      {ticketId !== undefined ? <div className="header-actions" style={{ margin: "1rem 0" }}>
+        <strong>Linked application ticket</strong>
+        <Link href="/application-queue" className="btn-outline btn-sm">Show all tickets</Link>
+      </div> : <><div className="page-kicker" style={{ marginBottom: 8 }}>
         Counts reflect the filters below. {activityWindow ? `${activityWindow.label} by ${activityEvent}` : "Any time"}{hasOtherActiveFilters ? ", with additional filters applied" : ""}.
       </div>
 
@@ -1313,6 +1490,36 @@ export default function ApplicationQueuePage() {
             </select>
           </div>
           <div className="filter-field">
+            <span className="filter-label">Listing or destination platform</span>
+            <select className="input" value={platformFilter} onChange={e => setPlatformFilter(e.target.value)} aria-label="Filter by listing or destination platform">
+              <option value="">All platforms</option>
+              <option value="__unknown__">Platform unknown (legacy rows)</option>
+              {JOB_PLATFORM_REGISTRY.map(platform => <option key={platform.key} value={platform.key}>{platform.label}</option>)}
+            </select>
+          </div>
+          {applicationRoutesEnabled && <>
+            <div className="filter-field">
+              <span className="filter-label">Application route</span>
+              <select className="input" value={routeStatusFilter} onChange={e => setRouteStatusFilter(e.target.value)} aria-label="Filter by application route">
+                <option value="">All application routes</option>
+                <option value="verified">Verified route</option>
+                <option value="unresolved">Route unresolved</option>
+                <option value="review">Route under review</option>
+                <option value="stale">Route stale</option>
+                <option value="closed">Application closed</option>
+                <option value="unknown">No route recorded</option>
+              </select>
+            </div>
+            <div className="filter-field">
+              <span className="filter-label">Verified destination</span>
+              <select className="input" value={destinationPlatformFilter} onChange={e => setDestinationPlatformFilter(e.target.value)} aria-label="Filter by verified destination platform">
+                <option value="">All destinations</option>
+                <option value="__unknown__">Destination unknown</option>
+                {JOB_PLATFORM_REGISTRY.map(platform => <option key={platform.key} value={platform.key}>{platform.label}</option>)}
+              </select>
+            </div>
+          </>}
+          <div className="filter-field">
             <span className="filter-label">Activity</span>
             <select className="input" value={timeWindow} onChange={e => setTimeWindow(e.target.value)} aria-label="Filter by activity" title={`Activity uses ${activityEvent}.`}>
               <option value="">Any time</option>
@@ -1356,7 +1563,7 @@ export default function ApplicationQueuePage() {
           </button>
         </div>
         <span className="text-muted" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{items.length} / {total}</span>
-      </div>
+      </div></>}
 
       {selected.size > 0 && (
         <div className="bulk-bar">
@@ -1428,7 +1635,9 @@ export default function ApplicationQueuePage() {
       {loading ? (
         <div className="loading-panel" style={{ padding: "40px 0", textAlign: "center", color: "var(--ink-soft)" }}>Loading...</div>
       ) : total === 0 ? (
-        <div className="empty-state" style={{ padding: "40px 0", textAlign: "center", color: "var(--ink-soft)" }}>No application tickets found.</div>
+        <div className="empty-state" style={{ padding: "40px 0", textAlign: "center", color: "var(--ink-soft)" }}>{ticketId !== undefined
+          ? "This ticket is unavailable in the Application Queue. It may have moved since the alert was created."
+          : "No application tickets found."}</div>
       ) : (
         <div className="table-shell">
           <table
@@ -1472,7 +1681,7 @@ export default function ApplicationQueuePage() {
             </thead>
             <tbody>
               {items.map(item => (
-                <tr key={item.id} className={[expandedWorkflow === item.id ? "row-expanded" : "", item.jobs?.eligibility_restricted ? "row-restricted" : ""].filter(Boolean).join(" ")}>
+                <tr key={item.id} className={item.jobs?.eligibility_restricted ? "row-restricted" : undefined}>
                   <td><input type="checkbox" style={{ width: "auto" }} checked={selected.has(item.id)} onChange={() => toggleOne(item.id)} /></td>
                   
                   <td className="cell-main">
@@ -1517,6 +1726,8 @@ export default function ApplicationQueuePage() {
                           {item.jobs.company || "—"} {item.jobs.location ? `• ${item.jobs.location}` : ""}
                         </div>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
+                          <EasyApplyBadge check={item.jobs.easy_apply} />
+                          <JobPlatformBadge job={item.jobs} compact />
                           {item.jobs.job_category && <span className="badge badge-info cell-category-badge">{item.jobs.job_category}</span>}
                           {item.jobs.eligibility_restricted && (
                             <span
@@ -1528,7 +1739,7 @@ export default function ApplicationQueuePage() {
                               Restricted
                             </span>
                           )}
-                          {item.jobs.source_url && !item.jobs.source_url.includes("example.com") && <a href={item.jobs.source_url} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>Posting</a>}
+                          <JobPostingLinks job={item.jobs} compact preferApply />
                         </div>
                       </>
                     ) : <span className="text-muted">Ad-hoc</span>}
@@ -1541,7 +1752,22 @@ export default function ApplicationQueuePage() {
                         : legacyPageFit[item.id]?.target.key === legacyPageFitKey(item) ? legacyPageFit[item.id].metrics : null}
                       onStartWorkflow={startWorkflow}
                       onRegenerate={regenerateWorkflow}
-                      onFetchDetails={fetchWorkflowDetails}
+                      onFetchDetails={openWorkflowDetails}
+                      onRetryArchive={isManager ? async (exportId: string) => {
+                        setActionLoading(`${item.id}:retry-archive`);
+                        try {
+                          const response = await fetch(`/api/applications/${item.id}/resume-exports/${exportId}/retry-archive`, { method: "POST" });
+                          if (!response.ok) {
+                            const data = await response.json().catch(() => ({}));
+                            throw new Error(data.error || "Could not retry the SharePoint copy.");
+                          }
+                          patchItemLocally(item.id, { approved_resume_archive_state: "pending" });
+                        } catch (error) {
+                          setFeedback({ kind: "error", text: error instanceof Error ? error.message : "Could not retry the SharePoint copy." });
+                        } finally {
+                          setActionLoading(null);
+                        }
+                      } : undefined}
                       onReview={async (wfId: string, action: string) => {
                         setActionLoading(`${item.id}:${action}`);
                         try {
@@ -1567,35 +1793,8 @@ export default function ApplicationQueuePage() {
                         } catch (err: any) { alert(err.message); }
                         finally { setActionLoading(null); }
                       }}
-                      expandedWorkflow={expandedWorkflow}
-                      workflowDetails={workflowDetails}
                       workflowStageLabel={workflowStageLabel}
                     />
-                    {expandedWorkflow === item.workflow_id && item.workflow_id && (
-                      <div className="workflow-detail" style={{ marginTop: 8, padding: 8, background: "var(--surface-2)", borderRadius: 6, fontSize: 12 }}>
-                        {item.workflow_status === "failed" && workflowDetails[item.workflow_id]?.workflow?.last_error && (() => {
-                          const lastError: string = workflowDetails[item.workflow_id].workflow.last_error;
-                          const classification = classifyWorkflowFailure(lastError);
-                          return (
-                            <div style={{ padding: 8, background: "rgba(211, 38, 30, 0.12)", color: "var(--danger)", borderRadius: 4 }}>
-                              <strong>Why this failed:</strong> {classification?.reason ?? lastError}
-                              {classification && classification.category !== "other" && (
-                                <details style={{ marginTop: 6 }}>
-                                  <summary style={{ cursor: "pointer", fontSize: 11, opacity: 0.8 }}>Technical details</summary>
-                                  <div style={{ fontSize: 11, marginTop: 4, opacity: 0.85 }}>{lastError}</div>
-                                </details>
-                              )}
-                            </div>
-                          );
-                        })()}
-                        {(item.workflow_stage ?? 0) >= 1 && (
-                          <QueueFindingsPanel details={workflowDetails[item.workflow_id]} />
-                        )}
-                        <Link href="/resume-parsing-status" style={{ fontSize: 12, textDecoration: "underline", display: "inline-block", marginTop: 4 }}>
-                          View full pipeline in Status page →
-                        </Link>
-                      </div>
-                    )}
                   </td>
 
                   <td className="queue-score-column">
@@ -1628,8 +1827,12 @@ export default function ApplicationQueuePage() {
                   <td>
                     <select
                       value={item.ae_stage}
-                      disabled={actionLoading === `${item.id}:ae_stage`}
-                      onChange={(e) => changeAeStage(item.id, e.target.value)}
+                      disabled={Boolean(pendingStages[item.id])}
+                      aria-busy={Boolean(pendingStages[item.id])}
+                      onChange={(e) => {
+                        approvalTrigger.current = e.currentTarget;
+                        void changeAeStage(item.id, e.target.value);
+                      }}
                       title={item.ae_stage_updated_by_name ? `Last moved by ${item.ae_stage_updated_by_name}${item.ae_stage_updated_at ? " on " + new Date(item.ae_stage_updated_at).toLocaleString() : ""}` : undefined}
                       style={{
                         width: "100%", minWidth: 0, fontSize: 13, fontWeight: 700, padding: "8px 8px",
@@ -1647,9 +1850,26 @@ export default function ApplicationQueuePage() {
                           text on near-black. The global `select option` rule (solid
                           surface background + solid ink text) is reliably readable. */}
                       {Object.entries(AE_STAGE_LABELS).map(([value, label]) => (
-                        <option key={value} value={value}>{label}</option>
+                        <option key={value} value={value} disabled={value === "applied" &&
+                          ["submitting", "submission_unknown", "receipt_sync_pending"].includes(item.ai_apply?.status ?? "")}>{label}</option>
                       ))}
                     </select>
+                    {pendingStages[item.id] && (
+                      <div className="queue-stage-meta" role="status">
+                        {pendingStages[item.id] === "ready_for_application" ||
+                          (pendingStages[item.id] === "applied" && item.resume_approval_required)
+                          ? "Checking and archiving the Studio PDF…"
+                          : "Saving stage…"}
+                      </div>
+                    )}
+                    {!(item.pdf_refresh_state === "pending" || item.pdf_refresh_state === "blocked") &&
+                      (item.resume_approval_required || resumeStageErrors[item.id]) && (
+                      <div className="queue-stage-meta">
+                        {resumeStageErrors[item.id]
+                          ? <div role="alert">{resumeStageErrors[item.id]}</div>
+                          : <div>Review the saved résumé in Studio. AE Applied will ask for confirmation.</div>}
+                      </div>
+                    )}
                     {item.ae_stage === "ready_for_review" && item.ae_review_pending_since && (
                       <div className="queue-stage-meta">Pending since {new Date(item.ae_review_pending_since).toLocaleString()}</div>
                     )}
@@ -1663,6 +1883,13 @@ export default function ApplicationQueuePage() {
                         Reviewed by {item.ae_reviewed_by_name}
                       </div>
                     )}
+                    {item.ai_apply && <div className="queue-stage-meta">
+                      <RunBadge status={item.ai_apply.status} reason={item.ai_apply.reason} />
+                      {item.ai_apply.reason === "manual_takeover" ? <>
+                        <div>Taken over by {item.ai_apply.requestedByName || "a staff member"} on <RunTime value={item.ai_apply.createdAt} /></div>
+                        {item.ai_apply.routingEventId && <Link href={aiApplyRunHref(item.ai_apply.routingEventId)}>View takeover record</Link>}
+                      </> : item.ai_apply.reason && <div>{aiApplyActivityReason(item.ai_apply)}</div>}
+                    </div>}
                     {item.ae_applied_by_name && (
                       <div className="queue-stage-meta queue-stage-meta-applied" title={item.ae_applied_at ? new Date(item.ae_applied_at).toLocaleString() : undefined}>
                         Applied by {item.ae_applied_by_name}
@@ -1690,6 +1917,13 @@ export default function ApplicationQueuePage() {
 
                   <td>
                     <div className="action-group" style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                      <QueueBrowserActions item={item} aiEnabled={aiApplyEnabled} workers={registeredWorkers}
+                        onHandoffChange={message => { void refreshQueueInPlace(); if (message) setFeedback({kind:"success", text:message}); }}
+                        onReconciled={() => { void refreshQueueInPlace(); setFeedback({ kind: "success", text: "AE Applied recorded from the verified receipt." }); }}
+                        onQueued={() => {
+                          void refreshQueueInPlace();
+                          setFeedback({ kind: "success", text: "Request recorded. Check the AI Auto Apply Queue for the outcome." });
+                        }} />
                       {(item.jobs?.source_url || item.id) && (
                         <button
                           className="btn-compact btn-sm"
@@ -1719,7 +1953,7 @@ export default function ApplicationQueuePage() {
                               ))
                             )}
                             <div className="dropdown-divider" />
-                            <button className="dropdown-item muted" onClick={() => { setStatus(item.id, "in_progress"); setFaloodOpen(null); }} disabled={!item.assigned_to_user_id}>
+                            <button className="dropdown-item muted" onClick={() => { startApplication(item.id); setFaloodOpen(null); }} disabled={!item.assigned_to_user_id}>
                               {item.assigned_to_user_id ? "Mark in progress only" : "Assign owner first"}
                             </button>
                           </div>
@@ -1758,6 +1992,14 @@ export default function ApplicationQueuePage() {
           <div className="modal" onClick={e => e.stopPropagation()}>
             <h2>Edit{editing.candidates ? ` — ${editing.candidates.name}` : ""}</h2>
             <div className="modal-body" style={{ display: "grid", gap: 12 }}>
+              {editing.ai_apply && editing.candidates && <details className="card">
+                <summary>AI Auto Apply activity</summary>
+                <RunDetails activity={editing.ai_apply} applicationId={editing.id} jobId={editing.jobs?.id} job={editing.jobs} candidateId={editing.candidates.id}
+                  staffActionsAllowed={(editing.effective_application_stage ?? editing.ae_stage) === "ready_for_application" && !editing.applied_at && !editing.ae_applied_at}
+                  onNavigate={() => setEditing(null)}
+                  onHandoffChange={message => { setEditing(null); void refreshQueueInPlace(); if (message) setFeedback({kind:"success", text:message}); }}
+                  onReconciled={() => { setEditing(null); void refreshQueueInPlace(); setFeedback({ kind: "success", text: "AE Applied recorded from the verified receipt." }); }} />
+              </details>}
               <div className="field-group">
                 <label>Owner</label>
                 <select className="input" value={editing.assigned_to_user_id || ""} onChange={e => setEditing({ ...editing, assigned_to_user_id: e.target.value, assigned_to: users.find(u => u.user_id === e.target.value)?.display_name || "" })}>
@@ -1818,6 +2060,42 @@ export default function ApplicationQueuePage() {
           onSaved={() => { void refreshQueueInPlace(); }}
         />
       )}
+      <WorkflowFindingsDialog
+        workflowId={findingsItem?.workflow_id ?? null}
+        ticketNumber={findingsItem?.app_number ?? null}
+        candidate={findingsItem?.candidates?.name}
+        job={findingsItem?.jobs?.title}
+        company={findingsItem?.jobs?.company}
+        onClose={() => setFindingsItem(null)}
+        restoreFocus={() => findingsTrigger.current?.focus()}
+      />
+      <AlertDialog open={approvalConfirmation !== null} onOpenChange={open => { if (!open) setApprovalConfirmation(null); }}>
+        <AlertDialogContent
+          className="w-[calc(100%-2rem)] rounded-xl"
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            approvalTrigger.current?.focus();
+          }}
+        >
+          <AlertDialogTitle>Confirm résumé and application</AlertDialogTitle>
+          {approvalConfirmation && (
+            <p className="text-sm font-medium">
+              {[approvalConfirmation.item.app_number && `A#${approvalConfirmation.item.app_number}`,
+                approvalConfirmation.item.candidates?.name, approvalConfirmation.item.jobs?.title].filter(Boolean).join(" · ")}
+            </p>
+          )}
+          <AlertDialogDescription>
+            Confirm that you reviewed the current saved résumé in Studio and submitted this application. TalentOS will validate
+            and archive that PDF, then record AE Applied.
+          </AlertDialogDescription>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => {
+              if (approvalConfirmation) void changeAeStage(approvalConfirmation.item.id, "applied", approvalConfirmation.revision);
+            }}>Approve PDF and mark applied</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -1829,27 +2107,28 @@ function scoreLabel(value: number | null | undefined): string {
 function QueueScoreCell({ item }: { item: QueueItem }) {
   const average = item.average_score == null ? null : Number(item.average_score);
   const finalScore = item.workflow_score == null ? null : Number(item.workflow_score);
-  const atsScore = item.hiring_panel_ats_score == null ? null : Number(item.hiring_panel_ats_score);
+  const atsScore = hiringPanelScoreText(item.hiring_panel_ats_score);
+  const panelFit = hiringPanelScoreText(item.hiring_panel_role_fit_score);
   const qualificationFit = item.qualification_fit_score == null ? null : Number(item.qualification_fit_score);
   const qualificationFitRange = item.qualification_fit_score_min == null || item.qualification_fit_score_max == null
     ? null
     : { min: Number(item.qualification_fit_score_min), max: Number(item.qualification_fit_score_max) };
   const hasQualificationStatus = Boolean(item.qualification_fit_status);
   const missingFit = missingQualificationFitDisplay(item.workflow_status);
-  if (average == null && finalScore == null && atsScore == null && !hasQualificationStatus && !item.workflow_id) {
+  if (average == null && finalScore == null && atsScore == null && panelFit == null && !hasQualificationStatus && !item.workflow_id) {
     return <span className="text-muted" style={{ fontSize: 12 }}>Queued</span>;
   }
   const fitLabel = qualificationFit !== null
-    ? `Fit ${scoreLabel(qualificationFit)}${item.qualification_fit_status === "needs_review" ? " · needs review" : ""}`
+    ? `Qualification ${scoreLabel(qualificationFit)}${item.qualification_fit_status === "needs_review" ? " · needs review" : ""}`
     : qualificationFitRange
-      ? `Fit ${qualificationFitScoreText(null, qualificationFitRange)} · ${item.qualification_fit_status === "needs_review" ? "needs review" : "provisional"}${item.qualification_fit_evidence_coverage == null ? "" : ` · ${item.qualification_fit_evidence_coverage}% evidence`}`
+      ? `Qualification ${qualificationFitScoreText(null, qualificationFitRange)} · ${item.qualification_fit_status === "needs_review" ? "needs review" : "provisional"}${item.qualification_fit_evidence_coverage == null ? "" : ` · ${item.qualification_fit_evidence_coverage}% evidence`}`
     : item.qualification_fit_status === "needs_review"
-      ? "Fit: review"
+      ? "Qualification: needs review"
       : item.qualification_fit_status === "insufficient_evidence"
-        ? "Fit: insufficient evidence"
+        ? "Qualification: insufficient evidence"
         : item.qualification_fit_status === "scored"
-          ? "Fit: score missing"
-          : missingFit.label;
+          ? "Qualification: score missing"
+          : missingFit.label.replace(/^Fit:/, "Qualification:");
   const fitTone = item.qualification_fit_status === "scored"
     ? qualificationFit === null ? "badge-warning" : "badge-success"
     : hasQualificationStatus
@@ -1871,159 +2150,19 @@ function QueueScoreCell({ item }: { item: QueueItem }) {
   return (
     <div className="queue-score-cell">
       {average !== null && <span className="badge badge-info queue-score-badge" title="Average of available ATS, recruiter, role fit, truth, and Final QA scores. Qualification fit is excluded.">Avg {scoreLabel(average)}</span>}
-      {atsScore !== null && <span className="text-muted queue-score-detail" title="Hiring Panel ATS score">ATS {scoreLabel(atsScore)}</span>}
+      {atsScore !== null && <span className="text-muted queue-score-detail" title="Hiring Panel ATS score">ATS {atsScore}</span>}
+      {panelFit !== null && <span className="text-muted queue-score-detail" title="Hiring Panel role-fit assessment">Panel Fit {panelFit}</span>}
       <span className={`badge ${fitTone} queue-score-badge`} title={fitTitle}>{fitLabel}</span>
       {finalScore !== null && <span className="text-muted queue-score-detail" title="Final Polish QA score">Final {scoreLabel(finalScore)}</span>}
     </div>
   );
 }
 
-/** Findings are displayed inline in the queue, matching the pipeline board,
- * so reviewers do not lose their place by opening another page. */
-function QueueFindingsPanel({ details }: { details: any }) {
-  const artifacts: any[] = details?.artifacts ?? [];
-  const hiringPanel = artifacts.find((a) => a.automation_id === "application_hiring_panel")?.data;
-  const finalPolish = artifacts.find((a) => a.automation_id === "application_final_polish")?.data;
-  const qualificationFit = artifacts.find((a) => a.automation_id === "application_qualification_fit")?.data;
-  const qualificationFitText = qualificationFit
-    ? qualificationFitScoreText(qualificationFit.score, qualificationFit.scoreRange)
-    : "—";
-  return (
-    <div style={{ marginTop: 6, padding: 8, background: "var(--surface-3)", borderRadius: 4, fontSize: 11, display: "grid", gap: 8 }}>
-      {!details ? <div className="muted">Loading…</div> : !hiringPanel ? <div className="muted">Hiring Panel hasn't run yet.</div> : (
-        <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(90px, 1fr))", gap: 4 }}>
-            {[
-              ["ATS", hiringPanel.atsScore],
-              ["Recruiter", hiringPanel.recruiterScore],
-              ["Role fit", hiringPanel.roleFitScore],
-              ["Truth", typeof hiringPanel.truthfulnessRisk === "number" ? Math.max(0, 10 - hiringPanel.truthfulnessRisk) : null],
-            ].map(([label, value]) => (
-              <div key={String(label)} style={{ textAlign: "center" }}>
-                <div style={{ fontSize: 9, color: "var(--ink-soft)" }}>{label}</div>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>{scoreLabel(value as number | null) }</div>
-              </div>
-            ))}
-            <div style={{ textAlign: "center" }}>
-              <div style={{ fontSize: 9, color: "var(--ink-soft)" }}>Qualification</div>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>{qualificationFitText}</div>
-            </div>
-          </div>
-          {qualificationFit && (
-            <div style={{ padding: 8, border: "1px solid var(--border)", borderRadius: 5, display: "grid", gap: 5 }}>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                <strong>Qualification fit {qualificationFitText}</strong>
-                <span className={`badge ${qualificationFit.status === "scored" ? "badge-success" : "badge-warning"}`}>
-                  {qualificationFit.status === "scored" ? "evidence scored" : qualificationFit.status.replaceAll("_", " ")}
-                </span>
-                {typeof qualificationFit.evidenceCoverage === "number" && (
-                  <span className="text-muted">{qualificationFit.evidenceCoverage}% candidate evidence</span>
-                )}
-                {typeof qualificationFit.jobGroundingCoverage === "number" && (
-                  <span className="text-muted">{qualificationFit.jobGroundingCoverage}% job requirements grounded</span>
-                )}
-              </div>
-              <div className="muted">{qualificationFit.summary}</div>
-              <div className="text-muted" style={{ fontSize: 10 }}>
-                Range: the lower end uses confirmed earned weight over all requirement weight; the upper end includes unresolved requirement weight. Candidate evidence coverage and job requirement grounding are shown separately. A verified hard experience gap caps the result at 4.0. Rubric: {qualificationFit.rubricVersion}.
-                {typeof qualificationFit.rawScore === "number" && typeof qualificationFit.score === "number" && qualificationFit.score < qualificationFit.rawScore
-                  ? ` Raw score ${scoreLabel(qualificationFit.rawScore)} was capped to ${scoreLabel(qualificationFit.score)}.`
-                  : ""}
-              </div>
-              {Array.isArray(qualificationFit.criteria) && qualificationFit.criteria.length > 0 && (
-                <div style={{ display: "grid", gap: 4 }}>
-                  {qualificationFit.criteria.slice(0, 8).map((criterion: any, index: number) => (
-                    <div key={`${criterion.requirement}-${index}`} style={{ display: "grid", gridTemplateColumns: "minmax(130px, 1fr) auto", gap: 8, alignItems: "start" }}>
-                      <div>
-                        <div>{criterion.requirement}</div>
-                        {criterion.jobEvidence && (
-                          <div className="text-muted" style={{ fontSize: 10 }}>Job: {criterion.jobEvidence}</div>
-                        )}
-                        {Array.isArray(criterion.evidenceExcerpts) && criterion.evidenceExcerpts.length > 0 && (
-                          <div className="text-muted" style={{ fontSize: 10 }}>Candidate evidence: {criterion.evidenceExcerpts.join("; ")}</div>
-                        )}
-                        {Array.isArray(criterion.evidence) && criterion.evidence.length > 0 && (
-                          <div className="text-muted" style={{ fontSize: 10 }}>Source: {criterion.evidence.join(", ")}</div>
-                        )}
-                      </div>
-                      <span className="text-muted" title={criterion.explanation}>
-                        {String(criterion.status).replace(/_/g, " ")} · {criterion.points}/{criterion.weight}
-                      </span>
-                    </div>
-                  ))}
-                  {qualificationFit.criteria.length > 8 && <span className="text-muted">+ {qualificationFit.criteria.length - 8} more criteria</span>}
-                </div>
-              )}
-            </div>
-          )}
-          {hiringPanel.overallComment && <div style={{ fontStyle: "italic", color: "var(--ink-soft)" }}>&quot;{hiringPanel.overallComment}&quot;</div>}
-          {hiringPanel.disposition && (
-            <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-              <span
-                className={`badge badge-${hiringPanel.disposition === "pursue" ? "success" : hiringPanel.disposition === "review" ? "info" : hiringPanel.disposition === "deprioritize" ? "warning" : "danger"}`}
-                style={{ fontSize: 9, textTransform: "capitalize" }}
-              >
-                {hiringPanel.disposition}
-              </span>
-              {Array.isArray(hiringPanel.dispositionReasons) && hiringPanel.dispositionReasons.length > 0 && (
-                <span style={{ color: "var(--ink-soft)" }}>{hiringPanel.dispositionReasons.join(" · ")}</span>
-              )}
-            </div>
-          )}
-          {hiringPanel.requiredEdits?.length > 0 && (
-            <div>
-              <div style={{ fontWeight: 600, marginBottom: 3 }}>Required edits</div>
-              {hiringPanel.requiredEdits.map((e: any, i: number) => (
-                <div key={i} style={{ display: "flex", gap: 4, alignItems: "baseline", padding: "2px 0" }}>
-                  <span className={`badge badge-${e.severity === "critical" ? "danger" : e.severity === "major" ? "warning" : "info"}`} style={{ fontSize: 8 }}>{e.severity}</span>
-                  <span>{e.description}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {finalPolish && (
-            <div style={{ borderTop: "1px solid var(--border)", paddingTop: 6 }}>
-              <div style={{ fontWeight: 600, marginBottom: 3 }}>
-                Final Polish
-                <span className={`badge badge-${finalPolish.exportReady ? "success" : "warning"}`} style={{ marginLeft: 4, fontSize: 8 }}>
-                  {finalPolish.exportReady ? "ready" : "not ready"}
-                </span>
-              </div>
-              {Array.isArray(finalPolish.unresolvedWarnings) && finalPolish.unresolvedWarnings.length > 0 && (
-                <div style={{ display: "grid", gap: 3 }}>
-                  {finalPolish.unresolvedWarnings.map((warning: string, i: number) => {
-                    const isEvidenceGap = /candidate evidence gap/i.test(warning);
-                    return (
-                      <div
-                        key={i}
-                        style={{ color: isEvidenceGap ? "var(--ink-soft)" : "var(--warn)", fontStyle: isEvidenceGap ? "italic" : undefined }}
-                      >
-                        {isEvidenceGap ? "↳ " : "⚠ "}
-                        {warning}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-          {(finalPolish?.pageFit || hiringPanel?.pageFit) && (
-            <div style={{ borderTop: "1px solid var(--border)", paddingTop: 6 }}>
-              <div style={{ fontWeight: 600, marginBottom: 3 }}>Page fit at AI review</div>
-              <div>{formatPageFitSummary(finalPolish?.pageFit ?? hiringPanel?.pageFit)}</div>
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-function FindingsButton({ item, onFetchDetails, expandedWorkflow }: { item: QueueItem; onFetchDetails: (item: QueueItem) => void; expandedWorkflow: string | null }) {
+function FindingsButton({ item, onFetchDetails }: { item: QueueItem; onFetchDetails: (item: QueueItem) => void }) {
   if (!item.workflow_id || (item.workflow_stage ?? 0) < 1) return null;
   return (
-    <button className="btn-compact btn-sm" onClick={() => onFetchDetails(item)} title="Show Hiring Panel and Final Polish findings inline">
-      {expandedWorkflow === item.workflow_id ? "▲ Hide findings" : "📋 Findings"}
+    <button className="btn-compact btn-sm" onClick={() => onFetchDetails(item)} aria-haspopup="dialog">
+      📋 Findings
     </button>
   );
 }
@@ -2053,8 +2192,8 @@ function PageFitBadge({ metrics }: { metrics?: PageFitMetrics | null }) {
 
 /** Renders the AI Pipeline cell with state-based actions. */
 function PipelineActions({
-  item, pageFitMetrics, actionLoading, onStartWorkflow, onRegenerate, onFetchDetails, onReview,
-  expandedWorkflow, workflowDetails, workflowStageLabel
+  item, pageFitMetrics, actionLoading, onStartWorkflow, onRegenerate, onFetchDetails, onRetryArchive, onReview,
+  workflowStageLabel
 }: {
   item: QueueItem;
   pageFitMetrics: PageFitMetrics | null;
@@ -2062,9 +2201,8 @@ function PipelineActions({
   onStartWorkflow: (item: QueueItem) => void;
   onRegenerate: (item: QueueItem) => void;
   onFetchDetails: (item: QueueItem) => void;
+  onRetryArchive?: (exportId: string) => Promise<void>;
   onReview: (wfId: string, action: string) => void;
-  expandedWorkflow: string | null;
-  workflowDetails: Record<string, any>;
   workflowStageLabel: (stage: number | null | undefined) => string;
 }) {
   const genStatus = item.resume_generation_status;
@@ -2084,10 +2222,10 @@ function PipelineActions({
         )}
         {item.workflow_id && (
           <button className="btn-compact btn-sm" onClick={() => onFetchDetails(item)}>
-            {expandedWorkflow === item.workflow_id ? "▲ Hide" : "▼ Details"}
+            Details
           </button>
         )}
-        <FindingsButton item={item} onFetchDetails={onFetchDetails} expandedWorkflow={expandedWorkflow} />
+        <FindingsButton item={item} onFetchDetails={onFetchDetails} />
       </div>
     );
   }
@@ -2117,13 +2255,31 @@ function PipelineActions({
           onClick={() => openFaloodStudio("application_resume_version", item.workflow_resume_version_id!)}>
           ✏️ Open in Studio
         </button>
+        {item.approved_resume_export_id && (
+          <a className="btn-compact btn-sm" href={`/api/applications/${item.id}/resume-exports/${item.approved_resume_export_id}/download`}>
+            Download approved PDF
+          </a>
+        )}
+        {item.pdf_refresh_state === "pending" && <small>Updating approved PDF…</small>}
+        {item.pdf_refresh_state === "blocked" && <small role="status">{item.pdf_refresh_error || "Check the saved PDF in Studio."}</small>}
+        {item.approved_resume_archive_pending && (
+          <>
+            <small>{item.approved_resume_archive_state === "blocked" ? "SharePoint copy needs attention" : "SharePoint copy pending"}</small>
+            {item.approved_resume_archive_state === "blocked" && item.approved_resume_export_id && onRetryArchive && (
+              <button className="btn-compact btn-sm" disabled={actionLoading === `${item.id}:retry-archive`}
+                onClick={() => void onRetryArchive(item.approved_resume_export_id!)}>
+                Retry SharePoint copy
+              </button>
+            )}
+          </>
+        )}
         <button className="btn-compact btn-sm"
           onClick={() => onRegenerate(item)}
           disabled={actionLoading === `${item.id}:regenerate`}
           title="Restart the full AI pipeline from scratch and replace this tailored resume">
           {actionLoading === `${item.id}:regenerate` ? "⟳ Regenerating..." : "🔁 Regenerate"}
         </button>
-        <FindingsButton item={item} onFetchDetails={onFetchDetails} expandedWorkflow={expandedWorkflow} />
+        <FindingsButton item={item} onFetchDetails={onFetchDetails} />
       </div>
     );
   }
@@ -2143,7 +2299,7 @@ function PipelineActions({
           disabled={actionLoading === `${item.id}:workflow`}>
           {actionLoading === `${item.id}:workflow` ? "Retrying..." : "🔄 Retry"}
         </button>
-        <FindingsButton item={item} onFetchDetails={onFetchDetails} expandedWorkflow={expandedWorkflow} />
+        <FindingsButton item={item} onFetchDetails={onFetchDetails} />
       </div>
     );
   }
@@ -2177,9 +2333,9 @@ function PipelineActions({
               </button>
             </div>
             <button className="btn-compact btn-sm" onClick={() => onFetchDetails(item)}>
-              {expandedWorkflow === item.workflow_id ? "▲ Hide" : "▼ Details"}
+              Details
             </button>
-            <FindingsButton item={item} onFetchDetails={onFetchDetails} expandedWorkflow={expandedWorkflow} />
+            <FindingsButton item={item} onFetchDetails={onFetchDetails} />
           </>
         )}
       </div>
@@ -2202,7 +2358,7 @@ function PipelineActions({
         </button>
         {item.workflow_id && (
           <button className="btn-compact btn-sm" onClick={() => onFetchDetails(item)}>
-            {expandedWorkflow === item.workflow_id ? "▲ Hide details" : "▼ Details"}
+            Details
           </button>
         )}
       </div>

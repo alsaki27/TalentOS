@@ -1,0 +1,2204 @@
+import { randomUUID, createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+// The automation controls default off; these tests exercise the feature itself, so turn the dial on.
+vi.mock("@/server/services/automationControls", () => ({
+  isAutomationEffective: async () => true,
+  isAutomationEnabledIgnoringPause: async () => true,
+  isAutomationEffectiveCached: () => true,
+  isAiApplyPaused: async () => false,
+  refreshAutomationSnapshot: async () => undefined,
+  dbPilotCandidateIdsCached: () => null,
+  dbPilotEnrollmentActiveCached: () => false,
+}));
+import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService";
+import { browserQueueSnapshotSql, claimBrowserQueueJob, getBrowserQueueFacts, recordBrowserQueueResult, updateBrowserWorkerAvailability, withQueueLease } from "@/server/services/browserWorkerQueueService";
+import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, resetAiApplyActivity, resetAllAiApplyActivities, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
+import { applicationUpdateStatement, APPROVED_RESUME_PDF_JOIN, updateApplication } from "@/server/repositories/applicationsRepository";
+import { aiApplyDetails, aiApplyDetailsJoins, aiApplyHistoryVisible, aiApplyOwnsTicket, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
+import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
+import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
+import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyEnrollmentSql, aiApplyQueueEnrollmentSql } from "@/server/services/aiApplyEnrollment";
+import { parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { applicationQuestionKey } from "@/lib/candidateApplicationFacts";
+import { approveAiTicketAnswer, getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
+import { getApprovedApplicationAnswers, listCandidateApplicationFacts, listMissingApplicationQuestions } from "@/server/services/candidateApplicationFactsService";
+import { completeAiApplyHandoff, recoverForPollingPc, resumeAnsweredAiRuns } from "@/server/services/aiApplyStaffRecovery";
+import { answerEvidenceSql } from '@/server/services/aiApplyRecoveryEvidence';
+import { getAiApplyRun } from "@/server/repositories/aiApplyRun";
+import { getWorkerResultQuestions } from "@/server/services/aiApplyAgents/ticketContext";
+import { applyAiApplyDestinationSuggestionForViewer } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
+import * as auth from "@/lib/auth";
+import * as extensionAuth from "@/lib/extensionAuth";
+import * as jobRepository from "@/server/repositories/jobsRepository";
+import * as extensionActivity from "@/server/services/extensionActivityService";
+import { POST as captureExtensionJob } from "@/app/api/extension/v1/capture-job/route";
+import { POST as approveAiApplyAnswer } from "@/app/api/applications/[id]/ai-apply-answer/route";
+import { GET as readApplicationQueue } from "@/app/api/application-queue/route";
+import { GET as listNotifications } from "@/app/api/notifications/route";
+import { POST as claimQueueRoute } from "@/app/api/browser-worker/v3/claims/route";
+import { NextRequest } from "next/server";
+
+type Statement = { text: string; values: unknown[] };
+const connectionContext = new AsyncLocalStorage<Client>();
+const db = vi.hoisted(() => ({
+  client: null as Client | null,
+  beforeNoticeWrite: null as (() => Promise<void>) | null,
+}));
+vi.mock("@/server/db/neon", () => ({
+  query: async (s: string, v: unknown[]) => {
+    if (s.startsWith("INSERT INTO notifications AS existing") && db.beforeNoticeWrite) {
+      const beforeWrite = db.beforeNoticeWrite;
+      db.beforeNoticeWrite = null;
+      await beforeWrite();
+    }
+    return (await (connectionContext.getStore() ?? db.client!).query(s,v)).rows;
+  },
+  queryOne: async (s: string, v: unknown[]) => (await (connectionContext.getStore() ?? db.client!).query(s,v)).rows[0] ?? null,
+  execute: async (s: string, v: unknown[]) => (connectionContext.getStore() ?? db.client!).query(s,v),
+  sql: () => ({
+    query: (text: string, values: unknown[]) => ({text,values}),
+    transaction: async (input: Statement[] | ((tx:{query:(text:string,values:unknown[])=>Statement})=>Statement[])) => {
+      const statements = typeof input === "function" ? input({query:(text,values)=>({text,values})}) : input;
+      const client = connectionContext.getStore() ?? db.client!;
+      await client.query("BEGIN");
+      try {
+        const out = [];
+        for (const s of statements) out.push((await client.query(s.text,s.values)).rows);
+        await client.query("COMMIT");
+        return out;
+      } catch (error) { await client.query("ROLLBACK"); throw error; }
+    },
+  }),
+}));
+
+const url = process.env.AI_APPLY_TICKET_TEST_DB;
+describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQL", () => {
+  const candidate=randomUUID(),job=randomUUID(),app=randomUUID(),actor=randomUUID(),worker=randomUUID(),resume=randomUUID(),target=randomUUID(),pdf=randomUUID();
+  const key="tbwq_"+"b".repeat(64);
+  const schema="routing_fixture_"+randomUUID().replaceAll("-","");
+  const read = async (ticket=app) => (await db.client!.query(`SELECT ${aiApplyDetails} AS details,${aiApplyOwnsTicket} AS owned,${aiApplyHistoryVisible} AS activity_visible
+    FROM applications a ${aiApplyStateJoins()} ${aiApplyDetailsJoins} WHERE a.id=$1`,[ticket])).rows[0];
+  const pollRequest = () => new Request("http://127.0.0.1/claims",{headers:{Authorization:"Bearer "+key}});
+  const pollBody = (profileVersion='test') => ({profiles:[{candidateId:candidate,profileRef:candidate,profileVersion}],browserSubmissionOrigins:["https://www.linkedin.com"]});
+  const poll = (version='test') => claimBrowserQueueJob(pollRequest(),pollBody(version));
+  const nextOpening = () => new Date((Math.floor(Date.now()/60_000)+720)*60_000).toISOString();
+  const availability = (nextOpenAt:string|null, bearer=key) =>
+    updateBrowserWorkerAvailability(new Request("http://127.0.0.1/availability",{headers:{Authorization:"Bearer "+bearer}}),
+    {profiles:[{candidateId:candidate,profileRef:candidate,profileVersion:"test"}],browserSubmissionOrigins:["https://www.linkedin.com"],timeZone:"Asia/Dhaka",
+        acceptingClaims:nextOpenAt===null,nextOpenAt});
+  beforeAll(async () => {
+    if (!url || new URL(url).hostname!=="127.0.0.1") throw new Error("Use a disposable loopback PostgreSQL database");
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true"); vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+    vi.stubEnv("AI_APPLY_TICKET_EVENTS_ENABLED","true");
+    vi.stubEnv("AI_APPLY_ROLLOUT","all");
+    vi.stubEnv("AI_APPLY_SUBMISSION_ENABLED","true");
+    vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+    vi.stubEnv("AI_APPLY_LINKEDIN_PLATFORM_AUTHORIZED","true");
+    db.client=new Client({connectionString:url}); await db.client.connect();
+    await db.client.query(`CREATE SCHEMA ${schema}; SET search_path=${schema};
+      CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text,role text,role_variant text,is_active boolean DEFAULT true);
+      CREATE TABLE candidates(id uuid PRIMARY KEY,status text,pipeline_stage text,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text,candidate_number bigint);
+      CREATE TABLE notifications(id uuid PRIMARY KEY,user_id text,type text,title text,body text,link text,entity_type text,entity_id uuid,created_at timestamptz,read_at timestamptz);
+      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,source text,is_active boolean,posted_at date,location text,job_number bigint,
+        company_website text,updated_at timestamptz DEFAULT now());
+      CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,application_stage text,ae_stage text,status text,
+        applied_at timestamptz,ae_applied_at timestamptz,review_status text,ae_reviewed_at timestamptz,ae_reviewed_by_user_id uuid,reviewed_by_user_id uuid,
+        ai_workflow_id uuid,tailored_resume_version_id uuid,source_type text,app_number bigint,assigned_to_user_id uuid,assigned_to text);
+      CREATE TABLE application_ai_workflows(id uuid PRIMARY KEY,config_snapshot jsonb);
+      CREATE TABLE application_resume_versions(id uuid PRIMARY KEY,candidate_id uuid,application_id uuid,job_id uuid,target_job_id uuid,workflow_id uuid,status text);
+      CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
+        content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,created_at timestamptz,updated_at timestamptz);
+      CREATE TABLE target_jobs(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid);`);
+    for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","165_ae_live_browser_handoff","167_ats_preparation_worker_origins","156_candidate_application_team","159_job_easy_apply_checks","169_global_application_answers","170_parked_browser_handoffs"]) {
+      await db.client.query(await readFile("sql/neon_fixes/"+file+".sql","utf8"));
+    }
+    const originalAgeMigration = await readFile("sql/neon_fixes/160_easy_apply_original_posting_age.sql", "utf8");
+    await db.client.query(originalAgeMigration.replaceAll("public.job_easy_apply_checks", `${schema}.job_easy_apply_checks`));
+    await db.client.query(`CREATE TABLE ai_automations(id text PRIMARY KEY,group_label text);
+      INSERT INTO ai_automations(id,group_label) VALUES
+        ('ai_apply_answer_matcher','AI Apply Agents'),('ai_apply_blocker_triage','AI Apply Agents'),
+        ('ai_apply_destination_resolver','AI Apply Agents')`);
+    await db.client.query(await readFile("sql/neon_fixes/174_ai_apply_agent_runtime.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/181_ai_apply_answer_match_decisions.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/189_job_platform_registry.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/191_job_application_routes.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/192_application_route_queue_binding.sql", "utf8"));
+    await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
+    await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
+    await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
+    await db.client.query("INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,tailored_resume_version_id) VALUES($1,$2,$3,'ready_for_review','ready_for_review','in_progress','not_required',$4)",[app,candidate,job,resume]);
+    await db.client.query("INSERT INTO target_jobs VALUES($1,$2,$3)",[target,candidate,job]);
+    await db.client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",[resume,candidate,app,job,target]);
+    await db.client.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'fixture.pdf',now(),now())",[pdf,app,resume,"c".repeat(64)]);
+    await db.client.query("INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by) VALUES($1,'Test PC',$2,$3)",[worker,createHash("sha256").update(key).digest("hex"),actor]);
+  });
+
+  it("keeps route, worker-result, and review writes working when event migrations are missing", async () => {
+    const client = db.client!;
+    const previousDatabaseUrl = process.env.DATABASE_URL;
+    const isolatedUrl = new URL(url!);
+    isolatedUrl.searchParams.set("options", `-c search_path=${schema}, public`);
+    vi.stubEnv("DATABASE_URL", isolatedUrl.toString());
+    await client.query("DROP TABLE ai_apply_outbox CASCADE; DROP TABLE ai_apply_ticket_events CASCADE; DROP TABLE ai_apply_agent_settings CASCADE");
+    let fixtureIds: { owner: string; posting: string; ticket: string; version: string; exportId: string; lane: string } | null = null;
+    try {
+      const f = await resetFixture("unsupported_open_control", false);
+      fixtureIds = { owner: f.owner, posting: f.posting, ticket: f.ticket, version: f.version, exportId: f.exportId, lane: f.lane };
+      expect(f.run).toBeTruthy();
+      const claim = await pollResetPool(f.workerKey, f.owner);
+      expect(claim?.requestId).toBe(f.run);
+      const result = await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim!.leaseToken,
+      } }), claim!.requestId, { status: "needs_human", reason: "captcha_required" });
+      expect(result).toMatchObject({ requestId: f.run, duplicate: false });
+      expect((await client.query("SELECT status FROM browser_worker_queue_jobs WHERE id=$1", [f.run])).rows[0].status).toBe("needs_human");
+
+      const reviewed = await updateApplication(f.ticket, {
+        review_status: "not_required",
+        ae_reviewed_at: new Date().toISOString(), ae_reviewed_by_user_id: actor,
+      });
+      expect(reviewed.ae_reviewed_by_user_id).toBe(actor);
+      expect((await client.query(`SELECT requested_by,reason FROM browser_worker_queue_handoffs WHERE application_id=$1`, [f.ticket])).rows)
+        .toEqual([{ requested_by: actor, reason: "review_handoff_pending" }]);
+      expect((await client.query(`SELECT to_regclass('ai_apply_ticket_events') AS events,
+        to_regclass('ai_apply_outbox') AS outbox, to_regclass('ai_apply_agent_settings') AS settings`)).rows[0])
+        .toEqual({ events: null, outbox: null, settings: null });
+    } finally {
+      try {
+        if (fixtureIds) {
+          const ids = fixtureIds;
+          await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM application_resume_exports WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM application_resume_versions WHERE id=$1", [ids.version]);
+          await client.query("DELETE FROM target_jobs WHERE id=$1", [ids.lane]);
+          await client.query("DELETE FROM applications WHERE id=$1", [ids.ticket]);
+          await client.query("DELETE FROM jobs WHERE id=$1", [ids.posting]);
+          await client.query("DELETE FROM candidates WHERE id=$1", [ids.owner]);
+        }
+      } finally {
+        await client.query(`CREATE TABLE ai_apply_agent_settings(automation_id text PRIMARY KEY REFERENCES ai_automations(id), mode text NOT NULL);
+          INSERT INTO ai_apply_agent_settings(automation_id,mode) VALUES ('ai_apply_answer_matcher','shadow'),('ai_apply_blocker_triage','shadow')
+          ON CONFLICT(automation_id) DO NOTHING`);
+        await client.query(await readFile("sql/neon_fixes/175_ai_apply_ticket_timeline_outbox.sql", "utf8"));
+        await client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
+        await client.query(await readFile("sql/neon_fixes/181_ai_apply_answer_match_decisions.sql", "utf8"));
+        if (previousDatabaseUrl === undefined) vi.stubEnv("DATABASE_URL", undefined);
+        else vi.stubEnv("DATABASE_URL", previousDatabaseUrl);
+      }
+    }
+  });
+
+  it("fails open when event tables exist but migration 180's idempotency index is missing", async () => {
+    const client = db.client!;
+    const previousDatabaseUrl = process.env.DATABASE_URL;
+    const isolatedUrl = new URL(url!);
+    isolatedUrl.searchParams.set("options", `-c search_path=${schema}, public`);
+    isolatedUrl.searchParams.set("application_name", "ai-apply-without-migration-180");
+    vi.stubEnv("DATABASE_URL", isolatedUrl.toString());
+    await client.query("DROP INDEX ai_apply_ticket_events_idempotency_key_idx");
+    let fixtureIds: { owner: string; posting: string; ticket: string; version: string; exportId: string; lane: string } | null = null;
+    try {
+      const f = await resetFixture("unsupported_open_control", false);
+      fixtureIds = { owner: f.owner, posting: f.posting, ticket: f.ticket, version: f.version, exportId: f.exportId, lane: f.lane };
+      expect(f.run).toBeTruthy();
+      const claim = await pollResetPool(f.workerKey, f.owner);
+      expect(claim?.requestId).toBe(f.run);
+      const result = await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim!.leaseToken,
+      } }), claim!.requestId, { status: "needs_human", reason: "captcha_required" });
+      expect(result).toMatchObject({ requestId: f.run, duplicate: false });
+      const reviewed = await updateApplication(f.ticket, {
+        review_status: "not_required", ae_reviewed_at: new Date().toISOString(), ae_reviewed_by_user_id: actor,
+      });
+      expect(reviewed.ae_reviewed_by_user_id).toBe(actor);
+      expect((await client.query("SELECT count(*)::int AS count FROM ai_apply_ticket_events")).rows[0].count).toBe(0);
+      expect((await client.query("SELECT status FROM browser_worker_queue_jobs WHERE id=$1", [f.run])).rows[0].status).toBe("needs_human");
+    } finally {
+      try {
+        if (fixtureIds) {
+          const ids = fixtureIds;
+          await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM application_resume_exports WHERE application_id=$1", [ids.ticket]);
+          await client.query("DELETE FROM application_resume_versions WHERE id=$1", [ids.version]);
+          await client.query("DELETE FROM target_jobs WHERE id=$1", [ids.lane]);
+          await client.query("DELETE FROM applications WHERE id=$1", [ids.ticket]);
+          await client.query("DELETE FROM jobs WHERE id=$1", [ids.posting]);
+          await client.query("DELETE FROM candidates WHERE id=$1", [ids.owner]);
+        }
+      } finally {
+        await client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
+        await client.query(await readFile("sql/neon_fixes/181_ai_apply_answer_match_decisions.sql", "utf8"));
+        if (previousDatabaseUrl === undefined) vi.stubEnv("DATABASE_URL", undefined);
+        else vi.stubEnv("DATABASE_URL", previousDatabaseUrl);
+      }
+    }
+  });
+
+  it("shows exact native extension captures of any posting age with AI activity across all four supported platforms", async () => {
+    const client = db.client!;
+    const fixtures = [
+      { name: "LinkedIn", platform: "linkedin", url: "https://www.linkedin.com/jobs/view/81234567/", mode: "native", reason: "staff_reset_waiting_worker" },
+      { name: "Indeed", platform: "indeed", url: "https://www.indeed.com/viewjob?jk=0123456789abcdef", mode: "native", reason: "unsupported_platform" },
+      { name: "Glassdoor", platform: "glassdoor", url: "https://www.glassdoor.com/job-listing/analyst?jl=8123456789", mode: "native", reason: "unsupported_platform" },
+      { name: "SimplyHired", platform: "simplyhired", url: `https://www.simplyhired.com/job/Sh-${"b".repeat(51)}`, mode: "native", reason: "unsupported_platform" },
+      { name: "Legacy capture without a date", platform: "linkedin", url: "https://www.linkedin.com/jobs/view/81234573/",
+        mode: "native", originalAge: "1 day ago", reason: "staff_reset_waiting_worker" },
+      { name: "External", url: "https://www.linkedin.com/jobs/view/81234568/", mode: "external", reason: "unsupported_platform" },
+      { name: "Old listing", platform: "linkedin", url: "https://www.linkedin.com/jobs/view/81234569/", mode: "native", old: true, reason: "staff_reset_waiting_worker" },
+      { name: "Wrong ID", url: "https://www.linkedin.com/jobs/view/81234570/", observedUrl: "https://www.linkedin.com/jobs/view/81234571/", mode: "native", reason: "unsupported_platform" },
+      { name: "No activity", url: "https://www.linkedin.com/jobs/view/81234572/", mode: "native" },
+      { name: "Undated listing", url: "https://www.linkedin.com/jobs/view/81234574/", mode: "native", undated: true },
+    ];
+    vi.stubEnv("EASY_APPLY_TAGS_ENABLED", "true");
+    const extensionLogin = vi.spyOn(extensionAuth, "authenticateExtension").mockResolvedValue({
+      key: { id: randomUUID(), label: "Test extension", scopes: [extensionAuth.EXTENSION_SCOPES.jobCapture], candidate_id: null, owner_user_id: actor },
+    });
+    const applicationLogin = vi.spyOn(auth, "requireCurrentUser").mockResolvedValue({
+      context: { profile: { user_id: actor, role: "manager" } } as NonNullable<Awaited<ReturnType<typeof auth.requireCurrentUser>>["context"]>,
+      response: null,
+    });
+    const activity = vi.spyOn(extensionActivity, "recordExtensionActivity").mockResolvedValue(undefined);
+    // Use the real capture endpoint and tag write. Stub the unrelated job deduplication and enrichment pipeline.
+    const creation = vi.spyOn(jobRepository, "createJob").mockImplementation(async (input) => {
+      const result = await client.query<jobRepository.JobRow>(`INSERT INTO jobs(id,title,company,posted_at,apply_url,source_url,is_active)
+        VALUES($1,$2,$3,$4,$5,$6,true) RETURNING *`, [randomUUID(), input.title, input.company, input.posted_at, input.apply_url, input.source_url]);
+      return { status: "created", job: result.rows[0] };
+    });
+
+    await client.query("BEGIN");
+    try {
+      // Supply only the ordinary queue read columns, taking worker/route tables from migrations.
+      await client.query(`ALTER TABLE candidates ADD COLUMN resume_url text, ADD COLUMN resume_filename text,
+        ADD COLUMN avatar_url text;
+        ALTER TABLE jobs ADD COLUMN work_mode text,
+        ADD COLUMN job_category text, ADD COLUMN category_relevance_score numeric, ADD COLUMN eligibility_restricted boolean,
+        ADD COLUMN requires_citizenship boolean, ADD COLUMN citizenship_countries text[], ADD COLUMN export_control_restricted boolean,
+        ADD COLUMN eligibility_restriction_evidence jsonb;
+        ALTER TABLE applications ADD COLUMN priority text, ADD COLUMN assigned_by text, ADD COLUMN assigned_by_user_id uuid,
+        ADD COLUMN assignment_note text, ADD COLUMN assignment_due_at date, ADD COLUMN review_note text,
+        ADD COLUMN reviewed_at timestamptz, ADD COLUMN next_action text, ADD COLUMN notes text, ADD COLUMN proof_url text,
+        ADD COLUMN proof_filename text, ADD COLUMN proof_uploaded_at timestamptz, ADD COLUMN ae_stage_updated_at timestamptz,
+        ADD COLUMN ae_stage_updated_by_user_id uuid, ADD COLUMN ae_stage_updated_by_name text, ADD COLUMN ae_reviewed_by_name text,
+        ADD COLUMN ae_applied_by_user_id uuid, ADD COLUMN ae_applied_by_name text, ADD COLUMN application_stage_changed_at timestamptz,
+        ADD COLUMN resume_generation_status text, ADD COLUMN created_at timestamptz DEFAULT now();
+        ALTER TABLE application_ai_workflows ADD COLUMN application_id uuid, ADD COLUMN status text, ADD COLUMN current_stage text,
+        ADD COLUMN updated_at timestamptz, ADD COLUMN created_at timestamptz;
+        ALTER TABLE application_resume_versions ADD COLUMN title text, ADD COLUMN base_resume_id uuid, ADD COLUMN one_page_fit_score numeric,
+        ADD COLUMN page_fit_metrics jsonb, ADD COLUMN updated_at timestamptz;
+        CREATE TABLE application_ai_artifacts(id uuid, workflow_id uuid, automation_id text, created_at timestamptz, data jsonb);
+        CREATE TABLE application_stage_history(application_id uuid, changed_at timestamptz, from_stage text, to_stage text);`);
+      await client.query(await readFile("sql/neon_fixes/137_application_resume_qc.sql", "utf8"));
+      const [dates] = (await client.query("SELECT (current_date-2)::text AS recent, (current_date-90)::text AS old")).rows;
+      const unrelatedBefore = (await client.query("SELECT to_jsonb(a) AS value FROM applications a WHERE id=$1", [app])).rows;
+      const anotherCandidate = randomUUID();
+      await client.query("INSERT INTO candidates(id,status,pipeline_stage,name) VALUES($1,'active','applying','Another candidate')", [anotherCandidate]);
+      const newTicketIds: string[] = [];
+      for (const [index, fixture] of fixtures.entries()) {
+        const request = new NextRequest("http://127.0.0.1/api/extension/v1/capture-job", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-talentos-client": "easy-apply-fixture", "idempotency-key": randomUUID() },
+          body: JSON.stringify({ title: fixture.name, company: "Fixture company", jdText: "Test role description.",
+            applyUrl: fixture.url, sourceUrl: fixture.url,
+            postedAt: fixture.originalAge || fixture.undated ? null : fixture.old ? dates.old : dates.recent,
+            applyRoute: { postingUrl: fixture.observedUrl ?? fixture.url, mode: fixture.mode, originalAge: fixture.originalAge } }),
+        });
+        const response = await captureExtensionJob(request);
+        const captured = await response.json();
+        expect(response.status, JSON.stringify(captured)).toBe(201);
+        expect(captured.applyRouteRecorded).toBe(!fixture.observedUrl);
+        await client.query("UPDATE jobs SET job_number=$2 WHERE id=$1", [captured.jobId, 90000 + index]);
+        if (fixture.originalAge || fixture.undated) {
+          const stored = await client.query("SELECT posted_at FROM jobs WHERE id=$1", [captured.jobId]);
+          expect(stored.rows[0].posted_at).toBeNull();
+        }
+        const ticket = randomUUID();
+        newTicketIds.push(ticket);
+        await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status)
+          VALUES($1,$2,$3,'ready_for_application','ready_for_application','assigned','approved')`,
+        [ticket, fixture.originalAge ? anotherCandidate : candidate, captured.jobId]);
+        if (fixture.reason) await client.query("INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason) VALUES($1,$2,$3)", [ticket, actor, fixture.reason]);
+      }
+
+      const visible = await Promise.all([1, 2, 3].map(async (page) => {
+        const res = await readApplicationQueue(new NextRequest(`http://127.0.0.1/api/application-queue?view=ai_apply_easy&pageSize=2&page=${page}`));
+        const body = await res.json();
+        expect(res.status, JSON.stringify(body)).toBe(200);
+        expect(body).toMatchObject({ total: 6, easyApplyTagsEnabled: true });
+        return body.items;
+      }));
+      expect(visible.flat()).toHaveLength(6);
+      for (const { name, platform, reason } of fixtures.filter(fixture => fixture.platform)) {
+        expect(visible.flat()).toContainEqual(expect.objectContaining({
+          jobs: expect.objectContaining({ title: name, easy_apply: expect.objectContaining({ platform, mode: "native" }) }),
+          ai_apply: expect.objectContaining({ reason, status: reason === "staff_reset_waiting_worker" ? "queued" : "routing_blocked" }),
+        }));
+      }
+      const linkedIn = await readApplicationQueue(new NextRequest(
+        "http://127.0.0.1/api/application-queue?view=ai_apply_easy&timeline=7d&source=linkedin&pageSize=1",
+      ));
+      const linkedInRows = await linkedIn.json();
+      expect(linkedIn.status, JSON.stringify(linkedInRows)).toBe(200);
+      expect(linkedInRows.total).toBe(fixtures.filter(fixture => fixture.platform === "linkedin").length);
+      expect(linkedInRows.items).toMatchObject([{ jobs: { source: "linkedin", source_url: expect.stringContaining("linkedin.com/jobs/view/") } }]);
+      const candidateRows = await readApplicationQueue(new NextRequest(
+        `http://127.0.0.1/api/application-queue?view=ai_apply_easy&source=linkedin&candidateId=${anotherCandidate}`,
+      ));
+      expect(await candidateRows.json()).toMatchObject({
+        total: 1,
+        items: [{ candidate_id: anotherCandidate, jobs: { title: "Legacy capture without a date" } }],
+      });
+      const ordinaryQueue = await readApplicationQueue(new NextRequest("http://127.0.0.1/api/application-queue?search=No+activity"));
+      expect(await ordinaryQueue.json()).toMatchObject({ total: 1, items: [{ jobs: { easy_apply: { mode: "native" } }, ai_apply: null }] });
+      const undatedJobNumber = 90000 + fixtures.findIndex(fixture => fixture.undated);
+      const jobLookup = await readApplicationQueue(new NextRequest(`http://127.0.0.1/api/application-queue?search=J%23${undatedJobNumber}`));
+      expect(await jobLookup.json()).toMatchObject({
+        total: 1,
+        items: [{ jobs: { job_number: undatedJobNumber, easy_apply: { mode: "native", platform: "linkedin" } } }],
+      });
+      expect((await client.query("SELECT to_jsonb(a) AS value FROM applications a WHERE id=$1", [app])).rows).toEqual(unrelatedBefore);
+      expect((await client.query(`SELECT count(*)::int AS count FROM applications a WHERE a.id=ANY($1::uuid[])
+        AND (a.application_stage<>'ready_for_application' OR a.applied_at IS NOT NULL OR a.ae_applied_at IS NOT NULL
+          OR EXISTS (SELECT FROM browser_worker_submission_attempts s WHERE s.application_id=a.id))`, [newTicketIds])).rows[0].count).toBe(0);
+    } finally {
+      await client.query("ROLLBACK");
+      creation.mockRestore();
+      activity.mockRestore();
+      applicationLogin.mockRestore();
+      extensionLogin.mockRestore();
+      vi.stubEnv("EASY_APPLY_TAGS_ENABLED", undefined);
+    }
+  });
+
+  it("accepts an answer matcher suggestion through the API, persists the fact, and requeues the held ticket exactly once", async () => {
+    const client = db.client!;
+    const f = await resetFixture("missing_required_answers", false);
+    const suggestionRun = randomUUID();
+    const sourceFactId = randomUUID();
+    try {
+    const question = "Can you work the posted schedule?";
+    const claim = await pollResetPool(f.workerKey, f.owner);
+    expect(claim?.requestId).toBe(f.run);
+    await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+      Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim!.leaseToken,
+    }}), f.run, { status: "needs_human", reason: "missing_required_answers", missingQuestions: [question] });
+    await client.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1", [f.ticket, actor]);
+    await client.query(`INSERT INTO candidate_application_facts(id,revision,candidate_id,section,question,question_key,
+      value_kind,disposition,answer_value,source_kind,source_ref,created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
+      VALUES($1,1,$2,'Screening','Available for posted schedule?','available for posted schedule?',
+        'boolean','known','true'::jsonb,'document','fixture-approved-answer',$3,'approved',$3,now())`, [sourceFactId, f.owner, actor]);
+    const suggestionId = randomUUID();
+    await client.query(`INSERT INTO ai_apply_agent_runs(id,automation_id,application_id,candidate_id,mode,prompt_version,outcome,summary)
+      VALUES($1,'ai_apply_answer_matcher',$2,$3,'shadow','fixture','ok','{}')`, [suggestionRun, f.ticket, f.owner]);
+    await client.query(`INSERT INTO ai_apply_agent_suggestions(id,run_id,automation_id,application_id,candidate_id,kind,payload,evidence,status)
+      VALUES($1,$2,'ai_apply_answer_matcher',$3,$4,'answer_match',$5,'{}','proposed')`,
+      [suggestionId, suggestionRun, f.ticket, f.owner, JSON.stringify({ matches: [`0|${sourceFactId}||1|0.99`] })]);
+
+    const login = vi.spyOn(auth, "requireCurrentUser").mockResolvedValue({
+      context: { user: { id: actor }, profile: { user_id: actor, role: "application_engineer", role_variant: "application_engineer_grunter", is_active: true } },
+      response: null,
+    } as any);
+    const send = () => approveAiApplyAnswer(new Request(`http://127.0.0.1/api/applications/${f.ticket}/ai-apply-answer`, {
+      method: "POST", headers: { Origin: "http://127.0.0.1", "Content-Type": "application/json" },
+      body: JSON.stringify({ question, valueType: "boolean", answer: true, runId: f.run, answerMatchRunId: suggestionRun,
+        applyGlobally: false, answerMatchSuggestionId: suggestionId, answerMatchIndex: 0,
+        answerMatchSourceType: "candidate_fact", answerMatchSourceId: sourceFactId }),
+    }), { params: { id: f.ticket } });
+
+    try {
+      const tampered = await approveAiApplyAnswer(new Request(`http://127.0.0.1/api/applications/${f.ticket}/ai-apply-answer`, {
+        method: "POST", headers: { Origin: "http://127.0.0.1", "Content-Type": "application/json" },
+        body: JSON.stringify({ question, valueType: "boolean", answer: false, runId: f.run, answerMatchRunId: suggestionRun,
+          applyGlobally: false, answerMatchSuggestionId: suggestionId, answerMatchIndex: 0,
+          answerMatchSourceType: "candidate_fact", answerMatchSourceId: sourceFactId }),
+      }), { params: { id: f.ticket } });
+      expect(tampered.status).toBe(409);
+      expect((await client.query("SELECT count(*)::int AS n FROM candidate_application_facts WHERE candidate_id=$1 AND question=$2",
+        [f.owner, question])).rows[0].n).toBe(0);
+
+      const first = await send();
+      expect(first.status, await first.clone().text()).toBe(200);
+      expect(await first.json()).toMatchObject({ approved: true });
+      expect((await client.query(`SELECT answer_value,review_state,reviewed_by_user_id FROM candidate_application_facts
+        WHERE candidate_id=$1 AND question=$2`, [f.owner, question])).rows)
+        .toEqual([{ answer_value: true, review_state: "approved", reviewed_by_user_id: actor }]);
+      expect((await client.query("SELECT status,decided_by FROM ai_apply_agent_suggestions WHERE id=$1", [suggestionId])).rows)
+        .toEqual([{ status: "accepted", decided_by: actor }]);
+      expect((await client.query("SELECT suggestion_id,match_index,source_type,source_id,decided_by FROM ai_apply_answer_match_decisions WHERE suggestion_id=$1",
+        [suggestionId])).rows).toEqual([{ suggestion_id: suggestionId, match_index: 0, source_type: "candidate_fact",
+          source_id: sourceFactId, decided_by: actor }]);
+
+      const firstReplacement = (await client.query(`SELECT id,status FROM browser_worker_queue_jobs
+        WHERE application_id=$1 AND id<>$2 ORDER BY created_at DESC,id DESC LIMIT 1`, [f.ticket, f.run])).rows[0];
+      expect(firstReplacement).toMatchObject({ status: "queued" });
+      expect(firstReplacement.id).toBeTruthy();
+      const totalRuns = (await client.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n;
+
+      const retry = await send();
+      expect(retry.status).toBe(200);
+      expect(await retry.json()).toMatchObject({ approved: true, idempotent: true });
+      expect((await client.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n)
+        .toBe(totalRuns);
+      expect((await client.query("SELECT count(*)::int AS n FROM candidate_application_facts WHERE candidate_id=$1 AND question=$2", [f.owner, question])).rows[0].n)
+        .toBe(1);
+
+      const unassignedAe = randomUUID();
+      await client.query("UPDATE applications SET assigned_to_user_id=NULL WHERE id=$1", [f.ticket]);
+      login.mockResolvedValue({
+        context: { user: { id: unassignedAe }, profile: { user_id: unassignedAe, role: "application_engineer", role_variant: "application_engineer_grunter", is_active: true } },
+        response: null,
+      } as any);
+      const forbidden = await send();
+      expect(forbidden.status).toBe(403);
+      expect((await client.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n)
+        .toBe(totalRuns);
+    } finally {
+      login.mockRestore();
+    }
+    } finally {
+      await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [f.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [f.ticket]);
+      await client.query("DELETE FROM notifications WHERE entity_id=$1", [f.ticket]);
+      await client.query("DELETE FROM candidate_application_facts WHERE candidate_id=$1", [f.owner]);
+      await client.query("DELETE FROM ai_apply_agent_runs WHERE id=$1", [suggestionRun]);
+      await client.query("DELETE FROM application_resume_exports WHERE application_id=$1", [f.ticket]);
+      await client.query("DELETE FROM application_resume_versions WHERE id=$1", [f.version]);
+      await client.query("DELETE FROM target_jobs WHERE id=$1", [f.lane]);
+      await client.query("DELETE FROM applications WHERE id=$1", [f.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_workers WHERE id=$1", [f.pc]);
+      await client.query("DELETE FROM jobs WHERE id=$1", [f.posting]);
+      await client.query("DELETE FROM candidates WHERE id=$1", [f.owner]);
+    }
+  });
+  afterAll(async () => {
+    try { if (db.client) await db.client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); }
+    finally { await db.client?.end(); vi.unstubAllEnvs(); }
+  });
+
+  it.each([
+    { feature: "true", expected: "Old exact posting" },
+    { feature: "false", expected: "Different posting" },
+  ])("picks $expected first when Easy Apply tags are $feature", async ({ feature, expected }) => {
+    const client = db.client!;
+    const owner = randomUUID();
+    const pcKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+    const fixtures = [
+      { title: "Old exact posting", postingId: "12350", observedId: "12350", daysOld: 90, hoursSinceReview: 2 },
+      { title: "Different posting", postingId: "12351", observedId: "12352", daysOld: 1, hoursSinceReview: 3 },
+      { title: "Current exact posting", postingId: "12353", observedId: "12353", daysOld: 1, hoursSinceReview: 1 },
+    ];
+    await client.query("INSERT INTO candidates VALUES($1,'active','applying','Backlog fixture')", [owner]);
+    await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,advertised_candidate_ids,browser_submission_origins)
+      VALUES($1,'Backlog PC',$2,$3,ARRAY[$4::uuid],ARRAY['https://www.linkedin.com'])`,
+    [randomUUID(), createHash("sha256").update(pcKey).digest("hex"), actor, owner]);
+    for (const { title, postingId, observedId, daysOld, hoursSinceReview } of fixtures) {
+      const jobId = randomUUID(), ticket = randomUUID(), version = randomUUID(), targetJob = randomUUID();
+      await client.query(`INSERT INTO jobs(id,company,title,apply_url,source_url,is_active,posted_at) VALUES($1,'Test company',$2,$3,null,true,current_date-$4::int)`,
+        [jobId, title, `https://www.linkedin.com/jobs/view/${postingId}/`, daysOld]);
+      await client.query(`INSERT INTO job_easy_apply_checks(job_id,posting_key,mode,checked_by_user_id) VALUES($1,$2,'native',$3)`,
+        [jobId, `linkedin:${observedId}`, actor]);
+      await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
+        ae_reviewed_at,ae_reviewed_by_user_id,tailored_resume_version_id)
+        VALUES($1,$2,$3,'ready_for_application','ready_for_application','assigned','approved',now()-$4::int*interval '1 hour',$5,$6)`,
+      [ticket, owner, jobId, hoursSinceReview, actor, version]);
+      await client.query("INSERT INTO target_jobs VALUES($1,$2,$3)", [targetJob, owner, jobId]);
+      await client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')", [version, owner, ticket, jobId, targetJob]);
+      await client.query(`INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',repeat('c',64),60,'r2',null,'backlog.pdf',now(),now())`,
+        [randomUUID(), ticket, version]);
+    }
+    vi.stubEnv("EASY_APPLY_TAGS_ENABLED", feature);
+    try {
+      const request = new Request("http://127.0.0.1/claims", { headers: { Authorization: `Bearer ${pcKey}` } });
+      expect(await discoverReviewedTicket(request, { profiles: [{ candidateId: owner }] })).toBe(true);
+      expect((await client.query(`SELECT j.title,q.status,a.application_stage,a.applied_at,
+        NOT EXISTS (SELECT FROM browser_worker_submission_attempts s WHERE s.application_id=a.id) AS no_submission
+        FROM browser_worker_queue_jobs q
+        JOIN applications a ON a.id=q.application_id JOIN jobs j ON j.id=a.job_id WHERE a.candidate_id=$1`, [owner])).rows)
+        .toEqual([{ title: expected, status: "queued", application_stage: "ready_for_application", applied_at: null, no_submission: true }]);
+    } finally {
+      vi.stubEnv("EASY_APPLY_TAGS_ENABLED", undefined);
+      await client.query("DELETE FROM applications WHERE candidate_id=$1", [owner]);
+    }
+  });
+
+  it("counts reviewed ready tickets by public hostname, reports posting-only and unknown links, and limits the ranked response", async () => {
+    const client=db.client!;
+    await client.query("BEGIN");
+    try {
+      await client.query(`CREATE TEMP TABLE site_samples ON COMMIT DROP AS SELECT n,gen_random_uuid() AS job,
+        gen_random_uuid() AS app,gen_random_uuid() AS resume FROM generate_series(1,30) n;
+        INSERT INTO jobs(id,company,title,is_active,apply_url,source_url)
+        SELECT job,'Test','Role',n<>6,
+          CASE WHEN n IN (1,2) THEN 'HTTPS://Careers.Example.Org:443/work?account=private-token'
+               WHEN n=3 THEN 'https://user:password@wrong.example.org/value'
+               WHEN n=4 THEN 'private-token'
+               ELSE 'https://jobs'||n||'.example.org/jobs/1' END,
+          CASE WHEN n=4 THEN 'mailto:person@example.org' WHEN n=3 THEN 'https://careers.example.org/posting'
+               ELSE 'https://wrong.example.org/source' END FROM site_samples`);
+      await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,status,review_status,ae_reviewed_at,
+          applied_at,tailored_resume_version_id,source_type)
+        SELECT app,$1,job,'ready_for_application','assigned',CASE WHEN n=5 THEN 'pending' ELSE 'approved' END,now(),
+          CASE WHEN n=7 THEN now() END,resume,CASE WHEN n=9 THEN 'custom_interview' END FROM site_samples`,[candidate]);
+      await client.query(`INSERT INTO application_resume_versions(id,candidate_id,application_id,job_id,target_job_id,status)
+        SELECT resume,$1,app,job,job,'approved' FROM site_samples`,[candidate]);
+      await client.query(`INSERT INTO application_resume_exports(id,application_id,resume_version_id,status,export_type,
+          content_sha256,file_size_bytes,storage_provider,file_path,created_at)
+        SELECT gen_random_uuid(),app,resume,'created','pdf',repeat('b',64),55,'r2','synthetic.pdf',now()
+        FROM site_samples WHERE n<>8`);
+      const report=await readAiApplySiteSummary();
+      expect(report).toMatchObject({eligibleTickets:25,unknownTickets:1,siteCount:22});
+      expect(report.sites).toHaveLength(20);
+      expect(report.sites[0]).toEqual({host:"careers.example.org",tickets:3,fromApply:2,fromPosting:1});
+      expect(JSON.stringify(report)).not.toMatch(/wrong\.example|private-token|password|person@|\/work/);
+    } finally { await client.query("ROLLBACK"); }
+  });
+
+  it("records the routing event without dispatching an unsupported handler", async () => {
+    const fixture = await resetFixture("unsupported_open_control", false);
+    const event = (await db.client!.query(`SELECT id,event_type FROM ai_apply_ticket_events
+      WHERE application_id=$1 AND request_id=$2`, [fixture.ticket, fixture.run])).rows[0];
+    expect(event?.event_type).toBe("ticket_routed");
+    expect((await db.client!.query(`SELECT automation_id,status FROM ai_apply_outbox WHERE event_id=$1`, [event.id])).rows)
+      .toEqual([]);
+  });
+
+  it("keeps a reviewed ticket visible when no PC has offered its candidate, then isolates a retried ticket and restores a real blocker", async () => {
+    const manager=randomUUID(), grunter=randomUUID(), secondGrunter=randomUUID(), other=randomUUID(), inactive=randomUUID();
+    await db.client!.query("INSERT INTO profiles(user_id,role,role_variant,is_active) VALUES($1,'manager',null,true),($2,'application_engineer','application_engineer_grunter',true),($3,'application_engineer','application_engineer_grunter',true),($4,'admin',null,true),($5,'application_engineer','application_engineer_grunter',false)",[manager,grunter,secondGrunter,other,inactive]);
+    await db.client!.query("INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role) VALUES($1,$2,'manager'),($1,$3,'grunter'),($1,$4,'grunter'),($1,$5,'grunter')",[candidate,manager,grunter,secondGrunter,inactive]);
+    const notices=async (link:string)=>(await db.client!.query("SELECT user_id,body,read_at FROM notifications WHERE link=$1 ORDER BY user_id",[link])).rows;
+    const {statement,values}=applicationUpdateStatement(app,{ae_stage:"ready_for_application",application_stage:"ready_for_application",
+      ae_reviewed_at:new Date().toISOString(),ae_reviewed_by_user_id:actor}, undefined, true);
+    await db.client!.query(statement,values);
+    expect((await db.client!.query("SELECT event_type FROM ai_apply_ticket_events WHERE application_id=$1",[app])).rows)
+      .toEqual([{ event_type: "review_ready" }]);
+    expect((await db.client!.query("SELECT count(*)::int AS count FROM ai_apply_outbox WHERE event_id IN (SELECT id FROM ai_apply_ticket_events WHERE application_id=$1)",[app])).rows[0].count).toBe(0);
+    expect((await read()).details.reason).toBe("review_handoff_pending");
+    await dispatchReviewedAiTicket(app);
+    expect(await read()).toMatchObject({owned:false,details:{reason:"linkedin_submit_worker_unavailable",workerLabel:null}});
+    const routingEvent=(await db.client!.query("SELECT id FROM browser_worker_queue_routing_events WHERE application_id=$1 AND reason='linkedin_submit_worker_unavailable'",[app])).rows[0].id;
+    const runLink=aiApplyRunHref(routingEvent);
+    const recipients=[manager,grunter,secondGrunter].sort();
+    expect((await notices(runLink)).map(row=>row.user_id)).toEqual(recipients);
+    expect((await notices(runLink))[0].body).toContain("LinkedIn submission enabled");
+    await db.client!.query("UPDATE notifications SET read_at=now() WHERE user_id=$1",[manager]);
+    await syncAiApplyStaffNotices({applications:[app]});
+    expect((await notices(runLink)).map(row=>row.user_id)).toEqual(recipients);
+    expect((await notices(runLink)).find(row=>row.user_id===manager).read_at).toBeTruthy();
+    expect(await aiNoticeMembership(other)).toEqual([]);
+    const event = (await db.client!.query("SELECT id FROM browser_worker_queue_routing_events WHERE application_id=$1 AND reason='linkedin_submit_worker_unavailable'", [app])).rows[0].id;
+    expect(await getAiApplyRun(event)).toMatchObject({current:true, id:app, candidates:{id:candidate}, jobs:{id:job},
+      ai_apply:{status:"routing_blocked", reason:"linkedin_submit_worker_unavailable", requestId:null}});
+    expect(await getAiApplyRun(randomUUID())).toBeNull();
+    await poll();
+    expect((await listAiApplyCandidateWorkers(app)).workers).toEqual([{id:worker,label:"Test PC"}]);
+    const opening=nextOpening();
+    await availability(opening);
+    const queued=await routeAiApplyTicket(app,actor,"retry");
+    expect(queued.status).toBe("queued");
+    expect(await getAiApplyRun(queued.requestId!)).toMatchObject({current:true, ai_apply:{status:"scheduled",workerLabel:"Test PC"}});
+    expect(await getAiApplyRun(event)).toMatchObject({current:false, currentRunId:queued.requestId, ai_apply:{status:"routing_blocked", reason:"linkedin_submit_worker_unavailable"}});
+    expect(await routeAiApplyTicket(app,actor,"retry")).toEqual(queued);
+    const scheduled=await read();
+    expect(scheduled).toMatchObject({owned:true,details:{status:"scheduled",workerLabel:"Test PC"}});
+    expect(Date.parse(scheduled.details.nextPickupAt)).toBe(Date.parse(opening));
+    expect(await poll()).toBeNull();
+    await expect(updateApplication(app,{ae_stage:"applied",status:"applied"})).rejects.toThrow(/AI Apply/);
+    await expect(availability(null,"tbwq_"+"0".repeat(64))).rejects.toMatchObject({status:401});
+    expect((await read()).details.status).toBe("scheduled");
+    await availability(null);
+    expect((await read()).details.status).toBe("queued");
+    const claim=await poll();
+    expect(claim).toMatchObject({requestId:queued.requestId});
+    expect(await read()).toMatchObject({owned:true,details:{status:"leased",startedAt:expect.any(String),workerLastSeenAt:expect.any(String)}});
+    const workerResult = () => recordBrowserQueueResult(new Request("http://127.0.0.1/result",{
+      headers:{Authorization:"Bearer "+key,"x-browser-worker-lease":claim!.leaseToken},
+    }),claim!.requestId,{status:"needs_human",reason:"missing_required_answers",missingQuestions:["Work onsite?","Work weekends?"]});
+    expect(await workerResult()).toMatchObject({duplicate:false});
+    const storedResultEvents = await db.client!.query("SELECT id,event_type,payload FROM ai_apply_ticket_events WHERE request_id=$1 AND event_type='worker_result_stored'",[claim!.requestId]);
+    expect(storedResultEvents.rows).toHaveLength(1);
+    expect(storedResultEvents.rows[0].event_type).toBe("worker_result_stored");
+    expect(JSON.stringify(storedResultEvents.rows[0].payload)).not.toContain("Work onsite?");
+    expect(await getWorkerResultQuestions({ requestId: claim!.requestId, applicationId: app, candidateId: candidate }))
+      .toEqual(["Work onsite?", "Work weekends?"]);
+    const resultEventId = storedResultEvents.rows[0].id;
+    expect((await db.client!.query("SELECT automation_id FROM ai_apply_outbox WHERE event_id=$1 ORDER BY automation_id",[resultEventId])).rows)
+      .toEqual([{automation_id:"ai_apply_answer_matcher"},{automation_id:"ai_apply_blocker_triage"}]);
+    expect(await workerResult()).toMatchObject({duplicate:true});
+    expect((await db.client!.query("SELECT count(*)::int AS count FROM ai_apply_ticket_events WHERE request_id=$1 AND event_type='worker_result_stored'",[claim!.requestId])).rows[0].count).toBe(1);
+    await expect(recordBrowserQueueResult(new Request("http://127.0.0.1/result",{
+      headers:{Authorization:"Bearer "+key,"x-browser-worker-lease":claim!.leaseToken},
+    }),claim!.requestId,{status:"failed",reason:"different_result"})).rejects.toMatchObject({status:409});
+    expect((await db.client!.query("SELECT count(*)::int AS count FROM ai_apply_ticket_events WHERE request_id=$1",[claim!.requestId])).rows[0].count).toBe(2);
+    expect(await read()).toMatchObject({owned:false,details:{reason:"missing_required_answers",missingQuestions:["Work onsite?","Work weekends?"]}});
+    const answerLink=aiApplyAnswerHref(candidate,app,"Work onsite?");
+    expect((await notices(answerLink)).map(row=>row.user_id)).toEqual(recipients);
+    expect((await notices(answerLink))[0].body).toContain("Work onsite?");
+    await db.client!.query("DELETE FROM candidate_application_team WHERE user_id=$1",[grunter]);
+    expect(await aiNoticeMembership(grunter)).toEqual([]);
+    await db.client!.query("UPDATE profiles SET is_active=true WHERE user_id=$1",[inactive]);
+    await syncAiApplyStaffNotices({recipient:inactive,candidates:await aiNoticeMembership(inactive)});
+    expect((await notices(answerLink)).map(row=>row.user_id)).toContain(inactive);
+    expect((await notices(runLink)).map(row=>row.user_id)).not.toContain(inactive);
+    await approveAiTicketAnswer(app,manager,{question:"Work onsite?", valueType:"boolean", answer:true});
+    expect((await read()).details.requestId).toBe(queued.requestId);
+    const remainingLink=aiApplyAnswerHref(candidate,app,"Work weekends?");
+    const stillAssigned=[manager,secondGrunter,inactive].sort();
+    expect((await notices(remainingLink)).map(row=>row.user_id)).toEqual(stillAssigned);
+    // A second connection revokes the same revision after the caller has resolved its facts.
+    const snapshot = (await db.client!.query(`SELECT ${answerEvidenceSql('$1')} AS evidence`,[candidate])).rows[0].evidence;
+    const otherConnection = new Client({connectionString:url});
+    await otherConnection.connect();
+    try {
+      await otherConnection.query(`SET search_path=${schema}`);
+      await otherConnection.query('BEGIN');
+      await otherConnection.query('SELECT id FROM candidates WHERE id=$1 FOR UPDATE',[candidate]);
+      const racingResume = routeAiApplyTicket(app,manager,'stale-answer-evidence',worker,false,false,
+        {runId:queued.requestId!,reason:'missing_required_answers',answerEvidence:snapshot});
+      await otherConnection.query("UPDATE candidate_application_facts SET review_state='revoked',revoked_at=now(),revoked_by_user_id=$1 WHERE candidate_id=$2 AND question='Work onsite?'",[manager,candidate]);
+      await otherConnection.query('COMMIT');
+      expect(await racingResume).toMatchObject({requestId:null,reason:'staff_handoff_changed'});
+    } finally { await otherConnection.end(); }
+    await approveAiTicketAnswer(app,manager,{question:'Work onsite?',valueType:'boolean',answer:true});
+    await approveAiTicketAnswer(app,manager,{question:"Work weekends?", valueType:"boolean", answer:false});
+    const completed=await notices(aiApplyRunHref(queued.requestId!));
+    expect(completed.map(row=>row.user_id)).toEqual(stillAssigned);
+    expect(completed.every(row=>row.read_at && row.body.includes("approved the requested answers"))).toBe(true);
+    const resumed = (await read()).details;
+    expect(resumed).toMatchObject({status:'queued',workerId:worker,requestedBy:manager});
+    expect(resumed.requestId).not.toBe(queued.requestId);
+    expect(await resumeAnsweredAiRuns(candidate,worker)).toBe(false);
+    const signIn = await poll();
+    const report = (claim: NonNullable<typeof signIn>, reason: string) => recordBrowserQueueResult(new Request('http://127.0.0.1/result',{
+      headers:{Authorization:'Bearer '+key,'x-browser-worker-lease':claim.leaseToken}}),claim.requestId,{status:'needs_human',reason});
+    await report(signIn!, 'linkedin_sign_in_required');
+    await expect(completeAiApplyHandoff(queued.requestId!,manager,'sign_in_completed')).rejects.toMatchObject({status:409});
+    await expect(completeAiApplyHandoff(signIn!.requestId,manager,'prerequisite_completed')).rejects.toMatchObject({status:409});
+    const signedIn = await completeAiApplyHandoff(signIn!.requestId,manager,'sign_in_completed');
+    expect(signedIn).toMatchObject({status:'queued'});
+    await expect(completeAiApplyHandoff(signIn!.requestId,manager,'sign_in_completed')).rejects.toMatchObject({status:409});
+    const profileBlock = await poll();
+    await report(profileBlock!,'chrome_profile_not_active');
+    expect(await recoverForPollingPc(pollRequest(),pollBody())).toBe(false);
+    expect(await recoverForPollingPc(pollRequest(),pollBody('updated-profile'))).toBe(true);
+    const pdfBlock = await poll('updated-profile');
+    await report(pdfBlock!,'approved_pdf_unavailable');
+    await expect(completeAiApplyHandoff(pdfBlock!.requestId,manager,'prerequisite_completed')).rejects.toMatchObject({status:409});
+    const replacement = randomUUID();
+    await db.client!.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'replacement.pdf',now(),now())",[replacement,app,resume,'d'.repeat(64)]);
+    expect(await recoverForPollingPc(pollRequest(),pollBody('updated-profile'))).toBe(true);
+    const employer = await poll('updated-profile');
+    expect((await db.client!.query('SELECT export_id FROM browser_worker_queue_jobs WHERE id=$1',[employer!.requestId])).rows[0]).toEqual({export_id:replacement});
+    await report(employer!, 'external_apply_handshake_sign_in_required');
+    await expect(completeAiApplyHandoff(employer!.requestId,manager,'sign_in_completed')).rejects.toMatchObject({status:409});
+    vi.stubEnv('AI_APPLY_ROLLOUT','off');
+    await expect(completeAiApplyHandoff(employer!.requestId,manager,'take_over')).rejects.toMatchObject({status:409});
+    vi.stubEnv('AI_APPLY_ROLLOUT','all');
+    await db.client!.query("UPDATE profiles SET display_name='Fixture application manager' WHERE user_id=$1",[manager]);
+    expect(await completeAiApplyHandoff(employer!.requestId,manager,'take_over')).toEqual({status:'manual_takeover',requestId:null});
+    const takeover = await read();
+    expect(takeover).toMatchObject({owned:false,activity_visible:true,details:{reason:'manual_takeover',
+      requestedBy:manager,requestedByName:"Fixture application manager",createdAt:expect.any(String),routingEventId:expect.any(String)}});
+    const audit = await getAiApplyRun(takeover.details.routingEventId);
+    expect(audit).toMatchObject({current:true,effective_application_stage:"ready_for_application",applied_at:null,ae_applied_at:null,
+      ai_apply:{reason:"manual_takeover",requestedBy:manager,requestedByName:"Fixture application manager",createdAt:takeover.details.createdAt}});
+    await expect(completeAiApplyHandoff(employer!.requestId,manager,'take_over')).rejects.toMatchObject({status:409});
+    expect((await db.client!.query("SELECT requested_by FROM browser_worker_queue_routing_events WHERE application_id=$1 AND reason='manual_takeover'",[app])).rows)
+      .toEqual([{requested_by:manager}]);
+    await expect(routeAiApplyTicket(app,actor,'manual-replay')).rejects.toMatchObject({status:409});
+    expect((await db.client!.query('SELECT assigned_to_user_id FROM applications WHERE id=$1',[app])).rows[0].assigned_to_user_id).toBe(manager);
+    await db.client!.query("INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role) VALUES($1,$2,'grunter')",[candidate,grunter]);
+    await syncAiApplyStaffNotices({recipient:grunter,candidates:[candidate]});
+    // User-facing listing and count both exclude notices from a previous appointment.
+    const loggedIn=vi.spyOn(auth,"getCurrentUserContext").mockResolvedValue({user:{id:grunter},profile:{user_id:grunter}} as NonNullable<Awaited<ReturnType<typeof auth.getCurrentUserContext>>>);
+    try {
+      await db.client!.query("INSERT INTO notifications(id,user_id,type,title) VALUES(gen_random_uuid(),$1,'info','Other team update')",[grunter]);
+      const feed=await listNotifications(new NextRequest("http://localhost/api/notifications?page=1"));
+      expect(await feed.json()).toMatchObject({total:1,notifications:[{title:"Other team update"}]});
+    } finally { loggedIn.mockRestore(); }
+    await db.client!.query(statement,values);
+    expect((await db.client!.query("SELECT reason FROM browser_worker_queue_handoffs WHERE application_id=$1",[app])).rows).toEqual([{reason:'manual_takeover'}]);
+    const {rows}=await db.client!.query("SELECT application_stage,applied_at FROM applications WHERE id=$1",[app]);
+    expect(rows[0]).toEqual({application_stage:"ready_for_application",applied_at:null});
+    expect((await db.client!.query("SELECT reason FROM browser_worker_queue_routing_events WHERE application_id=$1",[app])).rows)
+      .toContainEqual({reason:"linkedin_submit_worker_unavailable"});
+  });
+
+  it("auto-routes a new staff review to its registered PC, accepts an older preparation result, and preserves routing history", async () => {
+    const app=randomUUID(), revision=randomUUID(), exportId=randomUUID();
+    await db.client!.query("INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,tailored_resume_version_id) VALUES($1,$2,$3,'ready_for_review','ready_for_review','in_progress','not_required',$4)",[app,candidate,job,revision]);
+    await db.client!.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",[revision,candidate,app,job,target]);
+    await db.client!.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'fixture.pdf',now(),now())",[exportId,app,revision,'f'.repeat(64)]);
+    const alt=randomUUID();
+    await poll();
+    await db.client!.query("UPDATE applications SET application_stage='ready_for_application',ae_stage='ready_for_application',ae_reviewed_at=now() WHERE id=$1",[app]);
+    await db.client!.query("INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,advertised_candidate_ids,browser_submission_origins) VALUES($1,'Other PC',repeat('a',64),$2,ARRAY[$3]::uuid[],ARRAY['https://www.linkedin.com'])",[alt,actor,candidate]);
+    expect(await routeAiApplyTicket(app,actor,"ambiguous")).toMatchObject({reason:"multiple_candidate_workers"});
+    expect((await read(app)).details).toMatchObject({reason:"multiple_candidate_workers",workerLabel:null,requestId:null,missingQuestions:[]});
+    await db.client!.query("UPDATE browser_worker_queue_workers SET revoked_at=now() WHERE id=$1",[alt]);
+    await db.client!.query("UPDATE applications SET application_stage='ready_for_review',ae_stage='ready_for_review' WHERE id=$1",[app]);
+    await updateApplication(app,{ae_stage:"ready_for_application",application_stage:"ready_for_application",
+      ae_reviewed_at:new Date().toISOString(),ae_reviewed_by_user_id:actor});
+    await dispatchReviewedAiTicket(app);
+    expect(await read(app)).toMatchObject({owned:true,details:{status:"queued",requestedBy:actor,workerLabel:"Test PC"}});
+    const lease=await poll();
+    expect(lease).toBeTruthy();
+    await recordBrowserQueueResult(new Request("http://127.0.0.1/result",{headers:{Authorization:"Bearer "+key,
+      "x-browser-worker-lease":lease!.leaseToken}}),lease!.requestId,{status:"prepared",reason:"final_review_ready"});
+    expect(await read(app)).toMatchObject({owned:false,details:{status:"needs_human",reason:"submission_provider_unavailable"}});
+    const events=await db.client!.query("SELECT reason FROM browser_worker_queue_routing_events WHERE application_id=$1",[app]);
+    expect(events.rows.map(row=>row.reason)).toContain("multiple_candidate_workers");
+    await expect(routeAiApplyTicket(app,actor,"retry-reservation")).rejects.toMatchObject({status:409});
+    await db.client!.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,facts_digest,expires_at)
+      VALUES($1,$2,'fixture','fixture',repeat('a',64),now()+interval '1 minute')`,[lease!.requestId,app]);
+    expect(await read(app)).toMatchObject({owned:true,details:{status:"submitting"}});
+    await db.client!.query("UPDATE browser_worker_submission_attempts SET observed_reason='partner_timeout',observed_at=now() WHERE application_id=$1",[app]);
+    expect(await read(app)).toMatchObject({owned:false,details:{status:"submission_unknown",reason:"partner_timeout"}});
+    await expect(completeAiApplyHandoff(lease!.requestId,actor,'take_over')).rejects.toMatchObject({status:409});
+    expect(await routeAiApplyTicket(app,actor,"held")).toMatchObject({reason:"submission_already_reserved"});
+    await expect(updateApplication(app,{status:"applied"})).rejects.toThrow(/AI Apply/);
+  });
+
+  it.each(['step_did_not_advance','previously_unrecognized_form_step'])("allows staff to own a verified pre-submission worker block %s without retrying it", async reason => {
+    const ticket=randomUUID(),revision=randomUUID(),exportId=randomUUID();
+    await db.client!.query("INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,tailored_resume_version_id,ae_reviewed_at) VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',$4,now())",[ticket,candidate,job,revision]);
+    await db.client!.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",[revision,candidate,ticket,job,target]);
+    await db.client!.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'fixture.pdf',now(),now())",[exportId,ticket,revision,'e'.repeat(64)]);
+    const queued = await routeAiApplyTicket(ticket,actor,'fixture-'+ticket,worker);
+    // Create a terminal fixture directly. Earlier cases exercise the real worker claim and result endpoints.
+    await db.client!.query("UPDATE browser_worker_queue_jobs SET status='failed',completed_at=now(),result=jsonb_build_object('status','failed','reason',$2::text),result_hash=encode(sha256(convert_to($2,'UTF8')),'hex') WHERE id=$1",[queued.requestId,reason]);
+    await expect(completeAiApplyHandoff(queued.requestId!,actor,'prerequisite_completed')).rejects.toMatchObject({status:409});
+    await expect(routeAiApplyTicket(ticket,actor,'blind-'+ticket)).rejects.toMatchObject({status:409});
+    await db.client!.query('UPDATE applications SET job_id=$2 WHERE id=$1',[ticket,randomUUID()]);
+    await expect(completeAiApplyHandoff(queued.requestId!,actor,'take_over')).rejects.toMatchObject({status:409});
+    await db.client!.query('UPDATE applications SET job_id=$2 WHERE id=$1',[ticket,job]);
+    expect(await completeAiApplyHandoff(queued.requestId!,actor,'take_over')).toEqual({status:'manual_takeover',requestId:null});
+    expect((await db.client!.query('SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1',[ticket])).rows[0].n).toBe(1);
+  });
+
+  it("returns a ticket that nobody picked up, and a worker coming back later cannot revive that request", async () => {
+    const ticket=randomUUID(), requestId=randomUUID();
+    const lateKey="tbwq_"+"1".repeat(64), latePc=randomUUID();
+    await db.client!.query("INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by) VALUES($1,'Late PC',$2,$3)",
+      [latePc,createHash("sha256").update(lateKey).digest("hex"),actor]);
+    await db.client!.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,ae_reviewed_at)
+      VALUES ($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',now())`,[ticket,candidate,job]);
+    await db.client!.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,worker_id,requested_by,
+      idempotency_key,queue_lane,job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length,created_at)
+      VALUES($1,$2,$3,$4,$5,$6,'stale','ai_apply','https://www.linkedin.com/jobs/view/12345','Apply to Test company',
+        repeat('a',64),repeat('b',64),$7,$8,repeat('c',64),60,now()-interval '16 minutes')`,[requestId,ticket,candidate,job,latePc,actor,pdf,resume]);
+    expect(await read(ticket)).toMatchObject({owned:false,details:{reason:"worker_pickup_timed_out",startedAt:null}});
+    const member=(await db.client!.query("SELECT user_id FROM candidate_application_team WHERE candidate_id=$1 AND assignment_role='manager'",[candidate])).rows[0].user_id;
+    const catchUp=()=>syncAiApplyStaffNotices({recipient:member,candidates:[candidate]});
+    const lateNotices=async ()=>(await db.client!.query("SELECT id,body FROM notifications WHERE user_id=$1 AND link=$2",[member,aiApplyRunHref(requestId)])).rows;
+    await catchUp();
+    const projected=await lateNotices();
+    expect(projected).toHaveLength(1);
+    await availability(nextOpening(),lateKey);
+    expect(await read(ticket)).toMatchObject({owned:false,details:{reason:"worker_pickup_timed_out"}});
+    await claimBrowserQueueJob(new Request("http://127.0.0.1/claims",{headers:{Authorization:"Bearer "+lateKey}}),
+      {profiles:[{candidateId:candidate,profileRef:candidate,profileVersion:"test"}]});
+    const row=await db.client!.query("SELECT status,started_at FROM browser_worker_queue_jobs WHERE id=$1",[requestId]);
+    expect(row.rows[0]).toEqual({status:"failed",started_at:null});
+    await catchUp();
+    expect(await lateNotices()).toEqual(projected);
+    expect(await read(ticket)).toMatchObject({owned:false,details:{reason:"worker_pickup_timed_out"}});
+  });
+
+  it.each(["applied", "superseded", "takeover", "new_issue", "concurrent_change", "unmatched_event"])(
+    "retires only obsolete team alerts after %s and preserves their history", async change => {
+      const client = db.client!;
+      const owner = randomUUID(), manager = randomUUID(), grunter = randomUUID(), secondGrunter = randomUUID();
+      const ticket = randomUUID(), otherTicket = randomUUID(), requestId = randomUUID();
+      const secondRequest = randomUUID(), ordinaryNotice = randomUUID();
+      await client.query("BEGIN");
+      try {
+        await client.query("INSERT INTO candidates VALUES($1,'active','applying','Notice fixture')", [owner]);
+        await client.query(`INSERT INTO profiles(user_id,display_name,role,role_variant,is_active)
+          VALUES($1,'Manager','manager',null,true),($2,'Grunter one','application_engineer','application_engineer_grunter',true),
+            ($3,'Grunter two','application_engineer','application_engineer_grunter',true)`, [manager, grunter, secondGrunter]);
+        await client.query(`INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role)
+          VALUES($1,$2,'manager'),($1,$3,'grunter'),($1,$4,'grunter')`, [owner, manager, grunter, secondGrunter]);
+        await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,ae_reviewed_at)
+          SELECT x,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',now()
+          FROM unnest($1::uuid[]) x`, [[ticket, otherTicket], owner, job]);
+        const insertRun = async (id: string, application: string, status = "needs_human") => {
+          await client.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,worker_id,requested_by,
+              idempotency_key,queue_lane,job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,
+              content_sha256,byte_length,status,attempt,result,result_hash,completed_at,created_at)
+            VALUES($1,$2,$3,$4,$5,$6,$1::uuid::text,'ai_apply','https://www.linkedin.com/jobs/view/12345',
+              'Apply to Test company',repeat('a',64),repeat('b',64),$7,$8,repeat('c',64),60,$9,1,
+              CASE WHEN $9='queued' THEN NULL ELSE '{"status":"needs_human","reason":"unsupported_open_control"}'::jsonb END,
+              CASE WHEN $9='queued' THEN NULL ELSE repeat('d',64) END,
+              CASE WHEN $9='queued' THEN NULL ELSE now() END,clock_timestamp())`,
+          [id,application,owner,job,worker,actor,pdf,resume,status]);
+        };
+        await insertRun(requestId, ticket);
+        await insertRun(secondRequest, otherTicket);
+        if (change === "unmatched_event") {
+          await client.query(`INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at)
+            VALUES($1,$2,'unsupported_platform',clock_timestamp())`, [ticket, actor]);
+        }
+        await client.query(`INSERT INTO notifications(id,user_id,type,title,entity_type,created_at)
+          VALUES($1,$2,'info','Ordinary message','notification_demo',now())`, [ordinaryNotice, manager]);
+        const sync = () => syncAiApplyStaffNotices({ applications: [ticket] });
+        await sync();
+        const noticeRows = async () => (await client.query(
+          "SELECT id,user_id,link,read_at FROM notifications WHERE entity_type LIKE $1 AND link<>$2 ORDER BY id",
+          ["ai_apply_attention:" + owner + ":%", aiApplyRunHref(secondRequest)])).rows;
+        const before = await noticeRows();
+        expect(before).toHaveLength(3);
+        expect(before.every(row => row.read_at === null)).toBe(true);
+        await client.query("UPDATE notifications SET read_at='2026-11-01T00:00:00Z' WHERE id=$1", [before.find(row=>row.user_id===manager).id]);
+        const existing = await noticeRows();
+        await syncAiApplyStaffNotices({ applications: [otherTicket] });
+        const unrelated = async () => (await client.query("SELECT id,read_at FROM notifications WHERE link=$1 ORDER BY id", [aiApplyRunHref(secondRequest)])).rows;
+        const stillPending = await unrelated();
+        expect(stillPending).toHaveLength(3);
+        const applyChange = async () => {
+          if (change === "applied" || change === "concurrent_change") {
+            await client.query("UPDATE applications SET application_stage='applied',ae_stage='applied',ae_applied_at=now() WHERE id=$1", [ticket]);
+          } else if (change === "superseded") {
+            await insertRun(randomUUID(), ticket, "queued");
+          } else {
+            const reason = change === "takeover" ? "manual_takeover" : "linkedin_submit_worker_unavailable";
+            await client.query(`INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at)
+              VALUES($1,$2,$3,clock_timestamp()) ON CONFLICT(application_id)
+              DO UPDATE SET reason=EXCLUDED.reason,created_at=EXCLUDED.created_at`, [ticket, actor, reason]);
+          }
+        };
+        if (change === "concurrent_change") {
+          // Simulate an answer lookup/write gap: the canonical ticket changes after SELECT.
+          await client.query("DELETE FROM notifications WHERE id=ANY($1::uuid[])", [before.map(row=>row.id)]);
+          db.beforeNoticeWrite = applyChange;
+          await sync();
+          expect(await noticeRows()).toHaveLength(0);
+        } else {
+          await applyChange();
+          await sync();
+          const after = await noticeRows();
+          for (const previous of existing) {
+            const preserved = after.find(row=>row.id===previous.id);
+            expect(preserved.read_at).toBeTruthy();
+            if (previous.read_at) expect(preserved.read_at).toEqual(previous.read_at);
+          }
+          expect(after.filter(row=>row.read_at===null)).toHaveLength(["new_issue","unmatched_event"].includes(change) ? 3 : 0);
+          await sync();
+          expect(await noticeRows()).toEqual(after);
+        }
+        expect((await client.query("SELECT read_at FROM notifications WHERE id=$1", [ordinaryNotice])).rows[0].read_at).toBeNull();
+        // Resolving one ticket must preserve the other unresolved ticket's alerts.
+        expect(await unrelated()).toEqual(stillPending);
+        expect((await client.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE id=ANY($1::uuid[])", [[requestId,secondRequest]])).rows[0].n).toBe(2);
+      } finally {
+        db.beforeNoticeWrite = null;
+        await client.query("ROLLBACK");
+      }
+    },
+  );
+
+  it("handles a question race and refreshes a delivered notice on the next bell", async () => {
+    const client = db.client!;
+    const owner = randomUUID(), ticket = randomUUID(), requestId = randomUUID();
+    const manager = randomUUID(), grunter = randomUUID();
+    const questions = ["Can you work evenings?", "Can you work weekends?"];
+    const { applicationQuestionKey } = await import("@/lib/candidateApplicationFacts");
+    await client.query("BEGIN");
+    try {
+      await client.query("INSERT INTO candidates VALUES($1,'active','applying','Question race candidate')", [owner]);
+      await client.query(`INSERT INTO profiles(user_id,role,role_variant,is_active)
+        VALUES($1,'manager',null,true),($2,'application_engineer','application_engineer_grunter',true)`, [manager, grunter]);
+      await client.query(`INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role)
+        VALUES($1,$2,'manager'),($1,$3,'grunter')`, [owner, manager, grunter]);
+      await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,ae_reviewed_at)
+        VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',now())`, [ticket, owner, job]);
+      await client.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,worker_id,requested_by,
+          idempotency_key,queue_lane,job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,
+          content_sha256,byte_length,status,attempt,result,result_hash,completed_at)
+        VALUES($1,$2,$3,$4,$5,$6,$1::uuid::text,'ai_apply','https://www.linkedin.com/jobs/view/12345',
+          'Apply to Test company',repeat('a',64),repeat('b',64),$7,$8,repeat('c',64),60,'needs_human',1,
+          jsonb_build_object('status','needs_human','reason','missing_required_answers','missingQuestions',$9::jsonb),
+          repeat('d',64),now()-interval '1 minute')`,
+      [requestId, ticket, owner, job, worker, actor, pdf, resume, JSON.stringify(questions)]);
+      const sync = () => syncAiApplyStaffNotices({ recipient: manager, candidates: [owner] });
+      const notices = async () => (await client.query<{ id: string; body: string; link: string; read_at: Date | null }>(
+        "SELECT id,body,link,read_at FROM notifications WHERE user_id=$1 AND entity_type LIKE $2 ORDER BY id",
+        [manager, "ai_apply_attention:" + owner + ":%"])).rows;
+      const approve = async (question: string) => {
+        await client.query(`INSERT INTO candidate_application_facts(candidate_id,section,question,question_key,value_kind,
+            disposition,answer_value,source_kind,source_ref,created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
+          VALUES($1,'Screening',$2,$3,'boolean','known','true'::jsonb,'document','Synthetic answer race',
+            $4,'approved',$4,now())`, [owner, question, applicationQuestionKey(question), manager]);
+      };
+      await syncAiApplyStaffNotices({ applications: [ticket] });
+      expect(await notices()).toMatchObject([{ link: aiApplyAnswerHref(owner, ticket, questions[0]), read_at: null }]);
+      await client.query("UPDATE notifications SET read_at='2026-11-01T00:00:00Z' WHERE user_id=$1", [manager]);
+      const initial = await notices();
+
+      // The run stays the same while an answer changes after question selection.
+      db.beforeNoticeWrite = () => approve(questions[0]);
+      await sync();
+      expect(await notices()).toEqual(initial);
+      await sync();
+      const refreshed = await notices();
+      expect(refreshed).toMatchObject([{ id: initial[0].id, link: aiApplyAnswerHref(owner, ticket, questions[1]) }]);
+      expect(refreshed[0].body).toContain(questions[1]);
+      expect(refreshed[0].read_at).toEqual(initial[0].read_at);
+
+      db.beforeNoticeWrite = () => approve(questions[1]);
+      await sync();
+      expect(await notices()).toEqual(refreshed);
+      await syncAiApplyStaffNotices({ applications: [ticket] });
+      expect(await notices()).toMatchObject([{ id: initial[0].id, link: aiApplyRunHref(requestId), read_at: initial[0].read_at }]);
+      expect((await notices())[0].body).toContain("Staff approved the requested answers");
+      const other = (await client.query("SELECT link,read_at FROM notifications WHERE user_id=$1", [grunter])).rows;
+      expect(other).toMatchObject([{ link: aiApplyRunHref(requestId), read_at: expect.any(Date) }]);
+      expect((await client.query("SELECT status FROM browser_worker_queue_jobs WHERE id=$1", [requestId])).rows[0].status).toBe("needs_human");
+    } finally {
+      db.beforeNoticeWrite = null;
+      await client.query("ROLLBACK");
+    }
+  });
+
+  async function resetFixture(reason = "unsupported_open_control", terminal = true, jobUrl = "https://www.linkedin.com/jobs/view/12345/", ats = false,
+    existing?: { owner: string; pc: string; workerKey: string }) {
+    const client = db.client!;
+    const owner = existing?.owner ?? randomUUID(), posting = randomUUID(), ticket = randomUUID(), pc = existing?.pc ?? randomUUID();
+    const version = randomUUID(), exportId = randomUUID(), lane = randomUUID();
+    const workerKey = existing?.workerKey ?? "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+    if (!existing) await client.query("INSERT INTO candidates VALUES($1,'active','applying','Reset candidate')", [owner]);
+    await client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Reset employer','Engineer',$2,null,true)", [posting,jobUrl]);
+    await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
+        tailored_resume_version_id,ae_reviewed_at,ae_reviewed_by_user_id)
+      VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',$4,now(),$5)`,
+    [ticket,owner,posting,version,actor]);
+    await client.query("INSERT INTO target_jobs VALUES($1,$2,$3)", [lane,owner,posting]);
+    await client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')", [version,owner,ticket,posting,lane]);
+    await client.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'reset.pdf',now(),now())", [exportId,ticket,version,"c".repeat(64)]);
+    if (!existing) await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
+        advertised_candidate_ids,browser_submission_origins,ats_preparation_origins)
+      VALUES($1,'Reset PC',$2,$3,ARRAY[$4::uuid],$5::text[],$6::text[])`,
+    [pc,createHash("sha256").update(workerKey).digest("hex"),actor,owner,
+      ats ? [] : [new URL(jobUrl).origin],ats ? [new URL(jobUrl).origin] : []]);
+    const first = await routeAiApplyTicket(ticket,actor,"reset-fixture:"+ticket);
+    expect(first.status).toBe("queued");
+    const finish = async () => {
+      await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,completed_at=clock_timestamp(),
+        result=jsonb_build_object('status','needs_human','reason',$2::text),result_hash=repeat('d',64) WHERE id=$1`,
+      [first.requestId,reason]);
+    };
+    if (terminal) await finish();
+    const expected = async () => {
+      const {details} = await read(ticket);
+      return {runId:details.requestId ?? details.routingEventId ?? null, createdAt:details.createdAt};
+    };
+    const oldRun = async () => (await client.query("SELECT to_jsonb(q) AS row FROM browser_worker_queue_jobs q WHERE id=$1", [first.requestId])).rows[0].row;
+    return {owner,posting,ticket,pc,version,exportId,lane,workerKey,run:first.requestId!,expected,oldRun,finish};
+  }
+
+  async function pollResetPool(workerKey: string, owner: string, origin = "https://www.linkedin.com", profileVersion = "reset-pool-profile", ats = false) {
+    const response = await claimQueueRoute(new Request("http://127.0.0.1/api/browser-worker/v3/claims", {
+      method:"POST",headers:{Authorization:"Bearer "+workerKey,"Content-Type":"application/json"},
+      body:JSON.stringify({profiles:[{candidateId:owner,profileRef:owner,profileVersion}],
+        browserSubmissionOrigins:ats ? [] : [origin],...(ats ? {atsPreparationOrigins:[origin]} : {})}),
+    }));
+    if (response.status === 204) return null;
+    const body = await response.json();
+    expect({status:response.status,error:body.error}).toEqual({status:200,error:undefined});
+    return body as NonNullable<Awaited<ReturnType<typeof claimBrowserQueueJob>>>;
+  }
+
+  it("routes a LinkedIn source through a verified Workday destination and refuses a changed route during the lease", async () => {
+    const client = db.client!;
+    const previousRoutes = process.env.JOB_APPLICATION_ROUTES_ENABLED;
+    const previousObservations = process.env.JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED;
+    const previousAtsEnabled = process.env.AI_APPLY_ATS_PREPARATION_ENABLED;
+    const previousAtsSites = process.env.AI_APPLY_ATS_PREPARATION_SITES;
+    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", "true");
+    vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    const destinationOrigin = "https://acme.wd5.myworkdayjobs.com";
+    const destinationUrl = `${destinationOrigin}/en-US/acme/job/Seattle/Engineer_JR000123`;
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([
+      { portal: "workday", origin: destinationOrigin },
+    ]));
+    let fixture: { owner: string; posting: string; ticket: string; pc: string; workerKey: string; version: string;
+      exportId: string; lane: string } | undefined;
+    try {
+      fixture = { owner: randomUUID(), posting: randomUUID(), ticket: randomUUID(), pc: randomUUID(),
+        workerKey: "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex"), version: randomUUID(),
+        exportId: randomUUID(), lane: randomUUID() };
+      const postingUrl = "https://www.linkedin.com/jobs/view/12345/";
+      await client.query("INSERT INTO candidates VALUES($1,'active','applying','Route fixture candidate')", [fixture.owner]);
+      await client.query(`INSERT INTO jobs(id,company,title,apply_url,source_url,source,is_active,listing_platform_id,application_platform_id)
+        VALUES($1,'Independent employer','Engineer',$2,$2,'extension',true,'linkedin','workday')`, [fixture.posting, postingUrl]);
+      await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
+          tailored_resume_version_id,ae_reviewed_at,ae_reviewed_by_user_id)
+        VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',$4,now(),$5)`,
+      [fixture.ticket,fixture.owner,fixture.posting,fixture.version,actor]);
+      await client.query("INSERT INTO target_jobs VALUES($1,$2,$3)", [fixture.lane,fixture.owner,fixture.posting]);
+      await client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",
+        [fixture.version,fixture.owner,fixture.ticket,fixture.posting,fixture.lane]);
+      await client.query(`INSERT INTO application_resume_exports(application_id,resume_version_id,status,export_type,content_sha256,
+          file_size_bytes,storage_provider,file_path,created_at,updated_at,id)
+        VALUES($1,$2,'created','pdf',$3,60,'r2','route-fixture.pdf',now(),now(),$4)`,
+      [fixture.ticket,fixture.version,"c".repeat(64),fixture.exportId]);
+      await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
+          advertised_candidate_ids,browser_submission_origins,ats_preparation_origins,application_route_support,last_seen_at)
+        VALUES($1,'Opted-in Workday PC',$2,$3,ARRAY[$4::uuid],'{}',ARRAY[$5]::text[],true,now())`,
+      [fixture.pc,createHash("sha256").update(fixture.workerKey).digest("hex"),actor,fixture.owner,destinationOrigin]);
+      const source = await client.query<{ key: string; observationId: string }>(`
+        SELECT observed_posting_key AS key,source_observation_id AS "observationId"
+        FROM record_job_source_observation($1,$2,'extension',true)`, [fixture.posting, postingUrl]);
+      const postingKey = source.rows[0].key;
+      expect(postingKey).toBe("linkedin:12345");
+      await client.query("UPDATE jobs SET source_url=$2,listing_platform_id='linkedin',application_platform_id='workday' WHERE id=$1",
+        [fixture.posting, postingUrl]);
+      const route = await client.query<{ id: string }>(`INSERT INTO job_application_routes(job_id,posting_key,source_url,route_kind,
+        destination_url,destination_platform_id,destination_status,observation_method,evidence_source,observed_at,route_version)
+        VALUES($1,$2,$3,'external',$4,'workday','verified','verified_final_main_frame_url','background_verifier',now(),7)
+        RETURNING id`, [fixture.posting, postingKey, postingUrl, destinationUrl]);
+      await client.query(`UPDATE browser_worker_queue_workers SET browser_submission_origins='{}',
+        ats_preparation_origins=ARRAY[$2]::text[],application_route_support=true,last_seen_at=now()
+        WHERE id=$1`, [fixture.pc, destinationOrigin]);
+      expect((await listAiApplyCandidateWorkers(fixture.ticket)).workers)
+        .toContainEqual({ id: fixture.pc, label: "Opted-in Workday PC" });
+
+      const routed = await routeAiApplyTicket(fixture.ticket, actor, `route-workday:${fixture.ticket}`);
+      expect(routed.status).toBe("queued");
+      const queued = await client.query<{ job_url: string; policy: Record<string, unknown>; routeId: string; routeVersion: number | string;
+        routeUrl: string; postingKey: string }>(`SELECT q.job_url,q.browser_policy AS policy,q.application_route_id AS "routeId",
+          q.application_route_version AS "routeVersion",q.application_route_destination_url AS "routeUrl",
+          q.application_route_posting_key AS "postingKey"
+        FROM browser_worker_queue_jobs q WHERE q.id=$1`, [routed.requestId]);
+      expect(queued.rows[0]).toMatchObject({ job_url: destinationUrl, routeId: route.rows[0].id, routeVersion: "7",
+        routeUrl: destinationUrl, postingKey, policy: { kind: "ats_preparation", origin: destinationOrigin, portal: "workday", jobUrl: destinationUrl } });
+
+      await client.query(`SET search_path TO "${schema}", public`);
+      const claim = await claimBrowserQueueJob(new Request("http://127.0.0.1/claims", {
+        method: "POST", headers: { Authorization: `Bearer ${fixture.workerKey}`, "Content-Type": "application/json" },
+      }), { profiles: [{ candidateId: fixture.owner, profileRef: fixture.owner, profileVersion: "route-fixture" }],
+        atsPreparationOrigins: [destinationOrigin], atsPreparationOnly: true, applicationRouteSupport: 1 });
+      expect(claim).toMatchObject({ requestId: routed.requestId, jobUrl: destinationUrl, applicationRoute: {
+        routeId: route.rows[0].id, routeVersion: 7, postingKey, postingUrl, destinationUrl, routeKind: "external",
+      }, browserPolicy: { kind: "ats_preparation", portal: "workday", origin: destinationOrigin, jobUrl: destinationUrl } });
+      expect((await client.query("SELECT application_route_support,ats_preparation_origins FROM browser_worker_queue_workers WHERE id=$1",
+        [fixture.pc])).rows[0]).toMatchObject({ application_route_support: true, ats_preparation_origins: [destinationOrigin] });
+      expect(await withQueueLease(new Request("http://127.0.0.1/facts", { headers: {
+        Authorization: `Bearer ${fixture.workerKey}`, "x-browser-worker-lease": claim!.leaseToken,
+      } }), routed.requestId, job => ({ url: job.job_url, route: job.application_route_id })))
+        .toEqual({ url: destinationUrl, route: route.rows[0].id });
+
+      await client.query(`UPDATE job_application_routes SET route_version=route_version+1,destination_status='stale' WHERE id=$1`, [route.rows[0].id]);
+      await expect(withQueueLease(new Request("http://127.0.0.1/facts", { headers: {
+        Authorization: `Bearer ${fixture.workerKey}`, "x-browser-worker-lease": claim!.leaseToken,
+      } }), routed.requestId, async () => "must not read facts"))
+        .rejects.toMatchObject({ status: 409 });
+      expect((await client.query("SELECT job_url,application_route_id,application_route_version,application_route_destination_url,application_route_posting_key FROM browser_worker_queue_jobs WHERE id=$1",
+        [routed.requestId])).rows[0]).toMatchObject({ job_url: destinationUrl, application_route_id: route.rows[0].id,
+          application_route_version: "7", application_route_destination_url: destinationUrl, application_route_posting_key: postingKey });
+      expect((await client.query("SELECT count(*)::int AS n FROM browser_worker_submission_attempts WHERE application_id=$1",
+        [fixture.ticket])).rows[0].n).toBe(0);
+    } finally {
+      if (fixture) {
+        await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [fixture.ticket]);
+        await client.query("DELETE FROM job_application_routes WHERE job_id=$1", [fixture.posting]);
+        await client.query("DELETE FROM job_source_observations WHERE job_id=$1", [fixture.posting]);
+        await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [fixture.ticket]);
+        await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [fixture.ticket]);
+        await client.query("DELETE FROM application_resume_exports WHERE application_id=$1", [fixture.ticket]);
+        await client.query("DELETE FROM application_resume_versions WHERE id=$1", [fixture.version]);
+        await client.query("DELETE FROM target_jobs WHERE id=$1", [fixture.lane]);
+        await client.query("DELETE FROM applications WHERE id=$1", [fixture.ticket]);
+        await client.query("DELETE FROM jobs WHERE id=$1", [fixture.posting]);
+        await client.query("DELETE FROM candidates WHERE id=$1", [fixture.owner]);
+        await client.query("DELETE FROM browser_worker_queue_workers WHERE id=$1", [fixture.pc]);
+      }
+      if (previousRoutes === undefined) vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", undefined);
+      else vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", previousRoutes);
+      if (previousObservations === undefined) vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED", undefined);
+      else vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED", previousObservations);
+      if (previousAtsEnabled === undefined) vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", undefined);
+      else vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", previousAtsEnabled);
+      if (previousAtsSites === undefined) vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", undefined);
+      else vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", previousAtsSites);
+    }
+  });
+
+  it.each(["employer_account_not_found", "employer_account_credential_missing", "employer_account_history_requires_review",
+    "employer_account_verification_required", "employer_account_sign_in_required", "stored_password_failed"])(
+    "C4 EC-51 account reason %s reaches the AE attention path without submitting or changing stage", async reason => {
+      const client = db.client!;
+      await client.query("BEGIN");
+      try {
+        vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+        vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{portal:"ashby",origin:"https://jobs.ashbyhq.com"}]));
+        const f = await resetFixture("unused", false, "https://jobs.ashbyhq.com/example/c4-role", true);
+        const claim = await pollResetPool(f.workerKey, f.owner, "https://jobs.ashbyhq.com", "c4-profile", true);
+        expect(claim?.requestId).toBe(f.run);
+        await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+          Authorization: "Bearer " + f.workerKey, "X-Browser-Worker-Lease": claim!.leaseToken,
+        }}), f.run, { status: "needs_human", reason });
+        expect((await read(f.ticket)).details).toMatchObject({ status: "needs_human", reason });
+        expect((await client.query("SELECT ae_stage,application_stage,applied_at,ae_applied_at FROM applications WHERE id=$1",[f.ticket])).rows[0])
+          .toMatchObject({ ae_stage: "ready_for_application", application_stage: "ready_for_application", applied_at: null, ae_applied_at: null });
+        expect((await client.query("SELECT count(*)::int n FROM browser_worker_submission_attempts WHERE application_id=$1",[f.ticket])).rows[0].n).toBe(0);
+      } finally { await client.query("ROLLBACK"); vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED",undefined); vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",undefined); }
+    });
+
+  async function browserGrantFixture() {
+    const f = await resetFixture("unused",false);
+    const client = db.client!;
+    const profileVersion = "grant-test-profile";
+    const pcRequest = new Request("http://127.0.0.1/claims",{headers:{Authorization:"Bearer "+f.workerKey}});
+    const prepare = async (runId: string, { expired = true, refusal }: {expired?:boolean;refusal?:string} = {}) => {
+      await client.query(`UPDATE browser_worker_queue_jobs SET status='prepared',attempt=1,profile_version=$2,
+        completed_at=now()-interval '4 minutes',
+        lease_token_hash=repeat('b',64),lease_expires_at=now()+$3::interval,
+        result='{"status":"prepared","reason":"final_review_ready","submissionReady":true,"browserReview":true}',
+        result_hash=repeat('c',64) WHERE id=$1`,[runId,profileVersion,expired ? '-1 minute' : '4 minutes']);
+      if (refusal) await client.query(`INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
+        VALUES($1,$2,$3,$4)`,[f.ticket,actor,"browser-grant:"+runId,refusal]);
+    };
+    const recover = (version=profileVersion) => recoverForPollingPc(pcRequest,{
+      profiles:[{candidateId:f.owner,profileRef:f.owner,profileVersion:version}],
+      browserSubmissionOrigins:["https://www.linkedin.com"],
+    });
+    return {...f,prepare,recover,profileVersion};
+  }
+
+  it.each([undefined,"submission_grant_facts_changed","submission_grant_lease_expired"])(
+    "requeues an expired browser Review with no attempt for grant outcome %s", async refusal => {
+      const f = await browserGrantFixture();
+      await f.prepare(f.run,{refusal});
+      const original = await f.oldRun();
+      expect(await f.recover("different-profile")).toBe(false);
+      expect(await f.recover()).toBe(true);
+      expect(await f.recover()).toBe(false);
+      const claim = await pollResetPool(f.workerKey,f.owner,"https://www.linkedin.com",f.profileVersion);
+      expect(claim?.requestId).toBeTruthy();
+      expect(claim?.requestId).not.toBe(f.run);
+      const retry = (await db.client!.query(`SELECT idempotency_key,profile_version,export_id
+        FROM browser_worker_queue_jobs WHERE id=$1`,[claim!.requestId])).rows[0];
+      expect(retry).toEqual({idempotency_key:"ai:grant-retry:"+f.run,profile_version:f.profileVersion,export_id:f.exportId});
+      expect(await f.oldRun()).toEqual(original);
+      expect(await getAiApplyRun(f.run)).toMatchObject({current:false,currentRunId:claim!.requestId,
+        ai_apply:{reason:refusal ?? "submission_authorization_expired"}});
+    });
+
+  it("shows a refusal while the lease is live, then retains permanent blockers for staff", async () => {
+    const live = await browserGrantFixture();
+    await live.prepare(live.run,{expired:false,refusal:"submission_grant_facts_changed"});
+    expect(await read(live.ticket)).toMatchObject({owned:true,details:{status:"prepared",reason:"submission_grant_facts_changed"}});
+    expect(await live.recover()).toBe(false);
+    await expect(completeAiApplyHandoff(live.run,actor,"take_over")).rejects.toMatchObject({status:409});
+
+    const denied = await browserGrantFixture();
+    await denied.prepare(denied.run,{refusal:"submission_grant_posting_changed"});
+    expect(await read(denied.ticket)).toMatchObject({owned:false,
+      details:{status:"needs_human",reason:"submission_grant_posting_changed"}});
+    expect(await denied.recover()).toBe(false);
+  });
+
+  it("does not retry an expired browser Review when a durable attempt exists", async () => {
+    const f = await browserGrantFixture();
+    await f.prepare(f.run,{refusal:"submission_grant_facts_changed"});
+    await db.client!.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,
+      receipt_public_key,facts_digest,started_at,expires_at)
+      VALUES($1,$2,'fixture','fixture',repeat('a',64),now()-interval '5 minutes',now()-interval '4 minutes')`,[f.run,f.ticket]);
+    expect(await f.recover()).toBe(false);
+    expect(await read(f.ticket)).toMatchObject({details:{status:"submission_unknown",reason:"submission_unknown"}});
+  });
+
+  it("stops grant recovery after two retries in the rolling window", async () => {
+    const f = await browserGrantFixture();
+    let run = f.run;
+    for (let attempt=0; attempt<2; attempt++) {
+      await f.prepare(run,{refusal:"submission_grant_facts_changed"});
+      expect(await f.recover()).toBe(true);
+      run = (await read(f.ticket)).details.requestId;
+    }
+    await f.prepare(run,{refusal:"submission_grant_facts_changed"});
+    expect(await f.recover()).toBe(false);
+    expect(await read(f.ticket)).toMatchObject({details:{requestId:run,status:"needs_human",reason:"submission_grant_facts_changed"}});
+    expect((await db.client!.query(`SELECT count(*)::int AS total FROM browser_worker_queue_jobs
+      WHERE application_id=$1 AND starts_with(idempotency_key,'ai:grant-retry:')`,[f.ticket])).rows[0].total).toBe(2);
+  });
+
+  it("exposes only the exact approved current Studio release when the archive location is missing", async () => {
+    const f = await resetFixture("unused", false);
+    const client = db.client!;
+    const workflow = randomUUID();
+    const current = async () => {
+      const { rows: [row] } = await client.query(`SELECT
+        (SELECT x.id FROM applications a ${browserQueueSnapshotSql.sourceJoins}
+          WHERE a.id=$1 AND ${browserQueueSnapshotSql.ready}) AS worker,
+        (SELECT approved_pdf.id FROM applications a LEFT JOIN application_resume_versions rv ON rv.id=a.tailored_resume_version_id
+          ${APPROVED_RESUME_PDF_JOIN} WHERE a.id=$1) AS staff`, [f.ticket]);
+      return [row.worker, row.staff];
+    };
+    await client.query("BEGIN");
+    try {
+      await client.query(`ALTER TABLE application_ai_workflows ADD COLUMN application_id uuid, ADD COLUMN status text;
+        ALTER TABLE application_resume_versions ADD COLUMN content jsonb, ADD COLUMN formatting jsonb,
+          ADD COLUMN generated_text text, ADD COLUMN release_receipt jsonb;`);
+      await client.query("UPDATE application_resume_exports SET storage_provider=NULL,file_path=NULL WHERE id=$1", [f.exportId]);
+      expect(await current()).toEqual([null, null]);
+      await client.query(`INSERT INTO application_ai_workflows(id,config_snapshot,application_id,status)
+        VALUES($1,'{"pipelineVariant":"resume_evidence_v2"}',$2,'completed')`, [workflow, f.ticket]);
+      await client.query("UPDATE applications SET ai_workflow_id=$2 WHERE id=$1", [f.ticket, workflow]);
+      await client.query("UPDATE application_resume_versions SET workflow_id=$2,content='{\"document\":\"approved saved revision\"}' WHERE id=$1",
+        [f.version, workflow]);
+      expect(await current()).toEqual([null, null]);
+      // Use the existing publisher's receipt format, independent of the recovery helper.
+      await client.query(`UPDATE application_resume_versions v SET release_receipt=jsonb_build_object(
+        'exportId',$2::text,'pdfHash',repeat('c',64),'contentHash',repeat('d',64),'approvedBy',$3::text,
+        'approvedAt','2026-12-07T10:00:00.000Z','revision',v.id::text||':'||
+        encode(sha256(convert_to(jsonb_build_array(v.content,v.formatting,v.generated_text)::text,'UTF8')),'hex')) WHERE id=$1`,
+      [f.version, f.exportId, actor]);
+      expect(await current()).toEqual([f.exportId, f.exportId]);
+      await client.query("UPDATE application_ai_workflows SET status='processing' WHERE id=$1", [workflow]);
+      expect(await current()).toEqual([null, null]);
+      await client.query("UPDATE application_ai_workflows SET status='completed' WHERE id=$1", [workflow]);
+      await client.query("UPDATE application_resume_exports SET file_size_bytes=4 WHERE id=$1", [f.exportId]);
+      expect(await current()).toEqual([null, null]);
+      await client.query("UPDATE application_resume_exports SET file_size_bytes=60 WHERE id=$1", [f.exportId]);
+      await client.query("UPDATE application_resume_versions SET content='{\"document\":\"unapproved changed revision\"}' WHERE id=$1", [f.version]);
+      expect(await current()).toEqual([null, null]);
+    } finally { await client.query("ROLLBACK"); }
+  });
+
+  it("keeps an employer sign-in blocker held across ordinary polls and consumes an explicit reset once", async () => {
+    const origin = "https://careers.example.org";
+    vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES", JSON.stringify([{
+      origin, receiptUrl: origin + "/confirmation", submitLabel: "Submit application",
+      confirmationHeading: "Application received", referenceLabel: "Application ID", postingLinkLabel: "Job posting",
+    }]));
+    try {
+      const f = await resetFixture("employer_sign_in_required", false, origin + "/jobs/42");
+      const first = await pollResetPool(f.workerKey, f.owner, origin);
+      expect(first).toMatchObject({ requestId: f.run, browserPolicy: { origin } });
+      await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": first!.leaseToken,
+      } }), f.run, { status: "needs_human", reason: "employer_sign_in_required" });
+      const oldRun = await f.oldRun();
+
+      expect(await pollResetPool(f.workerKey, f.owner, origin)).toBeNull();
+      expect(await pollResetPool(f.workerKey, f.owner, origin, "updated-profile")).toBeNull();
+      expect((await read(f.ticket)).details).toMatchObject({ requestId: f.run, reason: "employer_sign_in_required" });
+
+      expect(await resetAiApplyActivity(f.ticket, actor, await f.expected())).toMatchObject({ status: "queued", requestId: null, reason: null });
+      expect((await read(f.ticket)).details).toMatchObject({ status: "queued", reason: "staff_reset_waiting_worker", missingQuestions: [] });
+      const next = await pollResetPool(f.workerKey, f.owner, origin);
+      expect(next).toMatchObject({ attempt: 1, manifest: { applicationId: f.ticket } });
+      expect(next!.requestId).not.toBe(f.run);
+      expect(await pollResetPool(f.workerKey, f.owner, origin)).toBeNull();
+      expect(await f.oldRun()).toEqual(oldRun);
+      expect((await db.client!.query("SELECT count(*)::int AS total FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].total).toBe(2);
+    } finally { vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES", undefined); }
+  });
+
+  it("resets a re-reviewed ATS answer stop once, using the current review version and no stale worker ID", async () => {
+    const origin = "https://job-boards.greenhouse.io";
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal:"greenhouse", origin }]));
+    try {
+      const f = await resetFixture("missing_required_answers", false, origin + "/acme/jobs/42", true);
+      await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,
+        completed_at=now()-interval '3 minutes',result_hash=repeat('d',64),
+        result='{"status":"needs_human","reason":"missing_required_answers","missingQuestions":["Commute?"]}'
+        WHERE id=$1`, [f.run]);
+      const old = await f.oldRun(), stale = await f.expected();
+      await db.client!.query(`INSERT INTO browser_worker_queue_handoffs(application_id,requested_by)
+        VALUES ($1,$2)`, [f.ticket, actor]);
+      const current = await f.expected();
+      expect(current.runId).toBeNull();
+      expect((await read(f.ticket)).details.canResetAnswerHandoff).toBe(true);
+      await expect(resetAiApplyActivity(f.ticket, actor, stale)).rejects.toThrow("Refresh");
+      await expect(resetAiApplyActivity(f.ticket, actor, { ...current, createdAt: "2020-01-01T00:00:00Z" })).rejects.toThrow("Refresh");
+      const reset = await resetAiApplyActivity(f.ticket, actor, current);
+      expect(reset).toMatchObject({status:"queued",requestId:null,reason:null});
+      expect(await resetAiApplyActivity(f.ticket, actor, current)).toEqual(reset);
+      const claim = await pollResetPool(f.workerKey, f.owner, origin, "ats-profile", true);
+      expect(claim).toMatchObject({manifest:{applicationId:f.ticket}, browserPolicy:{kind:"ats_preparation", origin}});
+      expect(claim!.requestId).not.toBe(f.run);
+      expect(await f.oldRun()).toEqual(old);
+      expect((await db.client!.query("SELECT count(*)::int AS count FROM browser_worker_submission_attempts WHERE application_id=$1", [f.ticket])).rows[0].count).toBe(0);
+    } finally {
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED",undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",undefined);
+    }
+  });
+
+  it("routes a pinned ATS ticket only to a preparation-capable PC and retains final review without a submission attempt", async () => {
+    const origin = "https://job-boards.greenhouse.io";
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal:"greenhouse", origin }]));
+    try {
+      const f = await resetFixture("unused", false, origin + "/acme/jobs/42", true);
+      expect(await pollResetPool(f.workerKey, f.owner, origin, "ats-profile", false)).toBeNull();
+      const claim = await pollResetPool(f.workerKey, f.owner, origin, "ats-profile", true);
+      expect(claim).toMatchObject({requestId:f.run,jobUrl:origin+"/acme/jobs/42",
+        browserPolicy:{kind:"ats_preparation",origin,portal:"greenhouse",jobUrl:origin+"/acme/jobs/42"}});
+      const recorded = await recordBrowserQueueResult(new Request("http://127.0.0.1/result", {headers:{
+        Authorization:"Bearer "+f.workerKey,"x-browser-worker-lease":claim!.leaseToken,
+      }}), f.run, {status:"prepared",reason:"final_review_ready"});
+      expect(recorded).toMatchObject({status:"prepared"});
+      expect((await db.client!.query("SELECT status,result->>'reason' AS reason FROM browser_worker_queue_jobs WHERE id=$1",[f.run])).rows[0])
+        .toEqual({status:"prepared",reason:"final_review_ready"});
+      expect((await db.client!.query("SELECT count(*)::int AS count FROM browser_worker_submission_attempts WHERE application_id=$1",[f.ticket])).rows[0].count)
+        .toBe(0);
+    } finally {
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED",undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",undefined);
+    }
+  });
+
+  it("S19 accepts an aggregator destination, routes the ticket, and stops at worker Review", async () => {
+    const origin = "https://job-boards.greenhouse.io";
+    const sourceUrl = "https://hiring.cafe/jobs/123";
+    const destinationUrl = origin + "/acme/jobs/123";
+    const owner = randomUUID(), posting = randomUUID(), ticket = randomUUID(), pc = randomUUID();
+    const version = randomUUID(), exportId = randomUUID(), targetJob = randomUUID(), suggestion = randomUUID(), agentRun = randomUUID();
+    const workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+    const profileVersion = "s19-destination-profile";
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal: "greenhouse", origin }]));
+    try {
+      await db.client!.query("INSERT INTO candidates VALUES($1,'active','applying','S19 synthetic candidate')", [owner]);
+      await db.client!.query(`INSERT INTO jobs(id,company,title,apply_url,source_url,is_active,company_website)
+        VALUES($1,'S19 synthetic employer','Engineer',$2,$2,true,'https://acme.example')`, [posting, sourceUrl]);
+      await db.client!.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
+          tailored_resume_version_id,ae_reviewed_at,ae_reviewed_by_user_id,assigned_to_user_id)
+        VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',$4,now(),$5,$5)`,
+      [ticket, owner, posting, version, actor]);
+      await db.client!.query("INSERT INTO target_jobs VALUES($1,$2,$3)", [targetJob, owner, posting]);
+      await db.client!.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",
+        [version, owner, ticket, posting, targetJob]);
+      await db.client!.query(`INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'s19.pdf',now(),now())`,
+        [exportId, ticket, version, "d".repeat(64)]);
+      await db.client!.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
+          advertised_candidate_ids,browser_submission_origins,ats_preparation_origins)
+        VALUES($1,'S19 synthetic PC',$2,$3,ARRAY[$4::uuid],ARRAY[]::text[],ARRAY[$5::text])`,
+      [pc, createHash("sha256").update(workerKey).digest("hex"), actor, owner, origin]);
+      await db.client!.query(`INSERT INTO ai_apply_agent_runs(id,automation_id,application_id,candidate_id,mode,prompt_version,outcome)
+        VALUES($1,'ai_apply_destination_resolver',$2,$3,'suggest','destination-resolver-v1','ok')`, [agentRun, ticket, owner]);
+      await db.client!.query(`INSERT INTO ai_apply_agent_suggestions(id,run_id,automation_id,application_id,candidate_id,kind,payload,evidence)
+        VALUES($1,$2,'ai_apply_destination_resolver',$3,$4,'destination_resolution',
+          $5::jsonb,'{"method":"anchor"}'::jsonb)`, [suggestion, agentRun, ticket, owner,
+        JSON.stringify({ resolvedUrl: destinationUrl, host: "job-boards.greenhouse.io", atsFamily: "greenhouse", method: "anchor", confidence: 1 })]);
+
+      const accepted = await applyAiApplyDestinationSuggestionForViewer({ suggestionId: suggestion, viewerId: actor, canManage: false });
+      expect(accepted).toEqual({ applicationId: ticket, destinationUrl });
+      const route = await routeAiApplyTicket(ticket, actor, `destination:${suggestion}`);
+      expect(route).toMatchObject({ status: "queued", reason: null });
+      const claim = await pollResetPool(workerKey, owner, origin, profileVersion, true);
+      expect(claim).toMatchObject({ requestId: route.requestId, jobUrl: destinationUrl,
+        browserPolicy: { kind: "ats_preparation", origin, portal: "greenhouse", jobUrl: destinationUrl } });
+      const prepared = await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + workerKey, "x-browser-worker-lease": claim!.leaseToken,
+      } }), claim!.requestId, { status: "prepared", reason: "final_review_ready" });
+      expect(prepared).toMatchObject({ status: "prepared" });
+      expect((await db.client!.query("SELECT status,result->>'reason' AS reason,job_url FROM browser_worker_queue_jobs WHERE id=$1", [route.requestId])).rows[0])
+        .toEqual({ status: "prepared", reason: "final_review_ready", job_url: destinationUrl });
+      expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_submission_attempts WHERE application_id=$1", [ticket])).rows[0].n)
+        .toBe(0);
+    } finally {
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", undefined);
+    }
+  });
+
+  const questionLoopOrigin = "https://job-boards.greenhouse.io";
+  const questionLoopQuestion = "Can you work weekends?";
+  type QuestionLoopFixture = Awaited<ReturnType<typeof resetFixture>>;
+  const questionLoopRequest = (f: QuestionLoopFixture, leaseToken?: string) => new Request("http://127.0.0.1/question-loop", {
+    headers: { Authorization: "Bearer " + f.workerKey, ...(leaseToken ? { "x-browser-worker-lease": leaseToken } : {}) },
+  });
+  const questionLoopInput = (f: QuestionLoopFixture) => ({
+    profiles: [{ candidateId: f.owner, profileRef: f.owner, profileVersion: "question-loop-profile" }],
+    browserSubmissionOrigins: [], atsPreparationOrigins: [questionLoopOrigin], atsPreparationOnly: true,
+  });
+  const reportQuestionLoop = (f: QuestionLoopFixture, claim: NonNullable<Awaited<ReturnType<typeof pollResetPool>>>) =>
+    recordBrowserQueueResult(questionLoopRequest(f, claim.leaseToken), claim.requestId, {
+      status: "needs_human", reason: "missing_required_answers", missingQuestions: [questionLoopQuestion],
+    });
+  const questionLoopPoll = (f: QuestionLoopFixture) => claimBrowserQueueJob(questionLoopRequest(f), questionLoopInput(f));
+  const questionLoopState = async (tickets: string[]) => (await db.client!.query(`SELECT id,application_stage,ae_stage,applied_at,ae_applied_at,
+    (SELECT count(*)::int FROM browser_worker_submission_attempts t WHERE t.application_id=a.id) AS submissions
+    FROM applications a WHERE id=ANY($1::uuid[]) ORDER BY id`, [tickets])).rows;
+  async function withQuestionLoopAts(run: (fixtures: QuestionLoopFixture[]) => Promise<void>) {
+    const fixtures: QuestionLoopFixture[] = [];
+    const unrelated = async () => (await db.client!.query(`SELECT to_jsonb(a) AS application,
+      (SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY q.id),'[]'::jsonb) FROM browser_worker_queue_jobs q WHERE q.application_id=a.id) AS runs
+      FROM applications a WHERE a.id=$1`, [app])).rows;
+    const untouched = await unrelated();
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal: "greenhouse", origin: questionLoopOrigin }]));
+    try { await run(fixtures); expect(await unrelated()).toEqual(untouched); }
+    finally {
+      // These scenarios must not become input to the later shared bulk-reset fixtures.
+      for (const f of fixtures) {
+        await db.client!.query("DELETE FROM applications WHERE id=$1", [f.ticket]);
+        await db.client!.query("DELETE FROM notifications WHERE entity_id=$1", [f.ticket]);
+        await db.client!.query("DELETE FROM application_resume_exports WHERE application_id=$1", [f.ticket]);
+        await db.client!.query("DELETE FROM application_resume_versions WHERE id=$1", [f.version]);
+        await db.client!.query("DELETE FROM target_jobs WHERE id=$1", [f.lane]);
+        await db.client!.query("DELETE FROM jobs WHERE id=$1", [f.posting]);
+      }
+      for (const f of fixtures) {
+        await db.client!.query("DELETE FROM browser_worker_queue_workers WHERE id=$1", [f.pc]);
+        await db.client!.query("DELETE FROM candidates WHERE id=$1", [f.owner]);
+      }
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", undefined);
+    }
+  }
+  const seedQuestionLoopAnswer = (f: QuestionLoopFixture, reviewedAt: string) => db.client!.query(`INSERT INTO candidate_application_facts
+    (candidate_id,section,question,question_key,value_kind,disposition,answer_value,source_kind,source_ref,
+      created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
+    VALUES($1,'Screening',$2,$3,'boolean','known','true'::jsonb,'document','synthetic-question-loop',$4,'approved',$4,$5::timestamptz)`,
+  [f.owner, questionLoopQuestion, applicationQuestionKey(questionLoopQuestion), actor, reviewedAt]);
+
+  it.each([
+    ["older than", -1000],
+    ["equal to", 0],
+  ])("EC-62 refuses an approved answer %s the stop report without a fresh request or lease", async (_relation, offsetMs) => {
+    await withQuestionLoopAts(async fixtures => {
+      const f = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/62", true);
+      fixtures.push(f);
+      const claim = (await questionLoopPoll(f))!;
+      expect(await reportQuestionLoop(f, claim)).toMatchObject({ duplicate: false });
+      // Approved historical facts are deliberately seeded before/equal to the later worker report.
+      // PostgreSQL text preserves microseconds, so the equality case is exactly equal, not Date-truncated.
+      const reviewedAt = (await db.client!.query(`SELECT (completed_at+$2::integer*interval '1 millisecond')::text AS at
+        FROM browser_worker_queue_jobs WHERE id=$1`, [f.run, offsetMs])).rows[0].at;
+      await seedQuestionLoopAnswer(f, reviewedAt);
+      expect((await db.client!.query(`SELECT f.reviewed_at=q.completed_at AS equal,f.reviewed_at<q.completed_at AS older
+        FROM candidate_application_facts f JOIN browser_worker_queue_jobs q ON q.candidate_id=f.candidate_id WHERE q.id=$1`, [f.run])).rows)
+        .toEqual([{ equal: offsetMs === 0, older: offsetMs < 0 }]);
+      const original = await f.oldRun(), state = await questionLoopState([f.ticket]);
+      expect(await getApprovedApplicationAnswers(f.owner, f.posting, [questionLoopQuestion]))
+        .toMatchObject({ answers: { [questionLoopQuestion]: "Yes" } });
+      expect(await resumeAnsweredAiRuns(f.owner, f.pc, undefined, [questionLoopOrigin])).toBe(false);
+      expect(await recoverForPollingPc(questionLoopRequest(f), questionLoopInput(f))).toBe(false);
+      expect(await questionLoopPoll(f)).toBeNull();
+      expect(await f.oldRun()).toEqual(original);
+      expect((await db.client!.query("SELECT id,status FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows)
+        .toEqual([{ id: f.run, status: "needs_human" }]);
+      expect(await questionLoopState([f.ticket])).toEqual(state);
+      expect(state[0]).toMatchObject({ application_stage: "ready_for_application", ae_stage: "ready_for_application", submissions: 0 });
+    });
+  });
+
+  it("EC-62 resumes once after a strictly newer canonical approval and returns its approved answer on the fresh lease", async () => {
+    await withQuestionLoopAts(async fixtures => {
+      const f = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/620", true);
+      fixtures.push(f);
+      const stopped = (await questionLoopPoll(f))!;
+      await reportQuestionLoop(f, stopped);
+      const original = await f.oldRun(), state = await questionLoopState([f.ticket]);
+      expect(await recoverForPollingPc(questionLoopRequest(f), questionLoopInput(f))).toBe(false);
+      // This calls the real approval service and its real afterAiAnswerApproval recovery, not a callback mock.
+      expect(await approveAiTicketAnswer(f.ticket, actor, { question: questionLoopQuestion, valueType: "boolean", answer: true }))
+        .toEqual({ approved: true });
+      const facts = await listCandidateApplicationFacts(f.owner);
+      expect(facts).toHaveLength(1);
+      expect((await db.client!.query(`SELECT f.reviewed_at>q.completed_at AS newer FROM candidate_application_facts f,
+        browser_worker_queue_jobs q WHERE f.id=$1 AND q.id=$2`, [facts[0].id, f.run])).rows).toEqual([{ newer: true }]);
+      const queued = (await db.client!.query("SELECT id,status,worker_id,attempt FROM browser_worker_queue_jobs WHERE application_id=$1 AND id<>$2", [f.ticket, f.run])).rows;
+      expect(queued).toEqual([{ id: expect.any(String), status: "queued", worker_id: f.pc, attempt: 0 }]);
+      expect(await resumeAnsweredAiRuns(f.owner, f.pc, undefined, [questionLoopOrigin])).toBe(false);
+      const fresh = (await questionLoopPoll(f))!;
+      expect(fresh).toMatchObject({ requestId: queued[0].id, manifest: { applicationId: f.ticket, candidateId: f.owner } });
+      expect(fresh.requestId).not.toBe(f.run);
+      expect(fresh.leaseToken).not.toBe(stopped.leaseToken);
+      expect(await getBrowserQueueFacts(questionLoopRequest(f, fresh.leaseToken), fresh.requestId)).toMatchObject({
+        answers: { [questionLoopQuestion]: "Yes" }, evidence: { [questionLoopQuestion]: { factId: facts[0].id, revision: 1 } },
+      });
+      expect(await questionLoopPoll(f)).toBeNull();
+      expect(await f.oldRun()).toEqual(original);
+      expect(await questionLoopState([f.ticket])).toEqual(state);
+      expect(state[0]).toMatchObject({ application_stage: "ready_for_application", ae_stage: "ready_for_application", submissions: 0 });
+    });
+  });
+
+  it("EC-63 recovers the oldest report before insertion order and queues only one held run per worker-scoped request", async () => {
+    await withQuestionLoopAts(async fixtures => {
+      const insertedFirst = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/631", true);
+      fixtures.push(insertedFirst);
+      // Keep the first inserted run queued until after the second run reports its stop.
+      await db.client!.query("UPDATE browser_worker_queue_jobs SET pickup_after=now()+interval '1 day' WHERE id=$1", [insertedFirst.run]);
+      const oldestReport = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/632", true, insertedFirst);
+      fixtures.push(oldestReport);
+      // Both held runs belong to the same registered candidate/PC, with distinct job/PDF bindings.
+      const olderClaim = (await questionLoopPoll(insertedFirst))!;
+      expect(olderClaim.requestId).toBe(oldestReport.run);
+      await reportQuestionLoop(insertedFirst, olderClaim);
+      await db.client!.query("UPDATE browser_worker_queue_jobs SET pickup_after=now() WHERE id=$1", [insertedFirst.run]);
+      const laterClaim = (await questionLoopPoll(insertedFirst))!;
+      expect(laterClaim.requestId).toBe(insertedFirst.run);
+      await reportQuestionLoop(insertedFirst, laterClaim);
+      expect((await db.client!.query(`SELECT first.created_at<oldest.created_at AS inserted_first,
+        oldest.completed_at<first.completed_at AS reported_first FROM browser_worker_queue_jobs first,
+        browser_worker_queue_jobs oldest WHERE first.id=$1 AND oldest.id=$2`, [insertedFirst.run, oldestReport.run])).rows)
+        .toEqual([{ inserted_first: true, reported_first: true }]);
+      const reviewedAt = (await db.client!.query("SELECT (completed_at+interval '1 second')::text AS at FROM browser_worker_queue_jobs WHERE id=$1", [insertedFirst.run])).rows[0].at;
+      await seedQuestionLoopAnswer(insertedFirst, reviewedAt);
+      const originalFirst = await insertedFirst.oldRun(), originalOldest = await oldestReport.oldRun();
+      const ticketIds = fixtures.map(f => f.ticket), oldIds = fixtures.map(f => f.run);
+      const state = await questionLoopState(ticketIds);
+      const freshRuns = async () => (await db.client!.query(`SELECT id,application_id,status FROM browser_worker_queue_jobs
+        WHERE application_id=ANY($1::uuid[]) AND id<>ALL($2::uuid[]) ORDER BY created_at,id`, [ticketIds, oldIds])).rows;
+      expect(await recoverForPollingPc(questionLoopRequest(insertedFirst), questionLoopInput(insertedFirst))).toBe(true);
+      expect(await freshRuns()).toEqual([{ id: expect.any(String), application_id: oldestReport.ticket, status: "queued" }]);
+      expect(await insertedFirst.oldRun()).toEqual(originalFirst);
+      expect(await oldestReport.oldRun()).toEqual(originalOldest);
+      const firstLease = (await questionLoopPoll(insertedFirst))!;
+      expect(firstLease.manifest).toMatchObject({ applicationId: oldestReport.ticket, candidateId: insertedFirst.owner });
+      expect(await questionLoopPoll(insertedFirst)).toBeNull();
+      expect((await freshRuns()).filter(run => run.status === "leased")).toHaveLength(1);
+      // The terminal report frees the PC; a later recovery request can now queue the other held job.
+      await recordBrowserQueueResult(questionLoopRequest(insertedFirst, firstLease.leaseToken), firstLease.requestId,
+        { status: "needs_human", reason: "unsupported_portal_step" });
+      expect(await recoverForPollingPc(questionLoopRequest(insertedFirst), questionLoopInput(insertedFirst))).toBe(true);
+      expect((await freshRuns()).map(run => ({ application_id: run.application_id, status: run.status })))
+        .toEqual([{ application_id: oldestReport.ticket, status: "needs_human" }, { application_id: insertedFirst.ticket, status: "queued" }]);
+      const secondLease = (await questionLoopPoll(insertedFirst))!;
+      expect(secondLease.manifest).toMatchObject({ applicationId: insertedFirst.ticket, candidateId: insertedFirst.owner });
+      expect(secondLease.requestId).not.toBe(firstLease.requestId);
+      expect(await getBrowserQueueFacts(questionLoopRequest(insertedFirst, secondLease.leaseToken), secondLease.requestId))
+        .toMatchObject({ answers: { [questionLoopQuestion]: "Yes" } });
+      expect(await insertedFirst.oldRun()).toEqual(originalFirst);
+      expect(await oldestReport.oldRun()).toEqual(originalOldest);
+      expect(await questionLoopState(ticketIds)).toEqual(state);
+      expect(state.every(row => row.application_stage === "ready_for_application" && row.ae_stage === "ready_for_application" && row.submissions === 0)).toBe(true);
+    });
+  });
+
+  it("clears a reset ticket’s current questions while retaining old reports and accepting a new report", async () => {
+    const f = await resetFixture("missing_required_answers", false);
+    const oldQuestion = "Can you work weekends?";
+    const nextQuestion = "Can you work holidays?";
+    const reportQuestions = (claim: NonNullable<Awaited<ReturnType<typeof pollResetPool>>>, question: string) =>
+      recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim.leaseToken,
+      } }), claim.requestId, { status: "needs_human", reason: "missing_required_answers", missingQuestions: [question] });
+    await reportQuestions((await pollResetPool(f.workerKey, f.owner))!, oldQuestion);
+    const oldRun = await f.oldRun();
+    const profileQuestions = async () => (await listMissingApplicationQuestions(f.owner, {}, [])).map(q => q.question);
+    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [oldQuestion], questionIndices: [0], runId: f.run });
+    expect(await profileQuestions()).toEqual([oldQuestion]);
+
+    await resetAiApplyActivity(f.ticket, actor, await f.expected());
+    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: null, questions: [] });
+    expect(await profileQuestions()).toEqual([]);
+    await expect(approveAiTicketAnswer(f.ticket, actor, { question: oldQuestion, valueType: "boolean", answer: true })).rejects.toMatchObject({ status: 409 });
+
+    const next = await pollResetPool(f.workerKey, f.owner);
+    expect(next!.requestId).not.toBe(f.run);
+    await reportQuestions(next!, nextQuestion);
+    expect(await getAiTicketQuestions(f.ticket)).toEqual({ candidateId: f.owner, questions: [nextQuestion], questionIndices: [0], runId: next!.requestId });
+    expect(await profileQuestions()).toEqual([nextQuestion]);
+    expect(await f.oldRun()).toEqual(oldRun);
+  });
+
+  it("binds a staff-approved option to the latest offered choices and revises the candidate-wide Location fact", async () => {
+    const f = await resetFixture("missing_verified_contact", false);
+    const client = db.client!;
+    const existing = randomUUID();
+    await client.query(`INSERT INTO candidate_application_facts(id,candidate_id,section,question,question_key,value_kind,
+      disposition,answer_value,source_kind,source_ref,created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
+      VALUES($1,$2,'Contact','Location','location','text','known','"City A, Region"'::jsonb,
+        'document','fixture-existing-location',$3,'approved',$3,now()-interval '1 hour')`, [existing, f.owner, actor]);
+    const question = "Location (city)";
+    const report = { question, choices: ["City A, Region", "City B, Region"], ambiguousChoices: ["City A, Region"] };
+    const claim = (await pollResetPool(f.workerKey, f.owner))!;
+    expect(claim.missingQuestionChoicesVersion).toBe(1);
+    await client.query("INSERT INTO candidate_application_team(candidate_id,user_id,assignment_role) VALUES($1,$2,'manager')", [f.owner, actor]);
+    await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+      Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim.leaseToken,
+    } }), claim.requestId, {
+      status: "needs_human", reason: "missing_verified_contact", missingQuestions: [question], missingQuestionChoices: [report],
+    });
+    const readFacts = () => listCandidateApplicationFacts(f.owner);
+    const ticket = () => getAiTicketQuestions(f.ticket);
+    expect(await ticket()).toEqual({ candidateId: f.owner, questions: [question], questionIndices: [0], runId: f.run, missingQuestionChoices: [report] });
+    expect(await listMissingApplicationQuestions(f.owner, {}, await readFacts())).toMatchObject([{
+      applicationId: f.ticket, runId: f.run, jobId: f.posting, question, choices: report.choices, ambiguousChoices: report.ambiguousChoices,
+    }]);
+    const answerLink = aiApplyAnswerHref(f.owner, f.ticket, question);
+    const { rows: [notice] } = await client.query("SELECT id,read_at,body FROM notifications WHERE user_id=$1 AND link=$2", [actor, answerLink]);
+    expect(notice).toMatchObject({ read_at: null, body: expect.stringContaining(question) });
+    const select = (answer: string, runId?: string, valueType = "option") => approveAiTicketAnswer(f.ticket, actor, {
+      question, valueType, answer, ...(runId ? { runId } : {}),
+    });
+    await expect(select("City B, Region")).rejects.toMatchObject({ status: 409 });
+    await expect(select("City B, Region", randomUUID())).rejects.toMatchObject({ status: 409 });
+    await expect(select("City A, Region", f.run)).rejects.toMatchObject({ status: 400 });
+    await expect(select("Unoffered city", f.run)).rejects.toMatchObject({ status: 400 });
+    await expect(select("City B, Region", f.run, "text")).rejects.toMatchObject({ status: 400 });
+    expect(await readFacts()).toMatchObject([{ id: existing, revision: 1, section: "Contact", valueKind: "text", value: "City A, Region" }]);
+    expect((await client.query("SELECT read_at,link FROM notifications WHERE id=$1", [notice.id])).rows).toEqual([{ read_at: null, link: answerLink }]);
+    expect(await select("  CITY B, Region  ", f.run)).toEqual({ approved: true });
+    expect(await readFacts()).toMatchObject([{ id: existing, revision: 2, section: "Contact", question: "Location", valueKind: "option", value: "City B, Region", jobId: null }]);
+    expect(await getApprovedApplicationAnswers(f.owner, randomUUID(), [question])).toMatchObject({
+      answers: { [question]: "City B, Region" }, evidence: { [question]: { factId: existing, revision: 2 } },
+    });
+    expect(await listMissingApplicationQuestions(f.owner, {}, await readFacts())).toEqual([]);
+    expect((await client.query("SELECT read_at FROM notifications WHERE id=$1", [notice.id])).rows[0].read_at).not.toBeNull();
+    const {rows: [state]} = await client.query(`SELECT application_stage,ae_stage,applied_at,ae_applied_at,
+      (SELECT count(*)::int FROM browser_worker_submission_attempts WHERE application_id=a.id) AS submissions
+      FROM applications a WHERE a.id=$1`, [f.ticket]);
+    expect(state).toEqual({ application_stage: "ready_for_application", ae_stage: "ready_for_application", applied_at: null, ae_applied_at: null, submissions: 0 });
+  });
+
+  it("stores a first approved location choice in Contact", async () => {
+    const f = await resetFixture("missing_verified_contact", false);
+    const claim = (await pollResetPool(f.workerKey, f.owner))!;
+    const question = "Location (city)";
+    const answer = "City A, Region";
+    await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+      Authorization: "Bearer " + f.workerKey, "x-browser-worker-lease": claim.leaseToken,
+    } }), claim.requestId, {
+      status: "needs_human", reason: "missing_verified_contact", missingQuestions: [question], missingQuestionChoices: [{ question, choices: [answer] }],
+    });
+    expect(await approveAiTicketAnswer(f.ticket, actor, { question, valueType: "option", answer, runId: f.run })).toEqual({ approved: true });
+    expect(await listCandidateApplicationFacts(f.owner)).toMatchObject([{
+      revision: 1, question, section: "Contact", valueKind: "option", value: answer, jobId: null,
+    }]);
+  });
+
+  it("automatically claims a reviewed PDF-blocked ticket when the selected approved export arrives", async () => {
+    const client = db.client!;
+    const [owner, posting, ticket, pc, version, targetJob, exportId] = Array.from({ length: 7 }, () => randomUUID());
+    const workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+    const digest = "a".repeat(64);
+    await client.query("INSERT INTO candidates VALUES($1,'active','applying','PDF recovery candidate')", [owner]);
+    await client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'PDF recovery company','Engineer','https://www.linkedin.com/jobs/view/81234595/',null,true)", [posting]);
+    await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
+      ae_reviewed_at,ae_reviewed_by_user_id,reviewed_by_user_id,tailored_resume_version_id)
+      VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',now()-interval '1 hour',$4,$4,$5)`,
+    [ticket, owner, posting, actor, version]);
+    await client.query("INSERT INTO target_jobs VALUES($1,$2,$3)", [targetJob, owner, posting]);
+    await client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')", [version, owner, ticket, posting, targetJob]);
+    await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by)
+      VALUES($1,'PDF recovery PC',$2,$3)`, [pc, createHash("sha256").update(workerKey).digest("hex"), actor]);
+    const snapshot = async () => (await client.query(`SELECT application_stage,ae_stage,status,review_status,ae_reviewed_at,
+      ae_reviewed_by_user_id,reviewed_by_user_id,applied_at,ae_applied_at,tailored_resume_version_id
+      FROM applications WHERE id=$1`, [ticket])).rows[0];
+    const original = await snapshot();
+
+    expect(await pollResetPool(workerKey, owner)).toBeNull();
+    expect((await read(ticket)).details).toMatchObject({ status: "routing_blocked", requestId: null, reason: "approved_pdf_unavailable" });
+    expect(await snapshot()).toEqual(original);
+    await client.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'approved.pdf',now(),now())",
+      [exportId, ticket, version, digest]);
+
+    const claim = await pollResetPool(workerKey, owner);
+    expect(claim).toMatchObject({ manifest: { applicationId: ticket } });
+    expect((await client.query(`SELECT worker_id,requested_by,export_id,resume_version_id,content_sha256,status FROM browser_worker_queue_jobs
+      WHERE application_id=$1`, [ticket])).rows).toEqual([{
+      worker_id: pc, requested_by: actor, export_id: exportId, resume_version_id: version, content_sha256: digest, status: "leased",
+    }]);
+    expect(await snapshot()).toEqual(original);
+    expect((await client.query("SELECT status FROM browser_worker_submission_attempts WHERE application_id=$1", [ticket])).rows).toEqual([]);
+  });
+
+  it("bulk resets stopped assigned activity across the original snapshot while leaving blocked or submitted work alone", async () => {
+    const client = db.client!;
+    const stopped = [];
+    for (let index = 0; index < 27; index++) stopped.push(await resetFixture("unsupported_open_control", false));
+    stopped.sort((a, b) => a.ticket.localeCompare(b.ticket));
+    const [noPdf] = stopped;
+    const later = stopped[stopped.length - 1];
+    for (const row of stopped.slice(0, -1)) await row.finish();
+    const active = await resetFixture("unused", false);
+    const applied = await resetFixture();
+    const unassigned = await resetFixture();
+    const uncertain = await resetFixture();
+    const outsidePilot = await resetFixture();
+    await client.query("UPDATE application_resume_exports SET file_size_bytes=0 WHERE id=$1", [noPdf.exportId]);
+    await client.query("UPDATE applications SET ae_applied_at=now() WHERE id=$1", [applied.ticket]);
+    await client.query(`INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at)
+      VALUES($1,$2,'unsupported_platform',clock_timestamp()+interval '1 second')`, [unassigned.ticket, actor]);
+    await client.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,facts_digest,expires_at,status)
+      VALUES($1,$2,'fixture','fixture',repeat('a',64),now()+interval '5 minutes','submission_unknown')`, [uncertain.run, uncertain.ticket]);
+
+    const candidates = [...stopped, active, applied, unassigned, uncertain];
+    vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
+    vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", candidates.map(row => row.owner).join(","));
+    vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", candidates.map(row => row.ticket).join(","));
+    try {
+      const protectedRuns = [noPdf, active, applied, unassigned, uncertain, outsidePilot].map(row => row.run);
+      const snapshot = async () => (await client.query(`SELECT to_jsonb(q) AS row
+        FROM browser_worker_queue_jobs q WHERE q.id=ANY($1::uuid[]) ORDER BY q.id`, [protectedRuns])).rows;
+      const originals = await snapshot();
+      const filters = parseAiApplyQueueFilters(new URLSearchParams({
+        source: "linkedin", action: "needs_attention", timeline: "24h", search: "Reset employer",
+      }));
+      const first = await resetAllAiApplyActivities(actor, null, null, filters);
+      expect(first).toMatchObject({ resetCount: 24, skippedCount: 1, failedCount: 0, nextCursor: expect.any(String),
+        skippedReasons: { approved_pdf_unavailable: 1 } });
+      await expect(resetAllAiApplyActivities(actor, first.nextCursor, "ai_apply_attention", filters)).rejects.toMatchObject({ status: 400 });
+      await expect(resetAllAiApplyActivities(actor, first.nextCursor, null, { ...filters, search: "" })).rejects.toMatchObject({ status: 400 });
+      await expect(resetAllAiApplyActivities(actor, first.nextCursor, null, { ...filters, candidateId: later.owner })).rejects.toMatchObject({ status: 400 });
+      await expect(resetAllAiApplyActivities(randomUUID(), first.nextCursor, null, filters)).rejects.toMatchObject({ status: 400 });
+      await later.finish();
+      const lateRun = await later.oldRun();
+      expect(await resetAllAiApplyActivities(actor, first.nextCursor, null, filters)).toEqual({ resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {} });
+      expect(await snapshot()).toEqual(originals);
+      expect(await later.oldRun()).toEqual(lateRun);
+      expect((await client.query(`SELECT application_id AS id FROM browser_worker_queue_routing_events
+        WHERE reason='staff_reset_waiting_worker' AND application_id=ANY($1::uuid[])`,
+      [[...stopped, active, applied, unassigned, uncertain, outsidePilot].map(row => row.ticket)])).rows.map(row => row.id).sort())
+        .toEqual(stopped.slice(1, -1).map(row => row.ticket).sort());
+      expect(await resetAllAiApplyActivities(actor, first.nextCursor, null, filters)).toEqual({ resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {} });
+      await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [stopped[25].ticket]);
+      expect(await resetAllAiApplyActivities(actor, first.nextCursor, null, filters)).toEqual({ resetCount: 0, skippedCount: 1, failedCount: 0, nextCursor: null,
+        skippedReasons: { staff_handoff_changed: 1 } });
+      await expect(resetAllAiApplyActivities(actor, "invalid")).rejects.toMatchObject({ status: 400 });
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT", "all");
+    }
+  });
+
+  it("bulk resets only tickets matching the current source, timeline, action and search", async () => {
+    const client = db.client!;
+    const tickets = [];
+    for (let index = 0; index < 5; index++) tickets.push(await resetFixture("unsupported_open_control", false));
+    const [match, aged, otherSource, , anotherAction] = tickets;
+    const ids = tickets.map(row => row.ticket);
+    await client.query("UPDATE jobs SET title='Filtered specialist' WHERE id=ANY($1::uuid[])", [tickets.slice(0, 3).map(row => row.posting)]);
+    await client.query("UPDATE jobs SET title='Filtered specialist' WHERE id=$1", [anotherAction.posting]);
+    await client.query("UPDATE jobs SET source_url='https://www.indeed.com/viewjob?jk=1' WHERE id=$1", [otherSource.posting]);
+    await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,
+      completed_at=CASE WHEN id=$2 THEN now()-interval '8 days' ELSE clock_timestamp() END,
+      result=jsonb_build_object('status','needs_human','reason','unsupported_open_control','missingQuestions',
+        CASE WHEN id=$3 THEN '[]'::jsonb ELSE '["Availability"]'::jsonb END),result_hash=repeat('d',64)
+      WHERE id=ANY($1::uuid[])`, [tickets.map(row => row.run), aged.run, anotherAction.run]);
+    vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
+    vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", tickets.map(row => row.owner).join(","));
+    vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", ids.join(","));
+    try {
+      const filters = parseAiApplyQueueFilters(new URLSearchParams({ source: "linkedin", action: "needs_answers", timeline: "7d", search: "Filtered specialist" }));
+      expect(await resetAllAiApplyActivities(actor, null, "ai_apply_attention", filters)).toEqual({
+        resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {},
+      });
+      expect((await client.query(`SELECT application_id FROM browser_worker_queue_handoffs
+        WHERE application_id=ANY($1::uuid[]) AND reason='staff_reset_waiting_worker'`, [ids])).rows)
+        .toEqual([{ application_id: match.ticket }]);
+      expect((await getAiApplyRun(match.run))?.jobs).toMatchObject({
+        source: "linkedin", source_url: null, apply_url: "https://www.linkedin.com/jobs/view/12345/",
+      });
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT", "all");
+    }
+  });
+
+  it("keeps bulk resets inside the selected candidate even when both tickets have the same status and source", async () => {
+    const selected = await resetFixture();
+    const different = await resetFixture();
+    const previousRun = await different.oldRun();
+    const filters = parseAiApplyQueueFilters(new URLSearchParams({
+      candidateId: selected.owner, source: "linkedin",
+    }));
+    expect(await resetAllAiApplyActivities(actor, null, "ai_apply_attention", filters)).toEqual({
+      resetCount: 1, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {},
+    });
+    expect((await read(selected.ticket)).details).toMatchObject({ reason: "staff_reset_waiting_worker" });
+    expect((await read(different.ticket)).details).toMatchObject({ requestId: different.run, status: "needs_human" });
+    expect(await different.oldRun()).toEqual(previousRun);
+  });
+
+  it("scopes bulk resets to the selected tab and rechecks the exact Easy Apply posting", async () => {
+    const client = db.client!;
+    const native = await resetFixture(), mismatched = await resetFixture(), missingPdf = await resetFixture();
+    const manual = await resetFixture(), active = await resetFixture("unused", false), uncertain = await resetFixture();
+    const tickets = [native, mismatched, missingPdf, manual, active, uncertain];
+    const routingBlock = async (id: string, reason: string) => client.query(`WITH held AS (
+      INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at)
+      VALUES($1,$2,$3,clock_timestamp()) RETURNING application_id,requested_by,reason,created_at
+      ) INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason,created_at)
+        SELECT application_id,requested_by,'scope-fixture',reason,created_at FROM held`, [id, actor, reason]);
+
+    for (const row of tickets) await client.query(`INSERT INTO job_easy_apply_checks(job_id,posting_key,mode,checked_by_user_id)
+      VALUES($1,$2,'native',$3)`, [row.posting, row === mismatched ? "linkedin:11111" : "linkedin:12345", actor]);
+    await client.query("UPDATE application_resume_exports SET file_size_bytes=0 WHERE id=$1", [missingPdf.exportId]);
+    await routingBlock(native.ticket, "candidate_profile_not_registered");
+    await routingBlock(mismatched.ticket, "candidate_profile_not_registered");
+    await routingBlock(missingPdf.ticket, "approved_pdf_unavailable");
+    await routingBlock(manual.ticket, "manual_takeover");
+    await client.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,facts_digest,expires_at,status)
+      VALUES($1,$2,'fixture','fixture',repeat('a',64),now()+interval '5 minutes','submission_unknown')`, [uncertain.run, uncertain.ticket]);
+
+    vi.stubEnv("EASY_APPLY_TAGS_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
+    vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", tickets.map(row => row.owner).join(","));
+    vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", tickets.map(row => row.ticket).join(","));
+    try {
+      const empty = { resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null, skippedReasons: {} };
+      expect(await resetAllAiApplyActivities(actor, null, "ai_apply")).toEqual(empty);
+      expect(await resetAllAiApplyActivities(actor, null, "ai_apply_history")).toEqual(empty);
+      expect(await resetAllAiApplyActivities(actor, null, "ai_apply_easy")).toEqual({
+        ...empty, resetCount: 1, skippedCount: 1, skippedReasons: { approved_pdf_unavailable: 1 },
+      });
+      expect((await read(native.ticket)).details).toMatchObject({ reason: "staff_reset_waiting_worker", status: "queued" });
+      expect((await read(mismatched.ticket)).details).toMatchObject({ reason: "candidate_profile_not_registered", status: "routing_blocked" });
+      expect(await resetAllAiApplyActivities(actor, null, "ai_apply_attention")).toEqual({
+        ...empty, resetCount: 1, skippedCount: 1, skippedReasons: { approved_pdf_unavailable: 1 },
+      });
+      expect((await read(mismatched.ticket)).details).toMatchObject({ reason: "staff_reset_waiting_worker", status: "queued" });
+      expect((await read(missingPdf.ticket)).details).toMatchObject({ reason: "approved_pdf_unavailable", status: "routing_blocked" });
+      expect((await read(manual.ticket)).details).toMatchObject({ reason: "manual_takeover", status: "routing_blocked" });
+      expect((await read(active.ticket)).details).toMatchObject({ requestId: active.run, status: "queued" });
+      expect((await read(uncertain.ticket)).details).toMatchObject({ requestId: uncertain.run, status: "submitting" });
+      await expect(resetAllAiApplyActivities(actor, null, "all")).rejects.toMatchObject({ status: 400 });
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT", "all");
+      vi.stubEnv("EASY_APPLY_TAGS_ENABLED", undefined);
+    }
+  });
+
+  it.each(["unsupported_open_control","external_apply_icims"])(
+    "resets %s with a new request, the current PDF and current registered PC", async reason => {
+      const f = await resetFixture(reason);
+      const prior = await f.oldRun(), expected = await f.expected();
+      const version = randomUUID(), exportId = randomUUID(), pc = randomUUID();
+      const workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+      await db.client!.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')", [version,f.owner,f.ticket,f.posting,f.lane]);
+      await db.client!.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,75,'r2',null,'updated.pdf',clock_timestamp(),clock_timestamp())", [exportId,f.ticket,version,"e".repeat(64)]);
+      await db.client!.query("UPDATE applications SET tailored_resume_version_id=$2 WHERE id=$1", [f.ticket,version]);
+      await db.client!.query("UPDATE browser_worker_queue_workers SET revoked_at=now() WHERE id=$1", [f.pc]);
+      await db.client!.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,advertised_candidate_ids,browser_submission_origins)
+        VALUES($1,'Replacement PC',$2,$3,ARRAY[$4::uuid],ARRAY['https://www.linkedin.com'])`,
+      [pc,createHash("sha256").update(workerKey).digest("hex"),actor,f.owner]);
+      const reset = await resetAiApplyActivity(f.ticket,actor,expected,pc);
+      expect(reset).toMatchObject({status:"queued",reason:null});
+      expect(reset.requestId).not.toBe(f.run);
+      expect((await db.client!.query("SELECT status,attempt,worker_id,export_id,resume_version_id,content_sha256,byte_length FROM browser_worker_queue_jobs WHERE id=$1", [reset.requestId])).rows[0])
+        .toEqual({status:"queued",attempt:0,worker_id:pc,export_id:exportId,resume_version_id:version,content_sha256:"e".repeat(64),byte_length:75});
+      expect(await f.oldRun()).toEqual(prior);
+      expect(await resetAiApplyActivity(f.ticket,actor,expected,pc)).toEqual(reset);
+      expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n).toBe(2);
+      expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_routing_events WHERE application_id=$1 AND reason='staff_reset'", [f.ticket])).rows[0].n).toBe(1);
+      expect((await db.client!.query("SELECT application_stage,ae_stage,applied_at,ae_applied_at FROM applications WHERE id=$1", [f.ticket])).rows[0])
+        .toEqual({application_stage:"ready_for_application",ae_stage:"ready_for_application",applied_at:null,ae_applied_at:null});
+      const claim = await claimBrowserQueueJob(new Request("http://127.0.0.1/claims", {headers:{Authorization:"Bearer "+workerKey}}),
+        {profiles:[{candidateId:f.owner,profileRef:f.owner,profileVersion:"reset-profile"}],browserSubmissionOrigins:["https://www.linkedin.com"]});
+      expect(claim).toMatchObject({requestId:reset.requestId,manifest:{applicationId:f.ticket}});
+      expect((await db.client!.query("SELECT status,attempt FROM browser_worker_queue_jobs WHERE id=$1", [reset.requestId])).rows[0])
+        .toEqual({status:"leased",attempt:1});
+      expect(await f.oldRun()).toEqual(prior);
+    },
+  );
+
+  it("resets a manual takeover and permits normal answer recovery after the new run", async () => {
+    const f = await resetFixture();
+    expect(await completeAiApplyHandoff(f.run,actor,"take_over")).toMatchObject({status:"manual_takeover"});
+    const expected = await f.expected();
+    expect(await resetAiApplyActivity(f.ticket,actor,expected)).toMatchObject({status:"queued",requestId:null});
+    const picked = await pollResetPool(f.workerKey,f.owner);
+    expect(picked).toBeTruthy();
+    await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,completed_at=clock_timestamp(),
+      result='{"status":"needs_human","reason":"missing_required_answers","missingQuestions":["Work weekends?"]}'::jsonb,
+      result_hash=repeat('d',64) WHERE id=$1`, [picked!.requestId]);
+    expect(await approveAiTicketAnswer(f.ticket,actor,{question:"Work weekends?",valueType:"boolean",answer:true})).toEqual({approved:true});
+    const state = await read(f.ticket);
+    expect(state.details.status).toBe("queued");
+    expect(state.details.requestId).not.toBe(picked!.requestId);
+    expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_routing_events WHERE application_id=$1 AND reason='manual_takeover'", [f.ticket])).rows[0].n).toBe(1);
+    const claim = await claimBrowserQueueJob(new Request("http://127.0.0.1/claims", {headers:{Authorization:"Bearer "+f.workerKey}}),
+      {profiles:[{candidateId:f.owner,profileRef:f.owner,profileVersion:"reset-profile"}],browserSubmissionOrigins:["https://www.linkedin.com"]});
+    expect(claim).toMatchObject({requestId:state.details.requestId,manifest:{applicationId:f.ticket}});
+  });
+
+  it("compares raw timestamps for a legacy handoff without an event and refuses stale activity", async () => {
+    const f = await resetFixture();
+    await db.client!.query(`INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at)
+      VALUES($1,$2,'unsupported_platform',clock_timestamp())`, [f.ticket,actor]);
+    const expected = await f.expected();
+    expect(expected.runId).toBeNull();
+    await expect(resetAiApplyActivity(f.ticket,actor,{...expected,createdAt:"2001-01-01T00:00:00Z"})).rejects.toMatchObject({status:409});
+    await expect(resetAiApplyActivity(f.ticket,actor,{...expected,runId:randomUUID()})).rejects.toMatchObject({status:409});
+    expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n).toBe(1);
+    expect(await resetAiApplyActivity(f.ticket,actor,expected,f.pc)).toMatchObject({status:"queued"});
+  });
+
+  it.each(["queued","leased","prepared"])("refuses Reset during an active %s request", async status => {
+    const f = await resetFixture("unused",false);
+    if (status === "leased") {
+      await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='leased',attempt=1,profile_version='reset-test',
+        lease_token_hash=repeat('a',64),lease_expires_at=now()+interval '5 minutes' WHERE id=$1`, [f.run]);
+    }
+    if (status === "prepared") {
+      await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='prepared',attempt=1,completed_at=now(),lease_expires_at=now()+interval '5 minutes',
+        result='{"status":"prepared","reason":"final_review_ready"}',result_hash=repeat('d',64) WHERE id=$1`, [f.run]);
+    }
+    const before = await f.oldRun();
+    const blocked = await resetAiApplyActivity(f.ticket,actor,await f.expected());
+    expect(blocked).toMatchObject({status:"routing_blocked",reason:"existing_worker_request"});
+    expect(await f.oldRun()).toEqual(before);
+    expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n).toBe(1);
+  });
+
+  it.each(["submission_unknown","receipt_sync_pending","submitted"])("refuses Reset when delivery is %s", async status => {
+    const f = await resetFixture();
+    const confirmed = status !== "submission_unknown";
+    await db.client!.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,facts_digest,
+        expires_at,status,confirmed_at,external_reference,receipt)
+      VALUES($1,$2,'fixture','fixture',repeat('a',64),now()+interval '5 minutes',$3,
+        CASE WHEN $4 THEN now() END,CASE WHEN $4 THEN ($1::uuid)::text END,CASE WHEN $4 THEN '{}'::jsonb END)`, [f.run,f.ticket,status,confirmed]);
+    const before = await f.oldRun();
+    expect(await resetAiApplyActivity(f.ticket,actor,await f.expected())).toMatchObject({status:"routing_blocked",reason:"submission_already_reserved"});
+    expect(await f.oldRun()).toEqual(before);
+    expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n).toBe(1);
+  });
+
+  it.each(["queued","leased"])("resets an expired %s request only when its displayed snapshot matches", async status => {
+    const f = await resetFixture("unused",false);
+    if (status === "queued") {
+      await db.client!.query("UPDATE browser_worker_queue_jobs SET pickup_after=now()-interval '16 minutes' WHERE id=$1", [f.run]);
+    } else {
+      await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='leased',attempt=1,profile_version='reset-test',
+        lease_token_hash=repeat('a',64),lease_expires_at=now()-interval '1 minute' WHERE id=$1`, [f.run]);
+    }
+    const expected = await f.expected(), before = await f.oldRun();
+    expect((await read(f.ticket)).details.status).toBe("needs_human");
+    expect(await resetAiApplyActivity(f.ticket,actor,{...expected,runId:randomUUID()}))
+      .toMatchObject({status:"routing_blocked",reason:"existing_worker_request"});
+    expect(await f.oldRun()).toEqual(before);
+    const reset = await resetAiApplyActivity(f.ticket,actor,expected,f.pc);
+    expect(reset).toMatchObject({status:"queued",reason:null});
+    expect(reset.requestId).not.toBe(f.run);
+    expect((await f.oldRun()).result).toEqual({status:"failed",reason:status==="queued" ? "worker_pickup_timed_out" : "worker_lease_expired"});
+    expect((await db.client!.query("SELECT status,attempt FROM browser_worker_queue_jobs WHERE id=$1", [reset.requestId])).rows[0])
+      .toEqual({status:"queued",attempt:0});
+    expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_submission_attempts WHERE application_id=$1", [f.ticket])).rows[0].n).toBe(0);
+  });
+
+  it("refuses Reset of staff-applied tickets and records current unsupported routes without reviving the old run", async () => {
+    const applied = await resetFixture();
+    const originalSelection = await applied.expected();
+    expect(await resetAiApplyActivity(applied.ticket,actor,originalSelection,applied.pc)).toMatchObject({status:"queued"});
+    await db.client!.query("UPDATE applications SET application_stage='applied',ae_stage='applied',ae_applied_at=now() WHERE id=$1", [applied.ticket]);
+    expect(await resetAiApplyActivity(applied.ticket,actor,await applied.expected())).toMatchObject({status:"routing_blocked",reason:"ticket_not_ready"});
+    expect(await resetAiApplyActivity(applied.ticket,actor,originalSelection,applied.pc)).toMatchObject({status:"routing_blocked",reason:"ticket_not_ready"});
+    expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [applied.ticket])).rows[0].n).toBe(2);
+    const unsupported = await resetFixture();
+    const expected = await unsupported.expected(), original = await unsupported.oldRun();
+    await db.client!.query("UPDATE jobs SET apply_url='https://unsupported.example.org/apply' WHERE id=$1", [unsupported.posting]);
+    expect(await resetAiApplyActivity(unsupported.ticket,actor,expected)).toMatchObject({status:"routing_blocked",reason:"unsupported_platform",requestId:null});
+    expect(await unsupported.oldRun()).toEqual(original);
+    expect((await read(unsupported.ticket)).details).toMatchObject({status:"routing_blocked",reason:"unsupported_platform"});
+  });
+
+  it("queues Reset on the explicitly selected eligible PC when multiple PCs advertise the candidate", async () => {
+    const f = await resetFixture(), selectedPc = randomUUID();
+    await db.client!.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,advertised_candidate_ids,browser_submission_origins)
+      VALUES($1,'Selected PC',$2,$3,ARRAY[$4::uuid],ARRAY['https://www.linkedin.com'])`,
+    [selectedPc,createHash("sha256").update(randomUUID()).digest("hex"),actor,f.owner]);
+    expect((await listAiApplyCandidateWorkers(f.ticket)).workers.map(pc=>pc.id).sort()).toEqual([f.pc,selectedPc].sort());
+    const expected = await f.expected();
+    const reset = await resetAiApplyActivity(f.ticket,actor,expected,selectedPc);
+    expect(reset).toMatchObject({status:"queued",reason:null});
+    expect((await db.client!.query("SELECT worker_id,attempt FROM browser_worker_queue_jobs WHERE id=$1", [reset.requestId])).rows[0])
+      .toEqual({worker_id:selectedPc,attempt:0});
+    expect(await resetAiApplyActivity(f.ticket,actor,expected,selectedPc)).toEqual(reset);
+    expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n).toBe(2);
+  });
+
+  it.each(["revoked","unadvertised"])("rejects a %s selected PC without falling back to another candidate worker", async condition => {
+    const f = await resetFixture(), selectedPc = randomUUID();
+    await db.client!.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,advertised_candidate_ids,browser_submission_origins,revoked_at)
+      VALUES($1,'Unavailable selected PC',$2,$3,$4::uuid[],ARRAY['https://www.linkedin.com'],CASE WHEN $5 THEN now() END)`,
+    [selectedPc,createHash("sha256").update(randomUUID()).digest("hex"),actor,condition==="unadvertised" ? [] : [f.owner],condition==="revoked"]);
+    const original = await f.oldRun();
+    expect(await resetAiApplyActivity(f.ticket,actor,await f.expected(),selectedPc))
+      .toMatchObject({status:"routing_blocked",reason:"linkedin_submit_worker_unavailable",requestId:null});
+    expect(await f.oldRun()).toEqual(original);
+    expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n).toBe(1);
+  });
+
+  it("leaves a fresh pool Reset waiting until an eligible terminal worker polls", async () => {
+    const f = await resetFixture(), other = await resetFixture();
+    const expected = await f.expected(), original = await f.oldRun();
+    const reset = await resetAiApplyActivity(f.ticket,actor,expected);
+    expect(reset).toMatchObject({status:"queued",requestId:null,reason:null});
+    const pending = (await read(f.ticket)).details;
+    expect(pending).toMatchObject({status:"queued",requestId:null,workerId:null,reason:"staff_reset_waiting_worker"});
+    expect(pending.routingEventId).toBeTruthy();
+    expect(pending.routingEventId).not.toBe(f.run);
+    expect(await getAiApplyRun(pending.routingEventId)).toMatchObject({current:true,currentRunId:pending.routingEventId});
+    expect(await getAiApplyRun(f.run)).toMatchObject({current:false,currentRunId:pending.routingEventId});
+    expect(await f.oldRun()).toEqual(original);
+    expect(await resetAiApplyActivity(f.ticket,actor,expected)).toEqual(reset);
+    vi.stubEnv("AI_APPLY_ROLLOUT","off");
+    try {
+      expect(await read(f.ticket)).toMatchObject({owned:false,details:{status:"pilot_paused"}});
+      expect(await pollResetPool(f.workerKey,f.owner)).toBeNull();
+    } finally { vi.stubEnv("AI_APPLY_ROLLOUT","all"); }
+    expect(await pollResetPool(other.workerKey,other.owner)).toBeNull();
+    expect((await read(f.ticket)).details).toMatchObject({status:"queued",requestId:null,routingEventId:pending.routingEventId});
+    const claim = await pollResetPool(f.workerKey,f.owner);
+    expect(claim).toMatchObject({manifest:{applicationId:f.ticket,candidateId:f.owner}});
+    expect(claim!.requestId).not.toBe(f.run);
+    expect((await db.client!.query("SELECT status,attempt,worker_id FROM browser_worker_queue_jobs WHERE id=$1",[claim!.requestId])).rows[0])
+      .toEqual({status:"leased",attempt:1,worker_id:f.pc});
+    expect(await f.oldRun()).toEqual(original);
+    expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1",[f.ticket])).rows[0].n).toBe(2);
+  });
+
+  it("binds a pool Reset once when two registered candidate PCs poll simultaneously", async () => {
+    const f = await resetFixture(), pc = randomUUID();
+    const secondKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+    await db.client!.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,advertised_candidate_ids,browser_submission_origins)
+      VALUES($1,'Other pool PC',$2,$3,ARRAY[$4::uuid],ARRAY['https://www.linkedin.com'])`,
+    [pc,createHash("sha256").update(secondKey).digest("hex"),actor,f.owner]);
+    expect(await resetAiApplyActivity(f.ticket,actor,await f.expected())).toMatchObject({status:"queued",requestId:null,reason:null});
+    const clients = [new Client({connectionString:url}),new Client({connectionString:url})];
+    try {
+      for (const client of clients) { await client.connect(); await client.query(`SET search_path=${schema}`); }
+      const claims = await Promise.all([f.workerKey,secondKey].map((workerKey,index) =>
+        connectionContext.run(clients[index],() => pollResetPool(workerKey,f.owner))));
+      expect(claims.filter(Boolean)).toHaveLength(1);
+      const claimed = claims.find(Boolean)!;
+      const fresh = (await db.client!.query("SELECT id,worker_id,status,attempt FROM browser_worker_queue_jobs WHERE application_id=$1 AND id<>$2",[f.ticket,f.run])).rows;
+      expect(fresh).toHaveLength(1);
+      expect(fresh[0]).toMatchObject({id:claimed.requestId,status:"leased",attempt:1});
+      expect([f.pc,pc]).toContain(fresh[0].worker_id);
+    } finally { await Promise.all(clients.map(client=>client.end())); }
+  });
+
+  it("cancels a waiting pool Reset if staff mark the ticket Applied before pickup", async () => {
+    const f = await resetFixture(), original = await f.oldRun();
+    expect(await resetAiApplyActivity(f.ticket,actor,await f.expected())).toMatchObject({status:"queued",requestId:null});
+    await db.client!.query("UPDATE applications SET application_stage='applied',ae_stage='applied',ae_applied_at=now() WHERE id=$1", [f.ticket]);
+    expect(await pollResetPool(f.workerKey,f.owner)).toBeNull();
+    expect(await read(f.ticket)).toMatchObject({owned:false});
+    expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_handoffs WHERE application_id=$1 AND reason='staff_reset_waiting_worker'", [f.ticket])).rows[0].n).toBe(0);
+    expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n).toBe(1);
+    expect(await f.oldRun()).toEqual(original);
+  });
+
+  it("returns a waiting pool Reset for staff attention if its requester becomes inactive", async () => {
+    const f = await resetFixture(), requester = randomUUID(), original = await f.oldRun();
+    await db.client!.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Reset requester','manager',true)", [requester]);
+    expect(await resetAiApplyActivity(f.ticket,requester,await f.expected())).toMatchObject({status:"queued",requestId:null});
+    await db.client!.query("UPDATE profiles SET is_active=false WHERE user_id=$1", [requester]);
+    expect(await pollResetPool(f.workerKey,f.owner)).toBeNull();
+    expect((await read(f.ticket)).details).toMatchObject({status:"routing_blocked",reason:"reviewer_unavailable"});
+    expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n).toBe(1);
+    expect(await f.oldRun()).toEqual(original);
+  });
+
+  it("serializes simultaneous Reset clicks with different selected PCs into one fresh request", async () => {
+    const f = await resetFixture(), expected = await f.expected(), other = randomUUID();
+    const otherPc = randomUUID();
+    await db.client!.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,advertised_candidate_ids,browser_submission_origins)
+      VALUES($1,'Other selected PC',$2,$3,ARRAY[$4::uuid],ARRAY['https://www.linkedin.com'])`,
+    [otherPc,createHash("sha256").update(randomUUID()).digest("hex"),actor,f.owner]);
+    await db.client!.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Other fixture staff','manager',true)", [other]);
+    const clients = [new Client({connectionString:url}),new Client({connectionString:url})];
+    try {
+      for (const client of clients) { await client.connect(); await client.query(`SET search_path=${schema}`); }
+      const results = await Promise.allSettled([
+        connectionContext.run(clients[0], () => resetAiApplyActivity(f.ticket,actor,expected,f.pc)),
+        connectionContext.run(clients[1], () => resetAiApplyActivity(f.ticket,other,expected,otherPc)),
+      ]);
+      expect(results.filter(result=>result.status==="fulfilled" && result.value.status==="queued")).toHaveLength(1);
+      expect(results.filter(result=>result.status==="fulfilled" && result.value.reason==="existing_worker_request")).toHaveLength(1);
+      expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket])).rows[0].n).toBe(2);
+    } finally { await Promise.all(clients.map(client=>client.end())); }
+  });
+
+  it("limits review handoffs and direct submissions to the enrolled candidate AND ticket; removing the pilot returns queued work", async () => {
+    const client = db.client!;
+    const pilotTicket = randomUUID(), otherTicket = randomUUID(), otherCandidate = randomUUID(), differentOwner = randomUUID();
+    const ids = [pilotTicket,otherTicket,differentOwner];
+    vi.stubEnv("AI_APPLY_ROLLOUT","pilot");
+    vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS",candidate);
+    vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS",pilotTicket+","+differentOwner);
+    try {
+      await client.query("INSERT INTO candidates VALUES ($1,'active','applying','Second candidate')",[otherCandidate]);
+      for (const id of ids) {
+        const owner = id===differentOwner ? otherCandidate : candidate;
+        await client.query("INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status) VALUES ($1,$2,$3,'ready_for_review','ready_for_review','assigned','not_required')",[id,owner,job]);
+        await updateApplication(id,{application_stage:"ready_for_application",ae_stage:"ready_for_application",ae_reviewed_at:new Date().toISOString(),ae_reviewed_by_user_id:actor});
+      }
+      expect((await client.query("SELECT application_id FROM browser_worker_queue_handoffs WHERE application_id=ANY($1::uuid[])",[ids])).rows)
+        .toEqual([{application_id:pilotTicket}]);
+      for (const id of [otherTicket,differentOwner]) {
+        await dispatchReviewedAiTicket(id);
+        await expect(routeAiApplyTicket(id,actor,"pilot-"+id,null,false,true)).rejects.toMatchObject({status:403});
+        expect(await read(id)).toMatchObject({owned:false,details:null});
+      }
+      vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","false");
+      await dispatchReviewedAiTicket(pilotTicket);
+      expect(await read(pilotTicket)).toMatchObject({owned:false,details:{reason:"linkedin_browser_submission_unavailable"}});
+      vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true");
+
+      // A queued ticket can lose its enrollment before the PC wakes up.
+      const queuedId = randomUUID();
+      await client.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,worker_id,requested_by,
+        idempotency_key,queue_lane,job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length)
+        VALUES ($1,$2,$3,$4,$5,$6,$1::uuid::text,'ai_apply','https://www.linkedin.com/jobs/view/12345','Apply to Test company',
+          repeat('a',64),repeat('b',64),$7,$8,repeat('c',64),60)`,[queuedId,pilotTicket,candidate,job,worker,actor,pdf,resume]);
+      expect(await read(pilotTicket)).toMatchObject({owned:true,details:{status:"queued"}});
+      vi.stubEnv("AI_APPLY_ROLLOUT","off");
+      expect(await read(pilotTicket)).toMatchObject({owned:false,details:{status:"pilot_paused",reason:"pilot_enrollment_paused"}});
+      expect(await poll()).toBeNull();
+      expect((await client.query("SELECT application_stage,applied_at FROM applications WHERE id=$1",[pilotTicket])).rows[0])
+        .toEqual({application_stage:"ready_for_application",applied_at:null});
+      await updateApplication(otherTicket,{status:"applied",ae_stage:"applied"});
+    } finally { vi.stubEnv("AI_APPLY_ROLLOUT","all"); vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","true"); }
+  });
+
+  it("allows a staff-selected out-of-pilot ticket to reach the worker without widening automatic enrollment", async () => {
+    const client = db.client!;
+    const fixture = await resetFixture("unsupported_open_control", false);
+    const previous = {
+      rollout: process.env.AI_APPLY_ROLLOUT,
+      candidateIds: process.env.AI_APPLY_PILOT_CANDIDATE_IDS,
+      applicationIds: process.env.AI_APPLY_PILOT_APPLICATION_IDS,
+    };
+    try {
+      await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [fixture.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1", [fixture.ticket]);
+      await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1", [fixture.ticket]);
+      vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
+      vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", fixture.owner);
+      vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", randomUUID());
+
+      expect(aiApplyEnrollmentSql("q")).toContain("q.application_id = ANY");
+      expect(aiApplyQueueEnrollmentSql("q")).toContain("q.idempotency_key LIKE 'ai:manual:%'");
+      await dispatchReviewedAiTicket(fixture.ticket);
+      await expect(routeAiApplyTicket(fixture.ticket, actor, "not-manual:" + randomUUID()))
+        .rejects.toMatchObject({ status:403 });
+      expect((await client.query("SELECT count(*)::int AS count FROM browser_worker_queue_jobs WHERE application_id=$1", [fixture.ticket])).rows[0].count)
+        .toBe(0);
+
+      const routed = await routeAiApplyTicket(fixture.ticket, actor, "manual:" + randomUUID(), null, false, false,
+        undefined, undefined, "ae", undefined, { manualSelection:true });
+      expect(routed).toMatchObject({ status:"queued", reason:null });
+      const queued = await client.query("SELECT idempotency_key FROM browser_worker_queue_jobs WHERE id=$1", [routed.requestId]);
+      expect(queued.rows[0].idempotency_key).toMatch(/^ai:manual:/);
+      const claimed = await pollResetPool(fixture.workerKey, fixture.owner);
+      expect(claimed?.manifest).toMatchObject({ applicationId:fixture.ticket, effectiveStage:"ready_for_application" });
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT", previous.rollout ?? "all");
+      vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", previous.candidateIds ?? "");
+      vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", previous.applicationIds ?? "");
+    }
+  });
+});

@@ -5,6 +5,7 @@ import NavBar from "./NavBar";
 import ChatWidget from "./ChatWidget";
 import ThemeProvider from "./ThemeProvider";
 import AuthGate from "./AuthGate";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 
 export const metadata = {
   title: "Skarion Tracker",
@@ -22,7 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="font-sans">
         <ThemeProvider>
           <AuthGate />
-          <NavBar />
+          <NavBar aiApplyEnabled={isAiApplyQueueEnabled()} />
           <main className="page">{children}</main>
           <ChatWidget />
         </ThemeProvider>

@@ -1,0 +1,65 @@
+import { SUBMISSION_UUID } from "./submissionRecords";
+import { JOB_PLATFORM_REGISTRY } from "./jobPlatformClassifier";
+
+export const aiApplyTimelineOptions = [
+  ["", "Any time"], ["24h", "Last 1 day"], ["2d", "Last 2 days"], ["3d", "Last 3 days"],
+  ["4d", "Last 4 days"], ["5d", "Last 5 days"], ["6d", "Last 6 days"], ["7d", "Last 7 days"],
+  ["30d", "Last 30 days"],
+] as const;
+
+export const aiApplyActionOptions = [
+  ["", "All actions"], ["pending", "Waiting or running"], ["needs_attention", "Staff action needed"],
+  ["needs_answers", "Answers needed"], ["prepared", "Review reached"], ["submitted", "Applied by AI"],
+  ["submission_unknown", "Check submission"], ["receipt_sync_pending", "Record confirmed submission"],
+  ["taken_over", "Staff took over"],
+] as const;
+
+export const aiApplySourceOptions = [
+  ["", "All posting sources"], ["linkedin", "LinkedIn"], ["indeed", "Indeed"], ["glassdoor", "Glassdoor"],
+  ["simplyhired", "SimplyHired"], ["ziprecruiter", "ZipRecruiter"], ["workday", "Workday"],
+  ["site", "Other website"], ["other", "No posting link"],
+] as const;
+
+export const aiApplyPlatformOptions = [["", "All platforms"], ["__unknown__", "Platform unknown (legacy rows)"],
+  ...JOB_PLATFORM_REGISTRY.map((platform) => [platform.key, platform.label] as const)] as const;
+export const aiApplyRouteStatusOptions = [["", "All application routes"], ["verified", "Verified route"],
+  ["unresolved", "Route unresolved"], ["review", "Route under review"], ["stale", "Route stale"],
+  ["closed", "Application closed"], ["unknown", "No route recorded"]] as const;
+export const aiApplyDestinationPlatformOptions = [["", "All destination platforms"], ["__unknown__", "Destination unknown"],
+  ...JOB_PLATFORM_REGISTRY.map((platform) => [platform.key, platform.label] as const)] as const;
+
+const options = { timeline: aiApplyTimelineOptions, action: aiApplyActionOptions, source: aiApplySourceOptions, platform: aiApplyPlatformOptions,
+  routeStatus: aiApplyRouteStatusOptions, destinationPlatform: aiApplyDestinationPlatformOptions } as const;
+const maximumSearchLength = 200;
+
+function optionValue<T extends string>(choices: readonly (readonly [T, string])[], requested: string | null): T | "" {
+  return choices.find(([value]) => value === requested)?.[0] ?? "";
+}
+
+export function parseAiApplyQueueFilters(params: URLSearchParams) {
+  const candidateId = params.get("candidateId") ?? "";
+  return {
+    candidateId: SUBMISSION_UUID.test(candidateId) ? candidateId.toLowerCase() : "",
+    timeline: optionValue(options.timeline, params.get("timeline")),
+    action: optionValue(options.action, params.get("action")),
+    source: optionValue(options.source, params.get("source")),
+    platform: optionValue(options.platform, params.get("platform")),
+    routeStatus: optionValue(options.routeStatus, params.get("routeStatus")),
+    destinationPlatform: optionValue(options.destinationPlatform, params.get("destinationPlatform")),
+    search: (params.get("search") ?? "").trim().slice(0, maximumSearchLength),
+  };
+}
+
+// Snapshot filters predate the platform facet; keep the new field optional so
+// existing reset-all callers/cursors can omit the default empty value.
+export type AiApplyQueueFilters = Omit<ReturnType<typeof parseAiApplyQueueFilters>, "platform" | "routeStatus" | "destinationPlatform"> &
+  { platform?: string; routeStatus?: string; destinationPlatform?: string };
+
+export function invalidAiApplyQueueFilters(params: URLSearchParams) {
+  const candidates = params.getAll("candidateId");
+  if (candidates.length > 1 || candidates.some(id => id !== "" && !SUBMISSION_UUID.test(id))) return true;
+  return Object.entries(options).some(([name, choices]) => {
+    const values = params.getAll(name);
+    return values.length > 1 || (values.length === 1 && !choices.some(([allowed]) => allowed === values[0]));
+  }) || params.getAll("search").length > 1 || (params.get("search") ?? "").trim().length > maximumSearchLength;
+}

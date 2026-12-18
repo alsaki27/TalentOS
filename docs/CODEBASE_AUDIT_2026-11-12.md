@@ -1,3 +1,5 @@
+> December 18 integration note. This is a historical audit. The release keeps public signup disabled, verified Google bootstrap, role-scoped personal keys, administrator-only workspace-wide key management and sanitized email previews. See the selective hardening and audit guard tests for current behavior.
+
 # TalentOS codebase audit — 2026-11-12
 
 ## Scope and method

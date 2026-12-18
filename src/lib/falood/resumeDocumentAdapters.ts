@@ -17,7 +17,10 @@
 // pass whatever shape it has without its own adapter.
 
 import { ResumeDocument, ResumeFormatting } from "@/lib/falood/types";
-import { pickResumePresentation } from "@/lib/falood/resumePresentation";
+import { CERTIFICATION_SECTION_ID } from "@/components/falood/resumify/types/resume";
+import { currentExperienceIndices, isPresentEndDate } from "@/lib/falood/currentEmployment";
+import { customSectionSlot, pickResumePresentation, readResumePresentation } from "@/lib/falood/resumePresentation";
+import { customSectionDateLabel, readCertificationEntries, readCustomSectionDates, readExperienceDescriptionStyle, readProjectPresentation } from "@/lib/falood/resumeSectionOptions";
 
 export const DEFAULT_FORMATTING: ResumeFormatting = {
   styleId: "default",
@@ -48,13 +51,39 @@ export function normalizeResumeContentForExport(content: any): ResumeDocument {
   };
 }
 
+/** Prepare visible text for file rendering without modifying the stored document. */
+export function visibleDocumentExtras(content: ResumeDocument) {
+  if (!customSectionSlot(readResumePresentation(content).sections).visible) {
+    return { certifications: [], customSections: [] };
+  }
+  const customSections = (content.customSections ?? []).filter(section => section && section.visible !== false)
+    .flatMap(section => {
+      const lines = typeof section.content === "string"
+        ? (section.type === "paragraph" ? [section.content] : section.content.split(/\r?\n/))
+        : (section.bullets ?? []).map(bullet => typeof bullet === "string" ? bullet : bullet?.text);
+      const text = lines.filter(line => line?.trim());
+      const dateLabel = customSectionDateLabel(section);
+      return text.length ? [{ title: section.title, type: section.type, lines: text, ...(dateLabel ? { dateLabel } : {}) }] : [];
+    });
+  const certifications: { name: string; issuer?: string; date?: string }[] =
+    (content.certifications ?? []).map(cert => typeof cert === "string" ? { name: cert } : cert);
+  return { certifications, customSections };
+}
+
+export function visibleCertificationEntries(content: Pick<ResumeDocument, "certificationEntries">) {
+  const section = readResumePresentation(content).sections.find(item => item.id === CERTIFICATION_SECTION_ID);
+  return section?.visible === false ? [] : readCertificationEntries(content.certificationEntries).filter(entry => entry.title.trim());
+}
+
 /** Converts the legacy Resumify editor shape into the canonical PDF document shape. */
 export function resumifyResumeDataToExportDocument(data: any): ResumeDocument {
   const personalInfo = data?.personalInfo ?? {};
+  const roles: any[] = Array.isArray(data?.experience) ? data.experience : [];
+  const currentIndices = currentExperienceIndices(roles);
   const skills = data?.skills ?? {};
   const groups = Array.isArray(skills.categorized) ? skills.categorized : [];
   const simpleSkills = Array.isArray(skills.simple) ? skills.simple : [];
-  const skillSections = groups.length > 0
+  const skillSections = (skills.mode === "categorized" || (skills.mode !== "simple" && groups.length > 0))
     ? groups.map((group: any, index: number) => ({
         id: group?.id || `skill-${index}`,
         title: group?.name || "Skills",
@@ -65,6 +94,9 @@ export function resumifyResumeDataToExportDocument(data: any): ResumeDocument {
   return normalizeResumeContentForExport({
     header: {
       fullName: typeof personalInfo.fullName === "string" ? personalInfo.fullName : "",
+      jobTitle: personalInfo.jobTitle,
+      profileImage: personalInfo.profileImage,
+      birthDate: personalInfo.birthDate,
       location: personalInfo.location,
       phone: personalInfo.phone,
       email: personalInfo.email,
@@ -76,41 +108,58 @@ export function resumifyResumeDataToExportDocument(data: any): ResumeDocument {
       ? { id: "summary", text: data.summary }
       : undefined,
     skills: skillSections,
-    experience: Array.isArray(data?.experience) ? data.experience.map((entry: any, index: number) => ({
+    experience: roles.map((entry, index) => ({
       id: entry?.id || `experience-${index}`,
       title: entry?.jobTitle || "",
       company: entry?.company || "",
       location: entry?.location,
       startDate: entry?.startDate || "",
-      endDate: entry?.current ? undefined : entry?.endDate,
+      endDate: isPresentEndDate(entry?.endDate) ? undefined : entry?.endDate,
+      isCurrent: currentIndices.has(index),
+      description: entry?.description,
+      descriptionStyle: readExperienceDescriptionStyle(entry?.descriptionStyle),
       bullets: (Array.isArray(entry?.bulletPoints) ? entry.bulletPoints : []).map((text: unknown, bulletIndex: number) => ({
         id: `experience-${index}-bullet-${bulletIndex}`,
         text: typeof text === "string" ? text : "",
       })),
-    })) : [],
+    })),
     education: Array.isArray(data?.education) ? data.education.map((entry: any, index: number) => ({
       id: entry?.id || `education-${index}`,
       degree: entry?.degree || "",
       school: entry?.institution || "",
       location: entry?.location,
       graduationDate: entry?.graduationYear,
+      gpa: entry?.gpa,
+      honors: entry?.honors,
     })) : [],
     projects: Array.isArray(data?.projects) ? data.projects.map((entry: any, index: number) => ({
       id: entry?.id || `project-${index}`,
-      title: entry?.title || "",
+      name: entry?.title || "",
       description: entry?.description,
       bullets: [],
       technologies: Array.isArray(entry?.technologies) ? entry.technologies : [],
+      liveUrl: entry?.liveUrl,
+      githubUrl: entry?.githubUrl,
+      ...readCustomSectionDates(entry),
+      ...readProjectPresentation(entry),
     })) : [],
+    ...(Array.isArray(data?.sections) ? { sections: data.sections } : {}),
     customSections: Array.isArray(data?.customSections) ? data.customSections.map((section: any, index: number) => ({
       id: section?.id || `custom-${index}`,
       title: section?.title || "Additional Information",
+      visible: section?.visible !== false,
+      type: section?.type,
+      content: section?.content,
+      placement: section?.placement,
+      order: section?.order,
+      ...readCustomSectionDates(section),
       bullets: String(section?.content || "").split(/\r?\n/).filter(Boolean).map((text, bulletIndex) => ({
         id: `custom-${index}-bullet-${bulletIndex}`,
         text,
       })),
     })) : [],
     certifications: [],
+    ...(Array.isArray(data?.certificationEntries) ? { certificationEntries: readCertificationEntries(data.certificationEntries) } : {}),
     formatting: {
       pageFormat: data?.pageFormat === "letter" ? "letter" : "a4",
       fontFamily: typeof data?.fontFamily === "string" ? data.fontFamily : "Inter",
@@ -125,6 +174,16 @@ export function resumifyResumeDataToExportDocument(data: any): ResumeDocument {
       lineHeight: typeof data?.lineSpacing === "number" ? data.lineSpacing : 1.15,
     },
   });
+}
+
+/** Keep an imported header aligned with the contact fields saved in Studio. */
+export function synchronizeResumeContactHeader(content: Record<string, unknown>): Record<string, unknown> {
+  if (!content.personalInfo || typeof content.personalInfo !== "object" || Array.isArray(content.personalInfo) ||
+      !content.header || typeof content.header !== "object" || Array.isArray(content.header)) return content;
+  return {
+    ...content,
+    header: { ...content.header, ...resumifyResumeDataToExportDocument(content).header },
+  };
 }
 
 /**
@@ -168,11 +227,11 @@ export function mergeResumifyEditorIntoBaseResume(
   // canonical experience/skills into a document that still has personalInfo
   // makes the loader choose the native parser and then read the wrong keys.
   if (existing.personalInfo && typeof existing.personalInfo === "object") {
-    return {
+    return synchronizeResumeContactHeader({
       ...existing,
       ...rawResumeData,
       ...(hasCustomSections ? { customSections: rawCustomSections, certifications: [] } : {}),
-    };
+    });
   }
 
   const converted = resumifyResumeDataToExportDocument(rawResumeData);
@@ -181,9 +240,11 @@ export function mergeResumifyEditorIntoBaseResume(
     header: converted.header,
     summary: converted.summary,
     skills: converted.skills,
+    ...(rawResumeData.skills ? { studioSkills: rawResumeData.skills } : {}),
     experience: converted.experience,
     education: converted.education,
     projects: converted.projects,
+    ...(converted.certificationEntries ? { certificationEntries: converted.certificationEntries } : {}),
     // Only the presentation keys this save actually carried, so a
     // content-only caller leaves the stored settings alone rather than
     // resetting them. `formatting` is intentionally left as-is: it is the

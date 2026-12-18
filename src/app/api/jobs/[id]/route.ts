@@ -10,14 +10,17 @@ import { logActivity } from "@/lib/activity";
 import { triggerWebhooks } from "@/lib/webhookEngine";
 import { query, queryOne, execute } from "@/server/db/neon";
 import { findJobById } from "@/server/repositories/jobsRepository";
+import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 import { detectJobEligibilityRestrictions } from "@/lib/jobEligibilityRestrictions";
+import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 
 import { resolveJobCaptureTarget } from "@/server/services/jobCaptureStatusService";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const jobSql = `
-      SELECT j.*,
+      SELECT j.*, ${easyApplyProjectionSql()} AS easy_apply,
+        ${jobApplicationRouteProjectionSql()} AS application_route,
         COALESCE(
           (SELECT jsonb_agg(
             jsonb_build_object(
@@ -38,6 +41,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     const { jobStatus } = await resolveJobCaptureTarget(params.id);
     return NextResponse.json({
       ...job,
+      application_routes_enabled: jobApplicationRoutesEnabled(),
       jobStatus,
       applicants: (job.applications ?? []).map((a: any) => ({
         application_id: a.id,

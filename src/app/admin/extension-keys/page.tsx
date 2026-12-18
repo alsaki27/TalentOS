@@ -20,6 +20,8 @@ interface KeyRow {
 
 interface TeamMemberRow { user_id: string; display_name: string | null; email: string; role: string }
 
+const EASY_APPLY_CHECK_SCOPE = "extension:easy-apply:recheck";
+const CREDENTIALS_WRITE_SCOPE = "extension:credentials:write";
 const ALL_SCOPES = [
   { value: "extension:job:capture", label: "Job Capture" },
   { value: "extension:queue:read", label: "Queue Read" },
@@ -28,6 +30,9 @@ const ALL_SCOPES = [
   { value: "extension:adapters:read", label: "Adapters Read" },
   { value: "extension:resume:read", label: "Resume Read" },
   { value: "extension:application:assign", label: "Match & Log Candidates" },
+  { value: "extension:submission-records:write", label: "Submission Recorder" },
+  { value: CREDENTIALS_WRITE_SCOPE, label: "Credential Assist · write-only" },
+  { value: EASY_APPLY_CHECK_SCOPE, label: "Easy Apply Check" },
 ];
 
 export default function ExtensionKeysAdminPage() {
@@ -81,11 +86,17 @@ export default function ExtensionKeysAdminPage() {
 
   useEffect(() => { loadAuth(); loadKeys(); loadTeamMembers(); }, []);
 
-  const needsOwner = selectedScopes.has("extension:job:capture") || selectedScopes.has("extension:application:assign");
+  const recheckKey = selectedScopes.has(EASY_APPLY_CHECK_SCOPE);
+  const credentialAssistKey = selectedScopes.has(CREDENTIALS_WRITE_SCOPE);
+  const needsOwner = recheckKey || credentialAssistKey || selectedScopes.has("extension:job:capture") || selectedScopes.has("extension:application:assign") || selectedScopes.has("extension:submission-records:write");
 
   function toggleScope(s: string) {
     setSelectedScopes((prev) => {
+      if (s === EASY_APPLY_CHECK_SCOPE) return prev.has(s) ? new Set() : new Set([s]);
+      if (s === CREDENTIALS_WRITE_SCOPE) return prev.has(s) ? new Set() : new Set([s]);
       const n = new Set(prev);
+      n.delete(EASY_APPLY_CHECK_SCOPE);
+      n.delete(CREDENTIALS_WRITE_SCOPE);
       if (n.has(s)) n.delete(s); else n.add(s);
       return n;
     });
@@ -96,6 +107,9 @@ export default function ExtensionKeysAdminPage() {
     setError(""); setMessage(""); setCreatedKey(null); setCopied(false);
     if (!label.trim()) { setError("Label is required."); return; }
     if (selectedScopes.size === 0) { setError("Select at least one scope."); return; }
+    if (credentialAssistKey && !/^[0-9a-f-]{36}$/i.test(candidateId.trim())) {
+      setError("Credential Assist requires a dedicated key bound to the candidate UUID."); return;
+    }
     if (needsOwner && !ownerUserId) {
       setError("Choose the team member who will use this key so their work can be tracked."); return;
     }
@@ -107,7 +121,7 @@ export default function ExtensionKeysAdminPage() {
         body: JSON.stringify({
           label: label.trim(),
           scopes: Array.from(selectedScopes),
-          candidateId: candidateId.trim() || null,
+          candidateId: recheckKey ? null : candidateId.trim() || null,
           ownerUserId: ownerUserId || null,
         }),
       });
@@ -171,6 +185,8 @@ export default function ExtensionKeysAdminPage() {
     {error && <p className={`form-error ${styles.alert}`}>{error}</p>}
     {message && <p className={styles.notice}>{message}</p>}
 
+    <p className={styles.notice}>For Credential Assist, issue its dedicated write-only scope, bind it to one active candidate, and choose the AE owner. The extension key is shown once. For the form recorder, select <strong>Submission Recorder</strong> and choose its team-member owner. <a href="/downloads/talentos-submission-recorder.zip" download>Download recorder extension</a> · <a href="/downloads/submission-recorder-setup.txt">Setup instructions</a></p>
+
     {createdKey && <section className={styles.createdKey} aria-live="polite">
       <div className={styles.createdHeading}><span className={styles.successIcon}>✓</span><div><h2>Key created</h2><p>Save this key now. It is shown only once.</p></div></div>
       <div className={styles.keyReveal}><code>{createdKey.key}</code><button onClick={copyKey} className="btn">{copied ? "Copied" : "Copy key"}</button></div>
@@ -202,12 +218,12 @@ export default function ExtensionKeysAdminPage() {
               <option value="">Choose an active team member</option>
               {teamMembers.map((member) => <option key={member.user_id} value={member.user_id}>{member.display_name || member.email} · {member.role.replaceAll("_", " ")}</option>)}
             </select>
-            <small>Captured jobs and candidate actions will be credited to this person.</small>
+            <small>{recheckKey ? "This person owns the job-link verification key." : "Captured jobs and candidate actions will be credited to this person."}</small>
           </label>}
-          <label className={styles.field}>
-            <span>Candidate binding <em>Optional</em></span>
-            <input value={candidateId} onChange={(e) => setCandidateId(e.target.value)} placeholder="Candidate user ID" className={`input ${styles.input}`} />
-          </label>
+          {!recheckKey && <label className={styles.field}>
+            <span>Candidate binding {credentialAssistKey ? <b>Required</b> : <em>Optional</em>}</span>
+            <input value={candidateId} onChange={(e) => setCandidateId(e.target.value)} placeholder={credentialAssistKey ? "TalentOS candidate UUID" : "Candidate user ID"} className={`input ${styles.input}`} required={credentialAssistKey} />
+          </label>}
           <button type="submit" disabled={submitting} className={`btn ${styles.createButton}`}>
             <span aria-hidden="true">＋</span>{submitting ? "Creating key…" : "Create team key"}
           </button>

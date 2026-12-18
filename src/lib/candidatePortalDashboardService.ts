@@ -1,6 +1,11 @@
+import { INTERVIEW_COUNT_STATUSES } from "@/lib/applicationDisplayStatus";
+import { EASTERN_TIME_ZONE } from "@/lib/easternTime";
 import { query, queryOne } from "@/server/db/neon";
+import { INTERVIEW_ROUND_TYPES, numberInterviewStagesByType, type InterviewPreparationFile } from "@/lib/applicationInterviewPreparation";
+import { listInterviewPreparationFiles } from "@/server/services/interviewPreparationFiles";
+import { APPLICATION_INTERVIEW_ACCESS_SQL } from "@/lib/applicationInterviewAccess";
 
-export type CandidatePortalStatus = "Applied" | "Screening" | "Interview" | "Offer" | "Rejected";
+export type CandidatePortalStatus = "Applied" | "Screening" | "Interview" | "Offer" | "Rejected" | "Withdrawn";
 export type CandidatePortalDateRange = "all" | "24h" | "7d" | "30d" | "90d" | "custom";
 export type CandidatePortalResumeFilter = "all" | "ready" | "generating" | "unavailable";
 export type CandidatePortalInterviewFilter = "all" | "upcoming" | "completed" | "cancelled" | "not_scheduled";
@@ -61,18 +66,20 @@ const INTERNAL_PIPELINE_STATUSES = new Set(["assigned", "stacked", "in_progress"
 const STATUS_TO_DB_VALUES: Record<CandidatePortalStatus, string[]> = {
   Applied: ["applied"],
   Screening: ["replied"],
-  Interview: ["interview"],
+  Interview: INTERVIEW_COUNT_STATUSES,
   Offer: ["offer"],
-  Rejected: ["rejected", "withdrawn"],
+  Rejected: ["rejected"],
+  Withdrawn: ["withdrawn"],
 };
 
 const STATUS_META: Record<string, { stage: string; label: string }> = {
   applied: { stage: "submitted", label: "Applied" },
-  replied: { stage: "waiting", label: "Screening" },
+  replied: { stage: "interview", label: "Interview" },
+  screening: { stage: "interview", label: "Interview" },
   interview: { stage: "interview", label: "Interview" },
   offer: { stage: "offer", label: "Offer" },
   rejected: { stage: "closed", label: "Rejected" },
-  withdrawn: { stage: "closed", label: "Rejected" },
+  withdrawn: { stage: "closed", label: "Withdrawn" },
 };
 
 const SORT_COLUMNS: Record<CandidatePortalSort, string> = {
@@ -102,8 +109,30 @@ export interface CandidatePortalApplicationDetail {
   next_action: string | null;
   follow_up_at: string | null;
   updates: { id: string; body: string; author: string; created_at: string | null }[];
-  timeline: { id: string; label: string; from_label: string | null; to_label: string; created_at: string | null; time_zone: string | null; rescheduled: boolean }[];
-  interviews: { id: string; round_name: string; round_number: number; scheduled_at: string | null; time_zone: string; duration_minutes: number | null; status: string; interview_format: "online" | "onsite" | null; location: string | null; meeting_link: string | null; rescheduled: boolean; panel: string[] }[];
+  timeline: { id: string; label: string; from_label: string | null; to_label: string; created_at: string | null; time_zone: string | null; rescheduled: boolean;
+    scheduled_at?: string | null; previous_scheduled_at?: string | null; previous_time_zone?: string | null }[];
+  preparation_files?: InterviewPreparationFile[];
+  interviews: {
+    id: string;
+    round_name: string;
+    round_type?: "screening" | "interview";
+    round_number: number;
+    type_round_number?: number;
+    scheduled_at: string | null;
+    time_zone: string | null;
+    duration_minutes: number | null;
+    status: string;
+    interview_format: "online" | "onsite" | null;
+    location: string | null;
+    meeting_link: string | null;
+    preparation_notes?: string | null;
+    mock_interview_taken: boolean | null;
+    rescheduled: boolean;
+    rescheduled_at: string | null;
+    previous_scheduled_at: string | null;
+    previous_time_zone: string | null;
+    panel: string[];
+  }[];
 }
 
 export interface CandidatePortalTrendPoint {
@@ -130,7 +159,9 @@ export interface CandidatePortalInterview {
   job_location: string | null;
   job_posting_url: string | null;
   round_name: string;
+  round_type?: "screening" | "interview";
   round_number: number;
+  type_round_number?: number;
   scheduled_at: string | null;
   time_zone: string;
   duration_minutes: number | null;
@@ -155,7 +186,14 @@ export async function getCandidatePortalInterviews(candidateId: string): Promise
        COALESCE(j.apply_url, j.source_url) AS job_posting_url,
        s.location,
        COALESCE(s.round_name, 'Interview') AS round_name,
+       COALESCE(to_jsonb(s)->>'round_type', 'interview') AS round_type,
        COALESCE(s.round_number, 1) AS round_number,
+       CASE WHEN s.id IS NULL THEN 1 ELSE (
+         SELECT COUNT(*)::int FROM interview_schedules earlier
+         WHERE earlier.application_id = a.id
+           AND COALESCE(to_jsonb(earlier)->>'round_type', 'interview') = COALESCE(to_jsonb(s)->>'round_type', 'interview')
+           AND earlier.round_number <= s.round_number
+       ) END AS type_round_number,
        s.scheduled_at,
        s.time_zone,
        s.duration_minutes,
@@ -186,6 +224,7 @@ export async function getCandidatePortalInterviews(candidateId: string): Promise
      LEFT JOIN profiles p ON p.user_id::text = pm.interviewer_id::text
      WHERE a.candidate_id = $1
        AND CASE WHEN a.ae_stage = 'applied' THEN 'applied' ELSE a.status END NOT IN ('assigned', 'stacked', 'in_progress')
+       AND ${APPLICATION_INTERVIEW_ACCESS_SQL}
        -- Guarded: without "AND a.status IN (...)" this could never be true
        -- once ae_stage='applied' (set once, at AE hand-off), so an
        -- email-detected interview would never appear here even after the
@@ -232,7 +271,9 @@ export async function getCandidatePortalInterviews(candidateId: string): Promise
       job_location: row.job_location,
       job_posting_url: row.job_posting_url,
       round_name: row.round_name,
+      round_type: row.round_type === "screening" ? "screening" : "interview",
       round_number: Number(row.round_number ?? 1),
+      type_round_number: Number(row.type_round_number ?? row.round_number ?? 1),
       scheduled_at: row.scheduled_at,
       time_zone: row.time_zone || "America/New_York",
       duration_minutes: row.duration_minutes == null ? null : Number(row.duration_minutes),
@@ -301,7 +342,8 @@ export async function getCandidatePortalApplicationDetail(candidateId: string, a
        CASE WHEN a.resume_generation_status = 'ready' AND rv.id IS NOT NULL
                   AND rv.application_id = a.id
                   AND rv.candidate_id = a.candidate_id
-                  AND (rv.status IN ('approved', 'final') OR packet.packet_status IN ('approved', 'sent')) THEN COALESCE(rv.updated_at, rv.created_at) ELSE NULL END AS resume_generated_at
+                  AND (rv.status IN ('approved', 'final') OR packet.packet_status IN ('approved', 'sent')) THEN COALESCE(rv.updated_at, rv.created_at) ELSE NULL END AS resume_generated_at,
+       ${APPLICATION_INTERVIEW_ACCESS_SQL} AS can_access_interview_details
      FROM applications a
      LEFT JOIN jobs j ON j.id = a.job_id
      LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
@@ -313,6 +355,7 @@ export async function getCandidatePortalApplicationDetail(candidateId: string, a
   );
 
   if (!application) return null;
+  const canShowInterviewDetails = application.can_access_interview_details === true;
 
   // Destructure in the same order as the queries below: comments, interview
   // schedules, then application status events.
@@ -324,17 +367,21 @@ export async function getCandidatePortalApplicationDetail(candidateId: string, a
        ORDER BY created_at DESC LIMIT 100`,
       [applicationId],
     ),
-    query<any>(
-      `SELECT s.id, s.round_name, s.round_number, s.scheduled_at, s.time_zone, s.duration_minutes, s.status, s.interview_format, s.location, s.meeting_link, s.rescheduled_at,
+    canShowInterviewDetails ? query<any>(
+      `SELECT s.id, s.round_name, COALESCE(to_jsonb(s)->>'round_type', 'interview') AS round_type, s.round_number, s.scheduled_at, s.time_zone, s.duration_minutes, s.status, s.interview_format, s.location, s.meeting_link, s.rescheduled_at, s.created_at,
+              to_jsonb(s)->>'preparation_notes' AS preparation_notes,
+              (to_jsonb(s)->>'mock_interview_taken')::boolean AS mock_interview_taken,
+              to_jsonb(s)->>'previous_scheduled_at' AS previous_scheduled_at,
+              to_jsonb(s)->>'previous_time_zone' AS previous_time_zone,
               COALESCE(array_agg(DISTINCT p.display_name) FILTER (WHERE p.display_name IS NOT NULL), '{}') AS panel
        FROM interview_schedules s
        LEFT JOIN interview_panel_members pm ON pm.schedule_id = s.id
        LEFT JOIN profiles p ON p.user_id::text = pm.interviewer_id::text
        WHERE s.application_id = $1
        GROUP BY s.id
-       ORDER BY s.scheduled_at ASC NULLS LAST, s.round_number ASC`,
+       ORDER BY COALESCE(s.scheduled_at, s.created_at) DESC NULLS LAST, s.round_number DESC, s.id`,
       [applicationId],
-    ),
+    ) : Promise.resolve([]),
     query<any>(
       `SELECT id, from_status, to_status, created_at
        FROM application_events
@@ -345,6 +392,12 @@ export async function getCandidatePortalApplicationDetail(candidateId: string, a
       [applicationId],
     ),
   ]);
+  const numberedInterviews = numberInterviewStagesByType(interviews ?? []);
+
+  const preparationFiles = canShowInterviewDetails ? await listInterviewPreparationFiles(applicationId, true).catch((error: { code?: string }) => {
+    if (error.code === "42P01") return [];
+    throw error;
+  }) : [];
 
   const timeline: CandidatePortalApplicationDetail["timeline"] = (events ?? []).map((event) => ({
     id: event.id,
@@ -368,22 +421,28 @@ export async function getCandidatePortalApplicationDetail(candidateId: string, a
     });
   }
 
-  for (const interview of interviews ?? []) {
+  for (const interview of numberedInterviews) {
     const status = String(interview.status || "scheduled").toLowerCase();
-    const label = status === "cancelled" ? "Interview cancelled" : status === "completed" ? "Interview completed" : "Interview scheduled";
+    const rescheduled = Boolean(interview.rescheduled_at) && status !== "cancelled";
+    const label = status === "cancelled" ? "Interview cancelled" : status === "completed" ? "Interview completed"
+      : status === "no_show" ? "Interview marked as no show" : rescheduled ? "Interview rescheduled"
+      : interview.scheduled_at ? "Interview scheduled" : "Interview stage added";
     // round_name is always the literal "Interview", so showing it after
     // "Interview scheduled" just repeated the word - the stage number is
     // what actually distinguishes one entry from another.
     timeline.push({
       id: `interview:${interview.id}`,
-      label: `${label} · Stage ${interview.round_number ?? 1}`,
+      label: `${label} · ${INTERVIEW_ROUND_TYPES[interview.round_type === "screening" ? "screening" : "interview"]} ${interview.type_round_number}`,
       from_label: null,
       to_label: status,
-      created_at: interview.scheduled_at,
+      created_at: interview.rescheduled_at ?? interview.scheduled_at ?? interview.created_at,
       // Interview entries carry their own zone so the Progress list can show the
       // time the interview was scheduled in, not the viewer's browser zone.
-      time_zone: interview.time_zone || "America/New_York",
-      rescheduled: Boolean(interview.rescheduled_at),
+      time_zone: interview.time_zone ?? (interview.scheduled_at ? EASTERN_TIME_ZONE : null),
+      rescheduled,
+      scheduled_at: interview.scheduled_at,
+      previous_scheduled_at: interview.previous_scheduled_at,
+      previous_time_zone: interview.previous_time_zone,
     });
   }
 
@@ -410,18 +469,26 @@ export async function getCandidatePortalApplicationDetail(candidateId: string, a
     follow_up_at: application.follow_up_at,
     updates: (comments ?? []).map((comment) => ({ id: comment.id, body: comment.body, author: comment.commenter_name || "Skarion team", created_at: comment.created_at })),
     timeline,
-    interviews: (interviews ?? []).map((interview) => ({
+    preparation_files: preparationFiles,
+    interviews: numberedInterviews.map((interview) => ({
       id: interview.id,
       round_name: interview.round_name,
+      round_type: interview.round_type === "screening" ? "screening" : "interview",
       round_number: Number(interview.round_number ?? 1),
+      type_round_number: interview.type_round_number,
       scheduled_at: interview.scheduled_at,
-      time_zone: interview.time_zone || "America/New_York",
+      time_zone: interview.time_zone ?? (interview.scheduled_at ? EASTERN_TIME_ZONE : null),
       duration_minutes: interview.duration_minutes == null ? null : Number(interview.duration_minutes),
       status: interview.status || "scheduled",
       interview_format: interview.interview_format === "online" || interview.interview_format === "onsite" ? interview.interview_format : null,
       location: interview.location,
       meeting_link: interview.meeting_link,
+      preparation_notes: interview.preparation_notes,
+      mock_interview_taken: interview.mock_interview_taken ?? null,
+      previous_scheduled_at: interview.previous_scheduled_at,
+      previous_time_zone: interview.previous_time_zone,
       rescheduled: Boolean(interview.rescheduled_at),
+      rescheduled_at: interview.rescheduled_at,
       panel: Array.isArray(interview.panel) ? interview.panel : [],
     })),
   };
@@ -710,10 +777,13 @@ export async function buildCandidatePortalDashboardPage(
         [...filterParams, (page - 1) * pageSize, pageSize],
       );
 
-  const statusCounts: Record<string, number> = { Applied: 0, Screening: 0, Interview: 0, Offer: 0, Rejected: 0 };
+  const currentStatusCounts: Record<string, number> = { Applied: 0, Interview: 0, Offer: 0, Rejected: 0, Withdrawn: 0 };
+  const statusCounts: Record<string, number> = { Applied: 0, Interview: 0, Offer: 0, Rejected: 0, Withdrawn: 0 };
   for (const row of statusRows ?? []) {
     const label = publicStatus(row.public_status_key).label;
     statusCounts[label] = (statusCounts[label] ?? 0) + Number(row.count ?? 0);
+    currentStatusCounts[label] = (currentStatusCounts[label] ?? 0) + Number(row.count ?? 0);
+    if (["Offer", "Rejected", "Withdrawn"].includes(label)) statusCounts.Interview += Number(row.count ?? 0);
   }
 
   const sourceCounts: Record<string, number> = {};
@@ -760,7 +830,7 @@ export async function buildCandidatePortalDashboardPage(
     name: candidateName,
     summary: {
       totalApplications: Number(totalRow?.count ?? 0),
-      activeApplications: statusCounts.Applied + statusCounts.Screening + statusCounts.Interview,
+      activeApplications: currentStatusCounts.Applied + currentStatusCounts.Interview,
       interviews: statusCounts.Interview,
       offers: statusCounts.Offer,
       resumesReady: Number(readyResumeRow?.count ?? 0),

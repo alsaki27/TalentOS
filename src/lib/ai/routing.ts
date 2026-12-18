@@ -283,6 +283,27 @@ async function getPoolKeyMetadata(
   return keys.slice(start).concat(keys.slice(0, start));
 }
 
+export type ResumeRouteSnapshot = Pick<AutomationRouteRow,
+  "automation_id" | "provider" | "model_override" | "ai_key_id" | "rank" | "reasoning_effort">;
+
+type ResumeEvidenceRoute =
+  | { provider: string; model: string; allowOpenCodeFallback?: boolean }
+  | { routes?: readonly ResumeRouteSnapshot[] };
+
+function evidenceRouteTransport(
+  automationId: string,
+  route: ResumeEvidenceRoute | undefined,
+  key: { provider: string; provider_mode?: string },
+) {
+  if (!route) return undefined;
+  if (key.provider === "opencode") return "opencode_go";
+  if (key.provider === "anthropic" && key.provider_mode === "anthropic_compatible") {
+    return automationId === "application_hiring_panel_evidence_v2"
+      ? "anthropic_hiring_panel_json"
+      : "anthropic_tool_json";
+  }
+}
+
 /**
  * Resolve a provider for the given automation by walking its ordered fallback chain.
  * Optionally falls back to the Neon global key pool if runtime policy allows it.
@@ -301,8 +322,13 @@ export async function getProviderForAutomation(
   // would otherwise make (skipped/fallback usage events, pool cursor advance).
   benchmarkMode?: boolean,
   scheduledPoolRecovery?: boolean,
+  resumeEvidenceRoute?: ResumeEvidenceRoute,
+  aiApplyVerification?: boolean,
 ): Promise<AutomationRouteResult | null> {
-  const keyScopedRecovery = scheduledPoolRecovery === true && automationId === "scheduled_candidate_logging_eligibility_check";
+  if (aiApplyVerification && (resumeEvidenceRoute || !/^ai_apply_(form_navigator|answer_matcher|answer_drafter|review_checker|blocker_triage)$/.test(automationId))) {
+    throw new Error("Invalid AI Apply verification route");
+  }
+  const scheduledKeyRecovery = scheduledPoolRecovery === true && automationId === "scheduled_candidate_logging_eligibility_check";
   // 0. Mock provider takes priority when explicitly configured
   if (process.env.AI_PROVIDER === "mock") {
     return {
@@ -317,8 +343,12 @@ export async function getProviderForAutomation(
 
   const runtime = await getAiRuntimeConfig();
   const selectedRoutingStateId = routingStateId ?? runtime.active_routing_state_id;
-  let usingRoutingStateRoutes = Boolean(selectedRoutingStateId);
-  let routes = selectedRoutingStateId
+  const configured = resumeEvidenceRoute && "routes" in resumeEvidenceRoute ? resumeEvidenceRoute.routes : undefined;
+  const pinned = resumeEvidenceRoute && "provider" in resumeEvidenceRoute ? resumeEvidenceRoute : undefined;
+  let usingRoutingStateRoutes = !configured && Boolean(selectedRoutingStateId);
+  let routes = configured
+    ? configured.map(route => ({ ...route, id: `resume:${automationId}:${route.rank}`, is_enabled: true }))
+    : selectedRoutingStateId
     ? await query<AutomationRouteRow>(
         `SELECT (state_id::text || ':' || automation_id || ':' || rank::text) AS id,
                 automation_id, ai_key_id, provider, rank, is_enabled, model_override,
@@ -329,7 +359,7 @@ export async function getProviderForAutomation(
         [selectedRoutingStateId, automationId]
       )
     : [];
-  if (routes.length === 0) {
+  if (routes.length === 0 && !configured) {
     usingRoutingStateRoutes = false;
     routes = await query<AutomationRouteRow>(
       `SELECT * FROM ai_automation_routes
@@ -339,19 +369,34 @@ export async function getProviderForAutomation(
     );
   }
 
+  // An independent opinion must use the enabled Qwen fallback assigned to
+  // this agent. Never select a global default or retry the primary as itself.
+  if (aiApplyVerification) routes = routes.filter(route =>
+    route.rank > 1 && route.is_enabled && route.model_override === "qwen3.7-plus" &&
+    (!route.provider || route.provider === "opencode"));
+
   // 2. Try each route in order, excluding failed keys
   let limitSkipped = false;
   for (const route of routes) {
     if (excludeRouteIds?.has(route.id)) continue;
+    const acceptsProvider = (provider: string) => !pinned
+      || provider === pinned.provider
+      || (pinned.allowOpenCodeFallback && route.rank > 1 && provider === "opencode");
+    const acceptsModel = (provider: string, model: string | null) => !pinned
+      || provider !== pinned.provider || model === pinned.model;
     if (route.ai_key_id) {
       // An explicit key is the route's anchor. For pooled providers, sibling
       // keys are alternatives at this same route rank; for every other
       // provider the historical exact-key behavior is preserved.
       const anchorMetadata = (await listEnabledAiKeys()).find((key) => key.id === route.ai_key_id);
       const anchor = await getAiKeyWithDecryptedKey(route.ai_key_id);
-      const anchorProvider = anchor?.provider ?? anchorMetadata?.provider;
+      const anchorProvider = anchor?.provider ?? anchorMetadata?.provider ?? (configured ? route.provider : null);
       if (!anchorProvider) continue;
+      if (aiApplyVerification && anchorProvider !== "opencode") continue;
+      if (configured && route.provider && anchorProvider !== route.provider) continue;
+      if (!acceptsProvider(anchorProvider)) continue;
       if (excludeProviderNames?.has(anchorProvider)) continue;
+      const keyScopedRecovery = scheduledKeyRecovery || (Boolean(resumeEvidenceRoute) && anchorProvider === "opencode");
       const pinConfiguredOpenCodePrimary =
         usingRoutingStateRoutes &&
         anchorProvider === "opencode" &&
@@ -365,8 +410,13 @@ export async function getProviderForAutomation(
         const keyRow = candidate.id === anchor?.id
           ? anchor
           : await getAiKeyWithDecryptedKey(candidate.id);
-        if (!keyRow || !keyRow.is_enabled || isKeyHealthBlocked(keyRow, keyScopedRecovery)) continue;
-        if (excludeKeyModels?.has(keyModelId(keyRow.id, route.model_override ?? keyRow.model))) continue;
+        if (!keyRow || !keyRow.is_enabled) continue;
+        if (isKeyHealthBlocked(keyRow, keyScopedRecovery)) {
+          limitSkipped ||= Boolean(keyRow.cooldown_until || keyRow.status === "rate_limited");
+          continue;
+        }
+        const effectiveModel = route.model_override ?? keyRow.model ?? (resumeEvidenceRoute ? keyRow.default_model : null);
+        if (excludeKeyModels?.has(keyModelId(keyRow.id, effectiveModel))) continue;
 
         const limitCheck = await checkKeyLimits(keyRow);
         if (!limitCheck.allowed) {
@@ -393,7 +443,7 @@ export async function getProviderForAutomation(
           continue;
         }
 
-        const effectiveModel = route.model_override ?? keyRow.model;
+        if (!acceptsModel(keyRow.provider, effectiveModel)) continue;
         const routeHealth = keyScopedRecovery && keyRow.provider === "opencode"
           ? await checkScheduledKeyModelHealth(automationId,keyRow.id,effectiveModel)
           : await checkRouteHealth(automationId, keyRow.provider, effectiveModel, route.rank);
@@ -420,9 +470,9 @@ export async function getProviderForAutomation(
           }
           continue;
         }
-        const provider = route.reasoning_effort
-          ? buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel, keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config, route.reasoning_effort)
-          : buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel, keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config);
+        const provider = buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel,
+          keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config, route.reasoning_effort ?? undefined,
+          aiApplyVerification ? "ai_apply_qwen" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
         if (provider) {
           return {
             provider,
@@ -438,15 +488,21 @@ export async function getProviderForAutomation(
         }
       }
     } else if (route.provider) {
+      if (!acceptsProvider(route.provider)) continue;
       // Skip this named provider if it already returned a rate-limit error.
       if (excludeProviderNames?.has(route.provider)) continue;
+      const keyScopedRecovery = scheduledKeyRecovery || (Boolean(resumeEvidenceRoute) && route.provider === "opencode");
       // Provider-only routes resolve from Neon and never from deployment env.
       const dbKeys = await getPoolKeyMetadata(route.provider, excludeKeyIds, benchmarkMode, keyScopedRecovery);
       for (const key of dbKeys) {
-        if (isKeyHealthBlocked(key as any, keyScopedRecovery)) continue;
+        if (isKeyHealthBlocked(key, keyScopedRecovery)) {
+          limitSkipped ||= Boolean(key.cooldown_until || key.status === "rate_limited");
+          continue;
+        }
         const keyRow = await getAiKeyWithDecryptedKey(key.id);
         if (!keyRow) continue;
-        if (excludeKeyModels?.has(keyModelId(keyRow.id, route.model_override ?? keyRow.model))) continue;
+        const effectiveModel = route.model_override ?? keyRow.model ?? (resumeEvidenceRoute ? keyRow.default_model : null);
+        if (excludeKeyModels?.has(keyModelId(keyRow.id, effectiveModel))) continue;
 
         const limitCheck = await checkKeyLimits(keyRow);
         if (!limitCheck.allowed) {
@@ -473,7 +529,7 @@ export async function getProviderForAutomation(
           continue;
         }
 
-        const effectiveModel = route.model_override ?? keyRow.model;
+        if (!acceptsModel(keyRow.provider, effectiveModel)) continue;
         const routeHealth = keyScopedRecovery && keyRow.provider === "opencode"
           ? await checkScheduledKeyModelHealth(automationId,keyRow.id,effectiveModel)
           : await checkRouteHealth(automationId, keyRow.provider, effectiveModel, route.rank);
@@ -500,9 +556,9 @@ export async function getProviderForAutomation(
           }
           continue;
         }
-        const dbProvider = route.reasoning_effort
-          ? buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel, keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config, route.reasoning_effort)
-          : buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel, keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config);
+        const dbProvider = buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel,
+          keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config, route.reasoning_effort ?? undefined,
+          aiApplyVerification ? "ai_apply_qwen" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
         if (dbProvider) {
           return {
             provider: dbProvider,
@@ -521,6 +577,14 @@ export async function getProviderForAutomation(
   }
 
   // 3. Optional Neon-managed emergency fallback.
+  if (aiApplyVerification) return null;
+  if (resumeEvidenceRoute) {
+    throw new AiRouteCallError(
+      limitSkipped ? "The configured resume routes have no keys available during cooldown" : "No eligible key is configured for this resume stage",
+      { aiKeyId: null, provider: pinned?.provider ?? "unknown", model: pinned?.model ?? null, routeRank: null,
+        errorCode: limitSkipped ? "quota_exhausted" : "configuration_error" },
+    );
+  }
   if (!runtime.allow_unrouted_fallback) {
     throw new Error("All configured routes failed and global fallback is disabled. Configure a route for this automation in /admin/ai → Agents & Routing.");
   }
@@ -581,6 +645,9 @@ export interface CallWithUsageTrackingResult<T> {
   latencyMs: number;
 }
 
+/** The route has an unconfirmed request which must not be repeated automatically. */
+export class AiAttemptCheckpointError extends Error {}
+
 export class AiRouteCallError extends Error {
   aiKeyId: string | null;
   provider: string;
@@ -617,6 +684,14 @@ export interface CallContext {
   /** Bounded chunk execution; ignored by all existing callers. */
   scheduledPoolRecovery?: boolean;
   deadlineAt?: number;
+  signal?: AbortSignal;
+  resumeEvidenceRoute?: ResumeEvidenceRoute;
+  /** Only an independent, assigned AI Apply fallback. No new provider or key. */
+  aiApplyVerification?: boolean;
+  checkpointResumeDraft?: <T>(
+    route: Pick<AutomationRouteResult, "name" | "model" | "reasoningEffort">,
+    invoke: () => Promise<CallWithUsageTrackingResult<T>>,
+  ) => Promise<{ result: CallWithUsageTrackingResult<T>; reused: boolean }>;
   // Set only by scripts/replay-pipeline-sample.ts (the offline A/B replay
   // harness). Suppresses every write this call would otherwise make against
   // live routing state - ai_usage_events rows, ai_api_keys health mutations,
@@ -640,7 +715,7 @@ export interface CallContext {
 export async function callWithUsageTracking<T>(
   automationId: string,
   ctx: CallContext | undefined,
-  fn: (provider: AiProvider) => Promise<T>,
+  fn: (provider: AiProvider, route: Pick<AutomationRouteResult, "name" | "model" | "reasoningEffort">) => Promise<T>,
   excludeKeyIds?: Set<string>,
 ): Promise<CallWithUsageTrackingResult<T>> {
 
@@ -655,7 +730,7 @@ export async function callWithUsageTracking<T>(
   // attempted. Off by default: every retry counts against MAX_RETRIES,
   // identical to the pre-existing behavior.
   const scheduledRecovery = ctx?.scheduledPoolRecovery === true && automationId === "scheduled_candidate_logging_eligibility_check";
-  const boundRetriesByRouteRank = scheduledRecovery || runtime.pooled_retry_bounded_by_route_rank;
+  const boundRetriesByRouteRank = !ctx?.aiApplyVerification && !ctx?.resumeEvidenceRoute && (scheduledRecovery || runtime.pooled_retry_bounded_by_route_rank);
   // Runaway-loop safety valve for same-rank retries, not a tunable - today's
   // largest configured pool is a handful of accounts.
   const MAX_SAME_RANK_ITERATIONS = 50;
@@ -671,8 +746,10 @@ export async function callWithUsageTracking<T>(
   let sameRankRetries = 0;
   let previousRouteRank: number | null = null;
   let iteration = 0;
+  const providerAttemptsByRoute = new Map<string, number>();
 
   while (true) {
+    ctx?.signal?.throwIfAborted();
     if (scheduledRecovery && ctx?.deadlineAt && Date.now() >= ctx.deadlineAt - 500) {
       throw new AiRouteCallError("Scheduled AI check deadline exceeded; retry in a later chunk.", {
         aiKeyId:lastResolved?.aiKeyId ?? null,provider:lastResolved?.name ?? "opencode",
@@ -690,13 +767,15 @@ export async function callWithUsageTracking<T>(
         excludedKeyModels,
         ctx?.benchmarkMode,
         scheduledRecovery,
+        ctx?.resumeEvidenceRoute,
+        ctx?.aiApplyVerification,
       );
     } catch (routeError) {
       // Preserve provider/route metadata when the next fallback cannot resolve.
       // Raw SDK errors here made failed workflow stages lose their key, model,
       // route rank, and normalized error code in the Control Center.
       if (lastError) {
-        if (lastError instanceof AiRouteCallError) throw lastError;
+        if (lastError instanceof AiRouteCallError || lastError instanceof AiAttemptCheckpointError) throw lastError;
         throw new AiRouteCallError(
           lastError.message || "No AI provider available",
           {
@@ -713,7 +792,7 @@ export async function callWithUsageTracking<T>(
 
     if (!resolved) {
       if (lastError) {
-        if (lastError instanceof AiRouteCallError) throw lastError;
+        if (lastError instanceof AiRouteCallError || lastError instanceof AiAttemptCheckpointError) throw lastError;
         throw new AiRouteCallError(
           lastError.message || "No AI provider available",
           {
@@ -746,6 +825,9 @@ export async function callWithUsageTracking<T>(
     }
     previousRouteRank = resolved.routeRank;
     iteration += 1;
+    if (ctx?.resumeEvidenceRoute && resolved.routeId) {
+      providerAttemptsByRoute.set(resolved.routeId, (providerAttemptsByRoute.get(resolved.routeId) ?? 0) + 1);
+    }
 
     lastResolved = resolved;
     const start = Date.now();
@@ -766,7 +848,8 @@ export async function callWithUsageTracking<T>(
           const remainingMs = scheduledRecovery && ctx?.deadlineAt ? ctx.deadlineAt - Date.now() : null;
           if (remainingMs !== null && remainingMs <= 0) throw new Error("Scheduled AI request timed out before sending.");
           const requestOptions = remainingMs === null ? opts : { ...opts, timeoutMs:Math.min(opts.timeoutMs ?? 30_000, remainingMs) };
-          const response = await resolved.provider.send(requestOptions);
+          ctx?.signal?.throwIfAborted();
+          const response = await resolved.provider.send({ ...requestOptions, signal: ctx?.signal ?? opts.signal });
           if (response.usage) {
             // fn() may call send() more than once per agent run (e.g. Resume
             // Forge's job-only extraction + requirement analysis + draft).
@@ -794,6 +877,7 @@ export async function callWithUsageTracking<T>(
               providerAttemptNumber: iteration,
               requestSequence: sequence,
               request: opts,
+              privatePayload: Boolean(ctx?.resumeEvidenceRoute),
               response,
               outcome: "success",
               inputTokens: response.usage?.input_tokens ?? null,
@@ -824,6 +908,7 @@ export async function callWithUsageTracking<T>(
               providerAttemptNumber: iteration,
               requestSequence: sequence,
               request: opts,
+              privatePayload: Boolean(ctx?.resumeEvidenceRoute),
               response: null,
               outcome: classifyErrorCode(err) === "timeout" ? "timeout" : "failure",
               inputTokens: null,
@@ -841,16 +926,33 @@ export async function callWithUsageTracking<T>(
       },
     };
 
+    let attempted = false;
     try {
-      const result = await fn(wrappedProvider);
-
-      if (capturedUsage) {
-        const u: { input_tokens: number; output_tokens: number } = capturedUsage;
-        inputTokens = u.input_tokens;
-        outputTokens = u.output_tokens;
+      const route = resolved;
+      const attempt = async (): Promise<CallWithUsageTrackingResult<T>> => {
+        attempted = true;
+        const result = await fn(wrappedProvider, route);
+        if (capturedUsage) {
+          const usage: { input_tokens: number; output_tokens: number } = capturedUsage;
+          inputTokens = usage.input_tokens;
+          outputTokens = usage.output_tokens;
+        }
+        return {
+          result, providerName: route.name, aiKeyId: route.aiKeyId,
+          model: route.model ?? null, routeRank: route.routeRank, limitSkipped: route.limitSkipped,
+          inputTokens, outputTokens,
+          estimatedCostUsd: estimateCost(route.name, route.model, inputTokens, outputTokens),
+          latencyMs: Date.now() - start,
+        };
+      };
+      const tracked = ctx?.checkpointResumeDraft
+        ? await ctx.checkpointResumeDraft(route, attempt)
+        : { result: await attempt(), reused: false };
+      if (tracked.reused) {
+        return { ...tracked.result, providerName: tracked.result.providerName === "deterministic" ? "deterministic" : "checkpoint", aiKeyId: null,
+          inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0, latencyMs: 0 };
       }
-
-      const latencyMs = Date.now() - start;
+      const { latencyMs } = tracked.result;
       outcome = "success";
 
       if (!ctx?.benchmarkMode) {
@@ -875,23 +977,14 @@ export async function callWithUsageTracking<T>(
         if (resolved.aiKeyId) await recordAiKeySuccess(resolved.aiKeyId).catch(() => {});
       }
 
-      return {
-        result,
-        providerName: resolved.name,
-        aiKeyId: resolved.aiKeyId,
-        model: resolved.model ?? null,
-        routeRank: resolved.routeRank,
-        limitSkipped: resolved.limitSkipped,
-        inputTokens,
-        outputTokens,
-        estimatedCostUsd: estimateCost(resolved.name, resolved.model, inputTokens, outputTokens),
-        latencyMs,
-      };
+      return tracked.result;
     } catch (err: any) {
       lastError = err;
+      const checkpointBlocked = err instanceof AiAttemptCheckpointError;
+      const requestError = checkpointBlocked && err.cause instanceof Error ? err.cause : err;
       const latencyMs = Date.now() - start;
-      errorMessage = err.message ?? "Unknown error";
-      errorCode = classifyErrorCode(err);
+      errorMessage = requestError.message ?? "Unknown error";
+      errorCode = classifyErrorCode(requestError);
       // A slow malformed response is still an output failure, not a provider
       // timeout. Keeping this distinction makes the dashboard actionable and
       // lets the fallback policy handle bad model output consistently.
@@ -903,7 +996,7 @@ export async function callWithUsageTracking<T>(
         outputTokens = u.output_tokens;
       }
 
-      if (!ctx?.benchmarkMode) {
+      if (!ctx?.benchmarkMode && (!checkpointBlocked || attempted)) {
         const usageEventId = await recordUsageEvent({
           automationId,
           aiKeyId: resolved.aiKeyId,
@@ -925,9 +1018,18 @@ export async function callWithUsageTracking<T>(
         // A provider can reject one model while the credential remains valid for
         // sibling model routes (e.g. OpenCode 403 "Model access is disabled").
         // Do not poison the shared key's health for a model-entitlement issue.
-        if (resolved.aiKeyId && errorCode !== "model_unavailable") {
+        if (resolved.aiKeyId && errorCode !== "model_unavailable" &&
+          !(ctx?.aiApplyVerification && errorCode === "timeout") &&
+          (!ctx?.resumeEvidenceRoute || errorCode === "billing_error" || errorCode === "auth_error")) {
           await recordAiKeyFailure(resolved.aiKeyId, errorMessage ?? "Unknown provider error").catch(() => {});
         }
+      }
+
+      if (checkpointBlocked) {
+        if (resolved.routeId) excludedRouteIds.add(resolved.routeId);
+        else if (resolved.aiKeyId) excludedKeyIds.add(resolved.aiKeyId);
+        else break;
+        continue;
       }
 
       // Provider transport failures and invalid model output are retryable.
@@ -945,7 +1047,7 @@ export async function callWithUsageTracking<T>(
         "invalid_output",
       ].includes(errorCode ?? "");
 
-      if (isRetriable) {
+      if (isRetriable && !ctx?.aiApplyVerification) {
         if (errorCode === "model_unavailable" && resolved.aiKeyId && resolved.model) {
           // 403 model-entitlement failures are specific to the model, not the
           // pooled credential. Keep other configured models on this key usable.
@@ -960,7 +1062,7 @@ export async function callWithUsageTracking<T>(
             errorCode === "configuration_error" ||
             errorCode === "not_found") &&
           resolved.aiKeyId &&
-          ROUND_ROBIN_POOL_PROVIDERS.has(resolved.name)
+          (ctx?.resumeEvidenceRoute || ROUND_ROBIN_POOL_PROVIDERS.has(resolved.name))
         ) {
           // These failures are specific to the current model/request, not the
           // credential. Keep the exclusion scoped to key+model so a different
@@ -984,6 +1086,11 @@ export async function callWithUsageTracking<T>(
         } else if (resolved.name) {
           excludedProviders.add(resolved.name);
         }
+        if (resolved.routeId && (providerAttemptsByRoute.get(resolved.routeId) ?? 0) >= 2) {
+          // Leave a bounded opportunity for the next configured route after
+          // trying the primary OpenCode account and one healthy sibling.
+          excludedRouteIds.add(resolved.routeId);
+        }
         console.warn(
           `[routing] ${automationId}: ${resolved.name}/${resolved.model ?? "default"} ` +
             `failed with ${errorCode}, retrying (route advances ${routeAdvances}/${MAX_RETRIES}` +
@@ -997,7 +1104,7 @@ export async function callWithUsageTracking<T>(
   }
 
   // Shouldn't get here, but just in case:
-  if (lastError instanceof AiRouteCallError) throw lastError;
+  if (lastError instanceof AiRouteCallError || lastError instanceof AiAttemptCheckpointError) throw lastError;
   throw new AiRouteCallError(lastError?.message || "Provider call failed", {
     aiKeyId: lastResolved?.aiKeyId ?? null,
     provider: lastResolved?.name ?? "unknown",
@@ -1136,6 +1243,7 @@ type AiCallTraceInput = {
   providerAttemptNumber: number;
   requestSequence: number;
   request: Parameters<AiProvider["send"]>[0];
+  privatePayload?: boolean;
   response: Awaited<ReturnType<AiProvider["send"]>> | null;
   outcome: "success" | "failure" | "timeout";
   inputTokens: number | null;
@@ -1161,9 +1269,11 @@ async function recordAiCallTrace(input: AiCallTraceInput): Promise<string | null
     // agent parsing/post-processing. Credentials are added by the provider
     // adapter and are not part of AiProvider.send's request object.
     const requestPayload = {
-      system: input.request.system,
-      messages: input.request.messages,
-      tools: input.request.tools,
+      ...(input.privatePayload ? { contentOmitted: true } : {
+        system: input.request.system,
+        messages: input.request.messages,
+        tools: input.request.tools,
+      }),
       generation: {
         temperature: input.request.temperature ?? null,
         maxTokens: input.request.maxTokens ?? null,
@@ -1174,12 +1284,12 @@ async function recordAiCallTrace(input: AiCallTraceInput): Promise<string | null
     };
     const responsePayload = input.response
       ? {
-          content: input.response.content,
+          ...(!input.privatePayload ? { content: input.response.content } : { contentOmitted: true }),
           stopReason: input.response.stopReason,
           usage: input.response.usage ?? null,
         }
       : null;
-    const responseText = input.response?.content
+    const responseText = input.privatePayload ? null : input.response?.content
       .filter((block) => block.type === "text")
       .map((block) => block.type === "text" ? block.text : "")
       .join("\n") ?? null;

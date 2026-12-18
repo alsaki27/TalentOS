@@ -71,10 +71,10 @@ function applySuggestion(resumeData: ResumeData, suggestion: Suggestion): Sugges
 
   if (suggestion.type === "personal_info") {
     if (!suggestion.targetId) return unchanged(resumeData, "No field was specified to update.");
+    if (suggestion.targetId === "email") return unchanged(resumeData, "Change the email on the source resume.");
     const allowed: Record<string, boolean> = {
       fullName: true,
       jobTitle: true,
-      email: true,
       phone: true,
       location: true,
       website: true,

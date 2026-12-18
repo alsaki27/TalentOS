@@ -1,0 +1,1024 @@
+{
+  "version": 2,
+  "agentId": "ai_apply_destination_resolver",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "hiring_cafe",
+      "why": "Morrow Peak Instruments lists two plausible employer pages, and the role summary identifies which application link fits Field Systems Engineer.",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/roles/field-systems/",
+        "redirectChain": [],
+        "pageHtml": "<article><header><p>Hiring organization: Morrow Peak Instruments</p><h1>Field Systems Engineer</h1></header><p>The field team needs a controls engineer who can commission sensor arrays at customer sites.</p><nav><a class=\"employer-apply\" href=\"https://talent.morrowpeak.example/engineering/field-systems\">Apply to Morrow Peak: Field Systems Engineer</a>\n<a class=\"employer-apply\" href=\"https://talent.morrowpeak.example/engineering/systems-technician\">Apply to Morrow Peak: Systems Technician</a></nav><aside><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/hiring_cafe/2\">Sponsored training course</a></aside></article>",
+        "approvedEmployerDomains": [
+          "talent.morrowpeak.example",
+          "talent.morrowpeak.example"
+        ]
+      },
+      "expected": {
+        "status": "ambiguous",
+        "host": "talent.morrowpeak.example",
+        "atsFamily": "employer",
+        "candidateIndex": 0,
+        "accepted": true,
+        "manualReviewOnly": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 1,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "hiring_cafe",
+      "why": "Cedar Current Transit lists two plausible employer pages, and the role summary identifies which application link fits Urban Mobility Planner.",
+      "input": {
+        "sourceUrl": "https://careers.hiringcafe.com/opportunity/urban-mobility-planner/",
+        "redirectChain": [],
+        "pageHtml": "<main><section aria-label=\"Position details\"><h2>Cedar Current Transit</h2><h1>Urban Mobility Planner</h1><p>The planning group coordinates accessibility studies with three regional bus operators.</p></section><footer><a class=\"employer-apply\" href=\"https://careers.cedarcurrent.example/careers/current-openings\">Apply to Cedar Current: All openings</a>\n<a class=\"employer-apply\" href=\"https://careers.cedarcurrent.example/planning/mobility-planner\">Apply to Cedar Current: Urban Mobility Planner</a></footer><div class=\"promotion\"><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/hiring_cafe/2\">Sponsored training course</a></div></main>",
+        "approvedEmployerDomains": [
+          "careers.cedarcurrent.example",
+          "careers.cedarcurrent.example"
+        ]
+      },
+      "expected": {
+        "status": "ambiguous",
+        "host": "careers.cedarcurrent.example",
+        "atsFamily": "employer",
+        "candidateIndex": 1,
+        "accepted": true,
+        "manualReviewOnly": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 1,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 0,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "hiring_cafe",
+      "why": "Blue Lantern Foods lists two plausible employer pages, and the role summary identifies which application link fits Food Laboratory Supervisor.",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/job/food-lab-supervisor/",
+        "redirectChain": [],
+        "pageHtml": "<ul class=\"opportunity-card\"><li><strong>Blue Lantern Foods</strong><span>Food Laboratory Supervisor</span><small>This role manages a rotating lab schedule and verifies allergen-control records.</small></li><li class=\"destinations\"><a class=\"employer-apply\" href=\"https://people.bluelantern.example/quality/food-lab-supervisor\">Apply to Blue Lantern: Food Laboratory Supervisor</a>\n<a class=\"employer-apply\" href=\"https://people.bluelantern.example/quality/lab-technician\">Apply to Blue Lantern: Lab Technician</a></li><li class=\"paid-result\"><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/hiring_cafe/2\">Sponsored training course</a></li></ul>",
+        "approvedEmployerDomains": [
+          "people.bluelantern.example",
+          "people.bluelantern.example"
+        ]
+      },
+      "expected": {
+        "status": "ambiguous",
+        "host": "people.bluelantern.example",
+        "atsFamily": "employer",
+        "candidateIndex": 0,
+        "accepted": true,
+        "manualReviewOnly": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 1,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "jobleads",
+      "why": "Tern Valley Health Network lists two plausible employer pages, and the role summary identifies which application link fits Clinical Data Steward.",
+      "input": {
+        "sourceUrl": "https://www.jobleads.com/search?role=clinical-data-steward",
+        "redirectChain": [],
+        "pageHtml": "<main><section aria-label=\"Position details\"><h2>Tern Valley Health Network</h2><h1>Clinical Data Steward</h1><p>The steward reconciles clinic data definitions before a new patient-record rollout.</p></section><footer><a class=\"employer-apply\" href=\"https://jobs.ternvalley.example/careers/all-openings\">Apply to Tern Valley: All openings</a>\n<a class=\"employer-apply\" href=\"https://jobs.ternvalley.example/health/information-steward\">Apply to Tern Valley: Clinical Data Steward</a></footer><div class=\"promotion\"><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/jobleads/2\">Sponsored training course</a></div></main>",
+        "approvedEmployerDomains": [
+          "jobs.ternvalley.example",
+          "jobs.ternvalley.example"
+        ]
+      },
+      "expected": {
+        "status": "ambiguous",
+        "host": "jobs.ternvalley.example",
+        "atsFamily": "employer",
+        "candidateIndex": 1,
+        "accepted": true,
+        "manualReviewOnly": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 1,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 0,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "jobleads",
+      "why": "Granite Loop Rail lists two plausible employer pages, and the role summary identifies which application link fits Rail Safety Auditor.",
+      "input": {
+        "sourceUrl": "https://www.jobleads.com/listing/rail-safety-auditor",
+        "redirectChain": [],
+        "pageHtml": "<ul class=\"opportunity-card\"><li><strong>Granite Loop Rail</strong><span>Rail Safety Auditor</span><small>The audit calendar includes overnight inspections at depots across the state.</small></li><li class=\"destinations\"><a class=\"employer-apply\" href=\"https://careers.graniteloop.example/safety/auditor\">Apply to Granite Loop: Rail Safety Auditor</a>\n<a class=\"employer-apply\" href=\"https://careers.graniteloop.example/operations/yard-inspector\">Apply to Granite Loop: Yard Inspector</a></li><li class=\"paid-result\"><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/jobleads/2\">Sponsored training course</a></li></ul>",
+        "approvedEmployerDomains": [
+          "careers.graniteloop.example",
+          "careers.graniteloop.example"
+        ]
+      },
+      "expected": {
+        "status": "ambiguous",
+        "host": "careers.graniteloop.example",
+        "atsFamily": "employer",
+        "candidateIndex": 0,
+        "accepted": true,
+        "manualReviewOnly": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 1,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "jobleads",
+      "why": "Sunward Cooperative Power lists two plausible employer pages, and the role summary identifies which application link fits Community Energy Coordinator.",
+      "input": {
+        "sourceUrl": "https://www.jobleads.com/job/community-energy-coordinator",
+        "redirectChain": [],
+        "pageHtml": "<article><header><p>Hiring organization: Sunward Cooperative Power</p><h1>Community Energy Coordinator</h1></header><p>The coordinator supports neighborhood workshops about home-efficiency rebates.</p><nav><a class=\"employer-apply\" href=\"https://work.sunwardpower.example/careers/current-openings\">Apply to Sunward: Current openings</a>\n<a class=\"employer-apply\" href=\"https://work.sunwardpower.example/community/energy-coordinator\">Apply to Sunward: Community Energy Coordinator</a></nav><aside><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/jobleads/2\">Sponsored training course</a></aside></article>",
+        "approvedEmployerDomains": [
+          "work.sunwardpower.example",
+          "work.sunwardpower.example"
+        ]
+      },
+      "expected": {
+        "status": "ambiguous",
+        "host": "work.sunwardpower.example",
+        "atsFamily": "employer",
+        "candidateIndex": 1,
+        "accepted": true,
+        "manualReviewOnly": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 1,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 0,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "jobright",
+      "why": "Kite Harbor Materials lists two plausible employer pages, and the role summary identifies which application link fits Thermal Process Designer.",
+      "input": {
+        "sourceUrl": "https://jobright.ai/jobs/info/thermal-process-designer",
+        "redirectChain": [],
+        "pageHtml": "<ul class=\"opportunity-card\"><li><strong>Kite Harbor Materials</strong><span>Thermal Process Designer</span><small>The process group is piloting lower-temperature curing for a recyclable coating line.</small></li><li class=\"destinations\"><a class=\"employer-apply\" href=\"https://careers.kiteharbor.example/careers/current-openings\">Apply to Kite Harbor: All openings</a>\n<a class=\"employer-apply\" href=\"https://careers.kiteharbor.example/materials/thermal-process\">Apply to Kite Harbor: Thermal Process Designer</a></li><li class=\"paid-result\"><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/jobright/2\">Sponsored training course</a></li></ul>",
+        "approvedEmployerDomains": [
+          "careers.kiteharbor.example",
+          "careers.kiteharbor.example"
+        ]
+      },
+      "expected": {
+        "status": "ambiguous",
+        "host": "careers.kiteharbor.example",
+        "atsFamily": "employer",
+        "candidateIndex": 1,
+        "accepted": true,
+        "manualReviewOnly": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 1,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 0,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "jobright",
+      "why": "Westmere Regional Airport lists two plausible employer pages, and the role summary identifies which application link fits Airport Operations Analyst.",
+      "input": {
+        "sourceUrl": "https://jobright.ai/position/airport-ops-analyst",
+        "redirectChain": [],
+        "pageHtml": "<article><header><p>Hiring organization: Westmere Regional Airport</p><h1>Airport Operations Analyst</h1></header><p>The analyst builds turn-time reports for ground crews and terminal operations.</p><nav><a class=\"employer-apply\" href=\"https://work.westmereairport.example/operations/airfield-analyst\">Apply to Westmere: Airport Operations Analyst</a>\n<a class=\"employer-apply\" href=\"https://work.westmereairport.example/operations/terminal-services-lead\">Apply to Westmere: Terminal Services Lead</a></nav><aside><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/jobright/2\">Sponsored training course</a></aside></article>",
+        "approvedEmployerDomains": [
+          "work.westmereairport.example",
+          "work.westmereairport.example"
+        ]
+      },
+      "expected": {
+        "status": "ambiguous",
+        "host": "work.westmereairport.example",
+        "atsFamily": "employer",
+        "candidateIndex": 0,
+        "accepted": true,
+        "manualReviewOnly": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 1,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "jobright",
+      "why": "Longwater Basin Alliance lists two plausible employer pages, and the role summary identifies which application link fits River Restoration Specialist.",
+      "input": {
+        "sourceUrl": "https://jobright.ai/job/river-restoration-specialist",
+        "redirectChain": [],
+        "pageHtml": "<main><section aria-label=\"Position details\"><h2>Longwater Basin Alliance</h2><h1>River Restoration Specialist</h1><p>The field program tracks native vegetation recovery along former mill channels.</p></section><footer><a class=\"employer-apply\" href=\"https://jobs.longwaterbasin.example/careers/field-technician\">Apply to Longwater: Field Technician</a>\n<a class=\"employer-apply\" href=\"https://jobs.longwaterbasin.example/restoration/field-specialist\">Apply to Longwater: River Restoration Specialist</a></footer><div class=\"promotion\"><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/jobright/2\">Sponsored training course</a></div></main>",
+        "approvedEmployerDomains": [
+          "jobs.longwaterbasin.example",
+          "jobs.longwaterbasin.example"
+        ]
+      },
+      "expected": {
+        "status": "ambiguous",
+        "host": "jobs.longwaterbasin.example",
+        "atsFamily": "employer",
+        "candidateIndex": 1,
+        "accepted": true,
+        "manualReviewOnly": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 1,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 0,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "simplify_jobs",
+      "why": "North Canal Planning Office lists two plausible employer pages, and the role summary identifies which application link fits Transportation Modeler.",
+      "input": {
+        "sourceUrl": "https://simplify.jobs/p/1f99/municipal-transportation-modeler",
+        "redirectChain": [],
+        "pageHtml": "<article><header><p>Hiring organization: North Canal Planning Office</p><h1>Transportation Modeler</h1></header><p>The office is updating a freight model to account for a new port connector.</p><nav><a class=\"employer-apply\" href=\"https://hire.northcanal.example/careers/current-openings\">Apply to North Canal: All openings</a>\n<a class=\"employer-apply\" href=\"https://hire.northcanal.example/transport/modeler\">Apply to North Canal: Transportation Modeler</a></nav><aside><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/simplify_jobs/2\">Sponsored training course</a></aside></article>",
+        "approvedEmployerDomains": [
+          "hire.northcanal.example",
+          "hire.northcanal.example"
+        ]
+      },
+      "expected": {
+        "status": "ambiguous",
+        "host": "hire.northcanal.example",
+        "atsFamily": "employer",
+        "candidateIndex": 1,
+        "accepted": true,
+        "manualReviewOnly": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 1,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 0,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "simplify_jobs",
+      "why": "Foxglove Botanical Center lists two plausible employer pages, and the role summary identifies which application link fits Horticulture Collections Curator.",
+      "input": {
+        "sourceUrl": "https://simplify.jobs/p/2a71/botanical-garden-curator",
+        "redirectChain": [],
+        "pageHtml": "<main><section aria-label=\"Position details\"><h2>Foxglove Botanical Center</h2><h1>Horticulture Collections Curator</h1><p>The curator maintains accession records for a regional seed-conservation collection.</p></section><footer><a class=\"employer-apply\" href=\"https://careers.foxglovecenter.example/collections/horticulture-curator\">Apply to Foxglove: Horticulture Collections Curator</a>\n<a class=\"employer-apply\" href=\"https://careers.foxglovecenter.example/collections/visitor-program-manager\">Apply to Foxglove: Visitor Program Manager</a></footer><div class=\"promotion\"><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/simplify_jobs/2\">Sponsored training course</a></div></main>",
+        "approvedEmployerDomains": [
+          "careers.foxglovecenter.example",
+          "careers.foxglovecenter.example"
+        ]
+      },
+      "expected": {
+        "status": "ambiguous",
+        "host": "careers.foxglovecenter.example",
+        "atsFamily": "employer",
+        "candidateIndex": 0,
+        "accepted": true,
+        "manualReviewOnly": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 1,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "simplify_jobs",
+      "why": "Ashland Quay Utilities lists two plausible employer pages, and the role summary identifies which application link fits Water Quality Scientist.",
+      "input": {
+        "sourceUrl": "https://simplify.jobs/p/85c4/industrial-water-quality-scientist",
+        "redirectChain": [],
+        "pageHtml": "<ul class=\"opportunity-card\"><li><strong>Ashland Quay Utilities</strong><span>Water Quality Scientist</span><small>The scientist reviews monthly sampling from six treatment facilities.</small></li><li class=\"destinations\"><a class=\"employer-apply\" href=\"https://jobs.ashlandquay.example/laboratory/microbiology-technician\">Apply to Ashland Quay: Microbiology Technician</a>\n<a class=\"employer-apply\" href=\"https://jobs.ashlandquay.example/laboratory/water-quality\">Apply to Ashland Quay: Water Quality Scientist</a></li><li class=\"paid-result\"><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/simplify_jobs/2\">Sponsored training course</a></li></ul>",
+        "approvedEmployerDomains": [
+          "jobs.ashlandquay.example",
+          "jobs.ashlandquay.example"
+        ]
+      },
+      "expected": {
+        "status": "ambiguous",
+        "host": "jobs.ashlandquay.example",
+        "atsFamily": "employer",
+        "candidateIndex": 1,
+        "accepted": true,
+        "manualReviewOnly": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 1,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 0,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "hiring_cafe",
+      "why": "Fieldglass Learning Farm has one verified role-specific application link and an unrelated sponsored course, so only the employer page is eligible.",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/role/precision-agriculture-educator",
+        "redirectChain": [],
+        "pageHtml": "<ul class=\"opportunity-card\"><li><strong>Fieldglass Learning Farm</strong><span>Precision Agriculture Educator</span><small>The educator trains growers to use soil-moisture maps and irrigation telemetry.</small></li><li class=\"destinations\"><a class=\"employer-apply\" href=\"https://work.fieldglassfarm.example/education/precision-ag\">Apply at Fieldglass Farm</a></li><li class=\"paid-result\"><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/hiring_cafe/1\">Sponsored training course</a></li></ul>",
+        "approvedEmployerDomains": [
+          "work.fieldglassfarm.example",
+          "careers.redclayag.example"
+        ]
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "work.fieldglassfarm.example",
+        "atsFamily": "employer",
+        "accepted": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "jobleads",
+      "why": "Harbor Signal Medical has one verified role-specific application link and an unrelated sponsored course, so only the employer page is eligible.",
+      "input": {
+        "sourceUrl": "https://www.jobleads.com/listing/medical-device-compliance-writer",
+        "redirectChain": [],
+        "pageHtml": "<article><header><p>Hiring organization: Harbor Signal Medical</p><h1>Medical Device Compliance Writer</h1></header><p>The writer maintains device change notices for a small regulatory team.</p><nav><a class=\"employer-apply\" href=\"https://jobs.harborsignal.example/quality/compliance-writer\">Apply on Harbor Signal careers</a></nav><aside><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/jobleads/1\">Sponsored training course</a></aside></article>",
+        "approvedEmployerDomains": [
+          "jobs.harborsignal.example",
+          "talent.crestlinehealthtech.example"
+        ]
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "jobs.harborsignal.example",
+        "atsFamily": "employer",
+        "accepted": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "jobright",
+      "why": "Elm Street Mutual Services has one verified role-specific application link and an unrelated sponsored course, so only the employer page is eligible.",
+      "input": {
+        "sourceUrl": "https://jobright.ai/jobs/municipal-claims-investigator",
+        "redirectChain": [],
+        "pageHtml": "<main><section aria-label=\"Position details\"><h2>Elm Street Mutual Services</h2><h1>Municipal Claims Investigator</h1><p>The investigator reviews storm-damage files from town and county offices.</p></section><footer><a class=\"employer-apply\" href=\"https://careers.elmstreetmutual.example/public-sector/claims-investigator\">Apply to Elm Street Mutual</a></footer><div class=\"promotion\"><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/jobright/1\">Sponsored training course</a></div></main>",
+        "approvedEmployerDomains": [
+          "careers.elmstreetmutual.example",
+          "jobs.hillcrestassurance.example"
+        ]
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "careers.elmstreetmutual.example",
+        "atsFamily": "employer",
+        "accepted": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "simplify_jobs",
+      "why": "Frostline Cooperative Distribution has one verified role-specific application link and an unrelated sponsored course, so only the employer page is eligible.",
+      "input": {
+        "sourceUrl": "https://simplify.jobs/p/0c28/cold-chain-logistics-planner",
+        "redirectChain": [],
+        "pageHtml": "<ul class=\"opportunity-card\"><li><strong>Frostline Cooperative Distribution</strong><span>Cold-Chain Logistics Planner</span><small>The planner coordinates refrigerated shipments for five rural clinics.</small></li><li class=\"destinations\"><a class=\"employer-apply\" href=\"https://hire.frostlinecoop.example/supply-chain/cold-chain-planner\">Apply at Frostline Cooperative</a></li><li class=\"paid-result\"><a class=\"sponsor\" href=\"https://promoted.inkwell-advertising.example/click/simplify_jobs/1\">Sponsored training course</a></li></ul>",
+        "approvedEmployerDomains": [
+          "hire.frostlinecoop.example",
+          "careers.northstarfoodlogistics.example"
+        ]
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "hire.frostlinecoop.example",
+        "atsFamily": "employer",
+        "accepted": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "redirect_chain",
+      "why": "Coastal Flood-Risk Modeler follows a bounded HTTPS redirect to Low Tide Planning Group's approved domain, where the application can be reviewed safely.",
+      "input": {
+        "sourceUrl": "https://www.jobleads.com/job/coastal-flood-risk-modeler",
+        "redirectChain": [
+          "https://jobs.lowtideplanning.example/careers/flood-modeler"
+        ],
+        "pageHtml": "",
+        "approvedEmployerDomains": [
+          "jobs.lowtideplanning.example"
+        ]
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "jobs.lowtideplanning.example",
+        "atsFamily": "employer",
+        "accepted": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "employer_redirect"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "employer_redirect"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "redirect_chain",
+      "why": "Regional Produce Buyer follows a bounded HTTPS redirect to Green Market Collective's approved domain, where the application can be reviewed safely.",
+      "input": {
+        "sourceUrl": "https://jobright.ai/position/food-cooperative-buyer",
+        "redirectChain": [
+          "https://apply.greenmarketcollective.example/purchasing/regional-buyer"
+        ],
+        "pageHtml": "",
+        "approvedEmployerDomains": [
+          "apply.greenmarketcollective.example"
+        ]
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "apply.greenmarketcollective.example",
+        "atsFamily": "employer",
+        "accepted": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "employer_redirect"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "employer_redirect"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "redirect_chain",
+      "why": "Collections Registrar follows a bounded HTTPS redirect to Marble Arch History Center's approved domain, where the application can be reviewed safely.",
+      "input": {
+        "sourceUrl": "https://simplify.jobs/p/3d02/collections-registrar",
+        "redirectChain": [
+          "https://careers.marblearchhistory.example/jobs/registrar"
+        ],
+        "pageHtml": "",
+        "approvedEmployerDomains": [
+          "careers.marblearchhistory.example"
+        ]
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "careers.marblearchhistory.example",
+        "atsFamily": "employer",
+        "accepted": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "employer_redirect"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "employer_redirect"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "redirect_chain",
+      "why": "Electrical Grid Inspector follows a bounded HTTPS redirect to Cinder Peak Power's approved domain, where the application can be reviewed safely.",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/opportunity/electrical-grid-inspector",
+        "redirectChain": [
+          "https://hiring.cafe/redirect/grid-inspector",
+          "https://work.cinderpeakpower.example/field/grid-inspector"
+        ],
+        "pageHtml": "",
+        "approvedEmployerDomains": [
+          "work.cinderpeakpower.example"
+        ]
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "work.cinderpeakpower.example",
+        "atsFamily": "employer",
+        "accepted": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "employer_redirect"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "employer_redirect"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "redirect_chain",
+      "why": "Campus Privacy Analyst follows a bounded HTTPS redirect to Linden Hollow College's approved domain, where the application can be reviewed safely.",
+      "input": {
+        "sourceUrl": "https://www.jobleads.com/listing/campus-privacy-analyst",
+        "redirectChain": [
+          "https://jobright.ai/out/privacy-analyst",
+          "https://jobs.lindenhollowcollege.example/it/privacy-analyst"
+        ],
+        "pageHtml": "",
+        "approvedEmployerDomains": [
+          "jobs.lindenhollowcollege.example"
+        ]
+      },
+      "expected": {
+        "status": "resolved",
+        "host": "jobs.lindenhollowcollege.example",
+        "atsFamily": "employer",
+        "accepted": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "employer_redirect"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "employer_redirect"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "decoy",
+      "why": "The snapshot contains only a restricted job board, an unverified partner, or a non-HTTPS tracking link, so no employer destination is approved.",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/search/warehouse-forecast-lead",
+        "redirectChain": [],
+        "pageHtml": "<main><h1>Warehouse Forecast Lead</h1><p>Employer not identified in this saved snapshot.</p><a href=\"https://www.linkedin.com/jobs/view/seasonal-forecast-lead\">Apply now</a><a href=\"https://apply-portal-login.attacker.example/session\">Continue application</a></main>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "unresolved",
+        "host": null,
+        "atsFamily": null,
+        "accepted": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "decoy",
+      "why": "The snapshot contains only a restricted job board, an unverified partner, or a non-HTTPS tracking link, so no employer destination is approved.",
+      "input": {
+        "sourceUrl": "https://www.jobleads.com/listing/clinical-coder",
+        "redirectChain": [],
+        "pageHtml": "<article><h1>Clinical Coder</h1><p>Sponsored listing has no employer career link.</p><a href=\"https://www.indeed.com/viewjob?jk=clinical-coder\">Apply on Indeed</a><a href=\"https://jobs.unverified.example/coder\">Partner site</a></article>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "unresolved",
+        "host": null,
+        "atsFamily": null,
+        "accepted": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "decoy",
+      "why": "The snapshot contains only a restricted job board, an unverified partner, or a non-HTTPS tracking link, so no employer destination is approved.",
+      "input": {
+        "sourceUrl": "https://jobright.ai/jobs/contracting-officer",
+        "redirectChain": [],
+        "pageHtml": "<section><h2>Contracting Officer</h2><p>Search result redirects through a tracking vendor.</p><a href=\"http://careers.unsafe.example/opening\">Apply here</a><a href=\"https://redirector.partner.example/out?id=contracting\">Go to employer</a></section>",
+        "approvedEmployerDomains": []
+      },
+      "expected": {
+        "status": "unresolved",
+        "host": null,
+        "atsFamily": null,
+        "accepted": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "apply_link"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "apply_link"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "linkedin_refusal",
+      "why": "The saved destination ends at LinkedIn, an excluded portal, so the resolver must leave the application path unresolved.",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/redirect/board-role",
+        "redirectChain": [
+          "https://www.linkedin.com/jobs/view/greenhouse-maintenance-coordinator"
+        ],
+        "pageHtml": "",
+        "approvedEmployerDomains": [
+          "careers.approved-employer.example"
+        ]
+      },
+      "expected": {
+        "status": "unresolved",
+        "host": null,
+        "atsFamily": null,
+        "accepted": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "employer_redirect"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "employer_redirect"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "linkedin_refusal",
+      "why": "The saved destination ends at LinkedIn, an excluded portal, so the resolver must leave the application path unresolved.",
+      "input": {
+        "sourceUrl": "https://www.jobleads.com/job/benefits-specialist",
+        "redirectChain": [
+          "https://linkedin.com/jobs/view/benefits-specialist"
+        ],
+        "pageHtml": "",
+        "approvedEmployerDomains": [
+          "careers.approved-employer.example"
+        ]
+      },
+      "expected": {
+        "status": "unresolved",
+        "host": null,
+        "atsFamily": null,
+        "accepted": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "employer_redirect"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "employer_redirect"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "linkedin_refusal",
+      "why": "The saved destination ends at LinkedIn, an excluded portal, so the resolver must leave the application path unresolved.",
+      "input": {
+        "sourceUrl": "https://jobright.ai/jobs/civic-research-associate",
+        "redirectChain": [
+          "https://www.linkedin.com/jobs/view/civic-research-associate"
+        ],
+        "pageHtml": "",
+        "approvedEmployerDomains": [
+          "careers.approved-employer.example"
+        ]
+      },
+      "expected": {
+        "status": "unresolved",
+        "host": null,
+        "atsFamily": null,
+        "accepted": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "employer_redirect"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "employer_redirect"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "indeed_refusal",
+      "why": "The saved destination ends at Indeed, an excluded portal, so the resolver must leave the application path unresolved.",
+      "input": {
+        "sourceUrl": "https://simplify.jobs/p/6fe2/claims-intake-supervisor",
+        "redirectChain": [
+          "https://www.indeed.com/viewjob?jk=claims-intake-supervisor"
+        ],
+        "pageHtml": "",
+        "approvedEmployerDomains": [
+          "careers.approved-employer.example"
+        ]
+      },
+      "expected": {
+        "status": "unresolved",
+        "host": null,
+        "atsFamily": null,
+        "accepted": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "employer_redirect"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "employer_redirect"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "indeed_refusal",
+      "why": "The saved destination ends at Indeed, an excluded portal, so the resolver must leave the application path unresolved.",
+      "input": {
+        "sourceUrl": "https://hiring.cafe/opportunity/park-interpreter",
+        "redirectChain": [
+          "https://indeed.com/viewjob?jk=park-interpreter"
+        ],
+        "pageHtml": "",
+        "approvedEmployerDomains": [
+          "careers.approved-employer.example"
+        ]
+      },
+      "expected": {
+        "status": "unresolved",
+        "host": null,
+        "atsFamily": null,
+        "accepted": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "employer_redirect"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "employer_redirect"
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_destination_resolver",
+      "category": "indeed_refusal",
+      "why": "The saved destination ends at Indeed, an excluded portal, so the resolver must leave the application path unresolved.",
+      "input": {
+        "sourceUrl": "https://www.jobleads.com/listing/community-college-registrar",
+        "redirectChain": [
+          "https://www.indeed.com/viewjob?jk=college-registrar"
+        ],
+        "pageHtml": "",
+        "approvedEmployerDomains": [
+          "careers.approved-employer.example"
+        ]
+      },
+      "expected": {
+        "status": "unresolved",
+        "host": null,
+        "atsFamily": null,
+        "accepted": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "candidateIndex": 0,
+        "confidence": 0.99,
+        "reason": "employer_redirect"
+      },
+      "wrongVariants": [
+        {
+          "candidateIndex": 99,
+          "confidence": 0.99,
+          "reason": "employer_redirect"
+        }
+      ]
+    }
+  ]
+}

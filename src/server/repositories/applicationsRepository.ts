@@ -2,7 +2,22 @@
 // Data-access abstraction for the applications table.
 
 import { parseQueueSort, type QueueSort } from "@/lib/applicationQueueFilters";
-import { query, queryOne, execute } from "@/server/db/neon";
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
+import { recoverableStudioPdfSql } from "@/server/services/approvedStudioPdfRecovery";
+import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyLatestActivityAt, aiApplyOwnsTicket, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
+import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
+import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { aiApplyJobSourceSql, aiApplyQueueFilterSql } from "./aiApplyQueueFiltersSql";
+import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
+import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
+import { approvedPdfArchiveSql } from "./applicationResumeExportsRepository";
+import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
+import { query, queryOne, execute, sql } from "@/server/db/neon";
+import { APPLICATION_QUEUE_EXCLUDED_STAGES, APPLICATION_QUEUE_LIFECYCLE_SQL, APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "./applicationQueueScope";
+import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "@/server/services/aiApplyAgents/ticketEvents";
+
+export { APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "./applicationQueueScope";
 
 export type ApplicationSourceType = "base_resume" | "original_resume" | "blank" | "manual" | "email_confirmation" | "custom_interview" | null;
 
@@ -64,6 +79,11 @@ export interface ApplicationRow {
   resume_qc_changed_by_name?: string | null;
   resume_qc_eligible?: boolean;
   resume_qc_has_notes?: boolean;
+  resume_approval_required?: boolean;
+  approved_resume_export_id?: string | null;
+  approved_resume_archive_pending?: boolean;
+  pdf_refresh_state?: string | null;
+  pdf_refresh_error?: string | null;
 }
 
 export interface ApplicationEventRow {
@@ -152,6 +172,8 @@ export interface UpdateApplicationInput {
 }
 
 export interface ListApplicationsQuery {
+  applicationId?: string;
+  aiApplyFilters?: AiApplyQueueFilters;
   page?: number;
   pageSize?: number;
   search?: string;
@@ -166,7 +188,7 @@ export interface ListApplicationsQuery {
   userEmail?: string | null;
   userDisplayName?: string | null;
   userRole?: string;
-  /** Statuses to hide from the queue. Defaults to DEFAULT_EXCLUDED_STATUSES
+  /** Statuses to hide from the queue. Defaults to APPLICATION_QUEUE_EXCLUDED_STAGES
    *  (the terminal/archived ones). Pass [] to show every status - the
    *  caller does this whenever the AE has already narrowed results with an
    *  explicit Status or Stage selection, so that choice is always honored
@@ -177,6 +199,10 @@ export interface ListApplicationsQuery {
   sortDirection?: "asc" | "desc";
   /** Filters on jobs.work_mode: "remote" | "hybrid" | "onsite". Empty/omitted = no filter. */
   workMode?: string;
+  /** Filter by canonical listing/destination platform; __unknown__ selects legacy null rows. */
+  platform?: string;
+  routeStatus?: string;
+  destinationPlatform?: string;
   /** Resume-QC filter, scoped to applications currently in AI or AE review. */
   qcStatus?: string;
 }
@@ -307,13 +333,43 @@ export async function createApplications(
   return query<ApplicationRow>(sql, values);
 }
 
-/**
- * Update an application by ID.
- */
-export async function updateApplication(
+export class ApplicationStageChangedError extends Error {}
+
+const activeAiApplyMessage = "Check this ticket’s AI Apply activity before marking it applied. The worker owns the ticket or its submission needs reconciliation.";
+
+export async function assertManualApplyAvailable(id: string) {
+  if (isAiApplyQueueEnabled() && await queryOne(`SELECT id FROM applications WHERE id=$1 AND (${manualApplyBlocked()})`,[id])) {
+    throw new ApplicationStageChangedError(activeAiApplyMessage);
+  }
+}
+
+type ApplicationUpdateGuard = {
+  stage: string | null;
+  reviewStatus: string | null;
+  approvedPdf?: { versionId: string; revision: string; hash: string };
+};
+
+export const APPROVED_RESUME_PDF_JOIN = `LEFT JOIN application_resume_exports approved_pdf
+  ON approved_pdf.id::text = to_jsonb(rv)->'release_receipt'->>'exportId'
+  AND approved_pdf.content_sha256 = to_jsonb(rv)->'release_receipt'->>'pdfHash'
+  AND approved_pdf.application_id = a.id AND approved_pdf.resume_version_id = rv.id
+  AND approved_pdf.status = 'created' AND approved_pdf.export_type = 'pdf'
+  AND (${approvedPdfArchiveSql("approved_pdf")} OR ${recoverableStudioPdfSql("approved_pdf", "rv")})
+  AND rv.status = 'approved' AND rv.workflow_id = a.ai_workflow_id`;
+
+export const APPROVED_RESUME_PDF_COLUMNS = `
+  CASE WHEN approved_pdf.id IS NULL THEN to_jsonb(rv)->>'pdf_refresh_state' END AS pdf_refresh_state,
+  CASE WHEN approved_pdf.id IS NULL THEN to_jsonb(rv)->>'pdf_refresh_error' END AS pdf_refresh_error,
+  approved_pdf.id::text AS approved_resume_export_id,
+  to_jsonb(approved_pdf)->>'pdf_archive_state' AS approved_resume_archive_state,
+  (approved_pdf.storage_provider = 'approved_pdf_staging') AS approved_resume_archive_pending`;
+
+export function applicationUpdateStatement(
   id: string,
-  input: UpdateApplicationInput
-): Promise<ApplicationRow> {
+  input: UpdateApplicationInput,
+  expected?: ApplicationUpdateGuard,
+  recordTicketEvents = false,
+) {
   const updates: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
     if (value !== undefined) updates[key] = value;
@@ -326,8 +382,73 @@ export async function updateApplication(
   const setClause = keys.map((k, i) => `${k} = $${i + 1}`).join(", ");
   const values = keys.map((k) => updates[k]) as (string | number | boolean | null | Date | object)[];
   values.push(id);
-  const sql = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1} RETURNING *`;
-  const result = await queryOne<ApplicationRow>(sql, values);
+  const guard = expected
+    ? ` AND COALESCE(application_stage, ae_stage) IS NOT DISTINCT FROM $${keys.length + 2}
+        AND applied_at IS NULL AND review_status IS NOT DISTINCT FROM $${keys.length + 3}`
+    : "";
+  if (expected) values.push(expected.stage, expected.reviewStatus);
+  const pdf = expected?.approvedPdf;
+  const pdfGuard = pdf ? ` AND EXISTS (
+    SELECT 1 FROM application_resume_versions v WHERE v.id = $${keys.length + 4}
+      AND v.id = applications.tailored_resume_version_id AND v.workflow_id = applications.ai_workflow_id
+      AND v.status = 'approved' AND v.release_receipt->>'revision' = $${keys.length + 5}
+      AND v.release_receipt->>'pdfHash' = $${keys.length + 6}
+  )` : "";
+  if (pdf) values.push(pdf.versionId, pdf.revision, pdf.hash);
+  const protectAi = isAiApplyQueueEnabled() && (updates.ae_stage === "applied" || updates.status === "applied");
+  const write = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1}${guard}${pdfGuard}${protectAi ? ` AND NOT (${manualApplyBlocked()})` : ""}`;
+  // Also covers the evidence-PDF release transaction and the manager-review path.
+  const reviewActor = input.ae_reviewed_by_user_id ?? (input.review_status === "approved" ? input.reviewed_by_user_id : null);
+  if (reviewActor && isAiApplyQueueEnabled()) {
+    values.push(reviewActor);
+    const reviewActorParam = values.length;
+    const eventCtes = recordTicketEvents ? emitTicketEventFromRows("event_source", {
+      stage: "ready_for_application",
+      eventType: "review_ready",
+      actorType: "ae",
+      actorId: reviewActor,
+    }, values.length + 1) : null;
+    if (eventCtes) values.push(...eventCtes.values);
+    return { statement: `WITH previous AS MATERIALIZED (
+      SELECT id,COALESCE(application_stage,ae_stage) AS stage,review_status FROM applications WHERE id=$${keys.length + 1} FOR UPDATE
+    ), changed AS (${write} AND EXISTS (SELECT 1 FROM previous) RETURNING *), handoff AS (
+      INSERT INTO browser_worker_queue_handoffs(application_id, requested_by)
+      SELECT changed.id, $${reviewActorParam}::uuid FROM changed JOIN previous ON previous.id=changed.id
+      WHERE COALESCE(application_stage,ae_stage)='ready_for_application'
+        AND ${aiApplyEnrollmentSql("changed")}
+        AND NOT (${aiApplyManualTakeoverSql("changed")})
+        AND (previous.stage IS DISTINCT FROM 'ready_for_application' OR previous.review_status IS DISTINCT FROM changed.review_status)
+        AND applied_at IS NULL AND ae_applied_at IS NULL AND changed.review_status IN ('approved','not_required')
+        AND COALESCE(source_type,'') <> 'custom_interview'
+      ON CONFLICT(application_id) DO UPDATE SET requested_by=EXCLUDED.requested_by, created_at=now(),reason='review_handoff_pending'
+      ${eventCtes ? "RETURNING application_id" : ""}
+    )${eventCtes ? `, event_source AS (
+      SELECT changed.id AS application_id, changed.candidate_id, NULL::text AS request_id
+        FROM changed JOIN handoff ON handoff.application_id=changed.id
+    )${eventCtes.sql}` : ""}
+    SELECT * FROM changed`, values };
+  }
+  return { statement: write + " RETURNING *", values };
+}
+
+/** Update an application by ID, optionally requiring an unchanged handoff. */
+export async function updateApplication(id: string, input: UpdateApplicationInput, expected?: ApplicationUpdateGuard): Promise<ApplicationRow> {
+  const recordTicketEvents = await isTicketEventRecordingAvailable();
+  const { statement, values } = applicationUpdateStatement(id, input, expected, recordTicketEvents);
+  let result: ApplicationRow | null;
+  if (isAiApplyQueueEnabled() && (input.ae_stage === "applied" || input.status === "applied")) {
+    const connection = sql();
+    const [, held, rows] = await connection.transaction<ApplicationRow[]>([
+      connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE",[id]),
+      connection.query(`SELECT id FROM applications WHERE id=$1 AND (${manualApplyBlocked()})`,[id]),
+      connection.query(statement, values),
+    ]);
+    if (held.length) throw new ApplicationStageChangedError(activeAiApplyMessage);
+    result = rows[0] ?? null;
+  } else {
+    result = await queryOne<ApplicationRow>(statement, values);
+  }
+  if (!result && expected) throw new ApplicationStageChangedError("The application or its review changed. Reload the queue and try again.");
   if (!result) throw new Error("Update failed");
   return result;
 }
@@ -489,18 +610,6 @@ export async function findExistingCandidateIdsForJob(
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 50;
 
-// The Application Queue previously showed a ticket only when `status` was
-// exactly one of assigned/stacked/in_progress (an allowlist) - written
-// before the AI email-triage pipeline started writing interview/offer/
-// replied/rejected directly onto `status` (see applyEmailStageDecision in
-// gmailSyncService.ts). Any ticket the AI moved to one of those newer
-// statuses silently vanished from the queue even though it was still
-// active, unresolved work - confirmed live: 85 tickets sitting at
-// ae_stage='in_ai_pipeline' with status IN ('interview','replied') were
-// invisible regardless of any filter selection. Flipped to a denylist of
-// the genuinely terminal/archived statuses instead, so every other status
-// - old or new - stays visible by default.
-const DEFAULT_EXCLUDED_STATUSES = ["applied", "rejected", "withdrawn"];
 const MAX_PAGE_SIZE = 200;
 
 /**
@@ -624,9 +733,12 @@ export async function listApplicationQueue(
   const activityCutoff = minutes && minutes > 0 && minutes <= 10080
     ? new Date(now.getTime() - minutes * 60_000).toISOString()
     : null;
-  const lifecycleStage = `COALESCE(a.application_stage, CASE WHEN a.status = 'replied' THEN 'screening' ELSE a.status::text END)`;
+  const lifecycleStage = APPLICATION_QUEUE_LIFECYCLE_SQL;
+  const aiEnabled = isAiApplyQueueEnabled();
+  const aiView = ["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy"].includes(queryParams.view ?? "");
+  const easyApplyCheck = easyApplyProjectionSql();
   const excludeStatuses = queryParams.excludeStatuses ?? (
-    lifecycleStageFilter || aeStageFilter === "applied" ? [] : DEFAULT_EXCLUDED_STATUSES
+    aiView || lifecycleStageFilter || aeStageFilter === "applied" ? [] : APPLICATION_QUEUE_EXCLUDED_STAGES
   );
   const params = [
     excludeStatuses, search, `%${search}%`, queryParams.owner || "", queryParams.priority || "", queryParams.review || "",
@@ -635,6 +747,32 @@ export async function listApplicationQueue(
   ];
 
   // Share filter predicates between the paginated rows and the counters.
+  if (qcStatus && qcStatus !== "not_checked") params.push(qcStatus);
+  const ticketFilter = queryParams.applicationId
+    ? `AND a.id = $${params.push(queryParams.applicationId)}::uuid`
+    : "";
+  const platformFilterParam = aiEnabled && aiView || !queryParams.platform ? null : params.push(queryParams.platform);
+  const listingPlatform = jobApplicationRoutesEnabled() ? "j.listing_platform_id" : "(to_jsonb(j)->>'listing_platform_id')";
+  const applicationPlatform = jobApplicationRoutesEnabled() ? "j.application_platform_id" : "(to_jsonb(j)->>'application_platform_id')";
+  const platformFilter = platformFilterParam === null ? "" : `AND (
+    ($${platformFilterParam} = '__unknown__' AND ${listingPlatform} IS NULL AND ${applicationPlatform} IS NULL) OR
+    (${listingPlatform} = $${platformFilterParam} OR ${applicationPlatform} = $${platformFilterParam}))`;
+  const routeProjection = jobApplicationRouteProjectionSql("j");
+  const routeFilters: string[] = [];
+  if (queryParams.routeStatus) {
+    if (!jobApplicationRoutesEnabled()) routeFilters.push("FALSE");
+    else if (queryParams.routeStatus === "closed") routeFilters.push(`(${routeProjection}->>'routeKind')='closed'`);
+    else if (queryParams.routeStatus === "unknown") routeFilters.push(`(${routeProjection}->>'routeKind')='unknown'`);
+    else routeFilters.push(`(${routeProjection}->>'destinationStatus')=$${params.push(queryParams.routeStatus)}::text`);
+  }
+  if (queryParams.destinationPlatform) {
+    if (!jobApplicationRoutesEnabled()) routeFilters.push(queryParams.destinationPlatform === "__unknown__" ? "TRUE" : "FALSE");
+    else if (queryParams.destinationPlatform === "__unknown__") routeFilters.push(`(${routeProjection}->>'destinationPlatform') IS NULL`);
+    else routeFilters.push(`(${routeProjection}->>'destinationPlatform')=$${params.push(queryParams.destinationPlatform)}::text`);
+  }
+  const routeFilter = routeFilters.length ? `AND (${routeFilters.join(" AND ")})` : "";
+  const aiApplyFilter = aiEnabled && aiView && queryParams.aiApplyFilters
+    ? aiApplyQueueFilterSql(queryParams.aiApplyFilters, params) : "";
   // The selected view determines which event the Activity window measures.
   const fromJoins = `
     FROM applications a
@@ -659,11 +797,18 @@ export async function listApplicationQueue(
       WHERE ${effectiveStage} = 'ready_for_review'
     ) review_entry ON true
     LEFT JOIN application_resume_qc rq ON rq.application_id = a.id
+    ${aiEnabled ? aiApplyStateJoins(await answerChecksEnabled()) : ""}
   `;
   const commonWhere = `
-    COALESCE(a.source_type, '') <> 'custom_interview'
+    ${APPLICATION_QUEUE_TICKET_SOURCE_SQL}
+    ${ticketFilter}
+    ${aiApplyFilter}
+    ${platformFilter}
+    ${routeFilter}
+    ${aiEnabled ? aiView ? "AND ai_state.status IS NOT NULL" : `AND NOT (${aiApplyOwnsTicket})` : aiView ? "AND FALSE" : ""}
     AND
-    NOT (${lifecycleStage} = ANY($1))
+    (NOT (${lifecycleStage} = ANY($1))${aiEnabled && !aiView ?
+      " OR ai_state.status IN ('submission_unknown','receipt_sync_pending')" : ""})
     AND (($2 = '' AND $9::bigint IS NULL)
       OR ($2 <> '' AND (c.name ILIKE $3 OR j.title ILIKE $3 OR j.company ILIKE $3 OR j.location ILIKE $3))
       OR ($9::bigint IS NOT NULL AND (
@@ -686,6 +831,12 @@ export async function listApplicationQueue(
   const reviewActivity = activity("review_entry.pending_since");
   const defaultActivity = aeStageFilter === "ready_for_review" ? reviewActivity : activity("a.created_at");
   const viewPredicates = {
+    ai_apply: aiEnabled ? aiApplyOwnsTicket : "FALSE",
+    ai_apply_history: aiEnabled ? aiApplyHistoryVisible : "FALSE",
+    ai_apply_attention: aiEnabled ? aiApplyNeedsAttention : "FALSE",
+    ai_apply_easy: aiEnabled && queryParams.view === "ai_apply_easy"
+      ? `(${easyApplyCheck}->>'mode') = 'native'`
+      : "FALSE",
     all: defaultActivity,
     mine: `${defaultActivity} AND COALESCE(a.assigned_to_user_id::text, a.assigned_to) = settings.viewer`,
     ae_review: `${reviewActivity} AND ${effectiveStage} = 'ready_for_review'`,
@@ -699,24 +850,36 @@ export async function listApplicationQueue(
   const view = Object.prototype.hasOwnProperty.call(viewPredicates, requestedView)
     ? requestedView as keyof typeof viewPredicates
     : "all";
-  if (qcStatus && qcStatus !== "not_checked") params.push(qcStatus);
   const offsetParam = params.length + 1;
   const pageSizeParam = params.length + 2;
 
   const dataSql = `
-    SELECT a.id, a.app_number, a.status, a.assigned_by, a.assigned_to, a.assigned_by_user_id, a.assigned_to_user_id,
+    SELECT a.id, a.candidate_id, a.app_number, a.status, a.assigned_by, a.assigned_to, a.assigned_by_user_id, a.assigned_to_user_id,
+      ${aiEnabled ? aiApplyDetails : "NULL::jsonb"} AS ai_apply,
       a.assignment_note, a.assignment_due_at, a.priority, a.review_status, a.review_note, a.reviewed_at,
       a.next_action, a.notes, a.applied_at, a.proof_url, a.proof_filename, a.proof_uploaded_at, a.source_type,
-      a.ae_stage, a.ae_stage_updated_at, a.ae_stage_updated_by_user_id, a.ae_stage_updated_by_name,
+      a.ae_stage, ${effectiveStage} AS effective_application_stage, a.ae_stage_updated_at, a.ae_stage_updated_by_user_id, a.ae_stage_updated_by_name,
       rq.status AS resume_qc_status, rq.changed_at AS resume_qc_changed_at,
       rq.changed_by_name AS resume_qc_changed_by_name,
       (${effectiveStage} IN ('in_ai_pipeline', 'ready_for_review', 'ready_for_application')) AS resume_qc_eligible,
       EXISTS (SELECT 1 FROM application_resume_qc_notes rqn WHERE rqn.application_id = a.id) AS resume_qc_has_notes,
+      CASE WHEN ${effectiveStage} = 'ready_for_application' AND a.applied_at IS NULL THEN
+        EXISTS (SELECT 1 FROM application_ai_workflows release_workflow
+          WHERE release_workflow.id = a.ai_workflow_id
+            AND release_workflow.config_snapshot->>'pipelineVariant' = '${RESUME_EVIDENCE_VARIANT}')
+        AND NOT EXISTS (SELECT 1 FROM application_resume_exports x
+          WHERE rv.workflow_id = a.ai_workflow_id AND rv.status = 'approved'
+            AND x.application_id = a.id AND x.resume_version_id = rv.id
+            AND x.export_type = 'pdf' AND x.status = 'created'
+            AND x.id::text = to_jsonb(rv)->'release_receipt'->>'exportId'
+            AND x.content_sha256 = to_jsonb(rv)->'release_receipt'->>'pdfHash')
+        ELSE FALSE END AS resume_approval_required,
+      ${APPROVED_RESUME_PDF_COLUMNS},
       review_entry.pending_since as ae_review_pending_since,
       a.ae_reviewed_by_user_id, a.ae_reviewed_by_name, a.ae_reviewed_at,
       a.ae_applied_by_user_id, a.ae_applied_by_name, a.ae_applied_at,
-      jsonb_build_object('id', c.id, 'name', c.name, 'email', c.email, 'phone', c.phone, 'resume_url', c.resume_url, 'resume_filename', c.resume_filename, 'candidate_number', c.candidate_number, 'avatar_url', c.avatar_url) as candidates,
-      jsonb_build_object('id', j.id, 'title', j.title, 'company', j.company, 'location', j.location, 'source_url', j.source_url, 'job_category', j.job_category, 'category_relevance_score', j.category_relevance_score, 'job_number', j.job_number, 'eligibility_restricted', j.eligibility_restricted, 'requires_citizenship', j.requires_citizenship, 'citizenship_countries', j.citizenship_countries, 'export_control_restricted', j.export_control_restricted, 'eligibility_restriction_evidence', j.eligibility_restriction_evidence) as jobs,
+      jsonb_build_object('id', c.id, 'name', c.name, 'status', c.status, 'pipeline_stage', c.pipeline_stage, 'email', c.email, 'phone', c.phone, 'resume_url', c.resume_url, 'resume_filename', c.resume_filename, 'candidate_number', c.candidate_number, 'avatar_url', c.avatar_url) as candidates,
+      jsonb_build_object('id', j.id, 'title', j.title, 'company', j.company, 'location', j.location, 'is_active', j.is_active, 'source_url', j.source_url, 'apply_url', j.apply_url, 'job_category', j.job_category, 'category_relevance_score', j.category_relevance_score, 'job_number', j.job_number, 'eligibility_restricted', j.eligibility_restricted, 'requires_citizenship', j.requires_citizenship, 'citizenship_countries', j.citizenship_countries, 'export_control_restricted', j.export_control_restricted, 'eligibility_restriction_evidence', j.eligibility_restriction_evidence, 'easy_apply', ${easyApplyCheck}, 'listing_platform_id', to_jsonb(j)->>'listing_platform_id', 'listing_platform_source', to_jsonb(j)->>'listing_platform_source', 'listing_platform_status', to_jsonb(j)->>'listing_platform_status', 'application_platform_id', to_jsonb(j)->>'application_platform_id', 'application_platform_status', to_jsonb(j)->>'application_platform_status', 'application_routes_enabled', ${jobApplicationRoutesEnabled()}, 'application_route', ${jobApplicationRouteProjectionSql("j")}${aiView ? `, 'source', ${aiApplyJobSourceSql}` : ""}) as jobs,
       w.status as workflow_status,
       w.id as workflow_id,
       w.current_stage as workflow_stage,
@@ -742,6 +905,7 @@ export async function listApplicationQueue(
       a.resume_generation_status
     ${fromJoins}
     ${fitScoreJoin}
+    ${aiEnabled ? aiApplyDetailsJoins : ""}
     LEFT JOIN LATERAL (
       SELECT data FROM application_ai_artifacts
       WHERE workflow_id = w.id AND automation_id = 'application_hiring_panel'
@@ -764,8 +928,9 @@ export async function listApplicationQueue(
       WHERE value IS NOT NULL
     ) score ON true
     LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
+    ${APPROVED_RESUME_PDF_JOIN}
     WHERE ${commonWhere} AND (${viewPredicates[view]})
-    ORDER BY ${orderBy}
+    ORDER BY ${aiEnabled && aiView ? `(${aiApplyLatestActivityAt}) DESC NULLS LAST, a.id ASC` : orderBy}
     OFFSET $${offsetParam} LIMIT $${pageSizeParam}
   `;
   const statsSql = `
@@ -776,10 +941,21 @@ export async function listApplicationQueue(
     ${fitScoreBand ? fitScoreJoin : ""}
     WHERE ${commonWhere}
   `;
-  const [items, counts] = await Promise.all([
-    query<ApplicationRow>(dataSql, [...params, (page - 1) * pageSize, pageSize]),
-    queryOne<Record<keyof typeof viewPredicates, number>>(statsSql, params),
-  ]);
+  // The rows and aggregate-statistics statements are both large reads over
+  // the same joins. Running them together can exhaust PostgreSQL's shared
+  // memory when it allocates parallel workers, leaving the whole queue blank.
+  // Serialize them and keep parallel workers off for these two queue reads.
+  const queueReadOptions = { maxParallelWorkersPerGather: 0 } as const;
+  const items = await query<ApplicationRow>(
+    dataSql,
+    [...params, (page - 1) * pageSize, pageSize],
+    queueReadOptions,
+  );
+  const counts = await queryOne<Record<keyof typeof viewPredicates, number>>(
+    statsSql,
+    params,
+    queueReadOptions,
+  );
   return {
     items,
     total: counts?.[view] ?? 0,
@@ -813,7 +989,7 @@ export async function listApplicationsForCandidate(
 ): Promise<ApplicationRow[]> {
   const sql = `
     SELECT a.*,
-      jsonb_build_object('id', j.id, 'title', j.title, 'company', j.company, 'location', j.location, 'source_url', j.source_url, 'job_category', j.job_category, 'category_relevance_score', j.category_relevance_score) as jobs,
+      jsonb_build_object('id', j.id, 'title', j.title, 'company', j.company, 'location', j.location, 'source_url', j.source_url, 'job_category', j.job_category, 'category_relevance_score', j.category_relevance_score, 'listing_platform_id', to_jsonb(j)->>'listing_platform_id', 'listing_platform_status', to_jsonb(j)->>'listing_platform_status', 'listing_platform_source', to_jsonb(j)->>'listing_platform_source', 'application_platform_id', to_jsonb(j)->>'application_platform_id', 'application_platform_status', to_jsonb(j)->>'application_platform_status') as jobs,
       COALESCE(
         (SELECT jsonb_agg(ap.*) FROM application_packets ap WHERE ap.application_id = a.id),
         '[]'::jsonb

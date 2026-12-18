@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearAutomationControlCache } from "@/server/services/automationControls";
+import { getBoundPreparationAnswers, getBrowserQueueFacts } from "@/server/services/browserWorkerQueueService";
+
+const db = vi.hoisted(() => ({ query: vi.fn(), queryOne: vi.fn() }));
+const approved = vi.hoisted(() => vi.fn());
+vi.mock("@/server/db/neon", () => db);
+vi.mock("@/server/services/candidateApplicationFactsService", () => ({ getApprovedApplicationAnswers: approved }));
+
+const requestId = "10000000-0000-4000-8000-000000000001";
+const candidateId = "10000000-0000-4000-8000-000000000002";
+const applicationId = "10000000-0000-4000-8000-000000000003";
+const origin = "https://job-boards.greenhouse.io";
+const jobUrl = origin + "/fixture/jobs/123";
+const site = { origin, portal: "greenhouse" };
+const job = {
+  id: requestId, queue_lane: "ai_apply", candidate_id: candidateId, application_id: applicationId,
+  job_id: "10000000-0000-4000-8000-000000000004", job_url: jobUrl,
+  browser_policy: { kind: "ats_preparation", ...site, jobUrl },
+};
+const facts = { answers: {}, evidence: {}, blocked: [] };
+const source = {
+  resumeVersionId: "10000000-0000-4000-8000-000000000005",
+  pdfHash: "f".repeat(64), profile: null, resume: null,
+};
+
+function readFacts() {
+  return getBrowserQueueFacts(new Request("https://talentos.test/api/browser-worker/v3/jobs/" + requestId + "/facts", {
+    headers: { Authorization: "Bearer tbwq_" + "a".repeat(64), "X-Browser-Worker-Lease": "tblq_" + "b".repeat(64) },
+  }), requestId);
+}
+
+function controls(enabled: boolean, paused: boolean) {
+  db.query.mockImplementation(async (text: string) => {
+    if (text.includes("to_regclass")) return [{ controls: "automation_controls", pilots: null }];
+    if (text.includes("FROM automation_controls")) return [
+      { key: "ats_preparation", enabled }, { key: "ai_apply_pause_all", enabled: paused },
+    ];
+    throw new Error("Unexpected control query");
+  });
+}
+
+describe("ATS worker facts on a fresh server instance", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    clearAutomationControlCache();
+    for (const [key, value] of Object.entries({
+      BROWSER_WORKER_QUEUE_ENABLED: "true", AI_APPLY_QUEUE_ENABLED: "true", AI_APPLY_ROLLOUT: "pilot",
+      AI_APPLY_PILOT_CANDIDATE_IDS: candidateId, AI_APPLY_PILOT_APPLICATION_IDS: applicationId,
+      AI_APPLY_ATS_PREPARATION_ENABLED: "true", AI_APPLY_ATS_PREPARATION_SITES: JSON.stringify([site]),
+    })) vi.stubEnv(key, value);
+    controls(true, false);
+    db.queryOne.mockImplementation(async (sql: string) => sql.includes('AS "resumeVersionId"') ? source : job);
+    approved.mockResolvedValue(facts);
+  });
+  afterEach(() => {
+    clearAutomationControlCache();
+    vi.unstubAllEnvs();
+  });
+
+  it("waits for the enabled controls before evaluating a pinned route and rechecks the lease", async () => {
+    await expect(readFacts()).resolves.toEqual(facts);
+    expect(approved).toHaveBeenCalledWith(candidateId, job.job_id);
+    expect(db.queryOne).toHaveBeenCalledTimes(3);
+    expect(db.queryOne.mock.calls[0][0]).toContain(applicationId);
+    expect(db.query).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([[true, true], [false, false]])("rejects an inactive route (enabled=%s, paused=%s)", async (enabled, paused) => {
+    controls(enabled, paused);
+    await expect(readFacts()).rejects.toMatchObject({ status: 409 });
+    expect(approved).not.toHaveBeenCalled();
+  });
+
+  it("withholds the answers if the lease expires during the read", async () => {
+    db.queryOne.mockResolvedValueOnce(job).mockResolvedValueOnce(source).mockResolvedValueOnce(null);
+    await expect(readFacts()).rejects.toMatchObject({ status: 409, message: expect.stringContaining("Lease expired") });
+    expect(approved).toHaveBeenCalledOnce();
+  });
+
+  it("resolves only this candidate’s overview and the exact selected document under the active lease", async () => {
+    db.queryOne.mockResolvedValueOnce(job).mockResolvedValueOnce({
+      ...source, profile: { verified_skills: ["CAD"] },
+      resume: { education: [{ degree: "BSc", school: "North University" }] },
+    });
+    await expect(readFacts()).resolves.toMatchObject({
+      answers: { Degree: "BSc", School: "North University", Skills: "CAD" },
+      evidence: { Degree: { sourceRef: "document:tailored.degree" } },
+    });
+    const [sql, values] = db.queryOne.mock.calls[1];
+    expect(values).toEqual([requestId, applicationId, candidateId, job.job_id]);
+    for (const clause of [
+      "q.id=$1::uuid", "q.application_id=$2::uuid", "q.candidate_id=$3::uuid", "q.job_id=$4::uuid",
+      "q.status = 'leased' AND q.lease_expires_at > now()", "q.queue_lane='ai_apply'",
+      "q.browser_policy->>'kind'='ats_preparation'", "v.id = a.tailored_resume_version_id",
+      "v.candidate_id = a.candidate_id", "v.status = 'approved'", "x.id = q.export_id",
+      "v.id = q.resume_version_id", "x.content_sha256 = q.content_sha256", "x.file_size_bytes = q.byte_length",
+      "= q.resume_revision", "to_jsonb(c)->'linkedin_url'", "to_jsonb(c)->'github_url'", "to_jsonb(c)->'portfolio_url'",
+      'AS "sameJobRevisions"', "prior.application_id = q.application_id", "prior.candidate_id = q.candidate_id",
+      "prior.job_id = q.job_id", "prior.job_url = q.job_url", "prior.job_version = q.job_version",
+    ]) expect(sql).toContain(clause);
+    expect(sql).not.toContain("base_resumes");
+  });
+
+  it.each([null, { ...source, pdfHash: "bad" }, { ...source, resumeVersionId: null }])(
+    "fails closed if the selected approved PDF binding is lost", async row => {
+      db.queryOne.mockResolvedValueOnce(job).mockResolvedValueOnce(row);
+      await expect(readFacts()).rejects.toMatchObject({ status: 409 });
+    },
+  );
+
+  it("only permits an outbox read on the latest matching needs-human question report", async () => {
+    await expect(getBoundPreparationAnswers(requestId, applicationId, candidateId, job.job_id, "needs_human"))
+      .resolves.toEqual(facts);
+    const [sql, values] = db.queryOne.mock.calls[0];
+    expect(sql).toContain("q.status = 'needs_human'");
+    expect(sql).toContain("q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')");
+    expect(sql).toContain("latest.application_id = q.application_id ORDER BY latest.created_at DESC, latest.id DESC");
+    expect(values).toEqual([requestId, applicationId, candidateId, job.job_id]);
+  });
+
+  it("restricts professional excerpts to server-side drafting for the bound stopped ticket", async () => {
+    const quote = "Built GIS tools for field teams.";
+    const row = { ...source, resume: { experience: [{ title: "Engineer", bullets: [{ text: quote }] }], skills: ["GIS"] } };
+    db.queryOne.mockImplementation(async (sql: string) => sql.includes('AS "resumeVersionId"') ? row : job);
+    const pending = await getBoundPreparationAnswers(requestId, applicationId, candidateId, job.job_id, "needs_human");
+    expect(pending.workExcerpts).toEqual({ candidateId, lines: [quote] });
+    expect(JSON.stringify(pending.answers)).not.toContain(quote);
+    expect(JSON.stringify(await readFacts())).not.toContain(quote);
+    expect(JSON.stringify(await getBoundPreparationAnswers(requestId, applicationId, candidateId, job.job_id, "prepared")))
+      .not.toContain(quote);
+  });
+
+  it("preserves the original approved-only manual worker path", async () => {
+    db.queryOne.mockResolvedValue({ ...job, queue_lane: "manual", browser_policy: null });
+    await expect(readFacts()).resolves.toEqual(facts);
+    expect(db.queryOne).toHaveBeenCalledTimes(2);
+    expect(approved).toHaveBeenCalledOnce();
+  });
+});

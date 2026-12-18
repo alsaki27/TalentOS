@@ -25,6 +25,7 @@ type ResumeAction =
   | { type: 'UPDATE_SUMMARY'; payload: string }
   | { type: 'UPDATE_EXPERIENCE'; payload: ResumeData['experience'] }
   | { type: 'UPDATE_EDUCATION'; payload: ResumeData['education'] }
+  | { type: 'UPDATE_CERTIFICATIONS'; payload: NonNullable<ResumeData['certificationEntries']> }
   | { type: 'UPDATE_PROJECTS'; payload: ResumeData['projects'] }
   | { type: 'UPDATE_SKILLS'; payload: ResumeData['skills'] }
   | { type: 'UPDATE_CUSTOM_SECTIONS'; payload: ResumeData['customSections'] }
@@ -88,6 +89,9 @@ function resumeReducer(state: ResumeState, action: ResumeAction): ResumeState {
         ...state,
         resumeData: { ...state.resumeData, education: action.payload }
       };
+    case 'UPDATE_CERTIFICATIONS':
+      return { ...state, resumeData: { ...state.resumeData, certificationEntries: action.payload } };
+
     case 'UPDATE_PROJECTS':
       return {
         ...state,
@@ -165,14 +169,7 @@ function resumeReducer(state: ResumeState, action: ResumeAction): ResumeState {
     case 'SET_VERSIONS':
       return { ...state, versions: action.payload };
     case 'RESTORE_VERSION': {
-      const restoredData = { ...initialResumeData, ...action.payload.resumeData };
-      restoredData.titleSpacing = normalizeTitleSpacing(restoredData.titleSpacing);
-      if (restoredData.skills?.categorized) {
-        restoredData.skills.categorized = restoredData.skills.categorized.map((cat, idx) => ({
-          ...cat,
-          id: cat.id || `restore-cat-${Date.now()}-${idx}`
-        }));
-      }
+      const restoredData = normalizeImportedResumeData(action.payload.resumeData);
       return {
         ...state,
         resumeData: restoredData,
@@ -191,6 +188,7 @@ interface ResumeContextType {
   updateSummary: (summary: string) => void;
   updateExperience: (experience: ResumeData['experience']) => void;
   updateEducation: (education: ResumeData['education']) => void;
+  updateCertificationEntries: (entries: NonNullable<ResumeData['certificationEntries']>) => void;
   updateProjects: (projects: ResumeData['projects']) => void;
   updateSkills: (skills: ResumeData['skills']) => void;
   updateCustomSections: (sections: ResumeData['customSections']) => void;
@@ -217,8 +215,8 @@ interface ResumeContextType {
 
 const ResumeContext = createContext<ResumeContextType | undefined>(undefined);
 
-export const ResumeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [state, dispatch] = useReducer(resumeReducer, initialState);
+export const ResumeProvider: React.FC<{ children: ReactNode; initialResume?: ResumeData }> = ({ children, initialResume }) => {
+  const [state, dispatch] = useReducer(resumeReducer, initialResume ? { ...initialState, resumeData: initialResume } : initialState);
 
   const updatePersonalInfo = useCallback((data: Partial<ResumeData['personalInfo']>) => {
     dispatch({ type: 'UPDATE_PERSONAL_INFO', payload: data });
@@ -234,6 +232,10 @@ export const ResumeProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   const updateEducation = useCallback((education: ResumeData['education']) => {
     dispatch({ type: 'UPDATE_EDUCATION', payload: education });
+  }, []);
+
+  const updateCertificationEntries = useCallback((entries: NonNullable<ResumeData['certificationEntries']>) => {
+    dispatch({ type: 'UPDATE_CERTIFICATIONS', payload: entries });
   }, []);
 
   const updateProjects = useCallback((projects: ResumeData['projects']) => {
@@ -332,6 +334,7 @@ export const ResumeProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     updateExperience,
     updateEducation,
     updateProjects,
+    updateCertificationEntries,
     updateSkills,
     updateCustomSections,
     updateSections,
@@ -360,6 +363,7 @@ export const ResumeProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     updateExperience,
     updateEducation,
     updateProjects,
+    updateCertificationEntries,
     updateSkills,
     updateCustomSections,
     updateSections,

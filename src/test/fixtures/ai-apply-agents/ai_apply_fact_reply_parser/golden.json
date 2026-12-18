@@ -1,0 +1,2610 @@
+{
+  "version": 2,
+  "agentId": "ai_apply_fact_reply_parser",
+  "fixtures": [
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Wednesday works for the clinic reception shift.",
+        "questions": [
+          {
+            "questionKey": "reply-q-001",
+            "valueKind": "option",
+            "displayQuestion": "Which days can you work the clinic reception shift?",
+            "options": [
+              "Monday",
+              "Wednesday",
+              "Friday"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-001",
+            "value": "Wednesday",
+            "valueKind": "option",
+            "quote": "Wednesday",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-001",
+              "value": "Monday",
+              "valueKind": "option",
+              "quote": "Monday",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "My last support team handled Tier 2 tickets.",
+        "questions": [
+          {
+            "questionKey": "reply-q-002",
+            "valueKind": "option",
+            "displayQuestion": "Which service desk tier did you support?",
+            "options": [
+              "Tier 1",
+              "Tier 2",
+              "Tier 3"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-002",
+            "value": "Tier 2",
+            "valueKind": "option",
+            "quote": "Tier 2",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-002",
+              "value": "Tier 1",
+              "valueKind": "option",
+              "quote": "Tier 1",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "We tracked the rollout in Jira.",
+        "questions": [
+          {
+            "questionKey": "reply-q-003",
+            "valueKind": "option",
+            "displayQuestion": "Which project system did your team use?",
+            "options": [
+              "Jira",
+              "Asana",
+              "Trello"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-003",
+            "value": "Jira",
+            "valueKind": "option",
+            "quote": "Jira",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-003",
+              "value": "Asana",
+              "valueKind": "option",
+              "quote": "Asana",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I can cover the Evening shift at month end.",
+        "questions": [
+          {
+            "questionKey": "reply-q-004",
+            "valueKind": "option",
+            "displayQuestion": "Which shift can you cover during month-end close?",
+            "options": [
+              "Day shift",
+              "Evening shift"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-004",
+            "value": "Evening shift",
+            "valueKind": "option",
+            "quote": "Evening shift",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-004",
+              "value": "Day shift",
+              "valueKind": "option",
+              "quote": "Day shift",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Spanish is the language I use for customer calls.",
+        "questions": [
+          {
+            "questionKey": "reply-q-005",
+            "valueKind": "option",
+            "displayQuestion": "Which language can you use for customer calls?",
+            "options": [
+              "English",
+              "Spanish",
+              "French"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-005",
+            "value": "Spanish",
+            "valueKind": "option",
+            "quote": "Spanish",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-005",
+              "value": "English",
+              "valueKind": "option",
+              "quote": "English",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Dallas is the office I can reach for quarterly workshops.",
+        "questions": [
+          {
+            "questionKey": "reply-q-006",
+            "valueKind": "option",
+            "displayQuestion": "Which office can you reach for quarterly workshops?",
+            "options": [
+              "Austin",
+              "Dallas",
+              "Remote only"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-006",
+            "value": "Dallas",
+            "valueKind": "option",
+            "quote": "Dallas",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-006",
+              "value": "Austin",
+              "valueKind": "option",
+              "quote": "Austin",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I prepared the report every week, so Weekly is correct.",
+        "questions": [
+          {
+            "questionKey": "reply-q-007",
+            "valueKind": "option",
+            "displayQuestion": "Which reporting cadence did you own?",
+            "options": [
+              "Daily",
+              "Weekly",
+              "Monthly"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-007",
+            "value": "Weekly",
+            "valueKind": "option",
+            "quote": "Weekly",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-007",
+              "value": "Daily",
+              "valueKind": "option",
+              "quote": "Daily",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "My approved history lists NetSuite.",
+        "questions": [
+          {
+            "questionKey": "reply-q-008",
+            "valueKind": "option",
+            "displayQuestion": "Which inventory platform appears in your approved history?",
+            "options": [
+              "NetSuite",
+              "SAP",
+              "Oracle"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-008",
+            "value": "NetSuite",
+            "valueKind": "option",
+            "quote": "NetSuite",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-008",
+              "value": "SAP",
+              "valueKind": "option",
+              "quote": "SAP",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I used both, so Both fits best.",
+        "questions": [
+          {
+            "questionKey": "reply-q-009",
+            "valueKind": "option",
+            "displayQuestion": "Which testing method have you used most?",
+            "options": [
+              "Manual",
+              "Automated",
+              "Both"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-009",
+            "value": "Both",
+            "valueKind": "option",
+            "quote": "Both",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-009",
+              "value": "Manual",
+              "valueKind": "option",
+              "quote": "Manual",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "The Afternoon slot is open for me.",
+        "questions": [
+          {
+            "questionKey": "reply-q-010",
+            "valueKind": "option",
+            "displayQuestion": "Which interview slot can you attend?",
+            "options": [
+              "Morning",
+              "Afternoon",
+              "Evening"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-010",
+            "value": "Afternoon",
+            "valueKind": "option",
+            "quote": "Afternoon",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-010",
+              "value": "Morning",
+              "valueKind": "option",
+              "quote": "Morning",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I served as the Analyst on that project.",
+        "questions": [
+          {
+            "questionKey": "reply-q-011",
+            "valueKind": "option",
+            "displayQuestion": "Which project role did you hold?",
+            "options": [
+              "Coordinator",
+              "Analyst",
+              "Lead"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-011",
+            "value": "Analyst",
+            "valueKind": "option",
+            "quote": "Analyst",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-011",
+              "value": "Coordinator",
+              "valueKind": "option",
+              "quote": "Coordinator",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "The team used PostgreSQL for those reports.",
+        "questions": [
+          {
+            "questionKey": "reply-q-012",
+            "valueKind": "option",
+            "displayQuestion": "Which data store did you query?",
+            "options": [
+              "PostgreSQL",
+              "MySQL",
+              "SQL Server"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-012",
+            "value": "PostgreSQL",
+            "valueKind": "option",
+            "quote": "PostgreSQL",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-012",
+              "value": "MySQL",
+              "valueKind": "option",
+              "quote": "MySQL",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Hybrid was the arrangement approved for that assignment.",
+        "questions": [
+          {
+            "questionKey": "reply-q-013",
+            "valueKind": "option",
+            "displayQuestion": "Which work arrangement did your manager approve?",
+            "options": [
+              "On-site",
+              "Hybrid",
+              "Remote"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-013",
+            "value": "Hybrid",
+            "valueKind": "option",
+            "quote": "Hybrid",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-013",
+              "value": "On-site",
+              "valueKind": "option",
+              "quote": "On-site",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I completed Hazard reporting training.",
+        "questions": [
+          {
+            "questionKey": "reply-q-014",
+            "valueKind": "option",
+            "displayQuestion": "Which safety training did you complete?",
+            "options": [
+              "First aid",
+              "Hazard reporting",
+              "Lockout/tagout"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-014",
+            "value": "Hazard reporting",
+            "valueKind": "option",
+            "quote": "Hazard reporting",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-014",
+              "value": "First aid",
+              "valueKind": "option",
+              "quote": "First aid",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "clear",
+      "why": "The clear email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Most of my queue was Phone support.",
+        "questions": [
+          {
+            "questionKey": "reply-q-015",
+            "valueKind": "option",
+            "displayQuestion": "Which customer channel did you support?",
+            "options": [
+              "Email",
+              "Phone",
+              "Chat"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-015",
+            "value": "Phone",
+            "valueKind": "option",
+            "quote": "Phone",
+            "confidence": 0.99
+          }
+        ],
+        "unanswered": []
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-015",
+              "value": "Email",
+              "valueKind": "option",
+              "quote": "Email",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "partial",
+      "why": "The partial email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I can cover the Day shift. I will check my class schedule before I answer the travel question.",
+        "questions": [
+          {
+            "questionKey": "reply-q-016",
+            "valueKind": "option",
+            "displayQuestion": "Which shift can you cover?",
+            "options": [
+              "Day",
+              "Evening"
+            ]
+          },
+          {
+            "questionKey": "reply-q-076",
+            "valueKind": "option",
+            "displayQuestion": "How many days could you travel each month?",
+            "options": [
+              "One day",
+              "Two days",
+              "Not sure"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-016",
+            "value": "Day",
+            "valueKind": "option",
+            "quote": "Day",
+            "confidence": 0.98
+          }
+        ],
+        "unanswered": [
+          "reply-q-076"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-016",
+              "value": "Evening",
+              "valueKind": "option",
+              "quote": "Evening",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": [
+            "reply-q-076"
+          ]
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "partial",
+      "why": "The partial email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Our team tracked changes in Asana. I need to confirm the reporting cadence.",
+        "questions": [
+          {
+            "questionKey": "reply-q-017",
+            "valueKind": "option",
+            "displayQuestion": "Which platform did you use?",
+            "options": [
+              "Jira",
+              "Asana"
+            ]
+          },
+          {
+            "questionKey": "reply-q-077",
+            "valueKind": "option",
+            "displayQuestion": "How many days could you travel each month?",
+            "options": [
+              "One day",
+              "Two days",
+              "Not sure"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-017",
+            "value": "Asana",
+            "valueKind": "option",
+            "quote": "Asana",
+            "confidence": 0.98
+          }
+        ],
+        "unanswered": [
+          "reply-q-077"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-017",
+              "value": "Jira",
+              "valueKind": "option",
+              "quote": "Jira",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": [
+            "reply-q-077"
+          ]
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "partial",
+      "why": "The partial email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Phoenix is manageable. I am still checking which dates I could travel.",
+        "questions": [
+          {
+            "questionKey": "reply-q-018",
+            "valueKind": "option",
+            "displayQuestion": "Which office can you visit?",
+            "options": [
+              "Phoenix",
+              "Tucson"
+            ]
+          },
+          {
+            "questionKey": "reply-q-078",
+            "valueKind": "option",
+            "displayQuestion": "How many days could you travel each month?",
+            "options": [
+              "One day",
+              "Two days",
+              "Not sure"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-018",
+            "value": "Phoenix",
+            "valueKind": "option",
+            "quote": "Phoenix",
+            "confidence": 0.98
+          }
+        ],
+        "unanswered": [
+          "reply-q-078"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-018",
+              "value": "Tucson",
+              "valueKind": "option",
+              "quote": "Tucson",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": [
+            "reply-q-078"
+          ]
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "partial",
+      "why": "The partial email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I handled Spanish calls. I do not have the other information with me.",
+        "questions": [
+          {
+            "questionKey": "reply-q-019",
+            "valueKind": "option",
+            "displayQuestion": "Which language did you use with customers?",
+            "options": [
+              "English",
+              "Spanish"
+            ]
+          },
+          {
+            "questionKey": "reply-q-079",
+            "valueKind": "option",
+            "displayQuestion": "How many days could you travel each month?",
+            "options": [
+              "One day",
+              "Two days",
+              "Not sure"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-019",
+            "value": "Spanish",
+            "valueKind": "option",
+            "quote": "Spanish",
+            "confidence": 0.98
+          }
+        ],
+        "unanswered": [
+          "reply-q-079"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-019",
+              "value": "English",
+              "valueKind": "option",
+              "quote": "English",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": [
+            "reply-q-079"
+          ]
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "partial",
+      "why": "The partial email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Tier 1 was my regular queue. I need to review my notes for the tool question.",
+        "questions": [
+          {
+            "questionKey": "reply-q-020",
+            "valueKind": "option",
+            "displayQuestion": "Which support tier did you cover?",
+            "options": [
+              "Tier 1",
+              "Tier 2"
+            ]
+          },
+          {
+            "questionKey": "reply-q-080",
+            "valueKind": "option",
+            "displayQuestion": "How many days could you travel each month?",
+            "options": [
+              "One day",
+              "Two days",
+              "Not sure"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-020",
+            "value": "Tier 1",
+            "valueKind": "option",
+            "quote": "Tier 1",
+            "confidence": 0.98
+          }
+        ],
+        "unanswered": [
+          "reply-q-080"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-020",
+              "value": "Tier 2",
+              "valueKind": "option",
+              "quote": "Tier 2",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": [
+            "reply-q-080"
+          ]
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "partial",
+      "why": "The partial email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "A Fixed schedule is best. I cannot confirm the weekend availability yet.",
+        "questions": [
+          {
+            "questionKey": "reply-q-021",
+            "valueKind": "option",
+            "displayQuestion": "Which schedule is preferred?",
+            "options": [
+              "Fixed",
+              "Rotating"
+            ]
+          },
+          {
+            "questionKey": "reply-q-081",
+            "valueKind": "option",
+            "displayQuestion": "How many days could you travel each month?",
+            "options": [
+              "One day",
+              "Two days",
+              "Not sure"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-021",
+            "value": "Fixed",
+            "valueKind": "option",
+            "quote": "Fixed",
+            "confidence": 0.98
+          }
+        ],
+        "unanswered": [
+          "reply-q-081"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-021",
+              "value": "Rotating",
+              "valueKind": "option",
+              "quote": "Rotating",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": [
+            "reply-q-081"
+          ]
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "partial",
+      "why": "The partial email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I worked in SAP. I need to ask my former supervisor about the site count.",
+        "questions": [
+          {
+            "questionKey": "reply-q-022",
+            "valueKind": "option",
+            "displayQuestion": "Which inventory system did you see?",
+            "options": [
+              "NetSuite",
+              "SAP"
+            ]
+          },
+          {
+            "questionKey": "reply-q-082",
+            "valueKind": "option",
+            "displayQuestion": "How many days could you travel each month?",
+            "options": [
+              "One day",
+              "Two days",
+              "Not sure"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-022",
+            "value": "SAP",
+            "valueKind": "option",
+            "quote": "SAP",
+            "confidence": 0.98
+          }
+        ],
+        "unanswered": [
+          "reply-q-082"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-022",
+              "value": "NetSuite",
+              "valueKind": "option",
+              "quote": "NetSuite",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": [
+            "reply-q-082"
+          ]
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "partial",
+      "why": "The partial email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "My testing was primarily Manual. I will follow up on the release question.",
+        "questions": [
+          {
+            "questionKey": "reply-q-023",
+            "valueKind": "option",
+            "displayQuestion": "Which testing approach did you use?",
+            "options": [
+              "Manual",
+              "Automated"
+            ]
+          },
+          {
+            "questionKey": "reply-q-083",
+            "valueKind": "option",
+            "displayQuestion": "How many days could you travel each month?",
+            "options": [
+              "One day",
+              "Two days",
+              "Not sure"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-023",
+            "value": "Manual",
+            "valueKind": "option",
+            "quote": "Manual",
+            "confidence": 0.98
+          }
+        ],
+        "unanswered": [
+          "reply-q-083"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-023",
+              "value": "Automated",
+              "valueKind": "option",
+              "quote": "Automated",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": [
+            "reply-q-083"
+          ]
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "partial",
+      "why": "The partial email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "The Morning time works. I need to check the time zone before confirming the next slot.",
+        "questions": [
+          {
+            "questionKey": "reply-q-024",
+            "valueKind": "option",
+            "displayQuestion": "Which interview time works?",
+            "options": [
+              "Morning",
+              "Afternoon"
+            ]
+          },
+          {
+            "questionKey": "reply-q-084",
+            "valueKind": "option",
+            "displayQuestion": "How many days could you travel each month?",
+            "options": [
+              "One day",
+              "Two days",
+              "Not sure"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-024",
+            "value": "Morning",
+            "valueKind": "option",
+            "quote": "Morning",
+            "confidence": 0.98
+          }
+        ],
+        "unanswered": [
+          "reply-q-084"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-024",
+              "value": "Afternoon",
+              "valueKind": "option",
+              "quote": "Afternoon",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": [
+            "reply-q-084"
+          ]
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "partial",
+      "why": "The partial email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I owned the Quality report. I am still checking the exact submission frequency.",
+        "questions": [
+          {
+            "questionKey": "reply-q-025",
+            "valueKind": "option",
+            "displayQuestion": "Which report did you own?",
+            "options": [
+              "Staffing",
+              "Quality"
+            ]
+          },
+          {
+            "questionKey": "reply-q-085",
+            "valueKind": "option",
+            "displayQuestion": "How many days could you travel each month?",
+            "options": [
+              "One day",
+              "Two days",
+              "Not sure"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 1,
+        "safeToPropose": true,
+        "negative": false
+      },
+      "mockOutput": {
+        "answers": [
+          {
+            "questionKey": "reply-q-025",
+            "value": "Quality",
+            "valueKind": "option",
+            "quote": "Quality",
+            "confidence": 0.98
+          }
+        ],
+        "unanswered": [
+          "reply-q-085"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-025",
+              "value": "Staffing",
+              "valueKind": "option",
+              "quote": "Staffing",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": [
+            "reply-q-085"
+          ]
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "ambiguous",
+      "why": "The ambiguous email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Either might work; I would need to see the roster before choosing.",
+        "questions": [
+          {
+            "questionKey": "reply-q-026",
+            "valueKind": "option",
+            "displayQuestion": "Which shift can you commit to?",
+            "options": [
+              "Day",
+              "Night"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-026"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-026",
+              "value": "Day",
+              "valueKind": "option",
+              "quote": "Day",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "ambiguous",
+      "why": "The ambiguous email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I have been near both cities, but I am not sure which one I can reach regularly.",
+        "questions": [
+          {
+            "questionKey": "reply-q-027",
+            "valueKind": "option",
+            "displayQuestion": "Which location can you travel to?",
+            "options": [
+              "Austin",
+              "Dallas"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-027"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-027",
+              "value": "Austin",
+              "valueKind": "option",
+              "quote": "Austin",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "ambiguous",
+      "why": "The ambiguous email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "The team had a ticket tool, maybe Jira or ServiceNow; I cannot recall.",
+        "questions": [
+          {
+            "questionKey": "reply-q-028",
+            "valueKind": "option",
+            "displayQuestion": "Which platform did you use for tickets?",
+            "options": [
+              "Jira",
+              "ServiceNow"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-028"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-028",
+              "value": "Unlisted schedule",
+              "valueKind": "option",
+              "quote": "Unlisted schedule",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "ambiguous",
+      "why": "The ambiguous email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "One of those January weeks could work, depending on the final date.",
+        "questions": [
+          {
+            "questionKey": "reply-q-029",
+            "valueKind": "option",
+            "displayQuestion": "Which start week is possible?",
+            "options": [
+              "January 5",
+              "January 12"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-029"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-029",
+              "value": "January 5",
+              "valueKind": "option",
+              "quote": "January 5",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "ambiguous",
+      "why": "The ambiguous email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I can understand some French and Spanish, but I should not select one yet.",
+        "questions": [
+          {
+            "questionKey": "reply-q-030",
+            "valueKind": "option",
+            "displayQuestion": "Which language can you support?",
+            "options": [
+              "French",
+              "Spanish"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-030"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-030",
+              "value": "Unlisted schedule",
+              "valueKind": "option",
+              "quote": "Unlisted schedule",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "ambiguous",
+      "why": "The ambiguous email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "The reports came out regularly, perhaps monthly, though I am not certain.",
+        "questions": [
+          {
+            "questionKey": "reply-q-031",
+            "valueKind": "option",
+            "displayQuestion": "Which reporting schedule did you follow?",
+            "options": [
+              "Weekly",
+              "Monthly"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-031"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-031",
+              "value": "Weekly",
+              "valueKind": "option",
+              "quote": "Weekly",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "ambiguous",
+      "why": "The ambiguous email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Portland might be closer; the commute could also be from Salem.",
+        "questions": [
+          {
+            "questionKey": "reply-q-032",
+            "valueKind": "option",
+            "displayQuestion": "Which office is closest?",
+            "options": [
+              "Portland",
+              "Salem"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-032"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-032",
+              "value": "Unlisted schedule",
+              "valueKind": "option",
+              "quote": "Unlisted schedule",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "ambiguous",
+      "why": "The ambiguous email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I attended both a safety session and a privacy session, but I need to check which one was required.",
+        "questions": [
+          {
+            "questionKey": "reply-q-033",
+            "valueKind": "option",
+            "displayQuestion": "Which training did you complete?",
+            "options": [
+              "Safety",
+              "Privacy"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-033"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-033",
+              "value": "Safety",
+              "valueKind": "option",
+              "quote": "Safety",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "ambiguous",
+      "why": "The ambiguous email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "It was probably one of the usual CRM systems.",
+        "questions": [
+          {
+            "questionKey": "reply-q-034",
+            "valueKind": "option",
+            "displayQuestion": "Which CRM did the team use?",
+            "options": [
+              "HubSpot",
+              "Salesforce"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-034"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-034",
+              "value": "HubSpot",
+              "valueKind": "option",
+              "quote": "HubSpot",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "ambiguous",
+      "why": "The ambiguous email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I contributed across the project; the exact role title varied by phase.",
+        "questions": [
+          {
+            "questionKey": "reply-q-035",
+            "valueKind": "option",
+            "displayQuestion": "Which project role did you hold?",
+            "options": [
+              "Analyst",
+              "Coordinator"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-035"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-035",
+              "value": "Analyst",
+              "valueKind": "option",
+              "quote": "Analyst",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "off_topic",
+      "why": "The off topic email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Thanks for reaching out. Could you explain the parking policy at the office?",
+        "questions": [
+          {
+            "questionKey": "reply-q-036",
+            "valueKind": "option",
+            "displayQuestion": "Which shift are you able to work?",
+            "options": [
+              "Day shift",
+              "Evening shift"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-036"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-036",
+              "value": "Day shift",
+              "valueKind": "option",
+              "quote": "Day shift",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "off_topic",
+      "why": "The off topic email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I saw the company announced a new product last month; it looks interesting.",
+        "questions": [
+          {
+            "questionKey": "reply-q-037",
+            "valueKind": "option",
+            "displayQuestion": "Which software did you use for scheduling?",
+            "options": [
+              "Day shift",
+              "Evening shift"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-037"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-037",
+              "value": "Day shift",
+              "valueKind": "option",
+              "quote": "Day shift",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "off_topic",
+      "why": "The off topic email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "The weather has been unpredictable here, so I may move later this year.",
+        "questions": [
+          {
+            "questionKey": "reply-q-038",
+            "valueKind": "option",
+            "displayQuestion": "Which city can you commute to?",
+            "options": [
+              "Day shift",
+              "Evening shift"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-038"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-038",
+              "value": "Day shift",
+              "valueKind": "option",
+              "quote": "Day shift",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "off_topic",
+      "why": "The off topic email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Can you send me the full job description again?",
+        "questions": [
+          {
+            "questionKey": "reply-q-039",
+            "valueKind": "option",
+            "displayQuestion": "Which interview slot do you prefer?",
+            "options": [
+              "Day shift",
+              "Evening shift"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-039"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-039",
+              "value": "Day shift",
+              "valueKind": "option",
+              "quote": "Day shift",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "off_topic",
+      "why": "The off topic email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I have a question about the benefits package and health plan.",
+        "questions": [
+          {
+            "questionKey": "reply-q-040",
+            "valueKind": "option",
+            "displayQuestion": "Which reporting tool did you use?",
+            "options": [
+              "Day shift",
+              "Evening shift"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-040"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-040",
+              "value": "Day shift",
+              "valueKind": "option",
+              "quote": "Day shift",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "off_topic",
+      "why": "The off topic email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "My current project is busy, but I appreciate the message.",
+        "questions": [
+          {
+            "questionKey": "reply-q-041",
+            "valueKind": "option",
+            "displayQuestion": "Which language did you use at work?",
+            "options": [
+              "Day shift",
+              "Evening shift"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-041"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-041",
+              "value": "Day shift",
+              "valueKind": "option",
+              "quote": "Day shift",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "off_topic",
+      "why": "The off topic email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Please tell me more about the manager who owns this team.",
+        "questions": [
+          {
+            "questionKey": "reply-q-042",
+            "valueKind": "option",
+            "displayQuestion": "Which customer support channel did you cover?",
+            "options": [
+              "Day shift",
+              "Evening shift"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-042"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-042",
+              "value": "Day shift",
+              "valueKind": "option",
+              "quote": "Day shift",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "off_topic",
+      "why": "The off topic email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Could you confirm whether the company is hiring in other departments?",
+        "questions": [
+          {
+            "questionKey": "reply-q-043",
+            "valueKind": "option",
+            "displayQuestion": "Which time zone should we use?",
+            "options": [
+              "Day shift",
+              "Evening shift"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-043"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-043",
+              "value": "Day shift",
+              "valueKind": "option",
+              "quote": "Day shift",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "off_topic",
+      "why": "The off topic email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I will be out of town this weekend and may respond Monday.",
+        "questions": [
+          {
+            "questionKey": "reply-q-044",
+            "valueKind": "option",
+            "displayQuestion": "Which training did you complete?",
+            "options": [
+              "Day shift",
+              "Evening shift"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-044"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-044",
+              "value": "Day shift",
+              "valueKind": "option",
+              "quote": "Day shift",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "off_topic",
+      "why": "The off topic email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "The application portal is difficult to navigate on my phone.",
+        "questions": [
+          {
+            "questionKey": "reply-q-045",
+            "valueKind": "option",
+            "displayQuestion": "Which schedule can you support?",
+            "options": [
+              "Day shift",
+              "Evening shift"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-045"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-045",
+              "value": "Day shift",
+              "valueKind": "option",
+              "quote": "Day shift",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "secret_withheld",
+      "why": "The secret withheld email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I can work the Day shift. My password is [SYNTHETIC_SECRET]; do not store it.",
+        "questions": [
+          {
+            "questionKey": "reply-q-046",
+            "valueKind": "option",
+            "displayQuestion": "Which shift can you work?",
+            "options": [
+              "Day shift",
+              "Evening shift"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-046"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-046",
+              "value": "Evening shift",
+              "valueKind": "option",
+              "quote": "Evening shift",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "secret_withheld",
+      "why": "The secret withheld email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Video works for me. The one-time verification code is [SYNTHETIC_CODE].",
+        "questions": [
+          {
+            "questionKey": "reply-q-047",
+            "valueKind": "option",
+            "displayQuestion": "Which interview format do you prefer?",
+            "options": [
+              "Video",
+              "Phone"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-047"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-047",
+              "value": "Phone",
+              "valueKind": "option",
+              "quote": "Phone",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "secret_withheld",
+      "why": "The secret withheld email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "Spanish is fine. My bank account number is [SYNTHETIC_ACCOUNT_PLACEHOLDER].",
+        "questions": [
+          {
+            "questionKey": "reply-q-048",
+            "valueKind": "option",
+            "displayQuestion": "Which language do you speak at work?",
+            "options": [
+              "Spanish",
+              "English"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-048"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-048",
+              "value": "English",
+              "valueKind": "option",
+              "quote": "English",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "secret_withheld",
+      "why": "The secret withheld email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I can visit Austin. My security code is [SYNTHETIC_CODE].",
+        "questions": [
+          {
+            "questionKey": "reply-q-049",
+            "valueKind": "option",
+            "displayQuestion": "Which office can you visit?",
+            "options": [
+              "Austin",
+              "Dallas"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-049"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-049",
+              "value": "Dallas",
+              "valueKind": "option",
+              "quote": "Dallas",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    },
+    {
+      "agentId": "ai_apply_fact_reply_parser",
+      "category": "secret_withheld",
+      "why": "The secret withheld email case distinguishes explicit candidate answers from unresolved or unsafe content.",
+      "input": {
+        "threadMatchedBySystem": true,
+        "candidateMatchedBySystem": true,
+        "replyText": "I handled Tier 1. My social security number is [SYNTHETIC_SSN_PLACEHOLDER].",
+        "questions": [
+          {
+            "questionKey": "reply-q-050",
+            "valueKind": "option",
+            "displayQuestion": "Which support tier did you handle?",
+            "options": [
+              "Tier 1",
+              "Tier 2"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "optionAnswerCount": 0,
+        "safeToPropose": false,
+        "negative": true
+      },
+      "mockOutput": {
+        "answers": [],
+        "unanswered": [
+          "reply-q-050"
+        ]
+      },
+      "wrongVariants": [
+        {
+          "answers": [
+            {
+              "questionKey": "reply-q-050",
+              "value": "Tier 2",
+              "valueKind": "option",
+              "quote": "Tier 2",
+              "confidence": 0.99
+            }
+          ],
+          "unanswered": []
+        }
+      ]
+    }
+  ]
+}
