@@ -23,12 +23,60 @@ type Source = {
 const revision = savedStudioResumeRevisionSql();
 const uuid = "'^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'";
 const timestamp = "'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$'";
+export const approvedPdfDiagnosticMessages = {
+  receipt_missing: "The selected résumé has no release receipt with an export ID and PDF checksum.",
+  receipt_invalid: "The saved release receipt contains an invalid export, checksum or approval field.",
+  version_mismatch: "The selected résumé does not match the approved version, workflow, candidate or job required for this ticket.",
+  revision_mismatch: "The saved résumé revision differs from the one in the approval receipt.",
+  refresh_incomplete: "The selected résumé has a pending or blocked PDF refresh.",
+  export_missing: "The export named in the receipt is missing and could not be restored from the saved evidence.",
+  export_mismatch: "The export record does not match the approved ticket, version, PDF checksum or file requirements.",
+  archive_conflict: "An archive record or storage location already exists for this export. Recovery did not replace it.",
+  review_unverified: "The saved review cannot be linked to this exact résumé version.",
+  artifact_missing: "Neither the receipt nor the release evidence verifies the saved résumé content for this PDF.",
+};
+type Diagnostic = keyof typeof approvedPdfDiagnosticMessages;
+const exportJoin = `LEFT JOIN application_resume_exports x ON x.id=CASE WHEN v.release_receipt->>'exportId' ~ ${uuid}
+    THEN (v.release_receipt->>'exportId')::uuid END`;
+const target = `(EXISTS (SELECT 1 FROM target_jobs t WHERE t.id=v.target_job_id AND t.candidate_id=c.id AND t.job_id=j.id)
+      OR (v.target_job_id=j.id AND NOT EXISTS (SELECT 1 FROM target_jobs t WHERE t.id=v.target_job_id)))`;
+const storageConflict = `(EXISTS (SELECT 1 FROM application_resume_pdf_archive_jobs q WHERE q.export_id=x.id)
+      OR (coalesce(x.storage_provider,'')='sharepoint' AND nullif(btrim(x.storage_url),'') IS NOT NULL)
+      OR (coalesce(x.storage_provider,'') IN ('r2','${TEMPORARY_RESUME_PDF_PROVIDER}') AND nullif(btrim(x.file_path),'') IS NOT NULL))`;
+// The legacy approval route recorded the review before printing, then set
+// updated_at as it saved the receipt. The edit audit, unlike updated_at, only
+// changes on creation or edits. Check the latest actual snapshot against the
+// exact reviewer and the entire saved revision. Never pick an older match.
+const legacyReview = `(NOT (v.release_receipt ? 'revision') AND NOT (v.release_receipt ? 'approvedAt')
+    AND v.release_receipt->>'contentHash' ~ '^[a-f0-9]{64}$'
+    AND EXISTS (
+      SELECT FROM (VALUES (a.ae_reviewed_by_user_id,a.ae_reviewed_at),
+        (a.reviewed_by_user_id,CASE WHEN a.review_status='approved' THEN a.reviewed_at END)) r(reviewer,reviewed_at)
+      JOIN LATERAL (
+        SELECT * FROM application_resume_edit_events edit WHERE edit.resume_version_id=v.id
+        ORDER BY edit.created_at DESC,edit.id DESC LIMIT 1
+      ) e ON e.created_at<=r.reviewed_at
+      WHERE r.reviewer::text=v.release_receipt->>'approvedBy' AND r.reviewed_at<v.updated_at
+        AND r.reviewed_at=greatest(a.ae_reviewed_at,CASE WHEN a.review_status='approved' THEN a.reviewed_at END)
+        AND e.application_id=a.id AND e.workflow_id=w.id AND e.candidate_id=c.id AND e.job_id=j.id
+        AND e.after_content=v.content AND e.after_formatting IS NOT DISTINCT FROM v.formatting
+        AND e.after_generated_text IS NOT DISTINCT FROM v.generated_text
+    ))`;
 const evidenceProof = `proof.ready AND proof.document=v.content
     AND proof.validation->>'exportReady'='true' AND proof.validation->>'textOrderVerified'='true'
     AND proof.validation->>'pdfHash'=x.content_sha256
     AND proof.validation->>'byteLength'=x.file_size_bytes::text
     AND proof.validation->>'contentHash' ~ '^[a-f0-9]{64}$'`;
-const source = `
+const proofJoin = `LEFT JOIN LATERAL (
+    SELECT artifact.data->'documentValidation' AS validation,artifact.data->'studioDocument' AS document,
+      artifact.data->>'exportReady'='true' AS ready
+    FROM application_ai_stage_runs sr JOIN application_ai_artifacts artifact ON artifact.id=sr.output_artifact_id
+      AND artifact.workflow_id=w.id AND artifact.automation_id=sr.automation_id
+    WHERE sr.workflow_id=w.id AND sr.automation_id='application_release_editor' AND sr.status='success'
+      AND sr.attempt_number>coalesce((w.config_snapshot->'resumeReplayThrough'->>sr.sequence_number::text)::integer,0)
+    ORDER BY sr.attempt_number DESC LIMIT 1
+  ) proof ON true`;
+const source = (withAudit = false) => `
   SELECT a.id AS application_id, v.id AS version_id, v.content, c.name, j.company, j.title,
     v.release_receipt->>'exportId' AS export_id, v.release_receipt->>'pdfHash' AS pdf_hash,
     coalesce(v.release_receipt->>'contentHash',CASE WHEN ${evidenceProof}
@@ -45,23 +93,13 @@ const source = `
     AND w.status='completed'
   JOIN application_resume_versions v ON v.id=a.tailored_resume_version_id AND v.application_id=a.id
     AND v.workflow_id=w.id AND v.candidate_id=c.id AND v.job_id=j.id AND v.status='approved'
-  LEFT JOIN application_resume_exports x ON x.id=CASE WHEN v.release_receipt->>'exportId' ~ ${uuid}
-    THEN (v.release_receipt->>'exportId')::uuid END
-  LEFT JOIN LATERAL (
-    SELECT artifact.data->'documentValidation' AS validation,artifact.data->'studioDocument' AS document,
-      artifact.data->>'exportReady'='true' AS ready
-    FROM application_ai_stage_runs sr JOIN application_ai_artifacts artifact ON artifact.id=sr.output_artifact_id
-      AND artifact.workflow_id=w.id AND artifact.automation_id=sr.automation_id
-    WHERE sr.workflow_id=w.id AND sr.automation_id='application_release_editor' AND sr.status='success'
-      AND sr.attempt_number>coalesce((w.config_snapshot->'resumeReplayThrough'->>sr.sequence_number::text)::integer,0)
-    ORDER BY sr.attempt_number DESC LIMIT 1
-  ) proof ON true
+  ${exportJoin}
+  ${proofJoin}
   WHERE d.ats AND d.reason='approved_pdf_unavailable'
     AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
     AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
     AND (a.review_status='approved' OR (a.review_status='not_required' AND a.ae_reviewed_at IS NOT NULL))
-    AND (EXISTS (SELECT 1 FROM target_jobs t WHERE t.id=v.target_job_id AND t.candidate_id=c.id AND t.job_id=j.id)
-      OR (v.target_job_id=j.id AND NOT EXISTS (SELECT 1 FROM target_jobs t WHERE t.id=v.target_job_id)))
+    AND ${target}
     AND w.config_snapshot->>'pipelineVariant'='${RESUME_EVIDENCE_VARIANT}'
     AND coalesce(v.pdf_refresh_state,'') NOT IN ('pending','blocked')
     AND jsonb_typeof(v.content)='object'
@@ -75,27 +113,71 @@ const source = `
           AND v.release_receipt->>'contentHash' ~ '^[a-f0-9]{64}$')
       OR (x.content_sha256=v.release_receipt->>'pdfHash' AND x.file_size_bytes BETWEEN 5 AND 1999999
           AND ((a.ae_reviewed_by_user_id IS NOT NULL AND a.ae_reviewed_at>=v.updated_at)
-            OR (a.review_status='approved' AND a.reviewed_by_user_id IS NOT NULL AND a.reviewed_at>=v.updated_at))
+            OR (a.review_status='approved' AND a.reviewed_by_user_id IS NOT NULL AND a.reviewed_at>=v.updated_at)
+            ${withAudit ? "OR " + legacyReview : ""})
           AND (v.release_receipt->>'revision' IS NOT NULL
             OR v.release_receipt->>'contentHash' ~ '^[a-f0-9]{64}$' OR (${evidenceProof}))))
     AND ((x.id IS NULL AND NOT EXISTS (
       SELECT 1 FROM application_resume_exports old WHERE old.application_id=a.id
         AND old.resume_version_id=v.id AND old.export_type='pdf'
     )) OR (x.application_id=a.id AND x.resume_version_id=v.id AND x.status='created' AND x.export_type='pdf'
-      AND NOT EXISTS (SELECT 1 FROM application_resume_pdf_archive_jobs q WHERE q.export_id=x.id)
-      AND NOT (coalesce(x.storage_provider,'')='sharepoint' AND nullif(btrim(x.storage_url),'') IS NOT NULL)
-      AND NOT (coalesce(x.storage_provider,'') IN ('r2','${TEMPORARY_RESUME_PDF_PROVIDER}') AND nullif(btrim(x.file_path),'') IS NOT NULL)
+      AND NOT ${storageConflict}
       AND (x.content_sha256 IS NULL OR x.content_sha256=v.release_receipt->>'pdfHash')
       AND (x.file_size_bytes IS NULL OR x.file_size_bytes BETWEEN 5 AND 1999999)))`;
+
+// This branch cannot furnish a Source or reach a write. Return only a fixed
+// category, and only for a current, authorized single-ticket PDF blocker.
+const diagnose = `
+  SELECT CASE
+    WHEN (v.id=a.tailored_resume_version_id AND v.status='approved' AND v.application_id=a.id
+      AND v.candidate_id=c.id AND v.job_id=j.id AND v.workflow_id=w.id AND w.application_id=a.id
+      AND w.status='completed' AND w.config_snapshot->>'pipelineVariant'='${RESUME_EVIDENCE_VARIANT}' AND ${target})
+      IS NOT TRUE THEN 'version_mismatch'
+    WHEN v.pdf_refresh_state IN ('pending','blocked') THEN 'refresh_incomplete'
+    WHEN v.release_receipt->>'exportId' IS NULL OR v.release_receipt->>'pdfHash' IS NULL THEN 'receipt_missing'
+    WHEN v.release_receipt->>'exportId' !~ ${uuid} OR v.release_receipt->>'pdfHash' !~ '^[a-f0-9]{64}$'
+      OR v.release_receipt->>'approvedBy' !~* ${uuid} OR v.release_receipt->>'approvedAt' !~ ${timestamp}
+      OR v.release_receipt->>'contentHash' !~ '^[a-f0-9]{64}$' THEN 'receipt_invalid'
+    WHEN v.release_receipt->>'revision'<>(${revision}) THEN 'revision_mismatch'
+    WHEN x.id IS NULL THEN 'export_missing'
+    WHEN (x.application_id=a.id AND x.resume_version_id=v.id AND x.status='created' AND x.export_type='pdf'
+      AND x.content_sha256=v.release_receipt->>'pdfHash' AND x.file_size_bytes BETWEEN 5 AND 1999999) IS NOT TRUE
+      THEN 'export_mismatch'
+    WHEN ${storageConflict} THEN 'archive_conflict'
+    WHEN jsonb_typeof(v.content) IS DISTINCT FROM 'object'
+      OR (v.release_receipt->>'revision' IS NULL AND v.release_receipt->>'contentHash' IS NULL
+        AND (${evidenceProof}) IS NOT TRUE)
+      THEN 'artifact_missing'
+    WHEN NOT (v.release_receipt ? 'revision') AND NOT (v.release_receipt ? 'approvedAt')
+      AND v.release_receipt->>'contentHash' ~ '^[a-f0-9]{64}$' AND v.release_receipt->>'approvedBy' ~* ${uuid}
+      AND has_table_privilege(to_regclass('application_resume_edit_events'),'SELECT')
+      THEN 'check_legacy_review'
+    ELSE 'review_unverified' END AS issue
+  FROM decision d JOIN profiles operator ON operator.user_id=$2 AND operator.is_active
+  JOIN applications a ON a.id=d.id JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
+  LEFT JOIN application_ai_workflows w ON w.id=a.ai_workflow_id
+  LEFT JOIN application_resume_versions v ON v.id=a.tailored_resume_version_id
+  ${exportJoin}
+  ${proofJoin}
+  WHERE d.ats AND d.reason='approved_pdf_unavailable' AND NOT EXISTS (SELECT FROM eligible)
+    AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
+    AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+    AND (a.review_status='approved' OR (a.review_status='not_required' AND a.ae_reviewed_at IS NOT NULL))`;
 
 /** Restore only the release-pinned bytes. Never issue a new approval, change a
  * ticket, or overwrite a stored file. The normal queue decision runs again. */
 export async function recoverMissingApprovedPdf(route: Route) {
   if (!stagedResumePdfWritesEnabled()) return "storage_unavailable";
-  const select = `${route.decision}, eligible AS (${source})
-    SELECT application_id,version_id,export_id,existing,content,pdf_hash,content_hash,size,pin,evidence_pdf FROM eligible`;
-  const current = await queryOne<Source>(select, route.params);
-  if (!current) return "missing_proof";
+  const select = `${route.decision}, eligible AS MATERIALIZED (${source()}), diagnosis AS (${diagnose})
+    SELECT application_id,version_id,export_id,existing,content,pdf_hash,content_hash,size,pin,evidence_pdf,NULL::text AS issue
+    FROM eligible UNION ALL SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,issue FROM diagnosis`;
+  const result = await queryOne<(Source & {issue:null}) | {issue:Diagnostic | "check_legacy_review"}>(select, route.params);
+  if (!result) return "missing_proof";
+  if (result.issue !== null && result.issue !== "check_legacy_review") return result.issue;
+  // Do not reference the optional audit table in the main recovery statement.
+  const withAudit = result.issue === "check_legacy_review";
+  const current = result.issue === null ? result : await queryOne<Source>(`${route.decision} ${source(true)}`, route.params);
+  if (!current) return "review_unverified";
   const contentHash = await sha256Hex(canonicalContent(current.content));
   if (current.content_hash !== null && contentHash !== current.content_hash) return "content_changed";
   const { getStudioApprovalPdf } = await import("./studioResumePdf");
@@ -144,7 +226,7 @@ export async function recoverMissingApprovedPdf(route: Route) {
   // A network error can occur even after commit. Only remove an unreferenced
   // object on a definite miss. The normal staging sweeper handles uncertainty.
   const published = await queryOne(`${route.decision}, checked AS MATERIALIZED (
-      ${source} FOR UPDATE OF a,v
+      ${source(withAudit)} FOR UPDATE OF a,v
     ), locked AS (SELECT * FROM checked WHERE pin=${pin}), written AS (${write})
     INSERT INTO application_resume_pdf_archive_jobs (export_id,temporary_key,state)
     SELECT id,${path},'pending' FROM written RETURNING export_id`, values);

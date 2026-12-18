@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { beforeAll, beforeEach, afterAll, vi, describe, it, expect } from "vitest";
 import { sha256Hex } from "@/lib/sha256";
 import { canonicalContent, renderEvidenceReleasePdf } from "@/lib/ai/application-agents/resumeReleasePdf";
-import { recoverMissingApprovedPdf } from "@/server/services/recoverMissingApprovedPdf";
+import { approvedPdfDiagnosticMessages, recoverMissingApprovedPdf } from "@/server/services/recoverMissingApprovedPdf";
 import { resetAiApplyActivity,routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 
 const fixture = vi.hoisted(() => ({
@@ -63,6 +63,13 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
     id,application_id,resume_version_id,export_type,status,content_sha256,file_size_bytes,file_name)
     SELECT (release_receipt->>'exportId')::uuid,application_id,id,'pdf','created',release_receipt->>'pdfHash',$1,
       'App_100_J100_Synthetic.pdf' FROM application_resume_versions`,[bytes.byteLength]);
+  async function legacyTiming() {
+    await sql(`INSERT INTO application_resume_edit_events
+      SELECT gen_random_uuid(),id,application_id,candidate_id,job_id,workflow_id,
+        content,formatting,generated_text,updated_at FROM application_resume_versions`);
+    await sql(`UPDATE application_resume_versions SET release_receipt=release_receipt-'revision'-'approvedAt',
+      updated_at='2026-12-02T00:00:03Z'`);
+  }
   const snapshot = () => sql("SELECT * FROM application_resume_versions");
   const exported = () => sql("SELECT * FROM application_resume_exports");
   beforeAll(async () => {
@@ -84,6 +91,9 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
       CREATE TABLE application_resume_versions (id uuid PRIMARY KEY, application_id uuid, candidate_id uuid,
         job_id uuid, target_job_id uuid, workflow_id uuid, status text, content jsonb, formatting jsonb,
         generated_text text, release_receipt jsonb, updated_at timestamptz, pdf_refresh_state text);
+      CREATE TABLE application_resume_edit_events (id uuid PRIMARY KEY,resume_version_id uuid,application_id uuid,
+        candidate_id uuid,job_id uuid,workflow_id uuid,after_content jsonb,after_formatting jsonb,
+        after_generated_text text,created_at timestamptz);
       CREATE TABLE application_resume_exports (id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,
         export_type text,file_name text,file_path text,storage_provider text,file_size_bytes int,status text,
         content_sha256 text,created_by uuid,candidate_name_snapshot text,company_name_snapshot text,
@@ -99,7 +109,7 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
     fixture.read.mockResolvedValue(bytes);
     await fixture.db!.exec(`TRUNCATE applications, profiles, candidates, jobs, target_jobs, application_ai_workflows,
       application_resume_versions, application_resume_exports, application_resume_pdf_archive_jobs,
-      application_ai_artifacts,application_ai_stage_runs CASCADE`);
+      application_ai_artifacts,application_ai_stage_runs,application_resume_edit_events CASCADE`);
     await sql("INSERT INTO profiles VALUES ($1,true)", [actor]);
     await sql("INSERT INTO candidates VALUES ($1,'Test Candidate')", [candidate]);
     await sql("INSERT INTO jobs VALUES ($1,'Synthetic Employer','Test')", [job]);
@@ -213,6 +223,73 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
     expect(fixture.remove).toHaveBeenCalledOnce();
     expect(await exported()).toEqual([]);
   });
+  it.each([
+    ["UPDATE application_resume_versions SET release_receipt=NULL","receipt_missing"],
+    ["UPDATE application_resume_versions SET release_receipt=jsonb_set(release_receipt,'{pdfHash}','\"invalid\"')","receipt_invalid"],
+    ["UPDATE application_resume_versions SET candidate_id=gen_random_uuid()","version_mismatch"],
+    ["UPDATE application_resume_versions SET formatting='{}'","revision_mismatch"],
+    ["UPDATE application_resume_versions SET pdf_refresh_state='pending'","refresh_incomplete"],
+    ["UPDATE application_resume_exports SET id=gen_random_uuid()","export_missing"],
+    ["UPDATE application_resume_exports SET status='deleted'","export_mismatch"],
+    ["UPDATE application_resume_exports SET storage_provider='r2',file_path='synthetic.pdf'","archive_conflict"],
+    ["UPDATE application_resume_versions SET release_receipt=release_receipt-'contentHash'-'revision'","artifact_missing"],
+    ["UPDATE application_resume_versions SET release_receipt=release_receipt-'approvedAt',updated_at=now()","review_unverified"],
+  ] as const)("reports only a sanitized failure category for a guarded read (%s)",async (statement,code) => {
+    await existingExport();
+    await sql(statement);
+    expect(await recoverMissingApprovedPdf(route)).toBe(code);
+    expect(approvedPdfDiagnosticMessages[code]).toBeTruthy();
+    expect(await recoverMissingApprovedPdf({...route,params:[app,crypto.randomUUID(),"approved_pdf_unavailable"]})).toBe("missing_proof");
+    expect(await recoverMissingApprovedPdf({...route,params:[app,actor,"staff_handoff_changed"]})).toBe("missing_proof");
+    expect(fixture.render).not.toHaveBeenCalled();
+    expect(fixture.save).not.toHaveBeenCalled();
+  });
+  it.each([
+    "UPDATE applications SET ae_reviewed_by_user_id=gen_random_uuid()",
+    "UPDATE application_resume_edit_events SET after_content='{}'",
+    "UPDATE application_resume_edit_events SET after_formatting='{}'",
+    "UPDATE application_resume_edit_events SET after_generated_text='different'",
+    "UPDATE application_resume_edit_events SET workflow_id=gen_random_uuid()",
+    "UPDATE application_resume_edit_events SET candidate_id=gen_random_uuid()",
+    "UPDATE application_resume_edit_events SET job_id=gen_random_uuid()",
+    "DELETE FROM application_resume_edit_events",
+    "UPDATE application_resume_versions SET release_receipt=release_receipt-'contentHash'",
+    "UPDATE application_resume_versions SET release_receipt=release_receipt||'{\"approvedAt\":null}'::jsonb",
+    "UPDATE application_resume_exports SET file_size_bytes=NULL",
+    "UPDATE application_resume_exports SET content_sha256=NULL",
+    "INSERT INTO application_resume_edit_events SELECT gen_random_uuid(),resume_version_id,application_id,candidate_id,job_id,workflow_id,after_content,after_formatting,after_generated_text,now() FROM application_resume_edit_events",
+  ])("rejects a historical release without exact review, audit, content and byte evidence (%s)",async statement => {
+    await existingExport();
+    await legacyTiming();
+    await sql(statement);
+    expect(await recover()).toBe(false);
+    expect(fixture.render).not.toHaveBeenCalled();
+    expect(fixture.save).not.toHaveBeenCalled();
+  });
+  it("requires identical content and PDF bytes on the historical approval path", async () => {
+    await existingExport();
+    await legacyTiming();
+    const original = await fixture.render();
+    fixture.render.mockResolvedValueOnce({...original,bytes:new Uint8Array(bytes).fill(0,7)});
+    expect(await recoverMissingApprovedPdf(route)).toBe("pdf_changed");
+    await sql("UPDATE application_resume_versions SET release_receipt=jsonb_set(release_receipt,'{contentHash}',to_jsonb(repeat('a',64)))");
+    expect(await recoverMissingApprovedPdf(route)).toBe("content_changed");
+    expect(fixture.save).not.toHaveBeenCalled();
+  });
+  it("keeps the release-pinned path available without an edit audit migration", async () => {
+    await existingExport();
+    const before = await snapshot();
+    await legacyTiming();
+    await sql("ALTER TABLE application_resume_edit_events RENAME TO missing_edit_events");
+    try {
+      expect(await recoverMissingApprovedPdf(route)).toBe("review_unverified");
+      expect(fixture.save).not.toHaveBeenCalled();
+      await sql("UPDATE application_resume_versions SET release_receipt=$1",[JSON.stringify((before[0] as {release_receipt:unknown}).release_receipt)]);
+      expect(await recoverMissingApprovedPdf(route)).toBe("recovered");
+    } finally {
+      await sql("ALTER TABLE missing_edit_events RENAME TO application_resume_edit_events");
+    }
+  });
   it("does not overwrite the existing export if its metadata changes during storage",async () => {
     await existingExport();
     fixture.save.mockImplementationOnce(() => sql("UPDATE application_resume_exports SET status='deleted'"));
@@ -284,6 +361,16 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
       expect(result).toMatchObject({status:"queued",reason:null});
       expect(await sql("SELECT export_id,content_sha256,byte_length FROM browser_worker_queue_jobs")).toEqual([
         {export_id:originalExport,content_sha256:await sha256Hex(bytes),byte_length:bytes.byteLength}]);
+    });
+    it("queues a legacy reviewed PDF on the normal route when only the receipt postdates the review",async () => {
+      await legacyTiming();
+      const before = await snapshot();
+      const result = await routeAiApplyTicket(app,actor,"legacy",worker);
+      expect(result).toMatchObject({status:"queued",reason:null});
+      expect(await sql("SELECT resume_version_id,export_id,content_sha256,byte_length FROM browser_worker_queue_jobs")).toEqual([
+        {resume_version_id:version,export_id:originalExport,content_sha256:await sha256Hex(bytes),byte_length:bytes.byteLength}]);
+      expect(await snapshot()).toEqual(before);
+      expect(fixture.save).toHaveBeenCalledOnce();
     });
     it("rechecks the exact previous handoff on Reset before returning it to the worker pool",async () => {
       await block();

@@ -18,7 +18,7 @@ import { easyApplyProjectionSql } from "../repositories/jobEasyApplyRepository";
 import { aiApplyQueueFilterSql } from "../repositories/aiApplyQueueFiltersSql";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
-import { recoverMissingApprovedPdf } from "./recoverMissingApprovedPdf";
+import { approvedPdfDiagnosticMessages, recoverMissingApprovedPdf } from "./recoverMissingApprovedPdf";
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const activityTimestamp = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -51,6 +51,7 @@ export async function listAiApplyCandidateWorkers(applicationId: string, manualS
 
 type RouteResult = { status: string; requestId: string | null; reason: string | null; resetEventId?: string | null; error?: string };
 const recoveryMessages = {
+  ...approvedPdfDiagnosticMessages,
   missing_proof: "TalentOS could not verify the selected résumé’s approval, version and export together. Check the approved version in Studio.",
   content_changed: "The saved résumé content differs from the approved version. Review the current version in Studio.",
   render_failed: "TalentOS could not print and validate the saved résumé. Check the Studio preview before retrying.",
