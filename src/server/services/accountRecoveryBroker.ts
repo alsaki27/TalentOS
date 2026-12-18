@@ -6,6 +6,7 @@ import { localFakeGmailRequested, localFakeSharedMailboxAccount } from "@/server
 import { locateEmployerAccountRecoveryEmail, readVerifiedEmployerAccountRecoveryMessage } from "@/server/services/employerAccountRecoveryEmailLocator";
 import { extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
 import { readEmployerEmailVerificationCode } from "@/server/services/emailCodeReader";
+import { findApprovedLoginEmail } from "@/server/services/candidateAccountEmail";
 import { transitionAccountOrchestrator, type AccountOrchestratorState } from "@/server/services/accountOrchestrator";
 import { runRecoveryLinkSelector } from "@/server/services/aiApplyAgents/recoveryLinkSelectorService";
 import { isExcludedRecoveryPortal } from "@/lib/ai/ai-apply-agents/recoveryLinkSelector";
@@ -14,7 +15,6 @@ import { BrowserWorkerQueueError, leaseHash, withQueueLease } from "@/server/ser
 import { isAutomationEffective, isAutomationEnabledIgnoringPause } from "@/server/services/automationControls";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 type RecoveryKind = "password_reset" | "email_verification";
 type RecoveryRequest = { id: string; candidate_id: string; application_id: string; request_id: string; worker_id: string;
@@ -58,12 +58,9 @@ function parseRecoveryId(value: unknown): string {
 }
 
 async function approvedLoginEmail(candidateId: string): Promise<string> {
-  const row = await queryOne<{ email: string | null; account_email: string | null }>(
-    `SELECT c.email,c.account_email FROM candidates c WHERE c.id=$1::uuid AND c.status='active'`, [candidateId]);
-  const known = [row?.account_email, row?.email].filter((value): value is string => typeof value === "string")
-    .map(value => value.trim().toLowerCase()).filter(value => EMAIL.test(value));
-  if (!known.length) throw new BrowserWorkerQueueError(422, "No approved employer login email is available for this candidate");
-  return known[0];
+  const email = await findApprovedLoginEmail(candidateId);
+  if (!email) throw new BrowserWorkerQueueError(422, "No approved employer login email is available for this candidate");
+  return email;
 }
 
 /** Start a per-candidate/per-portal recovery, atomically enforcing the active and 2-per-24h limits. */
@@ -170,8 +167,24 @@ function allowedLinkHosts(portalOrigin: string): string[] {
   return [root ?? host];
 }
 
+type RecoverySecretKind = "reset_link" | "verification_code" | "verification_link";
+
+/** Email verification by link is off unless the server owner enables it (older workers cannot open links). */
+function verificationLinksEnabled(): boolean {
+  return process.env.ACCOUNT_RECOVERY_VERIFICATION_LINKS_ENABLED === "true";
+}
+
+/** A recovery link must be https, not LinkedIn/Indeed, and on the portal's own (or its ATS root's) host. */
+function isAllowedRecoveryLink(value: string, portalOrigin: string): boolean {
+  let url: URL;
+  try { url = new URL(value); } catch { return false; }
+  if (url.protocol !== "https:" || url.username || url.password || isExcludedRecoveryPortal(url.origin)) return false;
+  const host = url.hostname.toLowerCase();
+  return allowedLinkHosts(portalOrigin).some(allowed => host === allowed || host.endsWith(`.${allowed}`));
+}
+
 async function storeSelectedSecret(row: RecoveryRequest, messageId: string, sourceObservationId: string,
-  payloadKind: "reset_link" | "verification_code", plaintext: string): Promise<boolean> {
+  payloadKind: RecoverySecretKind, plaintext: string): Promise<boolean> {
   const encrypted = await encryptSecret(plaintext);
   const saved = await queryOne<{ id: string }>(
     `WITH locked AS (SELECT id FROM employer_account_recovery_requests WHERE id=$1::uuid AND state='requested' FOR UPDATE),
@@ -184,6 +197,19 @@ async function storeSelectedSecret(row: RecoveryRequest, messageId: string, sour
         SELECT id,request_id,'system','secret_ready' FROM changed)
       SELECT id::text FROM changed`, [row.id,payloadKind,encrypted,messageId,sourceObservationId]);
   return Boolean(saved?.id);
+}
+
+/** One candidate is used directly; several go to the link selector. Null means a human must decide. */
+async function chooseRecoveryLink(row: RecoveryRequest, links: ReturnType<typeof extractRecoveryLinkCandidates>,
+  subjectKind: "password_reset" | "email_verification") {
+  if (links.length === 1) return links[0];
+  const result = await runRecoveryLinkSelector({ portalOrigin: row.portal_origin, allowedLinkHosts: allowedLinkHosts(row.portal_origin),
+    now: new Date().toISOString(), subjectKind, candidates: links },
+    { candidateId: row.candidate_id, applicationId: row.application_id });
+  if (result.mode !== "auto" || result.outcome !== "ok" || !result.output?.candidateKey) return null;
+  const candidate = links.filter(item => item.candidateKey === result.output!.candidateKey);
+  if (candidate.length !== 1) throw new BrowserWorkerQueueError(409,"Recovery link selection was ambiguous");
+  return candidate[0];
 }
 
 async function blockRecoveryForHuman(row: RecoveryRequest, reason: "ambiguous_link" | "ambiguous_code"): Promise<void> {
@@ -213,24 +239,16 @@ export async function reportEmployerRecoveryRequested(request: Request, requestI
     if (located.status !== "verified") return { status: "waiting" as const };
     const content = await readVerifiedEmployerAccountRecoveryMessage(target,located.evidence);
     if (content.status !== "verified") return { status: "waiting" as const };
-    let payloadKind: "reset_link" | "verification_code";
+    let payloadKind: RecoverySecretKind;
     let secret: string;
     if (row.kind === "password_reset") {
       const links = extractRecoveryLinkCandidates({ portalOrigin: row.portal_origin, text: content.text, html: content.html,
         receivedAt: located.evidence.receivedAt });
       if (!links.length) return { status: "waiting" as const };
-      let selected = links[0];
-      if (links.length > 1) {
-        const result = await runRecoveryLinkSelector({ portalOrigin: row.portal_origin, allowedLinkHosts: allowedLinkHosts(row.portal_origin),
-          now: new Date().toISOString(), subjectKind: "password_reset", candidates: links },
-          { candidateId: row.candidate_id, applicationId: row.application_id });
-        if (result.mode !== "auto" || result.outcome !== "ok" || !result.output?.candidateKey) {
-          await blockRecoveryForHuman(row,"ambiguous_link");
-          return { status: "needs_human" as const };
-        }
-        const candidate = links.filter(item => item.candidateKey === result.output!.candidateKey);
-        if (candidate.length !== 1) throw new BrowserWorkerQueueError(409,"Recovery link selection was ambiguous");
-        selected = candidate[0];
+      const selected = await chooseRecoveryLink(row, links, "password_reset");
+      if (!selected) {
+        await blockRecoveryForHuman(row,"ambiguous_link");
+        return { status: "needs_human" as const };
       }
       payloadKind = "reset_link";
       secret = selected.url;
@@ -240,9 +258,24 @@ export async function reportEmployerRecoveryRequested(request: Request, requestI
         await blockRecoveryForHuman(row,"ambiguous_code");
         return { status: "needs_human" as const };
       }
-      if (code.status === "waiting") return { status: "waiting" as const };
-      payloadKind = "verification_code";
-      secret = code.code;
+      if (code.status === "ready") {
+        payloadKind = "verification_code";
+        secret = code.code;
+      } else {
+        // No code in the email: fall back to a verification link (same portal/host rules as reset links).
+        if (!verificationLinksEnabled()) return { status: "waiting" as const };
+        const links = extractRecoveryLinkCandidates({ portalOrigin: row.portal_origin, text: content.text, html: content.html,
+          receivedAt: located.evidence.receivedAt, subjectKind: "email_verification" })
+          .filter(link => isAllowedRecoveryLink(link.url, row.portal_origin));
+        if (!links.length) return { status: "waiting" as const };
+        const selected = await chooseRecoveryLink(row, links, "email_verification");
+        if (!selected) {
+          await blockRecoveryForHuman(row,"ambiguous_link");
+          return { status: "needs_human" as const };
+        }
+        payloadKind = "verification_link";
+        secret = selected.url;
+      }
     }
     // Gmail lookup and AI selection may take time; honor a kill-switch change before persisting.
     await assertRecoveryEnabled(row.portal_origin);
@@ -282,6 +315,12 @@ export async function fetchEmployerRecoverySecret(request: Request, requestId: u
         throw new BrowserWorkerQueueError(403,"Recovery link no longer matches its ticket");
       }
       return { status: "ready" as const, kind: secret.payload_kind, value, portalOrigin: row.portal_origin };
+    }
+    if (secret.payload_kind === "verification_link") {
+      // A verification link may sit on the ATS root host rather than the exact tenant origin, but never elsewhere.
+      if (!verificationLinksEnabled() || !isAllowedRecoveryLink(value, row.portal_origin)) {
+        throw new BrowserWorkerQueueError(403,"Recovery link no longer matches its ticket");
+      }
     }
     return { status: "ready" as const, kind: secret.payload_kind, value, portalOrigin: row.portal_origin };
   });

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isExcludedRecoveryPortal } from "@/lib/ai/ai-apply-agents/recoveryLinkSelector";
 
 export interface RecoveryLinkCandidate {
   candidateKey: string;
@@ -12,6 +13,10 @@ export interface RecoveryLinkCandidate {
 const knownAtsRoots = ["greenhouse.io", "lever.co", "ashbyhq.com", "myworkdayjobs.com",
   "paycomonline.net", "ultipro.com", "icims.com"];
 const nonActionPath = /(?:unsubscribe|privacy|terms|help|support|faq|contact|preferences|manage[-_/]?email)/i;
+// A verification email must never hand back a password-reset link (different flow, different outcome).
+const resetOnlyPath = /(?:forgot|reset)[-_/]?(?:password|pass|pwd)/i;
+
+export type RecoveryLinkSubjectKind = "password_reset" | "email_verification";
 
 function normalizeHost(value: string): string | null {
   const host = value.trim().toLowerCase().replace(/\.$/, "");
@@ -44,13 +49,14 @@ function safeText(value: string): string {
   return decodeHtml(value.replace(/<[^>]{0,1024}>/g, " ").replace(/\s+/g, " ").trim()).slice(0, 240);
 }
 
-function candidateUrl(raw: string, root: string): string | null {
+function candidateUrl(raw: string, root: string, subjectKind: RecoveryLinkSubjectKind): string | null {
   const value = decodeHtml(raw.trim()).replace(/[),.;]+$/, "");
   try {
     const url = new URL(value);
     const host = normalizeHost(url.hostname);
     if (url.protocol !== "https:" || url.username || url.password || !host ||
-        !(host === root || host.endsWith(`.${root}`)) || nonActionPath.test(url.pathname)) return null;
+        !(host === root || host.endsWith(`.${root}`)) || nonActionPath.test(url.pathname) ||
+        (subjectKind === "email_verification" && resetOnlyPath.test(url.pathname))) return null;
     return url.href;
   } catch { return null; }
 }
@@ -58,10 +64,12 @@ function candidateUrl(raw: string, root: string): string | null {
 /** Deterministic extraction. Raw links remain in-process until encrypted by the caller. */
 export function extractRecoveryLinkCandidates(input: {
   portalOrigin: string; html: string; text: string; receivedAt: string; now?: number;
+  /** Defaults to password_reset so existing callers are unchanged. */
+  subjectKind?: RecoveryLinkSubjectKind;
 }): RecoveryLinkCandidate[] {
   const root = recoveryPortalRoot(input.portalOrigin);
   const received = Date.parse(input.receivedAt);
-  if (!root || !Number.isFinite(received) || input.html.length > 1_000_000 || input.text.length > 1_000_000) return [];
+  if (!root || isExcludedRecoveryPortal(input.portalOrigin) || !Number.isFinite(received) || input.html.length > 1_000_000 || input.text.length > 1_000_000) return [];
   const now = input.now ?? Date.now();
   const expiry = Math.min(received + 10 * 60_000, now + 10 * 60_000);
   if (expiry <= now) return [];
@@ -75,7 +83,7 @@ export function extractRecoveryLinkCandidates(input: {
   for (const match of input.text.matchAll(/https:\/\/[^\s<>"']{1,4096}/gi)) raw.push({ url: match[0], label: "" });
   const unique = new Map<string, string>();
   for (const item of raw) {
-    const href = candidateUrl(item.url, root);
+    const href = candidateUrl(item.url, root, input.subjectKind ?? "password_reset");
     if (href && !unique.has(href) && unique.size < 20) unique.set(href, item.label);
   }
   return [...unique.entries()].map(([url, anchorText]) => ({ candidateKey: randomUUID(), url, anchorText,

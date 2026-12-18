@@ -49,11 +49,14 @@ export const POST=withExtensionCors(async(request:NextRequest)=>{
   catch{return extensionError("validation_error","Invalid credential request.",400);}
   const allowed=new Set(["applicationId","candidateId","portalOrigin","loginEmail","password","source"]);
   if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).some(key=>!allowed.has(key))||
-    !uuid.test(String(body.applicationId))||!uuid.test(String(body.candidateId))||
+    (body.applicationId!==undefined&&!uuid.test(String(body.applicationId)))||!uuid.test(String(body.candidateId))||
     typeof body.portalOrigin!=="string"||typeof body.loginEmail!=="string"||typeof body.password!=="string"||typeof body.source!=="string")
     return extensionError("validation_error","Credential request fields are invalid.",400);
   if(auth.key.candidate_id&&auth.key.candidate_id!==String(body.candidateId).toLowerCase())
     return extensionError("candidate_scope_mismatch","This extension key is bound to another candidate.",403);
+  // Without a ticket the key itself is the only proof the AE may act for this candidate: it must be bound.
+  if(body.applicationId===undefined&&!auth.key.candidate_id)
+    return extensionError("candidate_binding_required","Ticketless credentials require a key bound to this candidate.",403);
   try {
     const allowed=await queryOne<{capture_count:number}>(
       `INSERT INTO candidate_employer_credential_capture_rate_limits(actor_user_id,window_started_at,capture_count)
@@ -70,7 +73,7 @@ export const POST=withExtensionCors(async(request:NextRequest)=>{
     return extensionError("rate_limit_unavailable","Could not verify the shared credential capture limit. Try again shortly.",503);
   }
   try{
-    const result=await captureAeEmployerCredential({applicationId:String(body.applicationId),candidateId:String(body.candidateId),
+    const result=await captureAeEmployerCredential({...(body.applicationId===undefined?{}:{applicationId:String(body.applicationId)}),candidateId:String(body.candidateId),
       portalOrigin:body.portalOrigin,loginEmail:body.loginEmail,password:body.password,source:body.source,
       idempotencyKey:idem,actorUserId:owner.user_id});
     return NextResponse.json({accepted:true,...result},{headers:{"Cache-Control":"no-store"}});

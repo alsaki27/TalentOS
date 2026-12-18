@@ -17,12 +17,24 @@ const headers={"Content-Type":"application/json"};
 const behaviors=["greenhouse_apply_v1","lever_apply_v1","ashby_apply_v1","workday_apply_v1","paycom_apply_v1","paylocity_apply_v1","generic_form_inspect_v1"];
 const scopeMatches=(casePrefix:string,profilePrefix:string)=>profilePrefix==="/"||casePrefix===profilePrefix||casePrefix.startsWith(`${profilePrefix}/`);
 
+type AccountPolicy="human_only"|"bot_account_v1";
+export const accountPolicyLabel=(policy:string)=>policy==="bot_account_v1"?"bot signs up and signs in (bot_account_v1)":policy==="human_only"?"human only":policy;
+
+export function AccountPolicySelect({ value, onChange }: { value:AccountPolicy; onChange:(policy:AccountPolicy)=>void }) {
+  return <label>Account<select value={value} onChange={e=>onChange(e.target.value==="bot_account_v1"?"bot_account_v1":"human_only")}>
+    <option value="human_only">Human only</option><option value="bot_account_v1">Bot signs up and signs in</option></select></label>;
+}
+
+export function PlaybookVersionRow({ book }: { book:Profile["playbooks"][number] }) {
+  return <div className={styles.help}>v{book.version} · {book.status} · {book.changeSummary} · account policy: {accountPolicyLabel(book.accountPolicy)} · behaviors: {book.behaviors.join(", ")||"none"} · {book.stepFingerprints.length} reviewed step fingerprints · capture {book.captureId??"none"} ({book.captureSource??"unknown source"})</div>;
+}
+
 async function json(response:Response){try{return await response.json();}catch{return {};}}
 
 export function PortalCoveragePanel({ canEdit, needsYouOnly=false }: { canEdit:boolean; needsYouOnly?:boolean }) {
   const [data,setData]=useState<Data|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState<string|null>(null);
   const [profileKey,setProfileKey]=useState(""),[origin,setOrigin]=useState(""),[routePrefix,setRoutePrefix]=useState("/"),[owner,setOwner]=useState("Portal Operations");
-  const [drafts,setDrafts]=useState<Record<string,{behaviors:string[];captureId:string;summary:string}>>({});
+  const [drafts,setDrafts]=useState<Record<string,{behaviors:string[];captureId:string;summary:string;accountPolicy?:AccountPolicy}>>({});
   const [captureExport,setCaptureExport]=useState("");
   const refresh=useCallback(async()=>{const response=await fetch("/api/admin/portal-coverage?offset=0",{cache:"no-store"});const result=await json(response);
     if(!response.ok)throw new Error(result.error||"Could not load portal coverage.");setData(result as Data);setError("");},[]);
@@ -71,14 +83,16 @@ export function PortalCoveragePanel({ canEdit, needsYouOnly=false }: { canEdit:b
         <div className={styles.ticketHead}><div><strong>{profile.profile_key}</strong><span>{profile.origin}{profile.route_prefix}</span></div>
           <span className={styles.status}>{profile.status}{profile.active_playbook_version?` · v${profile.active_playbook_version}`:" · no approved version"}</span></div>
         <p className={styles.help}>Owner: {profile.owner_label} · {profile.open_cases} open cases</p>
-        {(profile.playbooks??[]).map(book=><div className={styles.help} key={book.id}>v{book.version} · {book.status} · {book.changeSummary} · account policy: {book.accountPolicy} · behaviors: {book.behaviors.join(", ")||"none"} · {book.stepFingerprints.length} reviewed step fingerprints · capture {book.captureId??"none"} ({book.captureSource??"unknown source"})</div>)}
+        {(profile.playbooks??[]).map(book=><PlaybookVersionRow key={book.id} book={book} />)}
         {canEdit&&<form className={styles.filters} onSubmit={event=>{event.preventDefault();const draft=drafts[profile.id]??{behaviors:[],captureId:"",summary:""};
+          const accountPolicy=draft.accountPolicy??"human_only";
           const capture=data?.captures.find(item=>item.id===draft.captureId&&item.status==="approved");if(!capture){setError("Select an approved capture for this exact route scope.");return;}
           void send(`draft-${profile.id}`,`/api/admin/portal-coverage/profiles/${profile.id}/playbooks`,"POST",{behaviors:draft.behaviors,changeSummary:draft.summary,
-            stepFingerprints:capture.stepFingerprints,captureId:capture.id});}}>
-          <label>Approved route capture<select value={drafts[profile.id]?.captureId??""} onChange={e=>setDrafts(old=>({...old,[profile.id]:{behaviors:old[profile.id]?.behaviors??[],captureId:e.target.value,summary:old[profile.id]?.summary??""}}))} required><option value="">Select reviewed capture</option>{data?.captures.filter(capture=>capture.status==="approved"&&capture.origin===profile.origin&&capture.routePrefix===profile.route_prefix).map(capture=><option key={capture.id} value={capture.id}>{capture.captureId} · {capture.source} · {capture.stepFingerprints.length} steps</option>)}</select></label>
-          <label>Change summary<input value={drafts[profile.id]?.summary??""} onChange={e=>setDrafts(old=>({...old,[profile.id]:{behaviors:old[profile.id]?.behaviors??[],captureId:old[profile.id]?.captureId??"",summary:e.target.value}}))} required /></label>
-          <label>Typed behaviors<select multiple value={drafts[profile.id]?.behaviors??[]} onChange={e=>setDrafts(old=>({...old,[profile.id]:{behaviors:Array.from(e.target.selectedOptions).map(o=>o.value),captureId:old[profile.id]?.captureId??"",summary:old[profile.id]?.summary??""}}))}>{behaviors.map(id=><option key={id}>{id}</option>)}</select></label>
+            stepFingerprints:capture.stepFingerprints,captureId:capture.id,accountPolicy});}}>
+          <label>Approved route capture<select value={drafts[profile.id]?.captureId??""} onChange={e=>setDrafts(old=>({...old,[profile.id]:{...old[profile.id],behaviors:old[profile.id]?.behaviors??[],captureId:e.target.value,summary:old[profile.id]?.summary??""}}))} required><option value="">Select reviewed capture</option>{data?.captures.filter(capture=>capture.status==="approved"&&capture.origin===profile.origin&&capture.routePrefix===profile.route_prefix).map(capture=><option key={capture.id} value={capture.id}>{capture.captureId} · {capture.source} · {capture.stepFingerprints.length} steps</option>)}</select></label>
+          <label>Change summary<input value={drafts[profile.id]?.summary??""} onChange={e=>setDrafts(old=>({...old,[profile.id]:{...old[profile.id],behaviors:old[profile.id]?.behaviors??[],captureId:old[profile.id]?.captureId??"",summary:e.target.value}}))} required /></label>
+          <label>Typed behaviors<select multiple value={drafts[profile.id]?.behaviors??[]} onChange={e=>setDrafts(old=>({...old,[profile.id]:{...old[profile.id],behaviors:Array.from(e.target.selectedOptions).map(o=>o.value),captureId:old[profile.id]?.captureId??"",summary:old[profile.id]?.summary??""}}))}>{behaviors.map(id=><option key={id}>{id}</option>)}</select></label>
+          <AccountPolicySelect value={drafts[profile.id]?.accountPolicy??"human_only"} onChange={accountPolicy=>setDrafts(old=>({...old,[profile.id]:{behaviors:old[profile.id]?.behaviors??[],captureId:old[profile.id]?.captureId??"",summary:old[profile.id]?.summary??"",accountPolicy}}))} />
           <button disabled={busy!==null}>Save draft</button>
         </form>}
         {canEdit&&(profile.playbooks??[]).filter(book=>book.status==="draft").map(book=><button key={book.id} disabled={busy!==null}

@@ -72,3 +72,34 @@ it("marks outcomes without including credential material",async()=>{
  expect(response.status).toBe(200);expect(await response.json()).toEqual({versionId:version,state:"confirmed",attestation:"ae_confirmed"});
  expect(mocks.outcome).toHaveBeenCalledWith(expect.objectContaining({actorUserId:actor}));
 });
+
+it("accepts a capture without applicationId from a candidate-bound key and passes no ticket",async()=>{
+ mocks.auth.mockResolvedValue({key:{id:keyId,owner_user_id:actor,candidate_id:candidate}});
+ mocks.capture.mockResolvedValue({versionId:version,state:"pending"});
+ const response=await capture(req("/api/extension/v1/credentials",{candidateId:candidate,portalOrigin:"https://boards.greenhouse.io",loginEmail:"person@example.test",password:"synthetic-password",source:"ae_signup"}));
+ expect(response.status).toBe(200);
+ expect(mocks.capture.mock.calls[0][0]).not.toHaveProperty("applicationId");
+ expect(mocks.capture.mock.calls[0][0]).toMatchObject({candidateId:candidate,actorUserId:actor});
+});
+it("refuses a ticketless capture or outcome from a key that is not bound to the candidate",async()=>{
+ const body={candidateId:candidate,portalOrigin:"https://boards.greenhouse.io",loginEmail:"person@example.test",password:"synthetic-password",source:"ae_signup"};
+ const response=await capture(req("/api/extension/v1/credentials",body));
+ expect(response.status).toBe(403);expect((await response.json()).error.code).toBe("candidate_binding_required");
+ const outcome=await markOutcome(req("/api/extension/v1/credentials/outcome",{candidateId:candidate,portalOrigin:"https://boards.greenhouse.io",versionId:version,outcome:"worked"}));
+ expect(outcome.status).toBe(403);expect(mocks.capture).not.toHaveBeenCalled();expect(mocks.outcome).not.toHaveBeenCalled();
+});
+it("keeps rejecting a malformed applicationId and a key bound to another candidate",async()=>{
+ mocks.auth.mockResolvedValue({key:{id:keyId,owner_user_id:actor,candidate_id:candidate}});
+ const body={candidateId:candidate,portalOrigin:"https://boards.greenhouse.io",loginEmail:"person@example.test",password:"synthetic-password",source:"ae_signup"};
+ expect((await capture(req("/api/extension/v1/credentials",{...body,applicationId:"not-a-uuid"}))).status).toBe(400);
+ expect((await capture(req("/api/extension/v1/credentials",{...body,applicationId:null}))).status).toBe(400);
+ expect((await capture(req("/api/extension/v1/credentials",{...body,candidateId:application}))).status).toBe(403);
+ expect(mocks.capture).not.toHaveBeenCalled();
+});
+it("records a ticketless outcome for a bound key",async()=>{
+ mocks.auth.mockResolvedValue({key:{id:keyId,owner_user_id:actor,candidate_id:candidate}});
+ mocks.outcome.mockResolvedValue({versionId:version,state:"confirmed",attestation:"ae_confirmed"});
+ const response=await markOutcome(req("/api/extension/v1/credentials/outcome",{candidateId:candidate,portalOrigin:"https://boards.greenhouse.io",versionId:version,outcome:"worked"}));
+ expect(response.status).toBe(200);
+ expect(mocks.outcome.mock.calls[0][0]).not.toHaveProperty("applicationId");
+});

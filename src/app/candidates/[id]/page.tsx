@@ -28,6 +28,7 @@ import overviewStyles from "@/components/candidates/CandidateProfileOverview.mod
 import { CandidateApplicationFactsPanel } from "@/components/candidates/CandidateApplicationFactsPanel";
 import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
 import { CandidateApplicationTeam } from "@/components/candidates/CandidateApplicationTeam";
+import { EmployerTermsAuthorizationCard } from "@/components/candidates/EmployerTermsAuthorizationCard";
 import { takeAnswerAfterLogin } from "@/lib/candidateAnswerNavigation";
 import { CandidateSubmissionRecords } from "@/components/candidates/CandidateSubmissionRecords";
 import CandidateApplicationsDashboard from "@/components/candidates/CandidateApplicationsDashboard";
@@ -1176,6 +1177,7 @@ export default function CandidateProfilePage() {
             {trackOpt && <CandidateOptCountdownCard candidateId={candidate.id} candidateName={candidate.name} />}
           </div>
           <CandidateApplicationTeam key={candidate.id} candidateId={candidate.id} canManage={isManager} />
+          {isManager && <EmployerTermsAuthorizationCard key={candidate.id} candidateId={candidate.id} />}
           <div id="application-readiness" ref={readinessPanel} tabIndex={-1} style={{scrollMarginTop:80}}>
             {answerTicket && <AiApplyTicketAnswer key={answerTicket.id}
               candidateId={candidate.id} applicationId={answerTicket.id} appNumber={answerTicket.app_number ?? null}

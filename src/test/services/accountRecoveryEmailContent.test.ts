@@ -26,4 +26,46 @@ describe("account recovery message extraction", () => {
     expect(extractEmailVerificationCodeCandidates("Your security code is 123456", "Authenticator code 654321"))
       .toEqual(["123456"]);
   });
+  it("extracts one HTTPS verification link on the portal host and drops marketing, help, reset and foreign links", () => {
+    const links = extractRecoveryLinkCandidates({
+      portalOrigin: "https://boards.greenhouse.io",
+      receivedAt: "2026-12-12T12:00:00.000Z",
+      now: Date.parse("2026-12-12T12:01:00.000Z"),
+      subjectKind: "email_verification",
+      html: '<a href="https://boards.greenhouse.io/verify?token=fixtureV&amp;sig=x">Verify your email</a>' +
+        '<a href="https://boards.greenhouse.io/help/verification">Help center</a>' +
+        '<a href="https://boards.greenhouse.io/forgot-password?token=no">Forgot password</a>' +
+        '<a href="https://evil.example.test/verify?token=no">Verify</a>' +
+        '<a href="http://boards.greenhouse.io/verify?token=no">Verify</a>',
+      text: "Verify your email: https://boards.greenhouse.io/verify?token=fixtureV&sig=x",
+    });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toMatchObject({ anchorText: "Verify your email", approvedHostBinding: true });
+    expect(links[0].url).toBe("https://boards.greenhouse.io/verify?token=fixtureV&sig=x");
+    expect(links[0].expiresAt).toBe("2026-12-12T12:10:00.000Z");
+  });
+
+  it("keeps a reset-style path for password_reset callers but drops it for email_verification", () => {
+    const base = { portalOrigin: "https://boards.greenhouse.io", receivedAt: "2026-12-12T12:00:00.000Z",
+      now: Date.parse("2026-12-12T12:01:00.000Z"), html: "", text: "https://boards.greenhouse.io/reset-password?token=fixtureR" };
+    expect(extractRecoveryLinkCandidates(base)).toHaveLength(1);
+    expect(extractRecoveryLinkCandidates({ ...base, subjectKind: "email_verification" })).toHaveLength(0);
+  });
+
+  it("returns two candidates for two distinct verification links and none for a LinkedIn or Indeed portal origin", () => {
+    const two = extractRecoveryLinkCandidates({
+      portalOrigin: "https://jobs.lever.co", receivedAt: "2026-12-12T12:00:00.000Z", now: Date.parse("2026-12-12T12:01:00.000Z"),
+      subjectKind: "email_verification", html: "",
+      text: "https://jobs.lever.co/verify?t=a https://auth.lever.co/confirm?t=b",
+    });
+    expect(two).toHaveLength(2);
+    expect(extractRecoveryLinkCandidates({
+      portalOrigin: "https://www.indeed.com", receivedAt: "2026-12-12T12:00:00.000Z", now: Date.parse("2026-12-12T12:01:00.000Z"),
+      html: "", text: "https://www.indeed.com/verify?t=a",
+    })).toHaveLength(0);
+    expect(extractRecoveryLinkCandidates({
+      portalOrigin: "https://www.linkedin.com", receivedAt: "2026-12-12T12:00:00.000Z", now: Date.parse("2026-12-12T12:01:00.000Z"),
+      subjectKind: "email_verification", html: "", text: "https://www.linkedin.com/verify?t=a",
+    })).toHaveLength(0);
+  });
 });

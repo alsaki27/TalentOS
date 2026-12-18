@@ -41,6 +41,10 @@ suite("managed portal profiles and cases (loopback PostgreSQL)",()=>{
         CREATE TRIGGER protect_browser_worker_queue_job BEFORE UPDATE ON browser_worker_queue_jobs FOR EACH ROW EXECUTE FUNCTION protect_browser_worker_queue_job();`);
       const migration=await fs.readFile(path.join(process.cwd(),"sql/neon_fixes/190_portal_coverage.sql"),"utf8");
       await client.query(migration);
+      // 194 widens the playbook account policy; it must apply cleanly more than once.
+      const policyMigration=await fs.readFile(path.join(process.cwd(),"sql/neon_fixes/194_playbook_bot_account_policy.sql"),"utf8");
+      await client.query(policyMigration);
+      await client.query(policyMigration);
       const serviceUrl=new URL(connectionString!);
       serviceUrl.searchParams.set("options",`-csearch_path=${schema},public`);
       vi.stubEnv("DATABASE_URL",serviceUrl.toString());
@@ -144,5 +148,81 @@ suite("managed portal profiles and cases (loopback PostgreSQL)",()=>{
       (SELECT count(*)::int FROM portal_discovery_case_occurrences WHERE queue_job_id=$1) AS occurrences,
       (SELECT count(*)::int FROM portal_discovery_case_events WHERE case_id=$2 AND event_type='created') AS created_events`,[queuePinned,current?.id]);
     expect(counts.rows[0]).toEqual({cases:1,occurrences:1,created_events:1});
+  });
+  it.skipIf(!enabled||!loopback)("migration 194 keeps one named policy check, default human_only, and rejects unknown values in the database",async()=>{
+    const client=await basePool!.connect();
+    try{
+      await client.query(`SET search_path TO ${schema},public`);
+      const checks=await client.query(`SELECT conname,pg_get_constraintdef(oid) AS def FROM pg_constraint
+        WHERE conrelid='portal_playbook_versions'::regclass AND contype='c' AND pg_get_constraintdef(oid) LIKE '%account_policy%'`);
+      expect(checks.rows).toHaveLength(1);
+      expect(checks.rows[0].conname).toBe("portal_playbook_versions_account_policy_check");
+      expect(checks.rows[0].def).toContain("human_only");
+      expect(checks.rows[0].def).toContain("bot_account_v1");
+      const def=await client.query(`SELECT column_default FROM information_schema.columns
+        WHERE table_schema=$1 AND table_name='portal_playbook_versions' AND column_name='account_policy'`,[schema]);
+      expect(def.rows[0].column_default).toContain("human_only");
+      await expect(client.query(`INSERT INTO portal_playbook_versions(profile_id,version,account_policy,change_summary)
+        VALUES ($1,99,'auto','bad')`,[profileId])).rejects.toThrow();
+    }finally{client.release();}
+  });
+  it.skipIf(!enabled||!loopback)("creates a bot_account_v1 playbook, approves it, and the resolver returns it; default stays human_only; unknown policy is a 400",async()=>{
+    const playbookApi=await import("@/app/api/admin/portal-coverage/profiles/[id]/playbooks/route");
+    const post=(extra:Record<string,unknown>)=>playbookApi.POST(new Request("http://localhost/api/admin/portal-coverage/profiles",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({behaviors:["lever_apply_v1"],changeSummary:"account policy test",stepFingerprints:["a".repeat(64)],captureId,...extra})}),{params:{id:profileId}});
+    const rowFor=async(id:string)=>(await basePool!.query(`SELECT account_policy,change_summary FROM ${schema}.portal_playbook_versions WHERE id=$1`,[id])).rows[0];
+    const approve=async(id:string)=>playbookApi.PATCH(new Request("http://localhost/api/admin/portal-coverage/profiles",{method:"PATCH",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({playbookId:id})}),{params:{id:profileId}});
+
+    const defaulted=await post({});
+    expect(defaulted.status).toBe(201);
+    const defaultedId=(await defaulted.json() as {playbook:{id:string}}).playbook.id;
+    expect((await rowFor(defaultedId)).account_policy).toBe("human_only");
+    expect((await rowFor(defaultedId)).change_summary).toBe("account policy test");
+
+    for(const bad of ["auto","",null,1,"BOT_ACCOUNT_V1",["bot_account_v1"]]){
+      const rejected=await post({accountPolicy:bad});
+      expect(rejected.status,JSON.stringify(bad)).toBe(400);
+    }
+    const tooLong=await post({accountPolicy:"bot_account_v1",changeSummary:"x".repeat(490)});
+    expect(tooLong.status).toBe(400);
+
+    const created=await post({accountPolicy:"bot_account_v1"});
+    expect(created.status).toBe(201);
+    const botId=(await created.json() as {playbook:{id:string}}).playbook.id;
+    const stored=await rowFor(botId);
+    expect(stored.account_policy).toBe("bot_account_v1");
+    expect(stored.change_summary).toContain("[account policy: bot_account_v1]");
+
+    // A draft is never resolved; approving it makes it the current version.
+    expect((await approve(botId)).status).toBe(200);
+    const resolved=await resolver({jobUrl:"https://jobs.lever.co/acme/12345"});
+    expect(resolved.status).toBe("approved");
+    if(resolved.status==="approved")expect(resolved.profile.accountPolicy).toBe("bot_account_v1");
+
+    const admin=await import("@/app/api/admin/portal-coverage/route");
+    const listed=await (await admin.GET(new Request("http://localhost/api/admin/portal-coverage?offset=0"))).json() as
+      {profiles:Array<{id:string;playbooks:Array<{id:string;accountPolicy:string}>}>};
+    expect(listed.profiles.find(p=>p.id===profileId)?.playbooks.find(b=>b.id===botId)?.accountPolicy).toBe("bot_account_v1");
+
+    // A later default draft goes back to human_only once approved.
+    const reverted=await post({accountPolicy:"human_only"});
+    expect(reverted.status).toBe(201);
+    const revertedId=(await reverted.json() as {playbook:{id:string}}).playbook.id;
+    expect((await approve(revertedId)).status).toBe(200);
+    const after=await resolver({jobUrl:"https://jobs.lever.co/acme/12345"});
+    expect(after.status==="approved"&&after.profile.accountPolicy).toBe("human_only");
+
+    // A stored value outside the supported set (for example from a future schema) is held, not served.
+    await basePool!.query(`ALTER TABLE ${schema}.portal_playbook_versions DROP CONSTRAINT portal_playbook_versions_account_policy_check`);
+    try{
+      await basePool!.query(`UPDATE ${schema}.portal_playbook_versions SET account_policy='auto' WHERE id=$1`,[revertedId]);
+      const held=await resolver({jobUrl:"https://jobs.lever.co/acme/12345"});
+      expect(held.status).toBe("not_approved");
+      if(held.status==="not_approved")expect(held.reasonCode).toBe("portal_playbook_account_policy_unsupported");
+    }finally{
+      await basePool!.query(`UPDATE ${schema}.portal_playbook_versions SET account_policy='human_only' WHERE id=$1`,[revertedId]);
+      await basePool!.query(`ALTER TABLE ${schema}.portal_playbook_versions ADD CONSTRAINT portal_playbook_versions_account_policy_check CHECK (account_policy IN ('human_only','bot_account_v1'))`);
+    }
   });
 });

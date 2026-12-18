@@ -95,4 +95,28 @@ describe("recovery link selector", () => {
     expect(prompt).toContain("Host binding does not prove that the portal will accept a link or that the link is single-use");
     expect(prompt).not.toContain("verified as single-use");
   });
+  it("supports an email_verification subject: keeps the kind, hides raw URLs, and guards like a reset selection", () => {
+    const verification: RecoveryLinkSelectorInput = { ...input, subjectKind: "email_verification", candidates: [
+      { candidateKey: "verify-key-00001", url: "https://auth.example.test/verify/fixture-verify-material", anchorText: "Verify your email",
+        receivedAt: "2026-12-12T11:59:00.000Z", expiresAt: "2026-12-12T12:20:00.000Z", approvedHostBinding: true },
+      { candidateKey: "verify-key-00002", url: "https://evil.example.invalid/verify/fixture-foreign", anchorText: "Verify",
+        receivedAt: "2026-12-12T11:59:30.000Z", expiresAt: "2026-12-12T12:20:00.000Z", approvedHostBinding: true },
+    ] };
+    const safe = buildRecoveryLinkSelectorInput(verification)!;
+    expect(safe.subjectKind).toBe("email_verification");
+    expect(safe.candidates.map((candidate) => candidate.candidateKey)).toEqual(["verify-key-00001"]);
+    const userText = buildRecoveryLinkSelectorUserText(safe);
+    expect(JSON.parse(userText).subjectKind).toBe("email_verification");
+    expect(userText).not.toContain("fixture-verify-material");
+    expect(guardRecoveryLinkSelector({ candidateKey: "verify-key-00001", confidence: 0.95, reason: "best_reset_link" }, safe))
+      .toMatchObject({ candidateKey: "verify-key-00001" });
+    expect(guardRecoveryLinkSelector({ candidateKey: "verify-key-00002", confidence: 0.95, reason: "best_reset_link" }, safe))
+      .toEqual({ reject: "unknown_or_duplicate_candidate" });
+  });
+
+  it("returns no selector input for a LinkedIn or Indeed verification subject", () => {
+    for (const portalOrigin of ["https://www.linkedin.com", "https://www.indeed.com"]) {
+      expect(buildRecoveryLinkSelectorInput({ ...input, portalOrigin, subjectKind: "email_verification" })).toBeNull();
+    }
+  });
 });

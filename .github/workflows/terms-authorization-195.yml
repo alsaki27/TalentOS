@@ -1,0 +1,70 @@
+name: TalentOS candidate employer terms authorization migration 195
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate production, snapshot schema, apply 195 and verify
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          echo 'b11a747aad2f41a13cb9ef504e2638f05e03e8b759ee7b1e4e47174cdba7c28f  sql/neon_fixes/195_candidate_employer_terms_authorization.sql' | sha256sum -c -
+          python3 - <<'PY'
+          import os, subprocess, urllib.parse
+          db = urllib.parse.urlsplit(os.environ['DATABASE_URL'])
+          if (db.hostname, db.port or 5432, db.path) != ('40.160.139.188', 5432, '/talentos'):
+              raise SystemExit('Unexpected production target')
+          env = dict(os.environ, PGHOST=db.hostname, PGPORT='5432', PGDATABASE='talentos',
+                     PGUSER=urllib.parse.unquote(db.username), PGPASSWORD=urllib.parse.unquote(db.password),
+                     PGSSLMODE='require', PGCONNECT_TIMEOUT='10', PGAPPNAME='talentos-migration-195',
+                     PGOPTIONS='-c lock_timeout=5s -c statement_timeout=45s -c search_path=public')
+          def sql(*args, output=None, script=None):
+              subprocess.run(['psql', '-X', '-v', 'ON_ERROR_STOP=1', *args], env=env, stdout=output, check=True, input=script, text=True)
+          sql('-c', 'SELECT current_database(), current_schema(), ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()',
+              '-c', 'SELECT id FROM candidates LIMIT 0',
+              '-c', 'SELECT user_id FROM profiles LIMIT 0')
+          with open('schema-before-195.txt','w') as out:
+              sql('-c', r'\dt public.candidate_employer_terms_*', output=out)
+          with open('schema-before-195.txt') as snapshot:
+              if 'candidate_employer_terms' in snapshot.read():
+                  print('Tables already present; the migration is idempotent and will re-verify them.')
+          sql('-f', '-', script=r"""
+          \i sql/neon_fixes/195_candidate_employer_terms_authorization.sql
+          DO $$
+          BEGIN
+            IF to_regclass('public.candidate_employer_terms_authorizations') IS NULL
+               OR to_regclass('public.candidate_employer_terms_authorization_events') IS NULL
+               OR (SELECT count(*) FROM pg_constraint WHERE contype = 'f'
+                     AND conrelid IN ('public.candidate_employer_terms_authorizations'::regclass,
+                                      'public.candidate_employer_terms_authorization_events'::regclass)
+                     AND confrelid = 'public.profiles'::regclass) <> 2
+            THEN RAISE EXCEPTION 'Migration 195 verification failed'; END IF;
+          END $$;
+          SELECT count(*) AS authorizations FROM candidate_employer_terms_authorizations;
+          """)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('Migration 195 verified on TalentOS. Two new tables, no existing data changed, nothing enabled.\n')
+          PY
+      - name: Preserve pre-migration schema metadata only
+        if: always() && hashFiles('schema-before-195.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-before-195
+          path: schema-before-195.txt
+          if-no-files-found: error
+          retention-days: 7
