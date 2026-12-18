@@ -1,5 +1,11 @@
 # AI Auto Apply context
 
+## Verify the individual ticket's Ready snapshot (18 December 2026)
+
+For a conflicting revision on a single staff retry, match the latest queue review and its immutable snapshot with the approved version selected by this application. Check the candidate, job, workflow, reviewer, content, formatting, text and subsequent edit history. A standard revision still needs the original digest. An external revision label cannot authorize a file. The original export, content checksum, PDF checksum and size must verify before storage or worker handoff.
+
+If the proof is incomplete, the ticket displays which check failed and whether the export points to a local PC. No other résumé, approval or job link is substituted. Final submission remains manual.
+
 ## Exact PDF recovery and form routing (18 December 2026)
 
 For older exports, the review can predate the last write to the PDF metadata. Recovery checks the named reviewer and both content and file checksums. When it cannot establish a match, staff can see which evidence failed without opening private answer data.

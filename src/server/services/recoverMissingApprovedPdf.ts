@@ -27,7 +27,21 @@ export const approvedPdfDiagnosticMessages = {
   receipt_missing: "The selected résumé has no release receipt with an export ID and PDF checksum.",
   receipt_invalid: "The saved release receipt contains an invalid export, checksum or approval field.",
   version_mismatch: "The selected résumé does not match the approved version, workflow, candidate or job required for this ticket.",
-  revision_mismatch: "The saved résumé revision differs from the one in the approval receipt.",
+  revision_mismatch: "The release revision does not match the exact résumé captured at review.",
+  revision_wrong_version: "The receipt revision identifies a different résumé version.",
+  revision_nonstandard: "The receipt uses a revision format that cannot be verified against the reviewed résumé.",
+  ready_history_unavailable: "TalentOS cannot read the review snapshot and edit history needed to verify this revision.",
+  ready_capture_missing: "The latest queue review has no complete résumé snapshot for this ticket.",
+  ready_version_mismatch: "The review snapshot belongs to a different ticket, candidate, job, workflow or résumé version.",
+  ready_values_changed: "The saved résumé content, formatting or text differs from the copy captured at review.",
+  ready_audit_changed: "The résumé edit history records a change at or after review.",
+  approval_actor_missing: "The release or review is missing its recorded approver.",
+  approval_actor_invalid: "The release receipt does not contain a valid reviewer identifier.",
+  approval_actor_mismatch: "The ticket, review snapshot and release receipt do not identify the same reviewer.",
+  approval_time_missing: "The release or review is missing a valid approval time.",
+  release_hash_missing: "The release receipt lacks the saved résumé content checksum required to verify this revision.",
+  export_hash_missing: "The original export has no recorded PDF checksum.",
+  export_size_missing: "The original export has no recorded PDF size.",
   refresh_incomplete: "The selected résumé has a pending or blocked PDF refresh.",
   export_missing: "The export named in the receipt is missing and could not be restored from the saved evidence.",
   export_mismatch: "The export record does not match the approved ticket, version, PDF checksum or file requirements.",
@@ -36,6 +50,7 @@ export const approvedPdfDiagnosticMessages = {
   artifact_missing: "Neither the receipt nor the release evidence verifies the saved résumé content for this PDF.",
 };
 type Diagnostic = keyof typeof approvedPdfDiagnosticMessages;
+type Verification = "release" | "legacy" | "ready";
 const exportJoin = `LEFT JOIN application_resume_exports x ON x.id=CASE WHEN v.release_receipt->>'exportId' ~ ${uuid}
     THEN (v.release_receipt->>'exportId')::uuid END`;
 const target = `(EXISTS (SELECT 1 FROM target_jobs t WHERE t.id=v.target_job_id AND t.candidate_id=c.id AND t.job_id=j.id)
@@ -76,15 +91,76 @@ const proofJoin = `LEFT JOIN LATERAL (
       AND sr.attempt_number>coalesce((w.config_snapshot->'resumeReplayThrough'->>sr.sequence_number::text)::integer,0)
     ORDER BY sr.attempt_number DESC LIMIT 1
   ) proof ON true`;
-const source = (withAudit = false) => `
+// Look up the actual latest transition before checking eligibility. Filtering
+// by stage, reviewer or résumé first could silently select a superseded event.
+const readyJoin = `LEFT JOIN LATERAL (
+    SELECT h.id,h.source,h.to_stage,h.changed_at,h.changed_by_user_id,
+      lead(h.changed_at) OVER (ORDER BY h.changed_at DESC,h.id DESC) AS previous_at
+    FROM application_stage_history h WHERE h.application_id=a.id
+    ORDER BY h.changed_at DESC,h.id DESC LIMIT 1
+  ) history ON true
+  LEFT JOIN application_resume_ready_snapshots snap ON snap.stage_history_id=history.id`;
+const reviewedDigest = `encode(sha256(convert_to(
+  jsonb_build_array(snap.resume_content,snap.resume_formatting,snap.generated_text)::text,'UTF8')),'hex')`;
+const receiptRevision = `(v.release_receipt->>'revision')`;
+const uuidPattern = "[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}";
+const standardRevision = `${receiptRevision} ~* '^${uuidPattern}:[a-f0-9]{64}$'`;
+const wrongVersion = `EXISTS (SELECT FROM regexp_matches(lower(${receiptRevision}),'(${uuidPattern})','g') ids
+    WHERE ids[1]<>v.id::text)`;
+// PostgreSQL considers JSON 1 and 1.00 equal, but the official revision hashes
+// their different text representations. Require its *original* digest from
+// the immutable snapshot. A foreign revision label carries no approval weight.
+const readyIssue = `CASE
+    WHEN ${wrongVersion} THEN 'revision_wrong_version'
+    WHEN x.id IS NULL THEN 'export_missing'
+    WHEN x.content_sha256 IS NULL THEN 'export_hash_missing'
+    WHEN x.file_size_bytes IS NULL THEN 'export_size_missing'
+    WHEN v.release_receipt->>'approvedBy' IS NULL THEN 'approval_actor_missing'
+    WHEN v.release_receipt->>'approvedAt' IS NULL THEN 'approval_time_missing'
+    WHEN v.release_receipt->>'contentHash' IS NULL THEN 'release_hash_missing'
+    WHEN history.id IS NULL OR history.source IS DISTINCT FROM 'queue'
+      OR history.to_stage IS DISTINCT FROM 'ready_for_application' OR history.previous_at=history.changed_at
+      OR snap.capture_status IS DISTINCT FROM 'captured' OR snap.resume_content IS NULL
+      OR snap.captured_at IS DISTINCT FROM history.changed_at THEN 'ready_capture_missing'
+    WHEN (snap.application_id=a.id AND snap.candidate_id=c.id AND snap.job_id=j.id
+      AND snap.workflow_id=w.id AND snap.resume_version_id=v.id) IS NOT TRUE THEN 'ready_version_mismatch'
+    WHEN snap.reviewer_user_id IS NULL OR history.changed_by_user_id IS NULL OR
+      (a.ae_reviewed_by_user_id IS NULL AND (a.review_status<>'approved' OR a.reviewed_by_user_id IS NULL))
+      THEN 'approval_actor_missing'
+    WHEN greatest(a.ae_reviewed_at,CASE WHEN a.review_status='approved' THEN a.reviewed_at END) IS NULL
+      THEN 'approval_time_missing'
+    WHEN (history.changed_by_user_id=snap.reviewer_user_id
+      AND snap.reviewer_user_id::text=v.release_receipt->>'approvedBy'
+      AND EXISTS (SELECT FROM (VALUES (a.ae_reviewed_by_user_id,a.ae_reviewed_at),
+        (a.reviewed_by_user_id,CASE WHEN a.review_status='approved' THEN a.reviewed_at END)) r(reviewer,reviewed_at)
+        WHERE r.reviewer=snap.reviewer_user_id
+          AND r.reviewed_at=greatest(a.ae_reviewed_at,CASE WHEN a.review_status='approved' THEN a.reviewed_at END)))
+      IS NOT TRUE THEN 'approval_actor_mismatch'
+    WHEN EXISTS (SELECT FROM application_resume_edit_events edit WHERE edit.resume_version_id=v.id
+      AND (edit.created_at>snap.captured_at OR (edit.created_at=snap.captured_at
+        AND (edit.after_content IS DISTINCT FROM snap.resume_content OR edit.after_formatting IS DISTINCT FROM snap.resume_formatting
+          OR edit.after_generated_text IS DISTINCT FROM snap.generated_text)))) THEN 'ready_audit_changed'
+    WHEN snap.resume_content IS DISTINCT FROM v.content OR snap.resume_formatting IS DISTINCT FROM v.formatting
+      OR snap.generated_text IS DISTINCT FROM v.generated_text THEN 'ready_values_changed'
+    WHEN ${standardRevision} AND lower(${receiptRevision})<>(v.id::text||':'||${reviewedDigest}) THEN 'revision_mismatch'
+    WHEN NOT (${standardRevision}) AND (
+      jsonb_typeof(v.release_receipt->'revision')<>'string' OR ${receiptRevision} !~ '^[a-zA-Z0-9][a-zA-Z0-9._:+/-]{0,190}$'
+      OR ${receiptRevision} ~* '${uuidPattern}:'
+      OR EXISTS (SELECT FROM regexp_matches(lower(${receiptRevision}),'[a-f0-9]{64}','g') hash
+        WHERE hash[1] NOT IN (${reviewedDigest},v.release_receipt->>'contentHash'))
+    ) THEN 'revision_nonstandard'
+    ELSE NULL END`;
+const source = (mode: Verification = "release") => `
   SELECT a.id AS application_id, v.id AS version_id, v.content, c.name, j.company, j.title,
     v.release_receipt->>'exportId' AS export_id, v.release_receipt->>'pdfHash' AS pdf_hash,
     coalesce(v.release_receipt->>'contentHash',CASE WHEN ${evidenceProof}
       THEN proof.validation->>'contentHash' END) AS content_hash,
     (${evidenceProof}) AS evidence_pdf, x.id IS NOT NULL AS existing, x.file_size_bytes AS size, to_jsonb(x) AS prior_export,
+    ${mode === "ready" ? readyIssue : "NULL::text"} AS issue, v.release_receipt->>'approvedAt' AS approved_at,
     encode(sha256(convert_to(jsonb_build_array(v.id,v.workflow_id,v.candidate_id,v.job_id,v.target_job_id,
       ${revision},v.release_receipt,v.updated_at,a.review_status,a.ae_reviewed_by_user_id,a.ae_reviewed_at,
       a.reviewed_by_user_id,a.reviewed_at,proof.validation,proof.ready,proof.document=v.content,
+      ${mode === "ready" ? `history.id,snap.id,snap.captured_at,snap.reviewer_user_id,${reviewedDigest},` : ""}
       c.name,j.company,j.title,to_jsonb(x))::text,'UTF8')),'hex') AS pin
   FROM decision d JOIN applications a ON a.id=d.id
   JOIN profiles operator ON operator.user_id=$2 AND operator.is_active
@@ -95,6 +171,7 @@ const source = (withAudit = false) => `
     AND v.workflow_id=w.id AND v.candidate_id=c.id AND v.job_id=j.id AND v.status='approved'
   ${exportJoin}
   ${proofJoin}
+  ${mode === "ready" ? readyJoin : ""}
   WHERE d.ats AND d.reason='approved_pdf_unavailable'
     AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
     AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
@@ -107,14 +184,14 @@ const source = (withAudit = false) => `
     AND v.release_receipt->>'pdfHash' ~ '^[a-f0-9]{64}$'
     AND (v.release_receipt->>'approvedBy' IS NULL OR v.release_receipt->>'approvedBy' ~* ${uuid})
     AND (v.release_receipt->>'approvedAt' IS NULL OR v.release_receipt->>'approvedAt' ~ ${timestamp})
-    AND (v.release_receipt->>'revision'=(${revision}) OR v.release_receipt->>'revision' IS NULL)
+    AND ${mode === "ready" ? `${receiptRevision}<>(${revision})` : `(${receiptRevision}=(${revision}) OR ${receiptRevision} IS NULL)`}
     AND ((v.release_receipt->>'approvedBy' IS NOT NULL AND v.release_receipt->>'approvedAt' IS NOT NULL
           AND v.release_receipt->>'revision' IS NOT NULL
           AND v.release_receipt->>'contentHash' ~ '^[a-f0-9]{64}$')
       OR (x.content_sha256=v.release_receipt->>'pdfHash' AND x.file_size_bytes BETWEEN 5 AND 1999999
           AND ((a.ae_reviewed_by_user_id IS NOT NULL AND a.ae_reviewed_at>=v.updated_at)
             OR (a.review_status='approved' AND a.reviewed_by_user_id IS NOT NULL AND a.reviewed_at>=v.updated_at)
-            ${withAudit ? "OR " + legacyReview : ""})
+            ${mode === "legacy" ? "OR " + legacyReview : ""})
           AND (v.release_receipt->>'revision' IS NOT NULL
             OR v.release_receipt->>'contentHash' ~ '^[a-f0-9]{64}$' OR (${evidenceProof}))))
     AND ((x.id IS NULL AND NOT EXISTS (
@@ -135,15 +212,27 @@ const diagnose = `
       IS NOT TRUE THEN 'version_mismatch'
     WHEN v.pdf_refresh_state IN ('pending','blocked') THEN 'refresh_incomplete'
     WHEN v.release_receipt->>'exportId' IS NULL OR v.release_receipt->>'pdfHash' IS NULL THEN 'receipt_missing'
+    WHEN v.release_receipt->>'approvedBy' !~* ${uuid} THEN 'approval_actor_invalid'
+    WHEN v.release_receipt->>'approvedAt' !~ ${timestamp} THEN 'approval_time_missing'
     WHEN v.release_receipt->>'exportId' !~ ${uuid} OR v.release_receipt->>'pdfHash' !~ '^[a-f0-9]{64}$'
-      OR v.release_receipt->>'approvedBy' !~* ${uuid} OR v.release_receipt->>'approvedAt' !~ ${timestamp}
       OR v.release_receipt->>'contentHash' !~ '^[a-f0-9]{64}$' THEN 'receipt_invalid'
-    WHEN v.release_receipt->>'revision'<>(${revision}) THEN 'revision_mismatch'
+    WHEN ${receiptRevision}<>(${revision}) AND ${wrongVersion} THEN 'revision_wrong_version'
     WHEN x.id IS NULL THEN 'export_missing'
+    WHEN x.content_sha256 IS NULL THEN 'export_hash_missing'
+    WHEN x.file_size_bytes IS NULL THEN 'export_size_missing'
     WHEN (x.application_id=a.id AND x.resume_version_id=v.id AND x.status='created' AND x.export_type='pdf'
       AND x.content_sha256=v.release_receipt->>'pdfHash' AND x.file_size_bytes BETWEEN 5 AND 1999999) IS NOT TRUE
       THEN 'export_mismatch'
     WHEN ${storageConflict} THEN 'archive_conflict'
+    WHEN ${receiptRevision}<>(${revision}) THEN CASE
+      WHEN v.release_receipt->>'approvedBy' IS NULL THEN 'approval_actor_missing'
+      WHEN v.release_receipt->>'approvedAt' IS NULL THEN 'approval_time_missing'
+      WHEN v.release_receipt->>'contentHash' IS NULL THEN 'release_hash_missing'
+      WHEN (has_table_privilege(to_regclass('application_stage_history'),'SELECT')
+        AND has_table_privilege(to_regclass('application_resume_ready_snapshots'),'SELECT')
+        AND has_table_privilege(to_regclass('application_resume_edit_events'),'SELECT')) IS NOT TRUE
+        THEN 'ready_history_unavailable'
+      ELSE 'check_ready_review' END
     WHEN jsonb_typeof(v.content) IS DISTINCT FROM 'object'
       OR (v.release_receipt->>'revision' IS NULL AND v.release_receipt->>'contentHash' IS NULL
         AND (${evidenceProof}) IS NOT TRUE)
@@ -171,13 +260,20 @@ export async function recoverMissingApprovedPdf(route: Route) {
   const select = `${route.decision}, eligible AS MATERIALIZED (${source()}), diagnosis AS (${diagnose})
     SELECT application_id,version_id,export_id,existing,content,pdf_hash,content_hash,size,pin,evidence_pdf,NULL::text AS issue
     FROM eligible UNION ALL SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,issue FROM diagnosis`;
-  const result = await queryOne<(Source & {issue:null}) | {issue:Diagnostic | "check_legacy_review"}>(select, route.params);
+  const result = await queryOne<(Source & {issue:null}) | {issue:Diagnostic | "check_legacy_review" | "check_ready_review"}>(select, route.params);
   if (!result) return "missing_proof";
-  if (result.issue !== null && result.issue !== "check_legacy_review") return result.issue;
+  if (result.issue !== null && result.issue !== "check_legacy_review" && result.issue !== "check_ready_review") return result.issue;
   // Do not reference the optional audit table in the main recovery statement.
-  const withAudit = result.issue === "check_legacy_review";
-  const current = result.issue === null ? result : await queryOne<Source>(`${route.decision} ${source(true)}`, route.params);
+  const mode: Verification = result.issue === "check_ready_review" ? "ready" : result.issue === "check_legacy_review" ? "legacy" : "release";
+  const current = result.issue === null ? result : await queryOne<Source & {issue:Diagnostic|null;approved_at:string}>(`
+    ${route.decision}, checked AS MATERIALIZED (${source(mode)})
+    SELECT application_id,version_id,export_id,existing,CASE WHEN issue IS NULL THEN content END AS content,
+      pdf_hash,content_hash,size,pin,evidence_pdf,issue,approved_at FROM checked`, route.params);
   if (!current) return "review_unverified";
+  if (current.issue !== null) return current.issue;
+  if (mode === "ready" && (!("approved_at" in current) || !Number.isFinite(Date.parse(current.approved_at)))) {
+    return "approval_time_missing";
+  }
   const contentHash = await sha256Hex(canonicalContent(current.content));
   if (current.content_hash !== null && contentHash !== current.content_hash) return "content_changed";
   const { getStudioApprovalPdf } = await import("./studioResumePdf");
@@ -226,8 +322,8 @@ export async function recoverMissingApprovedPdf(route: Route) {
   // A network error can occur even after commit. Only remove an unreferenced
   // object on a definite miss. The normal staging sweeper handles uncertainty.
   const published = await queryOne(`${route.decision}, checked AS MATERIALIZED (
-      ${source(withAudit)} FOR UPDATE OF a,v
-    ), locked AS (SELECT * FROM checked WHERE pin=${pin}), written AS (${write})
+      ${source(mode)} FOR UPDATE OF a,v
+    ), locked AS (SELECT * FROM checked WHERE issue IS NULL AND pin=${pin}), written AS (${write})
     INSERT INTO application_resume_pdf_archive_jobs (export_id,temporary_key,state)
     SELECT id,${path},'pending' FROM written RETURNING export_id`, values);
   if (!published) await removeTemporaryResumePdf(key);

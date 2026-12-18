@@ -19,6 +19,7 @@ import { aiApplyQueueFilterSql } from "../repositories/aiApplyQueueFiltersSql";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 import { approvedPdfDiagnosticMessages, recoverMissingApprovedPdf } from "./recoverMissingApprovedPdf";
+import { ticketResumeEvidence } from "./ticketResumeEvidence";
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const activityTimestamp = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -527,7 +528,10 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       (rows[0].status === "routing_blocked" || reset && (rows[0].requestId || rows[0].resetEventId))) {
     await deliverAiApplyStaffNotices({applications:[applicationId]});
   }
-  if (rows[0].reason === "approved_pdf_unavailable" && recoveryError) return { ...rows[0], error: recoveryError };
+  if (rows[0].reason === "approved_pdf_unavailable" && recoveryError) {
+    const detail = await ticketResumeEvidence(applicationId,actor).catch(() => "");
+    return { ...rows[0], error: [recoveryError, detail].filter(Boolean).join(" ") };
+  }
   return rows[0];
 }
 

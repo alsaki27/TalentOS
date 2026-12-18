@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { ticketResumeEvidence } from "@/server/services/ticketResumeEvidence";
 import { readFile } from "node:fs/promises";
 import { beforeAll, beforeEach, afterAll, vi, describe, it, expect } from "vitest";
 import { sha256Hex } from "@/lib/sha256";
@@ -70,6 +71,20 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
     await sql(`UPDATE application_resume_versions SET release_receipt=release_receipt-'revision'-'approvedAt',
       updated_at='2026-12-02T00:00:03Z'`);
   }
+  async function readyReview(label?: string) {
+    await sql(`UPDATE application_resume_versions SET formatting='{"lineHeight":1.00}'`);
+    await sql(`UPDATE application_resume_versions v SET release_receipt=release_receipt||jsonb_build_object('revision',
+      coalesce($1::text,v.id::text||':'||encode(sha256(convert_to(
+        jsonb_build_array(v.content,v.formatting,v.generated_text)::text,'UTF8')),'hex')))`,[label??null]);
+    await sql(`INSERT INTO application_stage_history SELECT gen_random_uuid(),id,'queue','ready_for_application',
+      ae_reviewed_by_user_id,ae_reviewed_at FROM applications`);
+    await sql(`INSERT INTO application_resume_ready_snapshots
+      SELECT gen_random_uuid(),h.id,h.application_id,v.candidate_id,v.job_id,v.id,v.workflow_id,
+        h.changed_by_user_id,v.content,v.formatting,v.generated_text,'captured',h.changed_at
+      FROM application_stage_history h JOIN application_resume_versions v ON v.application_id=h.application_id`);
+    // A JSON round trip removes numeric scale without changing any JSON value.
+    await sql(`UPDATE application_resume_versions SET formatting='{"lineHeight":1}'`);
+  }
   const snapshot = () => sql("SELECT * FROM application_resume_versions");
   const exported = () => sql("SELECT * FROM application_resume_exports");
   beforeAll(async () => {
@@ -94,6 +109,11 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
       CREATE TABLE application_resume_edit_events (id uuid PRIMARY KEY,resume_version_id uuid,application_id uuid,
         candidate_id uuid,job_id uuid,workflow_id uuid,after_content jsonb,after_formatting jsonb,
         after_generated_text text,created_at timestamptz);
+      CREATE TABLE application_stage_history (id uuid PRIMARY KEY,application_id uuid,source text,to_stage text,
+        changed_by_user_id uuid,changed_at timestamptz);
+      CREATE TABLE application_resume_ready_snapshots (id uuid PRIMARY KEY,stage_history_id uuid UNIQUE,
+        application_id uuid,candidate_id uuid,job_id uuid,resume_version_id uuid,workflow_id uuid,reviewer_user_id uuid,
+        resume_content jsonb,resume_formatting jsonb,generated_text text,capture_status text,captured_at timestamptz);
       CREATE TABLE application_resume_exports (id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,
         export_type text,file_name text,file_path text,storage_provider text,file_size_bytes int,status text,
         content_sha256 text,created_by uuid,candidate_name_snapshot text,company_name_snapshot text,
@@ -109,7 +129,8 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
     fixture.read.mockResolvedValue(bytes);
     await fixture.db!.exec(`TRUNCATE applications, profiles, candidates, jobs, target_jobs, application_ai_workflows,
       application_resume_versions, application_resume_exports, application_resume_pdf_archive_jobs,
-      application_ai_artifacts,application_ai_stage_runs,application_resume_edit_events CASCADE`);
+      application_ai_artifacts,application_ai_stage_runs,application_resume_edit_events,
+      application_stage_history,application_resume_ready_snapshots CASCADE`);
     await sql("INSERT INTO profiles VALUES ($1,true)", [actor]);
     await sql("INSERT INTO candidates VALUES ($1,'Test Candidate')", [candidate]);
     await sql("INSERT INTO jobs VALUES ($1,'Synthetic Employer','Test')", [job]);
@@ -124,6 +145,31 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
       'revision',v.id::text || ':' || encode(sha256(convert_to(jsonb_build_array(v.content,v.formatting,v.generated_text)::text,'UTF8')),'hex'),
       'exportId',$1::text,'approvedBy',$2::text,'approvedAt','2026-12-02T00:00:00.000Z','pdfHash',$3::text,'contentHash',$4::text)`,
       [originalExport,actor,pdfHash,contentHash]);
+  });
+  it("explains a local ticket export without disclosing its name, path, document, reviewer or digest",async () => {
+    await existingExport();
+    await readyReview("command-29");
+    await sql("UPDATE application_resume_exports SET storage_provider='local',file_path='X:/private/owner.pdf'");
+    const detail = await ticketResumeEvidence(app, actor);
+    expect(detail).toContain("matches the Ready snapshot");
+    expect(detail).toContain("content checksum matches");
+    expect(detail).toContain("local storage");
+    expect(detail).toContain("external to Studio");
+    for (const raw of [app,actor,version,"command-29","owner.pdf","Synthetic",await sha256Hex(bytes)]) {
+      expect(detail).not.toContain(raw);
+    }
+    expect(await ticketResumeEvidence(app,crypto.randomUUID())).toBe("");
+  });
+  it("reports changed snapshot, no cross-ticket export and no diagnostic after application",async () => {
+    await existingExport();
+    await readyReview();
+    await sql("UPDATE application_resume_versions SET generated_text='changed'");
+    await sql("UPDATE application_resume_exports SET application_id=gen_random_uuid()");
+    const detail = await ticketResumeEvidence(app,actor);
+    expect(detail).toContain("differs from the Ready snapshot");
+    expect(detail).toContain("original export is missing");
+    await sql("UPDATE applications SET applied_at=now()");
+    expect(await ticketResumeEvidence(app,actor)).toBe("");
   });
   it("restores only the receipt-pinned bytes and export ID, once and without changing approval", async () => {
     const before = await snapshot();
@@ -227,7 +273,7 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
     ["UPDATE application_resume_versions SET release_receipt=NULL","receipt_missing"],
     ["UPDATE application_resume_versions SET release_receipt=jsonb_set(release_receipt,'{pdfHash}','\"invalid\"')","receipt_invalid"],
     ["UPDATE application_resume_versions SET candidate_id=gen_random_uuid()","version_mismatch"],
-    ["UPDATE application_resume_versions SET formatting='{}'","revision_mismatch"],
+    ["UPDATE application_resume_versions SET formatting='{}'","ready_capture_missing"],
     ["UPDATE application_resume_versions SET pdf_refresh_state='pending'","refresh_incomplete"],
     ["UPDATE application_resume_exports SET id=gen_random_uuid()","export_missing"],
     ["UPDATE application_resume_exports SET status='deleted'","export_mismatch"],
@@ -296,6 +342,90 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
     expect(await recoverMissingApprovedPdf(route)).toBe("ticket_changed");
     expect(await exported()).toMatchObject([{id:originalExport,status:"deleted",file_path:null}]);
     expect(fixture.remove).toHaveBeenCalledOnce();
+  });
+  it.each([undefined,"external-review-v1"])("restores only the reviewed ticket PDF with an immutable capture (%s)",async label => {
+    await existingExport();
+    await readyReview(label);
+    const before = await snapshot();
+    expect(await recoverMissingApprovedPdf(route)).toBe("recovered");
+    expect(await snapshot()).toEqual(before);
+    expect(await exported()).toMatchObject([{id:originalExport,resume_version_id:version,application_id:app,
+      storage_provider:"approved_pdf_staging",content_sha256:await sha256Hex(bytes),file_size_bytes:bytes.byteLength}]);
+    expect(fixture.save).toHaveBeenCalledOnce();
+  });
+  it.each([
+    ["UPDATE application_resume_ready_snapshots SET capture_status='missing_resume_content'","ready_capture_missing"],
+    ["UPDATE application_resume_ready_snapshots SET application_id=gen_random_uuid()","ready_version_mismatch"],
+    ["UPDATE application_resume_ready_snapshots SET candidate_id=gen_random_uuid()","ready_version_mismatch"],
+    ["UPDATE application_resume_ready_snapshots SET workflow_id=gen_random_uuid()","ready_version_mismatch"],
+    ["UPDATE application_resume_ready_snapshots SET job_id=gen_random_uuid()","ready_version_mismatch"],
+    ["UPDATE application_resume_ready_snapshots SET resume_version_id=gen_random_uuid()","ready_version_mismatch"],
+    ["UPDATE application_resume_ready_snapshots SET reviewer_user_id=gen_random_uuid()","approval_actor_mismatch"],
+    ["UPDATE application_resume_ready_snapshots SET reviewer_user_id=NULL","approval_actor_missing"],
+    ["UPDATE application_resume_versions SET release_receipt=release_receipt-'approvedAt'","approval_time_missing"],
+    ["UPDATE application_resume_versions SET release_receipt=release_receipt-'approvedBy'","approval_actor_missing"],
+    ["UPDATE application_resume_versions SET release_receipt=release_receipt||'{\"approvedBy\":\"invalid\"}'","approval_actor_invalid"],
+    ["UPDATE application_resume_versions SET release_receipt=release_receipt||'{\"approvedAt\":\"2026-18-49T00:00:00Z\"}'","approval_time_missing"],
+    ["UPDATE application_resume_versions SET release_receipt=release_receipt-'contentHash'","release_hash_missing"],
+    ["UPDATE application_resume_exports SET content_sha256=NULL","export_hash_missing"],
+    ["UPDATE application_resume_exports SET file_size_bytes=NULL","export_size_missing"],
+    ["UPDATE application_resume_versions SET content='{}'","ready_values_changed"],
+    ["UPDATE application_resume_versions SET formatting='{}'","ready_values_changed"],
+    ["UPDATE application_resume_versions SET generated_text='changed'","ready_values_changed"],
+    ["UPDATE application_stage_history SET changed_by_user_id=gen_random_uuid()","approval_actor_mismatch"],
+    ["UPDATE applications SET ae_reviewed_by_user_id=gen_random_uuid()","approval_actor_mismatch"],
+    ["INSERT INTO application_stage_history SELECT gen_random_uuid(),application_id,source,to_stage,changed_by_user_id,now() FROM application_stage_history","ready_capture_missing"],
+    ["INSERT INTO application_resume_edit_events SELECT gen_random_uuid(),id,application_id,candidate_id,job_id,workflow_id,content,formatting,generated_text,now() FROM application_resume_versions","ready_audit_changed"],
+  ] as const)("rejects an incomplete or conflicting ready snapshot (%s)",async(statement,code) => {
+    await existingExport();
+    await readyReview("external-review-v1");
+    await sql(statement);
+    expect(await recoverMissingApprovedPdf(route)).toBe(code);
+    expect(fixture.render).not.toHaveBeenCalled();
+    expect(fixture.save).not.toHaveBeenCalled();
+  });
+  it.each([
+    [version+":"+"b".repeat(64),"revision_mismatch"],
+    [crypto.randomUUID()+":"+"b".repeat(64),"revision_wrong_version"],
+    ["external:"+"b".repeat(64),"revision_nonstandard"],
+    ["invalid label with spaces","revision_nonstandard"],
+  ] as const)("rejects conflicting or malformed revision %s", async(label,code) => {
+    await existingExport();
+    await readyReview(label);
+    expect(await recoverMissingApprovedPdf(route)).toBe(code);
+    expect(fixture.render).not.toHaveBeenCalled();
+    expect(fixture.save).not.toHaveBeenCalled();
+  });
+  it("locks the exact review again after staging",async () => {
+    await existingExport();
+    await readyReview();
+    fixture.save.mockImplementationOnce(()=>sql("UPDATE application_resume_ready_snapshots SET id=gen_random_uuid()"));
+    expect(await recoverMissingApprovedPdf(route)).toBe("ticket_changed");
+    expect(fixture.remove).toHaveBeenCalledOnce();
+    expect(await exported()).toMatchObject([{file_path:null}]);
+  });
+  it("keeps the ready path blocked when only the PDF hash, size or released content changed",async () => {
+    await existingExport();
+    await readyReview("external-review-v1");
+    const original=await fixture.render();
+    fixture.render.mockResolvedValueOnce({...original,bytes:new Uint8Array(bytes).fill(1,7)});
+    expect(await recoverMissingApprovedPdf(route)).toBe("pdf_changed");
+    await sql("UPDATE application_resume_exports SET file_size_bytes=888");
+    expect(await recoverMissingApprovedPdf(route)).toBe("pdf_changed");
+    await sql("UPDATE application_resume_versions SET release_receipt=jsonb_set(release_receipt,'{contentHash}',to_jsonb(repeat('b',64)))");
+    expect(await recoverMissingApprovedPdf(route)).toBe("content_changed");
+    expect(fixture.save).not.toHaveBeenCalled();
+  });
+  it("requires readable history before referencing the optional ready table",async () => {
+    await existingExport();
+    await readyReview("external-review-v1");
+    await sql("ALTER TABLE application_resume_ready_snapshots RENAME TO missing_ready");
+    try {
+      expect(await recoverMissingApprovedPdf(route)).toBe("ready_history_unavailable");
+      expect(fixture.render).not.toHaveBeenCalled();
+    } finally {
+      await sql("ALTER TABLE missing_ready RENAME TO application_resume_ready_snapshots");
+    }
   });
   it("restores a historical approved export using the exact matched evidence PDF and unchanged release record", async () => {
     const studioDocument = {header:{fullName:"Test Candidate"},summary:"Synthetic profile.",experience:[],education:[],skills:[]};
@@ -371,6 +501,15 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
         {resume_version_id:version,export_id:originalExport,content_sha256:await sha256Hex(bytes),byte_length:bytes.byteLength}]);
       expect(await snapshot()).toEqual(before);
       expect(fixture.save).toHaveBeenCalledOnce();
+    });
+    it("requeues the same ticket and version after the reviewed JSON lost only numeric scale",async () => {
+      await readyReview();
+      const before=await snapshot();
+      const result=await routeAiApplyTicket(app,actor,"ready",worker);
+      expect(result).toMatchObject({status:"queued",reason:null});
+      expect(await sql("SELECT resume_version_id,export_id,content_sha256,byte_length FROM browser_worker_queue_jobs")).toEqual([
+        {resume_version_id:version,export_id:originalExport,content_sha256:await sha256Hex(bytes),byte_length:bytes.byteLength}]);
+      expect(await snapshot()).toEqual(before);
     });
     it("rechecks the exact previous handoff on Reset before returning it to the worker pool",async () => {
       await block();
