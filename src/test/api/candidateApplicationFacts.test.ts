@@ -17,6 +17,7 @@ vi.mock("@/lib/auth", () => ({
   MASTER_DATA_MANAGER_ROLES: ["admin", "manager"],
 }));
 vi.mock("@/server/services/candidateApplicationFactsService", () => services);
+vi.mock("@/server/services/portalQuestionHistory", () => ({profileHistoryQuestions:async()=>[] }));
 
 const candidateId = "00000000-0000-0000-0000-000000000011";
 const factId = "00000000-0000-0000-0000-000000000012";

@@ -1,8 +1,110 @@
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
 import type { AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
+
+const reuseLabel = "Reuse this answer for all candidates";
+const ageQuestion = "Are you at least 18 years old?";
+const ageOption = { question: ageQuestion, valueType: "option" as const, answer: "Yes" };
+
+type TicketOverrides = Partial<ComponentProps<typeof AiApplyTicketAnswer>>;
+
+function renderSharedAnswer(overrides: TicketOverrides = {}) {
+  return renderToStaticMarkup(createElement(AiApplyTicketAnswer, {
+    candidateId: "candidate-1", applicationId: "application-1", appNumber: 1, requestedQuestion: ageQuestion,
+    initialCandidateId: "candidate-1", initialQuestions: [ageQuestion], initialRunId: "run-1",
+    initialMissingQuestionChoices: [{ question: ageQuestion, choices: ["Yes", "No"] }],
+    initialReusableAnswers: [ageOption], initialCanApplyGlobally: true, ...overrides,
+  }));
+}
+
+it("prefills an exact age option for review without preselecting all-candidate reuse", () => {
+  const html = renderSharedAnswer();
+  expect(html).toContain("Shared answer loaded. Verify it for this candidate before approving.");
+  expect(html).toContain('value="Yes" selected=""');
+  expect(html).toContain("Save and approve");
+  expect(html).toContain("This answer may vary by candidate.");
+  expect(html).toContain(reuseLabel);
+  expect(html).not.toContain('checked=""');
+});
+
+it("preserves a shared boolean false for review without granting sharing permission", () => {
+  const html = renderSharedAnswer({
+    initialCanApplyGlobally: false, initialMissingQuestionChoices: [],
+    initialReusableAnswers: [{ question: ageQuestion, valueType: "boolean", answer: false }],
+  });
+  expect(html).toContain('value="false" selected=""');
+  expect(html).toContain("Shared answer loaded.");
+  expect(html).not.toContain(reuseLabel);
+});
+
+const skipSharedCases: Array<[string, TicketOverrides]> = [
+  ["different candidate", { initialCandidateId: "candidate-2" }],
+  ["missing run", { initialRunId: null }],
+  ["non-pending question", { initialQuestions: ["Current location"] }],
+  ["similar question", { initialReusableAnswers: [{ ...ageOption, question: "Are you at least 21 years old?" }] }],
+  ["ambiguous shared answer", { initialReusableAnswers: [ageOption, { ...ageOption, answer: "No" }] }],
+  ["unavailable choice", { initialReusableAnswers: [{ ...ageOption, answer: "Other" }] }],
+  ["ambiguous choice", { initialMissingQuestionChoices: [{ question: ageQuestion, choices: ["Yes", "Yes", "No"] }] }],
+  ["draft", { draftPrefill: { id: "draft-1", question: ageQuestion, valueKind: "option" as const,
+    proposedValue: "No", needsCandidate: true, sources: [] } }],
+];
+
+it.each(skipSharedCases)("skips the shared prefill for %s", (_, overrides) => {
+  const html = renderSharedAnswer(overrides);
+  expect(html).not.toContain("Shared answer loaded.");
+  expect(html).not.toContain('value="Yes" selected=""');
+});
+
+function renderPendingQuestion(question: string, canApplyGlobally?: boolean, choices?: string[]) {
+  return renderToStaticMarkup(createElement(AiApplyTicketAnswer, {
+    candidateId: "candidate-1", applicationId: "application-1", appNumber: 1, requestedQuestion: question,
+    initialCandidateId: "candidate-1", initialQuestions: [question], initialRunId: "run-1",
+    initialMissingQuestionChoices: choices ? [{ question, choices }] : [],
+    initialCanApplyGlobally: canApplyGlobally,
+  }));
+}
+
+it.each([
+  "Are you 18 years of age or older?",
+  "Are you authorized to work in the US?",
+  "Do you need visa sponsorship?",
+  "What is your preferred interview format?",
+  "How many years of experience do you have?",
+])("lets authorized staff opt in on %s with an advisory", question => {
+  const html = renderPendingQuestion(question, true);
+  const checkbox = html.match(/<input [^>]*aria-label="Reuse this answer for all candidates"[^>]*>/)?.[0];
+  expect(checkbox).toBeDefined();
+  expect(checkbox).not.toMatch(/\b(?:disabled|checked)\b/);
+  const helpId = checkbox?.match(/aria-describedby="([^"]+)"/)?.[1];
+  expect(helpId).toBeTruthy();
+  expect(html).toContain('id="' + helpId + '"');
+  expect(html).toContain("This answer may vary by candidate.");
+  expect(html).not.toContain("will only save it for this candidate");
+});
+
+it("offers the same opt-in on ordinary questions without the personal advisory", () => {
+  const html = renderPendingQuestion("What is the standard interview format?", true);
+  expect(html).toContain(reuseLabel);
+  expect(html).not.toContain("This answer may vary by candidate.");
+});
+
+it.each([false, undefined])("keeps reuse private without explicit permission (%s)", flag => {
+  const html = renderPendingQuestion("Are you 18 years of age or older?", flag);
+  expect(html).not.toContain(reuseLabel);
+  expect(html).not.toContain("This answer may vary by candidate.");
+  expect(html).toContain("Save and approve");
+});
+
+it("keeps portal choices exact with the optional all-candidate checkbox", () => {
+  const html = renderPendingQuestion("Are you 18 years of age or older?", true, ["Yes", "No"]);
+  expect(html).toContain('aria-label="Answer"');
+  expect(html).toContain('value="Yes">Yes</option>');
+  expect(html).toContain('value="No">No</option>');
+  expect(html).toContain(reuseLabel);
+  expect(html).not.toContain('aria-label="Value type"');
+});
 
 it("gives each answer panel a unique accessible heading id", () => {
   const html = renderToStaticMarkup(createElement("main", null,

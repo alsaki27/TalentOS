@@ -4,6 +4,7 @@ import {
   APPLICATION_PROFILE_NOTES_SECTION,
   applicationQuestionAliases,
   applicationQuestionKey,
+  normalizeApplicationQuestion,
   formatApplicationFactValue,
   profileMatchesApplicationFact,
   resolveApplicationFacts,
@@ -12,7 +13,7 @@ import {
   type ApprovedApplicationAnswers,
   type CandidateApplicationFact,
 } from "@/lib/candidateApplicationFacts";
-import { isGlobalApplicationAnswerQuestion } from "@/lib/globalApplicationAnswers";
+import { isGlobalApplicationAnswerQuestion, STAFF_REVIEW_PREFIX } from "@/lib/globalApplicationAnswers";
 import { clearancePair, clearanceConsistency } from "@/lib/clearancePair";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
@@ -166,14 +167,16 @@ export async function listCandidateApplicationFactsForCandidates(
   return grouped;
 }
 
-export async function listGlobalApplicationAnswers(): Promise<GlobalApplicationAnswer[]> {
+export async function listGlobalApplicationAnswers(staffQuestions: readonly string[] = []): Promise<GlobalApplicationAnswer[]> {
+  const reviewKeys = [...new Set(staffQuestions.filter(q => typeof q === "string" && q.length <= 400).map(normalizeApplicationQuestion))];
   try {
     const rows = await query<GlobalApplicationAnswer>(
       `SELECT id, question, question_key AS "questionKey", value_kind AS "valueKind",
         answer_value AS value, source_ref AS "sourceRef", revision, state, updated_at AS "updatedAt"
        FROM global_application_answers WHERE state = 'active'
-       ORDER BY question_key, id LIMIT ${maxFacts + 1}`,
-      [],
+         AND (source_ref NOT LIKE '${STAFF_REVIEW_PREFIX}%' OR question_key = ANY($1::text[]))
+       ORDER BY (source_ref LIKE '${STAFF_REVIEW_PREFIX}%') DESC, question_key, id LIMIT ${maxFacts + 1 + reviewKeys.length}`,
+      [reviewKeys],
     );
     return Array.isArray(rows) ? rows : [];
   } catch (cause) {
@@ -197,7 +200,7 @@ function mergeGlobalApplicationAnswers(
   const blocked = [...resolved.blocked];
   const rowsByKey = new Map<string, GlobalApplicationAnswer[]>();
   for (const row of globalAnswers) {
-    if (row.state !== "active" || !isGlobalApplicationAnswerQuestion(row.question)) continue;
+    if (row.state !== "active" || row.sourceRef?.startsWith(STAFF_REVIEW_PREFIX) || !isGlobalApplicationAnswerQuestion(row.question)) continue;
     const key = applicationQuestionKey(row.question);
     const rows = rowsByKey.get(key) ?? [];
     rows.push(row);

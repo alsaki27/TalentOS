@@ -1,5 +1,15 @@
 # AI Auto Apply context
 
+## Staff reuse and previous portal questions (18 December 2026)
+
+Managers and admins can select **Reuse this answer for all candidates** on any pending AI Apply question, including an accepted draft. It starts unchecked. For a personal question, TalentOS offers the shared answer as an editable suggestion on an exact matching question for staff to verify for each candidate. A candidate record or conflicting profile field takes priority. Shared suggestions carry the `staff-review:` source prefix. They stay out of automatic worker answers and AI prompts. Existing ordinary global answers keep their original behavior.
+
+Migration 198 records worker-reported questions, offered choices and manual Review field labels in `candidate_portal_questions`. It keeps no displayed answer values. The one-time backfill uses available queue and legacy preparation reports. Missing records and fields the worker never reported cannot be reconstructed. Removing a job or ticket preserves the history. Removing its candidate removes that candidate's history.
+
+AE Assist and Automation show **Previous portal questions**. A live question stays on its ticket. Afterward, the assigned AE, current candidate team or manager can approve a new candidate answer without reopening that ticket. A ticket assignment alone ends with the ticket. Profile Overview also shows unresolved historical questions to managers. Approvals protect existing answers and never submit applications.
+
+Run the isolated PostgreSQL tests with `AI_APPLY_PGLITE_PATH` pointing to a local PGlite package and `npx vitest run src/test/services/candidatePortalQuestions.postgres.test.ts src/test/services/aiApplyStaffNotifications.postgres.test.ts`. The manual production workflow verifies the migration checksum, snapshots schema metadata and checks queue coverage after applying it.
+
 ## Posting-specific Workday and Greenhouse preparation (18 December 2026)
 
 An entry in `AI_APPLY_ATS_PREPARATION_SITES` can limit an exact Workday or Greenhouse origin to a nonempty `postingPaths` array. Each path must identify a single posting including the site or tenant and the requisition number. Use the exact saved path. Wildcards, tracking parameters and truncated IDs are invalid. Existing site entries without this option keep their previous scope.

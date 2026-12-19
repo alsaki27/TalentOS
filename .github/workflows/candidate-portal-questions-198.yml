@@ -1,0 +1,72 @@
+name: TalentOS candidate portal question history migration 198
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate production, snapshot schema, apply 198 and verify
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          echo '996e19348ec9fda0ce0d108bd308e78b5eb5fd5dc25f8708f7b414cfca229c58  sql/neon_fixes/198_candidate_portal_questions.sql' | sha256sum -c -
+          python3 - <<'PY'
+          import os, subprocess, urllib.parse
+          db = urllib.parse.urlsplit(os.environ['DATABASE_URL'])
+          if (db.hostname, db.port or 5432, db.path) != ('40.160.139.188', 5432, '/talentos'):
+              raise SystemExit('Unexpected production target')
+          env = dict(os.environ, PGHOST=db.hostname, PGPORT='5432', PGDATABASE='talentos',
+                     PGUSER=urllib.parse.unquote(db.username), PGPASSWORD=urllib.parse.unquote(db.password),
+                     PGSSLMODE='require', PGCONNECT_TIMEOUT='10', PGAPPNAME='talentos-migration-198',
+                     PGOPTIONS='-c lock_timeout=5s -c statement_timeout=90s -c search_path=public')
+          def sql(*args, output=None, script=None):
+              subprocess.run(['psql', '-X', '-v', 'ON_ERROR_STOP=1', *args], env=env, stdout=output, check=True, input=script, text=True)
+          tables = ('browser_worker_queue_jobs','candidates','applications','jobs')
+          with open('schema-before-198.txt','w') as out:
+              for table in tables:
+                  sql('-c', r'\d+ public.' + table, output=out)
+          with open('schema-before-198.txt') as snapshot:
+              schema = snapshot.read()
+              if not all(table in schema for table in tables):
+                  raise SystemExit('Missing pre-migration schema metadata')
+          sql('-f','sql/neon_fixes/198_candidate_portal_questions.sql')
+          sql('-c',"""DO $$ BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='public.browser_worker_queue_jobs'::regclass
+                AND tgname='queue_portal_question_capture' AND tgenabled='O') THEN
+                RAISE EXCEPTION 'Portal question capture missing';
+              END IF;
+              IF EXISTS (SELECT 1 FROM browser_worker_queue_jobs q
+                CROSS JOIN LATERAL portal_question_rows(q.status,q.result,false) f
+                WHERE q.completed_at IS NOT NULL AND q.status IN ('needs_human','prepared')
+                AND NOT EXISTS (SELECT FROM candidate_portal_questions h WHERE h.candidate_id=q.candidate_id
+                AND h.request_id=q.id AND h.source=f.source AND h.ordinal=f.ordinal)) THEN
+                RAISE EXCEPTION 'Portal question backfill incomplete';
+              END IF;
+            END $$;""")
+          sql('-c',"""SELECT source,count(*) AS observations,count(DISTINCT candidate_id) AS candidates
+                       FROM candidate_portal_questions GROUP BY source ORDER BY source""")
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('Verified migration 198, live observation capture and historical queue coverage.\n')
+          PY
+      - name: Preserve pre-migration schema metadata only
+        if: always() && hashFiles('schema-before-198.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-before-198
+          path: schema-before-198.txt
+          if-no-files-found: error
+          retention-days: 7

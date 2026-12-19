@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { profileHistoryQuestions } from "@/server/services/portalQuestionHistory";
+import { applicationQuestionKey } from "@/lib/candidateApplicationFacts";
 import { MASTER_DATA_MANAGER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { assertStaffOperatorOrigin } from "@/app/api/browser-worker/v2/_http";
 import {
@@ -43,15 +45,21 @@ function staffDraftInput(input: unknown, actorId: string): unknown {
 }
 
 export async function GET(_request: Request, { params }: RouteParams) {
-  const { response } = await requireCurrentUser(MASTER_DATA_MANAGER_ROLES);
+  const { context, response } = await requireCurrentUser(MASTER_DATA_MANAGER_ROLES);
   if (response) return response;
+  if (!context) return error("Sign in to view candidate answers.", 401);
   if (!isApplicationFactUuid(params.id)) return error("Invalid candidate ID.", 400);
   try {
     const candidateId = params.id.toLowerCase();
     const profile = await loadApplicationFactProfile(candidateId);
     if (!profile) return error("Candidate not found.", 404);
     const facts = await listCandidateApplicationFacts(candidateId, undefined, true);
-    const missingQuestions = await listMissingApplicationQuestions(candidateId, profile, facts);
+    const [active,previous] = await Promise.all([
+      listMissingApplicationQuestions(candidateId, profile, facts),
+      profileHistoryQuestions(context.profile.user_id,candidateId,facts),
+    ]);
+    const keys = new Set(active.map(item => applicationQuestionKey(item.question)));
+    const missingQuestions = [...active,...previous.filter(item => !keys.has(applicationQuestionKey(item.question)))];
     return NextResponse.json({ facts, missingQuestions }, { headers });
   } catch (cause) {
     return serviceError(cause);

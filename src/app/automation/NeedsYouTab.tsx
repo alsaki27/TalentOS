@@ -1,6 +1,7 @@
 import Link from "next/link";
 import styles from "./page.module.css";
 import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
+import { PreviousPortalQuestions } from "@/components/candidates/PreviousPortalQuestions";
 import type { AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
 import { formatTime, readable, type AgentSuggestion, type AnswerTicket, type Desk } from "./shared";
 import { PortalCoveragePanel } from "./PortalCoveragePanel";
@@ -56,9 +57,11 @@ export function NeedsYouTab({ desk, suggestions, pending, draftPrefills, onClaim
               initialQuestionIndices={ticket.questionIndices ?? []}
               initialRunId={ticket.runId ?? null} initialMissingQuestionChoices={ticket.missingQuestionChoices ?? []}
               initialCanApplyGlobally={desk.canManageAssignments} initialAnswerMatches={ticket.answerMatches ?? []}
+              initialReusableAnswers={ticket.reusableAnswers}
               draftPrefill={draftPrefills[ticket.application_id] ?? null} />}
       </article>)}
     </section>
+    {desk?.viewerId && <PreviousPortalQuestions key={desk.viewerId} styles={styles} activeTickets={desk.answerTickets} />}
     <section className={styles.section} aria-label="Live help tickets">
       <div className={styles.heading}><h2>Live help and parked CAPTCHA</h2><span>{desk?.handoffs.length ?? 0} open</span></div>
       <p className={styles.help}>Claim, focus and resume these on the AE assist desk. <Link href="/ae-assist">Open AE assist desk</Link></p>

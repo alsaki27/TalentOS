@@ -4,7 +4,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { GET as getNotifications } from "@/app/api/notifications/route";
 import { aiApplyAnswerHref } from "@/lib/aiApplyQueueDisplay";
 import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
-import { approveAiTicketAnswer } from "@/server/services/aiApplyTicketAnswers";
+import { approveAiTicketAnswer, getAiTicketQuestions, getAiTicketQuestionsForApplications } from "@/server/services/aiApplyTicketAnswers";
+import { getApprovedApplicationAnswers } from "@/server/services/candidateApplicationFactsService";
+import { portalQuestionDesk, previousPortalQuestions, approvePreviousPortalQuestion, profileHistoryQuestions } from "@/server/services/portalQuestionHistory";
 import { decideAiApplySuggestionForViewer } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
 import { listAeAssist } from "@/server/services/browserHandoffService";
 import { clearAutomationControlCache } from "@/server/services/automationControls";
@@ -127,8 +129,14 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
         created_at timestamptz DEFAULT now(), decided_at timestamptz, decided_by uuid);
       CREATE TABLE ai_apply_answer_match_decisions(suggestion_id uuid, match_index smallint, source_type text,
         source_id uuid, decided_by uuid, PRIMARY KEY(suggestion_id,match_index));
-      CREATE TABLE global_application_answers(id uuid, question text, question_key text, value_kind text,
-        answer_value jsonb, source_ref text, revision int, state text, updated_at timestamptz);
+      CREATE TABLE global_application_answers(id uuid DEFAULT gen_random_uuid(), question text, question_key text UNIQUE, value_kind text,
+        answer_value jsonb, source_ref text, revision int, state text, updated_at timestamptz DEFAULT now(),
+        created_by_user_id uuid,updated_by_user_id uuid);
+      CREATE TABLE global_application_answer_events(id uuid DEFAULT gen_random_uuid(), answer_id uuid,revision int, action text,
+        question text,question_key text,value_kind text,answer_value jsonb,source_ref text,actor_user_id uuid);
+      CREATE TABLE candidate_portal_questions(id uuid PRIMARY KEY, candidate_id uuid, application_id uuid, job_id uuid,
+        job_title text, request_id uuid, question text, choice_report jsonb, detected_at timestamptz,
+        is_answered boolean DEFAULT false, source text DEFAULT 'queue_missing');
       INSERT INTO profiles VALUES ('${ae}','Assigned AE','application_engineer',null,true),
         ('${teammate}','Team AE','application_engineer','application_engineer_grunter',true);
       INSERT INTO candidate_application_team VALUES ('${candidate}','${teammate}','grunter', now());
@@ -143,6 +151,46 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
   beforeEach(async () => { await db.client!.exec("BEGIN"); });
   afterEach(async () => { db.beforeWrite = ""; db.beforeSave = ""; await db.client!.exec("ROLLBACK"); });
   afterAll(async () => { await db.client?.close(); vi.unstubAllEnvs(); });
+
+  const owner = {actor:ae,manager:false};
+  const team = {actor:teammate,manager:false};
+  const historical = {id:"a0000000-0000-4000-8000-000000000077",candidateId:candidate,question,valueType:"option",answer:"Yes"};
+  async function retain() {
+    await db.client!.query(`INSERT INTO candidate_portal_questions
+      (id,candidate_id,application_id,job_id,job_title,request_id,question,choice_report,detected_at)
+      VALUES ($1,$2,$3,$4,'Engineer',$5,$6,$7,now())`,
+      [historical.id,candidate,ticket,job,run,question,JSON.stringify({question,choices:["Yes","No"]})]);
+  }
+
+  it("keeps the live question in the original workflow, then retains it after ticket removal for the current team",async()=>{
+    await retain();
+    expect(await previousPortalQuestions(owner)).toEqual([]);
+    await db.client!.exec("UPDATE jobs SET is_active=false");
+    expect(await previousPortalQuestions(owner)).toMatchObject([{question,choices:["Yes","No"],candidateId:candidate}]);
+    await db.client!.exec("DELETE FROM browser_worker_queue_jobs; DELETE FROM applications; DELETE FROM jobs");
+    expect(await previousPortalQuestions(owner)).toEqual([]);
+    expect(await previousPortalQuestions(team)).toMatchObject([{question,choices:["Yes","No"],candidateId:candidate}]);
+    expect(await profileHistoryQuestions(ae,candidate,[])).toMatchObject([{question,historical:true,jobId:job}]);
+    await expect(approvePreviousPortalQuestion(owner,historical)).rejects.toMatchObject({status:409});
+    await expect(approvePreviousPortalQuestion(team,{...historical,answer:"Maybe"})).rejects.toMatchObject({status:400});
+    await expect(approvePreviousPortalQuestion(team,{...historical,candidateId:teammate})).rejects.toMatchObject({status:409});
+    expect(await approvePreviousPortalQuestion(team,historical)).toEqual({approved:true});
+    expect(await previousPortalQuestions(team)).toEqual([]);
+    expect((await portalQuestionDesk(team)).onFile).toEqual([{id:historical.id,candidateName:"Synthetic candidate",question,jobTitle:"Engineer",approved:true}]);
+    expect((await getApprovedApplicationAnswers(candidate,job,[question])).answers).toEqual({[question]:"Yes"});
+    await expect(approvePreviousPortalQuestion(team,historical)).rejects.toMatchObject({status:409});
+    expect((await db.client!.query("SELECT * FROM applications")).rows).toHaveLength(0);
+    expect((await db.client!.query("SELECT * FROM browser_worker_queue_jobs")).rows).toHaveLength(0);
+  });
+
+  it("rechecks assignment and rejects attempted global writes at historical approval",async()=>{
+    await retain();
+    await db.client!.exec("UPDATE applications SET application_stage='closed'");
+    await expect(approvePreviousPortalQuestion(owner,{...historical,applyGlobally:true})).rejects.toMatchObject({status:400});
+    db.beforeSave = "UPDATE applications SET assigned_to_user_id=null";
+    await expect(approvePreviousPortalQuestion(owner,historical)).rejects.toMatchObject({status:409});
+    expect((await db.client!.query("SELECT * FROM candidate_application_facts")).rows).toEqual([]);
+  });
 
   it("offers one explicit reset only when a fresh review hides a completed ATS answer stop", async () => {
     const client = db.client!;
@@ -254,6 +302,44 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
     expect(await saveDraft()).toEqual({ approved: true });
     expect(await savedDraftFacts()).toEqual([{ candidate_id: candidate, answer_value: "Evening", reviewed_by_user_id: ae }]);
     expect((await db.client!.query("SELECT * FROM browser_worker_submission_attempts")).rows).toEqual([]);
+  });
+
+  it("saves an explicit shared age choice and offers it for staff review on an exact new question", async () => {
+    const label = "This position requires employees to be at least 18 years of age. Are you 18 or older?";
+    const result = JSON.stringify({reason:"missing_required_answers",missingQuestions:[label],
+      missingQuestionChoices:[{question:label,choices:["Yes","No"]}]});
+    await db.client!.query("UPDATE browser_worker_queue_jobs SET result=$1::jsonb", [result]);
+    const input = {question:label, answer:"Yes", valueType:"option", runId:run, applyGlobally:true};
+    await expect(approveAiTicketAnswer(ticket,ae,input,undefined,undefined,true)).rejects.toMatchObject({status:400});
+    await expect(approveAiTicketAnswer(ticket,ae,{...input,answer:"Sometimes"})).rejects.toMatchObject({status:400});
+    await expect(approveAiTicketAnswer(ticket,ae,input)).resolves.toMatchObject({approved:true,globalApplied:true});
+    expect((await db.client!.query("SELECT action,answer_value FROM global_application_answer_events")).rows)
+      .toEqual([{action:"created",answer_value:"Yes"}]);
+    const another = "a0000000-0000-4000-8000-000000000099";
+    await db.client!.exec(`INSERT INTO candidates VALUES ('${another}','Another');
+      UPDATE applications SET candidate_id='${another}'; UPDATE browser_worker_queue_jobs SET candidate_id='${another}'`);
+    const suggested = [{question:label,valueType:"option",answer:"Yes"}];
+    expect(await getAiTicketQuestions(ticket,ae)).toMatchObject({questions:[label],reusableAnswers:suggested});
+    expect((await getAiTicketQuestionsForApplications([ticket],ae)).get(ticket)?.reusableAnswers).toEqual(suggested);
+    expect((await getApprovedApplicationAnswers(another,job,[label])).answers).toEqual({});
+    await db.client!.query("UPDATE browser_worker_queue_jobs SET result=$1::jsonb",[result.replace('"Yes"','"Other"')]);
+    expect((await getAiTicketQuestions(ticket,ae)).reusableAnswers).toBeUndefined();
+    await db.client!.query("UPDATE browser_worker_queue_jobs SET result=$1::jsonb",[result]);
+    await approveAiTicketAnswer(ticket,ae,{...input,answer:"No",applyGlobally:false},undefined,undefined,true);
+    expect((await getApprovedApplicationAnswers(another,job,[label])).answers).toEqual({[label]:"No"});
+    await db.client!.exec("UPDATE browser_worker_queue_jobs SET completed_at=now()+interval '1 minute'");
+    expect((await getAiTicketQuestions(ticket,ae)).reusableAnswers).toBeUndefined();
+  });
+
+  it("rechecks accepted draft evidence under lock before sharing a reviewed draft", async () => {
+    await openDraft();
+    const share = () => approveAiTicketAnswer(ticket,ae,{question:draftQuestion,answer:"Evening",valueType:"text",
+      runId:run,answerDraftId,applyGlobally:true});
+    await db.client!.exec("SAVEPOINT old_source; UPDATE candidate_submission_records SET approved_at=null,dismissed_at=now()");
+    await expect(share()).rejects.toMatchObject({status:409});
+    expect((await db.client!.query("SELECT * FROM global_application_answers")).rows).toEqual([]);
+    await db.client!.exec("ROLLBACK TO old_source");
+    expect(await share()).toMatchObject({approved:true,globalApplied:true});
   });
 
   it.each([

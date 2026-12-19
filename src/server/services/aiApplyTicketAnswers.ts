@@ -1,8 +1,9 @@
 import {
   APPLICATION_PROFILE_NOTES_SECTION, applicationQuestionAliases, applicationQuestionKey,
-  isApplicationFactUuid, parseApplicationFactDraft, resolveApplicationFacts,
+  isApplicationFactUuid, parseApplicationFactDraft, resolveApplicationFacts, normalizeApplicationQuestion,
 } from "@/lib/candidateApplicationFacts";
-import { isGlobalApplicationAnswerQuestion } from "@/lib/globalApplicationAnswers";
+import { isGlobalApplicationAnswerQuestion, STAFF_REVIEW_PREFIX, type ReusableTicketAnswer } from "@/lib/globalApplicationAnswers";
+import { staffAnswerDefaults } from "./staffAnswerDefaults";
 import { parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
@@ -25,6 +26,7 @@ export type AiTicketQuestionsResult = {
   runId?: string;
   missingQuestionChoices?: ReportedQuestionChoices[];
   answerMatches?: AiApplyAnswerMatchSuggestion[];
+  reusableAnswers?: ReusableTicketAnswer[];
 };
 
 // Choose the latest attempt before testing its status. An old block must not grant
@@ -79,10 +81,13 @@ async function deriveTicketQuestions(
   const screeningReportedAt = new Map<string, number>();
   if (observed !== null) for (const question of reported) screeningReportedAt.set(applicationQuestionKey(question), observed);
   for (const key of choicesByKey.keys()) screeningReportedAt.set(key, new Date(run.completed_at).getTime());
+  const shared = globalAnswerSnapshot ?? await listGlobalApplicationAnswers(reported);
   const pending = await pendingReportedQuestions(run.candidate_id, profile, facts, reported, screeningReportedAt, choicesByKey,
-    globalAnswerSnapshot);
+    shared);
   const pendingEntries = reportedEntries.filter(entry => pending.has(entry.question));
+  const reusableAnswers = staffAnswerDefaults(run.candidate_id, profile, facts, pendingEntries, choicesByKey, shared);
   return { reported, choiceReports, pending: pendingEntries.map(entry => entry.question),
+    reusableAnswers,
     pendingQuestionIndices: pendingEntries.map(entry => entry.rawIndex) };
 }
 
@@ -92,6 +97,7 @@ export async function getAiTicketQuestions(applicationId: string, assignedTo?: s
   return { candidateId: data?.run.candidate_id ?? null, questions: data?.pending ?? [],
     ...(data && data.pending.length ? { questionIndices: data.pendingQuestionIndices } : {}),
     ...(data && data.pending.length ? { runId: data.run.id } : {}),
+    ...(data?.reusableAnswers.length ? { reusableAnswers: data.reusableAnswers } : {}),
     ...(data && choices.length ? { missingQuestionChoices: choices } : {}),
   };
 }
@@ -117,7 +123,7 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
   const [profiles, factsByCandidate, globalAnswers] = await Promise.all([
     loadApplicationFactProfiles(candidateIds),
     listCandidateApplicationFactsForCandidates(candidateIds),
-    listGlobalApplicationAnswers(),
+    listGlobalApplicationAnswers(runs.flatMap(run => Array.isArray(run.questions) ? run.questions : [])),
   ]);
   const matcherTasks: AnswerMatcherBatchTask[] = [];
   for (const run of runs) {
@@ -130,6 +136,7 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
     if (!questionData.pending.length) continue;
     results.set(run.application_id, { candidateId: run.candidate_id, questions: questionData.pending,
       questionIndices: questionData.pendingQuestionIndices, runId: run.id,
+      ...(questionData.reusableAnswers.length ? { reusableAnswers: questionData.reusableAnswers } : {}),
       ...(choices.length ? { missingQuestionChoices: choices } : {}),
     });
 
@@ -151,7 +158,8 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
       (!parseExperience(fact.question) || (!unusable.has(parseExperience(fact.question)?.scope) &&
         resolved.evidence[fact.question]?.factId === fact.id && resolved.evidence[fact.question]?.revision === fact.revision)) &&
       (!fact.expiresAt || Date.parse(fact.expiresAt) > now)).slice(0, 200);
-    const activeGlobals = globalAnswers.filter(answer => answer.state === "active" && answer.value !== null).slice(0, 200);
+    const activeGlobals = globalAnswers.filter(answer => answer.state === "active" && answer.value !== null &&
+      !answer.sourceRef?.startsWith(STAFF_REVIEW_PREFIX) && isGlobalApplicationAnswerQuestion(answer.question)).slice(0, 200);
     if (!approvedFacts.length && !activeGlobals.length) continue;
     const answerValues = new Map<string, AnswerMatcherSourceValue>();
     for (const fact of approvedFacts) answerValues.set(fact.id, { value: fact.value!, valueKind: fact.valueKind,
@@ -223,19 +231,20 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
     throw new BrowserWorkerQueueError(400, "Choose whether to reuse this answer for all candidates.");
   }
   const applyGlobally = body.applyGlobally === true;
+  if (applyGlobally && (requireAssignment || matchDecision || internalProvenance)) {
+    throw new BrowserWorkerQueueError(400, "Only an explicit manager approval can share this answer.");
+  }
   const draftId = body.answerDraftId;
   if (draftId !== undefined && (!isApplicationFactUuid(draftId) || !isApplicationFactUuid(body.runId) ||
-      applyGlobally || matchDecision || internalProvenance)) {
-    throw new BrowserWorkerQueueError(400, "Save a reviewed draft only for its candidate and current worker run.");
+      matchDecision || internalProvenance)) {
+    throw new BrowserWorkerQueueError(400, "Save a reviewed draft only for its current worker run.");
   }
   const data = await ticketQuestions(applicationId, requireAssignment ? actor : undefined);
   if (!data || typeof body.question !== "string" || !data.pending.includes(body.question)) {
     throw new BrowserWorkerQueueError(409, "This ticket no longer needs that answer. Refresh the ticket.");
   }
   const { run } = data;
-  if (applyGlobally && !isGlobalApplicationAnswerQuestion(body.question)) {
-    throw new BrowserWorkerQueueError(400, "This question contains candidate-specific information and cannot be shared across candidates.");
-  }
+  const reviewOnly = !isGlobalApplicationAnswerQuestion(body.question);
   const choiceReport = data.choiceReports.find(report => report.question === body.question);
   if ((choiceReport || body.runId !== undefined) && (!isApplicationFactUuid(body.runId) || body.runId.toLowerCase() !== run.id)) {
     throw new BrowserWorkerQueueError(409, "These choices belong to an earlier run. Refresh the ticket.");
@@ -262,14 +271,15 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
   const saveBlock = requireAssignment ? `${currentBlock} AND a.assigned_to_user_id=$13::uuid` : currentBlock;
   // A draft may be open in an AE's browser when the cited approval changes.
   // Revalidate the server-side sources in the same statement as the write.
-  const draftCheck = draftId ? ` AND EXISTS (
+  const currentDraft = draftId ? (await import("./aiApplyAgents/aiApplySuggestionDesk")).currentAnswerDraft : "";
+  const draftCheck = (param: "$22" | "$24") => draftId ? ` AND EXISTS (
     SELECT 1 FROM ai_apply_agent_suggestions s JOIN applications app ON app.id=s.application_id
-    WHERE app.id=a.id AND s.id=$22::uuid AND s.source_request_id=q.id
+    WHERE app.id=a.id AND s.id=${param}::uuid AND s.source_request_id=q.id
       AND s.automation_id='ai_apply_answer_drafter' AND s.kind='answer_draft'
       AND s.status='accepted' AND s.decided_by=$13::uuid AND s.payload->>'question'=$4
-      AND ${(await import("./aiApplyAgents/aiApplySuggestionDesk")).currentAnswerDraft}
+      AND ${currentDraft}
   )` : "";
-  const candidateSaveSql = `WITH ticket AS (${saveBlock}${draftCheck}), latest AS (
+  const candidateSaveSql = `WITH ticket AS (${saveBlock}${draftCheck("$22")}), latest AS (
         SELECT DISTINCT ON (id) id, revision, review_state, disposition FROM candidate_application_facts
         WHERE candidate_id = $2 AND section <> $12 AND question_key = ANY($11::text[]) ORDER BY id, revision DESC
       ), active AS (SELECT * FROM latest WHERE review_state <> 'revoked'), candidate_insert AS (
@@ -292,7 +302,7 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
         ON CONFLICT (suggestion_id,match_index) DO NOTHING RETURNING suggestion_id
       ) SELECT id, false AS "globalApplied", false AS "globalConflict",
           EXISTS (SELECT FROM match_decision) AS "matchDecisionSaved" FROM candidate_insert`;
-  const globalSaveSql = `WITH ticket AS (${saveBlock}), latest AS (
+  const globalSaveSql = `WITH ticket AS (${saveBlock}${draftCheck("$24")}), latest AS (
         SELECT DISTINCT ON (id) id, revision, review_state, disposition FROM candidate_application_facts
         WHERE candidate_id = $2 AND section <> $12 AND question_key = ANY($11::text[]) ORDER BY id, revision DESC
       ), active AS (SELECT * FROM latest WHERE review_state <> 'revoked'),
@@ -322,11 +332,13 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
       ), global_saved AS (
         INSERT INTO global_application_answers
           (question,question_key,value_kind,answer_value,source_ref,revision,state,created_by_user_id,updated_by_user_id)
-        SELECT $4,$17,$6,$7::jsonb,$10,1,'active',$13::uuid,$13::uuid FROM candidate_insert
+        SELECT $4,$17,$6,$7::jsonb,$23,1,'active',$13::uuid,$13::uuid FROM candidate_insert
         WHERE NOT EXISTS (SELECT FROM global_conflict)
         ON CONFLICT (question_key) DO UPDATE SET
-          revision=global_application_answers.revision+1,state='active',updated_by_user_id=EXCLUDED.updated_by_user_id,updated_at=now()
-        WHERE global_application_answers.state='revoked'
+          revision=global_application_answers.revision+1,state='active',updated_by_user_id=EXCLUDED.updated_by_user_id,updated_at=now(),
+          source_ref=EXCLUDED.source_ref,question=EXCLUDED.question
+        WHERE (global_application_answers.state='revoked' OR
+          (EXCLUDED.source_ref LIKE '${STAFF_REVIEW_PREFIX}%' AND global_application_answers.source_ref NOT LIKE '${STAFF_REVIEW_PREFIX}%'))
           AND global_application_answers.value_kind=EXCLUDED.value_kind
           AND global_application_answers.answer_value=EXCLUDED.answer_value
         RETURNING id,revision,question,question_key,value_kind,answer_value,source_ref
@@ -347,7 +359,9 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
   const matchParams = [matchDecision?.suggestionId ?? null, matchDecision?.matchIndex ?? null,
     matchDecision?.sourceType ?? null, matchDecision?.sourceId ?? null];
   const candidateSaveParams = [...saveParams, ...matchParams, draft.sourceKind, ...(draftId ? [draftId] : [])];
-  const globalSaveParams = [...saveParams, applicationQuestionKey(draft.question), ...matchParams, draft.sourceKind];
+  const globalSaveParams = [...saveParams, reviewOnly ? normalizeApplicationQuestion(draft.question) : applicationQuestionKey(draft.question),
+    ...matchParams, draft.sourceKind, reviewOnly ? STAFF_REVIEW_PREFIX + draft.sourceRef : draft.sourceRef,
+    ...(draftId ? [draftId] : [])];
   const save = (queryText: string, params: unknown[]) => sql().transaction<{ id: string | null; globalApplied: boolean; globalConflict: boolean; matchDecisionSaved: boolean }[]>(tx => [
     tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0)) WHERE $2::boolean",
       [`answer-match:${matchDecision?.suggestionId ?? ""}:${matchDecision?.matchIndex ?? ""}`, !!matchDecision]),

@@ -51,6 +51,7 @@ interface MissingQuestion {
   jobId: string;
   jobTitle?: string;
   detectedAt: string;
+  historical?: boolean;
   applicationId?: string;
   runId?: string;
   choices?: string[];
@@ -59,8 +60,16 @@ interface MissingQuestion {
 
 function pendingAnswerKey(question: MissingQuestion): string {
   const key = applicationQuestionKey(question.question);
+  // A previous observation must never replace a current ticket's action.
+  if (key && question.historical) return JSON.stringify(["historical", question.jobId, key, question.choices, question.ambiguousChoices]);
   if (!key || !Array.isArray(question.choices)) return key;
   return [question.applicationId || question.jobId, key].join("\u0000");
+}
+
+function selectableEarlierOptions(question?: MissingQuestion | null, source?: ApplicationFactSource) {
+  if (!question?.historical || !Array.isArray(question.choices) || source === "profile") return null;
+  const observed = { choices: question.choices, ambiguousChoices: question.ambiguousChoices };
+  return observed.choices.some(value => isSelectablePortalChoice(observed, value)) ? observed : null;
 }
 
 const emptyForm: FactForm = {
@@ -100,9 +109,15 @@ export function CandidateApplicationFactsPanel({
   const hasLoaded = useRef(false);
   const id = useId();
   const isFormOpen = Boolean(form);
-  const portalQuestion = Array.isArray(answeringMissingQuestion?.choices) ? answeringMissingQuestion : null;
+  const historical = answeringMissingQuestion?.historical === true;
+  const portalQuestion = !historical && Array.isArray(answeringMissingQuestion?.choices) ? answeringMissingQuestion : null;
   const portalChoices = portalQuestion && { choices: portalQuestion.choices ?? [], ambiguousChoices: portalQuestion.ambiguousChoices };
   const portalJob = portalQuestion && jobs.find((job) => job.id === portalQuestion.jobId);
+  const previousOptions = historical ? answeringMissingQuestion.choices : undefined;
+  const historicalOptions = selectableEarlierOptions(answeringMissingQuestion, form?.sourceKind);
+  const ambiguousMenu = Array.isArray(previousOptions) && !historicalOptions && form?.sourceKind !== "profile";
+  const needsOption = form?.disposition === "known" && (historicalOptions
+    ? !isSelectablePortalChoice(historicalOptions, form.value) : ambiguousMenu && form.valueKind === "option");
 
   useEffect(() => {
     if (!canManage) return;
@@ -117,7 +132,8 @@ export function CandidateApplicationFactsPanel({
         setFacts(body.facts);
         const pending = new Map<string, MissingQuestion>();
         const observed: MissingQuestion[] = Array.isArray(body.missingQuestions) ? body.missingQuestions : [];
-        for (const question of [...observed].sort((left, right) => Date.parse(right.detectedAt) - Date.parse(left.detectedAt))) {
+        for (const question of [...observed].sort((left, right) =>
+          Number(Boolean(left.historical)) - Number(Boolean(right.historical)) || Date.parse(right.detectedAt) - Date.parse(left.detectedAt))) {
           if (typeof question.question !== "string") continue;
           const key = pendingAnswerKey(question);
           if (key && !pending.has(key)) pending.set(key, question);
@@ -145,6 +161,7 @@ export function CandidateApplicationFactsPanel({
   const answers = facts.filter((fact) => fact.section !== APPLICATION_PROFILE_NOTES_SECTION);
   const removedCount = answers.filter((fact) => fact.reviewState === "revoked").length;
   const answerCount = answers.length - removedCount;
+  const historicalCount = missingQuestions.filter(question => question.historical).length;
   const noteCount = notes.filter((note) => note.reviewState !== "revoked").length;
   const matches = answers.filter((fact) =>
     (includeRemoved || fact.reviewState !== "revoked") &&
@@ -172,12 +189,15 @@ export function CandidateApplicationFactsPanel({
     setForm((current) => current && ({ ...current, [key]: value }));
   }
 
-  function edit(fact: CandidateApplicationFact) {
+  function edit(fact: CandidateApplicationFact, question?: MissingQuestion) {
     setEditing(fact);
-    setAnsweringMissingQuestion(null);
+    setAnsweringMissingQuestion(question ?? null);
+    const observed = selectableEarlierOptions(question, fact.sourceKind);
+    const value = fact.value === null ? "" : String(fact.value);
     setForm({
       section: fact.section, question: fact.question,
-      disposition: fact.disposition, valueKind: fact.valueKind, value: fact.value === null ? "" : String(fact.value),
+      disposition: fact.disposition, valueKind: observed ? "option" : fact.valueKind,
+      value: observed && !isSelectablePortalChoice(observed, value) ? "" : value,
       sourceKind: fact.sourceKind, sourceRef: fact.sourceRef, expiryDate: fact.expiresAt?.slice(0, 10) ?? "",
     });
     setError("");
@@ -187,7 +207,8 @@ export function CandidateApplicationFactsPanel({
   function addDraft(question?: MissingQuestion) {
     setEditing(null);
     setAnsweringMissingQuestion(question ?? null);
-    setForm(question ? { ...emptyForm, question: question.question } : { ...emptyForm });
+    setForm(question ? { ...emptyForm, question: question.question,
+      valueKind: selectableEarlierOptions(question) ? "option" : "text" } : { ...emptyForm });
     setError("");
     setNotice("");
   }
@@ -229,7 +250,7 @@ export function CandidateApplicationFactsPanel({
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!form || busy) return;
+    if (!form || busy || needsOption) return;
     if (portalQuestion && portalChoices) {
       if (!portalQuestion.runId || !portalQuestion.applicationId || !isSelectablePortalChoice(portalChoices, form.value)) return;
       setBusy(true);
@@ -334,9 +355,14 @@ export function CandidateApplicationFactsPanel({
                 {missingQuestions.length > 0 && (
                   <div className={styles.attention}>
                     <h4>Questions needing an approved answer</h4>
-                    {missingQuestions.some(item => item.runId && clearancePair(missingQuestions
-                      .filter(q => q.runId === item.runId).map(q => q.question))) && <p role="status">{clearanceGuidance}</p>}
-                    <p className="muted">Resolve these questions so eligible tickets can return to the worker.</p>
+                    {missingQuestions.some(item => !item.historical && item.runId && clearancePair(missingQuestions
+                      .filter(q => !q.historical && q.runId === item.runId).map(q => q.question))) && <p role="status">{clearanceGuidance}</p>}
+                    {historicalCount < missingQuestions.length &&
+                      <p className="muted">Answer current questions so eligible tickets can return to the worker.</p>}
+                    {historicalCount > 0 && <p className="muted">
+                      {historicalCount} {historicalCount === 1 ? "question remains" : "questions remain"} from earlier applications.
+                      {" "}Approve answers for this candidate’s future applications. Earlier tickets stay unchanged.
+                    </p>}
                     <ul className={styles.attentionList}>
                       {pageQuestions.map((question) => {
                         const key = applicationQuestionKey(question.question);
@@ -347,17 +373,26 @@ export function CandidateApplicationFactsPanel({
                           <li key={pendingAnswerKey(question)} className={styles.attentionRow}>
                             <div>
                               <strong>{question.question}</strong>
-                              {observedChoices && question.runId && clearancePair(missingQuestions.filter(q => q.runId === question.runId)
+                              {observedChoices && !question.historical && question.runId && clearancePair(missingQuestions.filter(q => !q.historical && q.runId === question.runId)
                                 .map(q => q.question))?.includes(question.question) && existingAnswers.length === 1 && existingAnswers[0].reviewState === "approved" &&
                                 existingAnswers[0].valueKind === "option" && existingAnswers[0].value !== null &&
                                 <p className={styles.answerMeta}>Saved option · {String(existingAnswers[0].value)}</p>}
                               <p className={styles.answerMeta}>
+                                {question.historical && <>Earlier application · </>}
                                 {job ? `Detected while preparing ${job.title}${job.company ? ` at ${job.company}` : ""}` :
                                   question.jobTitle ? `Detected while preparing ${question.jobTitle}` : "Detected during application preparation"}
+                                {question.historical && Number.isFinite(Date.parse(question.detectedAt)) && <> · <time dateTime={question.detectedAt}>
+                                  {new Date(question.detectedAt).toLocaleDateString()}
+                                </time></>}
                               </p>
                             </div>
                             {existingAnswers.some(conflict) ? (
                               <p className="muted">Resolve the conflicting answers below.</p>
+                            ) : question.historical ? (
+                              <button type="button" className="btn-outline btn-sm" disabled={busy}
+                                onClick={() => existingAnswers[0] ? edit(existingAnswers[0], question) : addDraft(question)}>
+                                {existingAnswers[0] ? "Review saved answer" : "Answer for future applications"}
+                              </button>
                             ) : observedChoices ? (
                               <button type="button" className="btn-outline btn-sm" disabled={busy}
                                 onClick={() => addDraft(question)}>View job site options</button>
@@ -480,20 +515,26 @@ export function CandidateApplicationFactsPanel({
             )}
             {!loading && form && !portalQuestion && (
               <form className={styles.editor} onSubmit={(event) => void save(event)}>
-                <h4 ref={formHeading} tabIndex={-1}>{editing ? "Edit custom answer" : "Add custom answer"}</h4>
-                <p className={styles.editorHelp}>Applies to all job applications for this candidate. TalentOS records who saves and approves it.</p>
+                <h4 ref={formHeading} tabIndex={-1}>{historical ? "Review an earlier question" : editing ? "Edit custom answer" : "Add custom answer"}</h4>
+                <p className={styles.editorHelp}>{historical
+                  ? "Save this answer for this candidate’s future applications. The earlier ticket stays unchanged."
+                  : "Applies to all job applications for this candidate. TalentOS records who saves and approves it."}</p>
                 <div className={styles.mainFields}>
                   <label className={styles.questionField}>Question
                     <textarea aria-label="Question" required maxLength={400} rows={2} readOnly={Boolean(editing || answeringMissingQuestion)}
                       value={form.question} onChange={(event) => update("question", event.target.value)} />
                   </label>
                   <label>Value type
-                    <select aria-label="Value type" disabled={form.sourceKind === "profile"} value={form.valueKind}
+                    <select aria-label="Value type" disabled={form.sourceKind === "profile" || Boolean(historicalOptions)} value={form.valueKind}
                       onChange={(event) => setForm({ ...form, valueKind: event.target.value as ApplicationFactValueKind, value: "" })}>
-                      {APPLICATION_FACT_KINDS.map((kind) => <option key={kind} value={kind}>{kindNames[kind]}</option>)}
+                      {APPLICATION_FACT_KINDS.map((kind) =>
+                        <option key={kind} value={kind} disabled={ambiguousMenu && kind === "option"}>{kindNames[kind]}</option>)}
                     </select>
                   </label>
-                  {form.disposition === "known" && (
+                  {form.disposition === "known" && (historicalOptions ? (
+                    <PortalAnswerChoices observed={historicalOptions} value={form.value} disabled={busy}
+                      onChange={(value) => update("value", value)} />
+                  ) : (
                     <label>Answer
                       {form.sourceKind === "profile" ? (
                         <input aria-label="Answer" readOnly value={profile[form.sourceRef as ApplicationFactProfileField] ?? ""} />
@@ -511,11 +552,16 @@ export function CandidateApplicationFactsPanel({
                           value={form.value} onChange={(event) => update("value", event.target.value)} />
                       )}
                     </label>
-                  )}
+                  ))}
                   {form.disposition !== "known" && <p className={styles.nonAnswer} role="status">
                     {form.disposition === "declined" ? "The candidate has declined to provide this answer." : "This answer is not known yet."}
                   </p>}
                 </div>
+                {Array.isArray(previousOptions) && !historicalOptions && <p className={styles.editorHelp}>
+                  Earlier options · {previousOptions.join(" · ")}.{" "}
+                  {form.sourceKind === "profile" ? "Review the linked profile value." :
+                    "These choices were ambiguous. Record only an independently verified answer for future applications."}
+                </p>}
                 {form.sourceKind === "profile" && <p className={styles.editorHelp}>
                   This answer uses the current {APPLICATION_FACT_PROFILE_FIELDS[form.sourceRef as ApplicationFactProfileField] ?? "candidate profile"} value.
                   {" "}Update the candidate profile to change it.
@@ -535,8 +581,8 @@ export function CandidateApplicationFactsPanel({
                   </div>
                 </details>
                 <div className={styles.editorActions}>
-                  <button type="submit" className="btn-outline btn-sm" disabled={busy}>{busy ? "Saving…" : "Save draft"}</button>
-                  {!editing && <button type="submit" value="approve" className="btn-primary" disabled={busy}>Save and approve</button>}
+                  <button type="submit" className="btn-outline btn-sm" disabled={busy || needsOption}>{busy ? "Saving…" : "Save draft"}</button>
+                  {!editing && <button type="submit" value="approve" className="btn-primary" disabled={busy || needsOption}>Save and approve</button>}
                   <button type="button" className="btn-outline btn-sm" disabled={busy} onClick={closeDraft}>Cancel</button>
                 </div>
               </form>

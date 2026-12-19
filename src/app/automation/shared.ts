@@ -1,5 +1,6 @@
 import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import type { AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
+import type { ReusableTicketAnswer } from "@/lib/globalApplicationAnswers";
 
 export type AutomationRole = "admin" | "manager" | "application_engineer" | string;
 
@@ -46,6 +47,7 @@ export type AnswerTicket = {
   questionIndices?: number[];
   runId?: string; missingQuestionChoices?: ReportedQuestionChoices[];
   answerMatches?: AiApplyAnswerMatchSuggestion[];
+  reusableAnswers?: ReusableTicketAnswer[];
 };
 export type AgentSuggestion = {
   id: string; automation_id: string; agent_label: string; kind: string;

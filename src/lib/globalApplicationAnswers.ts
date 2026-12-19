@@ -1,12 +1,21 @@
-import { normalizeApplicationQuestion } from "@/lib/candidateApplicationFacts";
+import { normalizeApplicationQuestion, type ApplicationFactValue, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
 import { isDurationQuestion, parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
 
-/**
- * Global answers are shared across candidates, so questions asking about a
- * person's identity, eligibility, protected traits, or individual preferences
- * must stay in the candidate-scoped answer bank.
- */
+export type ReusableTicketAnswer = {
+  question: string;
+  valueType: ApplicationFactValueKind;
+  answer: ApplicationFactValue;
+};
+
+// Personal answers can be shared as editable defaults for staff review.
+// This prefix is reserved for explicit opt-ins and never denotes a verified
+// fact about a different candidate.
+export const STAFF_REVIEW_PREFIX = "staff-review:";
+
+// Classify automatic reuse only. This does not control the manager checkbox.
 const candidateSpecificQuestionPatterns = [
+  /\b\d{1,3}\s+(?:years? old|or older|years? or older)\b/,
+  /\b(?:linkedin|github|portfolio)\s*(?:profile|link|url)\b/,
   /\b(?:full\s+)?name\b/,
   /\b(?:e-?mail|phone|telephone|mobile|address|date of birth|birth date|age|social security|ssn|passport)\b/,
   /\b(?:citizen(?:ship)?|nationality|permanent resident|immigration|visa|opt|cpt|ead|work authorization|authorized to work|eligible to work|sponsorship|sponsor(?:ed|ship)?)\b/,

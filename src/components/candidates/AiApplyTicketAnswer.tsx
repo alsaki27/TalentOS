@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type Ref } from "react";
 import { aiApplyTicketAnswerNotice } from "@/lib/aiApplyTicketAnswerNotice";
 import { aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyTicketAnswerRequest } from "@/lib/aiApplyTicketAnswerRequest";
 import { rawWorkerQuestionIndex } from "@/lib/aiApplyQuestionIndex";
 import { APPLICATION_FACT_KINDS, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
-import { isGlobalApplicationAnswerQuestion } from "@/lib/globalApplicationAnswers";
+import { isGlobalApplicationAnswerQuestion, type ReusableTicketAnswer } from "@/lib/globalApplicationAnswers";
 import { selectPendingTicketQuestion } from "@/lib/candidateAnswerNavigation";
 import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { aiApplyAnswerMatcherRequest, type AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
@@ -27,6 +27,7 @@ type InitialAnswerData = {
   missingQuestionChoices: ReportedQuestionChoices[];
   canApplyGlobally: boolean;
   answerMatches: AiApplyAnswerMatchSuggestion[];
+  reusableAnswers: ReusableTicketAnswer[];
 };
 
 type AiApplyTicketAnswerProps = {
@@ -41,21 +42,73 @@ type AiApplyTicketAnswerProps = {
   initialMissingQuestionChoices?: ReportedQuestionChoices[];
   initialCanApplyGlobally?: boolean;
   initialAnswerMatches?: AiApplyAnswerMatchSuggestion[];
+  initialReusableAnswers?: ReusableTicketAnswer[];
   draftPrefill?: AiApplyAnswerDraftPrefill | null;
 };
 
-export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, requestedQuestion,
+export function sharedPrefill(answers: ReusableTicketAnswer[], question: string, observed?: ReportedQuestionChoices) {
+  const matches = answers.filter(item => item?.question === question);
+  if (matches.length !== 1) return;
+  const { answer, valueType } = matches[0];
+  if (!APPLICATION_FACT_KINDS.includes(valueType)) return;
+  if (observed && (valueType !== "option" || typeof answer !== "string" || !isSelectablePortalChoice(observed, answer))) return;
+  if (valueType === "boolean") {
+    if (typeof answer !== "boolean") return;
+  } else if (valueType === "integer" || valueType === "decimal") {
+    if (!Number.isFinite(answer) || (valueType === "integer" && !Number.isSafeInteger(answer))) return;
+  } else {
+    if (typeof answer !== "string" || !answer.trim() || answer.length > 1500) return;
+    if (valueType === "date" && (!/^\d{4}-\d{2}-\d{2}$/.test(answer) || !Number.isFinite(Date.parse(answer)) ||
+      new Date(answer).toISOString().slice(0, 10) !== answer)) return;
+  }
+  return { value: String(answer), valueType };
+}
+
+export function TicketAnswerFields({ observed, valueType, value, saving, setValue, onTypeChange, answerField, shared }: {
+  observed?: ReportedQuestionChoices;
+  valueType: ApplicationFactValueKind;
+  value: string;
+  saving: boolean;
+  setValue: (next: string) => void;
+  onTypeChange: (next: ApplicationFactValueKind) => void;
+  answerField?: Ref<HTMLDivElement>;
+  shared: boolean;
+}) {
+  return <>
+    {shared && <p role="status">Shared answer loaded. Verify it for this candidate before approving.</p>}
+    {!observed && <label>Value type <select className="input" aria-label="Value type" value={valueType} disabled={saving}
+      onChange={e => onTypeChange(e.target.value as ApplicationFactValueKind)}>
+      {APPLICATION_FACT_KINDS.map(kind => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}
+    </select></label>}
+    <div ref={answerField}>{observed ? <PortalAnswerChoices observed={observed} value={value} disabled={saving} onChange={setValue} /> :
+      <label>Answer {valueType === "boolean" ? <select className="input" aria-label="Answer" required value={value} disabled={saving} onChange={e => setValue(e.target.value)}>
+        <option value="">Choose Yes or No</option><option value="true">Yes</option><option value="false">No</option>
+      </select> : valueType === "text" ? <textarea className="input" aria-label="Answer" required maxLength={1500} value={value}
+        disabled={saving} onChange={e => setValue(e.target.value)} /> :
+        <input className="input" aria-label="Answer" required type={valueType === "date" ? "date" : valueType === "option" ? "text" : "number"}
+          step={valueType === "integer" ? "1" : valueType === "decimal" ? "any" : undefined} maxLength={1500}
+          value={value} disabled={saving} onChange={e => setValue(e.target.value)} />}</label>}</div>
+  </>;
+}
+
+export function AiApplyTicketAnswer(props: AiApplyTicketAnswerProps) {
+  const sessionKey = [props.candidateId, props.applicationId, props.initialRunId, props.initialCanApplyGlobally].join("/");
+  return <TicketAnswerPanel key={sessionKey} {...props} />;
+}
+
+function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQuestion,
   initialCandidateId, initialQuestions, initialQuestionIndices, initialRunId, initialMissingQuestionChoices, initialCanApplyGlobally,
-  initialAnswerMatches, draftPrefill,
+  initialAnswerMatches, initialReusableAnswers, draftPrefill,
 }: AiApplyTicketAnswerProps) {
   const headingId = useId();
+  const reuseHelpId = useId();
   const initialAnswerData = useRef<InitialAnswerData | null>(initialCandidateId !== undefined && initialQuestions !== undefined
     ? {
       candidateId: initialCandidateId, questions: initialQuestions,
       questionIndices: initialQuestionIndices?.length === initialQuestions.length
         ? initialQuestionIndices : initialQuestions.map((_, index) => index), runId: initialRunId ?? null,
       missingQuestionChoices: initialMissingQuestionChoices ?? [], canApplyGlobally: initialCanApplyGlobally === true,
-      answerMatches: initialAnswerMatches ?? [],
+      answerMatches: initialAnswerMatches ?? [], reusableAnswers: initialReusableAnswers ?? [],
     }
     : null);
   const hasInitialAnswerData = initialAnswerData.current !== null;
@@ -64,8 +117,11 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   const [portalOptions, setPortalOptions] = useState<ReportedQuestionChoices[]>(() => initialAnswerData.current?.missingQuestionChoices ?? []);
   const [runId, setRunId] = useState<string | null>(() => initialAnswerData.current?.runId ?? null);
   const [question, setQuestion] = useState(() => selectPendingTicketQuestion(initialAnswerData.current?.questions ?? [], requestedQuestion));
-  const [valueType, setValueType] = useState<ApplicationFactValueKind>("text");
-  const [value, setValue] = useState("");
+  const [editor, setEditor] = useState<{
+    question: string; runId: string | null; valueType: ApplicationFactValueKind; value: string;
+  } | null>(null);
+  const [reusableAnswers, setReusableAnswers] = useState<ReusableTicketAnswer[]>(() =>
+    initialCandidateId === candidateId ? initialAnswerData.current?.reusableAnswers ?? [] : []);
   const [reuseGlobally, setReuseGlobally] = useState(false);
   const [requiresCandidateConfirmation, setRequiresCandidateConfirmation] = useState(false);
   const [candidateConfirmed, setCandidateConfirmed] = useState(false);
@@ -85,9 +141,16 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
   const [editingDraft, setEditingDraft] = useState<AiApplyAnswerDraftPrefill | null>(null);
   const endpoint = `/api/applications/${encodeURIComponent(applicationId)}/ai-apply-answer`;
   const observed = portalOptions.find((item) => item.question === question);
-  const globalReuseBlock = question && !isGlobalApplicationAnswerQuestion(question)
-    ? "This looks like a candidate-specific question, so TalentOS will only save it for this candidate."
-    : null;
+  // Derive the suggestion only while the field is untouched. Clearing a field is an edit too.
+  const edited = editor?.question === question && editor.runId === runId ? editor : null;
+  const shared = !edited && runId && questions.includes(question) && draftPrefill?.question !== question &&
+    editingDraft?.question !== question ? sharedPrefill(reusableAnswers, question, observed) : undefined;
+  const value = edited?.value ?? shared?.value ?? "";
+  const valueType = edited?.valueType ?? shared?.valueType ?? "text";
+  const setValue = (next: string) => setEditor({ question, runId, valueType, value: next });
+  const reuseGuidance = question && !isGlobalApplicationAnswerQuestion(question)
+    ? "This answer may vary by candidate. Staff must verify the shared suggestion for each person."
+    : "Only share this answer if it applies to every candidate.";
   const candidateQuestionRequestKey = `${runId ?? ""}:${question}`;
 
   useEffect(() => {
@@ -98,7 +161,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       setCanApplyGlobally(initial.canApplyGlobally);
       if (initial.candidateId !== candidateId) {
         setQuestions([]); setQuestionIndices([]); setQuestion(""); setPortalOptions([]); setRunId(null);
-        setAnswerMatches([]);
+        setAnswerMatches([]); setReusableAnswers([]);
         setError("The linked ticket belongs to a different candidate.");
         setLoading(false);
         return () => controller.abort();
@@ -109,8 +172,9 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       setPortalOptions([...initial.missingQuestionChoices]);
       setRunId(initial.runId);
       setAnswerMatches([...initial.answerMatches]);
+      setReusableAnswers(initial.reusableAnswers);
       setQuestion(selectPendingTicketQuestion(pending, requestedQuestion));
-      setValue(""); setValueType("text"); setReuseGlobally(false);
+      setReuseGlobally(false);
       setNotice(requestedQuestion && !pending.includes(requestedQuestion)
         ? "The linked question is no longer awaiting an answer." : "");
       setLoading(false);
@@ -119,7 +183,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
     setLoading(true); setError("");
     setCanApplyGlobally(false);
     setQuestions([]); setQuestionIndices([]); setQuestion("");
-    setPortalOptions([]); setRunId(null); setAnswerMatches([]);
+    setPortalOptions([]); setRunId(null); setAnswerMatches([]); setReusableAnswers([]); setReuseGlobally(false);
     async function load() {
       try {
         const res = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
@@ -134,10 +198,11 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
         setPortalOptions(Array.isArray(body.missingQuestionChoices) ? body.missingQuestionChoices : []);
         setRunId(typeof body.runId === "string" ? body.runId : null);
         setAnswerMatches(Array.isArray(body.answerMatches) ? body.answerMatches : []);
+        setReusableAnswers(body.candidateId === candidateId && Array.isArray(body.reusableAnswers) ? body.reusableAnswers : []);
         setCanApplyGlobally(body.canApplyGlobally === true);
         const selected = selectPendingTicketQuestion(pending,requestedQuestion);
         setQuestion(selected);
-        setValue(""); setValueType("text"); setReuseGlobally(false);
+        setReuseGlobally(false);
         setNotice(requestedQuestion && !selected ? "The linked question is no longer awaiting an answer." : "");
       } catch (cause) {
         if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not read this ticket’s questions.");
@@ -158,8 +223,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
     appliedDraftId.current = draftPrefill.id;
     setEditingDraft(draftPrefill);
     setQuestion(draftPrefill.question);
-    setValue(draftPrefill.proposedValue);
-    setValueType(draftPrefill.valueKind);
+    setEditor({ question: draftPrefill.question, runId, value: draftPrefill.proposedValue, valueType: draftPrefill.valueKind });
     setReuseGlobally(false);
     setRequiresCandidateConfirmation(draftPrefill.needsCandidate);
     setCandidateConfirmed(false);
@@ -169,7 +233,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       : "Draft opened from approved evidence. Review the sources and answer before saving.");
     panel.current?.scrollIntoView?.({ block: "start" });
     panel.current?.focus({ preventScroll: true });
-  }, [draftPrefill, questions]);
+  }, [draftPrefill, questions, runId]);
 
   useEffect(() => {
     panel.current?.scrollIntoView?.({ block: "start" });
@@ -193,10 +257,12 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
     }
     sending.current = true; setSaving(true); setError(""); setNotice("");
     try {
+      const applyGlobally = canApplyGlobally && reuseGlobally;
       const requestBody = aiApplyTicketAnswerRequest({ question, valueType: observed ? "option" : valueType, answer,
-        ...(observed && runId ? { runId } : {}), applyGlobally: reuseGlobally }, !!observed);
+        ...(observed && runId ? { runId } : {}), applyGlobally }, !!observed);
       const reviewed = editingDraft?.question === question
-        ? { ...requestBody, runId, answerDraftId: editingDraft.id, applyGlobally: false } : requestBody;
+        ? { ...requestBody, runId, answerDraftId: editingDraft.id }
+        : shared ? { ...requestBody, runId } : requestBody;
       const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(reviewed) });
       const body = await res.json();
@@ -204,11 +270,11 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       const removedIndex = questions.findIndex(q => q === question);
       setQuestions(previous => previous.filter(q => q !== question));
       setQuestionIndices(previous => previous.filter((_, index) => index !== removedIndex));
-      setQuestion(""); setValue(""); setValueType("text");
+      setQuestion(""); setEditor(null);
       setEditingDraft(null);
       setRequiresCandidateConfirmation(false); setCandidateConfirmed(false);
       setReuseGlobally(false);
-      setNotice(aiApplyTicketAnswerNotice(body, reuseGlobally));
+      setNotice(aiApplyTicketAnswerNotice(body, applyGlobally));
       if (clearancePair(questions)?.includes(question)) setVersion(v => v + 1);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not approve the answer."); }
     finally { sending.current = false; setSaving(false); }
@@ -229,7 +295,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
       setQuestions(previous => previous.filter(item => item !== match.question));
       setQuestionIndices(previous => previous.filter((_, index) => index !== removedIndex));
       setAnswerMatches(previous => previous.filter(item => item.question !== match.question));
-      setQuestion(""); setValue(""); setValueType("text"); setReuseGlobally(false);
+      setQuestion(""); setEditor(null); setReuseGlobally(false);
       setNotice(aiApplyTicketAnswerNotice(body, false));
       if (clearancePair(questions)?.includes(match.question)) setVersion(v => v + 1);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not reuse the approved answer."); }
@@ -262,10 +328,10 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
     {notice && <p role="status">{notice}</p>}
     {!loading && !error && questions.length === 0 && !notice && <p>No answers are pending for this ticket.</p>}
     {!loading && questions.length > 0 && <form onSubmit={save} style={{ display: "grid", gap: 10, maxWidth: 650 }}>
-      <p className="muted">Answers are learned for this candidate and reused on future applications.</p>
+      <p className="muted">By default, answers are saved for this candidate’s future applications.</p>
       <label>Pending question
         <select className="input" aria-label="Pending question" value={question} required disabled={saving} onChange={e => {
-          setQuestion(e.target.value); setValue(""); setValueType("text"); setReuseGlobally(false);
+          setQuestion(e.target.value); setEditor(null); setReuseGlobally(false);
           setEditingDraft(null);
           setRequiresCandidateConfirmation(false); setCandidateConfirmed(false); setError(""); setNotice("");
         }}><option value="">Select a question</option>{questions.map(q => <option key={q} value={q}>{q}</option>)}</select>
@@ -275,7 +341,7 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
         <strong>Approved answer match</strong>
         <p>{String(match.answer)} <span className="muted">· from {match.sourceType === "global_answer" ? "the approved global answer library" : "this candidate’s approved facts"}</span></p>
         <button type="button" className="btn-outline btn-sm" disabled={saving || !runId || match.workerRunId !== runId}
-          onClick={() => void reuseApprovedMatch(match)}>Reuse approved answer</button>
+          onClick={() => void reuseApprovedMatch(match)}>Reuse approved answer for this candidate</button>
       </div>)}
       {question && <>
         {editingDraft?.question === question && <div style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
@@ -289,26 +355,18 @@ export function AiApplyTicketAnswer({ candidateId, applicationId, appNumber, req
             <span>The candidate confirmed this answer.</span>
           </label>}
         </div>}
-        {!observed && <label>Value type <select className="input" aria-label="Value type" value={valueType} disabled={saving} onChange={e => {
-          setValueType(e.target.value as ApplicationFactValueKind); setValue("");
-        }}>{APPLICATION_FACT_KINDS.map(kind => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}</select></label>}
-        <div ref={answerField}>{observed ? <PortalAnswerChoices observed={observed} value={value} disabled={saving} onChange={setValue} /> :
-        <label>Answer {valueType === "boolean" ? <select className="input" aria-label="Answer" required value={value} disabled={saving} onChange={e => setValue(e.target.value)}>
-          <option value="">Choose Yes or No</option><option value="true">Yes</option><option value="false">No</option>
-        </select> : valueType === "text" ? <textarea className="input" aria-label="Answer" required maxLength={1500} value={value}
-          disabled={saving} onChange={e => setValue(e.target.value)} /> :
-          <input className="input" aria-label="Answer" required type={valueType === "date" ? "date" : valueType === "option" ? "text" : "number"}
-            step={valueType === "integer" ? "1" : valueType === "decimal" ? "any" : undefined} maxLength={1500}
-            value={value} disabled={saving} onChange={e => setValue(e.target.value)} />}</label>}</div>
+        <TicketAnswerFields observed={observed} valueType={valueType} value={value} saving={saving} setValue={setValue}
+          answerField={answerField} shared={!!shared} onTypeChange={next => {
+            setEditor({ question, runId, valueType: next, value: "" }); setReuseGlobally(false);
+          }} />
         {observed && !runId && <p className="muted">Refresh the questions to locate the current AI Apply run.</p>}
-        {canApplyGlobally && editingDraft?.question !== question && <div style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
+        {canApplyGlobally && <div style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
           <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
             <input type="checkbox" aria-label="Reuse this answer for all candidates" checked={reuseGlobally}
-              disabled={saving || !!globalReuseBlock} onChange={e => setReuseGlobally(e.target.checked)} />
+              aria-describedby={reuseHelpId} disabled={saving} onChange={e => setReuseGlobally(e.target.checked)} />
             <span><strong>Reuse this answer for all candidates</strong><br />
-              <span className="muted">Only select this when the same answer is valid for every candidate. Otherwise it stays candidate-specific.</span></span>
+              <span id={reuseHelpId} className="muted">{reuseGuidance}</span></span>
           </label>
-          {globalReuseBlock && question && <p className="muted" role="note" style={{ margin: "8px 0 0 24px" }}>{globalReuseBlock}</p>}
         </div>}
         <div><button type="submit" className="btn-primary" disabled={saving || !value.trim() ||
           !canSaveAiApplyAnswerDraft(requiresCandidateConfirmation, candidateConfirmed) ||

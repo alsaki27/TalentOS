@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { STAFF_REVIEW_PREFIX } from "@/lib/globalApplicationAnswers";
 import { query, queryOne } from "@/server/db/neon";
 
 export type TicketContextNeed =
@@ -185,6 +186,7 @@ async function loadGlobalAnswers() {
   const rows = await query<{ id: string; question: string; valueKind: string; value: unknown; revision: number }>(
     `SELECT id::text AS id, question, value_kind AS "valueKind", answer_value AS value, revision
        FROM global_application_answers WHERE state = 'active'
+         AND source_ref NOT LIKE '${STAFF_REVIEW_PREFIX}%'
          AND question !~* '(password|passcode|one.?time code|verification code|secret|credential)'
        ORDER BY updated_at DESC, id LIMIT 300`);
   return rows.map(row => ({ ...row, question: cleanText(row.question, 400), value: cleanValue(row.value) }));
