@@ -4,6 +4,7 @@ import { BookOpen, Award, FileText, Edit3, Send, Link2, BarChart2, BookMarked, T
 import { ExecutiveAuditReportModal } from "@/components/audit/ExecutiveAuditReportModal";
 import { MockSessionForm, getScoreColor, type MockSessionData } from "@/components/candidates/MockSessionForm";
 import { TranscriptModal } from "@/components/candidates/TranscriptModal";
+import { loadTrainingStaff, TrainingStaffSelect, type TrainingStaffMember } from "./TrainingStaffSelect";
 
 interface AuditStudent {
   id: string;
@@ -45,7 +46,6 @@ const RATING_CONFIG: Record<string, { label: string; color: string }> = {
   bad: { label: "At Risk", color: "#dc2626" },
 };
 
-const EVALUATORS = ["Mayukh", "Kasshaf", "Faisal", "Saki", "Ferdous", "Piyas", "Shoumik Ahmed"];
 const CATEGORIES = [
   "General", "Mock Feedback", "Technical", "Soft Skills", "Attendance",
   "Onboarding", "Interview Experience", "Course Progression", "Behavior", "Background", "Situation",
@@ -89,7 +89,11 @@ export function TrainingAuditPanel({ candidateId }: { candidateId: string }) {
   const [savingEdit, setSavingEdit] = useState(false);
   const [existingDomains, setExistingDomains] = useState<string[]>([]);
 
-  const [logForm, setLogForm] = useState({ author: EVALUATORS[0], category: "General", date: new Date().toISOString().slice(0, 10), content: "" });
+  const [staff, setStaff] = useState<TrainingStaffMember[]>([]);
+  const [staffStatus, setStaffStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [staffReload, setStaffReload] = useState(0);
+  const [logForm, setLogForm] = useState({ memberId: "", category: "General", date: new Date().toISOString().slice(0, 10), content: "" });
+  const logEvaluator = staff.find((member) => member.id === logForm.memberId);
   const [savingNote, setSavingNote] = useState(false);
 
   const [showNewSession, setShowNewSession] = useState(false);
@@ -119,6 +123,19 @@ export function TrainingAuditPanel({ candidateId }: { candidateId: string }) {
   useEffect(() => {
     load();
   }, [candidateId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setStaffStatus("loading");
+    void loadTrainingStaff(controller.signal).then((members) => {
+      if (controller.signal.aborted) return;
+      setStaff(members);
+      setStaffStatus("ready");
+    }).catch(() => {
+      if (!controller.signal.aborted) setStaffStatus("error");
+    });
+    return () => controller.abort();
+  }, [candidateId, staffReload]);
 
   useEffect(() => {
     if (loading || !summary) return;
@@ -241,14 +258,14 @@ export function TrainingAuditPanel({ candidateId }: { candidateId: string }) {
 
   async function saveLog() {
     const trimmed = logForm.content.trim();
-    if (!trimmed) return;
+    if (!trimmed || !logEvaluator || savingNote) return;
     setSavingNote(true);
     setActionError(null);
     try {
       const res = await fetch(`/api/candidates/${candidateId}/student-audit/sticky-notes`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: trimmed, category: logForm.category, author: logForm.author, date: logForm.date }),
+        body: JSON.stringify({ content: trimmed, category: logForm.category, author: logEvaluator.name, date: logForm.date }),
       });
       if (res.ok) {
         setLogForm({ ...logForm, content: "" });
@@ -436,10 +453,20 @@ export function TrainingAuditPanel({ candidateId }: { candidateId: string }) {
         <h3 style={{ fontSize: 14, marginTop: 0, marginBottom: 12, color: "var(--primary)" }}>Add Candidate Observation Record</h3>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginBottom: 10 }}>
           <div>
-            <label style={{ fontSize: 12 }}>Evaluator</label>
-            <select className="input" value={logForm.author} onChange={(e) => setLogForm({ ...logForm, author: e.target.value })}>
-              {EVALUATORS.map((name) => <option key={name} value={name}>{name}</option>)}
-            </select>
+            <TrainingStaffSelect
+              label="Evaluator"
+              members={staff}
+              memberId={logForm.memberId}
+              onChange={(memberId) => setLogForm((form) => ({ ...form, memberId }))}
+            />
+            {staffStatus === "loading" && <p className="muted" role="status">Loading team members…</p>}
+            {staffStatus === "ready" && !staff.length && <p className="muted" role="status">No active team members found.</p>}
+            {staffStatus === "error" && (
+              <p role="status">
+                Could not load team members.{" "}
+                <button type="button" className="btn-compact btn-sm" onClick={() => setStaffReload((attempt) => attempt + 1)}>Retry</button>
+              </p>
+            )}
           </div>
           <div>
             <label style={{ fontSize: 12 }}>Category</label>
@@ -462,7 +489,7 @@ export function TrainingAuditPanel({ candidateId }: { candidateId: string }) {
             onKeyDown={(e) => { if (e.key === "Enter") saveLog(); }}
             style={{ flex: 1 }}
           />
-          <button className="btn-primary" onClick={saveLog} disabled={savingNote || !logForm.content.trim()} style={{ display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}>
+          <button className="btn-primary" onClick={saveLog} disabled={savingNote || !logEvaluator || !logForm.content.trim()} style={{ display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}>
             <Send size={14} /> {savingNote ? "Saving…" : "Save Log"}
           </button>
         </div>
@@ -505,6 +532,7 @@ export function TrainingAuditPanel({ candidateId }: { candidateId: string }) {
         {showNewSession && (
           <MockSessionForm
             candidateId={candidateId}
+            staff={staff}
             onCancel={() => setShowNewSession(false)}
             onSaved={() => { setShowNewSession(false); void load(); }}
           />
@@ -520,6 +548,7 @@ export function TrainingAuditPanel({ candidateId }: { candidateId: string }) {
                   <MockSessionForm
                     key={s.id}
                     candidateId={candidateId}
+                    staff={staff}
                     initial={s}
                     onCancel={() => setEditingSessionId(null)}
                     onSaved={() => { setEditingSessionId(null); void load(); }}

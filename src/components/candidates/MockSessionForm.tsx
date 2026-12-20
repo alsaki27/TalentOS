@@ -1,9 +1,8 @@
 "use client";
 import { useState } from "react";
 import { Send, Save, Trash2, BarChart2, FileText, Paperclip } from "lucide-react";
+import { TrainingStaffSelect, type TrainingStaffMember } from "./TrainingStaffSelect";
 
-// Ported verbatim from skarion-student-audit's src/data/initialData.js
-export const EVALUATORS = ["Mayukh", "Kasshaf", "Faisal", "Saki", "Ferdous", "Piyas", "Shoumik Ahmed"];
 export const MOCK_ROUND_TYPES = ["Behavioral", "Practical", "Technological", "Overall", "Other"];
 
 export function getScoreColor(score: number | null | undefined): string {
@@ -33,18 +32,21 @@ const MAX_PDF_BYTES = 15 * 1024 * 1024;
 
 export function MockSessionForm({
   candidateId,
+  staff,
   initial,
   onCancel,
   onSaved,
 }: {
   candidateId: string;
+  staff: TrainingStaffMember[];
   initial?: MockSessionData | null;
   onCancel: () => void;
   onSaved: () => void;
 }) {
   const isEdit = !!initial;
   const [date, setDate] = useState(initial?.session_date ?? new Date().toISOString().slice(0, 10));
-  const [evaluator, setEvaluator] = useState(initial?.created_by ?? EVALUATORS[0]);
+  const [evaluatorId, setEvaluatorId] = useState("");
+  const evaluator = staff.find((member) => member.id === evaluatorId);
   const [roundType, setRoundType] = useState(initial?.round_type ?? MOCK_ROUND_TYPES[0]);
   const [score, setScore] = useState(initial?.overall_score ?? 7.5);
   const [feedback, setFeedback] = useState(initial?.feedback_summary ?? "");
@@ -93,13 +95,13 @@ export function MockSessionForm({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!feedback.trim()) return;
+    if (!feedback.trim() || (!isEdit && !evaluator) || (evaluatorId && !evaluator)) return;
     setSaving(true);
     setError("");
     try {
       const payload = {
         session_date: date,
-        created_by: evaluator,
+        created_by: evaluator?.name,
         round_type: roundType,
         overall_score: score,
         feedback_summary: feedback.trim(),
@@ -156,10 +158,13 @@ export function MockSessionForm({
           <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <div>
-          <label style={{ fontSize: 12 }}>Interviewer / Evaluator</label>
-          <select className="input" value={evaluator} onChange={(e) => setEvaluator(e.target.value)}>
-            {EVALUATORS.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
+          <TrainingStaffSelect
+            label="Interviewer / Evaluator"
+            members={staff}
+            memberId={evaluatorId}
+            onChange={setEvaluatorId}
+            savedName={initial?.created_by}
+          />
         </div>
         <div>
           <label style={{ fontSize: 12 }}>Mock Round Type</label>
@@ -233,7 +238,7 @@ export function MockSessionForm({
 
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
         <button type="button" className="btn-compact" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn-primary" disabled={saving} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <button type="submit" className="btn-primary" disabled={saving || (!isEdit && !evaluator) || (!!evaluatorId && !evaluator)} style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {isEdit ? <Save size={14} /> : <Send size={14} />} {saving ? "Saving…" : isEdit ? "Save Changes" : "Save Mock Record"}
         </button>
       </div>
