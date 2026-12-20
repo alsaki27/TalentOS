@@ -1,3 +1,16 @@
+## Live AI Apply staff notifications (20 December 2026)
+
+When the AI queue is enabled, a person who can act on a ticket should find the right job directly from the alert. The existing queue projection remains the authority for attention. Neither receiving nor reading an alert changes application stage, approval, submission, or worker ownership.
+
+- **Delivery.** Active eligible Application team members and the active ticket owner each get one personal copy. The team copy takes precedence for someone who holds both roles. When neither exists, the configured `AI_APPLY_FALLBACK_MANAGER_ID` is used only if it still identifies an active eligible manager or admin. An invalid or absent backup does not broadcast the ticket. Needs attention remains available.
+- **Access.** Candidate profile → Profile Overview → Application team → Edit assignments changes recipients. Both insert and read recheck the current assignment. Removed staff lose team notices, including history. Independent ticket ownership still permits access to that ticket. New staff receive outstanding work during the next feed reconciliation.
+- **Actions.** The bottom-right panel holds the four latest unread AI Apply requests above the chat button. Open job goes to the run or exact application. Managers and the owner can open a question directly. A grunter can explicitly claim an unassigned question. Another owner’s question opens the job for inspection. The existing AE Assist claim path stays available.
+- **Completion.** The checkmark marks a personal copy as read. Once the queue no longer needs that action, the original alert is marked Solved on reconciliation, including previously read copies. Solved describes the alert only. A new blocker or next pending question can raise an unread alert for the same application. No completion button bypasses worker or review checks.
+- **Refresh.** A visible tab opens one authenticated server-sent event stream. The server samples the recipient’s database state about every two seconds, emits refresh signals without ticket contents, and periodically reconnects to refresh authentication. The browser rereads the access-controlled feed on these signals, on focus, and periodically for missed events or time-based stops. If streaming is unavailable, the visible client checks roughly every five seconds. Closed tabs do not receive operating system notifications.
+- **Operations.** No schema migration or worker upgrade is required. The server and web client must ship together. For a smoke test, use a test candidate with a blocked run, active manager and two separate grunters. Confirm the four-card cap, read isolation, role replacement, exact question link, second-claim rejection, and Solved history. Do not use a real submission to check these functions.
+
+The design and regression scenarios are in `openspec/changes/ai-apply-live-staff-alerts`. The PostgreSQL tests require disposable loopback PostgreSQL via `AI_APPLY_TICKET_TEST_DB` and an installed PGlite module via `AI_APPLY_PGLITE_PATH`. The desktop/mobile Playwright spec uses local staff fixtures with synthetic responses. No candidate or staff data belongs in the test fixtures.
+
 # AI Auto Apply context
 
 ## Staff reuse and previous portal questions (18 December 2026)

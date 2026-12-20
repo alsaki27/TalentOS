@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getNotifications } from "@/app/api/notifications/route";
-import { aiApplyAnswerHref } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
 import { approveAiTicketAnswer, getAiTicketQuestions, getAiTicketQuestionsForApplications } from "@/server/services/aiApplyTicketAnswers";
 import { getApprovedApplicationAnswers } from "@/server/services/candidateApplicationFactsService";
@@ -47,7 +47,12 @@ vi.mock("@/server/db/neon", () => ({
 }));
 vi.mock("@/server/services/aiApplyStaffRecovery", () => ({ afterAiAnswerApproval: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
-  getCurrentUserContext: async () => ({ profile: { user_id: db.viewer } }),
+  getCurrentUserContext: async () => {
+    const [profile] = (await db.client!.query("SELECT user_id,role FROM profiles WHERE user_id=$1 AND is_active",[db.viewer])).rows;
+    return profile ? {profile} : null;
+  },
+  requireCurrentUser: async () => ({context:{user:{id:db.viewer}},response:null}),
+  APPLICATION_WORKER_ROLES:["manager","admin","application_engineer"],
 }));
 
 const ae = "a0000000-0000-4000-8000-000000000001";
@@ -101,7 +106,7 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
       CREATE TABLE profiles(user_id uuid, display_name text, role text, role_variant text, is_active boolean);
       CREATE TABLE candidate_application_team(candidate_id uuid, user_id uuid, assignment_role text, assigned_at timestamptz);
       CREATE FUNCTION candidate_application_team_eligible(text,text,text) RETURNS boolean LANGUAGE sql
-        AS $$ SELECT $1='grunter' AND $2='application_engineer' AND $3='application_engineer_grunter' $$;
+        AS $$ SELECT ($1='manager' AND $2 IN ('admin','manager')) OR $1='grunter' AND $2='application_engineer' AND $3='application_engineer_grunter' $$;
       CREATE TABLE notifications(id uuid PRIMARY KEY, user_id text, type text, title text, body text, link text,
         entity_type text, entity_id uuid, created_at timestamptz, read_at timestamptz);
       CREATE TABLE candidates(id uuid, name text, email text, phone text, linkedin_url text, github_url text, portfolio_url text,
@@ -368,7 +373,7 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
       title: "Answer needed · Synthetic candidate · A#123", body: expect.stringContaining(question),
       link: aiApplyAnswerHref(candidate, ticket, question),
     }] });
-    expect(await feed(teammate)).toMatchObject({ total: 0 });
+    expect(await feed(teammate)).toMatchObject({ total: 1 });
     expect((await listAeAssist(ae, false)).answerTickets).toMatchObject([{ application_id: ticket, questions: [question] }]);
     expect((await listAeAssist(teammate, false)).answerTickets).toEqual([]);
     expect(await approve()).toEqual({ approved: true });
@@ -385,13 +390,13 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
     expect(await feed(ae)).toMatchObject({ total: 0 });
     expect(await feed(teammate)).toMatchObject({ total: 1, notifications: [{ body: expect.stringContaining(question) }] });
     await db.client!.exec(`UPDATE applications SET assigned_to_user_id='${ae}'`);
-    expect(await feed(teammate)).toMatchObject({ total: 0 });
+    expect(await feed(teammate)).toMatchObject({ total: 1 });
   });
 
-  it("does not send an alert if the AE changes while the answer is being checked", async () => {
+  it("keeps only the eligible team copy if the AE changes while checking answers", async () => {
     db.beforeWrite = `UPDATE applications SET assigned_to_user_id='${teammate}'`;
     await sync();
-    expect((await db.client!.query("SELECT * FROM notifications")).rows).toEqual([]);
+    expect((await db.client!.query("SELECT user_id FROM notifications")).rows).toEqual([{user_id:teammate}]);
     expect(await feed(teammate)).toMatchObject({ total: 1 });
   });
 
@@ -402,7 +407,7 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
     expect(await feed(teammate)).toMatchObject({ total: 1 });
   });
 
-  it("leaves unassigned questions claimable and hides the previous team link after assignment", async () => {
+  it("keeps the team informed when an unassigned question gets an owner", async () => {
     await db.client!.exec("UPDATE applications SET assigned_to_user_id=null");
     await sync();
     expect(await feed(teammate)).toMatchObject({ total: 1 });
@@ -410,7 +415,7 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
     expect(unassigned.assigned_to_user_id).toBeNull();
     expect(unassigned).not.toHaveProperty("questions");
     await db.client!.exec(`UPDATE applications SET assigned_to_user_id='${ae}'`);
-    expect(await feed(teammate)).toMatchObject({ total: 0 });
+    expect(await feed(teammate)).toMatchObject({ total: 1 });
     expect(await feed(ae)).toMatchObject({ total: 1 });
   });
 
@@ -420,7 +425,182 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
     await db.client!.exec(`UPDATE profiles SET is_active=true;
       UPDATE browser_worker_queue_jobs SET result='{"reason":"application_popup_blocked","missingQuestions":[]}'`);
     await sync();
-    expect(await feed(ae)).toMatchObject({ total: 0 });
+    expect(await feed(ae)).toMatchObject({ total: 1 });
     expect(await feed(teammate)).toMatchObject({ total: 1, notifications: [{ body: expect.stringContaining("safely close a popup") }] });
+  });
+
+  const manager = "a0000000-0000-4000-8000-000000000091";
+  const replacement = "a0000000-0000-4000-8000-000000000092";
+  async function addManager() {
+    await db.client!.query("INSERT INTO profiles VALUES ($1,'Manager','manager',null,true),($2,'Next','application_engineer','application_engineer_grunter',true)",[manager,replacement]);
+    await db.client!.query("INSERT INTO candidate_application_team VALUES ($1,$2,'manager',now())",[candidate,manager]);
+  }
+  it("shares one alert per person, independent reads, and one solved outcome", async () => {
+    await addManager();
+    await sync(); await sync();
+    for (const id of [manager, teammate, ae]) expect(await feed(id,true)).toMatchObject({total:1});
+    expect((await feed(replacement)).total).toBe(0);
+    await db.client!.query("UPDATE notifications SET read_at=now() WHERE user_id=$1",[manager]);
+    expect((await feed(manager)).notifications[0].type).toBe("warning");
+    expect((await feed(teammate,true)).total).toBe(1);
+    await approve();
+    for (const id of [manager, teammate, ae]) {
+      expect((await popups(id)).solved).toHaveLength(1);
+      expect((await feed(id,true)).total).toBe(0);
+      expect((await feed(id)).notifications[0].type).toBe("success");
+    }
+  });
+  it("catches up an owner without a team and completes the blocker even after a personal read",async()=>{
+    await db.client!.exec("DELETE FROM candidate_application_team; UPDATE browser_worker_queue_jobs SET status='parked',result='{}'");
+    expect((await feed(ae,true)).total).toBe(1);
+    await db.client!.exec("UPDATE notifications SET read_at=now(); UPDATE applications SET ae_applied_at=now()");
+    expect((await feed(ae)).notifications[0].type).toBe("success");
+    expect((await feed(teammate)).total).toBe(0);
+  });
+  it("replaces a grunter during an open issue and deduplicates a dual assignment",async()=>{
+    await addManager();
+    await sync();
+    await db.client!.query("UPDATE candidate_application_team SET user_id=$1,assigned_at=clock_timestamp() WHERE user_id=$2",[replacement,teammate]);
+    expect((await feed(teammate)).total).toBe(0);
+    expect((await feed(replacement,true)).total).toBe(1);
+    await db.client!.query("UPDATE applications SET assigned_to_user_id=$1",[replacement]);
+    await sync(); await sync();
+    expect((await feed(replacement,true)).total).toBe(1);
+    expect((await feed(ae)).total).toBe(0);
+  });
+
+  it("uses only the configured active fallback manager when nobody else can receive the ticket",async()=>{
+    await addManager();
+    await db.client!.exec("DELETE FROM candidate_application_team; UPDATE applications SET assigned_to_user_id=null");
+    vi.stubEnv("AI_APPLY_FALLBACK_MANAGER_ID", manager);
+    try {
+      await sync();
+      expect((await feed(manager,true)).total).toBe(1);
+      expect((await feed(replacement)).total).toBe(0);
+      await db.client!.query("UPDATE profiles SET is_active=false WHERE user_id=$1",[manager]);
+      expect((await feed(manager)).error).toBe("Authentication required");
+      await db.client!.query("UPDATE profiles SET is_active=true WHERE user_id=$1",[manager]);
+      await db.client!.query("UPDATE applications SET assigned_to_user_id=$1",[ae]);
+      expect((await feed(manager)).total).toBe(0);
+      expect((await feed(ae,true)).total).toBe(1);
+      await db.client!.exec("UPDATE applications SET assigned_to_user_id=null");
+      await db.client!.query("INSERT INTO candidate_application_team VALUES ($1,$2,'grunter',now())",[candidate,replacement]);
+      expect((await feed(manager)).total).toBe(0);
+      expect((await feed(replacement,true)).total).toBe(1);
+    } finally { vi.stubEnv("AI_APPLY_FALLBACK_MANAGER_ID",""); }
+  });
+
+  const popups = async (user:string) => {
+    db.viewer=user;
+    return (await getNotifications(new NextRequest("http://localhost/api/notifications?page=1&pageSize=10&unread=1&popup=1"))).json();
+  };
+  it("offers direct answers to a manager, the exact run to an observer, and a guarded claim to an unassigned grunter",async()=>{
+    await addManager();
+    await db.client!.exec("ALTER TABLE applications ADD COLUMN assigned_to text");
+    const href=aiApplyAnswerHref(candidate,ticket,question);
+    expect((await popups(manager)).popup[0]).toMatchObject({link:href});
+    expect((await popups(teammate)).popup[0].link).toBe(aiApplyRunHref(run));
+    await db.client!.exec("UPDATE applications SET assigned_to_user_id=NULL");
+    const notice=(await popups(teammate)).popup[0];
+    expect(notice).toMatchObject({link:href,claimTicket:ticket});
+    const {POST}=await import("@/app/api/ae-assist/answer-tickets/[id]/claim/route");
+    const request=()=>POST(new Request("http://localhost/api/ae-assist/answer-tickets/"+ticket+"/claim",{
+      method:"POST",headers:{origin:"http://localhost","x-notification-id":notice.id}}),{params:{id:ticket}});
+    await db.client!.query("UPDATE candidate_application_team SET user_id=$1 WHERE user_id=$2",[replacement,teammate]);
+    expect((await request()).status).toBe(409);
+    const next=(await popups(replacement)).popup[0];
+    notice.id=next.id;
+    expect((await request()).status).toBe(200);
+    expect((await request()).status).toBe(409);
+    expect((await popups(replacement)).popup[0].claimTicket).toBeFalsy();
+    expect((await popups(replacement)).popup[0].link).toBe(href);
+  });
+  it("selects the newest four per recipient independently of other unread messages",async()=>{
+    await db.client!.exec(`UPDATE browser_worker_queue_jobs SET status='parked',result='{}';
+      INSERT INTO applications(id,candidate_id,job_id,app_number,ae_stage)
+      SELECT gen_random_uuid(),candidate_id,job_id,n,'ready_for_application' FROM applications CROSS JOIN generate_series(1,5) n;
+      INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,queue_lane,status,result,created_at,completed_at)
+      SELECT gen_random_uuid(),id,candidate_id,job_id,'ai_apply','parked','{}',now()-interval '1 hour',now()-app_number*interval '1 second' FROM applications WHERE app_number<10;
+      INSERT INTO notifications(id,user_id,title,type,created_at) SELECT gen_random_uuid(),'${teammate}','Ordinary','info',now() FROM generate_series(1,15)`);
+    const result=await popups(teammate);
+    expect(result.total).toBe(21);
+    expect(result.popup.map((item:{title:string})=>item.title.split("#").at(-1))).toEqual(["1","2","3","4"]);
+    await db.client!.query("UPDATE notifications SET read_at=now() WHERE id=$1",[result.popup[0].id]);
+    expect((await popups(teammate)).popup.map((item:{title:string})=>item.title.split("#").at(-1))).toEqual(["2","3","4","5"]);
+  });
+
+  it("changes the private live revision on a team move, a read, an owner move, and completion",async()=>{
+    const { aiNoticeRevision }=await import("@/server/services/aiApplyStaffNotifications");
+    await addManager(); await sync();
+    const watch=()=>aiNoticeRevision(teammate);
+    const initial=await watch();
+    expect(initial).toBeTruthy();
+    expect(await watch()).toBe(initial);
+    await db.client!.query("UPDATE notifications SET read_at=now() WHERE user_id=$1",[teammate]);
+    const readRevision=await watch();
+    expect(readRevision).not.toBe(initial);
+    await db.client!.exec("UPDATE applications SET assigned_to_user_id=null");
+    const moved=await watch();
+    expect(moved).not.toBe(readRevision);
+    await db.client!.exec("UPDATE applications SET ae_applied_at=now()");
+    const finished=await watch();
+    expect(finished).not.toBe(moved);
+    const incoming=await aiNoticeRevision(replacement);
+    await db.client!.query("UPDATE candidate_application_team SET user_id=$1 WHERE user_id=$2",[replacement,teammate]);
+    expect(await watch()).not.toBe(finished);
+    expect(await aiNoticeRevision(replacement)).not.toBe(incoming);
+  });
+
+  it("streams only refresh signals to incoming and outgoing staff while the feed swaps access",async()=>{
+    await addManager();
+    const {GET}=await import("@/app/api/notifications/stream/route");
+    async function connect(user:string){
+      db.viewer=user;
+      const response=await GET(new Request("http://localhost/api/notifications/stream"));
+      expect(response.headers.get("Content-Type")).toContain("text/event-stream");
+      return response.body!.getReader();
+    }
+    await sync();
+    const old=await connect(teammate), next=await connect(replacement);
+    const signal=async(reader:typeof old)=>{
+      const chunk=new TextDecoder().decode((await reader.read()).value);
+      expect(chunk).toBe("retry: 1500\ndata: refresh\n\n");
+    };
+    try {
+      await Promise.all([signal(old),signal(next)]);
+      await db.client!.query("UPDATE candidate_application_team SET user_id=$1,assigned_at=clock_timestamp() WHERE user_id=$2",[replacement,teammate]);
+      await Promise.all([signal(old),signal(next)]);
+      expect((await popups(teammate)).popup).toEqual([]);
+      expect((await popups(replacement)).popup).toHaveLength(1);
+    } finally { await old.cancel(); await next.cancel(); }
+  },20000);
+
+  it("hands open work to a replacement manager without exposing completed history",async()=>{
+    await addManager();
+    await db.client!.query("UPDATE profiles SET role='manager',role_variant=NULL WHERE user_id=$1",[replacement]);
+    const original=(await popups(manager)).popup[0];
+    await db.client!.query("UPDATE candidate_application_team SET user_id=$1,assigned_at=clock_timestamp() WHERE user_id=$2",[replacement,manager]);
+    expect((await feed(manager)).total).toBe(0);
+    const incoming=(await popups(replacement)).popup;
+    expect(incoming).toHaveLength(1);
+    expect(incoming[0].link).toBe(original.link);
+    expect(incoming[0].id).not.toBe(original.id);
+    await approve();
+    expect((await popups(replacement)).solved).toHaveLength(1);
+    await db.client!.query("UPDATE candidate_application_team SET user_id=$1,assigned_at=clock_timestamp() WHERE user_id=$2",[manager,replacement]);
+    expect((await feed(replacement)).total).toBe(0);
+    expect((await feed(manager)).total).toBe(0);
+  });
+
+  it("backfills a missing copy and preserves a teammate's personal read across retries",async()=>{
+    await addManager();
+    await sync();
+    await db.client!.query("DELETE FROM notifications WHERE user_id=$1",[manager]);
+    await db.client!.query("UPDATE notifications SET read_at=now() WHERE user_id=$1",[teammate]);
+    expect((await popups(manager)).popup).toHaveLength(1);
+    await sync(); await sync();
+    expect((await feed(manager,true)).total).toBe(1);
+    expect((await feed(teammate,true)).total).toBe(0);
+    expect((await feed(teammate)).notifications[0].type).toBe("warning");
   });
 });

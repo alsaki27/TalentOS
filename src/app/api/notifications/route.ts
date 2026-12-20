@@ -2,10 +2,11 @@
 // GET  -> legacy dashboard stats (no params) OR notification list (with pagination)
 // POST -> create a notification (internal use)
 
+import { aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUserContext, requireCurrentUser, CANDIDATE_JOB_REVIEW_ROLES } from "@/lib/auth";
 import { query, queryOne } from "@/server/db/neon";
-import { AI_NOTICE_PREFIX, aiNoticeVisibleSql, aiNoticeMembership, deliverAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
+import { AI_NOTICE_PREFIX, backupManagerId, aiNoticeVisibleSql, aiNoticeMembership, deliverAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
 
 export const dynamic = "force-dynamic";
 
@@ -104,13 +105,14 @@ export async function GET(req: NextRequest) {
   const assignedNotice = candidates.length ? ` OR (${aiNoticeVisibleSql})` : "";
   const conditions: string[] = ["user_id = $1",
     `(entity_type IS NULL OR left(entity_type,length($2::text))<>$2${assignedNotice})`];
-  const values: any[] = [userId, AI_NOTICE_PREFIX];
-  let paramIdx = 3;
+  const values: unknown[] = candidates.length ? [userId, AI_NOTICE_PREFIX, backupManagerId()] : [userId, AI_NOTICE_PREFIX];
+  let paramIdx = values.length + 1;
 
   if (type) {
     conditions.push(`type = $${paramIdx++}`);
     values.push(type);
   }
+  const visible = conditions.join(" AND ");
   if (unreadOnly) {
     conditions.push("read_at IS NULL");
   }
@@ -122,17 +124,45 @@ export async function GET(req: NextRequest) {
   );
 
   const offset = (pageNum - 1) * pageSize;
-  const notifications = await query(
-    `SELECT * FROM notifications WHERE ${where} ORDER BY created_at DESC OFFSET $${paramIdx++} LIMIT $${paramIdx++}`,
-    [...values, offset, pageSize]
-  );
-
+  const wantsPopup = candidates.length > 0 && unreadOnly && !type && pageNum === 1 && url.searchParams.get("popup") === "1";
+  // Rank AI alerts separately. Ten newer non-AI messages must not bury urgent work.
+  // Both lists share the same checks, including the current assignment epoch.
+  const ordered = "ORDER BY created_at DESC, id DESC";
+  const base = `SELECT * FROM notifications WHERE ${where}`;
+  const flat = `(SELECT false AS popup_row,* FROM (${base} ${ordered} OFFSET $${paramIdx} LIMIT $${paramIdx+1}) inbox)
+    ${wantsPopup ? `UNION ALL (SELECT true AS popup_row,* FROM (${base}
+      AND left(entity_type,length($2::text))=$2 AND type='warning' ${ordered} LIMIT 4) attention)
+      UNION ALL (SELECT NULL::boolean AS popup_row,* FROM notifications WHERE ${visible}
+        AND left(entity_type,length($2::text))=$2 AND type='success' ${ordered} LIMIT 2)` : ""}`;
+  type Row = { popup_row:boolean | null; link:string | null; question_ticket?:string; assigned?:string | null; question_run?:string };
+  const role = context.profile.role;
+  const canManage = ["admin","manager"].includes(role);
+  const projected = !candidates.length || canManage ? flat : `SELECT n.*,a.id AS question_ticket,
+    a.assigned_to_user_id AS assigned, q.id AS question_run
+    FROM (${flat}) n
+    LEFT JOIN applications a ON left(n.entity_type,length($2::text))=$2 AND n.type='warning'
+      AND a.id::text=split_part(split_part(n.link,'aiApplyTicket=',2),'#',1)
+      AND a.candidate_id::text=split_part(n.entity_type,':',2)
+    LEFT JOIN LATERAL (SELECT id FROM browser_worker_queue_jobs q WHERE q.application_id=a.id AND q.queue_lane='ai_apply'
+      AND n.entity_id=md5(concat_ws('|',q.id::text,q.result->>'reason'))::uuid LIMIT 1) q ON true`;
+  const rows = await query<Row>(`SELECT * FROM (${projected}) result ${ordered}`, [...values, offset, pageSize]);
+  function items(popup: boolean | null) {
+    return rows.filter(n => n.popup_row === popup).map(({popup_row,question_ticket,assigned,question_run,...n}) => {
+      if (!question_ticket || assigned === userId) return n;
+      if (!assigned && question_run && role === "application_engineer") {
+        return {...n,claimTicket:question_ticket};
+      }
+      // Observers can inspect the job without being sent to a forbidden answer editor.
+      return {...n,link:question_run ? aiApplyRunHref(question_run) : `/application-queue?applicationId=${question_ticket}`};
+    });
+  }
   return NextResponse.json({
-    notifications: notifications ?? [],
+    notifications: items(false),
+    ...(url.searchParams.get("popup") === "1" ? {popup:items(true),solved:items(null)} : {}),
     total: countRow?.total ?? 0,
     page: pageNum,
     pageSize,
-  });
+  },{headers:{"Cache-Control":"private, no-store"}});
 }
 
 export async function POST(req: NextRequest) {

@@ -103,7 +103,7 @@ export async function getAiTicketQuestions(applicationId: string, assignedTo?: s
 }
 
 /** Return current answer-needed questions for many applications with bounded batch DB reads. */
-export async function getAiTicketQuestionsForApplications(applicationIds: readonly string[], assignedTo?: string) {
+export async function getAiTicketQuestionsForApplications(applicationIds: readonly string[], assignedTo?: string, options?: { questionsOnly?: boolean }) {
   const ids = [...new Set(applicationIds.filter(id => typeof id === "string" && id.trim()))];
   if (!ids.length) return new Map<string, AiTicketQuestionsResult>();
   // Recheck ownership here in case a ticket moved between the desk list and the question read.
@@ -140,6 +140,7 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
       ...(choices.length ? { missingQuestionChoices: choices } : {}),
     });
 
+    if (options?.questionsOnly) continue;
     const now = Date.now();
     // Check conflicts and unreviewed aliases across the entire candidate
     // record before limiting the approved answer set sent to the matcher.

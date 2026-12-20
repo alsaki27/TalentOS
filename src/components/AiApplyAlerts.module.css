@@ -1,0 +1,37 @@
+.box {
+  position: fixed;
+  z-index: 38;
+  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  right: clamp(12px, 2vw, 24px);
+  width: min(378px, calc(100vw - 24px));
+  max-height: calc(100dvh - 178px - env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 12px 44px rgba(0,0,0,.2);
+}
+.header,.row { display:flex; align-items:center; gap:8px; }
+.header { padding:10px 12px 10px 16px; background:var(--surface-raised); }
+.header > svg { color:var(--accent); }
+.header strong { font-size:14px; }
+.status { margin-left:auto; font-size:11px; font-weight:600; border-radius:20px; padding:3px 8px; color:var(--ink); background:rgba(var(--warn-rgb),.17); }
+.icon { display:grid; place-items:center; flex-shrink:0; border:none; background:transparent; color:var(--ink-soft); cursor:pointer; height:28px; width:28px; border-radius:8px; }
+.icon:hover,.icon:focus-visible { background:var(--accent-soft); color:var(--ink); }
+.list { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+.card { padding:8px 12px 11px 16px; border-top:1px solid var(--border); background:var(--surface); }
+.card strong,.card p { overflow-wrap:anywhere; }
+.card p { color:var(--ink-soft); font-size:12px; line-height:1.45; margin:1px 0 8px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.row { justify-content:space-between; }
+.row time { font-size:11px; color:var(--ink-soft); }
+.action { display:inline-flex; align-items:center; gap:4px; border-radius:6px; border:1px solid var(--border); font-size:12px; font-weight:600; color:var(--ink); padding:4px 8px; cursor:pointer; background:var(--accent-soft); }
+.action:hover,.action:focus-visible { border-color:var(--accent); }
+.footer { text-align:center; display:block; padding:10px; color:var(--ink); font-size:12px; font-weight:600; border-top:1px solid var(--border); }
+.footer:hover { text-decoration: underline; }
+@media (max-height: 440px) {
+  .box { bottom:12px; right:90px; width:min(360px,calc(100vw - 104px)); max-height:calc(100dvh - 86px); }
+}
