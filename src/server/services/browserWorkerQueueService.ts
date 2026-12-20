@@ -17,7 +17,7 @@ import { PUBLIC_PREPARATION } from "@/lib/publicPosting";
 import { verifiedFormRoute } from "./verifiedFormRoute";
 import { accountVaultKey, reservedAccountHost, reviewedAccountWorkerSql, reviewedLabWorkerSql,
   reviewedLinkedInEmployers, validAccountRoute } from "./reviewedLinkedInEmployers";
-import { readTenantCredential, saveTenantCredential, recordTenantCredentialOutcome,
+import { readTenantCredential, saveTenantCredential, recordTenantCredentialOutcome, registrationContact,
   type TenantCredentialScope } from "./reviewedTenantCredentials";
 import { publicPreparationEnabled, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
   LINKEDIN_ORIGIN, pinnedJobUrlSql, type BrowserSubmissionPolicy } from "./browserWorkerEmployerPolicy";
@@ -1096,6 +1096,11 @@ export async function getBrowserWorkerCredential(request: Request, requestId: un
     if (tenant) {
       const result = await readTenantCredential(tenant);
       if (!result) throw new BrowserWorkerQueueError(409, "Employer credential does not match the approved account");
+      if (result.credential === null && result.accountState === null &&
+          request.method === "GET" && request.headers.get("x-talentos-registration-contact") === "profile-v1") {
+        const contact = await registrationContact(tenant);
+        if (contact) return { ...result, registrationContact: contact };
+      }
       return result;
     }
     const account = await queryOne<{ state: string }>(

@@ -1,5 +1,7 @@
 ## Reviewed employer account routes on Lab 1 (20 December 2026)
 
+An opted-in reviewed account lookup may include the active candidate’s full name, phone and country for a new registration. The response is bound to that candidate and application. The worker checks for conflicts and keeps these details separate from application approvals. A stored account, other worker, changed ticket or missing permission receives no registration contact.
+
 The LinkedIn handoff can carry a separate `employerAccountRoute` only for a reviewed draft. The sole approved account route is Bunge’s SuccessFactors tenant for requisition 47732. The worker must verify the employer, tenant and requisition before using the account route. Standard account routes require the same HTTPS origin as the reviewed employer page. None are enabled. The LinkedIn posting and preparation policy stay pinned.
 
 Every credential operation rechecks the active lease, Lab 1 registration and controls, ticket and profile pin, approved login email and Pause. Tenant credentials use encrypted versions under a reserved internal key. No credential is looked up by shared host or copied to the legacy store. The worker must stop for consent, human verification and final review. This grant excludes account recovery and application submission.

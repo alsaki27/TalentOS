@@ -12,6 +12,24 @@ function identity(s: TenantCredentialScope) {
   return [s.candidateId, s.key, s.applicationId, s.workerId, s.requestId, s.email];
 }
 
+// Optional registration-only input. Do not turn profile fields into approved
+// application answers, or expose them in the LinkedIn posting's facts.
+export async function registrationContact(s: TenantCredentialScope) {
+  const row = await queryOne<{full_name: string | null; phone: string | null; country: string | null}>(
+    `SELECT c.name AS full_name, c.phone, c.country FROM candidates c
+     WHERE c.id=$1::uuid AND c.status='active'
+       AND $2::text IN (lower(btrim(c.account_email)),lower(btrim(c.email)))`,
+    [s.candidateId,s.email]);
+  if (!row || typeof row.full_name !== "string" || typeof row.phone !== "string" || typeof row.country !== "string" ||
+      /[\p{Cc}\p{Cf}]/u.test(row.full_name + row.phone + row.country)) return;
+  const fullName = row.full_name.normalize("NFC").trim().replace(/\s+/g," ");
+  const phone = row.phone.trim(), country = row.country.trim().toUpperCase();
+  if (!/^[\p{L}][\p{L}\p{M} .'’\-]{0,149}$/u.test(fullName) ||
+      !/^\+?[\d ().-]{7,32}$/.test(phone) || !/^\d{7,15}$/.test(phone.replace(/\D/g, "")) ||
+      !/^[A-Z]{2}$/.test(country)) return;
+  return {candidateId:s.candidateId, applicationId:s.applicationId, fullName, phone, country};
+}
+
 const binding = `candidate_id=$1::uuid AND portal_origin=$2 AND application_id=$3::uuid
   AND created_by_worker_id=$4::uuid AND login_email=$6 AND source='worker_signup'`;
 const eventColumns = "(version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)";

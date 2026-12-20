@@ -38,7 +38,7 @@ describe.skipIf(!localPostgres)("reviewed employer credentials on in-memory Post
   beforeAll(async () => {
     const { PGlite } = createRequire(import.meta.url)(localPostgres!);
     db = new PGlite();
-    await db.exec(`CREATE TABLE candidates(id uuid PRIMARY KEY, status text, email text, account_email text);
+    await db.exec(`CREATE TABLE candidates(id uuid PRIMARY KEY, status text, email text, account_email text, name text, phone text, country text);
       CREATE TABLE profiles(user_id uuid PRIMARY KEY);
       CREATE TABLE applications(id uuid PRIMARY KEY);
       CREATE TABLE browser_worker_queue_workers(id uuid PRIMARY KEY, label text, credential_hash text, revoked_at timestamptz,
@@ -80,7 +80,7 @@ describe.skipIf(!localPostgres)("reviewed employer credentials on in-memory Post
     fake.paused = false;
     fake.changeEmailOnRead = false;
     await db.exec("TRUNCATE candidates,applications,browser_worker_queue_workers,browser_worker_queue_jobs,browser_handoff_tickets CASCADE");
-    await db.query("INSERT INTO candidates VALUES($1,'active','other@example.test',$2)", [candidate, loginEmail]);
+    await db.query("INSERT INTO candidates VALUES($1,'active','other@example.test',$2,'Test Example','202-555-0143','US')", [candidate, loginEmail]);
     await db.query("INSERT INTO applications VALUES($1)", [app]);
     await db.query(`INSERT INTO browser_worker_queue_workers VALUES
       ($1,$2,$3,NULL,'{}',ARRAY[$4::uuid],ARRAY[$5],ARRAY[]::text[])`, [worker, label, sha(bearer), candidate, origin]);
@@ -101,6 +101,24 @@ describe.skipIf(!localPostgres)("reviewed employer credentials on in-memory Post
     }
     await db.query("UPDATE browser_worker_queue_jobs SET job_url=$1,browser_policy=NULL", ["https://other.example.org/job"]);
     await expect(get("https://other.example.org")).rejects.toMatchObject({ status: 403 });
+  });
+  it("provides only the approved registration contact to an opted-in new account on this lease", async () => {
+    const registration = new Request(request);
+    registration.headers.set("x-talentos-registration-contact","profile-v1");
+    const contact = () => getBrowserWorkerCredential(registration,requestId,portalOrigin);
+    expect(await get()).not.toHaveProperty("registrationContact");
+    await db.query("INSERT INTO candidates VALUES($1,'active','other@example.test',$2,'Someone Else','202-555-0123','CA')",
+      [randomUUID(),loginEmail]);
+    expect(await contact()).toEqual({credential:null,accountState:null,registrationContact:{
+      candidateId:candidate,applicationId:app,fullName:"Test Example",phone:"202-555-0143",country:"US",
+    }});
+    await db.query("UPDATE candidates SET country='unknown' WHERE id=$1",[candidate]);
+    expect(await contact()).not.toHaveProperty("registrationContact");
+    await db.query("UPDATE candidates SET country='US' WHERE id=$1",[candidate]);
+    await save();
+    expect(await contact()).not.toHaveProperty("registrationContact");
+    fake.paused=true;
+    await expect(contact()).rejects.toMatchObject({status:403});
   });
   it("stores only an encrypted tenant version and confirms only the previously captured secret", async () => {
     expect(await get()).toEqual({ credential: null, accountState: null });
