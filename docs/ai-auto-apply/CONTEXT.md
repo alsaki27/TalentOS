@@ -1,3 +1,7 @@
+## Temporary Lab 1 signup verification
+
+LAB_SIGNUP_VERIFICATION defaults off. A time-limited grant binds an application, candidate, job and Workday tenant. The broker checks the active lease, unique Lab 1 registration and pending signup from that worker request. One email verification is permitted. Password resets, other sites, extra tickets and application submission receive no additional permissions. Human verification still stops automation. Remove the grant or let it expire to end access.
+
 ## Reviewed LinkedIn employer links on Lab 1 (20 December 2026)
 
 `AI_APPLY_LINKEDIN_EMPLOYER_HANDOFF=lab1-reviewed-v1` allows one uniquely named, authenticated Lab 1 PC to receive an optional employer destination on a LinkedIn preparation lease. The four reviewed entries bind the application, candidate, job, registered profile version and canonical posting URL. Three specify one exact employer page each. The remaining entry permits inspection only. A compatible worker must independently verify the posting, employer, exact destination and application form before entering approved facts or attaching the ticket PDF. The grant never permits another hop or final submission.
