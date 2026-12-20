@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { NotificationDestination, notificationHref } from "@/components/NotificationDestination";
+import { useEffect, useRef, useState } from "react";
+import { SolvedBadge, solvedSubject } from "@/components/SolvedBadge";
+import { NoticeAction } from "@/components/NoticeAction";
+import { FEED_CHANGE, isAttention, isSolved, refreshNotices, type StaffNotice } from "@/components/useNotificationFeed";
 import {
   Bell,
+  MailOpen,
   Check,
   Info,
   AlertTriangle,
@@ -15,18 +18,6 @@ import {
   ChevronRight,
   Trash2,
 } from "lucide-react";
-
-interface Notification {
-  id: string;
-  type: string;
-  title: string;
-  body: string | null;
-  link: string | null;
-  entity_type: string | null;
-  entity_id: string | null;
-  read_at: string | null;
-  created_at: string;
-}
 
 const typeIcons: Record<string, React.ReactNode> = {
   info: <Info className="w-4 h-4 text-ink-soft" />,
@@ -47,14 +38,17 @@ const typeBadge: Record<string, string> = {
 const PAGE_SIZE = 20;
 
 export default function NotificationsPage() {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [notifications, setNotifications] = useState<StaffNotice[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "unread" | "mention" | "system">("all");
 
-  async function load(pageNum: number) {
-    setLoading(true);
+  const requestId = useRef(0);
+  const dismissed = useRef(new Map<string,string>());
+  async function load(pageNum: number, silent = false) {
+    const request = ++requestId.current;
+    if (!silent) setLoading(true);
     try {
       const params = new URLSearchParams({
         page: String(pageNum),
@@ -66,20 +60,35 @@ export default function NotificationsPage() {
       const res = await fetch(`/api/notifications?${params}`, { cache: "no-store" });
       if (!res.ok) throw new Error("Failed to load");
       const data = await res.json();
-      setNotifications(data.notifications ?? []);
+      if (request !== requestId.current) return;
+      const rows: StaffNotice[] = data.notifications ?? [];
+      setNotifications(rows.filter(n => !n.read_at || dismissed.current.get(n.id) !== n.type));
       setTotal(data.total ?? 0);
       setPage(pageNum);
     } catch {
+      if (request !== requestId.current) return;
       setNotifications([]);
       setTotal(0);
     } finally {
-      setLoading(false);
+      if (request === requestId.current) setLoading(false);
     }
   }
 
   useEffect(() => {
     load(1);
   }, [filter]);
+
+  useEffect(() => {
+    const update = () => { if (!document.hidden) void load(page,true); };
+    window.addEventListener(FEED_CHANGE,update);
+    window.addEventListener("focus",update);
+    document.addEventListener("visibilitychange",update);
+    return () => {
+      window.removeEventListener(FEED_CHANGE,update);
+      window.removeEventListener("focus",update);
+      document.removeEventListener("visibilitychange",update);
+    };
+  },[filter,page]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -91,6 +100,7 @@ export default function NotificationsPage() {
         keepalive: true,
       });
       if (res.ok) {
+        refreshNotices();
         setNotifications((prev) =>
           prev.map((n) => (n.id === id ? { ...n, read_at: new Date().toISOString() } : n))
         );
@@ -107,6 +117,7 @@ export default function NotificationsPage() {
         cache: "no-store",
       });
       if (res.ok) {
+        refreshNotices();
         setNotifications((prev) => prev.map((n) => ({ ...n, read_at: new Date().toISOString() })));
       }
     } catch {
@@ -121,6 +132,9 @@ export default function NotificationsPage() {
         cache: "no-store",
       });
       if (res.ok) {
+        refreshNotices();
+        const item = notifications.find(n => n.id === id);
+        if (item) dismissed.current.set(id,item.type);
         setNotifications((prev) => prev.filter((n) => n.id !== id));
         setTotal((t) => Math.max(0, t - 1));
       }
@@ -138,7 +152,7 @@ export default function NotificationsPage() {
         </div>
         <div className="action-group">
           <button className="btn flex items-center gap-2" onClick={markAllRead}>
-            <Check className="w-4 h-4" />
+            <MailOpen size={16} aria-hidden="true" />
             Mark all as read
           </button>
         </div>
@@ -177,22 +191,22 @@ export default function NotificationsPage() {
                 i !== notifications.length - 1 ? "border-b border-border" : ""
               } ${!n.read_at ? "bg-accent-soft/20" : ""}`}
             >
-              <div className="mt-0.5 shrink-0">{typeIcons[n.type] || typeIcons.info}</div>
+              {!isSolved(n) && <div className="mt-0.5 shrink-0">{typeIcons[n.type] || typeIcons.info}</div>}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className={typeBadge[n.type] || typeBadge.info}>{n.type}</span>
+                  {isSolved(n) ? <SolvedBadge /> : <span className={typeBadge[n.type] || typeBadge.info}>{isAttention(n) ? "Needs attention" : n.type}</span>}
                   {!n.read_at && <span className="badge badge-priority-urgent">New</span>}
                 </div>
                 <p className="text-sm font-medium text-ink mt-1">
-                  {n.entity_id || n.link ? (
-                    <NotificationDestination href={notificationHref(n)} className="row-link" onClick={() => { if (!n.read_at) void markRead(n.id); }}>
-                      {n.title}
-                    </NotificationDestination>
+                  {!isSolved(n) && (n.entity_id || n.link) ? (
+                    <NoticeAction notice={n} className="row-link" onClick={() => { if (!n.read_at) void markRead(n.id); }}>
+                      {n.claimTicket ? "Claim & answer · " : ""}{n.title}
+                    </NoticeAction>
                   ) : (
-                    n.title
+                    isSolved(n) ? solvedSubject(n.title) : n.title
                   )}
                 </p>
-                {n.body && <p className="text-sm text-ink-soft mt-1">{n.body}</p>}
+                {n.body && <p className="text-sm text-ink-soft mt-1">{isSolved(n) ? n.body.split(" — ")[0] + " · No further action needed for this alert." : n.body}</p>}
                 <p className="text-[11px] text-ink-soft mt-1">
                   {new Date(n.created_at).toLocaleString()}
                 </p>
@@ -204,7 +218,7 @@ export default function NotificationsPage() {
                     onClick={() => markRead(n.id)}
                     title="Mark as read"
                   >
-                    <Check className="w-3.5 h-3.5" />
+                    <MailOpen size={16} aria-hidden="true" />
                   </button>
                 )}
                 <button

@@ -8,6 +8,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import ThemeToggle from "../components/ThemeToggle";
+import AiApplyAlerts from "../components/AiApplyAlerts";
+import { useNotificationFeed } from "../components/useNotificationFeed";
 import NotificationBell from "../components/NotificationBell";
 import { CANDIDATE_JOB_REVIEW_ROLES } from "@/lib/auth-edge";
 
@@ -85,6 +87,8 @@ function UserIcon() {
 
 export default function NavBar({ aiApplyEnabled }: { aiApplyEnabled: boolean }) {
   const pathname = usePathname();
+  const showStaff = !pathname?.startsWith("/portal") && pathname !== "/login";
+  const feed = useNotificationFeed(showStaff,aiApplyEnabled);
   const [me, setMe] = useState<MeResponse | null>(null);
   const [notifications, setNotifications] = useState<Notifications | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -239,7 +243,7 @@ export default function NavBar({ aiApplyEnabled }: { aiApplyEnabled: boolean }) 
               <UserIcon /><span className="nav-user-name">{firstName}</span>
             </Link>
           )}
-          <NotificationBell />
+          <NotificationBell feed={feed} />
           <div className="nav-user-separator" />
           <button onClick={logout} className="nav-signout">
             <SignOutIcon /><span>Sign out</span>
@@ -248,7 +252,7 @@ export default function NavBar({ aiApplyEnabled }: { aiApplyEnabled: boolean }) 
 
         {/* ── Mobile: bell + hamburger only (hidden on desktop via CSS) ─────── */}
         <div className="nav-mobile-right">
-          <NotificationBell />
+          <NotificationBell feed={feed} />
           <button
             className={`nav-burger${mobileOpen ? " is-open" : ""}`}
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
@@ -324,6 +328,7 @@ export default function NavBar({ aiApplyEnabled }: { aiApplyEnabled: boolean }) 
 
         </div>
       )}
+      {!mobileOpen && <AiApplyAlerts feed={feed} />}
     </>
   );
 }

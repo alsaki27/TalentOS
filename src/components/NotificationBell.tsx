@@ -2,20 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { NotificationDestination, notificationHref } from "./NotificationDestination";
+import { SolvedBadge, solvedSubject } from "./SolvedBadge";
+import { NoticeAction } from "./NoticeAction";
+import type { useNotificationFeed } from "./useNotificationFeed";
 import { Bell, Check, Info, AlertTriangle, AlertCircle, AtSign, X } from "lucide-react";
-
-interface Notification {
-  id: string;
-  type: string;
-  title: string;
-  body: string | null;
-  link: string | null;
-  entity_type: string | null;
-  entity_id: string | null;
-  read_at: string | null;
-  created_at: string;
-}
 
 const typeIcons: Record<string, React.ReactNode> = {
   info: <Info className="w-4 h-4 text-ink-soft" />,
@@ -27,47 +17,10 @@ const typeIcons: Record<string, React.ReactNode> = {
   email_reply_overdue: <AlertCircle className="w-4 h-4 text-danger" />,
 };
 
-export default function NotificationBell() {
-  const [open, setOpen] = useState(false);
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [loading, setLoading] = useState(false);
+export default function NotificationBell({feed}:{feed:ReturnType<typeof useNotificationFeed>}) {
+  const [open,setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
-  const fetchingRef = useRef(false);
-
-  async function loadNotifications() {
-    if (fetchingRef.current) return;
-    fetchingRef.current = true;
-    try {
-      const res = await fetch("/api/notifications?page=1&pageSize=10&unread=1", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      const list: Notification[] = data.notifications ?? [];
-      setNotifications(list);
-      setUnreadCount(data.total ?? 0);
-    } catch {
-      // ignore polling errors
-    } finally {
-      fetchingRef.current = false;
-    }
-  }
-
-  useEffect(() => {
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === "visible" && panelRef.current?.getClientRects().length) {
-        void loadNotifications();
-      }
-    };
-    refreshWhenVisible();
-    const interval = setInterval(refreshWhenVisible, 10000);
-    window.addEventListener("focus", refreshWhenVisible);
-    document.addEventListener("visibilitychange", refreshWhenVisible);
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener("focus", refreshWhenVisible);
-      document.removeEventListener("visibilitychange", refreshWhenVisible);
-    };
-  }, []);
+  const {notifications,total:unreadCount,loading,load:loadNotifications} = feed;
 
   useEffect(() => {
     function onClickOutside(e: MouseEvent) {
@@ -81,41 +34,10 @@ export default function NotificationBell() {
     }
   }, [open]);
 
-  async function markAllRead() {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/notifications/mark-all-read", {
-        method: "POST",
-        cache: "no-store",
-      });
-      if (res.ok) {
-        setNotifications((prev) => prev.map((n) => ({ ...n, read_at: new Date().toISOString() })));
-        setUnreadCount(0);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function dismissOne(id: string) {
-    try {
-      const res = await fetch(`/api/notifications/${id}/read`, {
-        method: "POST",
-        cache: "no-store",
-      });
-      if (res.ok) {
-        setNotifications((prev) => prev.filter((n) => n.id !== id));
-        setUnreadCount((c) => Math.max(0, c - 1));
-      }
-    } catch {
-      // ignore
-    }
-  }
-
   return (
     <div className="relative" ref={panelRef}>
       <button
-        className="relative flex items-center justify-center w-11 h-11 rounded-md border border-transparent hover:border-border hover:bg-bg transition-colors"
+        className="notif-trigger relative flex items-center justify-center w-11 h-11 p-0 rounded-md border border-transparent hover:border-border hover:bg-bg transition-colors"
         onClick={() => { if (!open) void loadNotifications(); setOpen(!open); }}
         aria-label="Notifications"
         aria-expanded={open}
@@ -136,7 +58,7 @@ export default function NotificationBell() {
               {unreadCount > 0 && (
                 <button
                   className="text-xs font-medium text-accent hover:underline"
-                  onClick={markAllRead}
+                  onClick={()=>void feed.mark()}
                   disabled={loading}
                 >
                   Mark all read
@@ -153,32 +75,21 @@ export default function NotificationBell() {
             ) : (
               notifications.map((n) => (
                 <div key={n.id} className="flex items-start border-b border-border last:border-b-0 hover:bg-bg">
-                  <NotificationDestination
-                    href={notificationHref(n)}
-                    className="flex-1 min-w-0 flex items-start gap-3 pl-4 pr-2 py-3"
-                    onClick={() => {
-                      setOpen(false);
-                      if (!n.read_at) {
-                        void fetch(`/api/notifications/${n.id}/read`, {
-                          method: "POST",
-                          cache: "no-store",
-                          keepalive: true,
-                        });
-                      }
-                    }}
-                  >
+                  <NoticeAction notice={n} className="flex-1 min-w-0 flex items-start text-left gap-3 pl-4 pr-2 py-3"
+                    onClick={() => { setOpen(false); void feed.mark(n.id); }}>
                     <div className="mt-0.5 shrink-0">{typeIcons[n.type] || typeIcons.info}</div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-ink truncate">{n.title}</p>
+                      {n.claimTicket && <span className="text-xs text-accent">Claim &amp; answer</span>}
                       {n.body && <p className="text-xs text-ink-soft mt-0.5 line-clamp-2">{n.body}</p>}
                       <p className="text-[11px] text-ink-soft mt-1">
                         {new Date(n.created_at).toLocaleString()}
                       </p>
                     </div>
-                  </NotificationDestination>
+                  </NoticeAction>
                   <button
                     className="mt-3 mr-3 p-1 rounded hover:bg-border text-ink-soft"
-                    onClick={() => dismissOne(n.id)}
+                    onClick={() => void feed.mark(n.id)}
                     aria-label={`Dismiss ${n.title}`}
                     title="Dismiss"
                   >
@@ -189,6 +100,12 @@ export default function NotificationBell() {
             )}
           </div>
 
+          {feed.solved.length>0 && <section aria-label="Solved AI Apply alerts" className="border-t border-border px-4 py-2">
+            {feed.solved.slice(0,2).map(n=><div key={n.id} className="flex gap-2 items-center py-1 text-xs">
+              <SolvedBadge />
+              <span className="truncate" title={n.title}>{solvedSubject(n.title)}</span>
+            </div>)}
+          </section>}
           <div className="px-4 py-2 border-t border-border text-center">
             <Link
               href="/notifications"

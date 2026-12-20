@@ -233,7 +233,7 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true");
     try {
       await db.client!.query(`ALTER TABLE browser_worker_queue_jobs ADD COLUMN worker_id uuid,ADD COLUMN requested_by uuid,ADD COLUMN pickup_after timestamptz,
-        ADD COLUMN started_at timestamptz,ADD COLUMN lease_expires_at timestamptz,ADD COLUMN attempt integer;
+        ADD COLUMN started_at timestamptz,ADD COLUMN lease_expires_at timestamptz,ADD COLUMN attempt integer,ADD COLUMN idempotency_key text;
         ALTER TABLE browser_worker_queue_routing_events ADD COLUMN idempotency_key text NOT NULL DEFAULT '';
         CREATE TEMP TABLE browser_worker_submission_attempts(request_id uuid,application_id uuid,id uuid,status text,provider text,
           expires_at timestamptz,observed_reason text,observed_at timestamptz,confirmed_at timestamptz,external_reference text,

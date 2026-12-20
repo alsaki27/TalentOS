@@ -24,7 +24,7 @@ test("staff notifications open the specified ticket, question and run on desktop
     id: String(index + 1), type: "warning", title, body: job.title, created_at: "2026-01-01T12:00:00Z",
     read_at: null, link: index === 2 ? runHref : href(title),
   }));
-  const ticket = { id: application, app_number: 42, status: "assigned", priority: "normal", ae_stage: "ready_for_application",
+  const ticket = { id: application, app_number: 42, status: "assigned", priority: "normal", ae_stage: "ready_for_application", effective_application_stage: "ready_for_application",
     review_status: "approved", candidates: { id: candidate, name: "Fixture Candidate" }, jobs: job,
     ai_apply: { requestId: run, status: "needs_human", reason: "chrome_connection_required", attempt: 1, missingQuestions: [], workerLabel: "Lab PC" } };
   const exactRequests: string[] = [];
@@ -57,6 +57,7 @@ test("staff notifications open the specified ticket, question and run on desktop
     if (pathname === `/api/candidates/${candidate}`) result = {
       ...ticket.candidates, status: "active", resumes: [], applications: [ticket], skills: [],
     };
+    if (pathname.endsWith("/account-review")) result = {portal:null,observations:[],reviews:[]};
     if (pathname.endsWith("/application-team")) result = { members: [], options: [], version: "" };
     if (pathname.endsWith("/application-facts")) result = { facts: [], missingQuestions: [] };
     if (pathname.endsWith("/ai-apply-answer")) {
@@ -88,9 +89,9 @@ test("staff notifications open the specified ticket, question and run on desktop
   await expect(page.getByLabel("Answer", { exact: true })).toBeFocused();
   await page.getByLabel("Answer", { exact: true }).fill("5");
   await page.getByRole("button", { name: "Save and approve" }).click();
-  await expect(page.getByText(/Answer approved for this candidate/)).toBeVisible();
+  await expect(page.getByText(/Answer learned for this candidate/)).toBeVisible();
   await expect(page.getByRole("status").filter({hasText:"worker queue automatically"})).toBeVisible();
-  expect(approvals).toEqual([{ question: second, valueType: "text", answer: "5" }]);
+  expect(approvals).toEqual([{ question: second, valueType: "text", answer: "5", applyGlobally: false }]);
   await page.goto("/notifications");
   await page.getByRole("link", { name: second, exact: true }).click();
   await expect(page.getByText(/linked question is no longer awaiting an answer/i)).toBeVisible();
@@ -122,4 +123,113 @@ test("staff notifications open the specified ticket, question and run on desktop
   await expect(dialog.getByRole("link", {name:"View current activity"})).toHaveAttribute("href",aiApplyRunHref(nextRun));
   await expect(confirm).toHaveCount(0);
   expect(handoffs).toEqual([{action:"sign_in_completed"}]);
+});
+
+test("live manager and grunter popups follow reassignment, claim and shared resolution", async ({browser,baseURL}) => {
+  test.skip(!baseURL || !["localhost","127.0.0.1"].includes(new URL(baseURL).hostname) ||
+    !process.env.TEST_ADMIN_EMAIL || !process.env.TEST_ADMIN_PASSWORD,"Requires local test staff.");
+  test.setTimeout(180_000);
+  const app="f5bf0721-6132-4205-8ff5-314ed5e6c997", candidate="a7ee7171-6b97-47f0-b51e-42e45905ffff";
+  const link=aiApplyAnswerHref(candidate,app,"Can you travel?");
+  let assigned=1, solved=false, claimed=false;
+  const sessions=await Promise.all([0,1,2].map(async index=>{
+    const context=await browser.newContext({baseURL,viewport:index===2?{width:390,height:844}:{width:1280,height:840}});
+    const page=await context.newPage();
+    await page.request.post("/api/signin",{data:{email:process.env.TEST_ADMIN_EMAIL,password:process.env.TEST_ADMIN_PASSWORD}});
+    await page.addInitScript(()=>{
+      class LocalSignal extends EventTarget {
+        onmessage: ((event:Event)=>void)|null=null;
+        signal=()=>{const msg=new MessageEvent("message",{data:"refresh"}); this.onmessage?.(msg);this.dispatchEvent(msg);};
+        constructor(){super();window.addEventListener("test-signal",this.signal);}
+        close(){window.removeEventListener("test-signal",this.signal);}
+      }
+      Object.defineProperty(window,"EventSource",{value:LocalSignal});
+    });
+    const seen=new Set<string>();
+    await page.route("**/api/**",async route=>{
+      const req=route.request(),{pathname,searchParams}=new URL(req.url());
+      const staff={profile:{role:index?"application_engineer":"manager",user_id:"fixture-"+index,display_name:"Staff"}};
+      let json:unknown=[];
+      if(pathname==="/api/bootstrap")json=staff;
+      if(pathname.endsWith("/read"))seen.add(pathname.split("/").at(-2)!);
+      if(pathname==="/api/notifications"){
+        const rows=(index===0||index===assigned)?Array.from({length:5},(_,i)=>({
+          id:"alert-"+i,title:"Example candidate · A#"+(901-i),body:"Drafter — Can you travel?",
+          link:i===0?link:"/application-queue?applicationId="+app,entity_type:"ai_apply_attention:fixture",
+          type:solved?"success":"warning",read_at:solved||seen.has("alert-"+i)?"2026-01-01":null,
+          claimTicket:index && i===0 && !claimed?app:undefined, created_at:"2026-01-01T01:00:00Z"
+        })):[];
+        const unread=rows.filter(n=>!n.read_at);
+        const result=searchParams.has("unread")?unread:rows;
+        json=searchParams.has("page")?{notifications:result,total:result.length,popup:unread.slice(0,4),solved:solved?rows.slice(0,2):[]}:
+          {queue:{overdue:0,pendingReview:0,urgent:0},followUps:{due:0}};
+      }
+      if(pathname==="/api/ae-assist/answer-tickets/"+app+"/claim"){
+        expect(req.headers()["x-notification-id"]).toBe("alert-0"); claimed=true; json={applicationId:app};
+      }
+      if(pathname==="/api/candidates/"+candidate) json={id:candidate,name:"Example candidate",status:"active",applications:[
+        {id:app,app_number:901,jobs:{title:"Drafter"}}],resumes:[],skills:[]};
+      if(pathname.endsWith("/application-facts"))json={facts:[],missingQuestions:[]};
+      if(pathname.endsWith("/application-team"))json={members:[],options:[],version:""};
+      if(pathname.endsWith("/ai-apply-answer"))json={candidateId:candidate,questions:["Can you travel?"]};
+      await route.fulfill({json});
+    });
+    await page.goto("/notifications");
+    return page;
+  }));
+  const [manager,former,next]=sessions;
+  const popup=(page:typeof manager)=>page.getByRole("complementary",{name:"AI Apply attention"});
+  const update=()=>Promise.all(sessions.map(page=>page.evaluate(()=>window.dispatchEvent(new Event("test-signal")))));
+  try {
+    for(const page of [manager,former])await expect(popup(page).getByRole("article")).toHaveCount(4);
+    await expect(popup(next)).toHaveCount(0);
+    await expect(popup(manager).getByRole("link",{name:"Open question"})).toHaveAttribute("href",link);
+    await popup(manager).getByRole("button",{name:/Mark .*901 as read/}).click();
+    await expect(popup(manager)).toContainText("A#897");
+    await expect(popup(former)).toContainText("A#901");
+    assigned=2;await update();
+    await expect(popup(former)).toHaveCount(0);
+    await expect(former.getByText(/A#901/)).toHaveCount(0);
+    await expect(popup(next).getByRole("article")).toHaveCount(4);
+    for(const page of [manager,next]) {
+      expect(await page.locator("nav").first().evaluate(nav=>nav.scrollWidth-nav.clientWidth)).toBeLessThanOrEqual(1);
+      const navIcons=page.locator("nav .notif-trigger:visible, nav .nav-burger:visible");
+      await expect(navIcons).toHaveCount(page===next ? 2 : 1);
+      for (const button of [...await navIcons.all(), ...await popup(page).getByRole("button").all()]) {
+        expect(await button.evaluate(btn=>{
+          const svg=btn.querySelector("svg");
+          if (!svg || btn.textContent?.trim()) return true;
+          const rect=btn.getBoundingClientRect(), icon=svg.getBoundingClientRect();
+          return icon.width>=15 && icon.height>=15 && Math.abs(rect.x+rect.width/2-icon.x-icon.width/2)<1.5 &&
+            Math.abs(rect.y+rect.height/2-icon.y-icon.height/2)<1.5;
+        })).toBe(true);
+      }
+    }
+    const bounds=await popup(next).boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(390);
+    expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(844);
+    await popup(next).getByRole("button",{name:"Claim & answer"}).click();
+    await expect(next.getByLabel("Answer",{exact:true})).toBeFocused();
+    expect(claimed).toBe(true);
+    solved=true;await update();
+    for (const page of [manager,next]) {
+      const confirmation=popup(page).getByRole("status",{name:"Resolved AI Apply alerts"});
+      await expect(confirmation).toBeVisible();
+      await expect(confirmation.getByText("Solved",{exact:true})).toBeVisible();
+      await expect(popup(page).getByRole("article")).toHaveCount(0);
+      const aligned=await confirmation.evaluate(box=>{
+        const rect=box.getBoundingClientRect(), badge=box.querySelector("span")!.getBoundingClientRect();
+        const icon=box.querySelector("svg")!.getBoundingClientRect();
+        return Math.abs(rect.left+rect.width/2-badge.left-badge.width/2)<1.5 &&
+          Math.abs(badge.top+badge.height/2-icon.top-icon.height/2)<1.5;
+      });
+      expect(aligned).toBe(true);
+    }
+    await expect(manager.getByRole("main").getByText("Solved",{exact:true})).toHaveCount(5);
+    await expect(manager.getByRole("link",{name:/A#901/})).toHaveCount(0);
+    await expect(popup(next)).toHaveCount(0,{timeout:12000});
+    await manager.getByRole("button",{name:"Notifications",exact:true}).click();
+    await expect(manager.getByRole("region",{name:"Solved AI Apply alerts"}).getByText("Solved",{exact:true})).toHaveCount(2);
+  }finally{await Promise.all(sessions.map(page=>page.context().close()));}
 });
