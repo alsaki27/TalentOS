@@ -269,6 +269,14 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
       const aligned=await confirmation.evaluate(box=>{
         const rect=box.getBoundingClientRect(), badge=box.querySelector("span")!.getBoundingClientRect();
         const icon=box.querySelector("svg")!.getBoundingClientRect();
+        const circle=box.closest("button")?.getBoundingClientRect();
+        if (circle) {
+          // The compact status stacks its check above the centered Solved text.
+          return Math.abs(circle.left+circle.width/2-icon.left-icon.width/2)<1.5 &&
+            Math.abs(circle.left+circle.width/2-badge.left-badge.width/2)<1.5 &&
+            Math.abs(circle.top+circle.height/2-badge.top-badge.height/2)<1.5 &&
+            icon.bottom < badge.bottom;
+        }
         return Math.abs(rect.left+rect.width/2-badge.left-badge.width/2)<1.5 &&
           Math.abs(badge.top+badge.height/2-icon.top-icon.height/2)<1.5;
       });
