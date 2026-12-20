@@ -325,13 +325,17 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   const atsScope = atsOrigins ? (employerEnabled
     ? `(site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($${params.push(atsOrigins)}::text[]))`
     : "FALSE") : null;
+  const workerAvailability = routesEnabled
+    ? "AND w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'"
+    : pendingOnly && employerEnabled
+      ? "AND (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' OR w.last_seen_at>now()-interval '5 minutes')"
+      : "";
   const decision = (forRecovery = false) => `WITH candidate_workers AS MATERIALIZED (
       SELECT w.id FROM applications a JOIN browser_worker_queue_workers w ON
         w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
       JOIN jobs j ON j.id=a.job_id ${routeJoin} ${siteJoin}
       WHERE a.id = $1 AND ${ticketEnrollment} AND ($4::uuid IS NULL OR w.id = $4)
-        ${routesEnabled ? "AND w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'" : ""}
-        ${pendingOnly && employerEnabled && !routesEnabled ? "AND (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' OR w.last_seen_at>now()-interval '5 minutes')" : ""}
+        ${workerAvailability}
         ${employerEnabled ? `AND (site.policy IS NULL OR
           (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins)) OR
           (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(w.browser_submission_origins)))` : ""}
@@ -566,7 +570,7 @@ export async function dispatchReviewedAiTicket(applicationId: string, atsOrigins
   const pending = await queryOne<{ requested_by: string; key: string }>(
     `SELECT requested_by, application_id::text || ':' || extract(epoch from created_at)::text AS key
        FROM browser_worker_queue_handoffs WHERE application_id=$1 AND reason='review_handoff_pending'`, [applicationId]);
-  if (pending) return routeAiApplyTicket(applicationId, pending.requested_by, pending.key, null, true,
+  if (pending) return await routeAiApplyTicket(applicationId, pending.requested_by, pending.key, null, true,
     undefined, undefined, undefined, "system", atsOrigins);
 }
 
