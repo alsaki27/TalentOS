@@ -63,7 +63,7 @@ describe.skipIf(!localUrl)("C0.3 real controls and queue (loopback PostgreSQL)",
       CREATE TABLE target_jobs(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid);`);
     for (const migration of ["145_browser_worker_queue", "152_ai_apply_queue_routing", "153_browser_worker_submission_attempts",
       "154_browser_worker_working_hours", "155_browser_worker_employer_receipts", "165_ae_live_browser_handoff",
-      "167_ats_preparation_worker_origins", "170_parked_browser_handoffs", "182_automation_controls"]) {
+      "167_ats_preparation_worker_origins", "170_parked_browser_handoffs", "182_automation_controls", "200_worker_ai_apply_concurrency"]) {
       await db.client.query(await readFile(`sql/neon_fixes/${migration}.sql`, "utf8"));
     }
     await db.client.query("INSERT INTO profiles(user_id,display_name,role) VALUES($1,'Control fixture staff','manager')", [actor]);

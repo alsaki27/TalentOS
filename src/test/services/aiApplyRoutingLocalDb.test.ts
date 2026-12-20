@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import { join } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -129,6 +131,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await db.client.query(await readFile("sql/neon_fixes/189_job_platform_registry.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/191_job_application_routes.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/192_application_route_queue_binding.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/200_worker_ai_apply_concurrency.sql", "utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -972,11 +975,12 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   });
 
   async function resetFixture(reason = "unsupported_open_control", terminal = true, jobUrl = "https://www.linkedin.com/jobs/view/12345/", ats = false,
-    existing?: { owner: string; pc: string; workerKey: string }) {
+    existing?: { owner: string; pc: string; workerKey: string }, assignedWorker?: { id: string; key: string }) {
     const client = db.client!;
-    const owner = existing?.owner ?? randomUUID(), posting = randomUUID(), ticket = randomUUID(), pc = existing?.pc ?? randomUUID();
+    const owner = existing?.owner ?? randomUUID(), posting = randomUUID(), ticket = randomUUID();
     const version = randomUUID(), exportId = randomUUID(), lane = randomUUID();
-    const workerKey = existing?.workerKey ?? "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+    const workerId = existing?.pc ?? assignedWorker?.id ?? randomUUID();
+    const workerKey = existing?.workerKey ?? assignedWorker?.key ?? "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
     if (!existing) await client.query("INSERT INTO candidates VALUES($1,'active','applying','Reset candidate')", [owner]);
     await client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Reset employer','Engineer',$2,null,true)", [posting,jobUrl]);
     await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
@@ -986,12 +990,15 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await client.query("INSERT INTO target_jobs VALUES($1,$2,$3)", [lane,owner,posting]);
     await client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')", [version,owner,ticket,posting,lane]);
     await client.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'reset.pdf',now(),now())", [exportId,ticket,version,"c".repeat(64)]);
-    if (!existing) await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
+    if (!existing && !assignedWorker) await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
         advertised_candidate_ids,browser_submission_origins,ats_preparation_origins)
       VALUES($1,'Reset PC',$2,$3,ARRAY[$4::uuid],$5::text[],$6::text[])`,
-    [pc,createHash("sha256").update(workerKey).digest("hex"),actor,owner,
+    [workerId,createHash("sha256").update(workerKey).digest("hex"),actor,owner,
       ats ? [] : [new URL(jobUrl).origin],ats ? [new URL(jobUrl).origin] : []]);
-    const first = await routeAiApplyTicket(ticket,actor,"reset-fixture:"+ticket);
+    if (assignedWorker) await client.query(`UPDATE browser_worker_queue_workers SET
+      advertised_candidate_ids=ARRAY(SELECT DISTINCT candidate_id FROM unnest(advertised_candidate_ids || ARRAY[$2::uuid]) AS candidates(candidate_id) ORDER BY candidate_id)
+      WHERE id=$1`,[assignedWorker.id,owner]);
+    const first = await routeAiApplyTicket(ticket,actor,"reset-fixture:"+ticket,workerId);
     expect(first.status).toBe("queued");
     const finish = async () => {
       await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,completed_at=clock_timestamp(),
@@ -1004,7 +1011,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       return {runId:details.requestId ?? details.routingEventId ?? null, createdAt:details.createdAt};
     };
     const oldRun = async () => (await client.query("SELECT to_jsonb(q) AS row FROM browser_worker_queue_jobs q WHERE id=$1", [first.requestId])).rows[0].row;
-    return {owner,posting,ticket,pc,version,exportId,lane,workerKey,run:first.requestId!,expected,oldRun,finish};
+    return {owner,posting,ticket,pc:workerId,version,exportId,lane,workerKey,run:first.requestId!,expected,oldRun,finish};
   }
 
   async function pollResetPool(workerKey: string, owner: string, origin = "https://www.linkedin.com", profileVersion = "reset-pool-profile", ats = false) {
@@ -1018,6 +1025,78 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     expect({status:response.status,error:body.error}).toEqual({status:200,error:undefined});
     return body as NonNullable<Awaited<ReturnType<typeof claimBrowserQueueJob>>>;
   }
+
+  it("allows bounded AI Apply leases for distinct candidate profiles and never leases one profile twice", async () => {
+    const first = await resetFixture("unsupported_open_control", false);
+    const second = await resetFixture("unsupported_open_control", false, undefined, false, undefined,
+      { id: first.pc, key: first.workerKey });
+    await resetFixture("unsupported_open_control", false, undefined, false,
+      { owner: second.owner, pc: first.pc, workerKey: first.workerKey });
+    const profiles = [first.owner, second.owner].map(candidateId => ({ candidateId, profileRef: candidateId, profileVersion: "concurrency-fixture" }));
+    const request = () => new Request("http://127.0.0.1/claims", { headers: { Authorization: `Bearer ${first.workerKey}` } });
+    const input = { profiles, maxConcurrentJobs: 3, browserSubmissionOrigins: ["https://www.linkedin.com"] };
+    await expect(claimBrowserQueueJob(request(), { ...input, maxConcurrentJobs: 6 })).rejects.toMatchObject({ status: 400 });
+    await updateBrowserWorkerAvailability(request(), { ...input, timeZone: "UTC", acceptingClaims: true, nextOpenAt: null });
+    // Busy profiles stay registered but cannot be picked until their browser is free.
+    await expect(claimBrowserQueueJob(request(), { ...input,
+      profiles: profiles.map(profile => ({ ...profile, busy: true })) })).resolves.toBeNull();
+    expect((await db.client!.query("SELECT advertised_candidate_ids FROM browser_worker_queue_workers WHERE id=$1", [first.pc])).rows[0]
+      .advertised_candidate_ids).toEqual([first.owner, second.owner].sort());
+    const competingClient = new Client({ connectionString: url });
+    const [one, two] = await (async () => {
+      await competingClient.connect();
+      await competingClient.query(`SET search_path=${schema}`);
+      try { return await Promise.all([
+        connectionContext.run(db.client!, () => claimBrowserQueueJob(request(), input)),
+        connectionContext.run(competingClient, () => claimBrowserQueueJob(request(), input)),
+      ]); } finally { await competingClient.end(); }
+    })();
+    const three = await claimBrowserQueueJob(request(), input);
+
+    expect(one?.manifest.candidateId).toBeTruthy();
+    expect(two?.manifest.candidateId).toBeTruthy();
+    expect(two?.manifest.candidateId).not.toBe(one?.manifest.candidateId);
+    expect(three).toBeNull();
+    expect((await db.client!.query("SELECT max_ai_apply_concurrent_jobs FROM browser_worker_queue_workers WHERE id=$1", [first.pc])).rows[0])
+      .toEqual({ max_ai_apply_concurrent_jobs: 3 });
+
+    const third = await resetFixture("unsupported_open_control", false, undefined, false, undefined,
+      { id: first.pc, key: first.workerKey });
+    const all = [...profiles, { candidateId: third.owner, profileRef: third.owner, profileVersion: "concurrency-fixture" }];
+    await expect(claimBrowserQueueJob(request(), { ...input, profiles: all, maxConcurrentJobs: 2 })).resolves.toBeNull();
+    const next = await claimBrowserQueueJob(request(), { ...input, profiles: all });
+    expect(next?.manifest.candidateId).toBe(third.owner);
+  });
+
+  it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT)("keeps worker and API bindings aligned across two active candidates", async () => {
+    const requireWorker = createRequire(join(process.env.AI_APPLY_WORKER_TEST_ROOT!, "package.json"));
+    const { createDedicatedBrowserWorker } = requireWorker("./dist/applications/dedicated-browser-worker");
+    const a = await resetFixture("unsupported_open_control", false);
+    const b = await resetFixture("unsupported_open_control", false, undefined, false, undefined, { id: a.pc, key: a.workerKey });
+    const roster = [a, b].map(({ owner }) => ({ candidateId: owner, profileRef: owner, profileVersion: "test-integrated" }));
+    // No network transport. Only the local claim route may receive a request.
+    const transport: typeof fetch = async (url, init) => {
+      const request = new Request(url, init);
+      expect(new URL(request.url).pathname).toBe("/api/browser-worker/v3/claims");
+      return claimQueueRoute(request);
+    };
+    const workerClient = createDedicatedBrowserWorker("linkedin", {
+      TALENTOS_DEDICATED_BASE_URL: "https://talent.skarion.com",
+      TALENTOS_DEDICATED_WORKER_KEY: a.workerKey, TALENTOS_AI_APPLY_MAX_CONCURRENT_JOBS: "2",
+      TALENTOS_BROWSER_SUBMIT_ORIGINS: JSON.stringify(["https://www.linkedin.com"]),
+    }, { fetch: transport });
+    // Force B to be picked first even though A was queued first. Then swap availability.
+    const second = await workerClient.claim([{ ...roster[0], busy: true }, roster[1]]);
+    const first = await workerClient.claim([roster[0], { ...roster[1], busy: true }]);
+    expect(second).toMatchObject({ requestId: b.run, job: { candidateId: b.owner, applicationId: b.ticket } });
+    expect(first).toMatchObject({ requestId: a.run, job: { candidateId: a.owner, applicationId: a.ticket } });
+    const rows = await db.client!.query(
+      "SELECT candidate_id,application_id,export_id FROM browser_worker_queue_jobs WHERE worker_id=$1 AND status='leased'", [a.pc]);
+    expect(rows.rows).toHaveLength(2);
+    expect(rows.rows).toEqual(expect.arrayContaining([a, b].map(f => ({
+      candidate_id: f.owner, application_id: f.ticket, export_id: f.exportId,
+    }))));
+  });
 
   it("routes a LinkedIn source through a verified Workday destination and refuses a changed route during the lease", async () => {
     const client = db.client!;
@@ -1097,7 +1176,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         [fixture.pc])).rows[0]).toMatchObject({ application_route_support: true, ats_preparation_origins: [destinationOrigin] });
       expect(await withQueueLease(new Request("http://127.0.0.1/facts", { headers: {
         Authorization: `Bearer ${fixture.workerKey}`, "x-browser-worker-lease": claim!.leaseToken,
-      } }), routed.requestId, job => ({ url: job.job_url, route: job.application_route_id })))
+      } }), routed.requestId, async job => ({ url: job.job_url, route: job.application_route_id })))
         .toEqual({ url: destinationUrl, route: route.rows[0].id });
 
       await client.query(`UPDATE job_application_routes SET route_version=route_version+1,destination_status='stale' WHERE id=$1`, [route.rows[0].id]);

@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ queryOne: vi.fn(), paused: vi.fn() }));
-vi.mock("@/server/db/neon", () => ({ queryOne: mocks.queryOne, query: vi.fn() }));
+vi.mock("@/server/db/neon", () => ({ queryOne: mocks.queryOne, query: vi.fn(),
+  sql: () => ({
+    query: (text: string) => text,
+    transaction: async ([lock, claim]: string[]) => {
+      expect(lock).toContain("UPDATE browser_worker_queue_workers");
+      return [[], [await mocks.queryOne(claim)]];
+    },
+  }),
+}));
 vi.mock("@/server/services/automationControls", () => ({
   refreshAutomationSnapshot: vi.fn(), isAiApplyPaused: mocks.paused, isAutomationEffectiveCached: () => true,
 }));

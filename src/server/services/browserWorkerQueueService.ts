@@ -375,21 +375,32 @@ export function leaseHash(request: Request) {
 }
 
 function registeredProfiles(input: unknown) {
-  const { profiles } = queueObject(input, ["profiles", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
+  const { profiles } = queueObject(input, ["profiles", "maxConcurrentJobs", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
   if (!Array.isArray(profiles) || profiles.length === 0 || profiles.length > 100) {
     throw new BrowserWorkerQueueError(400, "Supply between 1 and 100 registered candidate profiles");
   }
   const seen = new Set<string>();
   return profiles.map(entry => {
-    const body = queueObject(entry, ["candidateId", "profileRef", "profileVersion"]);
+    const body = queueObject(entry, ["candidateId", "profileRef", "profileVersion", "busy"]);
+    if (body.busy !== undefined && typeof body.busy !== "boolean") throw new BrowserWorkerQueueError(400, "Invalid profile availability");
     const candidateId = queueUuid(body.candidateId, "candidate ID");
     const { profileRef, profileVersion } = body;
     if (profileRef !== candidateId || typeof profileVersion !== "string" || !REFERENCE.test(profileVersion) || seen.has(candidateId)) {
       throw new BrowserWorkerQueueError(400, "Invalid or duplicate candidate profile");
     }
     seen.add(candidateId);
-    return { candidateId, profileVersion };
+    return { candidateId, profileVersion, busy: body.busy === true };
   });
+}
+
+function requestedWorkerConcurrency(input: unknown): number | null {
+  const value = input && typeof input === "object" && !Array.isArray(input)
+    ? (input as Record<string, unknown>).maxConcurrentJobs : undefined;
+  if (value === undefined) return null;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 5) {
+    throw new BrowserWorkerQueueError(400, "Worker concurrency must be an integer from 1 to 5");
+  }
+  return value;
 }
 
 // Presence is independent of pickup. In particular a check-in while paused must
@@ -417,8 +428,9 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
   if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
   const credential = workerHash(request);
   await refreshAutomationSnapshot();
+  const maxConcurrentJobs = requestedWorkerConcurrency(input);
   const { profiles, timeZone, acceptingClaims, nextOpenAt } = queueObject(input,
-    ["profiles", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
+    ["profiles", "maxConcurrentJobs", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
   portalPlaybookSupport(input);
   const candidateIds = registeredProfiles({ profiles }).map(profile => profile.candidateId).sort();
   const origins = registeredBrowserOrigins(input);
@@ -439,8 +451,11 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
       opens % 60_000 !== 0 || opens <= now - 60_000 || opens > now + 15 * 86_400_000)) {
     throw new BrowserWorkerQueueError(400, "Invalid next opening time");
   }
-  const updateValues: unknown[] = [credential,candidateIds,timeZone,nextOpenAt,
-    ...(browserEnabled ? [origins] : []), ...(atsEnabled ? [atsOrigins] : [])];
+  const updateValues: unknown[] = [credential,candidateIds,timeZone,nextOpenAt,maxConcurrentJobs];
+  const browserOriginsClause = browserEnabled
+    ? (updateValues.push(origins), `,browser_submission_origins=$${updateValues.length}::text[]`) : "";
+  const atsOriginsClause = atsEnabled
+    ? (updateValues.push(atsOrigins), `,ats_preparation_origins=$${updateValues.length}::text[]`) : "";
   const portalSupportClause = portalPlaybooksEnabled() ?
     (updateValues.push(supportsPortalPlaybooks), `,portal_playbook_support=$${updateValues.length}::boolean`) : "";
   const routeSupportClause = jobApplicationRoutesEnabled()
@@ -448,9 +463,9 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
   const connection = sql();
   const [workers] = await connection.transaction([
     connection.query(`UPDATE browser_worker_queue_workers SET last_seen_at=now(),
-      advertised_candidate_ids=$2::uuid[], schedule_time_zone=$3, next_claim_at=$4::timestamptz
-      ${browserEnabled ? ",browser_submission_origins=$5::text[]" : ""}
-      ${atsEnabled ? `,ats_preparation_origins=$${browserEnabled ? 6 : 5}::text[]` : ""}
+      advertised_candidate_ids=$2::uuid[], schedule_time_zone=$3, next_claim_at=$4::timestamptz,
+      max_ai_apply_concurrent_jobs=COALESCE($5::integer,max_ai_apply_concurrent_jobs)
+      ${browserOriginsClause}${atsOriginsClause}
       ${portalSupportClause}${routeSupportClause} WHERE credential_hash=$1 AND revoked_at IS NULL RETURNING id`, updateValues),
     // New enqueues lock this same worker. A second statement sees any enqueue
     // committed before the worker lock was acquired, including on concurrent handoff.
@@ -513,6 +528,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   // Pause stops new AI Apply claims only; other lanes and already-leased work are untouched.
   const aiPaused = await isAiApplyPaused();
   const credential = workerHash(request);
+  const maxConcurrentJobs = requestedWorkerConcurrency(input);
   const profiles = registeredProfiles(input);
   const origins = registeredBrowserOrigins(input);
   const atsOrigins = registeredAtsPreparationOrigins(input);
@@ -537,15 +553,17 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
       'destinationUrl',changed.application_route_destination_url,'routeKind',ar.route_kind)
     FROM job_application_routes ar WHERE ar.id=changed.application_route_id AND ar.route_version=changed.application_route_version
       AND ar.posting_key=changed.application_route_posting_key AND ar.destination_status='verified')` : "NULL::jsonb";
-  // Lock one worker, retry its expired prepare lease once, and expire a stale
-  // pinned snapshot or exhausted lease without moving the recruiting stage.
-  const pick = (checkAnswers: boolean) => queryOne<{ authorized: boolean; deferred: boolean; job: ClaimWithResumeNaming | null }>(
+  // Lock the worker in a separate statement. At READ COMMITTED, the following
+  // claim statement then receives a fresh snapshot after any competing claim
+  // finishes, so both the lease count and candidate exclusion are current.
+  const claimStatement = (checkAnswers: boolean) =>
     `WITH worker AS MATERIALIZED (
-       SELECT id, COALESCE((to_jsonb(browser_worker_queue_workers)->>'application_route_support')::boolean,false) AS application_route_support
+       SELECT id, max_ai_apply_concurrent_jobs,
+         COALESCE((to_jsonb(browser_worker_queue_workers)->>'application_route_support')::boolean,false) AS application_route_support
        FROM browser_worker_queue_workers
-       WHERE credential_hash = $1 AND revoked_at IS NULL FOR UPDATE
+       WHERE credential_hash = $1 AND revoked_at IS NULL
      ), profiles AS (
-       SELECT * FROM jsonb_to_recordset($2::jsonb) AS p("candidateId" uuid, "profileVersion" text)
+       SELECT * FROM jsonb_to_recordset($2::jsonb) AS p("candidateId" uuid, "profileVersion" text, busy boolean)
      )${aiQueue ? `, advertised AS (
        UPDATE browser_worker_queue_workers w
        SET ${submitEnabled ? "browser_submission_origins=$10::text[]," : ""}
@@ -579,15 +597,28 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          AND e.id IS NOT NULL AND q.queue_lane='ai_apply' AND answered.queue_lane='ai_apply'
          AND answered.application_id=q.application_id AND answered.candidate_id=q.candidate_id AND answered.job_id=q.job_id
          AND answered.status='needs_human' AND answered.result->>'reason' IN ('missing_required_answers','missing_verified_contact')` : ""}
-       WHERE ((q.status = 'leased' AND q.lease_expires_at <= now())
+       WHERE p.busy IS NOT TRUE
+          AND ((q.queue_lane='ai_apply'
+              AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs legacy
+                WHERE legacy.worker_id=w.id AND legacy.status='leased' AND legacy.queue_lane IS DISTINCT FROM 'ai_apply'
+                  AND legacy.lease_expires_at>now())
+              AND (SELECT count(*) FROM browser_worker_queue_jobs active_ai
+                WHERE active_ai.worker_id=w.id AND active_ai.status='leased' AND active_ai.queue_lane='ai_apply'
+                  AND active_ai.lease_expires_at>now()) < w.max_ai_apply_concurrent_jobs
+              AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs same_candidate
+                WHERE same_candidate.worker_id=w.id AND same_candidate.candidate_id=q.candidate_id
+                  AND same_candidate.status='leased' AND same_candidate.queue_lane='ai_apply'
+                  AND same_candidate.lease_expires_at>now()))
+            OR (q.queue_lane IS DISTINCT FROM 'ai_apply' AND NOT EXISTS (
+              SELECT 1 FROM browser_worker_queue_jobs leased WHERE leased.worker_id=w.id AND leased.status='leased'
+                AND leased.lease_expires_at>now())))
+         AND ((q.status = 'leased' AND q.lease_expires_at <= now())
           OR (q.status = 'queued' ${aiPaused ? "AND to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply'" : ""}
             AND p."profileVersion" IS NOT NULL
             AND (to_jsonb(q)->>'browser_policy' IS NULL ${browserEnabled ? `OR (q.browser_policy->>'kind'='ats_preparation'
               AND ${preparationCapabilitySql("q.browser_policy")}=ANY($12::text[])) OR (q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'
               AND q.browser_policy->>'origin'=ANY($10::text[]))` : ""})
-            ${aiQueue ? "AND (q.pickup_after IS NULL OR q.pickup_after<=now())" : ""} AND NOT EXISTS (
-            SELECT 1 FROM browser_worker_queue_jobs leased WHERE leased.worker_id = w.id AND leased.status = 'leased'
-          ) ${aiQueue ? `AND NOT ${pcCompletingAiSubmissionSql}` : ""}))
+            ${aiQueue ? "AND (q.pickup_after IS NULL OR q.pickup_after<=now())" : ""} ${aiQueue ? `AND NOT ${pcCompletingAiSubmissionSql}` : ""}))
          ${atsOnly ? `AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($12::text[])` : ""}
          ${routeClaimGate}
        ORDER BY (q.status = 'leased') DESC,
@@ -599,7 +630,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
        ${checkAnswers ? `SELECT 1 FROM candidate c WHERE c.ordinary AND EXISTS (
           SELECT FROM browser_worker_queue_jobs q JOIN worker w ON w.id=q.worker_id
           JOIN profiles p ON p."candidateId"=q.candidate_id
-          WHERE ${possibleAnsweredStopSql()}
+          WHERE p.busy IS NOT TRUE AND (${possibleAnsweredStopSql()})
             ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($12::text[])" : ""}
        )` : "SELECT 1 WHERE false"}
      ), changed AS (
@@ -630,18 +661,29 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
        (SELECT to_jsonb(changed) || jsonb_build_object('candidate_name', e.candidate_name, 'job_title', e.job_title,
          'resumed_from_park', c.resumed_from_park, 'applicationRoute', ${applicationRouteJson})
         FROM changed JOIN eligible e ON e.id = changed.id JOIN candidate c ON c.id=changed.id
-        WHERE changed.status = 'leased') AS job`,
-    [credential, JSON.stringify(profiles), sha(leaseToken), JSON.stringify(stale), sha(JSON.stringify(stale)),
+        WHERE changed.status = 'leased') AS job`;
+  const claimParams = [credential, JSON.stringify(profiles), sha(leaseToken), JSON.stringify(stale), sha(JSON.stringify(stale)),
       JSON.stringify(exhausted), sha(JSON.stringify(exhausted)), JSON.stringify(missingProfile), sha(JSON.stringify(missingProfile)),
       ...(browserEnabled ? [browserOrigins,JSON.stringify(sites),atsOrigins] : []),
-      ...(jobApplicationRoutesEnabled() ? [supportsApplicationRoutes] : [])],
-  ).catch((error: unknown) => {
-    const failure = error as { code?: string; constraint?: string };
-    if (failure.code === "23505" && failure.constraint === "browser_worker_queue_worker_lease") {
-      return { authorized: true, deferred: false, job: null };
-    }
-    throw error;
-  });
+      ...(jobApplicationRoutesEnabled() ? [supportsApplicationRoutes] : [])];
+  const connection = sql();
+  type PickResult = { authorized: boolean; deferred: boolean; job: ClaimWithResumeNaming | null };
+  const pick = async (checkAnswers: boolean) => {
+    const transaction = await connection.transaction([
+      connection.query(`UPDATE browser_worker_queue_workers SET
+          max_ai_apply_concurrent_jobs=COALESCE($2::integer,max_ai_apply_concurrent_jobs),last_seen_at=now()
+        WHERE credential_hash=$1 AND revoked_at IS NULL RETURNING id`, [credential, maxConcurrentJobs]),
+      connection.query<PickResult[]>(claimStatement(checkAnswers), claimParams),
+    ]).catch((error: unknown) => {
+      const failure = error as { code?: string; constraint?: string };
+      if (failure.code === "23505" && ["browser_worker_queue_worker_ai_candidate_lease", "browser_worker_queue_worker_legacy_lease"].includes(failure.constraint ?? "")) {
+        return null;
+      }
+      throw error;
+    });
+    if (!transaction) return { authorized: true, deferred: false, job: null };
+    return transaction[1]?.[0] as PickResult | undefined;
+  };
   let result = await pick(Boolean(recoverAnswers && aiQueue && !aiPaused));
   if (result?.authorized && result.deferred && recoverAnswers) {
     // Reconnect after an offline approval. Check once, then claim normally

@@ -157,7 +157,7 @@ describe.skipIf(!url)("AI Apply entry gate in PostgreSQL", () => {
     for (const file of ["013_notification_dedup", "136_candidate_application_facts", "145_browser_worker_queue", "152_ai_apply_queue_routing",
       "153_browser_worker_submission_attempts", "154_browser_worker_working_hours", "155_browser_worker_employer_receipts", "165_ae_live_browser_handoff",
       "167_ats_preparation_worker_origins", "156_candidate_application_team", "159_job_easy_apply_checks", "169_global_application_answers",
-      "170_parked_browser_handoffs"]) {
+      "170_parked_browser_handoffs", "200_worker_ai_apply_concurrency"]) {
       await db.client.query(await readFile("sql/neon_fixes/" + file + ".sql", "utf8"));
     }
     const originalAgeMigration = await readFile("sql/neon_fixes/160_easy_apply_original_posting_age.sql", "utf8");

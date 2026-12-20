@@ -20,6 +20,13 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
   vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+  db.sql.mockReturnValue({
+    query: (text: string) => text,
+    transaction: async ([lock, claim]: string[]) => {
+      expect(lock).toContain("UPDATE browser_worker_queue_workers");
+      return [[], [await db.queryOne(claim)]];
+    },
+  });
   db.queryOne.mockResolvedValue({ authorized: true, job: null });
 });
 
@@ -36,7 +43,7 @@ describe("pause gates", () => {
   async function claimSql(paused: boolean) {
     ctl.paused.mockResolvedValue(paused);
     const request = new Request("https://t.test", { headers: { authorization: `Bearer tbwq_${"a".repeat(64)}` } });
-    await claimBrowserQueueJob(request, { profiles: [{ candidateId: APP, profileRef: APP, profileVersion: "v1" }] }).catch(() => undefined);
+    await claimBrowserQueueJob(request, { profiles: [{ candidateId: APP, profileRef: APP, profileVersion: "v1" }] });
     return String(db.queryOne.mock.calls[0]?.[0] ?? "");
   }
 
