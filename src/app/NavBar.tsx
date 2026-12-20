@@ -328,7 +328,7 @@ export default function NavBar({ aiApplyEnabled }: { aiApplyEnabled: boolean }) 
 
         </div>
       )}
-      {!mobileOpen && <AiApplyAlerts feed={feed} />}
+      {aiApplyEnabled && !mobileOpen && <AiApplyAlerts feed={feed} />}
     </>
   );
 }

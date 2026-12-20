@@ -131,7 +131,7 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
   test.setTimeout(180_000);
   const app="f5bf0721-6132-4205-8ff5-314ed5e6c997", candidate="a7ee7171-6b97-47f0-b51e-42e45905ffff";
   const link=aiApplyAnswerHref(candidate,app,"Can you travel?");
-  let assigned=1, solved=false, claimed=false;
+  let assigned=1, solved=false, claimed=false, offline=false;
   const sessions=await Promise.all([0,1,2].map(async index=>{
     const context=await browser.newContext({baseURL,viewport:index===2?{width:390,height:844}:{width:1280,height:840}});
     const page=await context.newPage();
@@ -153,6 +153,7 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
       if(pathname==="/api/bootstrap")json=staff;
       if(pathname.endsWith("/read"))seen.add(pathname.split("/").at(-2)!);
       if(pathname==="/api/notifications"){
+        if (index===2 && offline && searchParams.has("popup")) return route.fulfill({status:503, json:{}});
         const rows=(index===0||index===assigned)?Array.from({length:5},(_,i)=>({
           id:"alert-"+i,title:"Example candidate · A#"+(901-i),body:"Drafter — Can you travel?",
           link:i===0?link:"/application-queue?applicationId="+app,entity_type:"ai_apply_attention:fixture",
@@ -161,7 +162,7 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
         })):[];
         const unread=rows.filter(n=>!n.read_at);
         const result=searchParams.has("unread")?unread:rows;
-        json=searchParams.has("page")?{notifications:result,total:result.length,popup:unread.slice(0,4),solved:solved?rows.slice(0,2):[]}:
+        json=searchParams.has("page")?{notifications:result,total:result.length,popup:unread.slice(0,4),popupCount:unread.length,solved:solved?rows.slice(0,2):[]}:
           {queue:{overdue:1250,pendingReview:17,urgent:3},followUps:{due:0},
            candidateJobReview:{pending:4721},inbox:{pendingApprovals:228}};
       }
@@ -182,16 +183,46 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
   const popup=(page:typeof manager)=>page.getByRole("complementary",{name:"AI Apply attention"});
   const update=()=>Promise.all(sessions.map(page=>page.evaluate(()=>window.dispatchEvent(new Event("test-signal")))));
   try {
-    for(const page of [manager,former])await expect(popup(page).getByRole("article")).toHaveCount(4);
-    await expect(popup(next)).toHaveCount(0);
+    const launcher=(page:typeof manager)=>popup(page).getByRole("button",{name:/Open AI Apply notifications/});
+    const closed=async(page:typeof manager,n:number)=>{
+      const button=launcher(page);
+      await expect(button).toBeVisible();
+      await expect(button).toHaveAccessibleName(n ? new RegExp(n+" unread AI Apply") : /No unread AI Apply/);
+      await expect(popup(page).getByRole("article")).toHaveCount(0);
+      const bounds=await button.boundingBox();
+      expect(bounds!.width).toBe(56);
+      expect(bounds!.height).toBe(56);
+      expect(await button.evaluate(el=>getComputedStyle(el).borderRadius)).toBe("50%");
+      expect(bounds!.x+28).toBe(page.viewportSize()!.width-52);
+      expect(bounds!.y+56).toBe(page.viewportSize()!.height-92);
+    };
+    await closed(next,0);
+    await launcher(next).click();
+    await expect(popup(next).getByText("No unread AI Apply alerts",{exact:true})).toBeVisible();
+    await popup(next).getByRole("button",{name:"Close AI Apply notifications"}).click();
+    for(const page of [manager,former]) {
+      await closed(page,5);
+      await launcher(page).click();
+      await expect(popup(page).getByRole("article")).toHaveCount(4);
+    }
     await expect(popup(manager).getByRole("link",{name:"Open question"})).toHaveAttribute("href",link);
     await popup(manager).getByRole("button",{name:/Mark .*901 as read/}).click();
     await expect(popup(manager)).toContainText("A#897");
     await expect(popup(former)).toContainText("A#901");
     assigned=2;await update();
-    await expect(popup(former)).toHaveCount(0);
+    await expect(popup(former).getByRole("article")).toHaveCount(0);
+    await expect(popup(former).getByText("No unread AI Apply alerts",{exact:true})).toBeVisible();
     await expect(former.getByText(/A#901/)).toHaveCount(0);
+    await closed(next,5);
+    offline=true;await update();
+    await expect(launcher(next)).toHaveAccessibleName(/Checking for AI Apply alerts/);
+    offline=false;await update();
+    await closed(next,5);
+    await launcher(next).click();
     await expect(popup(next).getByRole("article")).toHaveCount(4);
+    await popup(manager).getByRole("button",{name:"Close AI Apply notifications"}).press("Escape");
+    await closed(manager,4);
+    await launcher(manager).click();
     const bar=manager.getByRole("navigation").first();
     await expect(bar.locator(".nav-badge")).toHaveCount(3);
     for (const width of [1280,1366,1440,1536,1600,1920,1280]) {
@@ -225,7 +256,7 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
     expect(claimed).toBe(true);
     solved=true;await update();
     for (const page of [manager,next]) {
-      const confirmation=popup(page).getByRole("status",{name:"Resolved AI Apply alerts"});
+      const confirmation=popup(page).locator('[aria-label="Resolved AI Apply alerts"]');
       await expect(confirmation).toBeVisible();
       await expect(confirmation.getByText("Solved",{exact:true})).toBeVisible();
       await expect(popup(page).getByRole("article")).toHaveCount(0);
@@ -239,7 +270,8 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
     }
     await expect(manager.getByRole("main").getByText("Solved",{exact:true})).toHaveCount(5);
     await expect(manager.getByRole("link",{name:/A#901/})).toHaveCount(0);
-    await expect(popup(next)).toHaveCount(0,{timeout:12000});
+    await expect(popup(next).getByText("Solved",{exact:true})).toHaveCount(0,{timeout:12000});
+    await closed(next,0);
     await manager.getByRole("button",{name:"Notifications",exact:true}).click();
     await expect(manager.getByRole("region",{name:"Solved AI Apply alerts"}).getByText("Solved",{exact:true})).toHaveCount(2);
   }finally{await Promise.all(sessions.map(page=>page.context().close()));}

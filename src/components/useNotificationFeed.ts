@@ -20,7 +20,7 @@ export const isSolved = (n: StaffNotice) => isAttention(n) && n.type === "succes
 export const FEED_CHANGE = "talentos-notifications-changed";
 export const refreshNotices = () => window.dispatchEvent(new Event(FEED_CHANGE));
 
-const empty = { notifications: [] as StaffNotice[], popup: [] as StaffNotice[], solved: [] as StaffNotice[], total: 0 };
+const empty = { popupCount: 0, available: false, notifications: [] as StaffNotice[], popup: [] as StaffNotice[], solved: [] as StaffNotice[], total: 0 };
 
 // The two responsive bells, popup, and history share a single connection per tab.
 export function useNotificationFeed(enabled: boolean, ai: boolean) {
@@ -54,14 +54,15 @@ export function useNotificationFeed(enabled: boolean, ai: boolean) {
           const popup: StaffNotice[] = ai ? (data.popup ?? []).filter((n:StaffNotice) =>
             isAttention(n) && !n.read_at && !isSolved(n)).slice(0,4) : [];
           watched = popup.map(n=>n.id);
-          setFeed({notifications:data.notifications ?? [],total:data.total ?? 0,
+          setFeed({notifications:data.notifications ?? [],total:data.total ?? 0,available:true,
+            popupCount:ai ? Math.max(popup.length,Number(data.popupCount) || 0) : 0,
             solved: ai ? (data.solved ?? []).filter(isSolved).slice(0,4) : [],
             popup});
           lastRefresh = Date.now();
         }
       } catch {
         // Fail closed rather than keeping a possibly reassigned ticket on screen.
-        if (!stopped) setFeed(empty);
+        if (!stopped) { connected = false; setFeed(empty); }
       } finally {
         controller = undefined;
         if (pending && !stopped) { pending = false; void load(); }
@@ -113,11 +114,12 @@ export function useNotificationFeed(enabled: boolean, ai: boolean) {
       const result = await fetch("/api/notifications/"+endpoint,{method:"POST",cache:"no-store",keepalive:true});
       if (result.ok) {
         setFeed(previous => id ? {
-          solved:previous.solved,
+          solved:previous.solved,available:previous.available,
+          popupCount:Math.max(0,previous.popupCount - Number(previous.popup.some(n=>n.id===id))),
           notifications:previous.notifications.filter(n => n.id !== id),
           popup:previous.popup.filter(n => n.id !== id),
           total:Math.max(0,previous.total-1),
-        } : {...empty,solved:previous.solved});
+        } : {...empty,available:previous.available,solved:previous.solved});
         refreshNotices();
       }
     } catch {
