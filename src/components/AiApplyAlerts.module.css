@@ -58,3 +58,42 @@
   .icon { height:36px; width:36px; }
   .action { min-height:34px; }
 }
+
+/* Align the closed launcher with the existing 56px assistant at right/bottom 24px. */
+.dock {
+  position:fixed; z-index:38; right:24px;
+  bottom:calc(92px + env(safe-area-inset-bottom, 0px));
+}
+.circle {
+  position:relative; display:grid; place-items:center; width:56px; height:56px;
+  padding:0; overflow:visible; border:0; border-radius:50%; cursor:pointer;
+  color:white; background:linear-gradient(140deg,#5865e8,#4338ca 85%);
+  box-shadow:0 4px 14px rgba(25,22,85,.30), inset 0 1px 0 rgba(255,255,255,.22);
+}
+.circle > svg { display:block; width:32px; height:32px; }
+.circle:hover { filter:brightness(1.1); }
+.circle:focus-visible { outline:3px solid var(--ink); outline-offset:3px; }
+.circle:has(.done) { background:#047857; }
+.count,.connecting {
+  position:absolute; top:-4px; right:-4px; display:grid; place-items:center;
+  min-width:23px; height:23px; padding:0 5px; border-radius:99px;
+  box-shadow:0 0 0 2px var(--bg); font-size:12px; line-height:1; font-weight:750;
+  background:#ce2344; color:white; font-variant-numeric:tabular-nums;
+}
+.connecting { top:1px; right:1px; min-width:12px; height:12px; padding:0; background:#fbbf24; }
+@media (prefers-reduced-motion:no-preference) {
+  .count { animation:arrived .48s ease-out; }
+}
+@keyframes arrived { 0% { transform:scale(.8); } 45% { transform:scale(1.2); } 100% { transform:scale(1); } }
+.done { display:grid; place-items:center; }
+.done .solved {
+  flex-direction:column; gap:2px; background:transparent; border:0; padding:0;
+  font-size:11px; line-height:13px; font-weight:700; color:white;
+}
+.done .tick { width:20px; height:20px; background:white; color:#047857; }
+.done .tick svg { width:15px; height:15px; }
+.header > button:last-child { margin-left:auto; }
+.header .status + button { margin-left:0; }
+.empty { padding:24px 12px; text-align:center; color:var(--ink-soft); }
+.empty p { margin:0; }
+.empty button { margin-top:10px; }

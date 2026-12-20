@@ -524,8 +524,10 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
       INSERT INTO notifications(id,user_id,title,type,created_at) SELECT gen_random_uuid(),'${teammate}','Ordinary','info',now() FROM generate_series(1,15)`);
     const result=await popups(teammate);
     expect(result.total).toBe(21);
+    expect(result.popupCount).toBe(6);
     expect(result.popup.map((item:{title:string})=>item.title.split("#").at(-1))).toEqual(["1","2","3","4"]);
     await db.client!.query("UPDATE notifications SET read_at=now() WHERE id=$1",[result.popup[0].id]);
+    expect((await popups(teammate)).popupCount).toBe(5);
     expect((await popups(teammate)).popup.map((item:{title:string})=>item.title.split("#").at(-1))).toEqual(["2","3","4","5"]);
   });
 

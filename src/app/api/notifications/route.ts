@@ -118,13 +118,15 @@ export async function GET(req: NextRequest) {
   }
 
   const where = conditions.join(" AND ");
-  const countRow = await queryOne<{ total: number }>(
-    `SELECT COUNT(*)::int as total FROM notifications WHERE ${where}`,
+  const wantsPopup = candidates.length > 0 && unreadOnly && !type && pageNum === 1 && url.searchParams.get("popup") === "1";
+  // Count all eligible unread AI Apply requests, even if other messages fill the bell.
+  const popupCount = wantsPopup ? ", COUNT(*) FILTER (WHERE left(entity_type,length($2::text))=$2 AND type='warning')::int AS attention" : "";
+  const countRow = await queryOne<{ total: number; attention?: number }>(
+    `SELECT COUNT(*)::int as total${popupCount} FROM notifications WHERE ${where}`,
     [...values]
   );
 
   const offset = (pageNum - 1) * pageSize;
-  const wantsPopup = candidates.length > 0 && unreadOnly && !type && pageNum === 1 && url.searchParams.get("popup") === "1";
   // Watched IDs only affect ordering inside this user's authorized solved rows.
   const watched = url.searchParams.getAll("watch").slice(0,4).filter(id => id.length === 36);
   // Rank AI alerts separately. Ten newer non-AI messages must not bury urgent work.
@@ -160,7 +162,7 @@ export async function GET(req: NextRequest) {
   }
   return NextResponse.json({
     notifications: items(false),
-    ...(url.searchParams.get("popup") === "1" ? {popup:items(true),solved:items(null)} : {}),
+    ...(url.searchParams.get("popup") === "1" ? {popup:items(true),popupCount:countRow?.attention ?? 0,solved:items(null)} : {}),
     total: countRow?.total ?? 0,
     page: pageNum,
     pageSize,
