@@ -2,7 +2,8 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaffHandoff";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
-import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql } from "./aiApplyRecoveryEvidence";
+import { refreshAutomationSnapshot } from "./automationControls";
+import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, possibleAnsweredStopSql } from "./aiApplyRecoveryEvidence";
 import { routeAiApplyTicket } from "./aiApplyRoutingService";
 import { isAiRunAnswerSetReady } from "./aiApplyTicketAnswers";
 import { configuredEmployerPolicies, currentBrowserPolicySql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
@@ -60,7 +61,9 @@ export async function completeAiApplyHandoff(runId: string, actor: string, actio
 // approval can resume a held run. The registry, original posting and proof are checked again
 // under the same application lock that protects staff takeover and submission reservation.
 export async function resumeAnsweredAiRuns(candidateId: string, workerId?: string, actor?: string, atsOrigins?: string[]) {
-  if (!isAiApplyQueueEnabled() || aiApplyEnrollmentSql('a') === 'FALSE') return false;
+  if (!isAiApplyQueueEnabled()) return false;
+  await refreshAutomationSnapshot();
+  if (aiApplyEnrollmentSql('a') === 'FALSE') return false;
   const blocks = await query<Block & {evidence:string}>(`SELECT b.*,${answerEvidenceSql('b.candidate_id')} AS evidence
     FROM (${currentAiBlockSql()} AND a.candidate_id=$1 AND ${aiApplyEnrollmentSql('a')}) b
     JOIN browser_worker_queue_jobs reported ON reported.id=b.run_id
@@ -115,21 +118,25 @@ async function recoverExpiredBrowserGrant(request: Request, input: unknown) {
   return false;
 }
 
-export async function recoverForPollingPc(request: Request, input: unknown) {
+export async function recoverAnswersForPollingPc(request: Request, input: unknown) {
   if (!isAiApplyQueueEnabled() || aiApplyEnrollmentSql('a') === 'FALSE') return false;
   const atsOnly = isAtsPreparationOnly(input);
   const atsOrigins = atsOnly ? registeredAtsPreparationOrigins(input) : undefined;
-  const workers = await query<{id:string; candidate_id:string}>(`SELECT DISTINCT w.id,q.candidate_id
+  const workers = await query<{id:string; candidate_id:string}>(`SELECT w.id,q.candidate_id
     FROM browser_worker_queue_workers w JOIN browser_worker_queue_jobs q ON q.worker_id=w.id
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
-      AND q.candidate_id=ANY(w.advertised_candidate_ids) AND q.queue_lane='ai_apply' AND ${aiApplyEnrollmentSql('q')}
+      AND q.candidate_id=ANY(w.advertised_candidate_ids) AND ${possibleAnsweredStopSql()}
       ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($2::text[])" : ""}
-      AND q.status='needs_human' AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
-      AND EXISTS (SELECT FROM candidate_application_facts f WHERE f.candidate_id=q.candidate_id AND f.review_state='approved' AND f.reviewed_at>q.completed_at)
-      AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id AND (newer.created_at,newer.id)>(q.created_at,q.id))
-      AND NOT EXISTS (SELECT FROM browser_worker_queue_handoffs h WHERE h.application_id=q.application_id)
-      AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=q.application_id)`, [workerHash(request),...(atsOnly ? [atsOrigins] : [])]);
+    GROUP BY w.id,q.candidate_id ORDER BY min(q.completed_at),q.candidate_id`, [workerHash(request),...(atsOnly ? [atsOrigins] : [])]);
   for (const worker of workers) if (await resumeAnsweredAiRuns(worker.candidate_id,worker.id,undefined,atsOrigins)) return true;
+  return false;
+}
+
+export async function recoverForPollingPc(request: Request, input: unknown) {
+  if (!isAiApplyQueueEnabled() || aiApplyEnrollmentSql('a') === 'FALSE') return false;
+  if (await recoverAnswersForPollingPc(request, input)) return true;
+  const atsOnly = isAtsPreparationOnly(input);
+  const atsOrigins = atsOnly ? registeredAtsPreparationOrigins(input) : undefined;
   // The claim handler has already authenticated the PC and validated its advertised profile versions.
   // Repeated heartbeats with the same profile or PDF provide no new evidence.
   const profiles = (input as {profiles: {candidateId:string;profileVersion:string}[]}).profiles;

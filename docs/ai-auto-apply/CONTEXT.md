@@ -307,6 +307,14 @@ The worker uses the selected ticket version and its approved export and checksum
 
 All activity includes handoffs before worker assignment. In progress includes fresh routing waits. A routing wait lasting two minutes appears in Needs attention. Visible lists refresh three seconds after an In progress read and five seconds after other reads. Saving a stage signals other tabs in the same browser. Easy Apply is a filter. A single-ticket link disables bulk reset.
 
+### Approved PDF storage and priority after answers
+
+Migration 199 replaces the evidence résumé stage check from 143. A Ready or Applied transition needs the selected approved version, its matching application, candidate, job, workflow, export and PDF hash, a usable size and a storage reference. Existing records are left in place. The database cannot inspect remote files. Approval reads back the staged or archived bytes and checks them against the receipt. A retry that cannot verify the selected file stops for review. A verified archived copy replaces temporary storage only after the checksum matches.
+
+An authorized PDF-only repair records `approved_pdf_restored_hold`. A review save, worker poll and bulk reset cannot release it. Staff must choose an individual reset. Recovery of a Studio export whose JSON changed only in numeric precision restores the exact reviewed representation only when the latest snapshot, audit, values, approval revision and original PDF bytes all verify. It preserves the receipt.
+
+After an answer stop, a newer relevant approval and a complete answer set allow a new request. The next free eligible PC slot prioritizes these restarts by original stop time before ordinary queued work. A returning PC checks for missed approvals once before taking ordinary AI work. Partial answers stay in Needs attention. Active leases, pauses, enrollment, assigned profiles, submission safeguards and the AE's final review still apply.
+
 ## Staff-selected AI Apply handoff
 
 An authorized staff member can explicitly send one otherwise eligible Application Queue ticket to AI Apply even when the candidate is outside the automatic pilot. That handoff uses a ticket-scoped `ai:manual:` queue marker so the matching worker can claim and report preparation for that ticket. Automatic discovery remains pilot-scoped. The global AI Apply queue switch and Pause all still apply, as do the ready-stage, approved PDF, candidate/profile, employer-route and worker-origin checks. This override only authorizes preparation; normal enrollment and submission gates remain unchanged, and the worker must stop at Review for AE review.

@@ -4,7 +4,7 @@ import { PATCH } from "@/app/api/applications/[id]/route";
 
 const mocks = vi.hoisted(() => ({
   find: vi.fn(), update: vi.fn(), execute: vi.fn(), queryOne: vi.fn(),
-  refresh: vi.fn(), dispatch: vi.fn(), reopen: vi.fn(),
+  refresh: vi.fn(), dispatch: vi.fn(), reopen: vi.fn(), verifyStored: vi.fn(),
   archive: vi.fn(), render: vi.fn(), logActivity: vi.fn(), recordExtensionActivity: vi.fn(),
   StageChangedError: class extends Error {},
 }));
@@ -30,6 +30,7 @@ vi.mock("@/server/repositories/applicationsRepository", () => ({
 }));
 vi.mock("@/server/services/extensionActivityService", () => ({ recordExtensionActivity: mocks.recordExtensionActivity }));
 vi.mock("@/server/services/resumeSharePointArchiveService", () => ({ archiveResumeToSharePoint: mocks.archive }));
+vi.mock("@/server/services/approvedResumePdfDownload", () => ({ verifyStoredResumePdf: mocks.verifyStored }));
 vi.mock("@/server/services/studioResumePdf", () => ({ getStudioApprovalPdf: mocks.render, StudioResumeLayoutError: Error }));
 
 function patch(body: Record<string, unknown>) {
@@ -46,7 +47,7 @@ const revision = "version:saved-content-hash";
 const source = {
   version_id: "version", workflow_id: "workflow", content: { summary: "Edited content" },
   updated_at: "2026-11-17T06:00:00.000Z", finalized: true, review_required: true,
-  edited: true, approval_status: "not_required", export_id: null, revision,
+  edited: true, approval_status: "not_required", stored_pdf: null, revision,
 };
 const releaseGate = () => Object.assign(new Error("Approve and validate the current resume PDF before moving this application forward"), { code: "23514" });
 const confirmApplied = () => patch({ ae_stage: "applied", approve_resume: true, resume_approval_revision: revision });
@@ -162,12 +163,23 @@ describe("AE Applied stage", () => {
   });
 
   it("reuses an approval that already saved the same PDF when a stage move is retried", async () => {
-    mocks.queryOne.mockResolvedValueOnce({ ...source, export_id: "existing-export", updated_at: "2026-11-17T06:01:00.000Z" });
+    mocks.queryOne.mockResolvedValueOnce({ ...source, stored_pdf: { id: "existing-export" }, updated_at: "2026-11-17T06:01:00.000Z" });
     const response = await confirmApplied();
+    expect(mocks.verifyStored).toHaveBeenCalledWith({ id: "existing-export" });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ae_stage: "applied" });
     expect(mocks.render).not.toHaveBeenCalled();
     expect(mocks.archive).not.toHaveBeenCalled();
+  });
+
+  it("blocks reuse of a vanished approved PDF without dispatch or silent replacement", async () => {
+    mocks.queryOne.mockResolvedValueOnce({ ...source, stored_pdf: { id: "missing-export" } });
+    mocks.verifyStored.mockRejectedValueOnce(new Error("missing file"));
+    const response = await confirmApplied();
+    expect(response.status).toBe(409);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.dispatch).not.toHaveBeenCalled();
+    expect(mocks.render).not.toHaveBeenCalled();
   });
 
   it("keeps review findings and SharePoint failures from marking the application applied", async () => {

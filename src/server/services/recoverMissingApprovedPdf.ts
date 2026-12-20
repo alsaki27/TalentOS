@@ -171,6 +171,7 @@ const readyIssue = `CASE
     ELSE NULL END`;
 const source = (mode: Verification = "release", requireExport = false) => `
   SELECT a.id AS application_id, v.id AS version_id, v.content, c.name, j.company, j.title,
+    ${mode === "ready" ? "snap.resume_content, snap.resume_formatting, snap.generated_text," : ""}
     v.release_receipt->>'exportId' AS export_id, v.release_receipt->>'pdfHash' AS pdf_hash,
     coalesce(v.release_receipt->>'contentHash',CASE WHEN ${evidenceProof}
       THEN proof.validation->>'contentHash' END) AS content_hash,
@@ -404,11 +405,26 @@ export async function recoverMissingApprovedPdf(route: Route) {
     SELECT export_id::uuid,application_id,version_id,'pdf','Approved resume.pdf',${path},${provider},${size},
       'created',pdf_hash,$2,name,company,title,'pending',now() FROM locked
     ON CONFLICT DO NOTHING RETURNING id`;
+  // A JSON round trip can turn 1.00 into 1. After exact byte recovery, put
+  // back only the reviewed numeric precision. No JSON value or receipt may
+  // change. This keeps the normal strict revision check on every later read.
+  const restoreScale = mode === "ready" && !current.p29 ? `, restored_scale AS (
+    UPDATE application_resume_versions v
+      SET content=s.resume_content, formatting=s.resume_formatting
+    FROM locked s JOIN written x ON x.id=s.export_id::uuid
+    WHERE v.id=s.version_id AND v.application_id=s.application_id
+      AND v.content IS NOT DISTINCT FROM s.resume_content
+      AND v.formatting IS NOT DISTINCT FROM s.resume_formatting
+      AND v.generated_text IS NOT DISTINCT FROM s.generated_text
+      AND ${receiptRevision}=v.id::text||':'||encode(sha256(convert_to(
+        jsonb_build_array(s.resume_content,s.resume_formatting,s.generated_text)::text,'UTF8')),'hex')
+      AND ${receiptRevision}<>(${revision})
+  )` : "";
   // A network error can occur even after commit. Only remove an unreferenced
   // object on a definite miss. The normal staging sweeper handles uncertainty.
   const published = await queryOne(`${route.decision}, checked AS MATERIALIZED (
       ${source(mode)} FOR UPDATE OF a,v
-    ), locked AS (SELECT * FROM checked WHERE issue IS NULL AND pin=${pin}), written AS (${write})
+    ), locked AS (SELECT * FROM checked WHERE issue IS NULL AND pin=${pin}), written AS (${write})${restoreScale}
     INSERT INTO application_resume_pdf_archive_jobs (export_id,temporary_key,state)
     SELECT id,${path},'pending' FROM written RETURNING export_id`, values);
   if (!published) await removeTemporaryResumePdf(key);

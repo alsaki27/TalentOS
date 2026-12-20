@@ -8,6 +8,15 @@ import { getApprovedStudioPdfSnapshot, recoverApprovedStudioPdf } from "./approv
 
 const sharePointRecoveryBudgetMs = 4_000;
 
+// Approval retries must prove storage is readable without regenerating the PDF.
+export async function verifyStoredResumePdf(record: ApplicationResumeExportRow) {
+  const bytes = await readApprovedResumePdf(record);
+  if (bytes.byteLength !== Number(record.file_size_bytes) ||
+      new TextDecoder().decode(bytes.subarray(0,5)) !== "%PDF-") {
+    throw new Error("The stored PDF does not match its approved size or format.");
+  }
+}
+
 export async function readApprovedResumePdf(record: ApplicationResumeExportRow, options: {
   allowStudioRecovery?: boolean;
   signal?: AbortSignal;

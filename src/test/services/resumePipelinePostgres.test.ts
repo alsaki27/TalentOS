@@ -279,6 +279,9 @@ describe.skipIf(!process.env.RESUME_PIPELINE_PGLITE_PATH)("resume recovery SQL i
     const migration = readFileSync("sql/neon_fixes/144_approved_resume_pdf_archive_jobs.sql", "utf8");
     await db.exec(migration);
     await db.exec(migration);
+    const storageGuard = readFileSync("sql/neon_fixes/199_require_stored_approved_pdf.sql", "utf8");
+    await db.exec(storageGuard);
+    await db.exec(storageGuard);
     const app = crypto.randomUUID(), wf = crypto.randomUUID(), version = crypto.randomUUID();
     const candidate = crypto.randomUUID(), job = crypto.randomUUID(), actor = crypto.randomUUID();
     await db.query("INSERT INTO candidates VALUES ($1,$2)", [candidate, "Example reviewer fixture"]);
@@ -287,8 +290,8 @@ describe.skipIf(!process.env.RESUME_PIPELINE_PGLITE_PATH)("resume recovery SQL i
       VALUES ($1,$2,$3,$4,$5,'ready_for_review','approved')`, [app, wf, version, candidate, job]);
     await db.query(`INSERT INTO application_ai_workflows (id,application_id,status,current_stage,config_snapshot)
       VALUES ($1,$2,'completed',4,'{"pipelineVariant":"resume_evidence_v2"}')`, [wf, app]);
-    await db.query(`INSERT INTO application_resume_versions(id,workflow_id,application_id,status,content,updated_at,updated_by_user_id)
-      VALUES ($1,$2,$3,'draft','{"theme":"studio-1"}',NOW(),$4)`, [version, wf, app, actor]);
+    await db.query(`INSERT INTO application_resume_versions(id,workflow_id,application_id,status,content,updated_at,updated_by_user_id,candidate_id,job_id)
+      VALUES ($1,$2,$3,'draft','{"theme":"studio-1"}',NOW(),$4,$5,$6)`, [version, wf, app, actor, candidate, job]);
     const result = await approveEvidenceResumeForApplication(app, actor, "ready_for_review", undefined, {
       advance: { updates: { ae_stage: "ready_for_application" }, previousReviewStatus: "approved" },
     });
@@ -347,7 +350,9 @@ describe.skipIf(!process.env.RESUME_PIPELINE_PGLITE_PATH)("resume recovery SQL i
     expect(await getCurrent()).toMatchObject({ status: "draft", pdf_refresh_state: "superseded", release_receipt: null });
   });
 
-  it.each([null, TEMPORARY_RESUME_PDF_PROVIDER])("repairs a PDF with provider %s and no location during Studio approval", async provider => {
+  it.each([
+    [null, null], [TEMPORARY_RESUME_PDF_PROVIDER, null], [TEMPORARY_RESUME_PDF_PROVIDER, "approved-resumes/gone.pdf"],
+  ])("repairs an unavailable PDF with provider %s and path %s during Studio approval", async (provider, path) => {
     const db = holder.db!;
     const app = crypto.randomUUID(), workflow = crypto.randomUUID(), version = crypto.randomUUID();
     const candidate = crypto.randomUUID(), job = crypto.randomUUID(), actor = crypto.randomUUID(), exportId = crypto.randomUUID();
@@ -361,18 +366,58 @@ describe.skipIf(!process.env.RESUME_PIPELINE_PGLITE_PATH)("resume recovery SQL i
     await db.query(`INSERT INTO application_resume_versions(id,workflow_id,application_id,status,content,updated_at,updated_by_user_id,release_receipt)
       VALUES ($1,$2,$3,'approved','{"theme":"studio-1"}',NOW(),$4,jsonb_build_object('exportId',$5::uuid,'pdfHash',$6::text))`,
     [version, workflow, app, actor, exportId, hash]);
-    await db.query(`INSERT INTO application_resume_exports (id,application_id,resume_version_id,status,export_type,content_sha256,file_size_bytes,storage_provider)
-      VALUES ($1,$2,$3,'created','pdf',$4,100,$5)`, [exportId, app, version, hash, provider]);
+    await db.query(`INSERT INTO application_resume_exports (id,application_id,resume_version_id,status,export_type,content_sha256,file_size_bytes,storage_provider,file_path)
+      VALUES ($1,$2,$3,'created','pdf',$4,100,$5,$6)`, [exportId, app, version, hash, provider, path]);
 
-    expect(await evidenceResumeExportIsAllowed(app, version, exportId)).toBe(false);
+    if (!path) expect(await evidenceResumeExportIsAllowed(app, version, exportId)).toBe(false);
     await approveEvidenceResumeForApplication(app, actor, "ready_for_application");
     const [selected] = (await db.query(`SELECT release_receipt->>'exportId' AS id FROM application_resume_versions WHERE id=$1`, [version])).rows;
     expect(selected.id).toBe(exportId);
     const approved = (await findExportById(selected.id))!;
+    expect(approved.file_path).not.toBe(path);
     expect(await evidenceResumeExportIsAllowed(app, version, approved.id)).toBe(true);
     expect(await sha256Hex(await readApprovedResumePdf(approved))).toBe(approved.content_sha256);
     expect((await db.query("SELECT ae_stage,review_status FROM applications WHERE id=$1", [app])).rows[0])
       .toEqual({ ae_stage: "ready_for_application", review_status: "approved" });
+  });
+
+  it("blocks missing locations, invalid bindings and stale pins at Ready and Applied even if an older PDF exists", async () => {
+    const db = holder.db!;
+    const app = crypto.randomUUID(), wf = crypto.randomUUID(), version = crypto.randomUUID();
+    const candidate = crypto.randomUUID(), job = crypto.randomUUID(), id = crypto.randomUUID();
+    await db.query(`INSERT INTO applications(id,ai_workflow_id,tailored_resume_version_id,candidate_id,job_id,ae_stage)
+      VALUES ($1,$2,$3,$4,$5,'ready_for_review')`, [app,wf,version,candidate,job]);
+    await db.query(`INSERT INTO application_ai_workflows(id,application_id,status,config_snapshot)
+      VALUES($1,$2,'completed','{"pipelineVariant":"resume_evidence_v2"}')`, [wf,app]);
+    await db.query(`INSERT INTO application_resume_versions(id,workflow_id,application_id,candidate_id,job_id,status,content,release_receipt)
+      VALUES($1,$2,$3,$4,$5,'approved','{}',jsonb_build_object('exportId',$6::uuid,'pdfHash',repeat('a',64)))`,
+    [version,wf,app,candidate,job,id]);
+    await db.query(`INSERT INTO application_resume_exports(id,application_id,resume_version_id,status,export_type,
+      content_sha256,file_size_bytes,storage_provider,storage_url) VALUES
+      (gen_random_uuid(),$1,$2,'created','pdf',repeat('b',64),500,'sharepoint','https://example.test/older.pdf'),
+      ($3,$1,$2,'created','pdf',repeat('a',64),500,NULL,NULL)`, [app,version,id]);
+    const advance = (stage = "ready_for_application") => db.query("UPDATE applications SET ae_stage=$2 WHERE id=$1", [app,stage]);
+    const blocked = (stage?: string) => expect(advance(stage)).rejects.toMatchObject({ code: "23514" });
+    await blocked();
+    await db.query("UPDATE application_resume_exports SET storage_provider='approved_pdf_staging',file_path='   ' WHERE id=$1", [id]);
+    await blocked();
+    await db.query("UPDATE application_resume_exports SET storage_provider='sharepoint',storage_url='  ' WHERE id=$1", [id]);
+    await blocked();
+    await db.query("UPDATE application_resume_exports SET storage_url='https://example.test/current.pdf',file_size_bytes=0 WHERE id=$1", [id]);
+    await blocked();
+    await db.query("UPDATE application_resume_exports SET file_size_bytes=500 WHERE id=$1", [id]);
+    await db.query("UPDATE application_resume_versions SET candidate_id=gen_random_uuid() WHERE id=$1", [version]);
+    await blocked();
+    await db.query(`UPDATE application_resume_versions SET candidate_id=$2,
+      release_receipt=release_receipt||jsonb_build_object('revision',id::text||':'||repeat('0',64)) WHERE id=$1`, [version,candidate]);
+    await blocked();
+    await db.query(`UPDATE application_resume_versions SET release_receipt=release_receipt||jsonb_build_object('revision',
+      id::text||':'||encode(sha256(convert_to(jsonb_build_array(content,formatting,generated_text)::text,'UTF8')),'hex')) WHERE id=$1`, [version]);
+    await advance();
+    await db.query("UPDATE application_resume_exports SET storage_url=NULL WHERE id=$1", [id]);
+    await blocked("applied");
+    await db.query("UPDATE application_resume_exports SET storage_provider='r2',file_path='approved-resumes/current.pdf' WHERE id=$1", [id]);
+    await advance("applied");
   });
 
   it("keeps older non-evidence tickets on their normal review and applied path", async () => {
@@ -400,6 +445,14 @@ describe.skipIf(!process.env.RESUME_PIPELINE_PGLITE_PATH)("resume recovery SQL i
       exportType: "pdf" as const, buffer, variantLabel, preferExistingFolder: true };
     expect(await archiveResumeToSharePoint(input)).toMatchObject({ ok: true, id: exportId });
     expect(await archiveResumeToSharePoint(input)).toMatchObject({ ok: true, id: exportId, duplicate: true });
+    holder.mismatch = true;
+    try {
+      expect(await archiveResumeToSharePoint(input)).toMatchObject({ ok: false });
+    } finally { holder.mismatch = false; }
+    await db.query(`UPDATE application_resume_exports SET storage_provider='approved_pdf_staging',
+      file_path=' ', storage_url=NULL, storage_item_id=NULL WHERE id=$1`, [exportId]);
+    expect(await archiveResumeToSharePoint(input)).toMatchObject({ ok: true, id: exportId, storageItemId: "item" });
+    expect((await findExportById(exportId))?.storage_provider).toBe("sharepoint");
     const { rows } = await db.query(`SELECT status,length(file_name) AS chars FROM application_resume_exports
       WHERE application_id=$1`, [applicationId]);
     expect(rows).toHaveLength(1);

@@ -2,6 +2,15 @@ import { aiApplyStateJoins, aiHandoffEventId, aiRunReasonSql } from "@/server/re
 import { pinnedJobUrlSql } from './browserWorkerEmployerPolicy';
 import { aiApplyEnrollmentSql } from './aiApplyEnrollment';
 
+// Cheap prefilter only. The recovery service checks every reported answer and
+// revalidates the evidence before creating a request for the original PC.
+export const possibleAnsweredStopSql = () => `q.queue_lane='ai_apply' AND ${aiApplyEnrollmentSql("q")}
+  AND q.status='needs_human' AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
+  AND EXISTS (SELECT FROM candidate_application_facts f WHERE f.candidate_id=q.candidate_id AND f.review_state='approved' AND f.reviewed_at>q.completed_at)
+  AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id AND (newer.created_at,newer.id)>(q.created_at,q.id))
+  AND NOT EXISTS (SELECT FROM browser_worker_queue_handoffs h WHERE h.application_id=q.application_id)
+  AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=q.application_id)`;
+
 // The same effective activity shown in the queue. Later routing decisions, reservations and
 // completed applications invalidate a staff action on the earlier run.
 export const currentAiBlockSql = () => `SELECT a.id AS application_id,a.candidate_id,a.job_id,

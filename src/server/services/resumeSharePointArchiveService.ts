@@ -12,6 +12,8 @@ import { openSharePointItem, sharePointResumeArchiveRoot, uploadToSharePoint } f
 import { buildResumeSharePointPath } from "@/lib/integrations/sharepointResumeNaming";
 import { sha256Hex } from "@/lib/sha256";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
+import type { ApplicationResumeExportRow } from "@/server/repositories/applicationResumeExportsRepository";
+import { verifyStoredResumePdf } from "./approvedResumePdfDownload";
 
 export interface ArchiveResumeToSharePointParams {
   applicationId: string;
@@ -72,36 +74,38 @@ export async function archiveResumeToSharePoint(params: ArchiveResumeToSharePoin
   // One archive slot per application/resume-version/export/filename: normal
   // (non-variant) archives reuse the same filename and overwrite the current
   // SharePoint file; a content-identical re-archive is a no-op.
-  const lookup = (firstName: string, secondName: string) => queryOne<{
-    id: string;
-    status: string;
-    storage_url: string | null;
-    storage_item_id: string | null;
-    content_sha256: string | null;
-    storage_provider: string | null;
-  }>(
-    `SELECT id, status, storage_url, storage_item_id, content_sha256, storage_provider FROM application_resume_exports
+  const lookup = (firstName: string, secondName: string) => queryOne<ApplicationResumeExportRow>(
+    `SELECT * FROM application_resume_exports
      WHERE application_id = $1 AND resume_version_id = $2 AND export_type = $3
        AND (content_sha256 = $5 OR ($7::boolean AND file_name IN ($4, $6)))
        AND status <> 'deleted'
        ORDER BY (content_sha256 IS NOT DISTINCT FROM $5) DESC, created_at DESC LIMIT 1`,
     [params.applicationId, params.resumeVersionId, params.exportType, firstName, contentHash, secondName, !params.variantLabel]
   );
+  const approval = params.preferExistingFolder && params.exportType === "pdf";
+  const reuse = async (row: ApplicationResumeExportRow | null) => {
+    if (row?.status !== "created" || row.content_sha256 !== contentHash) return null;
+    if (approval && row.storage_provider === TEMPORARY_RESUME_PDF_PROVIDER && row.file_path?.trim()) {
+      await verifyStoredResumePdf(row);
+      return { ok: true, id: row.id, duplicate: true };
+    }
+    if (!row.storage_url?.trim() || (approval && row.storage_provider !== "sharepoint")) return null;
+    if (approval) await verifyStoredResumePdf(row);
+    return { ok: true, id: row.id, url: row.storage_url, storageItemId: row.storage_item_id, duplicate: true };
+  };
   const originalName = fileName;
   let existing = await lookup(originalName, originalName);
-  if (params.preferExistingFolder && existing?.status === "created" && existing.storage_provider === TEMPORARY_RESUME_PDF_PROVIDER
-    && existing.content_sha256 === contentHash) return { ok: true, id: existing.id, duplicate: true };
-  if (existing?.status === "created" && existing.storage_url && existing.content_sha256 === contentHash) {
-    return { ok: true, id: existing.id, url: existing.storage_url, storageItemId: existing.storage_item_id, duplicate: true };
-  }
 
   try {
+    const duplicate = await reuse(existing);
+    if (duplicate) return duplicate;
     ({ path, fileName } = buildResumeSharePointPath({ ...naming, archiveRoot: await sharePointResumeArchiveRoot() }));
-    if (!existing && originalName !== fileName && !params.variantLabel) existing = await lookup(originalName, fileName);
-    if (existing?.status === "created" && existing.storage_url && existing.content_sha256 === contentHash) {
-      return { ok: true, id: existing.id, url: existing.storage_url, storageItemId: existing.storage_item_id, duplicate: true };
+    if (!existing && originalName !== fileName && !params.variantLabel) {
+      existing = await lookup(originalName, fileName);
+      const renamed = await reuse(existing);
+      if (renamed) return renamed;
     }
-    const sp = params.preferExistingFolder && params.exportType === "pdf"
+    const sp = approval
       ? await uploadVerifiedResumeArchive(params, contentHash)
       : await uploadToSharePoint(path, params.buffer, contentType, params.preferExistingFolder ? { preferExistingFolder: true } : undefined);
     const rows = existing
@@ -136,10 +140,8 @@ export async function archiveResumeToSharePoint(params: ArchiveResumeToSharePoin
           ]
         );
     if (rows[0]) return { ok: true, id: rows[0].id, url: sp.url, storageItemId: sp.itemId ?? null };
-    const concurrent = await lookup(fileName, fileName);
-    if (concurrent?.status === "created" && concurrent.storage_url && concurrent.content_sha256 === contentHash) {
-      return { ok: true, id: concurrent.id, url: concurrent.storage_url, storageItemId: concurrent.storage_item_id, duplicate: true };
-    }
+    const concurrent = await reuse(await lookup(fileName, fileName));
+    if (concurrent) return concurrent;
     return { ok: false, error: "The archive reference is still being recorded. Please retry." };
   } catch (err: any) {
     const errorMsg = err?.message ?? String(err);

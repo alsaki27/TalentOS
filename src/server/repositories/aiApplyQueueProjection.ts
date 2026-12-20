@@ -69,9 +69,10 @@ export const aiApplyRoutingPending = `(ai_issue.reason='review_handoff_pending'
 export const aiApplyInProgress = `(${aiApplyOwnsTicket} OR ${aiApplyRoutingPending})`;
 
 export function aiApplyManualTakeoverSql(application: "a" | "changed") {
+  // A staff PDF repair also reserves the ticket until an individual reset.
   return `COALESCE((SELECT ownership.reason FROM browser_worker_queue_routing_events ownership
-    WHERE ownership.application_id=${application}.id AND ownership.reason IN ('manual_takeover','staff_reset')
-    ORDER BY ownership.created_at DESC,ownership.id DESC LIMIT 1),'')='manual_takeover'`;
+    WHERE ownership.application_id=${application}.id AND ownership.reason IN ('manual_takeover','approved_pdf_restored_hold','staff_reset')
+    ORDER BY ownership.created_at DESC,ownership.id DESC LIMIT 1),'') IN ('manual_takeover','approved_pdf_restored_hold')`;
 }
 
 // A second review can supersede an answer stop in the UI. Ordinary dispatch

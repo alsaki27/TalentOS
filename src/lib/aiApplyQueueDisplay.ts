@@ -196,6 +196,7 @@ const reasons: Record<string, string> = {
   unsupported_open_control: "The worker opened the posting but could not verify an application button. Open the job in the candidate’s signed-in browser and check where Apply leads.",
   posting_company_unverified: "Confirm the employer on the linked job before retrying.",
   approved_pdf_unavailable: "TalentOS could not find a usable PDF for the tailored résumé selected on this ticket.",
+  approved_pdf_restored_hold: "The approved PDF is saved in SharePoint. Worker pickup is on hold until staff restart this ticket individually.",
   pilot_not_enrolled: "This ticket is outside the current AI Apply enrollment.",
   staff_handoff_changed: "This ticket’s activity changed. Refresh the queue before resetting it.",
   submission_already_reserved: "An attempt already exists. Check the submission record before another action.",
@@ -370,6 +371,9 @@ export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: st
   }
   if (activity.reason === "manual_final_review_ready") {
     return { label: "Open ticket and finish the reviewed application", href: ticket };
+  }
+  if (activity.reason === "approved_pdf_restored_hold") {
+    return { label: "Review the restored résumé", href: ticket };
   }
   if (activity.reason === "manual_takeover" || activity.status === "manual_takeover") {
     return { label: "Open the manual application ticket", href: ticket };

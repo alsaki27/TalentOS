@@ -102,12 +102,12 @@ export async function saveTemporaryResumePdf(key: string, bytes: Uint8Array, sha
     const record = await bucket.put(key, bytes, {
       sha256, onlyIf: new Headers({ "If-None-Match": "*" }), httpMetadata: { contentType: "application/pdf" },
     });
-    if (!record) {
-      const previous = await readTemporaryResumePdf(key, sha256);
-      if (previous.byteLength !== bytes.byteLength) throw new Error("The temporary PDF has a different size.");
-    } else if (record.size !== bytes.byteLength) {
+    if (record && record.size !== bytes.byteLength) {
       throw new Error("The temporary PDF write did not store every byte.");
     }
+    // A successful PUT alone does not prove that a later download can use this object.
+    const stored = await readTemporaryResumePdf(key, sha256);
+    if (stored.byteLength !== bytes.byteLength) throw new Error("The temporary PDF has a different size.");
     return;
   }
   const config = localPdfConfig();

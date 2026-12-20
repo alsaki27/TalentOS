@@ -1589,6 +1589,65 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
   });
 
+  it.each([true, false])("checks a deferred approval before ordinary work on reconnect, all questions answered = %s", async complete => {
+    await withQuestionLoopAts(async fixtures => {
+      const f = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/628", true);
+      fixtures.push(f);
+      const stopped = (await questionLoopPoll(f))!;
+      await recordBrowserQueueResult(questionLoopRequest(f, stopped.leaseToken), stopped.requestId, {
+        status: "needs_human", reason: "missing_required_answers",
+        missingQuestions: complete ? [questionLoopQuestion] : [questionLoopQuestion, "Can you travel for work?"],
+      });
+      const ordinary = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/629", true, f);
+      fixtures.push(ordinary);
+      // Simulate the approval being saved with no immediate recovery callback.
+      await seedQuestionLoopAnswer(f, (await db.client!.query("SELECT clock_timestamp()::text AS at")).rows[0].at);
+      const { POST } = await import("@/app/api/browser-worker/v3/claims/route");
+      const poll = () => POST(new Request(questionLoopRequest(f).url, {
+        headers: { Authorization: "Bearer " + f.workerKey, "Content-Type": "application/json" },
+        method: "POST", body: JSON.stringify(questionLoopInput(f)),
+      }));
+      const response = await poll();
+      expect(response.status).toBe(200);
+      const fresh = await response.json();
+      if (!complete) {
+        expect(fresh.requestId).toBe(ordinary.run);
+        expect((await db.client!.query("SELECT id,status FROM browser_worker_queue_jobs WHERE application_id=$1",[f.ticket])).rows)
+          .toEqual([{id:f.run,status:"needs_human"}]);
+        return;
+      }
+      expect(fresh.manifest.applicationId).toBe(f.ticket);
+      expect(fresh.requestId).not.toBe(stopped.requestId);
+      expect((await poll()).status).toBe(204);
+      await recordBrowserQueueResult(questionLoopRequest(f, fresh.leaseToken), fresh.requestId,
+        { status: "needs_human", reason: "unsupported_portal_step" });
+      expect((await (await poll()).json()).requestId).toBe(ordinary.run);
+    });
+  });
+
+  it("prioritizes a verified answer restart over an earlier ordinary job without leasing both", async () => {
+    await withQuestionLoopAts(async fixtures => {
+      const f = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/626", true);
+      fixtures.push(f);
+      const stopped = (await questionLoopPoll(f))!;
+      const otherQuestion = "Can you travel for work?";
+      await recordBrowserQueueResult(questionLoopRequest(f, stopped.leaseToken), stopped.requestId, {
+        status: "needs_human", reason: "missing_required_answers", missingQuestions: [questionLoopQuestion, otherQuestion],
+      });
+      await approveAiTicketAnswer(f.ticket, actor, { question: otherQuestion, valueType: "boolean", answer: false });
+      expect(await questionLoopPoll(f)).toBeNull();
+      const ordinary = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/627", true, f);
+      fixtures.push(ordinary);
+      await approveAiTicketAnswer(f.ticket, actor, { question: questionLoopQuestion, valueType: "boolean", answer: true });
+      const fresh = (await questionLoopPoll(f))!;
+      expect(fresh.manifest.applicationId).toBe(f.ticket);
+      expect(fresh.requestId).not.toBe(stopped.requestId);
+      expect(await questionLoopPoll(f)).toBeNull();
+      expect((await db.client!.query("SELECT status FROM browser_worker_queue_jobs WHERE id=$1", [ordinary.run])).rows)
+        .toEqual([{ status: "queued" }]);
+    });
+  });
+
   it("EC-62 resumes once after a strictly newer canonical approval and returns its approved answer on the fresh lease", async () => {
     await withQuestionLoopAts(async fixtures => {
       const f = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/620", true);
@@ -1913,7 +1972,9 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     const client = db.client!;
     const native = await resetFixture(), mismatched = await resetFixture(), missingPdf = await resetFixture();
     const manual = await resetFixture(), active = await resetFixture("unused", false), uncertain = await resetFixture();
-    const tickets = [native, mismatched, missingPdf, manual, active, uncertain];
+    const restored = await resetFixture("unused", false);
+    await client.query("DELETE FROM browser_worker_queue_jobs WHERE id=$1", [restored.run]);
+    const tickets = [native, mismatched, missingPdf, manual, active, uncertain, restored];
     const routingBlock = async (id: string, reason: string) => client.query(`WITH held AS (
       INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at)
       VALUES($1,$2,$3,clock_timestamp()) RETURNING application_id,requested_by,reason,created_at
@@ -1927,6 +1988,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await routingBlock(mismatched.ticket, "candidate_profile_not_registered");
     await routingBlock(missingPdf.ticket, "approved_pdf_unavailable");
     await routingBlock(manual.ticket, "manual_takeover");
+    await routingBlock(restored.ticket, "approved_pdf_restored_hold");
     await client.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,facts_digest,expires_at,status)
       VALUES($1,$2,'fixture','fixture',repeat('a',64),now()+interval '5 minutes','submission_unknown')`, [uncertain.run, uncertain.ticket]);
 
@@ -1949,6 +2011,9 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       expect((await read(mismatched.ticket)).details).toMatchObject({ reason: "staff_reset_waiting_worker", status: "queued" });
       expect((await read(missingPdf.ticket)).details).toMatchObject({ reason: "approved_pdf_unavailable", status: "routing_blocked" });
       expect((await read(manual.ticket)).details).toMatchObject({ reason: "manual_takeover", status: "routing_blocked" });
+      expect((await read(restored.ticket)).details).toMatchObject({ reason: "approved_pdf_restored_hold", status: "routing_blocked" });
+      await expect(routeAiApplyTicket(restored.ticket, actor, "repair-replay")).rejects.toMatchObject({ status: 409 });
+      expect((await client.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1", [restored.ticket])).rows).toEqual([]);
       expect((await read(active.ticket)).details).toMatchObject({ requestId: active.run, status: "queued" });
       expect((await read(uncertain.ticket)).details).toMatchObject({ requestId: uncertain.run, status: "submitting" });
       await expect(resetAllAiApplyActivities(actor, null, "all")).rejects.toMatchObject({ status: 400 });

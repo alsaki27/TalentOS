@@ -7,6 +7,14 @@ import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyResetUn
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaffHandoff";
 import * as queueDisplay from "@/lib/aiApplyQueueDisplay";
 
+it("explains a restored PDF hold and links back to its own ticket", () => {
+  const reason = "approved_pdf_restored_hold";
+  expect(aiApplyReason(reason)).toContain("Worker pickup is on hold");
+  const link = aiApplyResolutionLink({ ...run, reason, status: "routing_blocked", missingQuestions: [] }, "candidate", "ticket-id");
+  expect(link?.href).toContain("ticket-id");
+  expect(link?.label).toContain("restored");
+});
+
 it("shows pending checks without prompting an AE for answers or approval", () => {
   const activity = { ...run, status: "checking_answers", reason: "checking_answers", missingQuestions: [] };
   const html = renderToStaticMarkup(createElement(RunDetails, { activity, candidateId: "candidate", applicationId: "app" }));

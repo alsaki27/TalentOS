@@ -2,7 +2,7 @@ import { queryOne, sql } from "@/server/db/neon";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 import { applicationUpdateStatement, type ApplicationRow, type UpdateApplicationInput } from "./applicationsRepository";
-import { approvedPdfArchiveSql } from "./applicationResumeExportsRepository";
+import type { ApplicationResumeExportRow } from "./applicationResumeExportsRepository";
 import { isTicketEventRecordingAvailable } from "@/server/services/aiApplyAgents/ticketEvents";
 
 export function resumePdfJobsAvailable() {
@@ -16,13 +16,17 @@ type PublishPdf = {
   stage: string | null; reviewStatus: string | null; actorId: string; refreshLease?: string;
   temporaryKey: string; hash: string; size: number; metrics: unknown; contentHash: string;
   candidateName: string; company: string | null; jobTitle: string | null;
+  reusable: ApplicationResumeExportRow | null;
   advance?: { updates: UpdateApplicationInput; previousReviewStatus: string | null };
 };
 
 export async function publishStagedResumePdf(input: PublishPdf) {
   const recorded = new Date().toISOString();
+  // Only retain the exact storage location read back by the approval service.
   const existingArchive = `application_resume_exports.status = 'created'
-    AND ${approvedPdfArchiveSql("application_resume_exports")}`;
+    AND jsonb_build_array(application_resume_exports.id,application_resume_exports.storage_provider,
+      application_resume_exports.file_path,application_resume_exports.storage_url,application_resume_exports.storage_item_id)=$18::jsonb`;
+  const prior = input.reusable;
   const statement = `
     WITH authorized AS MATERIALIZED (
       SELECT a.id FROM applications a JOIN application_resume_versions v
@@ -73,7 +77,7 @@ export async function publishStagedResumePdf(input: PublishPdf) {
     JSON.stringify({
       pdfHash: input.hash, contentHash: input.contentHash, revision: input.revision,
       approvedBy: input.actorId, approvedAt: recorded, automaticRefresh: Boolean(input.refreshLease), metrics: input.metrics,
-    })];
+    }), prior ? JSON.stringify([prior.id,prior.storage_provider,prior.file_path,prior.storage_url,prior.storage_item_id]) : null];
   if (!input.advance) {
     const receipt = await queryOne<{ retained: boolean }>(statement, params);
     return { published: Boolean(receipt), retained: receipt?.retained === true, application: undefined };

@@ -12,6 +12,7 @@ import { applicationRoutePinCurrentSql, jobApplicationRoutesEnabled } from "@/se
 import { aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection";
+import { possibleAnsweredStopSql } from "./aiApplyRecoveryEvidence";
 import { PUBLIC_PREPARATION } from "@/lib/publicPosting";
 import { verifiedFormRoute } from "./verifiedFormRoute";
 import { publicPreparationEnabled, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
@@ -504,7 +505,7 @@ export function registeredAtsPreparationOrigins(input: unknown): string[] {
   return origins as string[];
 }
 
-export async function claimBrowserQueueJob(request: Request, input: unknown) {
+export async function claimBrowserQueueJob(request: Request, input: unknown, recoverAnswers?: () => Promise<boolean>) {
   await assertPortalPlaybookSchemaReady();
   // Prime the control snapshot so synchronous gates (ATS preparation, pilot
   // enrollment) read fresh state; a missing table reads as off / not paused.
@@ -538,7 +539,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
       AND ar.posting_key=changed.application_route_posting_key AND ar.destination_status='verified')` : "NULL::jsonb";
   // Lock one worker, retry its expired prepare lease once, and expire a stale
   // pinned snapshot or exhausted lease without moving the recruiting stage.
-  const result = await queryOne<{ authorized: boolean; job: ClaimWithResumeNaming | null }>(
+  const pick = (checkAnswers: boolean) => queryOne<{ authorized: boolean; deferred: boolean; job: ClaimWithResumeNaming | null }>(
     `WITH worker AS MATERIALIZED (
        SELECT id, COALESCE((to_jsonb(browser_worker_queue_workers)->>'application_route_support')::boolean,false) AS application_route_support
        FROM browser_worker_queue_workers
@@ -568,9 +569,16 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
          ${aiQueue ? "AND (q.queue_lane <> 'ai_apply' OR (q.status <> 'leased' AND COALESCE(q.pickup_after,q.created_at)>now()-interval '15 minutes'))" : ""}
      ), candidate AS (
        SELECT q.id,e."profileVersion",p."profileVersion" AS reported_version,
+         ${checkAnswers ? "q.queue_lane='ai_apply' AND q.status='queued' AND e.id IS NOT NULL AND answered.id IS NULL AND NOT q.parked_resume_pending AS ordinary," : ""}
          q.parked_resume_pending AS resumed_from_park FROM browser_worker_queue_jobs q
        JOIN worker w ON w.id = q.worker_id JOIN jobs j ON j.id=q.job_id LEFT JOIN profiles p ON p."candidateId" = q.candidate_id
        LEFT JOIN eligible e ON e.id = q.id
+       ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs answered
+         ON answered.id=CASE WHEN q.idempotency_key ~ '^ai:resume:[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+           THEN split_part(q.idempotency_key,':',3)::uuid END
+         AND e.id IS NOT NULL AND q.queue_lane='ai_apply' AND answered.queue_lane='ai_apply'
+         AND answered.application_id=q.application_id AND answered.candidate_id=q.candidate_id AND answered.job_id=q.job_id
+         AND answered.status='needs_human' AND answered.result->>'reason' IN ('missing_required_answers','missing_verified_contact')` : ""}
        WHERE ((q.status = 'leased' AND q.lease_expires_at <= now())
           OR (q.status = 'queued' ${aiPaused ? "AND to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply'" : ""}
             AND p."profileVersion" IS NOT NULL
@@ -583,8 +591,17 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
          ${atsOnly ? `AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($12::text[])` : ""}
          ${routeClaimGate}
        ORDER BY (q.status = 'leased') DESC,
-         (e.id IS NOT NULL) DESC, q.created_at, q.id
+         (e.id IS NOT NULL) DESC,
+         ${aiQueue ? "answered.completed_at ASC NULLS LAST," : ""}
+         q.created_at, q.id
        FOR UPDATE OF q SKIP LOCKED LIMIT 1
+     ), deferred AS MATERIALIZED (
+       ${checkAnswers ? `SELECT 1 FROM candidate c WHERE c.ordinary AND EXISTS (
+          SELECT FROM browser_worker_queue_jobs q JOIN worker w ON w.id=q.worker_id
+          JOIN profiles p ON p."candidateId"=q.candidate_id
+          WHERE ${possibleAnsweredStopSql()}
+            ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($12::text[])" : ""}
+       )` : "SELECT 1 WHERE false"}
      ), changed AS (
        UPDATE browser_worker_queue_jobs q SET
          ${aiQueue ? "started_at = CASE WHEN (q.attempt < 2 OR q.parked_resume_pending) AND c.\"profileVersion\" IS NOT NULL THEN COALESCE(q.started_at, now()) ELSE q.started_at END," : ""}
@@ -607,8 +624,9 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
            WHEN q.queue_lane='ai_apply' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes' THEN '${sha(JSON.stringify(expiredResult("worker_pickup_timed_out")))}'` : ""} WHEN q.attempt >= 2 AND NOT q.parked_resume_pending THEN $7
            WHEN c.reported_version IS NULL OR (q.profile_version IS NOT NULL AND q.profile_version <> c.reported_version) THEN $9
            WHEN c."profileVersion" IS NULL THEN $5 ELSE NULL END
-       FROM candidate c WHERE q.id = c.id RETURNING q.*
+       FROM candidate c WHERE q.id = c.id AND NOT EXISTS (SELECT FROM deferred) RETURNING q.*
      ) SELECT EXISTS(SELECT 1 FROM worker) AS authorized,
+       EXISTS(SELECT FROM deferred) AS deferred,
        (SELECT to_jsonb(changed) || jsonb_build_object('candidate_name', e.candidate_name, 'job_title', e.job_title,
          'resumed_from_park', c.resumed_from_park, 'applicationRoute', ${applicationRouteJson})
         FROM changed JOIN eligible e ON e.id = changed.id JOIN candidate c ON c.id=changed.id
@@ -620,10 +638,17 @@ export async function claimBrowserQueueJob(request: Request, input: unknown) {
   ).catch((error: unknown) => {
     const failure = error as { code?: string; constraint?: string };
     if (failure.code === "23505" && failure.constraint === "browser_worker_queue_worker_lease") {
-      return { authorized: true, job: null };
+      return { authorized: true, deferred: false, job: null };
     }
     throw error;
   });
+  let result = await pick(Boolean(recoverAnswers && aiQueue && !aiPaused));
+  if (result?.authorized && result.deferred && recoverAnswers) {
+    // Reconnect after an offline approval. Check once, then claim normally
+    // even if only some questions were answered. Never preempt a live lease.
+    await recoverAnswers();
+    result = await pick(false);
+  }
   if (!result?.authorized) throw new BrowserWorkerQueueError(401, "Worker credential is invalid or revoked");
   const job = result.job;
   if (!job) return null;

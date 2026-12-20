@@ -4,7 +4,7 @@ import { claimBrowserQueueJob, isAtsPreparationOnly } from "@/server/services/br
 import { queueResponse } from "../_http";
 import { dispatchPendingAiReset, recoverPendingAiHandoff } from "@/server/services/aiApplyRoutingService";
 import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService";
-import { recoverForPollingPc } from "@/server/services/aiApplyStaffRecovery";
+import { recoverAnswersForPollingPc, recoverForPollingPc } from "@/server/services/aiApplyStaffRecovery";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export function POST(request: Request) {
   return queueResponse(async () => {
     const input = await readPrepareJson(request, 64);
-    let claim = await claimBrowserQueueJob(request, input);
+    let claim = await claimBrowserQueueJob(request, input, () => recoverAnswersForPollingPc(request, input));
     if (!claim && (await dispatchPendingAiReset(request,input) || await recoverForPollingPc(request,input) ||
         await discoverReviewedTicket(request, input) || (!isAtsPreparationOnly(input) && await recoverPendingAiHandoff()))) {
       claim = await claimBrowserQueueJob(request, input);

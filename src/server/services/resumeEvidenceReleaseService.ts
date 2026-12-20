@@ -3,7 +3,9 @@ import { queryOne } from "@/server/db/neon";
 import { archiveResumeToSharePoint } from "./resumeSharePointArchiveService";
 import { getStudioApprovalPdf, StudioResumeLayoutError } from "./studioResumePdf";
 import { publishStagedResumePdf, resumePdfJobsAvailable } from "@/server/repositories/approvedResumePdfRepository";
-import { approvedPdfArchiveSql } from "@/server/repositories/applicationResumeExportsRepository";
+import { approvedPdfArchiveSql, type ApplicationResumeExportRow } from "@/server/repositories/applicationResumeExportsRepository";
+import { verifyStoredResumePdf } from "./approvedResumePdfDownload";
+import { currentApprovedRevisionSql } from "./approvedStudioPdfRecovery";
 import type { ApplicationRow, UpdateApplicationInput } from "@/server/repositories/applicationsRepository";
 import { removeTemporaryResumePdf, saveTemporaryResumePdf, stagedResumePdfWritesEnabled } from "@/server/storage/approvedResumePdfStorage";
 
@@ -51,6 +53,7 @@ export async function evidenceResumeExportIsAllowed(applicationId: string, resum
   const gate = await queryOne<{ allowed: boolean }>(
     `SELECT (w.config_snapshot->>'pipelineVariant' IS DISTINCT FROM $3 OR (
         v.id = a.tailored_resume_version_id AND v.workflow_id = w.id AND v.status = 'approved'
+        AND ${currentApprovedRevisionSql("v")}
         AND $4::text IS NOT NULL
         AND EXISTS (
           SELECT 1 FROM application_resume_exports x WHERE x.id::text = $4::text
@@ -82,7 +85,7 @@ export async function approveEvidenceResumeForApplication(
     version_id: string | null; content: unknown; candidate_id: string; candidate_name: string;
     job_id: string | null; job_title: string | null; company: string | null; workflow_id: string;
     finalized: boolean; review_required: boolean; updated_at: string;
-    edited: boolean; approval_status: string | null; export_id: string | null; revision: string | null;
+    edited: boolean; approval_status: string | null; stored_pdf: ApplicationResumeExportRow | null; revision: string | null;
     pdf_refresh_state?: string; pdf_refresh_error?: string;
   }>(
     `SELECT v.id AS version_id, v.content, a.candidate_id, c.name AS candidate_name,
@@ -91,7 +94,7 @@ export async function approveEvidenceResumeForApplication(
             to_jsonb(v)->>'pdf_refresh_state' AS pdf_refresh_state, to_jsonb(v)->>'pdf_refresh_error' AS pdf_refresh_error,
             release_artifact.data->>'exportReady' IS DISTINCT FROM 'true' AS review_required,
             v.updated_by_user_id IS NOT NULL AS edited,
-            a.review_status AS approval_status, stored.id::text AS export_id
+            a.review_status AS approval_status, to_jsonb(stored) AS stored_pdf
      FROM applications a JOIN application_ai_workflows w ON w.id = a.ai_workflow_id
      JOIN candidates c ON c.id = a.candidate_id
      LEFT JOIN jobs j ON j.id = a.job_id
@@ -118,7 +121,15 @@ export async function approveEvidenceResumeForApplication(
   if (expectedRevision !== undefined && source?.revision !== expectedRevision) {
     throw new ResumeSavedRevisionChangedError("The saved résumé changed. Review the current version in Studio and select AE Applied again.");
   }
-  if (!source || source.export_id) return;
+  if (!source) return;
+  if (source.stored_pdf) {
+    try {
+      await verifyStoredResumePdf(source.stored_pdf);
+    } catch {
+      throw new ResumeReleaseError("The current approved PDF could not be verified. Restore that file or review it in Studio before continuing.");
+    }
+    return;
+  }
   if (expectedRevision !== undefined && !refreshLease) {
     const pending = resumePdfRefreshError(source);
     if (pending) throw new ResumeReleaseUpdatingError(pending);
@@ -139,6 +150,14 @@ export async function approveEvidenceResumeForApplication(
   if (!pdf) throw new ResumeReleaseError("Could not render the saved Studio PDF. Please retry approval.");
   const rendered = performance.now();
   if (source.revision && stagedResumePdfWritesEnabled() && await resumePdfJobsAvailable()) {
+    // Reverting a Studio edit can reproduce a previous export. Its old storage
+    // pointer may have gone stale even though the newly rendered hash matches.
+    const previous = await queryOne<ApplicationResumeExportRow>(
+      `SELECT * FROM application_resume_exports x WHERE x.application_id=$1 AND x.resume_version_id=$2
+        AND x.status='created' AND x.export_type='pdf' AND x.content_sha256=$3 AND ${approvedPdfArchiveSql("x")}`,
+      [applicationId, source.version_id, pdf.pdfHash],
+    );
+    const reusable = previous && await verifyStoredResumePdf(previous).then(() => previous, () => null);
     const temporaryKey = `approved-resumes/${applicationId}/${source.version_id}/${pdf.pdfHash}/${crypto.randomUUID()}.pdf`;
     try {
       await saveTemporaryResumePdf(temporaryKey, pdf.bytes, pdf.pdfHash);
@@ -151,7 +170,7 @@ export async function approveEvidenceResumeForApplication(
       updatedAt: source.updated_at, stage: expectedStage, reviewStatus: source.approval_status, actorId: reviewerId,
       temporaryKey, hash: pdf.pdfHash, contentHash: pdf.contentHash, size: pdf.bytes.byteLength, metrics: pdf.metrics,
       candidateName: source.candidate_name, company: source.company, jobTitle: source.job_title,
-      refreshLease, advance: options?.advance,
+      refreshLease, advance: options?.advance, reusable,
     });
     if (!stored.retained) await removeTemporaryResumePdf(temporaryKey).catch(() => {
       console.warn("[resume-approval] Unpublished temporary PDF will be cleaned up by the scheduler.");

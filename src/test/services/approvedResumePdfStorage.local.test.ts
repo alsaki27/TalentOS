@@ -73,6 +73,18 @@ describe("local approved PDF staging gate", () => {
     await expect(readTemporaryResumePdf(key,sha())).rejects.toThrow(/not found/i);
   });
 
+  it("rejects an acknowledged cloud write if the PDF cannot be read back unchanged", async () => {
+    cloudflareMock.remoteEnabled = true;
+    cloudflareMock.put.mockResolvedValue({ size: pdf.byteLength });
+    const key = simpleKey();
+    cloudflareMock.get.mockResolvedValueOnce(null);
+    await expect(saveTemporaryResumePdf(key,pdf,sha())).rejects.toThrow(/not found/i);
+    cloudflareMock.get.mockResolvedValueOnce({ arrayBuffer: async () => new Uint8Array(pdf.length).buffer });
+    await expect(saveTemporaryResumePdf(key,pdf,sha())).rejects.toThrow(/checksum/i);
+    cloudflareMock.get.mockResolvedValueOnce({ arrayBuffer: async () => pdf.buffer });
+    await expect(saveTemporaryResumePdf(key,pdf,sha())).resolves.toBeUndefined();
+  });
+
   it("never resolves or calls a mocked Cloudflare bucket in local-lab mode", async () => {
     cloudflareMock.remoteEnabled = true;
     setCompleteGates();

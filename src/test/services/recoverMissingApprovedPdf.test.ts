@@ -696,6 +696,9 @@ describe.skipIf(!local)("missing approved export recovery in isolated PostgreSQL
       const before=await snapshot();
       const result=await routeAiApplyTicket(app,actor,"ready",worker);
       expect(result).toMatchObject({status:"queued",reason:null});
+      expect(await sql(`SELECT v.release_receipt->>'revision'=v.id::text||':'||encode(sha256(convert_to(
+        jsonb_build_array(v.content,v.formatting,v.generated_text)::text,'UTF8')),'hex') AS exact_pin
+        FROM application_resume_versions v`)).toEqual([{exact_pin:true}]);
       expect(await sql("SELECT resume_version_id,export_id,content_sha256,byte_length FROM browser_worker_queue_jobs")).toEqual([
         {resume_version_id:version,export_id:originalExport,content_sha256:await sha256Hex(bytes),byte_length:bytes.byteLength}]);
       expect(await snapshot()).toEqual(before);
