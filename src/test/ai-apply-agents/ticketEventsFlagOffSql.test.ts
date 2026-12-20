@@ -49,6 +49,8 @@ describe("ticket event SQL compatibility when recording is disabled", () => {
     expect(routeStatement.text).not.toContain("inserted_ticket_event");
     expect(routeStatement.text).not.toContain("job_application_routes");
     expect(routeStatement.text).not.toContain("application_route_id");
+    expect(routeStatement.text).toContain("->'lab_controls')->>'paused','false')='false'");
+    expect(routeStatement.text).toContain("->'profiles'->(a.candidate_id::text)->>'state','active')='active'");
     // Recording is optional. A PDF repair hold must still block dispatch.
     expect(routeStatement.text).toContain("IN ('manual_takeover','approved_pdf_restored_hold') THEN 'staff_handoff_changed'");
     expect(routeStatement.params).toEqual([applicationId, actorId, "ai:manual-route-key", null, false,
