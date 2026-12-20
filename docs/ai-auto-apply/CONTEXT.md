@@ -297,6 +297,16 @@ Playbooks contain only a short allowlist of typed behavior IDs and use `human_on
 
 Unknown routes and profile drift create durable cases deduplicated by origin, route scope, case type and fingerprints. The Admin/Manager Control Center shows owner, ticket/queue IDs, sanitized evidence, status, assignment, resolution and a direct link to the exact Application Queue ticket for the existing gated retry controls. Neither capture approval nor case review changes a posting destination, candidate answer, application stage or worker route automatically. Keep the flags off until migration, worker adapter support, local fixtures and review evidence are complete.
 
+## Reviewed tickets and live queue (2026-12-20)
+
+Ready for AE Application is the handoff point. AE Applied records a completed application. The review write reads the automation controls even on a cold instance and saves an eligible handoff with the stage change. The save response links to the exact AI activity after dispatch. Automation and pilot enrollment remain independent of PC setup.
+
+For each new lab, register a dedicated worker with a unique key. Bind each candidate ID to the correct browser profile. Provision any required credential access, advertise the approved destinations, and confirm the running PC reports every expected profile. Automatic ATS dispatch and backlog discovery count matching PCs seen within five minutes. Two eligible PCs for the same candidate and destination require resolution. A new worker can discover previously blocked eligible tickets on its idle poll. A manual takeover, an attempted job or a submission stays protected.
+
+The worker uses the selected ticket version and its approved export and checksum. A verified temporary PDF can be read before SharePoint finishes. An archive update cannot promote an older document. Staff approval can reopen a missing-PDF handoff only before the first job or submission. Legacy P29 files still require verified original bytes or the existing authorized recovery process.
+
+All activity includes handoffs before worker assignment. In progress includes fresh routing waits. A routing wait lasting two minutes appears in Needs attention. Visible lists refresh three seconds after an In progress read and five seconds after other reads. Saving a stage signals other tabs in the same browser. Easy Apply is a filter. A single-ticket link disables bulk reset.
+
 ## Staff-selected AI Apply handoff
 
 An authorized staff member can explicitly send one otherwise eligible Application Queue ticket to AI Apply even when the candidate is outside the automatic pilot. That handoff uses a ticket-scoped `ai:manual:` queue marker so the matching worker can claim and report preparation for that ticket. Automatic discovery remains pilot-scoped. The global AI Apply queue switch and Pause all still apply, as do the ready-stage, approved PDF, candidate/profile, employer-route and worker-origin checks. This override only authorizes preparation; normal enrollment and submission gates remain unchanged, and the worker must stop at Review for AE review.

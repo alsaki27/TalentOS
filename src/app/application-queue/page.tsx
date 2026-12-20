@@ -1,4 +1,5 @@
 "use client";
+import { notifyAiApplyQueue } from "@/lib/aiApplyQueueRefresh";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -399,7 +400,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
   const [pageInput, setPageInput] = useState("");
   const [pageError, setPageError] = useState("");
   const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string; aiTicket?: string } | null>(null);
   const [pendingStages, setPendingStages] = useState<Record<string, string>>({});
   const [resumeStageErrors, setResumeStageErrors] = useState<Record<string, string>>({});
   const [approvalConfirmation, setApprovalConfirmation] = useState<{ item: QueueItem; revision: string } | null>(null);
@@ -953,6 +954,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
         return;
       }
       const updated = await res.json().catch(() => null);
+      notifyAiApplyQueue();
       setResumeStageErrors(prev => {
         if (!(id in prev)) return prev;
         const next = { ...prev };
@@ -973,7 +975,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       } : item));
       const pageCount = updated?.resume_release?.pageCount;
       const pageNotice = pageCount > 1 ? ` The approved PDF has ${pageCount} pages.` : "";
-      setFeedback({ kind: "success", text: approvalRevision && updated?.resume_release
+      setFeedback({ kind: "success", aiTicket: updated?.ai_apply_handoff ? id : undefined, text: approvalRevision && updated?.resume_release
         ? `Saved résumé approved and application marked applied.${pageNotice}`
         : `Moved to "${AE_STAGE_LABELS[stage] ?? stage}".${pageNotice}` });
       void refreshQueueInPlace();
@@ -1384,6 +1386,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       {feedback && (
         <div className={`alert ${feedback.kind === "error" ? "alert-error" : "alert-success"}`} style={{ marginBottom: 12 }}>
           {feedback.text}
+          {feedback.aiTicket && <> <Link href={`/ai-apply-queue?tab=all-activity&applicationId=${encodeURIComponent(feedback.aiTicket)}`}>View AI Apply status</Link></>}
           <button className="alert-close" onClick={() => setFeedback(null)}>×</button>
         </div>
       )}

@@ -9,10 +9,17 @@ export const aiApplyTimelineOptions = [
 
 export const aiApplyActionOptions = [
   ["", "All actions"], ["pending", "Waiting or running"], ["needs_attention", "Staff action needed"],
+  ["routing", "Waiting for routing"], ["queued", "Queued"], ["scheduled", "Scheduled"], ["running", "Worker running"],
   ["needs_answers", "Answers needed"], ["prepared", "Review reached"], ["submitted", "Applied by AI"],
   ["submission_unknown", "Check submission"], ["receipt_sync_pending", "Record confirmed submission"],
   ["taken_over", "Staff took over"],
 ] as const;
+
+export const aiApplyBlockerOptions = [
+  ["", "All issues"], ["resume", "Résumé or PDF"], ["worker", "Worker or profile"],
+  ["access", "Sign-in or verification"], ["route", "Job link or destination"],
+] as const;
+export const aiApplyMethodOptions = [["", "All methods"], ["native", "Easy Apply"]] as const;
 
 export const aiApplySourceOptions = [
   ["", "All posting sources"], ["linkedin", "LinkedIn"], ["indeed", "Indeed"], ["glassdoor", "Glassdoor"],
@@ -28,7 +35,7 @@ export const aiApplyRouteStatusOptions = [["", "All application routes"], ["veri
 export const aiApplyDestinationPlatformOptions = [["", "All destination platforms"], ["__unknown__", "Destination unknown"],
   ...JOB_PLATFORM_REGISTRY.map((platform) => [platform.key, platform.label] as const)] as const;
 
-const options = { timeline: aiApplyTimelineOptions, action: aiApplyActionOptions, source: aiApplySourceOptions, platform: aiApplyPlatformOptions,
+const options = { blocker: aiApplyBlockerOptions, method: aiApplyMethodOptions, timeline: aiApplyTimelineOptions, action: aiApplyActionOptions, source: aiApplySourceOptions, platform: aiApplyPlatformOptions,
   routeStatus: aiApplyRouteStatusOptions, destinationPlatform: aiApplyDestinationPlatformOptions } as const;
 const maximumSearchLength = 200;
 
@@ -40,6 +47,9 @@ export function parseAiApplyQueueFilters(params: URLSearchParams) {
   const candidateId = params.get("candidateId") ?? "";
   return {
     candidateId: SUBMISSION_UUID.test(candidateId) ? candidateId.toLowerCase() : "",
+    worker: (params.get("worker") ?? "").trim().slice(0, 120),
+    blocker: optionValue(options.blocker, params.get("blocker")),
+    method: optionValue(options.method, params.get("method")),
     timeline: optionValue(options.timeline, params.get("timeline")),
     action: optionValue(options.action, params.get("action")),
     source: optionValue(options.source, params.get("source")),
@@ -52,11 +62,13 @@ export function parseAiApplyQueueFilters(params: URLSearchParams) {
 
 // Snapshot filters predate the platform facet; keep the new field optional so
 // existing reset-all callers/cursors can omit the default empty value.
-export type AiApplyQueueFilters = Omit<ReturnType<typeof parseAiApplyQueueFilters>, "platform" | "routeStatus" | "destinationPlatform"> &
-  { platform?: string; routeStatus?: string; destinationPlatform?: string };
+type ParsedFilters = ReturnType<typeof parseAiApplyQueueFilters>;
+type OptionalFacets = "platform" | "routeStatus" | "destinationPlatform" | "worker" | "method" | "blocker";
+export type AiApplyQueueFilters = Omit<ParsedFilters, OptionalFacets> & Partial<Pick<ParsedFilters, OptionalFacets>>;
 
 export function invalidAiApplyQueueFilters(params: URLSearchParams) {
   const candidates = params.getAll("candidateId");
+  if (params.getAll("worker").length > 1 || (params.get("worker") ?? "").trim().length > 120) return true;
   if (candidates.length > 1 || candidates.some(id => id !== "" && !SUBMISSION_UUID.test(id))) return true;
   return Object.entries(options).some(([name, choices]) => {
     const values = params.getAll(name);

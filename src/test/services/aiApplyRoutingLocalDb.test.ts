@@ -15,7 +15,7 @@ vi.mock("@/server/services/automationControls", () => ({
 }));
 import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService";
 import { browserQueueSnapshotSql, claimBrowserQueueJob, getBrowserQueueFacts, recordBrowserQueueResult, updateBrowserWorkerAvailability, withQueueLease } from "@/server/services/browserWorkerQueueService";
-import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, resetAiApplyActivity, resetAllAiApplyActivities, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
+import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, resetAiApplyActivity, resetAllAiApplyActivities, resumePdfHandoff, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { applicationUpdateStatement, APPROVED_RESUME_PDF_JOIN, updateApplication } from "@/server/repositories/applicationsRepository";
 import { aiApplyDetails, aiApplyDetailsJoins, aiApplyHistoryVisible, aiApplyOwnsTicket, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
 import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
@@ -101,7 +101,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     db.client=new Client({connectionString:url}); await db.client.connect();
     await db.client.query(`CREATE SCHEMA ${schema}; SET search_path=${schema};
       CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text,role text,role_variant text,is_active boolean DEFAULT true);
-      CREATE TABLE candidates(id uuid PRIMARY KEY,status text,pipeline_stage text,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text,candidate_number bigint);
+      CREATE TABLE candidates(id uuid PRIMARY KEY,status text,pipeline_stage text,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text,candidate_number bigint,account_email text);
       CREATE TABLE notifications(id uuid PRIMARY KEY,user_id text,type text,title text,body text,link text,entity_type text,entity_id uuid,created_at timestamptz,read_at timestamptz);
       CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,source text,is_active boolean,posted_at date,location text,job_number bigint,
         company_website text,updated_at timestamptz DEFAULT now());
@@ -1235,6 +1235,22 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       WHERE application_id=$1 AND starts_with(idempotency_key,'ai:grant-retry:')`,[f.ticket])).rows[0].total).toBe(2);
   });
 
+  it("will not substitute an older file when a newer PDF is waiting for storage", async () => {
+    const f = await resetFixture("unused", false);
+    const client = db.client!;
+    await client.query("BEGIN");
+    try {
+      const later = randomUUID();
+      await client.query(`UPDATE application_resume_exports SET updated_at=now()+interval '1 day' WHERE id=$1`, [f.exportId]);
+      await client.query(`INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',repeat('b',64),60,NULL,NULL,NULL,now()+interval '1 hour',now()+interval '1 hour')`,
+        [later,f.ticket,f.version]);
+      const readExport = async () => (await client.query(`SELECT x.id FROM applications a ${browserQueueSnapshotSql.sourceJoins} WHERE a.id=$1`,[f.ticket])).rows;
+      expect(await readExport()).toEqual([]);
+      await client.query("UPDATE application_resume_exports SET storage_provider='approved_pdf_staging',file_path='new.pdf' WHERE id=$1",[later]);
+      expect(await readExport()).toEqual([{id:later}]);
+    } finally { await client.query("ROLLBACK"); }
+  });
+
   it("exposes only the exact approved current Studio release when the archive location is missing", async () => {
     const f = await resetFixture("unused", false);
     const client = db.client!;
@@ -1273,6 +1289,18 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       await client.query("UPDATE application_resume_exports SET file_size_bytes=4 WHERE id=$1", [f.exportId]);
       expect(await current()).toEqual([null, null]);
       await client.query("UPDATE application_resume_exports SET file_size_bytes=60 WHERE id=$1", [f.exportId]);
+      await client.query("UPDATE application_resume_exports SET storage_provider='approved_pdf_staging',file_path='approved.pdf' WHERE id=$1", [f.exportId]);
+      expect(await current()).toEqual([f.exportId, f.exportId]);
+      await client.query("INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason) VALUES($1,$2,'approved_pdf_unavailable')", [f.ticket,actor]);
+      await resumePdfHandoff(f.ticket);
+      expect((await client.query("SELECT reason FROM browser_worker_queue_handoffs WHERE application_id=$1",[f.ticket])).rows[0].reason).toBe("approved_pdf_unavailable");
+      await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket]);
+      await resumePdfHandoff(f.ticket);
+      await resumePdfHandoff(f.ticket);
+      expect((await client.query("SELECT status,export_id FROM browser_worker_queue_jobs WHERE application_id=$1",[f.ticket])).rows)
+        .toEqual([{status:"queued",export_id:f.exportId}]);
+      await client.query("UPDATE application_resume_exports SET storage_provider='sharepoint',storage_url='https://example.test/file.pdf',file_path=NULL WHERE id=$1", [f.exportId]);
+      expect(await current()).toEqual([f.exportId, f.exportId]);
       await client.query("UPDATE application_resume_versions SET content='{\"document\":\"unapproved changed revision\"}' WHERE id=$1", [f.version]);
       expect(await current()).toEqual([null, null]);
     } finally { await client.query("ROLLBACK"); }
@@ -1337,6 +1365,66 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally {
       vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED",undefined);
       vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",undefined);
+    }
+  });
+
+  it("picks up a new candidate after registration and keeps unrelated candidates off the new worker", async () => {
+    const origin = "https://job-boards.greenhouse.io";
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal:"greenhouse", origin }]));
+    const client = db.client!;
+    await client.query("BEGIN");
+    try {
+      const first = await resetFixture("unused", false, origin + "/acme/jobs/43", true);
+      const other = await resetFixture("unused", false, origin + "/acme/jobs/44", true);
+      const ids = [first.ticket, other.ticket];
+      await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=ANY($1::uuid[])", [ids]);
+      await client.query("UPDATE browser_worker_queue_workers SET advertised_candidate_ids='{}' WHERE id=ANY($1::uuid[])", [[first.pc,other.pc]]);
+      for (const id of ids) {
+        await client.query("INSERT INTO browser_worker_queue_handoffs(application_id,requested_by) VALUES($1,$2)", [id,actor]);
+        await dispatchReviewedAiTicket(id);
+      }
+      const assignments = async () => (await client.query(
+        "SELECT application_id,candidate_id,worker_id FROM browser_worker_queue_jobs WHERE application_id=ANY($1::uuid[])", [ids])).rows;
+      expect(await assignments()).toEqual([]);
+      const workerId = randomUUID(), workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+      await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
+        advertised_candidate_ids,ats_preparation_origins,last_seen_at)
+        VALUES($1,'New PC',$2,$3,ARRAY[$4::uuid],ARRAY[$5::text],now())`,
+        [workerId,createHash("sha256").update(workerKey).digest("hex"),actor,first.owner,origin]);
+      const request = new Request("http://127.0.0.1/claims", { headers: { Authorization: `Bearer ${workerKey}` } });
+      const poll = (candidateId: string) => discoverReviewedTicket(request, { profiles: [{ candidateId }], atsPreparationOrigins: [origin] });
+      expect(await poll(other.owner)).toBe(false);
+      expect(await poll(first.owner)).toBe(true);
+      expect(await poll(first.owner)).toBe(false);
+      expect(await assignments()).toEqual([{application_id:first.ticket,candidate_id:first.owner,worker_id:workerId}]);
+    } finally {
+      await client.query("ROLLBACK");
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "false");
+    }
+  });
+
+  it("ignores a stale duplicate PC when dispatching a reviewed ATS ticket", async () => {
+    const origin = "https://job-boards.greenhouse.io";
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal:"greenhouse", origin }]));
+    const client = db.client!;
+    await client.query("BEGIN");
+    try {
+      const f = await resetFixture("unused", false, origin + "/acme/jobs/42", true);
+      await client.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [f.ticket]);
+      await client.query("UPDATE browser_worker_queue_workers SET last_seen_at=now() WHERE id=$1", [f.pc]);
+      await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,
+        advertised_candidate_ids,ats_preparation_origins,last_seen_at)
+        VALUES($1,'Old PC',$2,$3,ARRAY[$4::uuid],ARRAY[$5::text],now()-interval '2 days')`,
+        [randomUUID(),createHash("sha256").update(randomUUID()).digest("hex"),actor,f.owner,origin]);
+      await client.query("INSERT INTO browser_worker_queue_handoffs(application_id,requested_by) VALUES($1,$2)",[f.ticket,actor]);
+      await dispatchReviewedAiTicket(f.ticket);
+      expect((await client.query("SELECT worker_id FROM browser_worker_queue_jobs WHERE application_id=$1",[f.ticket])).rows)
+        .toEqual([{worker_id:f.pc}]);
+    } finally {
+      await client.query("ROLLBACK");
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "false");
     }
   });
 

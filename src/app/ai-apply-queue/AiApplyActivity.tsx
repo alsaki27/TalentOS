@@ -4,6 +4,8 @@ import { ArrowRight, ArrowUpRight, BriefcaseBusiness, ClipboardList, Hand, ListC
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { watchAiApplyQueue } from "@/lib/aiApplyQueueRefresh";
+import { aiApplyTicketHref } from "@/lib/aiApplyQueueDisplay";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, canVerifyWorkerSubmission, isAiApplyAttentionHandoffReason, type AiApplyActivity, type AiApplyQueueTicket, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplySourceOptions } from "@/lib/aiApplyQueueFilters";
@@ -19,12 +21,13 @@ export function RunTime({ value }: { value?: string | null }) {
   if (!value) return <>—</>;
   const date = new Date(value);
   return Number.isNaN(date.valueOf()) ? <>—</> : <time dateTime={value}>{date.toLocaleString(undefined, {
-    year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+    year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short",
   })}</time>;
 }
 
 export function RunBadge({ status, reason, applied }: { status: string; reason?: string | null; applied?: boolean }) {
   if (applied && status !== "submitted") return <span className="badge badge-success">Applied</span>;
+  if (reason === "review_handoff_pending") return <span className="badge badge-warning">Waiting for routing</span>;
   const [label, color] = aiApplyState(reason === "manual_takeover" || reason === "staff_reset" ? reason : status);
   return <span className={`badge ${color}`}>{label}</span>;
 }
@@ -318,7 +321,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
   const canRecover = blocked && (!needsCompletedRun || (!applied && terminalWorkerBlock));
   const kind = canRecover ? aiApplyStaffHandoff(activity.reason) ?? (terminalWorkerBlock ? "manual" : null) : null;
   const runId = activity.requestId || activity.routingEventId || currentRunId;
-  const ticketHref = `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
+  const ticketHref = aiApplyTicketHref(applicationId, activity.status, applied);
   const takenOver = activity.reason === "manual_takeover" || activity.status === "manual_takeover";
   const verifyProof = current && staffActionsAllowed && !applied && canVerifyWorkerSubmission(activity);
   const confirmedPosting = safeActivityUrl(activity.receiptPostingUrl);
@@ -572,7 +575,7 @@ function ExactRunDialog({ run, runHref, close, onReconciled }: {
   const refreshing = loadedVersion !== version;
   useEffect(() => {
     const controller = new AbortController();
-    void (async () => {
+    const stop = watchAiApplyQueue(async () => {
       try {
         if (!run) throw new Error("Invalid AI activity link.");
         const res = await fetch(`/api/ai-apply-queue/runs/${encodeURIComponent(run)}`, { signal: controller.signal, cache: "no-store" });
@@ -580,13 +583,14 @@ function ExactRunDialog({ run, runHref, close, onReconciled }: {
         if (!res.ok) throw new Error(body.error || "This AI activity is unavailable.");
         if (!controller.signal.aborted) {
           setTicket(body);
+          setError("");
           setLoadedVersion(version);
         }
       } catch (err) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not open this run.");
       }
-    })();
-    return () => controller.abort();
+    }, 5000);
+    return () => { stop(); controller.abort(); };
   }, [run, version]);
   function retryDetails() {
     setError("");
@@ -611,7 +615,7 @@ function ExactRunDialog({ run, runHref, close, onReconciled }: {
         {error && <p role="alert">{error} <button type="button" className="btn-outline btn-sm" onClick={retryDetails}>Try again</button></p>}
         {ticket?.candidates ? <RunDetails activity={ticket.ai_apply} applicationId={ticket.id} job={ticket.jobs}
             candidateId={ticket.candidates.id} current={ticket.current} currentRunId={ticket.currentRunId} runHref={runHref}
-            staffActionsAllowed={canShowStaffActions(ticket)} applied={isAppliedTicket(ticket)} refreshing={refreshing}
+            staffActionsAllowed={canShowStaffActions(ticket) && !error} applied={isAppliedTicket(ticket)} refreshing={refreshing || !!error}
             onReconciled={refreshActivity} onHandoffChange={refreshActivity} />
           : !error && <p role="status">Loading run details…</p>}
       </div>

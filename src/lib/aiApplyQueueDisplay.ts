@@ -1,5 +1,13 @@
 import type { EasyApplyCheck } from "./easyApply";
 
+// AI-owned applications are intentionally excluded from the manual work list.
+export function aiApplyTicketHref(applicationId: string, status: string, applied: boolean) {
+  const active = !applied && ["scheduled", "queued", "leased", "prepared", "submitting", "checking_answers"].includes(status);
+  return active
+    ? `/ai-apply-queue?tab=all-activity&applicationId=${encodeURIComponent(applicationId)}`
+    : `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
+}
+
 export interface AiApplyActivity {
   requestId: string | null;
   routingEventId?: string | null;

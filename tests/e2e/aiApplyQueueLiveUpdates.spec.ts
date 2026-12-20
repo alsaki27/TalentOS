@@ -174,6 +174,11 @@ test("tabs, filters, paging, and exact run history stay local while stale reads 
   let holdHandoffRead = true;
   const { queueNavigations, unexpectedWrites } = await mockQueue(context, page, baseURL, async (route, url) => {
     const method = route.request().method();
+    if (method === "GET" && url.pathname === `/api/ai-apply-queue/${original.id}/account-review`) {
+      // An incomplete secondary panel must not take down the run or its links.
+      await route.fulfill({ json: { portal: null } });
+      return true;
+    }
     if (method === "GET" && url.pathname === "/api/application-queue") {
       if (url.searchParams.has("options")) await route.fulfill({ json: [candidate] });
       else if (delayOldSearch && url.searchParams.get("search") === "outdated") {
@@ -235,6 +240,7 @@ test("tabs, filters, paging, and exact run history stay local while stale reads 
   await page.getByRole("link", { name: "AI run details", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Fixture engineering position" });
   await expect(dialog.getByText("Fixture PC", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/Account review data is incomplete/)).toBeVisible();
   await dialog.getByRole("button", { name: "Sign-in completed" }).click();
   try {
     await handoffRead.entered;
@@ -259,7 +265,6 @@ test("all queue tabs retain candidate, date, status, source, and search filters"
   const queues = [
     { label: "In progress", tab: "in-progress", view: "ai_apply", status: "leased" },
     { label: "Needs attention", tab: "needs-attention", view: "ai_apply_attention", status: "needs_human" },
-    { label: "Easy Apply", tab: "easy-apply", view: "ai_apply_easy", status: "needs_human" },
     { label: "All activity", tab: "all-activity", view: "ai_apply_history", status: "needs_human" },
   ];
   const listQueries: URLSearchParams[] = [];
@@ -276,7 +281,7 @@ test("all queue tabs retain candidate, date, status, source, and search filters"
       return true;
     }
     const ticket = rename(`${queue?.label} position`);
-    if (queue?.tab === "easy-apply") {
+    if (url.searchParams.get("method") === "native") {
       ticket.jobs!.easy_apply = { platform: "linkedin", mode: "native", checkedAt: createdAt };
     }
     if (queue?.tab === "in-progress") {
@@ -289,6 +294,7 @@ test("all queue tabs retain candidate, date, status, source, and search filters"
   const fields = [
     ["Candidate", "candidateId", candidate.id], ["Timeline", "timeline", "7d"],
     ["Action status", "action", "needs_attention"], ["Job source", "source", "linkedin"],
+    ["Application method", "method", "native"], ["Issue", "blocker", "access"],
   ] as const;
   for (const [label, key, value] of fields) {
     await page.getByLabel(label, { exact: true }).selectOption(value);
@@ -296,9 +302,12 @@ test("all queue tabs retain candidate, date, status, source, and search filters"
   }
   const search = page.getByRole("searchbox", { name: "Search" });
   await search.fill("Local test employer");
+  await page.getByLabel("Worker PC", { exact: true }).fill("Fixture PC");
+  await expect.poll(() => new URL(page.url()).searchParams.get("worker")).toBe("Fixture PC");
   await expect.poll(() => new URL(page.url()).searchParams.get("search")).toBe("Local test employer");
 
   const tabs = page.getByRole("navigation", { name: "AI Apply Queue views" });
+  await expect(tabs.getByRole("link")).toHaveCount(3);
   const row = page.getByRole("row", { name: /A#42/ });
   const resetAll = page.getByRole("button", { name: "Reset all", exact: true });
   for (const queue of queues) {
@@ -312,7 +321,7 @@ test("all queue tabs retain candidate, date, status, source, and search filters"
       await expect(page.getByLabel(label, { exact: true })).toHaveValue(value);
     }
     await expect(search).toHaveValue("Local test employer");
-    await expect.poll(() => listQueries.some(query => query.get("view") === queue.view && query.get("search") === "Local test employer" &&
+    await expect.poll(() => listQueries.some(query => query.get("view") === queue.view && query.get("worker") === "Fixture PC" && query.get("search") === "Local test employer" &&
       fields.every(([, key, value]) => query.get(key) === value))).toBe(true);
 
     const reset = row.getByRole("button", { name: "Reset A#42" });
@@ -330,18 +339,70 @@ test("all queue tabs retain candidate, date, status, source, and search filters"
       await expect(reset).toBeEnabled();
       await expect(resetAll).toBeEnabled();
     }
-    if (queue.tab === "easy-apply") await expect(row.getByText("Easy Apply", { exact: true })).toBeVisible();
+    if (queue.tab !== "in-progress") await expect(row.getByText("Easy Apply", { exact: true })).toBeVisible();
   }
 
   await page.getByRole("link", { name: "Clear filters" }).click();
   await expect.poll(() => new URL(page.url()).search).toBe("?tab=all-activity");
   for (const [label] of fields) await expect(page.getByLabel(label, { exact: true })).toHaveValue("");
   await expect(search).toHaveValue("");
+  await expect(page.getByLabel("Worker PC", { exact: true })).toHaveValue("");
   await expect.poll(() => {
     const request = listQueries.at(-1);
     return request?.get("view") === "ai_apply_history" && !request.has("search") && fields.every(([, key]) => !request.has(key));
   }).toBe(true);
   expect(queueNavigations).toEqual([]);
+  expect(unexpectedWrites).toEqual([]);
+});
+
+test("live reads, linked tickets and legacy Easy Apply bookmarks preserve the right scope", async ({ context, page, baseURL }) => {
+  let liveTitle = "First state";
+  const reads: URLSearchParams[] = [];
+  const { unexpectedWrites } = await mockQueue(context, page, baseURL, async (route, url) => {
+    if (route.request().method() !== "GET" || url.pathname !== "/api/application-queue") return false;
+    if (url.searchParams.has("options")) {
+      await route.fulfill({ json: [candidate] });
+      return true;
+    }
+    reads.push(url.searchParams);
+    const ticket = rename(liveTitle);
+    if (url.searchParams.get("view") === "ai_apply") {
+      ticket.ai_apply = { ...ticket.ai_apply, status: "leased", reason: null, completedAt: null, workerLastSeenAt: createdAt };
+    }
+    await route.fulfill({ json: list(ticket) });
+    return true;
+  });
+  const row = page.getByRole("row", { name: /A#42/ });
+  await expect(row.getByRole("link", { name: "First state" })).toHaveAttribute("href", `/jobs/${original.jobs!.id}`);
+  await expect(row.getByRole("link", { name: "A#42" })).toHaveAttribute("href", `/application-queue?applicationId=${original.id}`);
+  const tabs = page.getByRole("navigation", { name: "AI Apply Queue views" });
+  for (const label of ["In progress", "Needs attention", "All activity"]) {
+    await tabs.getByRole("link", { name: label, exact: true }).click();
+    await expect(row).toContainText(liveTitle);
+    if (label === "In progress") {
+      await expect(row).toContainText("PC last seen");
+      await expect(row.getByRole("link", { name: "A#42" })).toHaveAttribute("href", `/ai-apply-queue?tab=all-activity&applicationId=${original.id}`);
+    }
+    liveTitle = "Updated " + label;
+    await expect(row).toContainText(liveTitle);
+  }
+  await page.goto(`/ai-apply-queue?tab=easy-apply&applicationId=${original.id}`);
+  await expect(page.getByLabel("Application method")).toHaveValue("native");
+  await expect(row).toContainText(liveTitle);
+  await expect(page.getByRole("button", { name: "Reset all" })).toBeDisabled();
+  await page.getByLabel("Issue", { exact: true }).selectOption("resume");
+  await expect.poll(() => new URL(page.url()).searchParams.get("blocker")).toBe("resume");
+  await expect.poll(() => reads.at(-1)?.get("blocker")).toBe("resume");
+  expect(reads.at(-1)?.get("applicationId")).toBe(original.id);
+  expect(reads.at(-1)?.get("method")).toBe("native");
+  expect(reads.at(-1)?.get("view")).toBe("ai_apply_history");
+  liveTitle = "After review signal";
+  await page.evaluate(() => {
+    const channel = new BroadcastChannel("talentos-ai-apply-changed");
+    channel.postMessage("refresh");
+    channel.close();
+  });
+  await expect(row).toContainText(liveTitle, { timeout: 2500 });
   expect(unexpectedWrites).toEqual([]);
 });
 

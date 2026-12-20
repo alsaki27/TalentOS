@@ -1,5 +1,6 @@
 import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
-import { aiApplyLatestActivityAt, aiApplyNeedsAttention } from "./aiApplyQueueProjection";
+import { aiApplyLatestActivityAt, aiApplyNeedsAttention, aiApplyRoutingPending, aiRunReasonSql } from "./aiApplyQueueProjection";
+import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
 import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 
 // Classify the original posting first, falling back to the apply link when a
@@ -17,16 +18,27 @@ export const aiApplyJobSourceSql = `CASE
   ELSE 'other' END`;
 
 const actionSql: Record<Exclude<AiApplyQueueFilters["action"], "">, string> = {
-  pending: "ai_state.status IN ('pilot_paused','scheduled','queued','leased','submitting','checking_answers')",
+  pending: `(${aiApplyRoutingPending} OR ai_state.status IN ('pilot_paused','scheduled','queued','leased','submitting','checking_answers'))`,
+  routing: aiApplyRoutingPending,
+  queued: "ai_state.status='queued'",
+  scheduled: "ai_state.status='scheduled'",
+  running: "ai_state.status IN ('leased','submitting','checking_answers')",
   needs_attention: aiApplyNeedsAttention,
   needs_answers: `${aiApplyNeedsAttention} AND ai_issue.application_id IS NULL
     AND CASE WHEN jsonb_typeof(ai_job.result->'missingQuestions')='array'
       THEN jsonb_array_length(ai_job.result->'missingQuestions') > 0 ELSE FALSE END`,
-  prepared: "ai_state.status='prepared'",
+  prepared: `(ai_state.status='prepared' OR (ai_issue.application_id IS NULL AND (${aiRunReasonSql})='manual_final_review_ready'))`,
   submitted: "ai_state.status='submitted'",
   submission_unknown: "ai_state.status='submission_unknown'",
   receipt_sync_pending: "ai_state.status='receipt_sync_pending'",
   taken_over: "(ai_state.status='manual_takeover' OR ai_issue.reason='manual_takeover')",
+};
+
+const blockerPatterns = {
+  resume: "(^|_)(pdf|resume)(_|$)",
+  worker: "(^|_)(worker|workers|profile|lease)(_|$)",
+  access: "(^|_)(login|signin|sign_in|password|credential|credentials|verification|captcha|otp|mfa|auth)(_|$)",
+  route: "(^|_)(route|destination|posting|url|redirect)(_|$)",
 };
 
 function searchSql(search: string, params: unknown[]) {
@@ -51,6 +63,15 @@ function searchSql(search: string, params: unknown[]) {
 // original cutoff so a time window does not drift between pages.
 export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unknown[], asOf = "statement_timestamp()") {
   const where = [searchSql(filters.search, params)];
+  // A newer routing issue supersedes the previous PC and its stop reason.
+  if (filters.worker) {
+    const match = `$${params.push("%" + filters.worker.replace(/[!%_]/g, "!$&") + "%")}::text`;
+    where.push(`ai_issue.application_id IS NULL AND coalesce(nullif(ai_pc.label,''),ai_job.worker_id::text) ILIKE ${match} ESCAPE '!'`);
+  }
+  if (filters.blocker) {
+    where.push(`coalesce(ai_issue.reason,${aiRunReasonSql}) ~ $${params.push(blockerPatterns[filters.blocker])}::text`);
+  }
+  if (filters.method === "native") where.push(`(${easyApplyProjectionSql()}->>'mode') = 'native'`);
   const listingPlatform = jobApplicationRoutesEnabled() ? "j.listing_platform_id" : "(to_jsonb(j)->>'listing_platform_id')";
   const applicationPlatform = jobApplicationRoutesEnabled() ? "j.application_platform_id" : "(to_jsonb(j)->>'application_platform_id')";
   if (filters.candidateId) where.push(`a.candidate_id = $${params.push(filters.candidateId)}::uuid`);

@@ -57,6 +57,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       CROSS JOIN LATERAL (
         SELECT count(*) AS total,bool_or(pc.id=w.id) AS this_pc FROM browser_worker_queue_workers pc
         WHERE pc.revoked_at IS NULL AND a.candidate_id=ANY(pc.advertised_candidate_ids)
+          AND (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' OR pc.last_seen_at>now()-interval '5 minutes')
           AND ((site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(pc.ats_preparation_origins)) OR
             (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(pc.browser_submission_origins)))
       ) pcs
@@ -79,7 +80,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
         WHEN r.pipeline_stage IS DISTINCT FROM 'applying' THEN 'candidate_not_applying'
         WHEN r.posting_active IS DISTINCT FROM true THEN 'posting_closed'
         WHEN r.posting_url IS NULL THEN 'posting_url_missing'
-        ${linkedinEnabled ? "" : "WHEN r.linkedin THEN 'linkedin_browser_submission_unavailable'"}
+        ${linkedinEnabled ? "" : "WHEN r.linkedin AND r.policy IS NULL THEN 'linkedin_browser_submission_unavailable'"}
         WHEN r.policy IS NULL THEN 'unsupported_platform'
         WHEN r.company IS NULL OR octet_length(btrim(r.company)) NOT BETWEEN 1 AND 160 OR r.company ~ '[[:cntrl:]]'
           THEN 'posting_company_unverified'

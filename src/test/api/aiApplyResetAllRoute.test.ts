@@ -25,6 +25,17 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
 
+it("keeps combined PC, issue and method filters and rejects single-ticket bulk requests", async () => {
+  const scope = { worker: "Lab 1", method: "native", blocker: "access", action: "needs_attention", candidateId };
+  reset.mockResolvedValue({ resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null });
+  expect((await post(undefined, undefined, "ai_apply_attention", scope)).status).toBe(200);
+  expect(reset).toHaveBeenCalledWith("staff-user", null, "ai_apply_attention", expect.objectContaining(scope));
+  for (const invalid of [{ applicationId: candidateId }, { blocker: "all" }, { method: "unknown" }, { worker: "x".repeat(121) }]) {
+    expect((await post(undefined, undefined, "ai_apply_history", { ...scope, ...invalid })).status).toBe(400);
+  }
+  expect(reset).toHaveBeenCalledTimes(1);
+});
+
 it("restricts bulk reset to authenticated same-origin queue operators", async () => {
   auth.mockResolvedValueOnce({ response: new Response(null, { status: 403 }) });
   expect((await post()).status).toBe(403);

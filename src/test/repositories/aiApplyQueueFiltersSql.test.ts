@@ -4,6 +4,19 @@ import { aiApplyQueueFilterSql } from "@/server/repositories/aiApplyQueueFilters
 
 afterEach(() => vi.unstubAllEnvs());
 
+it("combines a ticket, worker, issue and run state without matching an older assignment", () => {
+  const filters = parseAiApplyQueueFilters(new URLSearchParams({
+    search: "A#42", worker: "Lab_1%", blocker: "resume", action: "running", timeline: "2d",
+  }));
+  const params: unknown[] = [];
+  const sql = aiApplyQueueFilterSql(filters, params);
+  expect(sql).toContain("a.app_number = $1");
+  expect(sql).toContain("ai_issue.application_id IS NULL AND coalesce(nullif(ai_pc.label");
+  expect(sql).toContain("coalesce(ai_issue.reason,");
+  expect(sql).toContain("ai_state.status IN ('leased','submitting','checking_answers')");
+  expect(params).toEqual([42, "%Lab!_1!%%", expect.stringContaining("pdf|resume"), 2]);
+});
+
 it("constrains bulk reset selection by the selected canonical route facets", () => {
   vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", "true");
   const filters = parseAiApplyQueueFilters(new URLSearchParams({ routeStatus: "verified", destinationPlatform: "workday" }));

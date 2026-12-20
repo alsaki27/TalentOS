@@ -59,7 +59,14 @@ export const aiApplyOwnsTicket = `(ai_state.status IN ('scheduled','queued','lea
 
 // A current routing handoff has no assigned worker, even if an older run had one.
 export const aiApplyHasAssignedActivity = "(ai_state.status <> 'routing_blocked' AND ai_job.worker_id IS NOT NULL)";
-export const aiApplyHistoryVisible = `(ai_issue.reason IN ('manual_takeover','staff_reset_waiting_worker') OR ${aiApplyHasAssignedActivity})`;
+// A review can be waiting for a PC or blocked before a run ID exists.
+// Keep this display scope separate from both manual ownership and bulk resets.
+export const aiApplyHistoryVisible = "ai_state.status IS NOT NULL";
+export const aiApplyRoutingPending = `(ai_issue.reason='review_handoff_pending'
+  AND ai_issue.created_at > now()-interval '2 minutes'
+  AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
+  AND a.applied_at IS NULL AND a.ae_applied_at IS NULL) IS TRUE`;
+export const aiApplyInProgress = `(${aiApplyOwnsTicket} OR ${aiApplyRoutingPending})`;
 
 export function aiApplyManualTakeoverSql(application: "a" | "changed") {
   return `COALESCE((SELECT ownership.reason FROM browser_worker_queue_routing_events ownership
@@ -82,7 +89,8 @@ export const canResetAnswerHandoffSql = `(ai_issue.reason='review_handoff_pendin
 
 export const aiApplyNeedsAttention = `((ai_state.status IN ('submission_unknown','receipt_sync_pending') OR
   (ai_state.status IN ('needs_human','routing_blocked','failed') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
-   AND coalesce(a.application_stage,a.ae_stage)='ready_for_application')) AND (ai_issue.reason IS NULL OR ai_issue.reason NOT IN ('review_handoff_pending','manual_takeover')))`;
+   AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'))
+   AND ai_issue.reason IS DISTINCT FROM 'manual_takeover' AND NOT (${aiApplyRoutingPending}))`;
 
 export const aiHandoffEventId = `SELECT r.id FROM browser_worker_queue_routing_events r
   WHERE r.application_id=ai_issue.application_id AND r.reason=ai_issue.reason AND r.requested_by=ai_issue.requested_by

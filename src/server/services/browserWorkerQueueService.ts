@@ -22,7 +22,7 @@ import { decryptSecret, encryptSecret, isEncryptionAvailable } from "@/server/se
 import { findExportById } from "@/server/repositories/applicationResumeExportsRepository";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 import { readApprovedResumePdf } from "./approvedResumePdfDownload";
-import { recoverableStudioPdfSql } from "./approvedStudioPdfRecovery";
+import { currentApprovedRevisionSql, recoverableStudioPdfSql } from "./approvedStudioPdfRecovery";
 import { getApprovedApplicationAnswers } from "./candidateApplicationFactsService";
 import { withPreparationEvidence, type PreparationEvidence } from "./preparationEvidence";
 import { isEmployerTermsAuthorizedForTicket } from "./employerTermsAuthorization";
@@ -158,22 +158,27 @@ const SELECTED_RESUME_JOIN = `JOIN application_resume_versions v ON v.id = a.tai
 const SOURCE_JOINS = `JOIN candidates c ON c.id = a.candidate_id
   JOIN jobs j ON j.id = a.job_id ${SELECTED_RESUME_JOIN}
   JOIN LATERAL (
-    SELECT archived.* FROM application_resume_exports archived
-    WHERE archived.application_id = a.id AND archived.resume_version_id = v.id
-      AND archived.status = 'created' AND archived.export_type = 'pdf'
-      AND archived.content_sha256 ~ '^[a-f0-9]{64}$' AND archived.file_size_bytes BETWEEN 5 AND 1999999
-      AND (NOT EXISTS (
-        SELECT 1 FROM application_ai_workflows w WHERE w.id = a.ai_workflow_id
-          AND w.config_snapshot->>'pipelineVariant' = '${RESUME_EVIDENCE_VARIANT}'
-      ) OR (
-        v.workflow_id = a.ai_workflow_id
-        AND archived.id::text = to_jsonb(v)->'release_receipt'->>'exportId'
-        AND archived.content_sha256 = to_jsonb(v)->'release_receipt'->>'pdfHash'
-      ))
-      AND ((archived.storage_provider = 'sharepoint' AND NULLIF(archived.storage_url, '') IS NOT NULL)
-        OR (archived.storage_provider IN ('r2', '${TEMPORARY_RESUME_PDF_PROVIDER}') AND NULLIF(archived.file_path, '') IS NOT NULL)
+    SELECT archived.* FROM (
+      SELECT pdf.* FROM application_resume_exports pdf
+      WHERE pdf.application_id = a.id AND pdf.resume_version_id = v.id
+        AND pdf.status = 'created' AND pdf.export_type = 'pdf'
+        AND ((to_jsonb(v)->'release_receipt'->>'exportId' IS NULL AND NOT EXISTS (
+          SELECT 1 FROM application_ai_workflows w WHERE w.id = a.ai_workflow_id
+            AND w.config_snapshot->>'pipelineVariant' = '${RESUME_EVIDENCE_VARIANT}'
+        )) OR (
+          v.workflow_id = a.ai_workflow_id
+          AND pdf.id::text = to_jsonb(v)->'release_receipt'->>'exportId'
+          AND pdf.content_sha256 = to_jsonb(v)->'release_receipt'->>'pdfHash'
+          AND ${currentApprovedRevisionSql("v")}
+        ))
+      -- Archive sync can touch an older export. Pick the current document
+      -- before testing storage, so an unavailable one never falls back.
+      ORDER BY pdf.created_at DESC NULLS LAST, pdf.id DESC LIMIT 1
+    ) archived
+    WHERE archived.content_sha256 ~ '^[a-f0-9]{64}$' AND archived.file_size_bytes BETWEEN 5 AND 1999999
+      AND ((archived.storage_provider = 'sharepoint' AND NULLIF(BTRIM(archived.storage_url), '') IS NOT NULL)
+        OR (archived.storage_provider IN ('r2', '${TEMPORARY_RESUME_PDF_PROVIDER}') AND NULLIF(BTRIM(archived.file_path), '') IS NOT NULL)
         OR ${recoverableStudioPdfSql("archived", "v")})
-    ORDER BY COALESCE(archived.updated_at, archived.created_at) DESC NULLS LAST, archived.id DESC LIMIT 1
   ) x ON true`;
 const DIALOG_HEADING = `'Apply to ' || BTRIM(j.company)`;
 const JOB_VERSION = `encode(sha256(convert_to(to_jsonb(j)::text, 'UTF8')), 'hex')`;

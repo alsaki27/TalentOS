@@ -56,7 +56,10 @@ export function EmployerAccountReview({candidateId,applicationId,readOnly}: {can
       fetch(`/api/applications/${encodeURIComponent(applicationId)}/proof`,{cache:"no-store",signal:controller.signal}),
     ]).then(async ([reviewResponse,proofResponse]) => {
       const review = await reviewResponse.json();
-      if (!reviewResponse.ok) throw new Error(review.error || "Could not load account review.");
+      if (!reviewResponse.ok) throw new Error(review?.error || "Could not load account review.");
+      if (!Array.isArray(review?.observations) || !Array.isArray(review?.reviews)) {
+        throw new Error("Account review data is incomplete. Reload the review to try again.");
+      }
       const attachments = proofResponse.ok ? await proofResponse.json() : [];
       if (!controller.signal.aborted) {
         setContext(review);
@@ -65,7 +68,12 @@ export function EmployerAccountReview({candidateId,applicationId,readOnly}: {can
           Date.parse(proof.uploaded_at) >= Date.now()-86_400_000 && safeActivityUrl(proof.file_url)) : []);
         setError("");
       }
-    }).catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not load account review."); });
+    }).catch(cause => {
+      if (controller.signal.aborted) return;
+      setContext(null);
+      setProofs([]);
+      setError(cause instanceof Error ? cause.message : "Could not load account review.");
+    });
     return () => controller.abort();
   }, [applicationId,reviewUrl,refresh]);
 

@@ -331,6 +331,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       JOIN jobs j ON j.id=a.job_id ${routeJoin} ${siteJoin}
       WHERE a.id = $1 AND ${ticketEnrollment} AND ($4::uuid IS NULL OR w.id = $4)
         ${routesEnabled ? "AND w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'" : ""}
+        ${pendingOnly && employerEnabled && !routesEnabled ? "AND (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' OR w.last_seen_at>now()-interval '5 minutes')" : ""}
         ${employerEnabled ? `AND (site.policy IS NULL OR
           (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins)) OR
           (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(w.browser_submission_origins)))` : ""}
@@ -539,12 +540,33 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   return rows[0];
 }
 
+// Only reopen a pre-assignment PDF stop after a successful staff approval.
+// Keep the reviewer's identity. Dispatch still rechecks eligibility under lock.
+export async function resumePdfHandoff(applicationId: string) {
+  if (!isAiApplyQueueEnabled() || await isAiApplyPaused()) return;
+  const reopened = await queryOne<{ application_id: string }>(`
+    UPDATE browser_worker_queue_handoffs h
+       SET reason='review_handoff_pending',created_at=clock_timestamp()
+      FROM applications a ${snapshot.sourceJoins}
+     WHERE a.id=$1 AND h.application_id=a.id AND h.reason='approved_pdf_unavailable'
+       AND ${snapshot.ready} AND ${aiApplyEnrollmentSql("a")}
+       AND a.source_type IS DISTINCT FROM 'custom_interview'
+       AND (a.review_status='approved' OR a.ae_reviewed_at IS NOT NULL)
+       AND to_jsonb(v)->'release_receipt'->>'exportId'=x.id::text
+       AND to_jsonb(v)->'release_receipt'->>'pdfHash'=x.content_sha256
+       AND NOT (${aiApplyManualTakeoverSql("a")})
+       AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs q WHERE q.application_id=a.id)
+       AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=a.id)
+    RETURNING h.application_id`, [applicationId]);
+  if (reopened) await dispatchReviewedAiTicket(applicationId);
+}
+
 export async function dispatchReviewedAiTicket(applicationId: string, atsOrigins?: readonly string[]) {
   if (!isAiApplyQueueEnabled()) return;
   const pending = await queryOne<{ requested_by: string; key: string }>(
     `SELECT requested_by, application_id::text || ':' || extract(epoch from created_at)::text AS key
        FROM browser_worker_queue_handoffs WHERE application_id=$1 AND reason='review_handoff_pending'`, [applicationId]);
-  if (pending) await routeAiApplyTicket(applicationId, pending.requested_by, pending.key, null, true,
+  if (pending) return routeAiApplyTicket(applicationId, pending.requested_by, pending.key, null, true,
     undefined, undefined, undefined, "system", atsOrigins);
 }
 

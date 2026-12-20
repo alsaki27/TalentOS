@@ -26,7 +26,8 @@ import {
   RESUME_RELEASE_REQUIRED_MESSAGE, ResumeReleaseChangedError, ResumeReleaseError, ResumeReleaseUpdatingError,
 } from "@/server/services/resumeEvidenceReleaseService";
 import { buildAppliedApplicationUpdates } from "@/server/services/applicationAppliedStage";
-import { dispatchReviewedAiTicket } from "@/server/services/aiApplyRoutingService";
+import { dispatchReviewedAiTicket, resumePdfHandoff } from "@/server/services/aiApplyRoutingService";
+import { refreshAutomationSnapshot } from "@/server/services/automationControls";
 
 const AE_STAGES = ["in_ai_pipeline", "ready_for_review", "ready_for_application", "applied"] as const;
 type CustomInterviewStatusTransition = {
@@ -311,6 +312,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     let resumeRelease: Awaited<ReturnType<typeof approveEvidenceResumeForApplication>>;
     if (approveAndApply && isAiApplyQueueEnabled()) await assertManualApplyAvailable(params.id);
     const entersReadyStage = updates.ae_stage === "ready_for_application" && effectiveStage !== "ready_for_application";
+    // The stage write builds its enrollment predicate from the control snapshot.
+    // This must also work on a cold instance with ticket events disabled.
+    if (isAiApplyQueueEnabled() && (entersReadyStage || reapproveResume || updates.review_status === "approved")) {
+      await refreshAutomationSnapshot();
+    }
     if (entersReadyStage || reapproveResume) {
       try {
         resumeRelease = await approveEvidenceResumeForApplication(
@@ -329,6 +335,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       }
     }
     if (reapproveResume && !approveAndApply) {
+      if (isAiApplyQueueEnabled() && resumeRelease) {
+        await resumePdfHandoff(params.id).catch(() => console.error("[AI Apply] PDF handoff pending", params.id));
+      }
       return NextResponse.json({
         ...currentApplication,
         ...(resumeRelease ? { resume_release: { pageCount: resumeRelease.pageCount } } : {}),
@@ -339,10 +348,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       ? { stage: effectiveStage, reviewStatus: previousReviewStatus }
       : undefined);
     const stageWriteMs = Math.round(performance.now() - stageWriteStarted);
+    let aiHandoff = false;
     if (updates.ae_reviewed_by_user_id || updates.review_status === "approved") {
       // The review and its handoff row have committed. An idle authorized worker
       // can pick up the durable handoff if this request ends before dispatch.
-      await dispatchReviewedAiTicket(params.id).catch(() => console.error("[AI Apply] Reviewed ticket still pending dispatch", params.id));
+      const routed = await dispatchReviewedAiTicket(params.id).catch(() => console.error("[AI Apply] Reviewed ticket still pending dispatch", params.id));
+      aiHandoff = !!routed && (routed.status === "queued" || routed.status === "routing_blocked");
     }
 
     // Team reports count completed workflow actions, not page views or repeated
@@ -472,7 +483,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       backgroundDispatch(Promise.all(backgroundTasks));
     }
 
-    if (!createdInterview && !resumeRelease) return NextResponse.json(data);
+    if (!createdInterview && !resumeRelease && !aiHandoff) return NextResponse.json(data);
     const headers = new Headers();
     if (resumeRelease) {
       const timings = { ...resumeRelease.timings, stage_write: stageWriteMs };
@@ -485,6 +496,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     }
     return NextResponse.json({
       ...data,
+      ...(aiHandoff ? { ai_apply_handoff: true } : {}),
       ...(createdInterview ? { interview: createdInterview } : {}),
       ...(resumeRelease ? { resume_release: { pageCount: resumeRelease.pageCount } } : {}),
     }, { headers });

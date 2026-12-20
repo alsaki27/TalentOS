@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { PATCH } from "@/app/api/applications/[id]/route";
 
 const mocks = vi.hoisted(() => ({
   find: vi.fn(), update: vi.fn(), execute: vi.fn(), queryOne: vi.fn(),
+  refresh: vi.fn(), dispatch: vi.fn(), reopen: vi.fn(),
   archive: vi.fn(), render: vi.fn(), logActivity: vi.fn(), recordExtensionActivity: vi.fn(),
   StageChangedError: class extends Error {},
 }));
@@ -13,6 +14,13 @@ vi.mock("@/lib/auth", () => ({
   getCurrentUserContext: async () => ({ profile: { user_id: "staff", display_name: "Test AE", is_active: true } }),
 }));
 vi.mock("@/lib/activity", () => ({ logActivity: mocks.logActivity }));
+vi.mock("@/server/services/aiApplyRoutingService", () => ({
+  dispatchReviewedAiTicket: mocks.dispatch, resumePdfHandoff: mocks.reopen,
+}));
+vi.mock("@/server/services/automationControls", async importOriginal => ({
+  ...await importOriginal<typeof import("@/server/services/automationControls")>(),
+  refreshAutomationSnapshot: mocks.refresh,
+}));
 vi.mock("@/lib/webhookEngine", () => ({ triggerWebhooks: vi.fn() }));
 vi.mock("@/server/db/neon", () => ({ execute: mocks.execute, queryOne: mocks.queryOne }));
 vi.mock("@/server/lib/waitUntil", () => ({ backgroundDispatch: vi.fn() }));
@@ -45,10 +53,38 @@ const confirmApplied = () => patch({ ae_stage: "applied", approve_resume: true, 
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.dispatch.mockResolvedValue(undefined);
+  mocks.reopen.mockResolvedValue(undefined);
   mocks.find.mockResolvedValue(ready);
   mocks.update.mockImplementation(async (_, updates) => ({ ...ready, ...updates }));
   mocks.render.mockResolvedValue({ bytes: new Uint8Array([1, 2]), pdfHash: "current-pdf", contentHash: "current-content", metrics: { pageCount: 1 }, timings: {} });
   mocks.archive.mockResolvedValue({ ok: true, id: "current-export" });
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("reviewed AI handoff", () => {
+  beforeEach(() => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+  });
+  it.each(["queued", "routing_blocked"])("loads pilot controls before Ready and links the %s ticket", async status => {
+    mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });
+    mocks.dispatch.mockResolvedValue({ status });
+    const response = await patch({ ae_stage: "ready_for_application" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ai_apply_handoff: true });
+    expect(mocks.refresh.mock.invocationCallOrder[0]).toBeLessThan(mocks.update.mock.invocationCallOrder[0]);
+    expect(mocks.update.mock.invocationCallOrder[0]).toBeLessThan(mocks.dispatch.mock.invocationCallOrder[0]);
+    expect(mocks.dispatch).toHaveBeenCalledWith("ticket");
+  });
+  it("only checks for a PDF handoff after standalone approval succeeds", async () => {
+    mocks.queryOne.mockResolvedValueOnce(source).mockResolvedValueOnce({ id: "version" });
+    const response = await patch({ ae_stage: "ready_for_application", approve_resume: true });
+    expect(response.status).toBe(200);
+    expect(mocks.reopen).toHaveBeenCalledWith("ticket");
+    expect(mocks.dispatch).not.toHaveBeenCalled();
+  });
 });
 
 describe("AE Applied stage", () => {

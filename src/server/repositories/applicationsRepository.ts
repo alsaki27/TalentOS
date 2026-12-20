@@ -4,8 +4,8 @@
 import { parseQueueSort, type QueueSort } from "@/lib/applicationQueueFilters";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
-import { recoverableStudioPdfSql } from "@/server/services/approvedStudioPdfRecovery";
-import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyLatestActivityAt, aiApplyOwnsTicket, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
+import { currentApprovedRevisionSql, recoverableStudioPdfSql } from "@/server/services/approvedStudioPdfRecovery";
+import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyLatestActivityAt, aiApplyOwnsTicket, aiApplyInProgress, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
 import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
 import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { aiApplyJobSourceSql, aiApplyQueueFilterSql } from "./aiApplyQueueFiltersSql";
@@ -354,6 +354,7 @@ export const APPROVED_RESUME_PDF_JOIN = `LEFT JOIN application_resume_exports ap
   AND approved_pdf.content_sha256 = to_jsonb(rv)->'release_receipt'->>'pdfHash'
   AND approved_pdf.application_id = a.id AND approved_pdf.resume_version_id = rv.id
   AND approved_pdf.status = 'created' AND approved_pdf.export_type = 'pdf'
+  AND ${currentApprovedRevisionSql("rv")}
   AND (${approvedPdfArchiveSql("approved_pdf")} OR ${recoverableStudioPdfSql("approved_pdf", "rv")})
   AND rv.status = 'approved' AND rv.workflow_id = a.ai_workflow_id`;
 
@@ -831,7 +832,7 @@ export async function listApplicationQueue(
   const reviewActivity = activity("review_entry.pending_since");
   const defaultActivity = aeStageFilter === "ready_for_review" ? reviewActivity : activity("a.created_at");
   const viewPredicates = {
-    ai_apply: aiEnabled ? aiApplyOwnsTicket : "FALSE",
+    ai_apply: aiEnabled ? aiApplyInProgress : "FALSE",
     ai_apply_history: aiEnabled ? aiApplyHistoryVisible : "FALSE",
     ai_apply_attention: aiEnabled ? aiApplyNeedsAttention : "FALSE",
     ai_apply_easy: aiEnabled && queryParams.view === "ai_apply_easy"
@@ -867,12 +868,7 @@ export async function listApplicationQueue(
         EXISTS (SELECT 1 FROM application_ai_workflows release_workflow
           WHERE release_workflow.id = a.ai_workflow_id
             AND release_workflow.config_snapshot->>'pipelineVariant' = '${RESUME_EVIDENCE_VARIANT}')
-        AND NOT EXISTS (SELECT 1 FROM application_resume_exports x
-          WHERE rv.workflow_id = a.ai_workflow_id AND rv.status = 'approved'
-            AND x.application_id = a.id AND x.resume_version_id = rv.id
-            AND x.export_type = 'pdf' AND x.status = 'created'
-            AND x.id::text = to_jsonb(rv)->'release_receipt'->>'exportId'
-            AND x.content_sha256 = to_jsonb(rv)->'release_receipt'->>'pdfHash')
+        AND approved_pdf.id IS NULL
         ELSE FALSE END AS resume_approval_required,
       ${APPROVED_RESUME_PDF_COLUMNS},
       review_entry.pending_since as ae_review_pending_since,

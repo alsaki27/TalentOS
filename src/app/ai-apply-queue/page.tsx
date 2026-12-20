@@ -8,17 +8,20 @@ import { EasyApplyBadge } from "@/components/EasyApplyBadge";
 import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 import { canShowStaffActions, isAppliedTicket, JobPostingLinks, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
 import { pushQueueUrl, QueueLink, replaceQueueUrl } from "./QueueLink";
+import { watchAiApplyQueue, notifyAiApplyQueue } from "@/lib/aiApplyQueueRefresh";
+import { aiApplyBlockerOptions, aiApplyMethodOptions } from "@/lib/aiApplyQueueFilters";
+import { SUBMISSION_UUID } from "@/lib/submissionRecords";
+import { aiApplyTicketHref } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, aiApplyRunHref, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyActionOptions, aiApplyDestinationPlatformOptions, aiApplyPlatformOptions, aiApplyRouteStatusOptions, aiApplySourceOptions, aiApplyTimelineOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import styles from "./queue.module.css";
 
 const pageSize = 25;
-const filterFields = ["candidateId", "search", "timeline", "action", "source", "platform", "routeStatus", "destinationPlatform"] as const;
+const filterFields = ["candidateId", "search", "worker", "blocker", "method", "timeline", "action", "source", "platform", "routeStatus", "destinationPlatform"] as const;
 const views = [
-  { tab: "in-progress", view: "ai_apply", label: "In progress", empty: "No tickets are with an AI worker." },
-  { tab: "needs-attention", view: "ai_apply_attention", label: "Needs attention", empty: "No tickets need staff action." },
   { tab: "all-activity", view: "ai_apply_history", label: "All activity", empty: "No AI worker activity recorded." },
-  { tab: "easy-apply", view: "ai_apply_easy", label: "Easy Apply", empty: "No verified Easy Apply tickets have AI activity." },
+  { tab: "in-progress", view: "ai_apply", label: "In progress", empty: "No tickets are waiting or running." },
+  { tab: "needs-attention", view: "ai_apply_attention", label: "Needs attention", empty: "No tickets need staff action." },
 ] as const;
 
 const resetBlockedMessages = {
@@ -70,8 +73,9 @@ function QueueActivity() {
   const pageParam = params.get("page");
   const page = pageParam && /^[1-9]\d{0,5}$/.test(pageParam) ? Number(pageParam) : 1;
   const filters = parseAiApplyQueueFilters(new URLSearchParams(params.toString()));
+  if (params.get("tab") === "easy-apply") filters.method = "native";
   const requestedApplicationId = params.get("applicationId") ?? "";
-  const applicationId = /^[a-f0-9-]{36}$/i.test(requestedApplicationId) ? requestedApplicationId.toLowerCase() : "";
+  const applicationId = SUBMISSION_UUID.test(requestedApplicationId) ? requestedApplicationId.toLowerCase() : "";
   const queryFilters = new URLSearchParams(serializeFilters(filters));
   if (applicationId) queryFilters.set("applicationId", applicationId);
   const filterQuery = queryFilters.toString();
@@ -79,6 +83,7 @@ function QueueActivity() {
   requestScope.set("view", view);
   const scopeQuery = requestScope.toString();
   const [version, setVersion] = useState(0);
+  const [interactive, setInteractive] = useState(false);
   const requestKey = `${scopeQuery}&page=${page}#${version}`;
   const [snapshot, setSnapshot] = useState<QueueSnapshot | null>(null);
   const [failure, setFailure] = useState<{ requestKey: string; message: string } | null>(null);
@@ -87,27 +92,31 @@ function QueueActivity() {
   const [candidateError, setCandidateError] = useState(false);
   const [selectedFilters, setSelectedFilters] = useState(filters);
   const [searchInput, setSearchInput] = useState(filters.search);
+  const [workerInput, setWorkerInput] = useState(filters.worker);
   const [resetting, setResetting] = useState<string | null>(null);
   const [resetMessage, setResetMessage] = useState("");
   const [resetReasons, setResetReasons] = useState<[string, number][]>([]);
   const [resetError, setResetError] = useState<{ message: string; ticketHref?: string } | null>(null);
   const resetBusy = useRef(false);
   const searchTimer = useRef<ReturnType<typeof setTimeout>>();
-  const tickets = snapshot?.tickets ?? [];
-  const total = snapshot?.total ?? 0;
+  const sameScope = snapshot?.requestKey.split("#")[0] === requestKey.split("#")[0];
+  const tickets = sameScope ? snapshot?.tickets ?? [] : [];
+  const total = sameScope ? snapshot?.total ?? 0 : 0;
   const displayedPage = snapshot?.page ?? page;
   const enabled = snapshot?.enabled;
   const error = failure?.requestKey === requestKey ? failure.message : "";
   const hasCurrentData = snapshot?.requestKey === requestKey;
   const isLoading = !hasCurrentData && !error;
-  const pendingFilters = serializeFilters({ ...selectedFilters, search: searchInput.trim() }) !== filterQuery;
+  const pendingFilters = serializeFilters({ ...selectedFilters, search: searchInput.trim(), worker: workerInput.trim() }) !== serializeFilters(filters);
   const resetBlocked = snapshot?.resetBlocked ? resetBlockedMessages[snapshot.resetBlocked] : null;
   const actionsUnavailable = !hasCurrentData || !!error || !!resetBlocked || pendingFilters || resetting !== null;
-  const resetAllUnavailable = view === "ai_apply" || enabled !== true || actionsUnavailable || total === 0;
+  const resetAllUnavailable = !!requestedApplicationId || view === "ai_apply" || enabled !== true || actionsUnavailable || total === 0;
 
   useEffect(() => {
     const committed = parseAiApplyQueueFilters(new URLSearchParams(filterQuery));
+    setInteractive(true);
     setSearchInput(committed.search);
+    setWorkerInput(committed.worker);
     setSelectedFilters(committed);
     return () => clearTimeout(searchTimer.current);
   }, [tab, filterQuery]);
@@ -116,7 +125,9 @@ function QueueActivity() {
     clearTimeout(searchTimer.current);
     const input = readFilters(form);
     setSelectedFilters(input);
-    const nextQuery = serializeFilters(input);
+    const next = new URLSearchParams(serializeFilters(input));
+    if (applicationId) next.set("applicationId", applicationId);
+    const nextQuery = next.toString();
     if (nextQuery !== filterQuery) pushQueueUrl(queueHref(tab, nextQuery));
   }
 
@@ -126,7 +137,8 @@ function QueueActivity() {
 
   function changeSearch(event: ChangeEvent<HTMLInputElement>) {
     const { form, value } = event.currentTarget;
-    setSearchInput(value);
+    if (event.currentTarget.name === "worker") setWorkerInput(value);
+    else setSearchInput(value);
     clearTimeout(searchTimer.current);
     if (form) searchTimer.current = setTimeout(() => applyFilters(form), 300);
   }
@@ -134,6 +146,7 @@ function QueueActivity() {
   function discardUncommittedSearch() {
     clearTimeout(searchTimer.current);
     setSearchInput(filters.search);
+    setWorkerInput(filters.worker);
   }
 
   async function resetActivity(ticket: AiApplyQueueTicket) {
@@ -225,7 +238,7 @@ function QueueActivity() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void (async () => {
+    const stop = watchAiApplyQueue(async () => {
       try {
         const response = await fetch("/api/application-queue?options=candidates", { signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error();
@@ -237,14 +250,12 @@ function QueueActivity() {
       } catch {
         if (!controller.signal.aborted) setCandidateError(true);
       }
-    })();
-    return () => controller.abort();
+    }, 60000);
+    return () => { stop(); controller.abort(); };
   }, [candidateVersion]);
 
   useEffect(() => {
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let poll = true;
     const params = new URLSearchParams(scopeQuery);
     params.set("page", String(page));
     params.set("pageSize", String(pageSize));
@@ -257,16 +268,10 @@ function QueueActivity() {
         if (controller.signal.aborted) return;
         const aiApplyEnabled = body.aiApplyEnabled === true;
         const easyApplyTagsEnabled = body.easyApplyTagsEnabled === true;
-        if (view === "ai_apply_easy" && body.easyApplyTagsEnabled !== true) {
-          poll = false;
-          replaceQueueUrl(queueHref("in-progress", filterQuery));
-          return;
-        }
-        poll = aiApplyEnabled;
         const lastPage = Math.max(1, Math.ceil(body.total / pageSize));
         if (aiApplyEnabled && page > lastPage) {
-          poll = false;
-          replaceQueueUrl(queueHref(tab, filterQuery, lastPage));
+          const run = new URLSearchParams(window.location.search).get("run");
+          replaceQueueUrl(queueHref(tab, filterQuery, lastPage, run ?? undefined));
           return;
         }
         setFailure(null);
@@ -276,12 +281,10 @@ function QueueActivity() {
           tickets: aiApplyEnabled ? body.items : [], total: aiApplyEnabled ? body.total : 0, updatedAt: new Date().toISOString() });
       } catch (cause) {
         if (!controller.signal.aborted) setFailure({ requestKey, message: cause instanceof Error ? cause.message : "Could not load the AI queue." });
-      } finally {
-        if (!controller.signal.aborted && poll) timer = setTimeout(refresh, 15000);
       }
     }
-    void refresh();
-    return () => { controller.abort(); clearTimeout(timer); };
+    const stop = watchAiApplyQueue(refresh, view === "ai_apply" ? 3000 : 5000);
+    return () => { controller.abort(); stop(); };
   }, [view, viewLabel, tab, scopeQuery, filterQuery, page, requestKey, applicationId]);
 
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -305,16 +308,16 @@ function QueueActivity() {
       </ul>}
     </div>}
     {enabled === false && <p className="card" role="status">AI Auto Apply is disabled in this environment.</p>}
-    <LinkedRunDialog onReconciled={() => setVersion(n => n + 1)} />
+    <LinkedRunDialog onReconciled={() => { notifyAiApplyQueue(); setVersion(n => n + 1); }} />
     {enabled !== false && <section aria-label="Application activity" className={styles.panel} aria-busy={isLoading}>
       <div className={styles.toolbar}>
         <div className={styles.viewBar}>
           <nav className={styles.tabs} aria-label="AI Apply Queue views">
-            {views.filter(item => item.view !== "ai_apply_easy" || snapshot?.easyApplyTagsEnabled).map(item =>
+            {views.map(item =>
               <QueueLink key={item.tab} href={queueHref(item.tab, filterQuery)} onClick={discardUncommittedSearch}
                 aria-current={tab === item.tab ? "page" : undefined}>{item.label}</QueueLink>)}
-            <Link href="/ae-assist">AE assist desk</Link>
           </nav>
+          <Link className={styles.textLink} href="/ae-assist">AE assist desk</Link>
           <button type="button" className={styles.control} disabled={resetAllUnavailable}
             title={resetBlocked ?? (view === "ai_apply" ? "Wait for runs to stop before resetting them" : `Reset matching eligible tickets across all pages of ${viewLabel}`)}
             onClick={() => void resetAllActivity()}><RotateCcw aria-hidden="true" />{resetting === "all" ? "Resetting…" : "Reset all"}</button>
@@ -326,7 +329,7 @@ function QueueActivity() {
             applyFilters(event.currentTarget);
           }}>
           <label className={styles.candidateFilter} htmlFor="ai-queue-candidate">Candidate
-            <select id="ai-queue-candidate" className="input" name="candidateId" value={selectedFilters.candidateId}
+            <select id="ai-queue-candidate" className="input" name="candidateId" disabled={!interactive} value={selectedFilters.candidateId}
               aria-label="Candidate" aria-describedby={candidateError ? "ai-queue-candidate-error" : undefined} onChange={changeSelect}>
               <option value="">All candidates</option>
               {selectedFilters.candidateId && !candidates.some(candidate => candidate.id === selectedFilters.candidateId) &&
@@ -337,20 +340,27 @@ function QueueActivity() {
           </label>
           <label className={styles.searchFilter} htmlFor="ai-queue-search">Search
             <input id="ai-queue-search" className="input" name="search" placeholder="Company, job or ticket number" type="search" maxLength={200}
-              value={searchInput} onChange={changeSearch} />
+              value={searchInput} onChange={changeSearch} disabled={!interactive} />
+          </label>
+          <label htmlFor="ai-queue-worker">Worker PC
+            <input id="ai-queue-worker" className="input" name="worker" placeholder="PC name" type="search" maxLength={120}
+              value={workerInput} onChange={changeSearch} disabled={!interactive} />
           </label>
           {([
             ["timeline", "Timeline", aiApplyTimelineOptions],
             ["action", "Action status", aiApplyActionOptions],
+            ["blocker", "Issue", aiApplyBlockerOptions],
+            ...(snapshot?.easyApplyTagsEnabled || filters.method ? [["method", "Application method", aiApplyMethodOptions]] as const : []),
             ["source", "Job source", aiApplySourceOptions],
             ["platform", "Listing or destination platform", aiApplyPlatformOptions],
-            ...(snapshot?.applicationRoutesEnabled ? [["routeStatus", "Application route", aiApplyRouteStatusOptions],
+            ...(snapshot?.applicationRoutesEnabled || filters.routeStatus || filters.destinationPlatform ? [["routeStatus", "Application route", aiApplyRouteStatusOptions],
               ["destinationPlatform", "Verified destination", aiApplyDestinationPlatformOptions]] as const : []),
           ] as const).map(([key, label, options]) => <label key={key} htmlFor={`ai-queue-${key}`}>{label}
-            <select id={`ai-queue-${key}`} className="input" name={key} value={selectedFilters[key]} aria-label={label} onChange={changeSelect}>
+            <select id={`ai-queue-${key}`} className="input" name={key} disabled={!interactive} value={selectedFilters[key]} aria-label={label} onChange={changeSelect}>
               {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
             </select>
           </label>)}
+          {applicationId && <small>Showing one linked application</small>}
           {filterQuery && <div className={styles.filterActions}>
             <QueueLink className={styles.control} href={queueHref(tab, "")}
               onClick={discardUncommittedSearch}>Clear filters</QueueLink>
@@ -374,9 +384,9 @@ function QueueActivity() {
             const activity = ticket.ai_apply;
             const runId = activity.requestId || activity.routingEventId;
             const candidateId = ticket.candidates?.id;
-            const ticketHref = `/application-queue?applicationId=${encodeURIComponent(ticket.id)}`;
-            const detailsHref = runId ? queueHref(tab, filterQuery, page, runId) : ticketHref;
             const applied = isAppliedTicket(ticket);
+            const ticketHref = aiApplyTicketHref(ticket.id, activity.status, applied);
+            const detailsHref = runId ? queueHref(tab, filterQuery, page, runId) : ticketHref;
             const staffActionsAllowed = canShowStaffActions(ticket);
             const staffAction = candidateId && staffActionsAllowed ? aiApplyResolutionLink(activity, candidateId, ticket.id, ticket.jobs?.id) : null;
             const [firstQuestion] = activity.missingQuestions ?? [];
@@ -391,10 +401,10 @@ function QueueActivity() {
             const jobSource = ticket.jobs?.source && aiApplySourceOptions.find(([key]) => key === ticket.jobs?.source)?.[1];
             return <tr key={ticket.id} role="row">
               <td role="cell" data-label="Candidate / ticket">{candidateId && <Link className={styles.name} href={`/candidates/${encodeURIComponent(candidateId)}`}>{ticket.candidates?.name}</Link>}
-                <small className={styles.line}><Link className={styles.textLink} href={ticketHref}>{ticket.app_number ? `A#${ticket.app_number}` : "Application ticket"}</Link></small>
+                <small className={styles.line}><QueueLink className={styles.textLink} href={ticketHref}>{ticket.app_number ? `A#${ticket.app_number}` : "Application ticket"}</QueueLink></small>
               </td>
               <td role="cell" data-label="Job">
-                <strong>{ticket.jobs?.title || "Job unavailable"}</strong>
+                <strong>{ticket.jobs?.id ? <Link className={styles.textLink} href={`/jobs/${encodeURIComponent(ticket.jobs.id)}`}>{ticket.jobs.title || "View job"}</Link> : ticket.jobs?.title || "Job unavailable"}</strong>
                 <small className={styles.line}>{[ticket.jobs?.company, jobSource].filter(Boolean).join(" · ")}</small>
                 <small className={styles.line}><JobPlatformBadge job={ticket.jobs} compact /></small>
                 <EasyApplyBadge check={ticket.jobs?.easy_apply} /><JobPostingLinks job={ticket.jobs} compact />
@@ -408,6 +418,10 @@ function QueueActivity() {
               </td>
               <td role="cell" data-label="Worker / last activity">{activity.workerLabel || activity.workerId || "Unassigned"}
                 <small className={styles.line}><RunTime value={activity.lastActivityAt || activity.completedAt || activity.submissionStartedAt || activity.startedAt || activity.createdAt} /></small>
+                {activity.workerLastSeenAt && ["queued", "scheduled", "leased", "submitting", "checking_answers", "prepared"].includes(activity.status) &&
+                  <small className={styles.line}>PC last seen <RunTime value={activity.workerLastSeenAt} /></small>}
+                {activity.status === "scheduled" && activity.nextPickupAt &&
+                  <small className={styles.line}>Next pickup <RunTime value={activity.nextPickupAt} /></small>}
               </td>
               <td role="cell"><div className={styles.rowActions}>
                 {runId && <QueueLink id={`ai-queue-run-link-${runId}`} className={`${styles.control} ${styles.detailsLink}`} href={detailsHref}>

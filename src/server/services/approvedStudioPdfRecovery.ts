@@ -11,6 +11,14 @@ export function savedStudioResumeRevisionSql(versionAlias = "v") {
     jsonb_build_array(${version}->'content',${version}->'formatting',${version}->'generated_text')::text,'UTF8')), 'hex')`;
 }
 
+// Studio receipts bind the saved document as well as the PDF bytes. Historical
+// P29 uses a different checksum and retains its own exact-export recovery gate.
+export function currentApprovedRevisionSql(versionAlias: "v" | "rv") {
+  const receipt = `to_jsonb(${versionAlias})->'release_receipt'`;
+  return `(${receipt}->>'revision' IS NULL OR ${receipt}->>'command'='P29'
+    OR ${receipt}->>'revision'=(${savedStudioResumeRevisionSql(versionAlias)}))`;
+}
+
 // Export and version aliases are supplied only by the enclosing repository SQL.
 // Dry-run views also use this gate before exposing the option to recover a PDF.
 export function recoverableStudioPdfSql(exportAlias = "x", versionAlias = "v") {

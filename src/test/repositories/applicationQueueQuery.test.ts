@@ -58,7 +58,7 @@ describe("application queue query", () => {
     }
   });
 
-  it("paginates and counts assigned activity and pending shared-pool resets", async () => {
+  it("paginates all activity including blocked handoffs before assignment", async () => {
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
     const db = new DatabaseSync(":memory:");
@@ -77,6 +77,8 @@ describe("application queue query", () => {
       // hide the previous worker, and an assigned worker can have no display label.
       const visible = db.prepare(`WITH activity(ticket, status, worker_id, label, reason) AS (
         VALUES ('never assigned', 'routing_blocked', NULL, NULL, 'unsupported_platform'),
+               ('waiting', 'routing_blocked', NULL, NULL, 'review_handoff_pending'),
+               ('no activity', NULL, NULL, NULL, NULL),
                ('new handoff', 'routing_blocked', 'older-pc', 'Lab', 'unsupported_platform'),
                ('id fallback', 'needs_human', 'pc-1', NULL, NULL),
                ('pool reset', 'queued', NULL, 'First available eligible PC', 'staff_reset_waiting_worker'),
@@ -84,7 +86,7 @@ describe("application queue query", () => {
         SELECT ai_state.ticket FROM activity ai_state
         JOIN activity ai_job USING (ticket) JOIN activity ai_pc USING (ticket) JOIN activity ai_issue USING (ticket)
         WHERE ${predicate} ORDER BY ai_state.ticket`).all();
-      expect(visible.map(row => row.ticket)).toEqual(["id fallback", "pool reset", "queued"]);
+      expect(visible.map(row => row.ticket)).toEqual(["id fallback", "never assigned", "new handoff", "pool reset", "queued", "waiting"]);
 
       for (const view of ["ai_apply_attention", "ai_apply", "all"]) {
         await listApplicationQueue({ view });
@@ -188,8 +190,11 @@ describe("application queue query", () => {
     expect(dataSql).toContain("= 'ready_for_application' AND a.applied_at IS NULL THEN");
     expect(dataSql).toContain("release_workflow.id = a.ai_workflow_id");
     expect(dataSql).toContain("release_workflow.config_snapshot->>'pipelineVariant' = 'resume_evidence_v2'");
-    expect(dataSql).toContain("x.application_id = a.id AND x.resume_version_id = rv.id");
-    expect(dataSql).toContain("x.content_sha256 = to_jsonb(rv)->'release_receipt'->>'pdfHash'");
+    expect(dataSql).toContain("approved_pdf.application_id = a.id AND approved_pdf.resume_version_id = rv.id");
+    expect(dataSql).toContain("approved_pdf.content_sha256 = to_jsonb(rv)->'release_receipt'->>'pdfHash'");
+    expect(dataSql).toContain("AND approved_pdf.id IS NULL");
+    expect(dataSql).toContain("approved_pdf.storage_provider = 'approved_pdf_staging'");
+    expect(dataSql).toContain("to_jsonb(rv)->'release_receipt'->>'revision'");
     expect(dataSql).toContain("ELSE FALSE END AS resume_approval_required");
     expect(statsSql).not.toContain("resume_approval_required");
   });
