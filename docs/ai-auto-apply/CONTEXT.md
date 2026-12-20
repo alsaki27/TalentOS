@@ -1,3 +1,9 @@
+## Reviewed LinkedIn employer links on Lab 1 (20 December 2026)
+
+`AI_APPLY_LINKEDIN_EMPLOYER_HANDOFF=lab1-reviewed-v1` allows one uniquely named, authenticated Lab 1 PC to receive an optional employer destination on a LinkedIn preparation lease. The four reviewed entries bind the application, candidate, job, registered profile version and canonical posting URL. Three specify one exact employer page each. The remaining entry permits inspection only. A compatible worker must independently verify the posting, employer, exact destination and application form before entering approved facts or attaching the ticket PDF. The grant never permits another hop or final submission.
+
+The saved posting, browser policy and résumé receipt remain unchanged. A pause, submission-capable request, managed playbook, canonical route or binding mismatch prevents this grant. Unset the switch to stop new grants. Existing human verification, consent and manual Review still apply.
+
 ## Live AI Apply staff notifications (20 December 2026)
 
 When the AI queue is enabled, a person who can act on a ticket should find the right job directly from the alert. The existing queue projection remains the authority for attention. Neither receiving nor reading an alert changes application stage, approval, submission, or worker ownership.

@@ -15,6 +15,7 @@ import { aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection
 import { possibleAnsweredStopSql } from "./aiApplyRecoveryEvidence";
 import { PUBLIC_PREPARATION } from "@/lib/publicPosting";
 import { verifiedFormRoute } from "./verifiedFormRoute";
+import { reviewedLabWorkerSql, reviewedLinkedInEmployers } from "./reviewedLinkedInEmployers";
 import { publicPreparationEnabled, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
   LINKEDIN_ORIGIN, pinnedJobUrlSql, type BrowserSubmissionPolicy } from "./browserWorkerEmployerPolicy";
 import { downloadResumeFile } from "@/lib/resumeStorage";
@@ -141,7 +142,28 @@ interface JobClaim extends QueueJob {
 }
 
 type ClaimWithResumeNaming = JobClaim & { candidate_name?: string | null; job_title?: string | null;
-  resumed_from_park?: boolean };
+  resumed_from_park?: boolean; reviewed_employer_worker?: boolean };
+
+// The claim remains bound to LinkedIn. This optional permission is for a
+// single reviewed employer page, never a transferable browser policy.
+function reviewedEmployerHandoff(job: ClaimWithResumeNaming) {
+  const policy = job.browser_policy;
+  if (job.reviewed_employer_worker !== true || job.queue_lane !== "ai_apply" || job.status !== "leased" ||
+      job.resumed_from_park || job.result != null || job.applicationRoute != null ||
+      job.application_route_id != null || job.application_route_version != null ||
+      job.application_route_destination_url != null || job.application_route_posting_key != null ||
+      job.portal_profile_id != null || job.portal_profile_key != null || job.portal_playbook_required ||
+      job.portal_playbook_id != null || job.portal_playbook_version != null ||
+      !policy || !("kind" in policy) || policy.kind !== "ats_preparation" ||
+      policy.portal !== "linkedin" || policy.origin !== LINKEDIN_ORIGIN || policy.jobUrl !== job.job_url ||
+      !currentBrowserPolicy(policy, job.job_url)) return;
+  const reviewed = reviewedLinkedInEmployers.get(job.job_url);
+  if (!reviewed || reviewed.digest !== sha(JSON.stringify([
+    job.application_id, job.candidate_id, job.job_id, job.profile_version, job.job_url,
+  ]))) return;
+  const { landingUrl } = reviewed;
+  return { version: 1 as const, postingUrl: job.job_url, landingUrl, allowDraft: landingUrl !== null };
+}
 
 function resumeNamingLabel(value: string | null | undefined) {
   if (!value) return undefined;
@@ -546,6 +568,10 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   const exhausted = expiredResult("worker_lease_exhausted");
   const missingProfile = expiredResult("registered_profile_unavailable");
   const aiQueue = isAiApplyQueueEnabled();
+  const handoffEnabled = process.env.AI_APPLY_LINKEDIN_EMPLOYER_HANDOFF === "lab1-reviewed-v1" &&
+    aiQueue && !aiPaused && atsOnly && !origins.length && atsOrigins.includes(LINKEDIN_ORIGIN) &&
+    !jobApplicationRoutesEnabled() && !portalPlaybooksEnabled();
+  const employerWorker = handoffEnabled ? `, 'reviewed_employer_worker', ${reviewedLabWorkerSql}` : "";
   const routeSupportParam = jobApplicationRoutesEnabled() ? `$${10 + (browserEnabled ? 3 : 0)}` : "";
   const routeClaimGate = jobApplicationRoutesEnabled()
     ? `AND (q.application_route_id IS NULL OR (w.application_route_support IS TRUE AND ${applicationRoutePinCurrentSql("q","j")}))` : "";
@@ -661,7 +687,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
      ) SELECT EXISTS(SELECT 1 FROM worker) AS authorized,
        EXISTS(SELECT FROM deferred) AS deferred,
        (SELECT to_jsonb(changed) || jsonb_build_object('candidate_name', e.candidate_name, 'job_title', e.job_title,
-         'resumed_from_park', c.resumed_from_park, 'applicationRoute', ${applicationRouteJson})
+         'resumed_from_park', c.resumed_from_park, 'applicationRoute', ${applicationRouteJson}${employerWorker})
         FROM changed JOIN eligible e ON e.id = changed.id JOIN candidate c ON c.id=changed.id
         WHERE changed.status = 'leased') AS job`;
   const claimParams = [credential, JSON.stringify(profiles), sha(leaseToken), JSON.stringify(stale), sha(JSON.stringify(stale)),
@@ -759,8 +785,10 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
     job.browser_policy.kind === "ats_preparation" ? job.browser_policy.portal : undefined;
   const formUrl = atsOnly && preparationPortal && !portalProfile && !job.applicationRoute &&
     job.queue_lane === "ai_apply" && verifiedFormRoute(job.job_url, preparationPortal, atsOrigins);
+  const employerHandoff = handoffEnabled && !portalProfile && !formUrl ? reviewedEmployerHandoff(job) : undefined;
   return {
     ...navigator,
+    ...(employerHandoff && { employerHandoff }),
     ...(formUrl && { preparationFormUrl: formUrl }),
     ...(preparationPortal === "public" &&
       !portalPlaybooksEnabled() && { portalCaseReporting: false }),

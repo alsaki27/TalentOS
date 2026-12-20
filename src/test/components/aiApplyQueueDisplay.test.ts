@@ -7,6 +7,16 @@ import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyResetUn
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaffHandoff";
 import * as queueDisplay from "@/lib/aiApplyQueueDisplay";
 
+it.each([
+  ["employer_consent_required", "consent"],
+  ["employer_chat_required", "chat application"],
+  ["employer_handoff_unverified", "confirm the employer destination"],
+  ["employer_handoff_entry_required", "open the form"],
+  ["employer_site_verification_required", "needs verification"],
+])("gives staff the next step for %s", (reason, hint) => {
+  expect(aiApplyReason(reason)).toContain(hint);
+});
+
 it("explains a restored PDF hold and links back to its own ticket", () => {
   const reason = "approved_pdf_restored_hold";
   expect(aiApplyReason(reason)).toContain("Worker pickup is on hold");
