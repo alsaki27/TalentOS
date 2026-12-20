@@ -15,7 +15,10 @@ import { aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection
 import { possibleAnsweredStopSql } from "./aiApplyRecoveryEvidence";
 import { PUBLIC_PREPARATION } from "@/lib/publicPosting";
 import { verifiedFormRoute } from "./verifiedFormRoute";
-import { reviewedLabWorkerSql, reviewedLinkedInEmployers } from "./reviewedLinkedInEmployers";
+import { accountVaultKey, reservedAccountHost, reviewedAccountWorkerSql, reviewedLabWorkerSql,
+  reviewedLinkedInEmployers, validAccountRoute } from "./reviewedLinkedInEmployers";
+import { readTenantCredential, saveTenantCredential, recordTenantCredentialOutcome,
+  type TenantCredentialScope } from "./reviewedTenantCredentials";
 import { publicPreparationEnabled, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
   LINKEDIN_ORIGIN, pinnedJobUrlSql, type BrowserSubmissionPolicy } from "./browserWorkerEmployerPolicy";
 import { downloadResumeFile } from "@/lib/resumeStorage";
@@ -786,9 +789,13 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   const formUrl = atsOnly && preparationPortal && !portalProfile && !job.applicationRoute &&
     job.queue_lane === "ai_apply" && verifiedFormRoute(job.job_url, preparationPortal, atsOrigins);
   const employerHandoff = handoffEnabled && !portalProfile && !formUrl ? reviewedEmployerHandoff(job) : undefined;
+  const route = reviewedLinkedInEmployers.get(job.job_url)?.accountRoute;
+  const employerAccountRoute = employerHandoff?.allowDraft && route && validAccountRoute(employerHandoff.landingUrl, route)
+    ? route : undefined;
   return {
     ...navigator,
     ...(employerHandoff && { employerHandoff }),
+    ...(employerAccountRoute && { employerAccountRoute }),
     ...(formUrl && { preparationFormUrl: formUrl }),
     ...(preparationPortal === "public" &&
       !portalPlaybooksEnabled() && { portalCaseReporting: false }),
@@ -814,13 +821,15 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   };
 }
 
-async function getQueueLease(requestId: string, credential: string, lease: string) {
+async function getQueueLease(requestId: string, credential: string, lease: string, checkAccountWorker = false) {
   await assertPortalPlaybookSchemaReady();
   // A follow-up read may hit a different Worker instance from the claim.
   // Both enrollment SQL and the pinned ATS policy read controls synchronously.
   await refreshAutomationSnapshot();
-  const job = await queryOne<JobClaim>(
-    `SELECT q.* FROM browser_worker_queue_jobs q
+  const workerGate = checkAccountWorker && process.env.AI_APPLY_LINKEDIN_EMPLOYER_HANDOFF === "lab1-reviewed-v1"
+    ? `, ${reviewedAccountWorkerSql} AS reviewed_employer_worker` : "";
+  const job = await queryOne<ClaimWithResumeNaming>(
+    `SELECT q.*${workerGate} FROM browser_worker_queue_jobs q
      JOIN browser_worker_queue_workers w ON w.id = q.worker_id ${BOUND_JOINS}
      WHERE q.id = $1 AND w.credential_hash = $2 AND w.revoked_at IS NULL
        AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiApplyQueueEnrollmentSql("q")})
@@ -872,10 +881,51 @@ function normalizeCredentialOrigin(value: unknown): string {
   if (typeof value !== "string" || value.length > 253) throw new BrowserWorkerQueueError(400, "Invalid credential site");
   let url: URL;
   try { url = new URL(value); } catch { throw new BrowserWorkerQueueError(400, "Invalid credential site"); }
-  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash || value !== url.origin) {
+  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash || value !== url.origin || reservedAccountHost(url)) {
     throw new BrowserWorkerQueueError(400, "Credential site must be an HTTPS origin");
   }
   return url.origin;
+}
+
+// Credential access never treats an employer redirect as the original job URL.
+// Re-derive the permission from the authenticated lease before work and again
+// before disclosing a result. No worker-supplied tenant or account key is used.
+async function withCredentialLease<T>(request: Request, value: unknown, origin: string | undefined,
+  operation: (job: JobClaim, account?: TenantCredentialScope) => Promise<T>) {
+  const requestId = queueUuid(value, "request ID");
+  const worker = workerHash(request), lease = leaseHash(request);
+  const check = async () => {
+    const job = await getQueueLease(requestId, worker, lease, true);
+    if (job.queue_lane !== "ai_apply") throw new BrowserWorkerQueueError(403, "Credentials are limited to AI Apply tickets");
+    const site = new URL(job.job_url);
+    const reviewed = reviewedLinkedInEmployers.get(job.job_url);
+    const route = reviewed?.accountRoute;
+    if (!route) {
+      if (reservedAccountHost(site) || (origin !== undefined && origin !== site.origin) ||
+          [...reviewedLinkedInEmployers.values()].some(entry => entry.accountRoute?.kind === "successfactors" &&
+            entry.accountRoute.origin === site.origin)) {
+        throw new BrowserWorkerQueueError(403, "Credential site does not match this leased ticket");
+      }
+      return { job, account: undefined };
+    }
+    if (!validAccountRoute(reviewed.landingUrl, route) || (origin !== undefined && route.origin !== origin) ||
+        process.env.AI_APPLY_LINKEDIN_EMPLOYER_HANDOFF !== "lab1-reviewed-v1" ||
+        !isAiApplyQueueEnabled() || jobApplicationRoutesEnabled() || portalPlaybooksEnabled() ||
+        !reviewedEmployerHandoff(job)?.allowDraft || await isAiApplyPaused()) {
+      throw new BrowserWorkerQueueError(403, "Employer account is not approved for this lease");
+    }
+    const email = (await approvedLoginEmail(job.candidate_id))?.toLowerCase();
+    if (!email) throw new BrowserWorkerQueueError(409, "An approved employer login email is required");
+    return { job, account: { origin: route.origin, key: accountVaultKey(route), email,
+      candidateId: job.candidate_id, applicationId: job.application_id, workerId: job.worker_id, requestId } };
+  };
+  const { job, account } = await check();
+  const data = await operation(job, account);
+  const current = await check();
+  if (current.account?.key !== account?.key || current.account?.email !== account?.email) {
+    throw new BrowserWorkerQueueError(409, "Employer account changed during the operation");
+  }
+  return data;
 }
 
 function credentialEmail(value: unknown): string {
@@ -894,10 +944,15 @@ export async function saveBrowserWorkerCredential(request: Request, requestId: u
       typeof body.signupConfirmed !== "boolean") throw new BrowserWorkerQueueError(400, "Invalid credential payload");
   const portalOrigin = normalizeCredentialOrigin(body.portalOrigin);
   const loginEmail = credentialEmail(body.loginEmail);
-  const encrypted = await encryptSecret(body.password);
-  return withQueueLease(request, requestId, async job => {
-    if (job.queue_lane !== "ai_apply") throw new BrowserWorkerQueueError(403, "Credentials are limited to AI Apply tickets");
-    if (new URL(job.job_url).origin !== portalOrigin) throw new BrowserWorkerQueueError(403, "Credential site does not match this leased ticket");
+  const password = body.password, confirmed = body.signupConfirmed;
+  return withCredentialLease(request, requestId, portalOrigin, async (job, account) => {
+    if (account) {
+      if (loginEmail !== account.email) throw new BrowserWorkerQueueError(403, "Use the candidate's approved login email");
+      const saved = await saveTenantCredential(account, password, confirmed);
+      if (!saved) throw new BrowserWorkerQueueError(409, "Employer signup could not be confirmed for this ticket");
+      return saved;
+    }
+    const encrypted = await encryptSecret(password);
     if (body.signupConfirmed) {
       // All version transitions and their audits commit as one statement.
       // The legacy mirror/prune follow separately; version records remain the
@@ -1031,9 +1086,12 @@ export async function saveBrowserWorkerCredential(request: Request, requestId: u
 export async function getBrowserWorkerCredential(request: Request, requestId: unknown, rawOrigin: unknown) {
   if (!isEncryptionAvailable()) throw new BrowserWorkerQueueError(503, "Credential encryption is unavailable");
   const portalOrigin = normalizeCredentialOrigin(rawOrigin);
-  return withQueueLease(request, requestId, async job => {
-    if (job.queue_lane !== "ai_apply") throw new BrowserWorkerQueueError(403, "Credentials are limited to AI Apply tickets");
-    if (new URL(job.job_url).origin !== portalOrigin) throw new BrowserWorkerQueueError(403, "Credential site does not match this leased ticket");
+  return withCredentialLease(request, requestId, portalOrigin, async (job, tenant) => {
+    if (tenant) {
+      const result = await readTenantCredential(tenant);
+      if (!result) throw new BrowserWorkerQueueError(409, "Employer credential does not match the approved account");
+      return result;
+    }
     const account = await queryOne<{ state: string }>(
       `SELECT state FROM candidate_employer_accounts WHERE candidate_id=$1::uuid AND portal_origin=$2`,
       [job.candidate_id,portalOrigin],
@@ -1098,9 +1156,13 @@ export async function recordBrowserWorkerCredentialOutcome(request: Request, req
      typeof body.versionId!=="string" || !/^[0-9a-f-]{36}$/i.test(body.versionId) ||
      !["worked","invalid_password"].includes(String(body.outcome)))
     throw new BrowserWorkerQueueError(400,"Invalid credential outcome");
-  return withQueueLease(request,requestId,async job=>{
-    if(job.queue_lane!=="ai_apply") throw new BrowserWorkerQueueError(403,"Credentials are limited to AI Apply tickets");
+  return withCredentialLease(request,requestId,undefined,async (job, tenant)=>{
     const state=body.outcome==="worked"?"confirmed":"invalid";
+    if (tenant) {
+      const changed = await recordTenantCredentialOutcome(tenant, String(body.versionId), state);
+      if (!changed) throw new BrowserWorkerQueueError(409, "Credential version is not eligible for this leased ticket");
+      return { versionId: changed.id, state: changed.state };
+    }
     const portalOrigin=new URL(job.job_url).origin;
     const result=await queryOne<{id:string;state:string}>(
       `WITH changed AS (

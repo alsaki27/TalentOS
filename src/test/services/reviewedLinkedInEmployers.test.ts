@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimBrowserQueueJob, validateBrowserQueueResult } from "@/server/services/browserWorkerQueueService";
-import { reviewedLabWorkerSql, reviewedLinkedInEmployers } from "@/server/services/reviewedLinkedInEmployers";
+import { accountVaultKey, reservedAccountHost, reviewedLabWorkerSql, reviewedLinkedInEmployers } from "@/server/services/reviewedLinkedInEmployers";
 
 const fake = vi.hoisted(() => ({ transaction: vi.fn(), paused: false }));
 vi.mock("@/server/db/neon", () => ({
@@ -61,6 +61,11 @@ describe("reviewed LinkedIn employer handoff", () => {
     expect(entries.length).toBe(4);
     expect(new Set(entries.map(([, entry]) => entry.digest)).size).toBe(4);
     expect(entries.filter(([, entry]) => entry.landingUrl === null).length).toBe(1);
+    const accounts = entries.filter(([, entry]) => entry.accountRoute);
+    expect(accounts).toHaveLength(1);
+    expect(new URL(accounts[0][1].landingUrl!).hostname).toBe("jobs.bunge.com");
+    expect(accounts[0][1].accountRoute).toEqual({ version: 1, origin: "https://career5.successfactors.eu",
+      tenant: "Bunge", requisition: "47732", kind: "successfactors" });
     for (const [url, entry] of entries) {
       expect(/^https:\/\/www\.linkedin\.com\/jobs\/view\/[1-9]\d*$/.test(url)).toBe(true);
       expect(/^[0-9a-f]{64}$/.test(entry.digest)).toBe(true);
@@ -70,6 +75,35 @@ describe("reviewed LinkedIn employer handoff", () => {
         page.origin + page.pathname === entry.landingUrl).toBe(true);
     }
   });
+  it("only grants account access on a signed-off draft and preserves the original handoff shape", async () => {
+    const accountRoute = { version: 1, kind: "standard", origin: "https://employer.example.org",
+      tenant: "Example", requisition: "567" } as const;
+    const key = accountVaultKey(accountRoute);
+    expect(reservedAccountHost(new URL(key))).toBe(true);
+    expect(accountVaultKey({ ...accountRoute, tenant: "Other" })).not.toBe(key);
+    expect(accountVaultKey({ ...accountRoute, origin: "https://other.example.org" })).not.toBe(key);
+    const lookup = vi.spyOn(reviewedLinkedInEmployers, "get").mockReturnValue({ digest, landingUrl, accountRoute });
+    const granted = await claim();
+    expect(granted?.employerHandoff).toEqual({ version: 1, postingUrl, landingUrl, allowDraft: true });
+    expect(granted?.employerAccountRoute).toEqual(accountRoute);
+    expect(JSON.stringify(granted)).not.toContain(key);
+    for (const patch of [{ reviewed_employer_worker: false }, { candidate_id: randomUUID() },
+      { job_id: randomUUID() }, { application_id: randomUUID() }, { profile_version: "changed" },
+      { resumed_from_park: true }, { application_route_id: randomUUID() }, { portal_playbook_required: true }]) {
+      expect(await claim(patch)).not.toHaveProperty("employerAccountRoute");
+    }
+    expect(await claim({}, { atsPreparationOnly: false })).not.toHaveProperty("employerAccountRoute");
+    fake.paused = true;
+    expect(await claim()).not.toHaveProperty("employerAccountRoute");
+    fake.paused = false;
+    for (const destination of ["https://others.example.org/jobs/8", "http://employer.example.org/jobs/8",
+      "https://employer.example.org/", "https://employer.example.org/jobs/8?redirect=other"]) {
+      lookup.mockReturnValue({ digest, landingUrl: destination, accountRoute });
+      expect(await claim()).not.toHaveProperty("employerAccountRoute");
+    }
+    lookup.mockReturnValue({ digest, landingUrl: null, accountRoute });
+    expect(await claim()).not.toHaveProperty("employerAccountRoute");
+  });
   it.each([landingUrl, null])("keeps the LinkedIn policy unchanged and scopes the landing to %s", async url => {
     grant(url);
     const result = await claim();
@@ -78,6 +112,7 @@ describe("reviewed LinkedIn employer handoff", () => {
       manifest: { mode: "prepare", applicationId: ticket, candidateId: candidate, profileVersion: profile },
       employerHandoff: { version: 1, postingUrl, landingUrl: url, allowDraft: !!url } });
     expect(result).not.toHaveProperty("reviewed_employer_worker");
+    expect(result).not.toHaveProperty("employerAccountRoute");
     expect(result).not.toHaveProperty("preparationFormUrl");
     expect(JSON.stringify(result).includes(digest)).toBe(false);
   });

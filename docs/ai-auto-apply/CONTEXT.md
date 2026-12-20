@@ -1,3 +1,9 @@
+## Reviewed employer account routes on Lab 1 (20 December 2026)
+
+The LinkedIn handoff can carry a separate `employerAccountRoute` only for a reviewed draft. The sole approved account route is Bunge’s SuccessFactors tenant for requisition 47732. The worker must verify the employer, tenant and requisition before using the account route. Standard account routes require the same HTTPS origin as the reviewed employer page. None are enabled. The LinkedIn posting and preparation policy stay pinned.
+
+Every credential operation rechecks the active lease, Lab 1 registration and controls, ticket and profile pin, approved login email and Pause. Tenant credentials use encrypted versions under a reserved internal key. No credential is looked up by shared host or copied to the legacy store. The worker must stop for consent, human verification and final review. This grant excludes account recovery and application submission.
+
 ## Temporary Lab 1 signup verification
 
 LAB_SIGNUP_VERIFICATION defaults off. A time-limited grant binds an application, candidate, job and Workday tenant. The broker checks the active lease, unique Lab 1 registration and pending signup from that worker request. One email verification is permitted. Password resets, other sites, extra tickets and application submission receive no additional permissions. Human verification still stops automation. Remove the grant or let it expire to end access.
