@@ -85,7 +85,7 @@ export default function AiApplyAlerts({feed}:{feed:ReturnType<typeof useNotifica
               <div className={styles.row}>
                 <strong>{n.title}</strong>
                 <button type="button" className={styles.icon} aria-label={`Mark ${n.title} as read`}
-                  title="Mark as read for me" onClick={()=>void feed.mark(n.id)}><MailOpen size={16} aria-hidden="true" /></button>
+                  title="Mark as read for me" onClick={()=>{close.current?.focus({preventScroll:true}); void feed.mark(n.id);}}><MailOpen size={16} aria-hidden="true" /></button>
               </div>
               {n.body && <p title={n.body}>{n.body}</p>}
               <div className={styles.row}>

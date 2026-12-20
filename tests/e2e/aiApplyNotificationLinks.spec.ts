@@ -195,6 +195,11 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
       expect(await button.evaluate(el=>getComputedStyle(el).borderRadius)).toBe("50%");
       expect(bounds!.x+28).toBe(page.viewportSize()!.width-52);
       expect(bounds!.y+56).toBe(page.viewportSize()!.height-92);
+      const assistant=page.getByRole("button",{name:"Open assistant"});
+      await expect(assistant).toBeVisible();
+      const chat=await assistant.boundingBox();
+      expect(chat!.x).toBe(bounds!.x);
+      expect(chat!.y-bounds!.y-bounds!.height).toBe(12);
     };
     await closed(next,0);
     await launcher(next).click();
@@ -220,7 +225,8 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
     await closed(next,5);
     await launcher(next).click();
     await expect(popup(next).getByRole("article")).toHaveCount(4);
-    await popup(manager).getByRole("button",{name:"Close AI Apply notifications"}).press("Escape");
+    await expect(popup(manager).getByRole("button",{name:"Close AI Apply notifications"})).toBeFocused();
+    await manager.keyboard.press("Escape");
     await closed(manager,4);
     await launcher(manager).click();
     const bar=manager.getByRole("navigation").first();
