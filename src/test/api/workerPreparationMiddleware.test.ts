@@ -19,3 +19,21 @@ it("keeps staff portal settings and non-job routes behind staff authentication",
   for (const path of ["portal-profiles", "portal-profiles/approve", "jobs/not-a-job/navigator"])
     expect((await check(path, "POST")).status).toBe(401);
 });
+
+it("routes reviewed account requests only to the matching worker and lease handlers", async () => {
+  const headers = { authorization: "Bearer tbwq_" + "a".repeat(64), "x-browser-worker-lease": "tblq_" + "b".repeat(64),
+    "x-talentos-account-route": "reviewed-v1" };
+  const call = (action: string, method: string, patch: Record<string,string> = {}, id = job) =>
+    middleware(new NextRequest("https://talent.skarion.com/api/browser-worker/v3/jobs/" + id + "/" + action,
+      { method, headers: { ...headers, ...patch } }));
+  for (const [action,method] of [["credential","GET"],["credential","POST"],["credential-outcome","POST"]]) {
+    expect((await call(action,method)).headers.get("x-middleware-next")).toBe("1");
+    for (const header of Object.keys(headers))
+      expect((await call(action,method,{[header]:""})).status).toBe(401);
+    expect((await call(action,method,{},"wrong")).status).toBe(401);
+    expect((await call(action+"/extra",method)).status).toBe(401);
+  }
+  for (const [action,method] of [["credential","PUT"],["credential","DELETE"],["credential-outcome","GET"],
+    ["account-recovery","POST"],["account-context","GET"]])
+    expect((await call(action,method)).status).toBe(401);
+});

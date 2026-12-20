@@ -26,7 +26,7 @@ const digest = sha(JSON.stringify([app, candidate, job, "v1", jobUrl]));
 const loginEmail = "approved@example.test", password = "synthetic-only";
 const label = "Skarion Lab - 1 VM HOST", bearer = "tbwq_" + "a".repeat(64), lease = "tblq_" + "b".repeat(64);
 const request = new Request("https://app.example.test", { headers: {
-  Authorization: "Bearer " + bearer, "X-Browser-Worker-Lease": lease,
+  Authorization: "Bearer " + bearer, "X-Browser-Worker-Lease": lease, "X-TalentOS-Account-Route": "reviewed-v1",
 } });
 const get = (site = portalOrigin as string) => getBrowserWorkerCredential(request, requestId, site);
 const save = (signupConfirmed = false, patch = {}) =>
@@ -90,6 +90,18 @@ describe.skipIf(!localPostgres)("reviewed employer credentials on in-memory Post
   });
   afterAll(async () => { vi.restoreAllMocks(); vi.unstubAllEnvs(); await db?.close(); });
 
+  it("requires worker and lease authentication and never treats the routing marker as account access", async () => {
+    const without = new Request(request);
+    without.headers.delete("x-talentos-account-route");
+    await expect(getBrowserWorkerCredential(without, requestId, portalOrigin)).rejects.toMatchObject({ status: 403 });
+    for (const header of ["authorization", "x-browser-worker-lease"]) {
+      const bad = new Request(request);
+      bad.headers.set(header, bad.headers.get(header)!.slice(0, -1) + "f");
+      await expect(getBrowserWorkerCredential(bad, requestId, portalOrigin)).rejects.toMatchObject({ status: 409 });
+    }
+    await db.query("UPDATE browser_worker_queue_jobs SET job_url=$1,browser_policy=NULL", ["https://other.example.org/job"]);
+    await expect(get("https://other.example.org")).rejects.toMatchObject({ status: 403 });
+  });
   it("stores only an encrypted tenant version and confirms only the previously captured secret", async () => {
     expect(await get()).toEqual({ credential: null, accountState: null });
     await expect(save(true)).rejects.toMatchObject({ status: 409 });

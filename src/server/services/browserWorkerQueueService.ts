@@ -900,6 +900,12 @@ async function withCredentialLease<T>(request: Request, value: unknown, origin: 
     const site = new URL(job.job_url);
     const reviewed = reviewedLinkedInEmployers.get(job.job_url);
     const route = reviewed?.accountRoute;
+    // The reviewed worker protocol can never fall back to the origin-only
+    // vault. A route must exist independently of the request headers.
+    if (route ? request.headers.get("x-talentos-account-route") !== "reviewed-v1" :
+        request.headers.has("x-talentos-account-route")) {
+      throw new BrowserWorkerQueueError(403, "Account protocol does not match the leased ticket");
+    }
     if (!route) {
       if (reservedAccountHost(site) || (origin !== undefined && origin !== site.origin) ||
           [...reviewedLinkedInEmployers.values()].some(entry => entry.accountRoute?.kind === "successfactors" &&

@@ -103,6 +103,17 @@ function isBrowserWorkerMachinePath(pathname: string, method: string) {
       /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(browser-attempt|browser-receipt|submission-observation|handoff)$/.test(pathname));
 }
 
+// Account operations have no staff cookie. Only these three method/path
+// pairs can use the reviewed protocol. The handler authenticates both tokens
+// and checks the current tenant, account and ticket before opening the vault.
+function reviewedAccountRequest(req: NextRequest, path: string) {
+  const match = /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(credential|credential-outcome)$/.exec(path);
+  return !!match && (req.method === "POST" || (req.method === "GET" && match[1] === "credential")) &&
+    req.headers.get("x-talentos-account-route") === "reviewed-v1" &&
+    /^Bearer tbwq_[a-f0-9]{64}$/.test(req.headers.get("authorization") ?? "") &&
+    /^tblq_[a-f0-9]{64}$/.test(req.headers.get("x-browser-worker-lease") ?? "");
+}
+
 // CRM calls these machine-to-machine endpoints with CRM_INTEGRATION_SECRET.
 // Let only those exact paths through the session gate after validating that
 // credential here; each route handler repeats the check as defense in depth.
@@ -277,6 +288,7 @@ export async function middleware(req: NextRequest) {
   if (isExtensionApiPath(pathname)) return NextResponse.next();
   if (isMcpApiPath(pathname)) return NextResponse.next();
   if (isBrowserWorkerMachinePath(pathname, req.method)) return NextResponse.next();
+  if (reviewedAccountRequest(req, pathname)) return NextResponse.next();
   if (isCrmIntegrationAuthorized(req, pathname)) return NextResponse.next();
   if (isCronAuthorized(req, pathname)) return NextResponse.next();
   if (isCrawlerAuthorized(req, pathname)) return NextResponse.next();
