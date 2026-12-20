@@ -35,6 +35,7 @@ export function useNotificationFeed(enabled: boolean, ai: boolean) {
     let connected = false;
     let pending = false;
     let lastRefresh = 0;
+    let watched: string[] = [];
 
     async function load() {
       if (stopped || document.hidden) return;
@@ -42,15 +43,20 @@ export function useNotificationFeed(enabled: boolean, ai: boolean) {
       lastRefresh = Date.now();
       controller = new AbortController();
       try {
-        const response = await fetch("/api/notifications?page=1&pageSize=10&unread=1&popup=1", {
+        const params = new URLSearchParams({page:"1",pageSize:"10",unread:"1",popup:"1"});
+        for (const id of watched) params.append("watch",id);
+        const response = await fetch("/api/notifications?"+params.toString(), {
           cache: "no-store", signal: controller.signal,
         });
         if (!response.ok) throw new Error("Notification feed unavailable");
         const data = await response.json();
         if (!stopped && !pending) {
+          const popup: StaffNotice[] = ai ? (data.popup ?? []).filter((n:StaffNotice) =>
+            isAttention(n) && !n.read_at && !isSolved(n)).slice(0,4) : [];
+          watched = popup.map(n=>n.id);
           setFeed({notifications:data.notifications ?? [],total:data.total ?? 0,
-            solved: ai ? (data.solved ?? []).filter(isSolved).slice(0,2) : [],
-            popup: ai ? (data.popup ?? []).filter((n:StaffNotice) => isAttention(n) && !n.read_at && !isSolved(n)).slice(0,4) : []});
+            solved: ai ? (data.solved ?? []).filter(isSolved).slice(0,4) : [],
+            popup});
           lastRefresh = Date.now();
         }
       } catch {

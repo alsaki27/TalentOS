@@ -191,6 +191,20 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
     await expect(popup(former)).toHaveCount(0);
     await expect(former.getByText(/A#901/)).toHaveCount(0);
     await expect(popup(next).getByRole("article")).toHaveCount(4);
+    for(const page of [manager,next]) {
+      expect(await page.locator("nav").first().evaluate(nav=>nav.scrollWidth-nav.clientWidth)).toBeLessThanOrEqual(1);
+      const navIcons=page.locator("nav .notif-trigger:visible, nav .nav-burger:visible");
+      await expect(navIcons).toHaveCount(page===next ? 2 : 1);
+      for (const button of [...await navIcons.all(), ...await popup(page).getByRole("button").all()]) {
+        expect(await button.evaluate(btn=>{
+          const svg=btn.querySelector("svg");
+          if (!svg || btn.textContent?.trim()) return true;
+          const rect=btn.getBoundingClientRect(), icon=svg.getBoundingClientRect();
+          return icon.width>=15 && icon.height>=15 && Math.abs(rect.x+rect.width/2-icon.x-icon.width/2)<1.5 &&
+            Math.abs(rect.y+rect.height/2-icon.y-icon.height/2)<1.5;
+        })).toBe(true);
+      }
+    }
     const bounds=await popup(next).boundingBox();
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(390);
@@ -199,10 +213,22 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
     await expect(next.getByLabel("Answer",{exact:true})).toBeFocused();
     expect(claimed).toBe(true);
     solved=true;await update();
-    await expect(popup(manager)).toHaveCount(0);
-    await expect(manager.getByText("Solved",{exact:true})).toHaveCount(5);
+    for (const page of [manager,next]) {
+      const confirmation=popup(page).getByRole("status",{name:"Resolved AI Apply alerts"});
+      await expect(confirmation).toBeVisible();
+      await expect(confirmation.getByText("Solved",{exact:true})).toBeVisible();
+      await expect(popup(page).getByRole("article")).toHaveCount(0);
+      const aligned=await confirmation.evaluate(box=>{
+        const rect=box.getBoundingClientRect(), badge=box.querySelector("span")!.getBoundingClientRect();
+        const icon=box.querySelector("svg")!.getBoundingClientRect();
+        return Math.abs(rect.left+rect.width/2-badge.left-badge.width/2)<1.5 &&
+          Math.abs(badge.top+badge.height/2-icon.top-icon.height/2)<1.5;
+      });
+      expect(aligned).toBe(true);
+    }
+    await expect(manager.getByRole("main").getByText("Solved",{exact:true})).toHaveCount(5);
     await expect(manager.getByRole("link",{name:/A#901/})).toHaveCount(0);
-    await expect(popup(next)).toHaveCount(0);
+    await expect(popup(next)).toHaveCount(0,{timeout:12000});
     await manager.getByRole("button",{name:"Notifications",exact:true}).click();
     await expect(manager.getByRole("region",{name:"Solved AI Apply alerts"}).getByText("Solved",{exact:true})).toHaveCount(2);
   }finally{await Promise.all(sessions.map(page=>page.context().close()));}

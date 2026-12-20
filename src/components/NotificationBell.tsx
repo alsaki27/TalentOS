@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { SolvedBadge, solvedSubject } from "./SolvedBadge";
 import { NoticeAction } from "./NoticeAction";
 import type { useNotificationFeed } from "./useNotificationFeed";
 import { Bell, Check, Info, AlertTriangle, AlertCircle, AtSign, X } from "lucide-react";
@@ -36,7 +37,7 @@ export default function NotificationBell({feed}:{feed:ReturnType<typeof useNotif
   return (
     <div className="relative" ref={panelRef}>
       <button
-        className="relative flex items-center justify-center w-11 h-11 rounded-md border border-transparent hover:border-border hover:bg-bg transition-colors"
+        className="notif-trigger relative flex items-center justify-center w-11 h-11 p-0 rounded-md border border-transparent hover:border-border hover:bg-bg transition-colors"
         onClick={() => { if (!open) void loadNotifications(); setOpen(!open); }}
         aria-label="Notifications"
         aria-expanded={open}
@@ -100,9 +101,9 @@ export default function NotificationBell({feed}:{feed:ReturnType<typeof useNotif
           </div>
 
           {feed.solved.length>0 && <section aria-label="Solved AI Apply alerts" className="border-t border-border px-4 py-2">
-            {feed.solved.map(n=><div key={n.id} className="flex gap-2 items-center py-1 text-xs">
-              <span className="badge badge-interview">Solved</span>
-              <span className="truncate" title={n.title}>{n.title.split(" · ").slice(1).join(" · ") || n.title}</span>
+            {feed.solved.slice(0,2).map(n=><div key={n.id} className="flex gap-2 items-center py-1 text-xs">
+              <SolvedBadge />
+              <span className="truncate" title={n.title}>{solvedSubject(n.title)}</span>
             </div>)}
           </section>}
           <div className="px-4 py-2 border-t border-border text-center">

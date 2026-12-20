@@ -1,18 +1,37 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, BellRing, Check, ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowUpRight, BellRing, MailOpen, ChevronDown, ChevronUp } from "lucide-react";
 import { NoticeAction } from "./NoticeAction";
+import { SolvedBadge, solvedSubject } from "./SolvedBadge";
 import type { useNotificationFeed } from "./useNotificationFeed";
 import styles from "./AiApplyAlerts.module.css";
 
 export default function AiApplyAlerts({feed}:{feed:ReturnType<typeof useNotificationFeed>}) {
   const [folded,setFolded] = useState(false);
-  if (!feed.popup.length) return null;
+  // A read, dismissal, or membership change alone must never trigger a success message.
+  const prior = useRef(new Set<string>());
+  const [completed,setCompleted] = useState<string[]>([]);
+  useEffect(() => {
+    const newlySolved = feed.solved.filter(n => prior.current.has(n.id)).map(n=>n.id);
+    prior.current = new Set(feed.popup.map(n=>n.id));
+    if (newlySolved.length) setCompleted(newlySolved);
+  },[feed.popup,feed.solved]);
+  useEffect(() => {
+    if (!completed.length) return;
+    const timer = setTimeout(()=>setCompleted([]),6000);
+    return () => clearTimeout(timer);
+  },[completed]);
+  const confirmed = feed.solved.filter(n=>completed.includes(n.id));
+  if (!feed.popup.length && !confirmed.length) return null;
   return (
     <aside className={styles.box} aria-label="AI Apply attention">
-      <header className={styles.header}>
+      {confirmed.length>0 && <div className={styles.confirmation} role="status" aria-label="Resolved AI Apply alerts">
+        <SolvedBadge />
+        <div>{confirmed.map(n=><p key={n.id}>{solvedSubject(n.title)}</p>)}</div>
+      </div>}
+      {feed.popup.length>0 && <header className={styles.header}>
         <BellRing size={17} aria-hidden="true" />
         <strong>AI Apply</strong>
         <span className={styles.status} role="status">Needs attention</span>
@@ -20,15 +39,15 @@ export default function AiApplyAlerts({feed}:{feed:ReturnType<typeof useNotifica
           aria-expanded={!folded} onClick={()=>setFolded(!folded)}>
           {folded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
         </button>
-      </header>
-      {!folded && <>
+      </header>}
+      {feed.popup.length>0 && !folded && <>
         <div className={styles.list} aria-live="polite" aria-relevant="additions text">
           {feed.popup.map(n => (
             <article key={n.id} className={styles.card}>
               <div className={styles.row}>
                 <strong>{n.title}</strong>
                 <button type="button" className={styles.icon} aria-label={`Mark ${n.title} as read`}
-                  title="Mark as read for me" onClick={()=>void feed.mark(n.id)}><Check size={16} /></button>
+                  title="Mark as read for me" onClick={()=>void feed.mark(n.id)}><MailOpen size={16} aria-hidden="true" /></button>
               </div>
               {n.body && <p title={n.body}>{n.body}</p>}
               <div className={styles.row}>

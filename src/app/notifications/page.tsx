@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { SolvedBadge, solvedSubject } from "@/components/SolvedBadge";
 import { NoticeAction } from "@/components/NoticeAction";
 import { FEED_CHANGE, isAttention, isSolved, refreshNotices, type StaffNotice } from "@/components/useNotificationFeed";
 import {
   Bell,
+  MailOpen,
   Check,
   Info,
   AlertTriangle,
@@ -150,7 +152,7 @@ export default function NotificationsPage() {
         </div>
         <div className="action-group">
           <button className="btn flex items-center gap-2" onClick={markAllRead}>
-            <Check className="w-4 h-4" />
+            <MailOpen size={16} aria-hidden="true" />
             Mark all as read
           </button>
         </div>
@@ -189,10 +191,10 @@ export default function NotificationsPage() {
                 i !== notifications.length - 1 ? "border-b border-border" : ""
               } ${!n.read_at ? "bg-accent-soft/20" : ""}`}
             >
-              <div className="mt-0.5 shrink-0">{typeIcons[n.type] || typeIcons.info}</div>
+              {!isSolved(n) && <div className="mt-0.5 shrink-0">{typeIcons[n.type] || typeIcons.info}</div>}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className={typeBadge[n.type] || typeBadge.info}>{isSolved(n) ? "Solved" : isAttention(n) ? "Needs attention" : n.type}</span>
+                  {isSolved(n) ? <SolvedBadge /> : <span className={typeBadge[n.type] || typeBadge.info}>{isAttention(n) ? "Needs attention" : n.type}</span>}
                   {!n.read_at && <span className="badge badge-priority-urgent">New</span>}
                 </div>
                 <p className="text-sm font-medium text-ink mt-1">
@@ -201,7 +203,7 @@ export default function NotificationsPage() {
                       {n.claimTicket ? "Claim & answer · " : ""}{n.title}
                     </NoticeAction>
                   ) : (
-                    n.title
+                    isSolved(n) ? solvedSubject(n.title) : n.title
                   )}
                 </p>
                 {n.body && <p className="text-sm text-ink-soft mt-1">{isSolved(n) ? n.body.split(" — ")[0] + " · No further action needed for this alert." : n.body}</p>}
@@ -216,7 +218,7 @@ export default function NotificationsPage() {
                     onClick={() => markRead(n.id)}
                     title="Mark as read"
                   >
-                    <Check className="w-3.5 h-3.5" />
+                    <MailOpen size={16} aria-hidden="true" />
                   </button>
                 )}
                 <button

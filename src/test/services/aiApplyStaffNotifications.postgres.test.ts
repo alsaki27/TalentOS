@@ -603,4 +603,23 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
     expect((await feed(teammate,true)).total).toBe(0);
     expect((await feed(teammate)).notifications[0].type).toBe("warning");
   });
+
+  it("shows a watched older resolution only to its current recipient",async()=>{
+    await addManager();
+    await sync();
+    const original=(await popups(manager)).popup[0];
+    await approve();
+    await db.client!.query(`INSERT INTO notifications(id,user_id,type,title,entity_type,created_at,read_at)
+      SELECT gen_random_uuid(),user_id,'success','Other',entity_type,now(),now()
+      FROM notifications CROSS JOIN generate_series(1,6) WHERE id=$1`,[original.id]);
+    const watch=async(user:string)=>{
+      db.viewer=user;
+      const response=await getNotifications(new NextRequest("http://localhost/api/notifications?page=1&unread=1&popup=1&watch="+original.id));
+      return (await response.json()).solved.map((n:{id:string})=>n.id);
+    };
+    expect(await watch(manager)).toContain(original.id);
+    expect(await watch(teammate)).not.toContain(original.id);
+    await db.client!.query("DELETE FROM candidate_application_team WHERE user_id=$1",[manager]);
+    expect(await watch(manager)).toEqual([]);
+  });
 });

@@ -125,6 +125,8 @@ export async function GET(req: NextRequest) {
 
   const offset = (pageNum - 1) * pageSize;
   const wantsPopup = candidates.length > 0 && unreadOnly && !type && pageNum === 1 && url.searchParams.get("popup") === "1";
+  // Watched IDs only affect ordering inside this user's authorized solved rows.
+  const watched = url.searchParams.getAll("watch").slice(0,4).filter(id => id.length === 36);
   // Rank AI alerts separately. Ten newer non-AI messages must not bury urgent work.
   // Both lists share the same checks, including the current assignment epoch.
   const ordered = "ORDER BY created_at DESC, id DESC";
@@ -133,7 +135,7 @@ export async function GET(req: NextRequest) {
     ${wantsPopup ? `UNION ALL (SELECT true AS popup_row,* FROM (${base}
       AND left(entity_type,length($2::text))=$2 AND type='warning' ${ordered} LIMIT 4) attention)
       UNION ALL (SELECT NULL::boolean AS popup_row,* FROM notifications WHERE ${visible}
-        AND left(entity_type,length($2::text))=$2 AND type='success' ${ordered} LIMIT 2)` : ""}`;
+        AND left(entity_type,length($2::text))=$2 AND type='success' ORDER BY (id::text=ANY($${paramIdx+2}::text[])) DESC,created_at DESC,id DESC LIMIT 4)` : ""}`;
   type Row = { popup_row:boolean | null; link:string | null; question_ticket?:string; assigned?:string | null; question_run?:string };
   const role = context.profile.role;
   const canManage = ["admin","manager"].includes(role);
@@ -145,7 +147,7 @@ export async function GET(req: NextRequest) {
       AND a.candidate_id::text=split_part(n.entity_type,':',2)
     LEFT JOIN LATERAL (SELECT id FROM browser_worker_queue_jobs q WHERE q.application_id=a.id AND q.queue_lane='ai_apply'
       AND n.entity_id=md5(concat_ws('|',q.id::text,q.result->>'reason'))::uuid LIMIT 1) q ON true`;
-  const rows = await query<Row>(`SELECT * FROM (${projected}) result ${ordered}`, [...values, offset, pageSize]);
+  const rows = await query<Row>(`SELECT * FROM (${projected}) result ${ordered}`, [...values, offset, pageSize, ...(wantsPopup ? [watched] : [])]);
   function items(popup: boolean | null) {
     return rows.filter(n => n.popup_row === popup).map(({popup_row,question_ticket,assigned,question_run,...n}) => {
       if (!question_ticket || assigned === userId) return n;

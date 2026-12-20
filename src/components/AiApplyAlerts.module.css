@@ -20,10 +20,10 @@
 .header > svg { color:var(--accent); }
 .header strong { font-size:14px; }
 .status { margin-left:auto; font-size:11px; font-weight:600; border-radius:20px; padding:3px 8px; color:var(--ink); background:rgba(var(--warn-rgb),.17); }
-.icon { display:grid; place-items:center; flex-shrink:0; border:none; background:transparent; color:var(--ink-soft); cursor:pointer; height:28px; width:28px; border-radius:8px; }
+.icon { display:grid; place-items:center; flex-shrink:0; border:none; background:transparent; color:var(--ink-soft); cursor:pointer; height:32px; width:32px; padding:0; border-radius:8px; }
 .icon:hover,.icon:focus-visible { background:var(--accent-soft); color:var(--ink); }
 .list { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
-.card { padding:8px 12px 11px 16px; border-top:1px solid var(--border); background:var(--surface); }
+.card { padding:6px 12px 10px 16px; border-top:1px solid var(--border); background:var(--surface); }
 .card strong,.card p { overflow-wrap:anywhere; }
 .card p { color:var(--ink-soft); font-size:12px; line-height:1.45; margin:1px 0 8px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .row { justify-content:space-between; }
@@ -34,4 +34,27 @@
 .footer:hover { text-decoration: underline; }
 @media (max-height: 440px) {
   .box { bottom:12px; right:90px; width:min(360px,calc(100vw - 104px)); max-height:calc(100dvh - 86px); }
+}
+
+.box svg,.tick svg { display:block; flex-shrink:0; }
+.confirmation {
+  display:grid; place-items:center; gap:8px;
+  padding:16px; text-align:center; background:var(--surface);
+  max-height:100%; overflow:auto; flex-shrink:0;
+}
+.confirmation p { font-size:13px; font-weight:600; overflow-wrap:anywhere; margin:2px 0; }
+.solved {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; flex-shrink:0;
+  padding:5px 10px; border-radius:999px; line-height:18px; font-size:12px; font-weight:650;
+  color:var(--ink); background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.35);
+}
+.tick {
+  display:grid; place-items:center; height:18px; width:18px;
+  border-radius:50%; background:#047857; color:white;
+}
+.confirmation .solved { padding:7px 16px; font-size:14px; }
+.icon:focus-visible,.action:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+@media (max-width: 600px) {
+  .icon { height:36px; width:36px; }
+  .action { min-height:34px; }
 }
