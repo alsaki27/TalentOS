@@ -197,7 +197,7 @@ export default function NavBar({ aiApplyEnabled }: { aiApplyEnabled: boolean }) 
       <nav className="topnav" data-ai-queue={aiApplyEnabled || undefined}>
 
         {/* Logo — always visible on all screen sizes */}
-        <Link href="/candidates" className="nav-brand">
+        <Link href="/candidates" className="nav-brand" aria-label="Skarion Tracker">
           <SkarionLogo size={22} />
           <span className="nav-brand-wordmark">Skarion Tracker</span>
         </Link>

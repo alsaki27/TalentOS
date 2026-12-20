@@ -3386,10 +3386,16 @@ label {
 .topnav .nav-burger, .topnav .notif-trigger { padding:0; flex-shrink:0; }
 .topnav .nav-burger > svg { width:20px; height:20px; flex-shrink:0; }
 .topnav .notif-trigger > svg { width:21px; height:21px; flex-shrink:0; }
-@media (min-width:1280px) and (max-width:1479px) {
-  .topnav[data-ai-queue] .nav-link { padding-inline:6px; }
+.topnav[data-ai-queue] .nav-user-name { max-width:128px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (min-width:1280px) and (max-width:1599px) {
+  .topnav[data-ai-queue] :is(.nav-link,.nav-more-btn) { padding-inline:6px; }
   .topnav[data-ai-queue] .nav-desktop-user { gap:4px; }
-  .topnav[data-ai-queue] .nav-user-name { max-width:76px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .topnav[data-ai-queue] .nav-user-name { max-width:76px; }
+}
+/* Allow room for large counts on all three queue and inbox badges. */
+@media (min-width:1280px) and (max-width:1439px) {
+  .topnav[data-ai-queue] .nav-brand-wordmark { display:none; }
+  .topnav[data-ai-queue] :is(.nav-link,.nav-more-btn) { font-size:13px; }
 }
 
 .notif-panel {

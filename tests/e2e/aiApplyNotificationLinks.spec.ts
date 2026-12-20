@@ -148,7 +148,7 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
     const seen=new Set<string>();
     await page.route("**/api/**",async route=>{
       const req=route.request(),{pathname,searchParams}=new URL(req.url());
-      const staff={profile:{role:index?"application_engineer":"manager",user_id:"fixture-"+index,display_name:"Staff"}};
+      const staff={profile:{role:index?"application_engineer":"manager",user_id:"fixture-"+index,display_name:"Alexanderson Staff"}};
       let json:unknown=[];
       if(pathname==="/api/bootstrap")json=staff;
       if(pathname.endsWith("/read"))seen.add(pathname.split("/").at(-2)!);
@@ -162,7 +162,8 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
         const unread=rows.filter(n=>!n.read_at);
         const result=searchParams.has("unread")?unread:rows;
         json=searchParams.has("page")?{notifications:result,total:result.length,popup:unread.slice(0,4),solved:solved?rows.slice(0,2):[]}:
-          {queue:{overdue:0,pendingReview:0,urgent:0},followUps:{due:0}};
+          {queue:{overdue:1250,pendingReview:17,urgent:3},followUps:{due:0},
+           candidateJobReview:{pending:4721},inbox:{pendingApprovals:228}};
       }
       if(pathname==="/api/ae-assist/answer-tickets/"+app+"/claim"){
         expect(req.headers()["x-notification-id"]).toBe("alert-0"); claimed=true; json={applicationId:app};
@@ -191,6 +192,16 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
     await expect(popup(former)).toHaveCount(0);
     await expect(former.getByText(/A#901/)).toHaveCount(0);
     await expect(popup(next).getByRole("article")).toHaveCount(4);
+    const bar=manager.getByRole("navigation").first();
+    await expect(bar.locator(".nav-badge")).toHaveCount(3);
+    for (const width of [1280,1366,1440,1536,1600,1920,1280]) {
+      await manager.setViewportSize({width,height:840});
+      const signOut=bar.getByRole("button",{name:"Sign out"});
+      await expect(signOut).toBeVisible();
+      const rect=await signOut.boundingBox();
+      expect(rect!.x+rect!.width).toBeLessThanOrEqual(width-12);
+      expect(await bar.evaluate(nav=>nav.scrollWidth-nav.clientWidth)).toBeLessThanOrEqual(1);
+    }
     for(const page of [manager,next]) {
       expect(await page.locator("nav").first().evaluate(nav=>nav.scrollWidth-nav.clientWidth)).toBeLessThanOrEqual(1);
       const navIcons=page.locator("nav .notif-trigger:visible, nav .nav-burger:visible");
