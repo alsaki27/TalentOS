@@ -79,6 +79,28 @@ describe("dedicated browser worker queue routes", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
+  it("requires a registered PC for color sync and a same-origin manager for worker edits", async () => {
+    const {POST:colors}=await import("@/app/api/browser-worker/v3/window-colors/route");
+    const {GET:list}=await import("@/app/api/browser-worker/v3/workers/route");
+    const {PATCH:edit}=await import("@/app/api/browser-worker/v3/workers/[id]/route");
+    const machine=post("window-colors",{},{Authorization:workerHeaders.Authorization});
+    expect((await middleware(new NextRequest(machine))).headers.get("x-middleware-next")).toBe("1");
+    expect((await colors(post("window-colors",{}))).status).toBe(401);
+    mocks.queryOne.mockResolvedValueOnce({colors:{}});
+    expect(await (await colors(machine)).json()).toEqual({colors:{}});
+    expect(mocks.requireCurrentUser).not.toHaveBeenCalled();
+    const params={params:{id:workerId}};
+    const settings={revision:0,label:"PC",paused:true,limit:1};
+    expect((await edit(post("workers",settings,{}),params)).status).toBe(403);
+    expect((await edit(post("workers",settings,{Origin:"https://untrusted.test"}),params)).status).toBe(403);
+    mocks.queryOne.mockResolvedValueOnce({revision:1});
+    expect((await edit(post("workers",settings),params)).status).toBe(200);
+    expect(mocks.requireCurrentUser).toHaveBeenCalledWith(["admin","manager"]);
+    mocks.requireCurrentUser.mockResolvedValueOnce({response:new Response(null,{status:403})});
+    expect((await list()).status).toBe(403);
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+
   describe("lab PC check-in", () => {
     const headers = { Authorization: workerHeaders.Authorization };
     const profiles = [operatorId, applicationId].map(candidateId =>

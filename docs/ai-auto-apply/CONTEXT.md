@@ -13,6 +13,35 @@ The design and regression scenarios are in `openspec/changes/ai-apply-live-staff
 
 # AI Auto Apply context
 
+## AI Apply Queue • Workers
+
+The Workers tab at /ai-apply-queue?tab=workers uses the existing admin/manager
+registration and revocation routes. Apply sql/neon_fixes/201_lab_worker_controls.sql
+after 200 before enabling the updated UI. The migration is additive. Workers without
+saved controls retain local defaults. The existing queue switch and enrollment rules
+still apply. No ticket, origin, credential or submission options can be set by PATCH.
+
+One PC registration uses one local key. Register the PC, save the one-time key locally
+using the dedicated runner's SaveKey option and connect locally provisioned profiles.
+Only profiles actually advertised by the PC may be managed. Pausing a PC or profile
+stops new AI Apply leases without cancelling existing work or extending queue deadlines.
+Removing a profile disables pickup until restored. Deleting a PC revokes its key and keeps
+history. PC limits cap the worker's local capacity. Lowering them drains active work.
+Revision checks prevent overwriting concurrent edits. Each update records the actor and
+change in lab_worker_control_events.
+
+For Windows colors, install the matching worker with TALENTOS_WINDOW_COLORS=true.
+Use one dedicated Brave data root per candidate. Stop any older standalone color
+helper before enabling the integrated one. The color sync timestamp tracks requests
+from the helper and does not prove that a specific window is visible. The Windows PC
+must still be powered on and have a running worker. No remote shell is exposed.
+
+Verification uses the disposable AI_APPLY_TICKET_TEST_DB on 127.0.0.1 with
+AI_APPLY_WORKER_TEST_ROOT set to the built worker checkout. Run the labControls,
+browserWorkerQueueRoutes, aiApplyRoutingLocalDb and aiApplyQueueDisplay Vitest suites.
+Run node scripts/test-lab-workers-ui.cjs with TEST_BRAVE_PARALLEL_EXE pointing at Brave
+for a synthetic registration and controls test with no real dashboard requests.
+
 ## Staff reuse and previous portal questions (18 December 2026)
 
 Managers and admins can select **Reuse this answer for all candidates** on any pending AI Apply question, including an accepted draft. It starts unchecked. For a personal question, TalentOS offers the shared answer as an editable suggestion on an exact matching question for staff to verify for each candidate. A candidate record or conflicting profile field takes priority. Shared suggestions carry the `staff-review:` source prefix. They stay out of automatic worker answers and AI prompts. Existing ordinary global answers keep their original behavior.

@@ -15,6 +15,7 @@ import { aiApplyTicketHref } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, aiApplyRunHref, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyActionOptions, aiApplyDestinationPlatformOptions, aiApplyPlatformOptions, aiApplyRouteStatusOptions, aiApplySourceOptions, aiApplyTimelineOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import styles from "./queue.module.css";
+import { Workers } from "./Workers";
 
 const pageSize = 25;
 const filterFields = ["candidateId", "search", "worker", "blocker", "method", "timeline", "action", "source", "platform", "routeStatus", "destinationPlatform"] as const;
@@ -68,6 +69,18 @@ export default function AiApplyQueuePage() {
 }
 
 function QueueActivity() {
+  const params = useSearchParams();
+  if (params.get("tab") === "workers") {
+    const filters = serializeFilters(parseAiApplyQueueFilters(new URLSearchParams(params.toString())));
+    return <Workers navigation={<nav className={styles.tabs} aria-label="AI Apply Queue views">
+      {views.map(item => <QueueLink key={item.tab} href={queueHref(item.tab,filters)}>{item.label}</QueueLink>)}
+      <QueueLink href="/ai-apply-queue?tab=workers" aria-current="page">Workers</QueueLink>
+    </nav>} />;
+  }
+  return <Tickets />;
+}
+
+function Tickets() {
   const params = useSearchParams();
   const { tab, view, label: viewLabel, empty } = views.find(item => item.tab === params.get("tab")) ?? views[0];
   const pageParam = params.get("page");
@@ -316,6 +329,7 @@ function QueueActivity() {
             {views.map(item =>
               <QueueLink key={item.tab} href={queueHref(item.tab, filterQuery)} onClick={discardUncommittedSearch}
                 aria-current={tab === item.tab ? "page" : undefined}>{item.label}</QueueLink>)}
+            <QueueLink href={`/ai-apply-queue?tab=workers&${filterQuery}`} onClick={discardUncommittedSearch}>Workers</QueueLink>
           </nav>
           <Link className={styles.textLink} href="/ae-assist">AE assist desk</Link>
           <button type="button" className={styles.control} disabled={resetAllUnavailable}

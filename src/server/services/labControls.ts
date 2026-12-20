@@ -9,7 +9,7 @@ export function parseLabChange(input: unknown) {
   const { revision, label, paused, limit, candidateId, color, state } = body;
   if (Object.keys(body).length !== 4 || typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) invalid();
   if (typeof candidateId === "string") {
-    if (!uuid.test(candidateId) || typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color) ||
+    if (!uuid.test(candidateId) || (color !== null && (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color))) ||
         (state !== "active" && state !== "paused" && state !== "removed")) invalid();
     return { revision, candidateId: candidateId.toLowerCase(), state, color };
   }
@@ -63,7 +63,7 @@ export const labColorsSql = `UPDATE browser_worker_queue_workers w SET lab_color
   WHERE credential_hash=$1 AND revoked_at IS NULL
   RETURNING (SELECT COALESCE(jsonb_object_agg(p.key,p.value->>'color'),'{}'::jsonb)
     FROM jsonb_each(COALESCE(w.lab_controls->'profiles','{}'::jsonb)) p
-    WHERE p.key::uuid=ANY(w.advertised_candidate_ids)) AS colors`;
+    WHERE p.value->>'color' IS NOT NULL AND p.key::uuid=ANY(w.advertised_candidate_ids)) AS colors`;
 export async function readLabColors(request: Request) {
   const row=await queryOne(labColorsSql,[workerHash(request)]);
   if (!row) throw new BrowserWorkerQueueError(401,"Worker registration is unavailable");
