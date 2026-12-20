@@ -313,15 +313,20 @@ describe("dedicated browser worker queue routes", () => {
     { label: "a control character", labels: { candidate_name: "Example Candidate", job_title: "Developer\u0007" } },
     { label: "legacy claims without labels", labels: {} },
   ])("serializes claim expiry and handles résumé naming with $label", async ({ labels, expectedNaming }) => {
-    mocks.queryOne.mockResolvedValueOnce({ authorized: true, job: {
+    mocks.connectionQuery.mockImplementation((statement: string) => statement);
+    mocks.transaction.mockResolvedValueOnce([[{ id: workerId }], [{ authorized: true, deferred: false, job: {
       id: requestId, attempt: 1, application_id: applicationId, candidate_id: applicationId, job_id: applicationId,
       lease_expires_at: "2026-11-15T07:30:59.123456+00:00", job_url: "https://www.linkedin.com/jobs/view/123",
       expected_dialog_heading: "Apply to Example", job_version: "a".repeat(64), profile_version: "v1",
       export_id: requestId, resume_version_id: workerId, content_sha256: "c".repeat(64), byte_length: 700,
       ...labels,
-    } });
+    } }]]);
     const profiles = [{ candidateId: applicationId, profileRef: applicationId, profileVersion: "v1" }];
     const response = await claim(post("claims", { profiles }, workerHeaders));
+    expect(mocks.transaction).toHaveBeenCalledWith([
+      expect.stringContaining("UPDATE browser_worker_queue_workers"),
+      expect.stringContaining("WITH worker AS MATERIALIZED"),
+    ]);
     expect(response.status).toBe(200);
     const envelope = await response.json();
     expect(envelope).toMatchObject({
