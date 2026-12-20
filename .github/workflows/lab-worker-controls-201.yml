@@ -1,0 +1,51 @@
+name: TalentOS lab worker controls migration 201
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate production, snapshot schema, apply 201 and verify
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          echo '65dd5cc287027fe0e3029a497df9353e2d0d6a497a6213baac017864fdeed53c  sql/neon_fixes/201_lab_worker_controls.sql' | sha256sum -c -
+          python3 - <<'PY'
+          import os, subprocess, urllib.parse
+          db = urllib.parse.urlsplit(os.environ['DATABASE_URL'])
+          if (db.hostname, db.port or 5432, db.path) != ('40.160.139.188', 5432, '/talentos'):
+              raise SystemExit('Unexpected production target')
+          env = dict(os.environ, PGHOST=db.hostname, PGPORT='5432', PGDATABASE='talentos',
+                     PGUSER=urllib.parse.unquote(db.username), PGPASSWORD=urllib.parse.unquote(db.password),
+                     PGSSLMODE='require', PGCONNECT_TIMEOUT='10', PGAPPNAME='talentos-migration-201',
+                     PGOPTIONS='-c lock_timeout=5s -c statement_timeout=90s -c search_path=public')
+          def sql(*args, output=None, script=None):
+              subprocess.run(['psql', '-X', '-v', 'ON_ERROR_STOP=1', *args], env=env, stdout=output, check=True, input=script, text=True)
+          with open('schema-before-201.txt','w') as out:
+              sql('-c', r'\d+ public.browser_worker_queue_workers', output=out)
+          sql('-c','SELECT max_ai_apply_concurrent_jobs, advertised_candidate_ids FROM browser_worker_queue_workers LIMIT 0')
+          sql('-f','sql/neon_fixes/201_lab_worker_controls.sql')
+          sql('-c','SELECT lab_controls,lab_revision,lab_color_sync_at FROM browser_worker_queue_workers LIMIT 0')
+          sql('-c','SELECT worker_id,revision,actor_id,change,created_at FROM lab_worker_control_events LIMIT 0')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('Verified migration 201 and the worker control audit table.\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schema-before-201
+          path: schema-before-201.txt
+          retention-days: 3
