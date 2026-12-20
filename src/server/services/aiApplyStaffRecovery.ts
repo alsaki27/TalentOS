@@ -1,3 +1,4 @@
+import { labProfileEnabled } from "./labControlSql";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaffHandoff";
 import { query, queryOne, sql } from "@/server/db/neon";
@@ -100,7 +101,7 @@ async function recoverExpiredBrowserGrant(request: Request, input: unknown) {
     JOIN profiles actor ON actor.user_id=q.requested_by AND actor.is_active
     JOIN LATERAL (${currentAiBlockSql()} AND a.id=q.application_id) b ON b.run_id=q.id
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
-      AND NOT ${pcCompletingAiSubmissionSql} AND q.candidate_id=ANY(w.advertised_candidate_ids)
+      AND NOT ${pcCompletingAiSubmissionSql} AND q.candidate_id=ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","q.candidate_id")}
       AND q.browser_policy->>'origin'=ANY($3::text[]) AND q.browser_policy->>'origin'=ANY(w.browser_submission_origins)
       AND ${browserGrantRetrySql("q", "b.reason")}
       AND EXISTS (SELECT FROM applications a ${browserQueueSnapshotSql.sourceJoins} WHERE a.id=q.application_id
@@ -125,7 +126,7 @@ export async function recoverAnswersForPollingPc(request: Request, input: unknow
   const workers = await query<{id:string; candidate_id:string}>(`SELECT w.id,q.candidate_id
     FROM browser_worker_queue_workers w JOIN browser_worker_queue_jobs q ON q.worker_id=w.id
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
-      AND q.candidate_id=ANY(w.advertised_candidate_ids) AND ${possibleAnsweredStopSql()}
+      AND q.candidate_id=ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","q.candidate_id")} AND ${possibleAnsweredStopSql()}
       ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($2::text[])" : ""}
     GROUP BY w.id,q.candidate_id ORDER BY min(q.completed_at),q.candidate_id`, [workerHash(request),...(atsOnly ? [atsOrigins] : [])]);
   for (const worker of workers) if (await resumeAnsweredAiRuns(worker.candidate_id,worker.id,undefined,atsOrigins)) return true;
@@ -145,7 +146,7 @@ export async function recoverForPollingPc(request: Request, input: unknown) {
     JOIN advertised p ON p."candidateId"=q.candidate_id
     JOIN LATERAL (${currentAiBlockSql()} AND a.id=q.application_id) b ON b.run_id=q.id
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
-      AND q.queue_lane='ai_apply' AND q.status IN ('needs_human','failed') AND q.candidate_id=ANY(w.advertised_candidate_ids)
+      AND q.queue_lane='ai_apply' AND q.status IN ('needs_human','failed') AND q.candidate_id=ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","q.candidate_id")}
       ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($3::text[])" : ""}
       AND ((q.result->>'reason' IN ('chrome_connection_required','chrome_profile_not_active','candidate_profile_busy')
         AND q.profile_version IS NOT NULL AND q.profile_version<>p."profileVersion") OR

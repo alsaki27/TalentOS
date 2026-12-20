@@ -1026,6 +1026,39 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     return body as NonNullable<Awaited<ReturnType<typeof claimBrowserQueueJob>>>;
   }
 
+  it("enforces PC and profile settings inside claims and limits colors to the authenticated PC", async () => {
+    const { updateLabControls, listLabControls, readLabColors } = await import("@/server/services/labControls");
+    const migration = await readFile("sql/neon_fixes/201_lab_worker_controls.sql","utf8");
+    await db.client!.query(migration);
+    await db.client!.query(migration);
+    const first = await resetFixture("unsupported_open_control", false);
+    const second = await resetFixture("unsupported_open_control", false, undefined, false, undefined,
+      { id:first.pc, key:first.workerKey });
+    const profiles = [first.owner,second.owner].map(candidateId=>({candidateId,profileRef:candidateId,profileVersion:"controls"}));
+    const request = () => new Request("http://127.0.0.1/claims",{headers:{Authorization:"Bearer "+first.workerKey}});
+    const input = {profiles,maxConcurrentJobs:3,browserSubmissionOrigins:["https://www.linkedin.com"]};
+    await updateBrowserWorkerAvailability(request(),{...input,timeZone:"UTC",acceptingClaims:true,nextOpenAt:null});
+    const pc = {label:"Lab test",limit:1,paused:true,revision:0};
+    const slot = {candidateId:first.owner,state:"removed",color:"#123456",revision:1};
+    await updateLabControls(first.pc,pc,actor);
+    await expect(claimBrowserQueueJob(request(),input)).resolves.toBeNull();
+    await expect(updateLabControls(first.pc,pc,actor)).rejects.toMatchObject({status:409});
+    await expect(updateLabControls(first.pc,{...slot,candidateId:randomUUID()},actor)).rejects.toMatchObject({status:409});
+    await updateLabControls(first.pc,slot,actor);
+    expect(await readLabColors(request())).toEqual({colors:{[first.owner]:slot.color}});
+    await expect(readLabColors(new Request("http://127.0.0.1"))).rejects.toMatchObject({status:401});
+    await updateLabControls(first.pc,{...pc,revision:2,paused:false},actor);
+    expect((await claimBrowserQueueJob(request(),input))?.manifest.candidateId).toBe(second.owner);
+    await updateLabControls(first.pc,{...slot,revision:3,state:"active"},actor);
+    await expect(claimBrowserQueueJob(request(),input)).resolves.toBeNull();
+    await updateLabControls(first.pc,{...pc,revision:4,limit:2,paused:false},actor);
+    expect((await claimBrowserQueueJob(request(),input))?.manifest.candidateId).toBe(first.owner);
+    const row=(await listLabControls()).workers.find(w=>w.id===first.pc);
+    expect(row).toMatchObject({limit:2,revision:5,capacity:3,online:true,colorClient:true});
+    expect(row.tickets).toHaveLength(2);
+    expect(JSON.stringify(row)).not.toContain(first.workerKey);
+  });
+
   it("allows bounded AI Apply leases for distinct candidate profiles and never leases one profile twice", async () => {
     const first = await resetFixture("unsupported_open_control", false);
     const second = await resetFixture("unsupported_open_control", false, undefined, false, undefined,

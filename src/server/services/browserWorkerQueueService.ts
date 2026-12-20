@@ -18,6 +18,7 @@ import { verifiedFormRoute } from "./verifiedFormRoute";
 import { publicPreparationEnabled, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
   LINKEDIN_ORIGIN, pinnedJobUrlSql, type BrowserSubmissionPolicy } from "./browserWorkerEmployerPolicy";
 import { downloadResumeFile } from "@/lib/resumeStorage";
+import { labCapacity, labProfileEnabled } from "./labControlSql";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { decryptSecret, encryptSecret, isEncryptionAvailable } from "@/server/security/secretCrypto";
 import { findExportById } from "@/server/repositories/applicationResumeExportsRepository";
@@ -558,7 +559,8 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   // finishes, so both the lease count and candidate exclusion are current.
   const claimStatement = (checkAnswers: boolean) =>
     `WITH worker AS MATERIALIZED (
-       SELECT id, max_ai_apply_concurrent_jobs,
+       SELECT id, ${labCapacity} AS max_ai_apply_concurrent_jobs,
+         to_jsonb(browser_worker_queue_workers)->'lab_controls' AS lab_controls,
          COALESCE((to_jsonb(browser_worker_queue_workers)->>'application_route_support')::boolean,false) AS application_route_support
        FROM browser_worker_queue_workers
        WHERE credential_hash = $1 AND revoked_at IS NULL
@@ -597,7 +599,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          AND e.id IS NOT NULL AND q.queue_lane='ai_apply' AND answered.queue_lane='ai_apply'
          AND answered.application_id=q.application_id AND answered.candidate_id=q.candidate_id AND answered.job_id=q.job_id
          AND answered.status='needs_human' AND answered.result->>'reason' IN ('missing_required_answers','missing_verified_contact')` : ""}
-       WHERE p.busy IS NOT TRUE
+       WHERE p.busy IS NOT TRUE AND (q.queue_lane IS DISTINCT FROM 'ai_apply' OR ${labProfileEnabled("w","q.candidate_id")})
           AND ((q.queue_lane='ai_apply'
               AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs legacy
                 WHERE legacy.worker_id=w.id AND legacy.status='leased' AND legacy.queue_lane IS DISTINCT FROM 'ai_apply'
@@ -630,7 +632,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
        ${checkAnswers ? `SELECT 1 FROM candidate c WHERE c.ordinary AND EXISTS (
           SELECT FROM browser_worker_queue_jobs q JOIN worker w ON w.id=q.worker_id
           JOIN profiles p ON p."candidateId"=q.candidate_id
-          WHERE p.busy IS NOT TRUE AND (${possibleAnsweredStopSql()})
+          WHERE p.busy IS NOT TRUE AND (q.queue_lane IS DISTINCT FROM 'ai_apply' OR ${labProfileEnabled("w","q.candidate_id")}) AND (${possibleAnsweredStopSql()})
             ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($12::text[])" : ""}
        )` : "SELECT 1 WHERE false"}
      ), changed AS (

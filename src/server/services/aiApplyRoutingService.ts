@@ -1,3 +1,4 @@
+import { labProfileEnabled } from "./labControlSql";
 import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { createHash } from "node:crypto";
 import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
@@ -39,7 +40,7 @@ export async function listAiApplyCandidateWorkers(applicationId: string, manualS
   const routeUrl = routesEnabled ? applicationRouteUrlSql("j", "application_route") : undefined;
   return { workers: await query<{ id: string; label: string }>(
     `SELECT w.id, w.label FROM applications a JOIN browser_worker_queue_workers w
-       ON w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
+       ON w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","a.candidate_id")}
      JOIN jobs j ON j.id=a.job_id
      ${routeJoin} ${browserEnabled ? browserPolicySiteJoin("$2", routeUrl, !routesEnabled) : ""}
      WHERE a.id = $1 AND ${manualSelection ? "TRUE" : aiApplyEnrollmentSql("a")} ${routesEnabled ? `AND w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'
@@ -332,7 +333,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       : "";
   const decision = (forRecovery = false) => `WITH candidate_workers AS MATERIALIZED (
       SELECT w.id FROM applications a JOIN browser_worker_queue_workers w ON
-        w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids)
+        w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","a.candidate_id")}
       JOIN jobs j ON j.id=a.job_id ${routeJoin} ${siteJoin}
       WHERE a.id = $1 AND ${ticketEnrollment} AND ($4::uuid IS NULL OR w.id = $4)
         ${workerAvailability}
@@ -587,7 +588,7 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
     SELECT a.id AS "applicationId", h.requested_by AS actor, w.id AS "workerId", e.id AS "runId",
       h.created_at::text AS "createdAt"
     FROM browser_worker_queue_workers w
-    JOIN applications a ON a.candidate_id=ANY($2::uuid[]) AND a.candidate_id=ANY(w.advertised_candidate_ids)
+    JOIN applications a ON a.candidate_id=ANY($2::uuid[]) AND a.candidate_id=ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","a.candidate_id")}
     JOIN browser_worker_queue_handoffs h ON h.application_id=a.id AND h.reason='staff_reset_waiting_worker'
     JOIN jobs j ON j.id=a.job_id
     ${browserPolicySiteJoin("$4")}

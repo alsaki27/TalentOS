@@ -1,3 +1,4 @@
+import { labProfileEnabled } from "./labControlSql";
 import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
 import { isEasyApplyTagsEnabled } from "@/lib/easyApply";
@@ -25,13 +26,13 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
   const prioritizeLinkedInEasyApply = linkedinEnabled && isEasyApplyTagsEnabled();
   const discovered = await queryOne<{ application_id: string | null; reported_ids: string[] }>(`
     WITH worker AS MATERIALIZED (
-      SELECT w.id,w.registered_by,w.advertised_candidate_ids,w.browser_submission_origins,w.ats_preparation_origins FROM browser_worker_queue_workers w
+      SELECT w.id,w.registered_by,to_jsonb(w)->'lab_controls' AS lab_controls,w.advertised_candidate_ids,w.browser_submission_origins,w.ats_preparation_origins FROM browser_worker_queue_workers w
       WHERE w.credential_hash=$1 AND w.revoked_at IS NULL
         AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
         AND NOT ${pcCompletingAiSubmissionSql}
         AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs busy
           WHERE busy.worker_id=w.id AND (busy.status='leased' OR (busy.status='queued'
-            AND busy.candidate_id=ANY($2::uuid[]) AND (busy.pickup_after IS NULL OR busy.pickup_after<=now())
+            AND ${labProfileEnabled("w","busy.candidate_id")} AND busy.candidate_id=ANY($2::uuid[]) AND (busy.pickup_after IS NULL OR busy.pickup_after<=now())
             ${atsOnly ? `AND busy.queue_lane='ai_apply' AND busy.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("busy.browser_policy")}=ANY($4::text[])` : ""}
             AND (busy.browser_policy IS NULL OR
               (busy.browser_policy->>'kind'='ats_preparation' AND (${preparationCapabilitySql("busy.browser_policy")})=ANY(w.ats_preparation_origins)) OR
@@ -47,7 +48,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
         ${prioritizeLinkedInEasyApply ? `,CASE WHEN site.policy->>'kind'='linkedin_easy_apply'
           THEN (${easyApplyProjectionSql()} @> '{"platform":"linkedin","mode":"native"}'::jsonb) IS TRUE
           ELSE false END AS confirmed_linkedin_easy_apply` : ""}
-      FROM worker w JOIN applications a ON a.candidate_id=ANY(w.advertised_candidate_ids) AND a.candidate_id=ANY($2::uuid[])
+      FROM worker w JOIN applications a ON a.candidate_id=ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","a.candidate_id")} AND a.candidate_id=ANY($2::uuid[])
       JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
       ${browserPolicySiteJoin("$3")}
       LEFT JOIN browser_worker_queue_handoffs h ON h.application_id=a.id
@@ -56,7 +57,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
           CASE WHEN h.reason<>'reviewer_unavailable' THEN h.requested_by END) END
       CROSS JOIN LATERAL (
         SELECT count(*) AS total,bool_or(pc.id=w.id) AS this_pc FROM browser_worker_queue_workers pc
-        WHERE pc.revoked_at IS NULL AND a.candidate_id=ANY(pc.advertised_candidate_ids)
+        WHERE pc.revoked_at IS NULL AND a.candidate_id=ANY(pc.advertised_candidate_ids) AND ${labProfileEnabled("pc","a.candidate_id")}
           AND (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' OR pc.last_seen_at>now()-interval '5 minutes')
           AND ((site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(pc.ats_preparation_origins)) OR
             (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(pc.browser_submission_origins)))
