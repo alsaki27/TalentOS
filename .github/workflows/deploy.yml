@@ -116,15 +116,25 @@ on:
 concurrency:
   group: talentos-production-deploy
   cancel-in-progress: false
+  # A late CI run must not evict the pending deployment of a newer commit.
+  queue: max
 
 jobs:
   build-and-deploy:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    # For workflow_run, github.sha is the default branch tip at dispatch.
+    # The production branch is the default. Ignore PR builds and superseded pushes.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'neon-cloudflare-migration' &&
+       github.event.workflow_run.head_sha == github.sha)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: actions/setup-node@v4
         with:
@@ -195,6 +205,12 @@ jobs:
 
       - name: Re-validate production wiring before deploy
         run: npm run cf:verify -- --production
+
+      - name: Check manual release before any requested SQL
+        if: github.event_name == 'workflow_dispatch'
+        run: node scripts/check-cloudflare-release.mjs
+        env:
+          RELEASE_SHA: ${{ github.sha }}
 
       - name: Run TalentOS SQL migrations (manual dispatch only)
         # Directory name is historical; the database is now self-hosted Postgres.
@@ -306,7 +322,16 @@ jobs:
           APPLY_CANDIDATE_AGREEMENT_TERMS: ${{ inputs.apply_candidate_agreement_terms }}
           APPLY_CANDIDATE_SIGNED_CONTRACTS: ${{ inputs.apply_candidate_signed_contracts }}
 
+      # The branch can advance while this job waits or builds. Keep the lock
+      # through the last check, the atomic upload and the live version check.
+      - name: Check production branch immediately before publishing
+        id: release
+        run: node scripts/check-cloudflare-release.mjs
+        env:
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
       - name: Deploy Worker with secrets atomically
+        if: steps.release.outputs.current == 'true'
         # Wrangler 4 uploads the Worker code, Wrangler bindings, and this
         # secret file as one version. Secrets omitted here are preserved by
         # Cloudflare; no follow-up secret mutation creates a second version.
@@ -388,6 +413,7 @@ jobs:
           R2_CANDIDATE_CONTRACTS_BUCKET_NAME: ${{ vars.R2_CANDIDATE_CONTRACTS_BUCKET_NAME }}
 
       - name: Verify active Worker version and Hyperdrive binding
+        if: steps.release.outputs.current == 'true'
         run: GITHUB_SHA="$(git rev-parse HEAD)" npm run cf:verify-live
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
