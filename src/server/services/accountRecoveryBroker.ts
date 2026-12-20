@@ -150,7 +150,9 @@ async function getBoundRecovery(job: LabJob,
   recoveryId: string, request: Request): Promise<RecoveryRequest> {
   const ticketOrigin = normalizedOrigin(new URL(job.job_url).origin);
   // Re-evaluate the kill switch and allowlist for every operation using an existing lease.
-  if (recoveryOrigins().has(ticketOrigin)) await assertRecoveryEnabled(ticketOrigin);
+  // Check the origin before reading any recovery row. The row's actual kind is
+  // independently checked below, so the exception can never authorize a reset.
+  await assertRecoveryEnabled(ticketOrigin, false, job, "email_verification");
   const row = await queryOne<RecoveryRequest>(
     `SELECT * FROM employer_account_recovery_requests WHERE id=$1::uuid AND request_id=$2::uuid
       AND candidate_id=$3::uuid AND application_id=$4::uuid AND worker_id=$5::uuid AND portal_origin=$6
