@@ -1,0 +1,24 @@
+import {createHash} from "node:crypto";
+import {it,expect,vi,afterEach} from "vitest";
+import {allowsLabSignup} from "@/server/services/labSignup";
+const job={application_id:"a",candidate_id:"c",job_id:"j",worker_id:"w",id:"r",queue_lane:"ai_apply",job_url:"https://sample.wd5.myworkdayjobs.com/careers/job/foo"};
+const origin=new URL(job.job_url).origin;
+const digest=createHash("sha256").update("a|c|j").digest("hex");
+afterEach(()=>{vi.unstubAllEnvs()});
+it("denies absent, expired, mismatched and reset requests before worker lookup",async()=>{
+ const check=vi.fn().mockResolvedValue(true);
+ const allowed=(j=job,k="email_verification",o=origin)=>allowsLabSignup(j,k,o,check);
+ vi.stubEnv("LAB_SIGNUP_VERIFICATION","");
+ expect(await allowed()).toBe(false);
+ vi.stubEnv("LAB_SIGNUP_VERIFICATION",digest+"|"+origin+"|2001-01-01T00:00:00Z");
+ expect(await allowed()).toBe(false);
+ vi.stubEnv("LAB_SIGNUP_VERIFICATION",digest+"|"+origin+"|2099-01-01T00:00:00Z");
+ for(const key of ["application_id","candidate_id","job_id","queue_lane","job_url"]) expect(await allowed({...job,[key]:"other"})).toBe(false);
+ expect(await allowed(job,"password_reset")).toBe(false);
+ expect(await allowed(job,"email_verification","https://other.example")).toBe(false);
+ expect(check).not.toHaveBeenCalled();
+ check.mockResolvedValueOnce(false);
+ expect(await allowed()).toBe(false);
+ expect(await allowed()).toBe(true);
+ expect(check).toHaveBeenCalledWith(job,origin);
+});

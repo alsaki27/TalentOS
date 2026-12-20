@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 // The automation controls default off; these tests exercise the feature itself, so turn the dial on.
@@ -125,7 +125,7 @@ describe("account recovery broker (loopback PostgreSQL, fake Gmail and crypto)",
     await dbPool.query(`
       CREATE TABLE candidates(id uuid PRIMARY KEY,status text NOT NULL,email text,account_email text);
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid NOT NULL REFERENCES candidates(id),application_stage text,ae_stage text,applied_at timestamptz,ae_applied_at timestamptz,job_id uuid);
-      CREATE TABLE browser_worker_queue_workers(id uuid PRIMARY KEY);
+      CREATE TABLE browser_worker_queue_workers(id uuid PRIMARY KEY,label text,revoked_at timestamptz);
       CREATE TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY,application_id uuid NOT NULL REFERENCES applications(id),queue_lane text NOT NULL,job_url text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
       CREATE TABLE browser_worker_submission_attempts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),application_id uuid NOT NULL);
       CREATE TABLE candidate_employer_credential_versions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),candidate_id uuid NOT NULL REFERENCES candidates(id),application_id uuid NOT NULL REFERENCES applications(id),portal_origin text NOT NULL,login_email text NOT NULL,encrypted_password text NOT NULL,source text NOT NULL,state text NOT NULL,created_by_worker_id uuid REFERENCES browser_worker_queue_workers(id),worker_request_id uuid REFERENCES browser_worker_queue_jobs(id),idempotency_key uuid NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),confirmed_at timestamptz,invalidated_at timestamptz,UNIQUE(candidate_id,portal_origin,idempotency_key));
@@ -148,6 +148,30 @@ describe("account recovery broker (loopback PostgreSQL, fake Gmail and crypto)",
     dbState.selectorCalls = [];
     dbState.selectorMode = "first";
     process.env.ACCOUNT_RECOVERY_VERIFICATION_LINKS_ENABLED = "true";
+  });
+
+  it.skipIf(!enabled || !hostAllowed)("restricts the one-off verification to a unique Lab 1 and its own pending signup", async () => {
+    const site="https://sample.wd5.myworkdayjobs.com";
+    const ticket=addTicket(randomUUID(),site+"/jobs/1");
+    const jobId=randomUUID();
+    Object.assign(ticket.job,{job_id:jobId});
+    await seedTicket(ticket);
+    const pin=createHash("sha256").update([ticket.applicationId,ticket.candidateId,jobId].join("|")).digest("hex");
+    vi.stubEnv("LAB_SIGNUP_VERIFICATION",pin+"|"+site+"|2099-01-01T00:00:00Z");
+    try {
+      const start=()=>startRecovery(ticket,"email_verification");
+      await expect(start()).rejects.toMatchObject({status:403});
+      await dbPool!.query(`INSERT INTO candidate_employer_credential_versions(candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,created_by_worker_id,worker_request_id,idempotency_key)
+        VALUES($1,$2,$3,'person@example.test','synthetic','worker_signup','pending',$4,$5,gen_random_uuid())`,
+        [ticket.candidateId,ticket.applicationId,site,ticket.workerId,ticket.requestId]);
+      await expect(start()).rejects.toMatchObject({status:403});
+      await dbPool!.query("UPDATE browser_worker_queue_workers SET label='Skarion Lab - 1 VM HOST' WHERE id=$1",[ticket.workerId]);
+      await expect(startRecovery(ticket)).rejects.toMatchObject({status:403});
+      const r=await start();
+      expect(r.recoveryId).toBeTruthy();
+      await dbPool!.query("UPDATE employer_account_recovery_requests SET state='expired' WHERE application_id=$1",[ticket.applicationId]);
+      await expect(start()).rejects.toMatchObject({status:409});
+    } finally {vi.unstubAllEnvs();}
   });
 
   afterAll(async () => {

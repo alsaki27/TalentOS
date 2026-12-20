@@ -1,3 +1,4 @@
+import { allowsLabSignup, type LabJob } from "@/server/services/labSignup";
 import { createHash, randomUUID } from "node:crypto";
 import { queryOne, sql } from "@/server/db/neon";
 import { encryptSecret, decryptSecret, isEncryptionAvailable } from "@/server/security/secretCrypto";
@@ -43,10 +44,24 @@ function recoveryOrigins(): Set<string> {
 }
 
 // Pause only stops NEW recovery; recoveries already holding a lease finish.
-async function assertRecoveryEnabled(origin: string, newWork = false): Promise<void> {
+
+
+async function pendingLabSignup(job:LabJob, origin:string) {
+  return !!await queryOne<{ok:boolean}>(`SELECT true AS ok FROM browser_worker_queue_workers w
+    JOIN candidate_employer_credential_versions v ON v.created_by_worker_id=w.id
+    WHERE w.id=$1::uuid AND w.revoked_at IS NULL AND w.label='Skarion Lab - 1 VM HOST'
+      AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_workers other WHERE other.id<>w.id
+        AND other.revoked_at IS NULL AND lower(btrim(other.label))=lower(w.label))
+      AND v.application_id=$2::uuid AND v.candidate_id=$3::uuid AND v.worker_request_id=$4::uuid
+      AND v.portal_origin=$5 AND v.source='worker_signup' AND v.state='pending' LIMIT 1`,
+    [job.worker_id,job.application_id,job.candidate_id,job.id,origin]);
+}
+
+async function assertRecoveryEnabled(origin: string, newWork = false, job?:LabJob, kind?:unknown): Promise<void> {
   if (process.env.ACCOUNT_RECOVERY_ENABLED !== "true" ||
       !await (newWork ? isAutomationEffective("account_recovery") : isAutomationEnabledIgnoringPause("account_recovery"))) throw new BrowserWorkerQueueError(404, "Account recovery is disabled");
-  if (!recoveryOrigins().has(origin) || isExcludedRecoveryPortal(origin)) {
+  if (isExcludedRecoveryPortal(origin) || (!recoveryOrigins().has(origin) &&
+      !(job && await allowsLabSignup(job,kind,origin,pendingLabSignup)))) {
     throw new BrowserWorkerQueueError(403, "This portal is not enabled for automated account recovery");
   }
   if (!isEncryptionAvailable()) throw new BrowserWorkerQueueError(503, "Credential encryption is unavailable");
@@ -70,12 +85,16 @@ export async function requestEmployerAccountRecovery(request: Request, requestId
   if (Object.keys(body).some(key => !["origin", "kind"].includes(key)) ||
       !["password_reset", "email_verification"].includes(String(body.kind))) throw new BrowserWorkerQueueError(400, "Invalid recovery request");
   const origin = normalizedOrigin(body.origin);
-  await assertRecoveryEnabled(origin, true);
-  const mailbox = await activeRecoveryMailbox();
-  if (!mailbox || mailbox.status !== "active") throw new BrowserWorkerQueueError(503, "Shared recovery mailbox is unavailable");
+  // For the temporary verification route, validate the lease before mailbox access.
+  const scoped = !recoveryOrigins().has(origin) && body.kind === "email_verification" &&
+    process.env.LAB_SIGNUP_VERIFICATION?.split("|")[1] === origin;
+  if (!scoped) await assertRecoveryEnabled(origin, true);
+  const mailbox = scoped ? null : await activeRecoveryMailbox();
+  if (!scoped && (!mailbox || mailbox.status !== "active")) throw new BrowserWorkerQueueError(503, "Shared recovery mailbox is unavailable");
   return withQueueLease(request, requestId, async job => {
     // Recheck after acquiring the lease in case the kill switch or allowlist changed.
-    await assertRecoveryEnabled(origin, true);
+    await assertRecoveryEnabled(origin, true, job, body.kind);
+    if (scoped && (await activeRecoveryMailbox())?.status !== "active") throw new BrowserWorkerQueueError(503, "Shared recovery mailbox is unavailable");
     if (job.queue_lane !== "ai_apply" || new URL(job.job_url).origin !== origin) throw new BrowserWorkerQueueError(403, "Recovery origin does not match the leased ticket");
     const loginEmail = await approvedLoginEmail(job.candidate_id);
     const result = await sql().transaction(tx => [
@@ -86,12 +105,19 @@ export async function requestEmployerAccountRecovery(request: Request, requestId
          SELECT a.candidate_id,a.id,$2::uuid,$3::uuid,$4,$5,$6,'requested',$7,
            CASE WHEN $6='email_verification' THEN (SELECT v.id FROM candidate_employer_credential_versions v
              WHERE v.candidate_id=a.candidate_id AND v.application_id=a.id AND v.portal_origin=$4
-               AND v.source='worker_signup' AND v.state='pending' ORDER BY v.created_at DESC LIMIT 1) ELSE NULL END
+               AND v.source='worker_signup' AND v.state='pending'
+               AND (NOT $9::boolean OR (v.worker_request_id=$2::uuid AND v.created_by_worker_id=$3::uuid AND v.login_email=$5)) ORDER BY v.created_at DESC LIMIT 1) ELSE NULL END
            FROM applications a JOIN candidates c ON c.id=a.candidate_id
           WHERE a.id=$1::uuid AND a.candidate_id=$8::uuid AND c.status='active'
             AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
             AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM browser_worker_submission_attempts s WHERE s.application_id=a.id)
+            AND (NOT $9::boolean OR (EXISTS (SELECT 1 FROM candidate_employer_credential_versions v
+              WHERE v.application_id=a.id AND v.candidate_id=a.candidate_id AND v.portal_origin=$4
+                AND v.login_email=$5 AND v.state='pending' AND v.source='worker_signup'
+                AND v.worker_request_id=$2::uuid AND v.created_by_worker_id=$3::uuid)
+              AND NOT EXISTS (SELECT 1 FROM employer_account_recovery_requests prior
+                WHERE prior.application_id=a.id AND prior.portal_origin=$4 AND prior.kind='email_verification')))
             AND NOT EXISTS (SELECT 1 FROM employer_account_recovery_requests active
               WHERE active.candidate_id=a.candidate_id AND active.portal_origin=$4
                 AND active.state IN ('requested','email_matched','secret_ready','secret_consumed'))
@@ -100,7 +126,7 @@ export async function requestEmployerAccountRecovery(request: Request, requestId
                 AND recent.requested_at >= now()-interval '24 hours') < 2
          RETURNING id,candidate_id,application_id,request_id,worker_id,portal_origin,login_email,kind,state,lease_token_hash,
                    source_observation_id,credential_version_id,requested_at::text`,
-        [job.application_id,job.id,job.worker_id,origin,loginEmail,body.kind,leaseHash(request),job.candidate_id]),
+        [job.application_id,job.id,job.worker_id,origin,loginEmail,body.kind,leaseHash(request),job.candidate_id,scoped]),
     ]);
     const created = result[1][0];
     if (!created) throw new BrowserWorkerQueueError(409, "Recovery is active, rate-limited, or the ticket is no longer eligible");
@@ -120,11 +146,11 @@ export async function requestEmployerAccountRecovery(request: Request, requestId
   });
 }
 
-async function getBoundRecovery(job: { id: string; candidate_id: string; application_id: string; worker_id: string; job_url: string },
+async function getBoundRecovery(job: LabJob,
   recoveryId: string, request: Request): Promise<RecoveryRequest> {
   const ticketOrigin = normalizedOrigin(new URL(job.job_url).origin);
   // Re-evaluate the kill switch and allowlist for every operation using an existing lease.
-  await assertRecoveryEnabled(ticketOrigin);
+  if (recoveryOrigins().has(ticketOrigin)) await assertRecoveryEnabled(ticketOrigin);
   const row = await queryOne<RecoveryRequest>(
     `SELECT * FROM employer_account_recovery_requests WHERE id=$1::uuid AND request_id=$2::uuid
       AND candidate_id=$3::uuid AND application_id=$4::uuid AND worker_id=$5::uuid AND portal_origin=$6
@@ -132,7 +158,7 @@ async function getBoundRecovery(job: { id: string; candidate_id: string; applica
     [recoveryId,job.id,job.candidate_id,job.application_id,job.worker_id,ticketOrigin,leaseHash(request)]);
   if (!row) throw new BrowserWorkerQueueError(404, "Recovery request is not bound to this lease");
   // The persisted origin must still be allowed, even if a row was corrupted or the ticket changed.
-  await assertRecoveryEnabled(row.portal_origin);
+  await assertRecoveryEnabled(row.portal_origin,false,job,row.kind);
   return row;
 }
 
@@ -278,7 +304,7 @@ export async function reportEmployerRecoveryRequested(request: Request, requestI
       }
     }
     // Gmail lookup and AI selection may take time; honor a kill-switch change before persisting.
-    await assertRecoveryEnabled(row.portal_origin);
+    await assertRecoveryEnabled(row.portal_origin,false,job,row.kind);
     if (!await storeSelectedSecret(row,located.evidence.gmailMessageId,sourceObservationId,payloadKind,secret)) {
       throw new BrowserWorkerQueueError(409,"Recovery email is already consumed or expired");
     }
@@ -308,7 +334,7 @@ export async function fetchEmployerRecoverySecret(request: Request, requestId: u
     if (!secret) throw new BrowserWorkerQueueError(409,"Recovery email expired or its one-time value was already fetched");
     const value = await decryptSecret(secret.encrypted_payload);
     // Check again immediately before disclosing decrypted material to the worker.
-    await assertRecoveryEnabled(row.portal_origin);
+    await assertRecoveryEnabled(row.portal_origin,false,job,row.kind);
     if (secret.payload_kind === "reset_link") {
       let url: URL; try { url = new URL(value); } catch { throw new BrowserWorkerQueueError(409,"Stored recovery link is invalid"); }
       if (url.protocol !== "https:" || url.origin !== row.portal_origin || isExcludedRecoveryPortal(url.origin)) {
