@@ -3,6 +3,25 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { portalBehaviorOptions, AccountPolicySelect, PlaybookVersionRow, PortalCoveragePanel, accountPolicyLabel } from "@/app/automation/PortalCoveragePanel";
 
+import { PortalRetryPreview, RetryItems } from "@/app/automation/PortalRetryPreview";
+
+it("requires an explicit preview, shows exclusions and permits only one chosen ticket with release enabled",()=>{
+  const applicationId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const revision="a".repeat(64);
+  const preview=renderToStaticMarkup(createElement(PortalRetryPreview,{caseId:applicationId}));
+  expect(preview).toContain("Preview tickets");
+  expect(preview).not.toContain("Queue this ticket");
+  const items=[{applicationId,version:3,revision,reason:null},
+    {applicationId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",version:3,revision:null,reason:"manual_hold"}];
+  const render=(enabled:boolean)=>renderToStaticMarkup(createElement(RetryItems,{items,enabled,busy:false,onChoose:()=>{}}));
+  expect(render(false)).not.toContain("Queue this ticket");
+  const active=render(true);
+  expect(active.match(/Queue this ticket/g)).toHaveLength(1);
+  expect(active).toContain("Staff took over");
+  expect(active).toContain("v3");
+  expect(active).not.toContain(revision);
+});
+
 const book = (accountPolicy: string) => ({ id: "b1", version: 3, status: "approved", behaviors: ["lever_apply_v1"], stepFingerprints: ["a".repeat(64)],
   accountPolicy, captureId: "c1", captureSource: "attended_capture", changeSummary: "reviewed", approvedAt: null });
 

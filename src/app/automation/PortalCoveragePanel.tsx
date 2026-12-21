@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PortalRetryPreview } from "./PortalRetryPreview";
 import { useCallback, useEffect, useState } from "react";
 import styles from "./page.module.css";
 
@@ -10,7 +11,7 @@ type Occurrence = { applicationId:string|null;queueJobId:string|null;observedAt:
 type Capture = {id:string;captureId:string;source:string;origin:string;routePrefix:string;workerVersion:string;stepFingerprints:string[];status:string;submittedBy:string|null;reviewedBy:string|null;reviewNote:string|null;createdAt:string};
 type PortalCase = { id:string;type:string;origin:string;routePrefix:string;profileKey:string|null;routeFingerprint:string;controlFingerprint:string|null;
   formFingerprint:string|null;occurrenceCount:number;evidence:Record<string,string>;status:string;ownerLabel:string;assignedTo:string|null;manualDisposition:string|null;
-  resolutionNote:string|null;createdAt:string;occurrences:Occurrence[] };
+  resolutionNote:string|null;createdAt:string;updatedAt:string;occurrences:Occurrence[] };
 type Data = {available:boolean;genericOrigins?:string[];unavailableReason?:string;profiles:Profile[];cases:PortalCase[];captures:Capture[];playbooksEnabled:boolean;
   workers:Array<{id:string;label:string;portalPlaybookSupport:boolean;lastSeenAt:string|null}>;pagination:{offset:number;limit:number;nextOffset:number|null}};
 const headers={"Content-Type":"application/json"};
@@ -125,6 +126,9 @@ export function PortalCoveragePanel({ canEdit, needsYouOnly=false, caseId }: { c
         {(item.occurrences??[]).filter(occ=>occ.queueJobId&&occ.applicationId).map(occ=><p key={`${occ.queueJobId}-${occ.applicationId}`}>
           <Link href={`/ai-apply-queue?tab=needs-attention&applicationId=${encodeURIComponent(occ.applicationId!)}`}>Open exact ticket for controlled retry</Link>
           <span className={styles.help}> · Queue {occ.queueJobId}</span></p>)}
+        {canEdit&&item.evidence?.reasonCode==="visual_technical_stop"&&["open","assigned"].includes(item.status)&&
+          (caseId ? <PortalRetryPreview key={item.id+item.updatedAt} caseId={item.id}/> :
+            <Link href={`/automation/portal-cases/${item.id}`}>Review affected tickets</Link>)}
         {canEdit&&["open","assigned"].includes(item.status)&&<div className={styles.actions}>
           <button disabled={busy!==null} onClick={()=>void send(`assign-${item.id}`,`/api/admin/portal-coverage/cases/${item.id}`,"PATCH",{action:"assign_to_me"})}>Assign to me</button>
           {data?.profiles.filter(profile=>profile.status==="approved"&&profile.origin===item.origin&&scopeMatches(item.routePrefix,profile.route_prefix)).flatMap(profile=>profile.playbooks.filter(book=>book.status==="approved"&&book.version===profile.active_playbook_version).map(book=><button key={book.id} disabled={busy!==null}
