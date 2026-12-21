@@ -3833,6 +3833,57 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally {vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED",prior);}
   },120000);
 
+  it.each([
+    ["linkedin","https://www.linkedin.com/jobs/view/929980/"],
+    ["indeed","https://uk.indeed.co.uk/viewjob?jk=1122334455667799"],
+    ["glassdoor","https://www.glassdoor.co.uk/job-listing/engineer.htm?jl=339900127"],
+  ])("AP20 keeps native %s with the assigned operator without a board connector",async(platform,source)=>{
+    const {readManualPacket,changeManualPacket}=await import("@/server/services/aiApplyManualPacket");
+    const {portalPermission}=await import("@/server/services/portalPermission");
+    const client=db.client!,staff={id:actor,manager:false};
+    const packets=process.env.AI_APPLY_MANUAL_PACKETS,observations=process.env.JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED;
+    vi.stubEnv("AI_APPLY_MANUAL_PACKETS","true");
+    vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED","true");
+    try{
+      await withGuardedRoutes(async({add})=>{
+        const a=await add(source);
+        const observe=async()=>{
+          const id=randomUUID();
+          await client.query(`INSERT INTO job_application_route_observations(id,job_id,route_id,posting_key,idempotency_key,
+            request_digest,route_kind,candidate_destination_url,destination_status,observation_method,evidence_source,observed_at,outcome)
+            SELECT $2,job_id,id,posting_key,'fixture:'||$2::uuid,repeat('c',64),route_kind,destination_url,destination_status,
+              observation_method,evidence_source,observed_at,'accepted' FROM job_application_routes WHERE id=$1`,[a.route,id]);
+          await client.query("UPDATE job_application_routes SET last_observation_id=$2 WHERE id=$1",[a.route,id]);
+        };
+        if(platform==="glassdoor")await observe();
+        expect(await portalPermission(a.ticket,"prepare")).toBeTruthy();
+        await client.query("UPDATE ai_apply_portal_grants SET revoked_at=clock_timestamp() WHERE application_id=$1",[a.ticket]);
+        await client.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1",[a.ticket,actor]);
+        await client.query(`UPDATE job_application_routes SET route_kind='board_native',destination_url=null,
+          destination_platform_id=null,observation_method='verified_native_form_on_posting',route_version=route_version+1
+          WHERE id=$1`,[a.route]);
+        if(platform==="glassdoor")await observe();
+        for(const operation of ["claim","navigate","prepare","facts","upload","capture"] as const)
+          expect(await portalPermission(a.ticket,operation)).toBeNull();
+        const route=await routeAiApplyTicket(a.ticket,actor,randomUUID(),a.pc);
+        expect(route).toMatchObject({requestId:null,status:"routing_blocked"});
+        expect(route.reason).toBe(platform+"_human_only");
+        const packet=await readManualPacket(a.ticket,staff);
+        expect(packet).toMatchObject({state:"available",canChange:true,source,destination:null,routeKind:"board_native"});
+        await changeManualPacket(a.ticket,staff,"take_over",packet.revision);
+        expect(await readManualPacket(a.ticket,staff)).toMatchObject({state:"manual",destination:null});
+        expect((await client.query(`SELECT a.application_stage,a.applied_at,
+          (SELECT count(*)::int FROM browser_worker_queue_jobs WHERE application_id=a.id) AS requests,
+          (SELECT count(*)::int FROM browser_worker_submission_attempts WHERE application_id=a.id) AS attempts
+          FROM applications a WHERE a.id=$1`,[a.ticket])).rows).toEqual([
+          {application_stage:"ready_for_application",applied_at:null,requests:0,attempts:0}]);
+      });
+    } finally {
+      vi.stubEnv("AI_APPLY_MANUAL_PACKETS",packets);
+      vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED",observations);
+    }
+  });
+
   it("visual rounds serialize reservations, reject replays and quarantine an interrupted authorized change",async()=>{
     await withVisualLease("933300","recover",async({post,request,requestId})=>{
       await expect(post("reserve",{...visualInput(1),image:"personal"})).rejects.toMatchObject({status:400});

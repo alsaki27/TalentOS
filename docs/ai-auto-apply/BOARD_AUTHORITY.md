@@ -22,6 +22,10 @@ Leave AP20 connectors off. If a partner later provides scope, verify one service
 
 Qualification requires a synthetic draft-only sandbox trace with zero submission, scope checks at each operation, refusal after revocation during an attempt, independent approval and release rehearsal. Approval of one service cannot extend to another service. An intervening restricted host or a missing link stops the attempt. A named release decision is still required after those checks.
 
+### Staff fallback in the guarded pilot
+
+The AP20 synthetic integration cases start with a separately authorized employer route and revoke it. After the route becomes native, all three services deny claim, navigation, preparation, facts, upload and capture. With manual assistance configured, the assigned operator can claim the manual packet for the original posting. The packet has no automated destination. The tests check for zero queue requests, zero submission attempts and no recruiting stage change. Glassdoor requires the corresponding accepted observation before a route can be classified as verified. The test does not open a board or contact a candidate.
+
 ### Verification
 
 Use the operation matrix and shared fixtures in `src/test/services/portalAccessPolicy.test.ts`, the disposable PostgreSQL route tests in `src/test/services/aiApplyRoutingLocalDb.test.ts` and the worker tests in `scripts/test-scoped-portal-session.cjs`. Test policy decisions without opening a board or loading a live candidate. A local pass cannot establish partner rights, account consent or a live result.
