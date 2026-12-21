@@ -144,6 +144,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/211_ai_apply_visual_rounds.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/202_ai_apply_interventions.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/212_ai_apply_visual_reviews.sql","utf8"));
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/213_ai_apply_visual_cases.sql","utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -2751,14 +2752,14 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   });
 
   const sharedPrompt="Preferred shift";
-  async function visualFixture(source:string,hourlyCap=60) {
+  async function visualFixture(source:string,hourlyCap=60,shared?:{profile:string;book:string;capture:string}) {
     const client=db.client!;
     let item!:Awaited<ReturnType<Parameters<Parameters<typeof withGuardedRoutes>[0]>[0]["add"]>>;
     const flags={AI_APPLY_PORTAL_PLAYBOOKS_ENABLED:"true",AI_APPLY_VISUAL_RECOVERY_V1:"true",
       AI_APPLY_VISUAL_MODE:"inspect",AI_APPLY_VISUAL_MODEL:"synthetic-v1",BROWSER_WORKER_QUEUE_ENABLED:"true"};
     const before=Object.keys(flags).map(k=>[k,process.env[k]] as const);
     const origin="https://acme.wd5.myworkdayjobs.com";
-    const profile=randomUUID(),book=randomUUID(),author=randomUUID(),capture=randomUUID(),policy=randomUUID();
+    const profile=shared?.profile??randomUUID(),book=shared?.book??randomUUID(),author=randomUUID(),capture=shared?.capture??randomUUID(),policy=randomUUID();
     const token="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
     const setup=async(add:Parameters<Parameters<typeof withGuardedRoutes>[0]>[0]["add"])=>{
       for(const [name,value] of Object.entries(flags)) vi.stubEnv(name,value);
@@ -2766,17 +2767,19 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       await client.query("UPDATE browser_worker_queue_workers SET portal_playbook_support=true,credential_hash=$2 WHERE id=$1",
         [item.pc,createHash("sha256").update(token).digest("hex")]);
       await client.query("INSERT INTO profiles(user_id,role,is_active) VALUES($1,'admin',true)",[author]);
-      await client.query(`INSERT INTO portal_profiles(id,profile_key,origin,route_prefix,status)
-        VALUES($1,$2,$3,'/en-US/acme','pending')`,[profile,"visual_"+profile.slice(0,7),origin]);
-      await client.query(`INSERT INTO portal_step_fingerprint_captures(id,capture_key,source,origin,route_prefix,
-        worker_version,step_form_fingerprints,status,submitted_by,reviewed_by,reviewed_at)
-        VALUES($1,$2,'synthetic_sandbox',$3,'/en-US/acme','test',$4,'approved',$5,$6,now())`,
-        [capture,"visual-"+profile,origin,["b".repeat(64)],author,actor]);
-      await client.query(`INSERT INTO portal_playbook_versions(id,profile_id,version,status,behaviors,step_form_fingerprints,
-        capture_id,change_summary,created_by,approved_by,approved_at)
-        VALUES($1,$2,1,'approved',ARRAY['workday_apply_v1'],$3,$4,'test',$5,$6,now())`,
-        [book,profile,["b".repeat(64)],capture,author,actor]);
-      await client.query("UPDATE portal_profiles SET status='approved',active_playbook_version=1 WHERE id=$1",[profile]);
+      if(!shared){
+        await client.query(`INSERT INTO portal_profiles(id,profile_key,origin,route_prefix,status)
+          VALUES($1,$2,$3,'/en-US/acme','pending')`,[profile,"visual_"+profile.slice(0,7),origin]);
+        await client.query(`INSERT INTO portal_step_fingerprint_captures(id,capture_key,source,origin,route_prefix,
+          worker_version,step_form_fingerprints,status,submitted_by,reviewed_by,reviewed_at)
+          VALUES($1,$2,'synthetic_sandbox',$3,'/en-US/acme','test',$4,'approved',$5,$6,now())`,
+          [capture,"visual-"+profile,origin,["b".repeat(64)],author,actor]);
+        await client.query(`INSERT INTO portal_playbook_versions(id,profile_id,version,status,behaviors,step_form_fingerprints,
+          capture_id,change_summary,created_by,approved_by,approved_at)
+          VALUES($1,$2,1,'approved',ARRAY['workday_apply_v1'],$3,$4,'test',$5,$6,now())`,
+          [book,profile,["b".repeat(64)],capture,author,actor]);
+        await client.query("UPDATE portal_profiles SET status='approved',active_playbook_version=1 WHERE id=$1",[profile]);
+      }
       await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[item.ticket]);
       await client.query(`INSERT INTO ai_apply_portal_grants
         (application_id,candidate_id,job_id,route_id,route_version,destination,adapter,version,tenant,employer,requisition,
@@ -2797,7 +2800,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       portalAccessSupport:1,portalPlaybookSupport:1,visualRecoverySupport:1,visualRecoveryMode:"recover",...extra});
     const cleanup=async()=>{
       for(const [k,v] of before) vi.stubEnv(k,v);
-      await client.query("UPDATE portal_profiles SET route_prefix='/retired-'||id::text WHERE id=$1",[profile]);
+      if(!shared)await client.query("UPDATE portal_profiles SET route_prefix='/retired-'||id::text WHERE id=$1",[profile]);
     };
     return {setup,cleanup,claim,auth,profile,book,capture,policy,get item(){return item;}};
   }
@@ -3025,6 +3028,116 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       return await Promise.allSettled([db.client!,second].map((c,i)=>connectionContext.run(c,()=>run(i))));
     } finally { await second.end(); }
   }
+
+  type CaseLease={
+    ticket:string;requestId:string;worker:string;profile:string;book:string;owner:string;route:string;policy:string;request:Request;
+    stop:(key:number,control?:number,step?:number)=>Promise<(outcome?:string)=>Promise<Record<string,unknown>>>;
+  };
+  async function withVisualCases(start:number,count:number,run:(leases:CaseLease[])=>Promise<void>){
+    const original=process.env.AI_APPLY_VISUAL_CASES_V1;
+    const fixtures:Awaited<ReturnType<typeof visualFixture>>[]=[];
+    try{
+      await withGuardedRoutes(async({add})=>{
+        vi.stubEnv("AI_APPLY_VISUAL_CASES_V1","true");
+        const {handleVisualRound}=await import("@/server/services/visualRounds");
+        const leases:CaseLease[]=[];
+        for(let i=0;i<count;i++){
+          const f=await visualFixture("https://www.linkedin.com/jobs/view/"+(start+i)+"/",60,fixtures[0]);
+          fixtures.push(f);
+          await f.setup(add);
+          const lease=(await f.claim())!;
+          const grant=lease.visualRecovery!.id;
+          const request=new Request("http://127.0.0.1/",{headers:{...f.auth,"x-browser-worker-lease":lease.leaseToken}});
+          const post=(op:string,patch:object)=>handleVisualRound(request,lease.requestId,op,{grant,...patch});
+          leases.push({ticket:f.item.ticket,requestId:lease.requestId,worker:f.item.pc,profile:f.profile,book:f.book,
+            owner:f.item.owner,route:f.item.route,policy:f.policy,request,
+            stop:async(key,control=991,step=0)=>{
+              const input={...visualInput(key),target:visualInput(control).target,generation:step};
+              const {reservation}=await post("reserve",input);
+              await post("authorize",{...input,reservation,action:"wait"});
+              return (outcome="no_progress")=>post("outcome",{reservation,...resultInput,outcome});
+            }});
+        }
+        await run(leases);
+      });
+    } finally {
+      for(const f of fixtures.reverse())await f.cleanup();
+      vi.stubEnv("AI_APPLY_VISUAL_CASES_V1",original);
+    }
+  }
+
+  it("visual cases group matching technical failures across tickets and reopen once on recurrence",async()=>{
+    await withVisualCases(934101,3,async([a,b,c])=>{
+      const client=db.client!;
+      const rows=async()=>(await client.query(`SELECT d.*,
+        (SELECT count(*)::int FROM portal_discovery_case_occurrences x WHERE x.case_id=d.id) AS affected,
+        (SELECT array_agg(e.event_type ORDER BY e.id) FROM portal_discovery_case_events e WHERE e.case_id=d.id) AS events
+        FROM portal_discovery_cases d WHERE d.profile_id=$1 ORDER BY d.created_at`,[a.profile])).rows;
+      const first=await a.stop(2010),second=await b.stop(2011);
+      const results=await visualRace(i=>i?second():first());
+      expect(results.every(v=>v.status==="fulfilled")).toBe(true);
+      await first();
+      const cases=await rows();
+      expect(cases).toHaveLength(1);
+      const incident=cases[0];
+      expect(incident).toMatchObject({status:"open",affected:2,observed_control_fingerprint:visualInput(991).target,
+        observed_form_fingerprint:"b".repeat(64),events:["created","visual_stop","visual_stop"],
+        evidence:{handler:"workday_menu_v1",issue:"menu_stale",step:0}});
+      for(const value of [a.ticket,a.owner,a.requestId,b.ticket,"synthetic","linkedin","tbwq_"])
+        expect(JSON.stringify(incident.evidence)).not.toContain(value);
+      await client.query("UPDATE portal_discovery_cases SET status='resolved',resolved_at=now(),linked_playbook_version=1 WHERE id=$1",[incident.id]);
+      await second();
+      expect((await rows())[0].status).toBe("resolved");
+      const third=await c.stop(2012);
+      await third();await third();
+      expect((await rows())[0]).toMatchObject({status:"open",affected:3,linked_playbook_version:null,
+        events:["created","visual_stop","visual_stop","reopened","visual_stop"]});
+      const other=await c.stop(2013,992);
+      await other();
+      expect(await rows()).toHaveLength(2);
+      await expect(other("verified")).rejects.toMatchObject({status:409});
+      await expect(other("verified")).rejects.toMatchObject({status:409});
+      expect((await rows())[1].events).toEqual(["created","visual_stop","visual_conflict"]);
+    });
+  });
+
+  it("visual cases preserve terminal results through an absent migration and recover on an exact replay",async()=>{
+    await withVisualCases(934120,1,async([a])=>{
+      const client=db.client!,warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+      const report=await a.stop(2030);
+      await client.query("ALTER FUNCTION record_visual_case(uuid) RENAME TO held_case_journal");
+      try{
+        expect(await report()).toEqual({recorded:true});
+        expect((await client.query("SELECT outcome FROM ai_apply_visual_rounds WHERE request_id=$1",[a.requestId])).rows)
+          .toEqual([{outcome:"no_progress"}]);
+        expect(warn).toHaveBeenCalledWith("Visual outcome saved. Portal case recording unavailable.");
+      }finally{
+        await client.query("ALTER FUNCTION held_case_journal(uuid) RENAME TO record_visual_case");
+        warn.mockRestore();
+      }
+      await report();await report();
+      expect((await client.query("SELECT id FROM portal_discovery_cases WHERE profile_id=$1",[a.profile])).rowCount).toBe(1);
+    });
+  });
+
+  it("visual case recording stays off with either switch off and rejects unknown steps and successful checks",async()=>{
+    await withVisualCases(934110,2,async([a,b])=>{
+      const first=await a.stop(2020);
+      vi.stubEnv("AI_APPLY_VISUAL_CASES_V1",undefined);
+      await first();
+      vi.stubEnv("AI_APPLY_VISUAL_CASES_V1","true");
+      vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","false");
+      await first();
+      vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","true");
+      await (await a.stop(2021,992))("verified");
+      await (await b.stop(2022,993,100))();
+      const readCases=()=>db.client!.query("SELECT status FROM portal_discovery_cases WHERE profile_id=$1",[a.profile]);
+      expect((await readCases()).rowCount).toBe(0);
+      const late=await b.stop(2023,994);
+      expect(await late("uncertain")).toEqual({recorded:true});
+      expect((await readCases()).rowCount).toBe(1);
+    });
+  });
 
   it("visual rounds serialize reservations, reject replays and quarantine an interrupted authorized change",async()=>{
     await withVisualLease("933300","recover",async({post,request,requestId})=>{

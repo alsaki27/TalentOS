@@ -1,4 +1,4 @@
-import { sql } from "@/server/db/neon";
+import { queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError, leaseHash, workerHash, browserQueueBoundSql, browserQueueSnapshotSql } from "./browserWorkerQueueService";
 import { aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
 import { currentVisualGrant, visualScopeSql, visualBindingSql, visualLiveSql } from "./visualRecoveryService";
@@ -33,7 +33,7 @@ function validate(operation:string,body:unknown) {
 // The release is synthetic and single-slot. One short transaction lock
 // serializes the shared hourly budget across workers and attempts. Read the
 // locked scope in a subsequent statement for a fresh READ COMMITTED snapshot.
-async function write(statement:string,params:unknown[]) {
+async function write(statement:string,params:unknown[],incidentRound?:unknown) {
   const db=sql();
   const [, , rows]=await db.transaction([
     db.query("SELECT pg_advisory_xact_lock(211,1)",[]),
@@ -41,6 +41,16 @@ async function write(statement:string,params:unknown[]) {
     db.query(statement,params),
   ]);
   const row=rows[0] as Record<string,unknown>|undefined;
+  // Preserve terminal accounting even when the optional case schema is
+  // unavailable. An authenticated repeat can repair a missed case exactly once.
+  if(row?.recorded && incidentRound && process.env.AI_APPLY_VISUAL_CASES_V1==="true" &&
+      process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED==="true"){
+    try {
+      await queryOne("SELECT record_visual_case($1::uuid)",[incidentRound]);
+    }catch{
+      console.warn("Visual outcome saved. Portal case recording unavailable.");
+    }
+  }
   if (!row || row.conflict) throw denied();
   return row;
 }
@@ -130,7 +140,7 @@ export async function handleVisualRound(request:Request,id:string,operation:stri
   const b=validate(operation,body);
   const auth=[id,b.grant,credential,lease];
   if(operation==="outcome"){
-    await write(outcomeSql,[...auth,b.reservation,b.decision,b.outcome,b.durationMs,b.costMicros]);
+    await write(outcomeSql,[...auth,b.reservation,b.decision,b.outcome,b.durationMs,b.costMicros],b.reservation);
     return {recorded:true};
   }
   if(!await currentVisualGrant(request,id,String(b.grant))) throw denied();
