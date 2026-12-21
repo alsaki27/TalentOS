@@ -1,3 +1,7 @@
+## Lab 1 review and answer priority
+
+A worker that polls within an explicit preparation ticket list checks verified, same-request approvals ahead of ordinary scoped pickups. It never restarts unrelated applications. A manual Review result that the worker has already acknowledged allows an AE to record AE Applied without waiting for the old preparation lease to expire. Live leases and unresolved submission receipts still block the stage change.
+
 ## Claim interruptions before commit (21 December 2026)
 
 The Lab claim transaction distinguishes a database connection failure, a failure during the SQL statements and loss of the commit response. A confirmed connection interruption before commit can be retried once on a fresh connection. A pre-commit failure still reaching the worker can use the short retry schedule. A lost commit response, missing phase information or failure after a lease remains subject to the full lease wait. The driver does not replay a claim on its own. No claim parameters or applicant details are logged.
@@ -39,6 +43,8 @@ For a worker report of up to 50 pending questions, the background Answer Matcher
 The local PostgreSQL worker-delivery fixture in `atsPreparationOnly.localDb.test.ts` checks separately approved First Name, Location (City), sponsorship, and matching and conflicting skill answers. With `AI_APPLY_WORKER_TEST_ROOT` pointing to a compiled local worker, it also runs that worker’s facts parser against the leased response.
 
 ## AI Apply Queue actions (21 December 2026)
+
+Use **Run status → Answers needed** for unresolved questions on current tickets. The queue checks approved answers before counting or paging. **More filters** includes the original job source, destination and issue type. **Worker reported missing answers** uses the recorded reason, which remains available after approval. Search accepts up to 100 exact ticket numbers such as A#41011, A#41012. A filtered reset covers all matching pages and leaves Review drafts alone unless **Review reached** is selected.
 
 **Questions to answer** links only outstanding prompts. **Questions reported in this attempt** shows the remaining original labels as read-only text, including when every prompt is resolved. The queue previews the first reported label if nothing remains pending. An unavailable assignment check does not expose labels in the current answer panel. The labels do not confirm that the worker entered any values.
 

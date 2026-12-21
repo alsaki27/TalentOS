@@ -62,11 +62,11 @@ export async function completeAiApplyHandoff(runId: string, actor: string, actio
 // follow-up can also repair a missed contact. The posting and proof are checked again
 // under the same application lock that protects staff takeover and submission reservation.
 type AnswerTarget = { applicationId: string; runId: string };
-export async function resumeAnsweredAiRuns(candidateId: string, workerId?: string, actor?: string, atsOrigins?: string[], target?: AnswerTarget, scope?: string[]) {
+export async function resumeAnsweredAiRuns(candidateId: string, workerId?: string, actor?: string, atsOrigins?: string[], target?: AnswerTarget, scope?: string[], repairMissedContact = false) {
   if ((!workerId && !target) || !isAiApplyQueueEnabled()) return false;
   await refreshAutomationSnapshot();
   if (aiApplyEnrollmentSql('a') === 'FALSE') return false;
-  const contact = scope && workerId && atsOrigins && !target ? preapprovedContactSql("reported") : "FALSE";
+  const contact = repairMissedContact && scope && workerId && atsOrigins && !target ? preapprovedContactSql("reported") : "FALSE";
   const blocks = await query<Block & {evidence:string; missed_contact:boolean}>(`SELECT b.*,${answerEvidenceSql('b.candidate_id')} AS evidence,
     ${contact} AS missed_contact
     FROM (${currentAiBlockSql()} AND a.candidate_id=$1 AND ${aiApplyEnrollmentSql('a')}) b
@@ -128,15 +128,17 @@ export async function recoverAnswersForPollingPc(request: Request, input: unknow
   const atsOnly = isAtsPreparationOnly(input);
   const atsOrigins = atsOnly ? registeredAtsPreparationOrigins(input) : undefined;
   const scope = preparationScope(request,input) ?? undefined;
-  if (scope && !answerResumeOnly(request)) return false;
+  const repairMissedContact = !!scope && answerResumeOnly(request);
   const workers = await query<{id:string; candidate_id:string}>(`SELECT w.id,q.candidate_id
     FROM browser_worker_queue_workers w JOIN browser_worker_queue_jobs q ON q.worker_id=w.id
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
-      AND q.candidate_id=ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","q.candidate_id")} AND ${possibleAnsweredStopSql(!!scope)}
+      AND q.candidate_id=ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","q.candidate_id")} AND ${possibleAnsweredStopSql(repairMissedContact)}
       ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($2::text[])" : ""}
       ${scope ? "AND q.application_id=ANY($3::uuid[])" : ""}
     GROUP BY w.id,q.candidate_id ORDER BY min(q.completed_at),q.candidate_id`, [workerHash(request),...(atsOnly ? [atsOrigins] : []),...(scope ? [scope] : [])]);
-  for (const worker of workers) if (await resumeAnsweredAiRuns(worker.candidate_id,worker.id,undefined,atsOrigins,undefined,scope)) return true;
+  for (const worker of workers) {
+    if (await resumeAnsweredAiRuns(worker.candidate_id, worker.id, undefined, atsOrigins, undefined, scope, repairMissedContact)) return true;
+  }
   return false;
 }
 

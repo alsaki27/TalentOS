@@ -280,6 +280,7 @@ const reasons: Record<string, string> = {
   approved_pdf_restored_hold: "The approved PDF is saved in SharePoint. Worker pickup is on hold until staff restart this ticket individually.",
   pilot_not_enrolled: "This ticket is outside the current AI Apply enrollment.",
   staff_handoff_changed: "This ticket’s activity changed. Refresh the queue before resetting it.",
+  answers_already_resolved: "Pending questions could no longer be confirmed for this ticket. Refresh the queue.",
   submission_already_reserved: "An attempt already exists. Check the submission record before another action.",
   review_handoff_pending: "The reviewed ticket is awaiting routing to a candidate worker.",
   missing_required_answers: "The application has required questions that need approved answers.",

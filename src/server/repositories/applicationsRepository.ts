@@ -338,7 +338,7 @@ export class ApplicationStageChangedError extends Error {}
 const activeAiApplyMessage = "Check this ticket’s AI Apply activity before marking it applied. The worker owns the ticket or its submission needs reconciliation.";
 
 export async function assertManualApplyAvailable(id: string) {
-  if (isAiApplyQueueEnabled() && await queryOne(`SELECT id FROM applications WHERE id=$1 AND (${manualApplyBlocked()})`,[id])) {
+  if (isAiApplyQueueEnabled() && await queryOne(`SELECT id FROM applications WHERE id=$1 AND (${manualApplyBlocked(true)})`,[id])) {
     throw new ApplicationStageChangedError(activeAiApplyMessage);
   }
 }
@@ -397,7 +397,7 @@ export function applicationUpdateStatement(
   )` : "";
   if (pdf) values.push(pdf.versionId, pdf.revision, pdf.hash);
   const protectAi = isAiApplyQueueEnabled() && (updates.ae_stage === "applied" || updates.status === "applied");
-  const write = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1}${guard}${pdfGuard}${protectAi ? ` AND NOT (${manualApplyBlocked()})` : ""}`;
+  const write = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1}${guard}${pdfGuard}${protectAi ? ` AND NOT (${manualApplyBlocked(updates.ae_stage === "applied")})` : ""}`;
   // Also covers the evidence-PDF release transaction and the manager-review path.
   const reviewActor = input.ae_reviewed_by_user_id ?? (input.review_status === "approved" ? input.reviewed_by_user_id : null);
   if (reviewActor && isAiApplyQueueEnabled()) {
@@ -441,7 +441,7 @@ export async function updateApplication(id: string, input: UpdateApplicationInpu
     const connection = sql();
     const [, held, rows] = await connection.transaction<ApplicationRow[]>([
       connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE",[id]),
-      connection.query(`SELECT id FROM applications WHERE id=$1 AND (${manualApplyBlocked()})`,[id]),
+      connection.query(`SELECT id FROM applications WHERE id=$1 AND (${manualApplyBlocked(input.ae_stage === "applied")})`,[id]),
       connection.query(statement, values),
     ]);
     if (held.length) throw new ApplicationStageChangedError(activeAiApplyMessage);
@@ -760,13 +760,16 @@ export async function listApplicationQueue(
     (${listingPlatform} = $${platformFilterParam} OR ${applicationPlatform} = $${platformFilterParam}))`;
   const routeProjection = jobApplicationRouteProjectionSql("j");
   const routeFilters: string[] = [];
-  if (queryParams.routeStatus) {
+  // AI views share the canonical route predicate with filtered Reset all.
+  // Only manual queue requests need a separate predicate.
+  const aiRouteFilters = aiEnabled && aiView && queryParams.aiApplyFilters;
+  if (!aiRouteFilters && queryParams.routeStatus) {
     if (!jobApplicationRoutesEnabled()) routeFilters.push("FALSE");
     else if (queryParams.routeStatus === "closed") routeFilters.push(`(${routeProjection}->>'routeKind')='closed'`);
     else if (queryParams.routeStatus === "unknown") routeFilters.push(`(${routeProjection}->>'routeKind')='unknown'`);
     else routeFilters.push(`(${routeProjection}->>'destinationStatus')=$${params.push(queryParams.routeStatus)}::text`);
   }
-  if (queryParams.destinationPlatform) {
+  if (!aiRouteFilters && queryParams.destinationPlatform) {
     if (!jobApplicationRoutesEnabled()) routeFilters.push(queryParams.destinationPlatform === "__unknown__" ? "TRUE" : "FALSE");
     else if (queryParams.destinationPlatform === "__unknown__") routeFilters.push(`(${routeProjection}->>'destinationPlatform') IS NULL`);
     else routeFilters.push(`(${routeProjection}->>'destinationPlatform')=$${params.push(queryParams.destinationPlatform)}::text`);
@@ -800,7 +803,7 @@ export async function listApplicationQueue(
     LEFT JOIN application_resume_qc rq ON rq.application_id = a.id
     ${aiEnabled ? aiApplyStateJoins(await answerChecksEnabled()) : ""}
   `;
-  const commonWhere = `
+  let commonWhere = `
     ${APPLICATION_QUEUE_TICKET_SOURCE_SQL}
     ${ticketFilter}
     ${aiApplyFilter}
@@ -851,6 +854,31 @@ export async function listApplicationQueue(
   const view = Object.prototype.hasOwnProperty.call(viewPredicates, requestedView)
     ? requestedView as keyof typeof viewPredicates
     : "all";
+  // Resolve current answer evidence before counting or paginating this facet.
+  // A historic worker report may contain questions already approved in TalentOS.
+  const queueReadOptions = { maxParallelWorkersPerGather: 0 } as const;
+  if (aiEnabled && aiView && queryParams.aiApplyFilters?.action === "needs_answers") {
+    const manager = queryParams.userRole === "admin" || queryParams.userRole === "manager";
+    const assignedTo = manager ? undefined : queryParams.userId;
+    if (!manager) commonWhere += " AND a.assigned_to_user_id::text=settings.viewer";
+    const candidates = await query<{ id: string; requestId: string; candidateId: string }>(`
+      SELECT a.id, ai_job.id AS "requestId", a.candidate_id AS "candidateId"
+      ${fromJoins} ${fitScoreBand ? fitScoreJoin : ""} WHERE ${commonWhere}
+    `, params, queueReadOptions);
+    const { getAiTicketQuestionsForApplications } = await import("@/server/services/aiApplyTicketAnswers");
+    const matching: string[] = [];
+    if (assignedTo || manager) {
+      for (let start = 0; start < candidates.length; start += 150) {
+        const batch = candidates.slice(start, start + 150);
+        const current = await getAiTicketQuestionsForApplications(batch.map(item => item.id), assignedTo, { questionsOnly: true });
+        for (const { id, requestId, candidateId } of batch) {
+          const value = current.get(id);
+          if (value?.questions.length && value.runId === requestId && value.candidateId === candidateId) matching.push(requestId);
+        }
+      }
+    }
+    commonWhere += ` AND ai_job.id=ANY($${params.push(matching)}::uuid[]) AND ai_job.candidate_id=a.candidate_id`;
+  }
   const offsetParam = params.length + 1;
   const pageSizeParam = params.length + 2;
 
@@ -941,7 +969,6 @@ export async function listApplicationQueue(
   // the same joins. Running them together can exhaust PostgreSQL's shared
   // memory when it allocates parallel workers, leaving the whole queue blank.
   // Serialize them and keep parallel workers off for these two queue reads.
-  const queueReadOptions = { maxParallelWorkersPerGather: 0 } as const;
   const items = await query<ApplicationRow>(
     dataSql,
     [...params, (page - 1) * pageSize, pageSize],

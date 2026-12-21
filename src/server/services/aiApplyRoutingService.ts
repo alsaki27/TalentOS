@@ -97,7 +97,7 @@ export type AiApplyResetExpected = { runId: string | null; createdAt: string };
 type BulkResetView = "ai_apply" | "ai_apply_history" | "ai_apply_attention" | "ai_apply_easy";
 type ResetRouteContext = AiApplyResetExpected & {
   dispatching?: boolean;
-  bulk?: { view: BulkResetView; cutoff: string; filters: AiApplyQueueFilters };
+  bulk?: { view: BulkResetView; cutoff: string; filters: AiApplyQueueFilters; assignedTo?: string; answerEvidence?: string };
 };
 const BULK_RESET_BATCH_SIZE = 25;
 const bulkViews = new Set<string>(["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy"]);
@@ -145,7 +145,7 @@ function resetAiApplyActivityVersion(applicationId: string, actor: string, expec
 }
 
 export async function resetAllAiApplyActivities(actor: string, cursor: string | null, requestedView: string | null = null,
-  filters: AiApplyQueueFilters = parseAiApplyQueueFilters(new URLSearchParams())) {
+  filters: AiApplyQueueFilters = parseAiApplyQueueFilters(new URLSearchParams()), assignedTo?: string) {
   if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
   if (!uuid.test(actor)) throw new BrowserWorkerQueueError(400, "Invalid reset requester");
   const view = (requestedView ?? "ai_apply_history") as BulkResetView;
@@ -165,12 +165,16 @@ export async function resetAllAiApplyActivities(actor: string, cursor: string | 
 
   const values: unknown[] = [BULK_RESET_BATCH_SIZE + 1, actor, cutoff, after];
   const filter = aiApplyQueueFilterSql(filters, values, "settings.cutoff");
-  const activities = await query<{ applicationId: string; runId: string; createdAt: string; cutoff: string }>(`
+  const needsAnswers = filters.action === "needs_answers";
+  const activities = await query<{ applicationId: string; runId: string; createdAt: string; cutoff: string;
+    candidateId:string; answerEvidence?:string }>(`
     SELECT a.id AS "applicationId", ${activityId} AS "runId", to_jsonb(${activityCreatedAt})#>>'{}' AS "createdAt",
-      to_jsonb(settings.cutoff)#>>'{}' AS cutoff
+      to_jsonb(settings.cutoff)#>>'{}' AS cutoff, a.candidate_id AS "candidateId"
+      ${needsAnswers ? `, ${answerEvidenceSql("a.candidate_id")} AS "answerEvidence"` : ""}
     FROM applications a ${bulkResetJoins} ${aiApplyStateJoins(await answerChecksEnabled())}
     CROSS JOIN (SELECT LEAST($3::timestamptz, statement_timestamp()) AS cutoff) settings
     WHERE ${bulkResetActivity(view, filters)} AND EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active)
+      ${needsAnswers && assignedTo ? `AND a.assigned_to_user_id=$${values.push(assignedTo)}::uuid` : ""}
       AND ($4::uuid IS NULL OR a.id > $4::uuid) AND ${activityCreatedAt} <= settings.cutoff
       AND CASE WHEN ai_issue.application_id IS NOT NULL THEN ai_issue.created_at WHEN ai_job.status = 'prepared' THEN ai_job.lease_expires_at
         ELSE COALESCE(ai_job.completed_at, ai_job.created_at) END <= settings.cutoff
@@ -179,13 +183,23 @@ export async function resetAllAiApplyActivities(actor: string, cursor: string | 
   const batch = activities.slice(0, BULK_RESET_BATCH_SIZE);
   const last = batch.at(-1);
   const nextCursor = activities.length > batch.length && last ? `${view}/${last.cutoff}/${last.applicationId}/${filterScope}` : null;
+  const pendingQuestions = needsAnswers
+    ? await (await import("./aiApplyTicketAnswers")).getAiTicketQuestionsForApplications(
+      batch.map(item => item.applicationId), assignedTo, { questionsOnly: true })
+    : null;
 
   const resetApplications: string[] = [];
   let failedCount = 0;
   const skipped = (reason: string) => { skippedReasons[reason] = (skippedReasons[reason] ?? 0) + 1; };
-  for (const { applicationId, runId, createdAt, cutoff } of batch) {
+  for (const { applicationId, runId, createdAt, cutoff, candidateId, answerEvidence } of batch) {
+    const pending = pendingQuestions?.get(applicationId);
+    if (needsAnswers && (!answerEvidence || !pending?.questions.length || pending.runId !== runId || pending.candidateId !== candidateId)) {
+      skipped("answers_already_resolved");
+      continue;
+    }
     try {
-      const result = await resetAiApplyActivityVersion(applicationId, actor, { runId, createdAt, bulk: { view, cutoff, filters } }, null);
+      const result = await resetAiApplyActivityVersion(applicationId, actor, { runId, createdAt,
+        bulk: { view, cutoff, filters, ...(needsAnswers ? { assignedTo, answerEvidence } : {}) } }, null);
       if (!result.reason && result.resetEventId) resetApplications.push(applicationId);
       else skipped(result.reason ?? "staff_handoff_changed");
     } catch (error) {
@@ -252,6 +266,12 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     ? aiApplyQueueFilterSql(bulkReset.filters, params,
       bulkReset.filters.timeline ? `$${params.push(bulkReset.cutoff)}::timestamptz` : undefined)
     : "";
+  // An approval or reassignment may land while an earlier ticket in the same
+  // batch is being reset. Recheck the evidence in the existing write guard.
+  const answerGuard = bulkReset?.answerEvidence
+    ? `AND ai_job.candidate_id=a.candidate_id AND ${answerEvidenceSql("a.candidate_id")}=$${params.push(bulkReset.answerEvidence)}
+        ${bulkReset.assignedTo ? `AND a.assigned_to_user_id=$${params.push(bulkReset.assignedTo)}::uuid` : ""}`
+    : "";
   const manualReasons = reset ? null : '$' + params.push(AI_APPLY_MANUAL_REASONS);
   const checkAnswers = !!reset && await answerChecksEnabled();
   const singleReset = `ai_state.status IN ('needs_human','failed','routing_blocked')
@@ -261,7 +281,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     WHERE a.id=$1 AND ${reset?.dispatching ? "ai_issue.reason='staff_reset_waiting_worker'" : bulkReset ? bulkResetActivity(bulkReset.view, bulkReset.filters) : singleReset}
       AND ${activityId} IS NOT DISTINCT FROM ${run}::uuid
       AND ${activityCreatedAt}=${created}::timestamptz
-      ${bulkFilter}`;
+      ${bulkFilter} ${answerGuard}`;
   let selectedReset = "";
   if (reset) {
     const run = "$" + params.push(reset.runId), created = "$" + params.push(reset.createdAt);

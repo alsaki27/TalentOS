@@ -1,4 +1,4 @@
-import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { parseAiApplyTicketList, type AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { aiApplyLatestActivityAt, aiApplyNeedsAttention, aiApplyRoutingPending, aiRunReasonSql } from "./aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
 import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
@@ -13,7 +13,11 @@ export const aiApplyJobSourceSql = `CASE
   WHEN ${postingHost} ~ '(^|[.])glassdoor[.](com|ca|co[.]uk)$' THEN 'glassdoor'
   WHEN ${postingHost} ~ '(^|[.])simplyhired[.](com|ca|co[.]uk)$' THEN 'simplyhired'
   WHEN ${postingHost} ~ '(^|[.])ziprecruiter[.]com$' THEN 'ziprecruiter'
+  WHEN ${postingHost} ~ '(^|[.])(hiringcafe[.]com|hiring[.]cafe)$' THEN 'hiring_cafe'
   WHEN ${postingHost} ~ '(^|[.])(myworkdayjobs|myworkdaysite|workday)[.]com$' THEN 'workday'
+  WHEN ${postingHost} ~ '(^|[.])greenhouse[.]io$' THEN 'greenhouse'
+  WHEN ${postingHost} ~ '(^|[.])ashbyhq[.]com$' THEN 'ashby'
+  WHEN ${postingHost} ~ '(^|[.])lever[.]co$' THEN 'lever'
   WHEN ${postingHost} IS NOT NULL THEN 'site'
   ELSE 'other' END`;
 
@@ -25,6 +29,8 @@ const actionSql: Record<Exclude<AiApplyQueueFilters["action"], "">, string> = {
   running: "ai_state.status IN ('leased','submitting','checking_answers')",
   needs_attention: aiApplyNeedsAttention,
   needs_answers: `${aiApplyNeedsAttention} AND ai_issue.application_id IS NULL
+    AND ai_state.status='needs_human' AND ai_job.status='needs_human' AND ai_attempt.request_id IS NULL
+    AND ai_job.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
     AND CASE WHEN jsonb_typeof(ai_job.result->'missingQuestions')='array'
       THEN jsonb_array_length(ai_job.result->'missingQuestions') > 0 ELSE FALSE END`,
   prepared: `(ai_state.status='prepared' OR (ai_issue.application_id IS NULL AND (${aiRunReasonSql})='manual_final_review_ready'))`,
@@ -37,13 +43,17 @@ const actionSql: Record<Exclude<AiApplyQueueFilters["action"], "">, string> = {
 const blockerPatterns = {
   resume: "(^|_)(pdf|resume)(_|$)",
   worker: "(^|_)(worker|workers|profile|lease)(_|$)",
-  access: "(^|_)(login|signin|sign_in|password|credential|credentials|verification|captcha|otp|mfa|auth)(_|$)",
+  access: "(^|_)(account|signup|login|signin|sign_in|password|credential|credentials|verification|captcha|otp|mfa|auth|challenge)(_|$)",
   route: "(^|_)(route|destination|posting|url|redirect)(_|$)",
+  form: "(^|_)(form|controls|control|dropdown|prefill)(_|$)",
+  answers: "^missing_(required_answers|verified_contact)$",
 };
 
 function searchSql(search: string, params: unknown[]) {
   if (!search) return "";
-  const number = /^([CJA])?#?(\d+)$/i.exec(search);
+  const tickets = parseAiApplyTicketList(search);
+  if (tickets.length) return `a.app_number = ANY($${params.push(tickets)}::int[])`;
+  const number = /^([CJA])?\s*#?\s*(\d+)$/i.exec(search);
   if (number) {
     const id = Number(number[2]);
     const bind = `$${params.push(Number.isSafeInteger(id) ? id : -1)}::bigint`;
@@ -105,7 +115,9 @@ export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unkn
     }
   }
   if (filters.destinationPlatform) {
-    if (!jobApplicationRoutesEnabled()) where.push(filters.destinationPlatform === "__unknown__" ? "TRUE" : "FALSE");
+    // No route data is available. A saved "unknown" destination filter must
+    // not silently become an unrestricted reset when the rollout is disabled.
+    if (!jobApplicationRoutesEnabled()) where.push("FALSE");
     else {
       const route = jobApplicationRouteProjectionSql("j");
       if (filters.destinationPlatform === "__unknown__") where.push(`(${route}->>'destinationPlatform') IS NULL`);

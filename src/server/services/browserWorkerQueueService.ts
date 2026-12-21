@@ -698,6 +698,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
           SELECT FROM browser_worker_queue_jobs q JOIN worker w ON w.id=q.worker_id
           JOIN profiles p ON p."candidateId"=q.candidate_id
           WHERE p.busy IS NOT TRUE AND (q.queue_lane IS DISTINCT FROM 'ai_apply' OR ${labProfileEnabled("w","q.candidate_id")}) AND (${possibleAnsweredStopSql()})
+            ${ticketFilter}
             ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($12::text[])" : ""}
        )` : "SELECT 1 WHERE false"}
      ), changed AS (
@@ -767,8 +768,10 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
     if (!transaction) return { authorized: true, deferred: false, job: null };
     return transaction[1]?.[0] as PickResult | undefined;
   };
-  let result = await pick(Boolean(!scope && recoverAnswers && aiQueue && !aiPaused));
-  if (!scope && result?.authorized && result.deferred && recoverAnswers) {
+  // The scoped ordinary pass may defer for a newly answered ticket on its
+  // own list. Answer-only claims have no ordinary work to preempt.
+  let result = await pick(Boolean(!answersOnly && recoverAnswers && aiQueue && !aiPaused));
+  if (!answersOnly && result?.authorized && result.deferred && recoverAnswers) {
     // Reconnect after an offline approval. Check once, then claim normally
     // even if only some questions were answered. Never preempt a live lease.
     onPhase?.("answer_recovery");

@@ -618,7 +618,7 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
           if (kind === "direct") expect(await retry.json()).toMatchObject({ manifest: { applicationId: held.app } });
         }));
       });
-    it("prioritizes only the answered ticket after reconnect, even with older queued work for the same candidate",async()=>{
+    it.each(["answers","active"])("prioritizes the in-scope answered ticket in %s polling, even with older queued work",async(mode)=>{
       const w=await world(), held=await ticket(w), ordinary=await ticket(w), outside=await ticket(w);
       await clean([held.app,ordinary.app,outside.app],()=>scope(w,async()=>{
         for(const item of [outside,held,ordinary]){
@@ -637,19 +637,27 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         }
         const poll=(availability=false)=>{
           const req=post(w,availability?{...input(w),timeZone:"UTC",acceptingClaims:true,nextOpenAt:null}:input(w));
-          req.headers.set(scopeHeader,"answers:"+[held.app,ordinary.app].join(","));
+          req.headers.set(scopeHeader,(mode === "answers" ? "answers:" : "")+[held.app,ordinary.app].join(","));
           return availability?publicAvailability(req):publicClaim(req);
         };
-        const excluded=async()=> (await db.client!.query("SELECT to_jsonb(q) FROM browser_worker_queue_jobs q WHERE application_id<>$1 ORDER BY q.id",[held.app])).rows;
+        // Availability may reschedule ordinary in-scope work in active mode.
+        // No other value may change on that request or on the excluded ticket.
+        const excluded=async()=> (await db.client!.query(`SELECT CASE WHEN application_id=$2 AND $3::boolean
+          THEN to_jsonb(q)-'pickup_after' ELSE to_jsonb(q) END AS row FROM browser_worker_queue_jobs q
+          WHERE application_id<>$1 ORDER BY q.id`,[held.app,ordinary.app,mode==="active"])).rows;
         const before=await excluded();
         const available=await poll(true);
         expect(available.status).toBe(204);
-        expect(available.headers.get(scopeHeader)).toBe("answers");
+        expect(available.headers.get(scopeHeader)).toBe(mode);
+        const scheduled=async()=> (await db.client!.query("SELECT pickup_after FROM browser_worker_queue_jobs WHERE application_id=$1",[ordinary.app])).rows[0];
+        const schedule=await scheduled();
+        expect(schedule.pickup_after!=null).toBe(mode==="active");
         const response=await poll();
         expect(response.status).toBe(200);
-        expect(response.headers.get(scopeHeader)).toBe("answers");
+        expect(response.headers.get(scopeHeader)).toBe(mode);
         expect(await response.json()).toMatchObject({manifest:{applicationId:held.app}});
         expect((await poll()).status).toBe(204);
+        expect(await scheduled()).toEqual(schedule);
         expect(await excluded()).toEqual(before);
       }));
     });

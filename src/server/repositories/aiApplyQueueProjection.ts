@@ -162,11 +162,13 @@ export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_wo
   'informationReason',ai_job.result->>'informationReason',
   'missingQuestions',${visibleQuestionsSql}) END`;
 
-export function manualApplyBlockedFor(application: "a" | "applications") {
+export function manualApplyBlockedFor(application: "a" | "applications", recordingManualReview = false) {
   return `EXISTS (SELECT 1 FROM browser_worker_submission_attempts t
     WHERE t.application_id=${application}.id AND t.status IN ('submission_unknown','receipt_sync_pending'))
     OR EXISTS (SELECT 1 FROM browser_worker_queue_jobs r WHERE r.application_id=${application}.id AND r.queue_lane='ai_apply'
       AND (r.status IN ('submission_unknown','parked') OR (r.status='queued' AND ${aiApplyQueueEnrollmentSql("r")} AND COALESCE(r.pickup_after,r.created_at)>now()-interval '15 minutes') OR
-        (r.status IN ('leased','prepared') AND r.lease_expires_at>now())))`;
+        (r.status='leased' AND r.lease_expires_at>now()) OR
+        (r.status='prepared' AND r.lease_expires_at>now()
+          ${recordingManualReview ? `AND NOT COALESCE(r.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'::jsonb, FALSE)` : ""})))`;
 }
-export const manualApplyBlocked = () => manualApplyBlockedFor("applications");
+export const manualApplyBlocked = (recordingManualReview = false) => manualApplyBlockedFor("applications", recordingManualReview);
