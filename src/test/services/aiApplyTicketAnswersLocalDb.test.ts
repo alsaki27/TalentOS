@@ -47,7 +47,7 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
     await db.client.query("INSERT INTO profiles(user_id) VALUES($1)", [actor]);
     await db.client.query(`CREATE TEMP TABLE candidate_submission_records(id uuid, candidate_id uuid, application_fact_id uuid,
       application_fact_revision int, approved_at timestamptz, dismissed_at timestamptz, field_type text, question text, answer text)`);
-    await db.client.query(`CREATE TEMP TABLE candidates(id uuid PRIMARY KEY,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text);
+    await db.client.query(`CREATE TEMP TABLE candidates(id uuid PRIMARY KEY,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text,current_location text,city text);
       CREATE TEMP TABLE jobs(id uuid PRIMARY KEY,is_active boolean,apply_url text,source_url text,title text);
       CREATE TEMP TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,applied_at timestamptz,ae_applied_at timestamptz,application_stage text,ae_stage text,assigned_to_user_id uuid);
       CREATE TEMP TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY,application_id uuid,candidate_id uuid,job_id uuid,job_url text,queue_lane text,status text,result jsonb,created_at timestamptz,completed_at timestamptz DEFAULT now(),browser_policy jsonb);
@@ -123,6 +123,94 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
     await db.client!.query("UPDATE candidates SET phone='+1 (219) 555-0123' WHERE id=$1", [person]);
     await add(randomUUID(), "staff-entry:" + actor + ":worker-request:" + previous);
     expect(await pending()).toEqual(["Phone"]);
+  });
+
+  it("reuses only an exact current personal city recording across Location aliases and offered options", async () => {
+    const person = randomUUID(), app = randomUUID(), role = randomUUID(), run = randomUUID(), previous = randomUUID();
+    const fact = randomUUID(), receipt = randomUUID(), client = db.client!;
+    const city = "Sample City, CA", label = "Location (City)";
+    await client.query("INSERT INTO candidates(id,current_location,city) VALUES($1,$2,'Sample City')", [person,city]);
+    await client.query("INSERT INTO jobs(id,is_active,apply_url) VALUES($1,true,'https://www.linkedin.com/jobs/view/93806')", [role]);
+    await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,assigned_to_user_id)
+      VALUES($1,$2,$3,'ready_for_application',$4)`, [app,person,role,actor]);
+    const report = (question: string, choices?: string[], ambiguousChoices?: string[]) => JSON.stringify({
+      reason:"missing_required_answers", missingQuestions:[question],
+      ...(choices ? {missingQuestionChoices:[{question, choices, ambiguousChoices}]} : {}),
+    });
+    await client.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,job_url,queue_lane,status,result,created_at,completed_at)
+      VALUES($1,$2,$3,$4,'https://www.linkedin.com/jobs/view/93806','ai_apply','needs_human',$5,now(),now()),
+      ($6,$2,$3,$4,'https://www.linkedin.com/jobs/view/93806','ai_apply','needs_human',$5,now()-interval '2 days',now()-interval '2 days')`,
+      [run,app,person,role,report(label),previous]);
+    const add = (id:string, source:string, value:string, question = "Location") => client.query(`INSERT INTO candidate_application_facts(
+      id,candidate_id,section,question,question_key,value_kind,disposition,answer_value,source_kind,source_ref,
+      review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
+      VALUES ($1,$2,'Verified submissions',$3,lower($3),'text','known',$4::jsonb,'document',$5,
+      'approved',$6,$6,now()-interval '1 day')`, [id,person,question,JSON.stringify(value),source,actor]);
+    await add(fact,"submission-record:" + receipt,city);
+    const pending = async () => (await getAiTicketQuestions(app,actor)).questions;
+    expect(await pending()).toEqual([label]);
+    await client.query("INSERT INTO candidate_submission_records VALUES($1,$2,$3,1,now(),null,'textbox','Location (City)',$4)",
+      [receipt,person,fact,city]);
+    expect(await pending()).toEqual([]);
+    const batch = await getAiTicketQuestionsForApplications([app],actor,{questionsOnly:true,includeResolved:true});
+    expect(batch.get(app)?.questions).toEqual([]);
+    expect((await getApprovedApplicationAnswers(person,role,[label])).answers).toEqual({[label]:city});
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+    const profile = async () => listMissingApplicationQuestions(person,{},await listCandidateApplicationFacts(person));
+    expect(await profile()).toEqual([]);
+    for (const [question,choices,ambiguous,blocked] of [
+      ["Location",[city,"Other City, CA"],undefined,false], [label,["Other City, CA"],undefined,true],
+      [label,[city,"Other City, CA"],[city],true], ["Preferred location",undefined,undefined,true],
+      ["Employer location",undefined,undefined,true], ["Address",undefined,undefined,true],
+    ] as const) {
+      await client.query("UPDATE browser_worker_queue_jobs SET result=$1 WHERE id=$2",
+        [report(question,choices && [...choices],ambiguous && [...ambiguous]),run]);
+      expect(await pending()).toEqual(blocked ? [question] : []);
+    }
+    await client.query("UPDATE browser_worker_queue_jobs SET result=$1 WHERE id=$2",[report(label),run]);
+    for (const change of [
+      "field_type='hidden'", "field_type='password'", "field_type='file'", "question='Preferred location'",
+      "question='Address'", "question='City'", "answer='Other City, CA'", "approved_at=null", "dismissed_at=now()",
+      "application_fact_revision=2", "application_fact_id=gen_random_uuid()", "candidate_id=gen_random_uuid()",
+    ]) {
+      await client.query("BEGIN");
+      try {
+        await client.query("UPDATE candidate_submission_records SET " + change + " WHERE id=$1",[receipt]);
+        expect(await pending()).toEqual([label]);
+      } finally { await client.query("ROLLBACK"); }
+    }
+    for (const change of ["current_location=null","current_location='Other City, CA'","city='Other City'"]) {
+      await client.query("BEGIN");
+      try {
+        await client.query("UPDATE candidates SET " + change + " WHERE id=$1",[person]);
+        expect(await pending()).toEqual([label]);
+      } finally { await client.query("ROLLBACK"); }
+    }
+    await client.query("BEGIN");
+    try {
+      const address = "123 Main Street, Sample City, CA";
+      await client.query("UPDATE candidates SET current_location=$2,city=null WHERE id=$1",[person,address]);
+      await client.query("UPDATE candidate_submission_records SET answer=$2 WHERE id=$1",[receipt,address]);
+      await client.query("UPDATE candidate_application_facts SET answer_value=$2::jsonb WHERE id=$1",[fact,JSON.stringify(address)]);
+      expect(await pending()).toEqual([label]);
+    } finally { await client.query("ROLLBACK"); }
+    await client.query("BEGIN");
+    try {
+      await client.query("UPDATE candidate_application_facts SET expires_at=now()-interval '1 hour' WHERE id=$1",[fact]);
+      expect(await pending()).toEqual([label]);
+    } finally { await client.query("ROLLBACK"); }
+    for (const [question,value,source] of [
+      ["Location (City)","Other City, CA","staff-entry:" + actor],
+      ["City","Other City","staff-entry:" + actor],
+      ["Location (City)",city,`staff-entry:${actor}:worker-request:${previous}`],
+    ]) {
+      await client.query("BEGIN");
+      try {
+        await add(randomUUID(),source,value,question);
+        expect(await pending()).toEqual([label]);
+      } finally { await client.query("ROLLBACK"); }
+    }
+    expect(await pending()).toEqual([]);
   });
 
   it("keeps an approved multi-word first name and a separate verified last name across repeated requests", async () => {

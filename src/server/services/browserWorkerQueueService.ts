@@ -615,6 +615,15 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   // Lock the worker in a separate statement. At READ COMMITTED, the following
   // claim statement then receives a fresh snapshot after any competing claim
   // finishes, so both the lease count and candidate exclusion are current.
+  const answersOnly = answerResumeOnly(request);
+  // Expired leases and timed-out pickups deliberately have no eligible row.
+  // Verify their original answer restart independently, but leave e null so
+  // the terminal result below is recorded without issuing another lease.
+  const answerCandidate = answersOnly ? `(e.id IS NOT NULL OR (
+    p."profileVersion" IS NOT NULL AND (q.profile_version IS NULL OR q.profile_version=p."profileVersion")
+    AND ((q.status='leased' AND q.lease_expires_at<=now())
+      OR (q.status='queued' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes'))))`
+    : "e.id IS NOT NULL";
   const claimStatement = (checkAnswers: boolean) =>
     `WITH worker AS MATERIALIZED (
        SELECT id, ${labCapacity} AS max_ai_apply_concurrent_jobs,
@@ -652,10 +661,10 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          q.parked_resume_pending AS resumed_from_park FROM browser_worker_queue_jobs q
        JOIN worker w ON w.id = q.worker_id JOIN jobs j ON j.id=q.job_id LEFT JOIN profiles p ON p."candidateId" = q.candidate_id
        LEFT JOIN eligible e ON e.id = q.id
-       ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs answered ON e.id IS NOT NULL AND ${answerResumeJoin}` : ""}
+       ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs answered ON ${answerCandidate} AND ${answerResumeJoin}` : ""}
        WHERE p.busy IS NOT TRUE AND (q.queue_lane IS DISTINCT FROM 'ai_apply' OR ${labProfileEnabled("w","q.candidate_id")})
           ${ticketFilter}
-          ${answerResumeOnly(request) ? (aiQueue ? "AND answered.id IS NOT NULL" : "AND FALSE") : ""}
+          ${answersOnly ? (aiQueue ? "AND answered.id IS NOT NULL" : "AND FALSE") : ""}
           AND ((q.queue_lane='ai_apply'
               AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs legacy
                 WHERE legacy.worker_id=w.id AND legacy.status='leased' AND legacy.queue_lane IS DISTINCT FROM 'ai_apply'

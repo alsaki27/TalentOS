@@ -517,7 +517,8 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         expect(await snapshot()).toEqual(before);
       }));
     });
-    it.each(["already_approved","later_profile_edit","additional_question","unrelated_stop"])(
+    it.each(["already_approved","later_profile_edit","additional_question","unrelated_stop",
+      "expired_answer","stale_answer","expired_reset","stale_reset"])(
       "limits scoped contact repair to a single resolved original report (%s)",async kind=>{
       const w=await world(), held=await ticket(w);
       await clean([held.app],()=>scope(w,async()=>{
@@ -538,17 +539,85 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
           kind==="additional_question"?["First Name","Work onsite?"]:kind==="unrelated_stop"?["Work onsite?"]:["First Name"]});
         const initial=await poll("");
         expect(initial.status).toBe(200);
-        await report(await initial.json());
+        const first=await initial.json();
+        const checkCleanup=async(id:string,answered:boolean)=>{
+          const expired=kind.startsWith("expired_");
+          const current=async()=> (await db.client!.query("SELECT to_jsonb(q) AS row FROM browser_worker_queue_jobs q WHERE id=$1",[id])).rows[0].row;
+          const live=await current();
+          expect((await poll("answers:")).status).toBe(204);
+          expect(await current()).toEqual(live);
+          if(expired)await db.client!.query("UPDATE browser_worker_queue_jobs SET lease_expires_at=now()-interval '1 minute' WHERE id=$1",[id]);
+          else {
+            await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='queued',lease_token_hash=NULL,
+              lease_expires_at=NULL WHERE id=$1`,[id]);
+            await db.client!.query("UPDATE browser_worker_queue_jobs SET pickup_after=now()-interval '16 minutes' WHERE id=$1",[id]);
+          }
+          const before=await current();
+          const unrelated=post(w);
+          unrelated.headers.set(scopeHeader,"answers:"+randomUUID());
+          expect((await publicClaim(unrelated)).status).toBe(204);
+          expect(await current()).toEqual(before);
+          const cleanup=await poll("answers:");
+          expect(cleanup.status).toBe(204);
+          expect(cleanup.headers.get(scopeHeader)).toBe("answers");
+          const after=await current();
+          if(answered)expect(after).toMatchObject({status:"failed",attempt:before.attempt,lease_token_hash:before.lease_token_hash,
+            result:{reason:expired?"worker_lease_expired":"worker_pickup_timed_out"}});
+          else expect(after).toEqual(before);
+          expect((await poll("answers:")).status).toBe(204);
+          expect(await current()).toEqual(after);
+        };
+        if(kind.endsWith("_reset"))return checkCleanup(first.requestId,false);
+        await report(first);
         if(kind==="later_profile_edit")await add();
         expect((await poll("")).status).toBe(204);
         const retry=await poll("answers:");
-        expect(retry.status).toBe(kind==="already_approved"?200:204);
+        expect(retry.status).toBe(kind==="already_approved"||kind.endsWith("_answer")?200:204);
         if(retry.status===200){
-          await report(await retry.json());
+          const next=await retry.json();
+          if(kind.endsWith("_answer"))return checkCleanup(next.requestId,true);
+          await report(next);
           expect((await poll("answers:")).status).toBe(204);
         }
       }));
     });
+    it.each(["direct","uppercase","short","unverified","later_phone"])(
+      "requires an exact staff reset before recovering a sole approved Location (City) (%s)", async kind => {
+        const w = await world(), held = await ticket(w);
+        await clean([held.app], () => scope(w, async () => {
+          await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [held.job, LEVER + "/fixture/" + randomUUID()]);
+          const add = (label: string, value: string) => db.client!.query(`INSERT INTO candidate_application_facts(
+            candidate_id,section,question,question_key,value_kind,disposition,answer_value,source_kind,source_ref,
+            review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
+            VALUES($1,'Contact',$3,lower($3),'text','known',$4::jsonb,'candidate_attested','fixture','approved',$2,$2,clock_timestamp())`,
+          [w.candidate, actor, label, JSON.stringify(value)]);
+          await add("Location", "Fixture City");
+          const hash = createHash("sha256").update(held.app).digest("hex");
+          const key = "reset:" + (kind === "uppercase" ? hash.toUpperCase() : kind === "short" ? hash.slice(1) : hash);
+          const queued = await routeAiApplyTicket(held.app, actor, key, w.workerId);
+          expect(queued.status).toBe("queued");
+          if (kind !== "unverified") await db.client!.query(`INSERT INTO browser_worker_queue_routing_events(
+            application_id,requested_by,idempotency_key,reason,created_at)
+            SELECT application_id,requested_by,idempotency_key,'staff_reset',clock_timestamp()
+            FROM browser_worker_queue_jobs WHERE id=$1`, [queued.requestId]);
+          const poll = (prefix: string) => {
+            const req = post(w);
+            req.headers.set(scopeHeader, prefix + held.app);
+            return publicClaim(req);
+          };
+          const initial = await poll("");
+          expect(initial.status).toBe(200);
+          const lease = await initial.json();
+          await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+            Authorization: "Bearer " + w.key, "X-Browser-Worker-Lease": lease.leaseToken,
+          } }), lease.requestId, { status: "needs_human", reason: "missing_required_answers", missingQuestions: ["Location (City)"] });
+          if (kind === "later_phone") await add("Phone", "2195550123");
+          expect((await poll("")).status).toBe(204);
+          const retry = await poll("answers:");
+          expect(retry.status).toBe(kind === "direct" ? 200 : 204);
+          if (kind === "direct") expect(await retry.json()).toMatchObject({ manifest: { applicationId: held.app } });
+        }));
+      });
     it("prioritizes only the answered ticket after reconnect, even with older queued work for the same candidate",async()=>{
       const w=await world(), held=await ticket(w), ordinary=await ticket(w), outside=await ticket(w);
       await clean([held.app,ordinary.app,outside.app],()=>scope(w,async()=>{

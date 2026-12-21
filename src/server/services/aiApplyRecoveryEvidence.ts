@@ -15,7 +15,11 @@ export const reportedAnswerApprovalSql = (report: "q" | "reported") => `EXISTS (
 // one missed, already-approved contact. Require a staff-initiated first pass,
 // never another answer resume. Later profile changes cannot start a sibling.
 export const preapprovedContactSql = (job: "q" | "reported") => `(
-  ${job}.idempotency_key LIKE 'ai:reset-pickup:%'
+  (${job}.idempotency_key LIKE 'ai:reset-pickup:%'
+    OR (${job}.idempotency_key ~ '^ai:reset:[0-9a-f]{64}$' AND EXISTS (
+      SELECT FROM browser_worker_queue_routing_events reset
+      WHERE reset.application_id=${job}.application_id AND reset.requested_by=${job}.requested_by
+        AND reset.idempotency_key=${job}.idempotency_key AND reset.reason='staff_reset')))
   AND ${job}.browser_policy->>'kind'='ats_preparation'
   AND ${job}.result->>'reason'='missing_required_answers'
   AND ${job}.result->'missingQuestions' IN ('["Location (City)"]'::jsonb,'["Phone"]'::jsonb,'["First Name"]'::jsonb,'["Last Name"]'::jsonb)

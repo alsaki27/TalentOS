@@ -4,6 +4,10 @@ The Lab claim transaction distinguishes a database connection failure, a failure
 
 ## Answer priority on Lab 1 (21 December 2026)
 
+The scoped listener can close an expired answer lease or an overdue pickup as failed. It checks the same application list, profile, PC and original answer request before doing so. An expired lease never authorizes a repeat attempt. An initial staff reset can use either normal pickup or an explicit PC with a matching staff reset event.
+
+An approved submission record for Location or Location (City) must match the candidate’s current location, personal approval and recording revision. A stale, hidden, dismissed, conflicting or unrecognized entry stays open. A menu still requires a matching option. This check does not extract a city from a street address.
+
 An explicitly limited answer-only follow-up can also retry one missed contact field from an initial staff reset. It must be the only reported question, already approved before that attempt and resolved now. Name, personal phone and city are the only eligible labels. A retry cannot trigger another contact repair. Later profile edits, answers saved on a different job, other questions and general polling cannot start this path.
 
 The AI Apply Queue shows “Priority · Answers approved” while an answer restart waits for a free slot. A scheduled pickup still displays its working-hours restriction. Both badges use the same original-run match as the claim service. Changing a request or answer destination replaces its link on the next queue update.
