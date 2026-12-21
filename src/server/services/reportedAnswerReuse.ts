@@ -9,7 +9,18 @@ import { query } from "@/server/db/neon";
 
 // Resolve the exact approved recording once per desk/profile read. A citation
 // string alone is insufficient. Never return raw recording values to callers.
-const recordedContacts = new Set(["first name", "last name", "phone number"]);
+const recordedContacts = new Set(["first name", "last name", "phone number", "location"]);
+
+// Keep the city disclosure narrower than the worker's address parser. Never
+// recover city from a street address, postal code, preferred location or job.
+function recordedCity(value: unknown): value is string {
+  if (typeof value !== "string" || /[\p{Cc}\p{Cf}]/u.test(value)) return false;
+  const parts = value.split(",").map(part => part.trim());
+  return parts.length <= 3 && parts.every(part => /^[\p{L}][\p{L}\p{M} .’'-]{0,79}$/u.test(part)) &&
+    !/\b(?:street|avenue|road|drive|suite|apartment|boulevard|lane|po box|remote|hybrid|anywhere|nationwide)\b/i.test(value) &&
+    !/^(?:unknown|none|na|not (?:available|applicable|specified|provided)|unspecified|tbd|usa?|united states)$/i.test(parts[0]);
+}
+
 export async function verifiedContactRecordings(
   facts: readonly CandidateApplicationFact[], questions: readonly unknown[],
 ): Promise<ReadonlySet<string>> {
@@ -22,6 +33,7 @@ export async function verifiedContactRecordings(
     if (fact.sourceKind !== "document" || !fact.sourceRef.startsWith("submission-record:") ||
         fact.jobId !== null || fact.reviewState !== "approved" || fact.disposition !== "known" ||
         fact.valueKind !== "text" || !requested.has(applicationQuestionKey(fact.question))) return [];
+    if (applicationQuestionKey(fact.question) === "location" && !recordedCity(fact.value)) return [];
     const id = fact.sourceRef.slice("submission-record:".length);
     return isApplicationFactUuid(id) ? [id] : [];
   });
@@ -36,12 +48,19 @@ export async function verifiedContactRecordings(
       WHERE rec.id=ANY($1::uuid[]) AND rec.approved_at IS NOT NULL AND rec.dismissed_at IS NULL
         AND lower(trim(rec.field_type)) NOT IN ('hidden','file','password')
         AND ((lower(trim(rec.question))=ANY($2::text[]) AND lower(trim(f.question))=ANY($2::text[]))
-          OR (lower(trim(rec.question)) IN ('first name','last name') AND lower(trim(f.question))=lower(trim(rec.question))))
+          OR (lower(trim(rec.question)) IN ('first name','last name') AND lower(trim(f.question))=lower(trim(rec.question)))
+          OR (lower(trim(rec.question))=ANY($3::text[]) AND lower(trim(f.question))=ANY($3::text[])
+            AND lower(trim(rec.field_type)) IN ('text','textbox','search','combobox','autocomplete')
+            AND coalesce(to_jsonb(rec)->>'field_key','') !~* '(hidden|password|employer|school|company|preferred|previous|reference|billing|shipping)'
+            AND EXISTS (SELECT 1 FROM candidates c WHERE c.id=f.candidate_id
+              AND trim(to_jsonb(c)->>'current_location')=trim(rec.answer)
+              AND (nullif(trim(to_jsonb(c)->>'city'),'') IS NULL OR trim(to_jsonb(c)->>'city')
+                IN (trim(rec.answer), trim(split_part(rec.answer,',',1)))))))
         AND trim(rec.answer)=(f.answer_value #>> '{}')
         AND f.review_state='approved' AND f.disposition='known' AND f.job_id IS NULL
         AND (f.expires_at IS NULL OR f.expires_at>now())
         AND NOT EXISTS (SELECT 1 FROM candidate_application_facts n WHERE n.id=f.id AND n.revision>f.revision)`,
-    [ids, applicationQuestionAliases("Phone")]);
+    [ids, applicationQuestionAliases("Phone"), applicationQuestionAliases("Location")]);
     return new Set(rows.map(row => row.ref));
   } catch (cause) {
     // Keep the question open in pre-recording or pre-dismissal schemas.
@@ -102,7 +121,15 @@ export function priorPersonalAnswerApplies(
   })) return false;
   if (fact.sourceKind === "profile") return !!profileField && fact.sourceRef === profileField;
   if (fact.sourceKind === "document") {
-    if (recordedContacts.has(key) && !hasOptions && fact.sourceRef.startsWith("submission-record:")) {
+    if (recordedContacts.has(key) && (!hasOptions || key === "location") && fact.sourceRef.startsWith("submission-record:")) {
+      // The caller checks the current portal's exact unambiguous menu label.
+      // An independently saved city cannot disagree with the recorded label.
+      if (key === "location" && (!recordedCity(label) || facts.some(row =>
+        row.candidateId === fact.candidateId && row.reviewState !== "revoked" &&
+        /^(?:city|city\/region|current city|city of residence|city where you live|current location)$/.test(applicationQuestionKey(row.question)) &&
+        (row.reviewState !== "approved" || row.disposition !== "known" ||
+          (row.expiresAt && !(Date.parse(row.expiresAt) > Date.now())) ||
+          (row.value !== label && row.value !== label.split(",")[0].trim()))))) return false;
       // A name part needs its own exact, approved value. Never derive it from
       // the full name or from the other part, even if one is missing.
       return (profileField === "phone" ? sameApplicationPhone(currentValue, label) : fact.value === label) &&

@@ -8,7 +8,7 @@ import { priorAnswerRequestsSql, verifiedContactRecordings } from "./reportedAns
 import { approvedMatcherReferences } from "./aiApplyAgents/matcherReferences";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { deskDecisions, type QuestionDecision, compatibleRuns, decisionLinkCte, decisionLinks, groupScopeSql, requireDecisionLinks, type ObservedRun } from "./aiApplyQuestionGroups";
-import { answerRunUrlSql, noLaterStaffResetSql, scopedQuestionsEnabled } from "./aiApplyRecoveryEvidence";
+import { answerRunUrlSql, linkedStaffApprovalSql, noLaterStaffResetSql, scopedQuestionsEnabled } from "./aiApplyRecoveryEvidence";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError } from "./browserWorkerQueueService";
@@ -237,16 +237,23 @@ export async function profileDecisionHistory(candidateId:string) {
   return {pending,approved};
 }
 
-export async function isAiRunAnswerSetReady(applicationId: string, runId: string) {
+export async function isAiRunAnswerSetReady(applicationId: string, runId: string, missedContact=false) {
   const data = await ticketQuestions(applicationId);
   if (!data || data.run.id !== runId || !data.reported.length || data.pending.length) return false;
   const keys = new Set(data.reported.map(applicationQuestionKey));
   const relevant = data.facts.filter(f => f.reviewState === "approved" && f.reviewedAt && keys.has(applicationQuestionKey(f.question)));
   if (!relevant.length) return false;
+  if (missedContact && data.run.questions.length===1 && !data.choiceReports.length &&
+      ["Location (City)","Phone","First Name","Last Name"].includes(data.reported[0])) {
+    // The scoped poll also pins the original reset and the pre-run approved
+    // revision. No profile edit or another ticket's later answer is a trigger.
+    return relevant.every(f=>f.jobId===null && f.valueKind==="text" && f.disposition==="known" && f.reviewedBy &&
+      Date.parse(f.reviewedAt!)<new Date(data.run.completed_at).getTime());
+  }
   // A prior partial approval here does not authorize a retry when the last
   // missing answer is later saved on a different job. Use database precision
   // and require all ties to point to this exact report.
-  const latest = await query<{ id: string; revision: number }>(`SELECT f.id, f.revision
+  const latest = await query<{ id: string; revision: number; linked?: boolean }>(`SELECT f.id, f.revision${data.run.scope ? ", "+linkedStaffApprovalSql("q")+" AS linked" : ""}
     FROM candidate_application_facts f JOIN browser_worker_queue_jobs q ON q.candidate_id=f.candidate_id
     WHERE q.application_id=$1 AND q.id=$2 AND f.id=ANY($3::uuid[])
       AND f.review_state='approved' AND f.reviewed_at>q.completed_at
@@ -254,6 +261,7 @@ export async function isAiRunAnswerSetReady(applicationId: string, runId: string
   for (const row of latest) {
     const fact = relevant.find(f => f.id === row.id && f.revision === row.revision);
     if (!fact?.reviewedBy) return false;
+    if (data.run.scope && row.linked === true) continue;
     if (fact.sourceKind === "document" && fact.sourceRef === `staff-entry:${fact.reviewedBy}:worker-request:${runId}`) continue;
     if (fact.sourceKind !== "candidate_attested" || !fact.sourceRef.startsWith("candidate-reply:")) return false;
     const threads = await query<{ question_index: number }>(`SELECT question_index FROM ai_apply_candidate_question_threads

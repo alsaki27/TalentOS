@@ -58,7 +58,7 @@ it("keeps shared suggestions out of a candidate-only decision in a mixed batch",
       scope: {host:"example.test",tenant:"tenant",grant:"local"} },
     { ...common, application_id: app2, candidate_id: candidate2, job_id: "job2", id: run2 },
   ]).mockResolvedValueOnce([]);
-  fixtures.globalAnswers.mockResolvedValue([{ id: "global-1", question: plainQuestion, value: "Yes",
+  fixtures.globalAnswers.mockResolvedValue([{ id: "global-1", question: "Which tool did you use?", value: "SQL",
     valueKind: "text", revision: 1, state: "active" }]);
   fixtures.matcher.mockResolvedValue(new Map());
   const results=await getAiTicketQuestionsForApplications([app1,app2]);

@@ -38,11 +38,17 @@ interface LazyQuery<T = Row[]> extends PromiseLike<T> {
   readonly __sql: { text: string; params: unknown[]; fullResults: boolean };
 }
 
+interface TransactionOptions {
+  /** PostgreSQL only. Once commit starts, a lost response leaves the outcome unknown. */
+  onPgPhase?: (phase: "connect" | "statements" | "commit") => void;
+}
+
 interface SqlClient {
   <T = Row[]>(strings: TemplateStringsArray, ...values: unknown[]): LazyQuery<T>;
   query<T = Row[]>(text: string, params?: unknown[], opts?: { fullResults?: boolean }): LazyQuery<T>;
   transaction<T = Row[]>(
-    input: LazyQuery<any>[] | ((tx: SqlClient) => LazyQuery<any>[] | void)
+    input: LazyQuery<any>[] | ((tx: SqlClient) => LazyQuery<any>[] | void),
+    options?: TransactionOptions,
   ): Promise<T[]>;
 }
 
@@ -205,7 +211,7 @@ function warnIfWorkerWithoutHyperdrive(url: string) {
 }
 
 /** Runs `fn` against a connection, choosing pooling appropriate to the runtime. */
-async function withPgClient<T>(fn: (c: PoolClient | any) => Promise<T>): Promise<T> {
+async function withPgClient<T>(fn: (c: PoolClient | any) => Promise<T>, retryConnectionErrors = true): Promise<T> {
   if (onWorkers) {
     const { default: pg } = await import("pg");
     const rawUrl = getDatabaseUrl();
@@ -228,7 +234,7 @@ async function withPgClient<T>(fn: (c: PoolClient | any) => Promise<T>): Promise
   // this allows up to two retries (three attempts total) with a short
   // backoff rather than surfacing a 500 for what is really a transient
   // connectivity hiccup — this path is Node-only; Workers never reach it.
-  const maxAttempts = 3;
+  const maxAttempts = retryConnectionErrors ? 3 : 1;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const pool = await getPool();
     try {
@@ -289,14 +295,19 @@ function makePgSql(): SqlClient {
 
   // A real BEGIN/COMMIT on one connection. Both existing shapes are supported:
   // an array of descriptors, or a callback handed a `tx` that records them.
-  sqlFn.transaction = async (input: any) => {
+  sqlFn.transaction = async (input: any, options?: TransactionOptions) => {
     const descriptors: LazyQuery<any>[] = [];
     const collected: LazyQuery<any>[] =
       typeof input === "function"
         ? ((input(collectingSql(descriptors)) as LazyQuery<any>[] | void) ?? descriptors)
         : input;
 
+    // One observed call describes exactly one attempt. The caller decides
+    // whether a retry is safe, including after a disconnect during COMMIT.
+    const onPgPhase = options?.onPgPhase;
+    onPgPhase?.("connect");
     return withPgClient(async (client) => {
+      onPgPhase?.("statements");
       await client.query("BEGIN");
       try {
         const out: any[] = [];
@@ -304,13 +315,14 @@ function makePgSql(): SqlClient {
           const q = d.__sql;
           out.push(shape(await client.query(q.text, q.params), q.fullResults));
         }
+        onPgPhase?.("commit");
         await client.query("COMMIT");
         return out;
       } catch (e) {
         await client.query("ROLLBACK").catch(() => {});
         throw e;
       }
-    });
+    }, !onPgPhase);
   };
 
   return sqlFn as SqlClient;

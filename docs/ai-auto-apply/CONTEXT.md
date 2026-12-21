@@ -1,4 +1,14 @@
+## Claim interruptions before commit (21 December 2026)
+
+The Lab claim transaction distinguishes a database connection failure, a failure during the SQL statements and loss of the commit response. A confirmed connection interruption before commit can be retried once on a fresh connection. A pre-commit failure still reaching the worker can use the short retry schedule. A lost commit response, missing phase information or failure after a lease remains subject to the full lease wait. The driver does not replay a claim on its own. No claim parameters or applicant details are logged.
+
 ## Answer priority on Lab 1 (21 December 2026)
+
+The scoped listener can close an expired answer lease or an overdue pickup as failed. It checks the same application list, profile, PC and original answer request before doing so. An expired lease never authorizes a repeat attempt. An initial staff reset can use either normal pickup or an explicit PC with a matching staff reset event.
+
+An approved submission record for Location or Location (City) must match the candidate’s current location, personal approval and recording revision. A stale, hidden, dismissed, conflicting or unrecognized entry stays open. A menu still requires a matching option. This check does not extract a city from a street address.
+
+An explicitly limited answer-only follow-up can also retry one missed contact field from an initial staff reset. It must be the only reported question, already approved before that attempt and resolved now. Name, personal phone and city are the only eligible labels. A retry cannot trigger another contact repair. Later profile edits, answers saved on a different job, other questions and general polling cannot start this path.
 
 The AI Apply Queue shows “Priority · Answers approved” while an answer restart waits for a free slot. A scheduled pickup still displays its working-hours restriction. Both badges use the same original-run match as the claim service. Changing a request or answer destination replaces its link on the next queue update.
 
@@ -29,6 +39,8 @@ For a worker report of up to 50 pending questions, the background Answer Matcher
 The local PostgreSQL worker-delivery fixture in `atsPreparationOnly.localDb.test.ts` checks separately approved First Name, Location (City), sponsorship, and matching and conflicting skill answers. With `AI_APPLY_WORKER_TEST_ROOT` pointing to a compiled local worker, it also runs that worker’s facts parser against the leased response.
 
 ## AI Apply Queue actions (21 December 2026)
+
+**Questions to answer** links only outstanding prompts. **Questions reported in this attempt** shows the remaining original labels as read-only text, including when every prompt is resolved. The queue previews the first reported label if nothing remains pending. An unavailable assignment check does not expose labels in the current answer panel. The labels do not confirm that the worker entered any values.
 
 Run status shows the specific blocker and its next action. For current questions, a single batched read checks the latest worker request, candidate and AE assignment. Managers can answer across assignments. The queue displays the pending count and first question. **Answer questions** opens Profile Overview on that ticket, with the first pending question selected. The editor checks access again before saving. The original worker report remains available in history.
 

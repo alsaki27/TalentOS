@@ -608,7 +608,7 @@ const caseReleaseProof = `EXISTS(
       AND cap.source='synthetic_sandbox' AND cap.status='approved' AND cap.reviewed_by<>cap.submitted_by
       AND cap.origin=t.origin AND cap.route_prefix=t.route_prefix AND cap.step_form_fingerprints=b.step_form_fingerprints)`;
 
-export type ClaimPhase = "claim_preflight" | "claim_transaction" | "claim_rolled_back" | "answer_recovery" | "lease_response";
+export type ClaimPhase = "claim_preflight" | "claim_transaction" | "claim_connect" | "claim_statements" | "claim_commit" | "claim_rolled_back" | "answer_recovery" | "lease_response";
 export async function claimBrowserQueueJob(request: Request, input: unknown, recoverAnswers?: () => Promise<boolean>,
   onPhase?: (phase: ClaimPhase) => void) {
   onPhase?.("claim_preflight");
@@ -665,6 +665,15 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   // Lock the worker in a separate statement. At READ COMMITTED, the following
   // claim statement then receives a fresh snapshot after any competing claim
   // finishes, so both the lease count and candidate exclusion are current.
+  const answersOnly = answerResumeOnly(request);
+  // Expired leases and timed-out pickups deliberately have no eligible row.
+  // Verify their original answer restart independently, but leave e null so
+  // the terminal result below is recorded without issuing another lease.
+  const answerCandidate = answersOnly ? `(e.id IS NOT NULL OR (
+    p."profileVersion" IS NOT NULL AND (q.profile_version IS NULL OR q.profile_version=p."profileVersion")
+    AND ((q.status='leased' AND q.lease_expires_at<=now())
+      OR (q.status='queued' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes'))))`
+    : "e.id IS NOT NULL";
   const claimStatement = (checkAnswers: boolean) =>
     `WITH worker AS MATERIALIZED (
        SELECT id, ${labCapacity} AS max_ai_apply_concurrent_jobs,
@@ -702,10 +711,10 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          q.parked_resume_pending AS resumed_from_park FROM browser_worker_queue_jobs q
        JOIN worker w ON w.id = q.worker_id JOIN jobs j ON j.id=q.job_id LEFT JOIN reported_profiles p ON p."candidateId" = q.candidate_id
        LEFT JOIN eligible e ON e.id = q.id
-       ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs answered ON e.id IS NOT NULL AND ${answerResumeJoin}` : ""}
+       ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs answered ON ${answerCandidate} AND ${answerResumeJoin}` : ""}
        WHERE p.busy IS NOT TRUE AND (q.queue_lane IS DISTINCT FROM 'ai_apply' OR ${labProfileEnabled("w","q.candidate_id")})
           ${ticketFilter}
-          ${answerResumeOnly(request) ? (aiQueue ? "AND answered.id IS NOT NULL" : "AND FALSE") : ""}
+          ${answersOnly ? (aiQueue ? "AND answered.id IS NOT NULL" : "AND FALSE") : ""}
           AND ((q.queue_lane='ai_apply'
               AND ${aiLeaseCapacitySql("q.candidate_id")})
             OR (q.queue_lane IS DISTINCT FROM 'ai_apply' AND NOT EXISTS (
@@ -769,15 +778,23 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   type PickResult = { authorized: boolean; deferred: boolean; job: ClaimWithResumeNaming | null };
   const pick = async (checkAnswers: boolean, retryRollback = true): Promise<PickResult | undefined> => {
     onPhase?.("claim_transaction");
+    // Only the native PostgreSQL adapter can prove a failure happened before
+    // COMMIT. Other adapters and any missing signal stay on the unknown path.
+    let beforeCommit = false;
     const transaction = await connection.transaction([
       connection.query(`UPDATE browser_worker_queue_workers SET
           max_ai_apply_concurrent_jobs=COALESCE($2::integer,max_ai_apply_concurrent_jobs),last_seen_at=now()
         WHERE credential_hash=$1 AND revoked_at IS NULL RETURNING id`, [credential, maxConcurrentJobs]),
       connection.query<PickResult[]>(claimStatement(checkAnswers), claimParams),
-    ]).catch((error: unknown) => {
+    ], {onPgPhase(stage) {
+      beforeCommit = stage === "connect" || stage === "statements";
+      onPhase?.(stage === "connect" ? "claim_connect" : stage === "statements" ? "claim_statements" : "claim_commit");
+    }}).catch((error: unknown) => {
       const failure = error as { code?: string; constraint?: string };
-      // PostgreSQL explicitly aborted the whole transaction. A lost response,
-      // disconnect or timeout is ambiguous and must never enter this retry.
+      // Retry a connection failure only before COMMIT. Never replay a lost
+      // commit response or an unclassified transaction after a disconnect.
+      if (beforeCommit && retryRollback &&
+          ["ECONNRESET","ECONNREFUSED","EPIPE","ETIMEDOUT","08006","08001"].includes(failure?.code ?? "")) return "retry" as const;
       if (failure?.code === "40001" || failure?.code === "40P01") {
         onPhase?.("claim_rolled_back");
         if (retryRollback) return "retry" as const;
