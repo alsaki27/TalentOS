@@ -8,6 +8,8 @@ An authenticated availability or check-in request may send `X-TalentOS-Visual-Re
 
 The feature requires `AI_APPLY_VISUAL_RECOVERY_V1`, `AI_APPLY_VISUAL_MODE`, `AI_APPLY_VISUAL_MODEL`, canonical portal permissions and managed playbooks. The server, PC and immutable policy jointly set the lowest mode. The server requires an independently approved synthetic form capture, an exact portal grant including capture permission and capacity of one. Any missing approval keeps recovery off. Revocation and a lower ceiling immediately block new permissions. A changed policy requires a fresh claim.
 
+A leased attempt with a visual grant must retain the same active reviewed playbook and fingerprints for material access. Retiring it, replacing the active version or withdrawing the form capture stops that lease. The original URL and version remain pinned. A completed technical stop can still be reviewed for a separately authorized fresh claim. Disabling recovery alone leaves ordinary approved preparation available. An uncertain action remains held even after the lease ends.
+
 ## Round history
 
 Each operation is an authenticated POST under `/api/browser-worker/v3/jobs/[id]/visual-recovery/`.

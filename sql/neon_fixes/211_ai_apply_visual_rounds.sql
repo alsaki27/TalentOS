@@ -56,6 +56,25 @@ END $$;
 CREATE OR REPLACE FUNCTION ai_apply_route_issue(p_application uuid,p_request uuid DEFAULT NULL)
 RETURNS text LANGUAGE sql STABLE AS $$
   SELECT CASE WHEN ai_visual_uncertain(p_application) THEN 'staff_handoff_changed'
+    -- Revoking recovery alone must not disable ordinary preparation. A changed
+    -- or unreviewed form, however, invalidates the current attempt's material
+    -- access even if both editable records now agree on a new fingerprint.
+    WHEN p_request IS NOT NULL AND EXISTS (
+      SELECT FROM browser_worker_queue_jobs q
+        JOIN ai_apply_visual_grants v ON v.request_id=q.id AND v.attempt=q.attempt
+        JOIN ai_apply_visual_policies p ON p.id=v.policy_id
+      WHERE q.id=p_request AND q.application_id=p_application AND q.status='leased'
+        AND NOT EXISTS (
+          SELECT FROM portal_profiles t
+            JOIN portal_playbook_versions b ON b.profile_id=t.id AND b.version=t.active_playbook_version
+            JOIN portal_step_fingerprint_captures c ON c.id=b.capture_id
+          WHERE t.id=q.portal_profile_id AND t.status='approved' AND t.profile_key=q.portal_profile_key
+            AND b.id=p.playbook_id AND b.id=q.portal_playbook_id AND b.version=q.portal_playbook_version
+            AND b.status='approved' AND b.approved_by<>b.created_by AND c.status='approved'
+            AND c.reviewed_by<>c.submitted_by AND c.origin=t.origin AND c.route_prefix=t.route_prefix
+            AND b.step_form_fingerprints=v.step_fingerprints AND c.step_form_fingerprints=v.step_fingerprints
+        )
+    ) THEN 'staff_handoff_changed'
     ELSE ai_apply_route_identity_issue(p_application,p_request) END
 $$;
 

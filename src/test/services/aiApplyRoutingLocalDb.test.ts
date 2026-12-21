@@ -3733,6 +3733,41 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally { keys.forEach((k,i)=>vi.stubEnv(k,previous[i])); }
   },90000);
 
+  it.each(["changed","retired","replacement","withdrawn","changed together"] as const)("FF22 stops an active portal version on %s without redirecting it",async fault=>{
+    const client=db.client!;
+    const n=["changed","retired","replacement","withdrawn","changed together"].indexOf(fault);
+    await withVisualLease(String(934600+n),"recover",async({requestId,request,post})=>{
+      const original=async()=>(await client.query(`SELECT job_url,portal_playbook_id,portal_playbook_version,
+        portal_profile_id,application_route_id,application_route_version FROM browser_worker_queue_jobs WHERE id=$1`,[requestId])).rows[0];
+      const before=await original();
+      expect(before.portal_playbook_version).toBe(1);
+      const input=visualInput(28510+n);
+      const {reservation}=await post("reserve",input);
+      if(fault==="changed"||fault==="changed together")await client.query("UPDATE portal_playbook_versions SET step_form_fingerprints=$2 WHERE id=$1",[before.portal_playbook_id,["c".repeat(64)]]);
+      if(fault==="withdrawn"||fault==="changed together"){
+        await client.query(`UPDATE portal_step_fingerprint_captures SET
+          status=CASE WHEN $2 THEN 'rejected' ELSE status END,
+          step_form_fingerprints=CASE WHEN $2 THEN step_form_fingerprints ELSE $3 END
+          WHERE id=(SELECT capture_id FROM portal_playbook_versions WHERE id=$1)`,
+          [before.portal_playbook_id,fault==="withdrawn",["c".repeat(64)]]);
+      }
+      if(fault==="retired")await client.query("UPDATE portal_playbook_versions SET status='retired' WHERE id=$1",[before.portal_playbook_id]);
+      if(fault==="replacement"){
+        await client.query(`INSERT INTO portal_playbook_versions(id,profile_id,version,status,behaviors,step_form_fingerprints,
+          capture_id,change_summary,created_by,approved_by,approved_at)
+          SELECT $2,profile_id,2,'approved',behaviors,step_form_fingerprints,capture_id,'reviewed replacement',
+            created_by,approved_by,now() FROM portal_playbook_versions WHERE id=$1`,[before.portal_playbook_id,randomUUID()]);
+        await client.query("UPDATE portal_profiles SET active_playbook_version=2 WHERE id=$1",[before.portal_profile_id]);
+      }
+      await expect(post("authorize",{...input,reservation,action:"reopen"})).rejects.toMatchObject({status:409});
+      const effect=vi.fn(async()=>true);
+      await expect(withQueueLease(request,requestId,effect,"upload")).rejects.toMatchObject({status:409});
+      expect(effect).not.toHaveBeenCalled();
+      expect(await post("outcome",{reservation,...resultInput,outcome:"stale"})).toEqual({recorded:true});
+      expect(await original()).toEqual(before);
+    });
+  });
+
   it("visual rounds serialize reservations, reject replays and quarantine an interrupted authorized change",async()=>{
     await withVisualLease("933300","recover",async({post,request,requestId})=>{
       await expect(post("reserve",{...visualInput(1),image:"personal"})).rejects.toMatchObject({status:400});
