@@ -777,7 +777,7 @@ export async function listApplicationQueue(
   }
   const routeFilter = routeFilters.length ? `AND (${routeFilters.join(" AND ")})` : "";
   const aiApplyFilter = aiEnabled && aiView && queryParams.aiApplyFilters
-    ? aiApplyQueueFilterSql(queryParams.aiApplyFilters, params) : "";
+    ? aiApplyQueueFilterSql(queryParams.aiApplyFilters, params, undefined, handoffView) : "";
   // The selected view determines which event the Activity window measures.
   const fromJoins = `
     FROM applications a

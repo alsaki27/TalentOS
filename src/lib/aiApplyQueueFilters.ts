@@ -15,6 +15,16 @@ export const aiApplyActionOptions = [
   ["taken_over", "Staff took over"],
 ] as const;
 
+export const handoffActionOptions = [
+  ["preparing", "Preparing"], ["recovering", "Recovering"], ["waiting_facts", "Waiting for facts"],
+  ["portal_review", "Portal review"], ["human_challenge", "Human challenge"], ["review_ready", "Review ready"],
+  ["proof_pending", "Proof pending"],
+] as const;
+export type HandoffAction = typeof handoffActionOptions[number][0];
+export function isHandoffAction(value: string): value is HandoffAction {
+  return handoffActionOptions.some(([key]) => key === value);
+}
+
 export const aiApplyBlockerOptions = [
   ["", "All issues"], ["resume", "Résumé or PDF"], ["worker", "Worker or profile"],
   ["access", "Sign-in or verification"], ["route", "Job link or destination"],
@@ -35,7 +45,7 @@ export const aiApplyRouteStatusOptions = [["", "All application routes"], ["veri
 export const aiApplyDestinationPlatformOptions = [["", "All destination platforms"], ["__unknown__", "Destination unknown"],
   ...JOB_PLATFORM_REGISTRY.map((platform) => [platform.key, platform.label] as const)] as const;
 
-const options = { blocker: aiApplyBlockerOptions, method: aiApplyMethodOptions, timeline: aiApplyTimelineOptions, action: aiApplyActionOptions, source: aiApplySourceOptions, platform: aiApplyPlatformOptions,
+const options = { blocker: aiApplyBlockerOptions, method: aiApplyMethodOptions, timeline: aiApplyTimelineOptions, action: [...aiApplyActionOptions, ...handoffActionOptions], source: aiApplySourceOptions, platform: aiApplyPlatformOptions,
   routeStatus: aiApplyRouteStatusOptions, destinationPlatform: aiApplyDestinationPlatformOptions } as const;
 const maximumSearchLength = 200;
 

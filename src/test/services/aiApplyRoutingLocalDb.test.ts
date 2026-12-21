@@ -476,6 +476,13 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         expect(summary).toMatchObject({total:6,handoffViewEnabled:true});
         expect(summary.items.map((i:{id:string})=>i.id)).toEqual(visible.flat().map(i=>i.id));
         for(const item of summary.items) expect(item.ai_apply.handoff.stage).toBeTruthy();
+        const byStage=()=>readApplicationQueue(new NextRequest("http://127.0.0.1/api/application-queue?view=ai_apply_easy&action=portal_review&pageSize=1"));
+        const filtered=await (await byStage()).json();
+        expect(filtered.total).toBe(3);
+        expect(filtered.items).toHaveLength(1);
+        expect(filtered.items[0].ai_apply.handoff.stage).toBe("portal_review");
+        vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",undefined);
+        expect(await (await byStage()).json()).toMatchObject({items:[],total:0});
       }finally{vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",previousView);}
       for (const { name, platform, reason } of fixtures.filter(fixture => fixture.platform)) {
         expect(visible.flat()).toContainEqual(expect.objectContaining({
@@ -2880,6 +2887,28 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }finally{await client.query("ROLLBACK");vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",prev);}
   });
 
+  async function matchesHandoff(ticket:string, action:string, enabled=true){
+    const {aiApplyQueueFilterSql}=await import("@/server/repositories/aiApplyQueueFiltersSql");
+    const filters=parseAiApplyQueueFilters(new URLSearchParams({action}));
+    expect(filters.action).toBe(action);
+    const params:unknown[]=[ticket];
+    const predicate=aiApplyQueueFilterSql(filters,params,undefined,enabled);
+    return (await db.client!.query(`SELECT a.id FROM applications a ${aiApplyStateJoins(false,enabled)}
+      WHERE a.id=$1 ${predicate}`,params)).rowCount===1;
+  }
+  it("handoff view filters distinguish unanswered questions, sign-in and dispatch problems",async()=>{
+    for(const [reason,stage] of [["missing_verified_contact","waiting_facts"],["email_verification_required","human_challenge"],
+      ["human_verification_required","human_challenge"],["portal_permission_required","portal_review"]]){
+      const {ticket}=await resetFixture(reason);
+      expect(await matchesHandoff(ticket,stage),reason).toBe(true);
+      expect(await matchesHandoff(ticket,stage,false)).toBe(false);
+      expect(await matchesHandoff(ticket,"review_ready")).toBe(false);
+      expect(await resetAllAiApplyActivities(actor,null,"ai_apply_attention",parseAiApplyQueueFilters(new URLSearchParams({action:stage}))))
+        .toMatchObject({resetCount:0,skippedCount:0,nextCursor:null});
+      expect((await read(ticket)).details.reason).toBe(reason);
+    }
+  });
+
   async function readHandoff(ticket:string){
     const {currentActivitySql,handoffViewAvailable}=await import("@/server/repositories/aiApplyHandoffView");
     const available=await handoffViewAvailable();
@@ -2898,8 +2927,11 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1","true");
         expect((await readHandoff(ticket)).handoff).toMatchObject({stage:"preparing",owner:"Fixture staff",round:null,questions:0});
         const target=visualInput(941);
+        expect(await matchesHandoff(ticket,"preparing")).toBe(true);
         const {reservation}=await post("reserve",target);
         const pending=(await readHandoff(ticket)).handoff;
+        expect(await matchesHandoff(ticket,"recovering")).toBe(true);
+        expect(await matchesHandoff(ticket,"preparing")).toBe(false);
         expect(pending).toMatchObject({stage:"recovering",round:1,outcome:null,reviewFields:null});
         expect((await getAiApplyRun(requestId))?.ai_apply).toMatchObject({handoff:pending});
         await post("authorize",{...target,reservation,action:"wait"});
@@ -2908,6 +2940,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         await recordBrowserQueueResult(request,requestId,{status:"prepared",reason:"final_review_ready",manualReview:true,
           reviewSnapshot:[{label:"Employer field",displayedValue:"private fixture answer"}]});
         const ready=await readHandoff(ticket);
+        expect(await matchesHandoff(ticket,"review_ready")).toBe(true);
         expect(ready.handoff).toMatchObject({stage:"review_ready",owner:"Fixture staff",reviewFields:1,round:1});
         expect(JSON.stringify(ready)).not.toMatch(/private fixture answer|Employer field|tblq_|observation|target|lease_token/);
       });
@@ -2917,6 +2950,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         lease_expires_at=now()-interval '1 minute',result='{"status":"prepared","reason":"final_review_ready","manualReview":true}',
         result_hash=repeat('d',64) WHERE id=$1`,[old.run]);
       expect((await readHandoff(old.ticket)).handoff).toMatchObject({stage:"expired",reviewFields:null});
+      expect(await matchesHandoff(old.ticket,"review_ready")).toBe(false);
     }finally{vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",prev);}
   });
 
@@ -2935,6 +2969,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
           await changeManualPacket(ticket,staff,action,(await readManualPacket(ticket,staff)).revision);
           const activity=await readHandoff(ticket);
           expect(activity.handoff).toMatchObject({stage,owner:"Fixture staff",round:null});
+          expect(await matchesHandoff(ticket,"proof_pending")).toBe(stage==="proof_pending");
           expect(activity.routingEventId).toBeTruthy();
           expect(await getAiApplyRun(activity.routingEventId)).toMatchObject({current:true,ai_apply:{handoff:activity.handoff}});
           if(prior){
@@ -3923,6 +3958,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
             expect(await readHandoff(ticket)).toMatchObject({requestId:null,routingEventId:null,
               handoff:{caseId:rows[0].id,caseOwner:"Portal Operations",stage:"portal_review"}});
             expect((await read(ticket)).details).toBeNull();
+            expect(await matchesHandoff(ticket,"portal_review")).toBe(true);
           }
         }finally{vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",oldView);}
         expect((await client.query("SELECT id FROM portal_discovery_case_occurrences WHERE case_id=$1",[rows[0].id])).rows).toHaveLength(2);

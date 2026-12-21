@@ -37,10 +37,13 @@ const stage=`CASE
   WHEN meta.reason IN ('missing_required_answers','missing_verified_contact','approved_answers_changed')
     OR meta.questions>0 THEN 'waiting_facts'
   WHEN meta.reason IN ('captcha_required','employer_sign_in_required','employer_consent_required',
-    'account_verification_required','phone_verification_required','verification_required','mfa_required')
+    'account_verification_required','phone_verification_required','verification_required','mfa_required',
+    'human_verification_required','employer_site_verification_required','email_verification_required',
+    'account_creation_required','password_reset_required','captcha_or_mfa_requires_human','account_terms_approval_required',
+    'employer_account_sign_in_required','employer_account_verification_required','linkedin_sign_in_required')
     OR (ai_issue.application_id IS NULL AND ai_job.status='parked') THEN 'human_challenge'
   WHEN portal.id IS NOT NULL OR meta.reason IN ('application_route_identity_review','portal_permission_required',
-    'portal_discovery_needed','portal_playbook_behavior_unsupported','application_route_unverified') THEN 'portal_review'
+    'unsupported_platform','portal_discovery_needed','portal_playbook_behavior_unsupported','application_route_unverified') THEN 'portal_review'
   ELSE 'staff_review' END`;
 
 // Limit every join to one row. A case occurrence belongs to a ticket. A round

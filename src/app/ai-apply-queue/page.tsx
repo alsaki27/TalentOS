@@ -13,7 +13,7 @@ import { aiApplyBlockerOptions, aiApplyMethodOptions } from "@/lib/aiApplyQueueF
 import { SUBMISSION_UUID } from "@/lib/submissionRecords";
 import { aiApplyTicketHref } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, aiApplyRunHref, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
-import { aiApplyActionOptions, aiApplyDestinationPlatformOptions, aiApplyPlatformOptions, aiApplyRouteStatusOptions, aiApplySourceOptions, aiApplyTimelineOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { handoffActionOptions, isHandoffAction, aiApplyActionOptions, aiApplyDestinationPlatformOptions, aiApplyPlatformOptions, aiApplyRouteStatusOptions, aiApplySourceOptions, aiApplyTimelineOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import styles from "./queue.module.css";
 import { Workers } from "./Workers";
 
@@ -39,6 +39,7 @@ interface QueueSnapshot {
   enabled: boolean;
   easyApplyTagsEnabled: boolean;
   applicationRoutesEnabled: boolean;
+  handoffViewEnabled: boolean;
   resetBlocked: keyof typeof resetBlockedMessages | null;
   updatedAt: string;
 }
@@ -123,7 +124,8 @@ function Tickets() {
   const pendingFilters = serializeFilters({ ...selectedFilters, search: searchInput.trim(), worker: workerInput.trim() }) !== serializeFilters(filters);
   const resetBlocked = snapshot?.resetBlocked ? resetBlockedMessages[snapshot.resetBlocked] : null;
   const actionsUnavailable = !hasCurrentData || !!error || !!resetBlocked || pendingFilters || resetting !== null;
-  const resetAllUnavailable = !!requestedApplicationId || view === "ai_apply" || enabled !== true || actionsUnavailable || total === 0;
+  const handoffSelected = isHandoffAction(filters.action);
+  const resetAllUnavailable = handoffSelected || !!requestedApplicationId || view === "ai_apply" || enabled !== true || actionsUnavailable || total === 0;
 
   useEffect(() => {
     const committed = parseAiApplyQueueFilters(new URLSearchParams(filterQuery));
@@ -289,6 +291,7 @@ function Tickets() {
         }
         setFailure(null);
         setSnapshot({ requestKey, label: viewLabel, page, enabled: aiApplyEnabled, easyApplyTagsEnabled,
+          handoffViewEnabled: body.handoffViewEnabled === true,
           applicationRoutesEnabled: body.applicationRoutesEnabled === true,
           resetBlocked: body.aiApplyResetBlockedReason ?? null,
           tickets: aiApplyEnabled ? body.items : [], total: aiApplyEnabled ? body.total : 0, updatedAt: new Date().toISOString() });
@@ -333,7 +336,7 @@ function Tickets() {
           </nav>
           <Link className={styles.textLink} href="/ae-assist">AE assist desk</Link>
           <button type="button" className={styles.control} disabled={resetAllUnavailable}
-            title={resetBlocked ?? (view === "ai_apply" ? "Wait for runs to stop before resetting them" : `Reset matching eligible tickets across all pages of ${viewLabel}`)}
+            title={resetBlocked ?? (handoffSelected ? "Handoff filters are for individual review only" : view === "ai_apply" ? "Wait for runs to stop before resetting them" : `Reset matching eligible tickets across all pages of ${viewLabel}`)}
             onClick={() => void resetAllActivity()}><RotateCcw aria-hidden="true" />{resetting === "all" ? "Resetting…" : "Reset all"}</button>
         </div>
         {resetBlocked && <small className={styles.updated}>{resetBlocked}</small>}
@@ -362,7 +365,8 @@ function Tickets() {
           </label>
           {([
             ["timeline", "Timeline", aiApplyTimelineOptions],
-            ["action", "Action status", aiApplyActionOptions],
+            ["action", "Action status", snapshot?.handoffViewEnabled || handoffSelected
+              ? [...aiApplyActionOptions, ...handoffActionOptions] : aiApplyActionOptions],
             ["blocker", "Issue", aiApplyBlockerOptions],
             ...(snapshot?.easyApplyTagsEnabled || filters.method ? [["method", "Application method", aiApplyMethodOptions]] as const : []),
             ["source", "Job source", aiApplySourceOptions],
@@ -383,7 +387,9 @@ function Tickets() {
       </div>
       {!snapshot && isLoading && <p className={styles.empty} role="status">Loading tickets…</p>}
       {snapshot && tickets.length === 0 && hasCurrentData && !error &&
-        <p className={styles.empty} role="status">{filterQuery ? "No tickets match these filters." : empty}</p>}
+        <p className={styles.empty} role="status">{handoffSelected && !snapshot.handoffViewEnabled
+          ? "This handoff filter is unavailable. Clear filters to see other activity."
+          : filterQuery ? "No tickets match these filters." : empty}</p>}
       {tickets.length > 0 &&
         <div className={styles.scroll}><table className={styles.table} role="table">
           <caption className="sr-only">{snapshot?.label} tickets</caption>

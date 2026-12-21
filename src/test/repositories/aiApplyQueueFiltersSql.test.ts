@@ -1,8 +1,23 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { invalidAiApplyQueueFilters, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { aiApplyQueueFilterSql } from "@/server/repositories/aiApplyQueueFiltersSql";
 
 afterEach(() => vi.unstubAllEnvs());
+
+it.each(["preparing","recovering","waiting_facts","portal_review","human_challenge","review_ready","proof_pending"])(
+  "restricts %s to the authorized handoff view and keeps it out of bulk reset", action=>{
+    const query=new URLSearchParams({action});
+    expect(invalidAiApplyQueueFilters(query)).toBe(false);
+    const filters=parseAiApplyQueueFilters(query);
+    expect(filters.action).toBe(action);
+    for(const cutoff of [undefined,"settings.cutoff"])expect(aiApplyQueueFilterSql(filters,[],cutoff)).toBe(" AND (FALSE)");
+    const params:unknown[]=[];
+    expect(aiApplyQueueFilterSql(filters,params,undefined,true)).toContain(" = $1::text");
+    expect(params).toEqual([action]);
+    query.append("action","running");
+    expect(invalidAiApplyQueueFilters(query)).toBe(true);
+  }
+);
 
 it("combines a ticket, worker, issue and run state without matching an older assignment", () => {
   const filters = parseAiApplyQueueFilters(new URLSearchParams({

@@ -1,4 +1,5 @@
-import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { isHandoffAction, type AiApplyQueueFilters, type HandoffAction } from "@/lib/aiApplyQueueFilters";
+import { handoffStageSql } from "./aiApplyHandoffView";
 import { aiApplyLatestActivityAt, aiApplyNeedsAttention, aiApplyRoutingPending, aiRunReasonSql } from "./aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
 import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
@@ -17,7 +18,7 @@ export const aiApplyJobSourceSql = `CASE
   WHEN ${postingHost} IS NOT NULL THEN 'site'
   ELSE 'other' END`;
 
-const actionSql: Record<Exclude<AiApplyQueueFilters["action"], "">, string> = {
+const actionSql: Record<Exclude<AiApplyQueueFilters["action"], "" | HandoffAction>, string> = {
   pending: `(${aiApplyRoutingPending} OR ai_state.status IN ('pilot_paused','scheduled','queued','leased','submitting','checking_answers'))`,
   routing: aiApplyRoutingPending,
   queued: "ai_state.status='queued'",
@@ -61,7 +62,7 @@ function searchSql(search: string, params: unknown[]) {
 
 // Both listing and Reset All use this predicate. Reset batches reuse their
 // original cutoff so a time window does not drift between pages.
-export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unknown[], asOf = "statement_timestamp()") {
+export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unknown[], asOf = "statement_timestamp()", handoffEnabled = false) {
   const where = [searchSql(filters.search, params)];
   // A newer routing issue supersedes the previous PC and its stop reason.
   if (filters.worker) {
@@ -79,7 +80,11 @@ export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unkn
     const days = filters.timeline === "24h" ? 1 : Number(filters.timeline.slice(0, -1));
     where.push(`${aiApplyLatestActivityAt} >= (${asOf} - $${params.push(days)}::int * interval '24 hours')`);
   }
-  if (filters.action) where.push(actionSql[filters.action]);
+  // Bulk reset and legacy readers never receive this opt-in. A disabled
+  // saved handoff filter must not widen a selection to every ticket.
+  if (isHandoffAction(filters.action)) {
+    where.push(handoffEnabled ? `${handoffStageSql} = $${params.push(filters.action)}::text` : "FALSE");
+  } else if (filters.action) where.push(actionSql[filters.action]);
   if (filters.source) where.push(`(${aiApplyJobSourceSql}) = $${params.push(filters.source)}::text`);
   if (filters.platform) {
     if (filters.platform === "__unknown__") {
