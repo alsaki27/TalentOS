@@ -174,6 +174,7 @@ export interface UpdateApplicationInput {
 
 export interface ListApplicationsQuery {
   includeHandoffView?: boolean;
+  canOpenPortalCase?: boolean;
   applicationId?: string;
   aiApplyFilters?: AiApplyQueueFilters;
   page?: number;
@@ -860,7 +861,7 @@ export async function listApplicationQueue(
 
   const dataSql = `
     SELECT a.id, a.candidate_id, a.app_number, a.status, a.assigned_by, a.assigned_to, a.assigned_by_user_id, a.assigned_to_user_id,
-      ${aiEnabled ? currentActivitySql(handoffView) : "NULL::jsonb"} AS ai_apply,
+      ${aiEnabled ? currentActivitySql(handoffView,"true",queryParams.canOpenPortalCase) : "NULL::jsonb"} AS ai_apply,
       a.assignment_note, a.assignment_due_at, a.priority, a.review_status, a.review_note, a.reviewed_at,
       a.next_action, a.notes, a.applied_at, a.proof_url, a.proof_filename, a.proof_uploaded_at, a.source_type,
       a.ae_stage, ${effectiveStage} AS effective_application_stage, a.ae_stage_updated_at, a.ae_stage_updated_by_user_id, a.ae_stage_updated_by_name,

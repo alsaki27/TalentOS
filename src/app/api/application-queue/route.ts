@@ -68,7 +68,7 @@ export async function GET(req: NextRequest) {
     await refreshAutomationSnapshot();
     const result = await listApplicationQueue({
       ...(process.env.AI_APPLY_HANDOFF_VIEW_V1==="true" && APPLICATION_WORKER_ROLES.includes(context!.profile.role)
-        && {includeHandoffView:true}),
+        && {includeHandoffView:true, canOpenPortalCase:["admin","manager"].includes(context!.profile.role)}),
       ...(applicationId && { applicationId }),
       page,
       pageSize,

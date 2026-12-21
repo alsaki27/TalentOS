@@ -10,7 +10,7 @@ import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
 
 // A notification can outlive its run. Look up that immutable worker request or
 // routing event first, then determine whether the ticket is still at that event.
-export async function getAiApplyRun(runId: string) {
+export async function getAiApplyRun(runId: string, canOpenCase=false) {
   const checkAnswers = await answerChecksEnabled();
   const handoff=await handoffViewAvailable();
   const current=`CASE WHEN matched.worker_run IS NOT NULL THEN latest.worker_run=matched.worker_run AND latest.status<>'routing_blocked'
@@ -31,7 +31,7 @@ export async function getAiApplyRun(runId: string) {
         'listing_platform_source',to_jsonb(j)->>'listing_platform_source','application_platform_id',to_jsonb(j)->>'application_platform_id',
         'application_platform_status',to_jsonb(j)->>'application_platform_status','source',${aiApplyJobSourceSql}
         ${handoff && jobApplicationRoutesEnabled()?`, 'application_routes_enabled',true,'application_route',${jobApplicationRouteProjectionSql("j")}`:""}) AS jobs,
-      ${currentActivitySql(handoff,current)} AS ai_apply,
+      ${currentActivitySql(handoff,current,canOpenCase)} AS ai_apply,
       CASE WHEN latest.status='routing_blocked' OR latest.handoff_reason='staff_reset_waiting_worker'
         THEN latest.routing_event ELSE latest.worker_run END AS "currentRunId",
       ${current} AS current

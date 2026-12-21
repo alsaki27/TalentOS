@@ -34,13 +34,13 @@ export function PlaybookVersionRow({ book }: { book:Profile["playbooks"][number]
 
 async function json(response:Response){try{return await response.json();}catch{return {};}}
 
-export function PortalCoveragePanel({ canEdit, needsYouOnly=false }: { canEdit:boolean; needsYouOnly?:boolean }) {
+export function PortalCoveragePanel({ canEdit, needsYouOnly=false, caseId }: { canEdit:boolean; needsYouOnly?:boolean; caseId?:string }) {
   const [data,setData]=useState<Data|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState<string|null>(null);
   const [profileKey,setProfileKey]=useState(""),[origin,setOrigin]=useState(""),[routePrefix,setRoutePrefix]=useState("/"),[owner,setOwner]=useState("Portal Operations");
   const [drafts,setDrafts]=useState<Record<string,{behaviors:string[];captureId:string;summary:string;accountPolicy?:AccountPolicy}>>({});
   const [captureExport,setCaptureExport]=useState("");
-  const refresh=useCallback(async()=>{const response=await fetch("/api/admin/portal-coverage?offset=0",{cache:"no-store"});const result=await json(response);
-    if(!response.ok)throw new Error(result.error||"Could not load portal coverage.");setData(result as Data);setError("");},[]);
+  const refresh=useCallback(async()=>{const response=await fetch(caseId ? `/api/admin/portal-coverage?caseId=${encodeURIComponent(caseId)}` : "/api/admin/portal-coverage?offset=0",{cache:"no-store"});const result=await json(response);
+    if(!response.ok)throw new Error(result.error||"Could not load portal coverage.");setData(result as Data);setError("");},[caseId]);
   useEffect(()=>{void refresh().catch(cause=>setError(cause instanceof Error?cause.message:"Could not load portal coverage."));},[refresh]);
   async function send(key:string,url:string,method:string,body:unknown){setBusy(key);setError("");setNotice("");try{const response=await fetch(url,{method,headers,body:JSON.stringify(body)});const result=await json(response);
       if(!response.ok)throw new Error(result.error||"Portal coverage update failed.");setNotice("Portal coverage updated.");await refresh();}
@@ -48,15 +48,15 @@ export function PortalCoveragePanel({ canEdit, needsYouOnly=false }: { canEdit:b
   async function loadMore(){if(!data?.pagination?.nextOffset)return;setBusy("load-more");try{const response=await fetch(`/api/admin/portal-coverage?offset=${data.pagination.nextOffset}`,{cache:"no-store"});const result=await json(response);
     if(!response.ok)throw new Error(result.error||"Could not load more portal cases.");setData(current=>current?{...result,profiles:current.profiles,cases:[...current.cases,...result.cases]}:result);}
     catch(cause){setError(cause instanceof Error?cause.message:"Could not load more portal cases.");}finally{setBusy(null);}}
-  const cases=(data?.cases??[]).filter(item=>!needsYouOnly||["open","assigned"].includes(item.status));
+  const cases=(data?.cases??[]).filter(item=>caseId ? item.id===caseId : !needsYouOnly||["open","assigned"].includes(item.status));
   const compatibleWorkers=(data?.workers??[]).filter(worker=>worker.portalPlaybookSupport&&worker.lastSeenAt&&Date.now()-Date.parse(worker.lastSeenAt)<5*60_000);
   return <div>
     {error&&<p className={styles.error} role="alert">{error}</p>}{notice&&<p className={styles.notice} role="status">{notice}</p>}
     {data&&!data.available&&<p className={styles.help} role="status">Portal Coverage is unavailable until migration 190 is installed. No profile or case actions are available.</p>}
-    {(!data||data.available)&&!needsYouOnly&&<p className={styles.help}>Managed portal playbooks: <strong>{!data?.playbooksEnabled?"Off":compatibleWorkers.length?"Ready":"Waiting for a compatible worker"}</strong>.
+    {(!data||data.available)&&!caseId&&!needsYouOnly&&<p className={styles.help}>Managed portal playbooks: <strong>{!data?.playbooksEnabled?"Off":compatibleWorkers.length?"Ready":"Waiting for a compatible worker"}</strong>.
       Server switch {data?.playbooksEnabled?"on":"off"}; {compatibleWorkers.length} compatible worker{compatibleWorkers.length===1?"":"s"} checked in during the last 5 minutes. Existing routing stays in place while off; managed tickets hold if no compatible worker is available.</p>}
     {(!data||data.available)&&<>
-    {!needsYouOnly&&canEdit&&<section className={styles.section} aria-label="Reviewed portal captures">
+    {!caseId&&!needsYouOnly&&canEdit&&<section className={styles.section} aria-label="Reviewed portal captures">
       <div className={styles.heading}><h2>Step fingerprint captures</h2><span>{data?.captures.length??0} captures</span></div>
       <p className={styles.help}>Import a local synthetic sandbox or attended capture export. It contains only an exact origin/scope, worker version, capture ID, and an ordered list of SHA-256 step fingerprints.</p>
       <form className={styles.filters} onSubmit={event=>{event.preventDefault();let capture:unknown;try{capture=JSON.parse(captureExport);}catch{setError("Capture export is not valid JSON.");return;}
@@ -71,7 +71,7 @@ export function PortalCoveragePanel({ canEdit, needsYouOnly=false }: { canEdit:b
           <button className={styles.secondary} disabled={busy!==null} onClick={()=>void send(`reject-capture-${capture.id}`,`/api/admin/portal-coverage/captures/${capture.id}`,"PATCH",{decision:"rejected",reviewNote:"Capture not approved"})}>Reject capture</button></div>}
       </article>)}
     </section>}
-    {!needsYouOnly&&<section className={styles.section} aria-label="Enrolled portal routes">
+    {!caseId&&!needsYouOnly&&<section className={styles.section} aria-label="Enrolled portal routes">
       <div className={styles.heading}><h2>Portal coverage</h2><span>{data?.profiles.length??0} enrolled routes</span></div>
       <p className={styles.help}>Each route is an exact HTTPS origin and path scope. Only the current approved, versioned profile can be returned to a worker.</p>
       {canEdit&&<form className={styles.filters} onSubmit={event=>{event.preventDefault();void send("create-profile","/api/admin/portal-coverage","POST",{profileKey,origin,routePrefix,ownerLabel:owner});}}>
@@ -107,8 +107,9 @@ export function PortalCoveragePanel({ canEdit, needsYouOnly=false }: { canEdit:b
       </article>)}
     </section>}
     <section className={styles.section} aria-label="Portal cases needing review">
-      <div className={styles.heading}><h2>{needsYouOnly?"Portal cases needing you":"Portal discovery cases"}</h2><span>{cases.filter(item=>["open","assigned"].includes(item.status)).length} open</span></div>
-      {!data&&<p role="status">Loading portal cases…</p>}{data&&!cases.length&&<p>No portal cases are waiting.</p>}
+      <div className={styles.heading}><h2>{caseId?"Case details":needsYouOnly?"Portal cases needing you":"Portal discovery cases"}</h2><span>{cases.filter(item=>["open","assigned"].includes(item.status)).length} open</span></div>
+      {!data&&!error&&<p role="status">Loading portal cases…</p>}
+      {data&&!cases.length&&<p>{caseId?"This portal case is unavailable.":"No portal cases are waiting."}</p>}
       {cases.map(item=><article className={styles.ticket} key={item.id}>
         <div className={styles.ticketHead}><div><strong>{item.type.replaceAll("_"," ")}</strong><span>{item.origin}{item.routePrefix} · {item.profileKey??"unmanaged route"}</span></div>
           <span className={styles.status}>{item.status} · owner {item.ownerLabel}{item.assignedTo?` · assigned` : ""}</span></div>
@@ -118,6 +119,9 @@ export function PortalCoveragePanel({ canEdit, needsYouOnly=false }: { canEdit:b
         <p className={styles.help}>Evidence: {Object.entries(item.evidence??{}).map(([key,value])=>`${key}=${value}`).join(" · ")||"fingerprints only"}</p>
         <p className={styles.help}>Affected tickets ({item.occurrenceCount} total; latest {item.occurrences?.length??0} shown): {(item.occurrences??[]).map((occ,index)=><span key={`${occ.queueJobId}-${index}`}>{occ.applicationId?`Application ${occ.applicationId}`:"Application unavailable"}{occ.queueJobId?` · Queue ${occ.queueJobId}`:""}{index+1<item.occurrences.length?"; ":""}</span>)}</p>
         {(item.manualDisposition||item.resolutionNote)&&<p className={styles.help}>Resolution: {item.manualDisposition??"—"}{item.resolutionNote?` · ${item.resolutionNote}`:""}</p>}
+        {caseId&&(item.occurrences??[]).filter(occ=>!occ.queueJobId&&occ.applicationId).map(occ=><p key={occ.applicationId}>
+          <Link href={`/application-queue?applicationId=${encodeURIComponent(occ.applicationId!)}`}>Open application ticket {occ.applicationId}</Link>
+        </p>)}
         {(item.occurrences??[]).filter(occ=>occ.queueJobId&&occ.applicationId).map(occ=><p key={`${occ.queueJobId}-${occ.applicationId}`}>
           <Link href={`/ai-apply-queue?tab=needs-attention&applicationId=${encodeURIComponent(occ.applicationId!)}`}>Open exact ticket for controlled retry</Link>
           <span className={styles.help}> · Queue {occ.queueJobId}</span></p>)}
@@ -132,7 +136,7 @@ export function PortalCoveragePanel({ canEdit, needsYouOnly=false }: { canEdit:b
           <button className={styles.secondary} disabled={busy!==null} onClick={()=>void send(`dismiss-${item.id}`,`/api/admin/portal-coverage/cases/${item.id}`,"PATCH",{action:"dismiss",note:"Reviewed in Portal Coverage"})}>Dismiss</button>
         </div>}
       </article>)}
-      {!needsYouOnly&&data?.pagination?.nextOffset!==null&&data?.pagination?.nextOffset!==undefined&&<button className={styles.secondary} disabled={busy!==null} onClick={()=>void loadMore()}>{busy==="load-more"?"Loading…":"Load more cases"}</button>}
+      {!caseId&&!needsYouOnly&&data?.pagination?.nextOffset!==null&&data?.pagination?.nextOffset!==undefined&&<button className={styles.secondary} disabled={busy!==null} onClick={()=>void loadMore()}>{busy==="load-more"?"Loading…":"Load more cases"}</button>}
     </section>
     </>}
   </div>;

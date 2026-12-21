@@ -14,6 +14,14 @@ import { GET } from "@/app/api/admin/portal-coverage/route";
 
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); });
 
+it("rejects ambiguous case links before querying coverage",async()=>{
+  const id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  for(const suffix of ["caseId=", "caseId=bad", "caseId="+id+"&caseId="+id,"caseId="+id+"&offset=100"]){
+    expect((await GET(new Request("https://talentos.test/api/admin/portal-coverage?"+suffix))).status).toBe(400);
+  }
+  expect(mocks.queryOne).not.toHaveBeenCalled();
+});
+
 it("returns an explicit empty unavailable shape before portal coverage schema exists", async () => {
   mocks.queryOne.mockResolvedValueOnce({ ready: false });
 

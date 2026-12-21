@@ -114,6 +114,10 @@ suite("managed portal profiles and cases (loopback PostgreSQL)",()=>{
         (SELECT count(*)::int FROM portal_discovery_case_occurrences) AS occurrences`);
       expect(counts.rows[0]).toEqual({cases:1,occurrences:2});
     }finally{client.release();}
+    const coverage=await import("@/app/api/admin/portal-coverage/route");
+    const one=async(id:string)=>await (await coverage.GET(new Request("http://localhost/api/admin/portal-coverage?caseId="+id))).json();
+    expect(await one(randomUUID())).toMatchObject({cases:[],pagination:{nextOffset:null}});
+    expect(await one(caseId)).toMatchObject({cases:[{id:caseId,occurrenceCount:2}],pagination:{nextOffset:null}});
     const playbookApi=await import("@/app/api/admin/portal-coverage/profiles/[id]/playbooks/route");
     const draftResponse=await playbookApi.POST(new Request("http://localhost/api/admin/portal-coverage/profiles",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({behaviors:["lever_apply_v1"],changeSummary:"reviewed second version",stepFingerprints:["a".repeat(64)],captureId})}),{params:{id:profileId}});

@@ -68,8 +68,8 @@ const context=`FROM (SELECT 1) seed
       ELSE 0 END AS questions) meta`;
 
 export const handoffStageSql=`(SELECT ${stage} ${context})`;
-const summary=`(SELECT jsonb_build_object(
-    'stage',h.stage,'owner',NULLIF(owner.display_name,''),'caseId',portal.id,
+const summary=(canOpenCase:boolean)=>`(SELECT jsonb_build_object(
+    'stage',h.stage,'owner',NULLIF(owner.display_name,''),'caseId',portal.id,'canOpenCase',${canOpenCase?'portal.id IS NOT NULL':'FALSE'},
     'caseOwner',portal.owner_label,'packetHeld',packet.state IS NOT NULL,
     'reviewUntil',CASE WHEN h.stage='review_ready' THEN ai_job.lease_expires_at END,
     'profileCode',CASE WHEN ${sameRun} AND h.stage IN ('preparing','recovering','review_ready','human_challenge')
@@ -87,7 +87,7 @@ const summary=`(SELECT jsonb_build_object(
     CASE WHEN ai_issue.reason='manual_takeover' THEN ai_issue.requested_by END,a.assigned_to_user_id)
     AND owner.is_active)`;
 
-export function currentActivitySql(enabled:boolean,current="true"){
+export function currentActivitySql(enabled:boolean,current="true",canOpenCase=false){
   if(!enabled)return aiApplyDetails;
-  return `((${aiApplyDetails}) || CASE WHEN (${current}) THEN jsonb_build_object('handoff',${summary}) ELSE '{}'::jsonb END)`;
+  return `((${aiApplyDetails}) || CASE WHEN (${current}) THEN jsonb_build_object('handoff',${summary(canOpenCase)}) ELSE '{}'::jsonb END)`;
 }

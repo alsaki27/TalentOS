@@ -1,3 +1,4 @@
+import { SUBMISSION_UUID } from "@/lib/submissionRecords";
 import { NextResponse } from "next/server";
 import { requireCurrentUser } from "@/lib/auth";
 import { query, queryOne } from "@/server/db/neon";
@@ -53,7 +54,12 @@ export async function GET(request:Request) {
   const { response } = await requireCurrentUser(["admin","manager"]);
   if (response) return response;
   try {
-    const parsedOffset=Number(new URL(request.url).searchParams.get("offset")??0);
+    const search=new URL(request.url).searchParams;
+    const caseId=search.get("caseId");
+    if(caseId!==null && (!SUBMISSION_UUID.test(caseId) || search.getAll("caseId").length!==1 || search.has("offset"))){
+      return NextResponse.json({error:"Use one valid portal case ID without a page offset."},{status:400});
+    }
+    const parsedOffset=Number(search.get("offset")??0);
     const offset=Number.isInteger(parsedOffset)&&parsedOffset>=0&&parsedOffset<=100000?parsedOffset:0;
     const limit=100;
     if (!await portalCoverageSchemaReady()) {
@@ -77,7 +83,9 @@ export async function GET(request:Request) {
           (SELECT count(*)::int FROM portal_discovery_case_occurrences o WHERE o.case_id=c.id) AS "occurrenceCount",
           (SELECT json_agg(json_build_object('applicationId',o.application_id,'queueJobId',o.queue_job_id,'observedAt',o.observed_at)
             ORDER BY o.observed_at DESC) FROM (SELECT * FROM portal_discovery_case_occurrences WHERE case_id=c.id ORDER BY observed_at DESC LIMIT 50) o) AS occurrences
-        FROM portal_discovery_cases c ORDER BY CASE WHEN c.status IN ('open','assigned') THEN 0 ELSE 1 END,c.updated_at DESC LIMIT $1 OFFSET $2`,[limit,offset]),
+        FROM portal_discovery_cases c ${caseId?"WHERE c.id=$3::uuid":""}
+        ORDER BY CASE WHEN c.status IN ('open','assigned') THEN 0 ELSE 1 END,c.updated_at DESC,c.id LIMIT $1 OFFSET $2`,
+        caseId?[limit,offset,caseId]:[limit,offset]),
       query(`SELECT id,capture_key AS "captureId",source,origin,route_prefix AS "routePrefix",worker_version AS "workerVersion",
           step_form_fingerprints AS "stepFingerprints",status,submitted_by AS "submittedBy",reviewed_by AS "reviewedBy",
           review_note AS "reviewNote",created_at AS "createdAt",reviewed_at AS "reviewedAt"

@@ -1,5 +1,6 @@
 "use client";
 
+import { SUBMISSION_UUID } from "@/lib/submissionRecords";
 import { StaffWorkSurface } from "@/components/StaffWorkSurface";
 
 import { ArrowRight, ArrowUpRight, BriefcaseBusiness, ClipboardList, Hand, ListChecks, UserRound } from "lucide-react";
@@ -58,7 +59,9 @@ export function HandoffSummary({ activity, compact = false }: {activity: AiApply
     {!compact && h.profileCode && ["preparing","recovering","review_ready","human_challenge"].includes(stage) &&
       <small className={styles.line}>Profile version ending {h.profileCode}</small>}
     {stage === "portal_review" && h.caseId && <small className={styles.line}>
-      Portal case <code>{h.caseId}</code>{h.caseOwner && h.owner && h.owner !== h.caseOwner && <> · Ticket owner {h.owner}</>}
+      {h.canOpenCase && SUBMISSION_UUID.test(h.caseId)
+        ? <Link className={styles.textLink} href={`/automation/portal-cases/${h.caseId}`}>Open portal case</Link>
+        : <>Portal case <code>{h.caseId}</code></>}{h.caseOwner && h.owner && h.owner !== h.caseOwner && <> · Ticket owner {h.owner}</>}
     </small>}
   </div>;
 }

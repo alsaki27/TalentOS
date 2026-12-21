@@ -2909,10 +2909,10 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }
   });
 
-  async function readHandoff(ticket:string){
+  async function readHandoff(ticket:string,caseLinks=false){
     const {currentActivitySql,handoffViewAvailable}=await import("@/server/repositories/aiApplyHandoffView");
     const available=await handoffViewAvailable();
-    return (await db.client!.query(`SELECT ${currentActivitySql(available)} AS activity FROM applications a
+    return (await db.client!.query(`SELECT ${currentActivitySql(available,"true",caseLinks)} AS activity FROM applications a
       ${aiApplyStateJoins(false,available)} ${aiApplyDetailsJoins} WHERE a.id=$1`,[ticket])).rows[0].activity;
   }
 
@@ -3974,7 +3974,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
           vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1","true");
           for(const ticket of [a.ticket,b.ticket]){
             expect(await readHandoff(ticket)).toMatchObject({requestId:null,routingEventId:null,
-              handoff:{caseId:rows[0].id,caseOwner:"Portal Operations",stage:"portal_review"}});
+              handoff:{caseId:rows[0].id,caseOwner:"Portal Operations",stage:"portal_review",canOpenCase:false}});
+            expect((await readHandoff(ticket,true)).handoff).toMatchObject({caseId:rows[0].id,canOpenCase:true});
             expect((await read(ticket)).details).toBeNull();
             expect(await matchesHandoff(ticket,"portal_review")).toBe(true);
           }

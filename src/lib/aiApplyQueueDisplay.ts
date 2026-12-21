@@ -13,6 +13,7 @@ export interface AiApplyHandoffSummary {
   owner: string | null;
   caseOwner: string | null;
   caseId: string | null;
+  canOpenCase?: boolean;
   round: number | null;
   outcome: string | null;
   questions: number;

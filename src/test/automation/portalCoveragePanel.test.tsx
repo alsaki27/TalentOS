@@ -33,6 +33,11 @@ describe("PortalCoveragePanel account policy", () => {
   it("labels an unknown stored value verbatim instead of hiding it", () => {
     expect(accountPolicyLabel("legacy")).toBe("legacy");
   });
+  it("shows the exact case view without unrelated route or capture forms",()=>{
+    const html=renderToStaticMarkup(createElement(PortalCoveragePanel,{canEdit:true,caseId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}));
+    expect(html).toContain("Loading portal case");
+    expect(html).not.toMatch(/Loading portal routes|Enroll route|Import capture/);
+  });
   it("still renders the panel shell before data loads", () => {
     expect(renderToStaticMarkup(createElement(PortalCoveragePanel, { canEdit: true }))).toContain("Loading portal routes");
   });

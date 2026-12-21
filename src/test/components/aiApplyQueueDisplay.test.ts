@@ -97,6 +97,16 @@ it("shows current handoff evidence for the correct profile, separately from a re
   expect(renderHandoff({...activity,handoff:undefined})).not.toMatch(/Profile version ending|Staff Two|Only the AE/);
 });
 
+it("links only permitted staff to the exact portal case",()=>{
+  const id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const show=(canOpenCase:boolean,caseId:string)=>renderHandoff({...run,reason:"portal_discovery_needed",missingQuestions:[],
+    handoff:{...handoff,caseId,stage:"portal_review",canOpenCase,caseOwner:"Portal Operations"}});
+  expect(show(true,id)).toContain("/automation/portal-cases/"+id);
+  expect(show(false,id)).not.toContain("/automation/portal-cases/");
+  expect(show(true,"../bad")).not.toContain("/automation/portal-cases/");
+  expect(show(false,id)).toContain("Portal Operations");
+});
+
 it("expires a previously ready handoff even when the server snapshot has not refreshed",()=>{
   const activity={...run,reason:"manual_final_review_ready",missingQuestions:[],
     handoff:{...handoff,reviewUntil:"2026-01-01T00:00:00Z"}};
