@@ -1,7 +1,7 @@
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
+import { AiApplyTicketAnswer, visibleDecisionTickets } from "@/components/candidates/AiApplyTicketAnswer";
 import type { AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
 
 const reuseLabel = "Reuse this answer for all candidates";
@@ -162,4 +162,32 @@ it("renders the one-click approved-answer reuse action only for the matching cur
   expect(html).toContain("Reuse approved answer");
   expect(html).toContain("this candidate’s approved facts");
   expect(html).toContain("Approved answer match");
+});
+
+const decision={question:"Preferred shift",primary:true,source:"candidate_attested" as const,expiresAt:"2027-02-14T00:00:00Z",
+  affected:[9100,9101],separate:[9102]};
+it("renders scoped choices, affected tickets and source without sharing or emailing",()=>{
+  const html=renderSharedAnswer({initialDecisions:[decision],initialQuestions:[decision.question],requestedQuestion:decision.question,
+    initialMissingQuestionChoices:[{question:decision.question,choices:["Day","Night"]}]});
+  for(const label of ["Day","Night","A#9100, A#9101","A#9102","Candidate statement","2027-02-14","Draft a question","No message"])
+    expect(html).toContain(label);
+  expect(html).not.toContain(reuseLabel);
+  expect(html).not.toContain("mailto:");
+});
+
+it("shows one copy of a common decision and preserves the original worker index on unrelated questions",()=>{
+  const other={...decision,primary:false};
+  expect(visibleDecisionTickets([
+    {questions:[decision.question],decisions:[decision],questionIndices:[0]},
+    {questions:[decision.question],decisions:[other],questionIndices:[1]},
+    {questions:[decision.question,"Other"],decisions:[other],questionIndices:[3,9]},
+    {questions:[],decisions:[],questionIndices:[]},
+  ]).map(t=>[t.questions,t.questionIndices])).toEqual([[[decision.question],[0]],[["Other"],[9]],[[],[]]]);
+});
+
+it("does not render another candidate's initial answer data even before hydration",()=>{
+  const html=renderSharedAnswer({initialCandidateId:"other",initialDecisions:[{...decision,question:ageQuestion}]});
+  expect(html).not.toContain("9100");
+  expect(html).not.toContain(ageQuestion);
+  expect(html).not.toContain("Save and approve");
 });

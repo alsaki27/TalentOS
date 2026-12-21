@@ -19,6 +19,8 @@ const kindLabels: Record<ApplicationFactValueKind, string> = {
   text: "Text", boolean: "Yes or No", integer: "Whole number", decimal: "Decimal number", date: "Date", option: "Exact option label",
 };
 
+import type { QuestionDecision } from "@/server/services/aiApplyQuestionGroups";
+
 type InitialAnswerData = {
   candidateId: string;
   questions: string[];
@@ -36,6 +38,7 @@ type AiApplyTicketAnswerProps = {
   appNumber: number | null;
   requestedQuestion: string | null;
   initialCandidateId?: string;
+  initialDecisions?: QuestionDecision[];
   initialQuestions?: string[];
   initialQuestionIndices?: number[];
   initialRunId?: string | null;
@@ -91,13 +94,42 @@ export function TicketAnswerFields({ observed, valueType, value, saving, setValu
   </>;
 }
 
+type DecisionTicket = { questions?:string[]; questionIndices?:number[]; decisions?:QuestionDecision[] };
+
+export function visibleDecisionTickets<T extends DecisionTicket>(tickets: T[]): T[] {
+  return tickets.flatMap(ticket=>{
+    const duplicate=ticket.decisions?.filter(d=>!d.primary).map(d=>d.question);
+    if (!duplicate?.length || !ticket.questions?.length) return [ticket];
+    const keep=ticket.questions.flatMap((q,i)=>duplicate.includes(q) ? [] : [i]);
+    if (!keep.length) return [];
+    return [{...ticket,questions:keep.map(i=>ticket.questions![i]),
+      questionIndices:keep.map(i=>ticket.questionIndices?.[i]??i)}];
+  });
+}
+
+const sourceNames={none:"No prior evidence",multiple:"Multiple records to check",profile:"Profile",
+  candidate_attested:"Candidate statement",document:"Document",staff:"Staff entry"};
+const ticketLabels=(numbers:(number|null)[])=>numbers.map(n=>n===null?"Unnumbered ticket":`A#${n}`).join(", ");
+
+function DecisionDetails({decision:d}:{decision:QuestionDecision}) {
+  return <aside aria-label="Decision scope" style={{padding:12,borderInlineStart:"3px solid var(--primary, #729ff3)"}}>
+    <strong>Recheck after approval · {ticketLabels(d.affected)}</strong>
+    {d.separate.length>0 && <div>Needs a separate decision · {ticketLabels(d.separate)}</div>}
+    <div>Previous evidence · {sourceNames[d.source]}{d.expiresAt && ` · Expires ${d.expiresAt.slice(0,10)} UTC`}</div>
+    <small>If evidence is missing, draft a question for review. No message is sent automatically.</small>
+  </aside>;
+}
+
 export function AiApplyTicketAnswer(props: AiApplyTicketAnswerProps) {
-  const sessionKey = [props.candidateId, props.applicationId, props.initialRunId, props.initialCanApplyGlobally].join("/");
+  if (props.initialCandidateId !== undefined && props.initialCandidateId !== props.candidateId)
+    return <p role="alert">The linked ticket belongs to a different candidate.</p>;
+  const sessionKey = [props.candidateId, props.applicationId, props.initialRunId, props.initialCanApplyGlobally,
+    props.initialDecisions?.length ? JSON.stringify([props.initialQuestions,props.initialDecisions]) : ""].join("/");
   return <TicketAnswerPanel key={sessionKey} {...props} />;
 }
 
 function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQuestion,
-  initialCandidateId, initialQuestions, initialQuestionIndices, initialRunId, initialMissingQuestionChoices, initialCanApplyGlobally,
+  initialCandidateId, initialQuestions, initialDecisions, initialQuestionIndices, initialRunId, initialMissingQuestionChoices, initialCanApplyGlobally,
   initialAnswerMatches, initialReusableAnswers, draftPrefill,
 }: AiApplyTicketAnswerProps) {
   const headingId = useId();
@@ -140,6 +172,7 @@ function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQue
   const appliedDraftId = useRef<string | null>(null);
   const [editingDraft, setEditingDraft] = useState<AiApplyAnswerDraftPrefill | null>(null);
   const endpoint = `/api/applications/${encodeURIComponent(applicationId)}/ai-apply-answer`;
+  const decision = runId===initialRunId ? initialDecisions?.find(d=>d.question===question) : undefined;
   const observed = portalOptions.find((item) => item.question === question);
   // Derive the suggestion only while the field is untouched. Clearing a field is an edit too.
   const edited = editor?.question === question && editor.runId === runId ? editor : null;
@@ -199,7 +232,7 @@ function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQue
         setRunId(typeof body.runId === "string" ? body.runId : null);
         setAnswerMatches(Array.isArray(body.answerMatches) ? body.answerMatches : []);
         setReusableAnswers(body.candidateId === candidateId && Array.isArray(body.reusableAnswers) ? body.reusableAnswers : []);
-        setCanApplyGlobally(body.canApplyGlobally === true);
+        setCanApplyGlobally(body.canApplyGlobally === true && !body.candidateOnly);
         const selected = selectPendingTicketQuestion(pending,requestedQuestion);
         setQuestion(selected);
         setReuseGlobally(false);
@@ -257,12 +290,12 @@ function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQue
     }
     sending.current = true; setSaving(true); setError(""); setNotice("");
     try {
-      const applyGlobally = canApplyGlobally && reuseGlobally;
+      const applyGlobally = canApplyGlobally && !decision && reuseGlobally;
       const requestBody = aiApplyTicketAnswerRequest({ question, valueType: observed ? "option" : valueType, answer,
         ...(observed && runId ? { runId } : {}), applyGlobally }, !!observed);
       const reviewed = editingDraft?.question === question
         ? { ...requestBody, runId, answerDraftId: editingDraft.id }
-        : shared ? { ...requestBody, runId } : requestBody;
+        : shared || decision ? { ...requestBody, runId } : requestBody;
       const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(reviewed) });
       const body = await res.json();
@@ -328,7 +361,8 @@ function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQue
     {notice && <p role="status">{notice}</p>}
     {!loading && !error && questions.length === 0 && !notice && <p>No answers are pending for this ticket.</p>}
     {!loading && questions.length > 0 && <form onSubmit={save} style={{ display: "grid", gap: 10, maxWidth: 650 }}>
-      <p className="muted">By default, answers are saved for this candidate’s future applications.</p>
+      {decision ? <DecisionDetails decision={decision}/> :
+        <p className="muted">By default, answers are saved for this candidate’s future applications.</p>}
       <label>Pending question
         <select className="input" aria-label="Pending question" value={question} required disabled={saving} onChange={e => {
           setQuestion(e.target.value); setEditor(null); setReuseGlobally(false);
@@ -360,7 +394,7 @@ function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQue
             setEditor({ question, runId, valueType: next, value: "" }); setReuseGlobally(false);
           }} />
         {observed && !runId && <p className="muted">Refresh the questions to locate the current AI Apply run.</p>}
-        {canApplyGlobally && <div style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
+        {canApplyGlobally && !decision && <div style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
           <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
             <input type="checkbox" aria-label="Reuse this answer for all candidates" checked={reuseGlobally}
               aria-describedby={reuseHelpId} disabled={saving} onChange={e => setReuseGlobally(e.target.checked)} />

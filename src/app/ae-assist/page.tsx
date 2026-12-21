@@ -5,7 +5,8 @@ import { StaffWorkSurface } from "@/components/StaffWorkSurface";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./page.module.css";
-import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer";
+import type { QuestionDecision } from "@/server/services/aiApplyQuestionGroups";
+import { AiApplyTicketAnswer, visibleDecisionTickets } from "@/components/candidates/AiApplyTicketAnswer";
 import { PreviousPortalQuestions } from "@/components/candidates/PreviousPortalQuestions";
 import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import type { AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
@@ -36,6 +37,7 @@ type AnswerTicket = {
   listing_platform_id?: string | null; listing_platform_status?: string | null; listing_platform_source?: string | null;
   application_platform_id?: string | null; application_platform_status?: string | null;
   assigned_to_user_id: string | null; assignee_name?: string | null; questions?: string[];
+  decisions?: QuestionDecision[];
   questionIndices?: number[];
   runId?: string; missingQuestionChoices?: ReportedQuestionChoices[];
   answerMatches?: AiApplyAnswerMatchSuggestion[];
@@ -273,6 +275,7 @@ export default function AeAssistPage() {
     } finally { busy.current = false; setPending(null); }
   }
 
+  const answerTickets=visibleDecisionTickets(desk?.answerTickets??[]);
   return <main className={styles.page}>
     <header className={styles.header}>
       <div><p className={styles.eyebrow}>AI Apply Queue</p><h1>AE assist desk</h1>
@@ -338,23 +341,23 @@ export default function AeAssistPage() {
       })}
     </section>
     <section className={styles.section} aria-label="Answer-needed tickets">
-      <div className={styles.heading}><h2>Answer needed</h2><span>{desk?.answerTickets.length ?? 0} open</span></div>
-      <p className={styles.help}>The worker paused for a verified answer. Check the candidate’s information before approving. Claim any unassigned ticket first. Only managers and admins can share answers across candidates.</p>
+      <div className={styles.heading}><h2>Answer needed</h2><span>{answerTickets.length} open</span></div>
+      <p className={styles.help}>The worker paused for a verified answer. Check the candidate’s information before approving. Claim any unassigned ticket first. Grouped questions apply to one candidate. Different choices need separate decisions.</p>
       {desk && !desk.answerTickets.length && <p>No candidate answers are waiting.</p>}
-      {desk?.answerTickets.map(ticket => <StaffWorkSurface as="article" className={styles.ticket} key={ticket.application_id}
+      {answerTickets.map(ticket => <StaffWorkSurface as="article" className={styles.ticket} key={ticket.application_id}
           applicationId={ticket.application_id} runId={ticket.runId}>
         <strong>{ticket.candidate_name}</strong>
         <p>{ticket.app_number ? `A#${ticket.app_number} · ` : ""}{ticket.job_title} · {ticket.company_name}</p>
         <JobPlatformBadge job={ticket} compact />
-        {ticket.assigned_to_user_id === null && !desk.canManageAssignments
+        {ticket.assigned_to_user_id === null && !desk?.canManageAssignments
           ? <div className={styles.actions}><button disabled={pending === ticket.application_id}
               onClick={() => void claimAnswerTicket(ticket)}>{pending === ticket.application_id ? "Claiming…" : "Claim to answer"}</button></div>
-          : <AiApplyTicketAnswer candidateId={ticket.candidate_id} applicationId={ticket.application_id}
+          : <AiApplyTicketAnswer initialDecisions={ticket.decisions} candidateId={ticket.candidate_id} applicationId={ticket.application_id}
               appNumber={ticket.app_number} requestedQuestion={null}
               initialCandidateId={ticket.candidate_id} initialQuestions={ticket.questions ?? []}
               initialQuestionIndices={ticket.questionIndices ?? []}
               initialRunId={ticket.runId ?? null} initialMissingQuestionChoices={ticket.missingQuestionChoices ?? []}
-              initialCanApplyGlobally={desk.canManageAssignments} initialAnswerMatches={ticket.answerMatches ?? []}
+              initialCanApplyGlobally={!!desk?.canManageAssignments && !ticket.decisions?.length} initialAnswerMatches={ticket.answerMatches ?? []}
               initialReusableAnswers={ticket.reusableAnswers}
               draftPrefill={draftPrefills[ticket.application_id] ?? null} />}
       </StaffWorkSurface>)}
