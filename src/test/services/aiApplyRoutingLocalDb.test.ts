@@ -141,6 +141,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/208_ai_apply_question_links.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/209_ai_apply_resumed_evidence.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/210_ai_apply_visual_policies.sql","utf8"));
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/211_ai_apply_visual_rounds.sql","utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -2730,7 +2731,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   });
 
   const sharedPrompt="Preferred shift";
-  async function visualFixture(source:string) {
+  async function visualFixture(source:string,hourlyCap=60) {
     const client=db.client!;
     let item!:Awaited<ReturnType<Parameters<Parameters<typeof withGuardedRoutes>[0]>[0]["add"]>>;
     const flags={AI_APPLY_PORTAL_PLAYBOOKS_ENABLED:"true",AI_APPLY_VISUAL_RECOVERY_V1:"true",
@@ -2765,8 +2766,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         WHERE application_id=$1 AND version=1`,[item.ticket]);
       await client.query(`INSERT INTO ai_apply_visual_policies(id,access_id,worker_id,playbook_id,version,mode,handler,
         model_revision,hourly_cap,approved_by,expires_at)
-        SELECT $1,g.id,$2,$3,1,'recover','workday_menu_v1','synthetic-v1',3,$4,now()+interval '5 minutes'
-        FROM ai_apply_portal_grants g WHERE application_id=$5 AND version=2`,[policy,item.pc,book,actor,item.ticket]);
+        SELECT $1,g.id,$2,$3,1,'recover','workday_menu_v1','synthetic-v1',$6,$4,now()+interval '5 minutes'
+        FROM ai_apply_portal_grants g WHERE application_id=$5 AND version=2`,[policy,item.pc,book,actor,item.ticket,hourlyCap]);
       expect(await routeAiApplyTicket(item.ticket,actor,randomUUID(),item.pc)).toMatchObject({status:"queued"});
     };
     const auth={Authorization:"Bearer "+token,"x-talentos-visual-recovery":"1"};
@@ -2833,6 +2834,148 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         });
       } finally { await f.cleanup(); }
     });
+
+  async function withVisualLease(source:string,mode:"shadow"|"inspect"|"recover",run:(h:{
+    ticket:string; requestId:string; grant:string; request:Request; policy:string;
+    post:(op:string,patch:object)=>Promise<Record<string,unknown>>;
+  })=>Promise<void>,hourlyCap=60) {
+    const f=await visualFixture("https://www.linkedin.com/jobs/view/"+source+"/",hourlyCap);
+    try {
+      await withGuardedRoutes(async({add})=>{
+        await f.setup(add);
+        vi.stubEnv("AI_APPLY_VISUAL_MODE",mode);
+        const lease=(await f.claim())!;
+        const grant=lease.visualRecovery!.id;
+        const request=new Request("http://127.0.0.1/",{headers:{...f.auth,"x-browser-worker-lease":lease.leaseToken}});
+        const {handleVisualRound}=await import("@/server/services/visualRounds");
+        const post=(op:string,patch:object)=>handleVisualRound(request,lease.requestId,op,{grant,...patch});
+        await run({post,requestId:lease.requestId,ticket:f.item.ticket,grant,request,policy:f.policy});
+      });
+    } finally { await f.cleanup(); }
+  }
+  const visualInput=(i:number)=>({observation:"o"+i.toString(16).padStart(32,"0"),
+    target:i.toString(16).padStart(64,"a"),generation:3,issue:"menu_stale"});
+  const resultInput={decision:"detached",outcome:"verified",durationMs:100,costMicros:0};
+  async function visualRace<T>(run:(i:number)=>Promise<T>) {
+    const second=new Client({connectionString:url});
+    await second.connect();
+    try {
+      await second.query(`SET search_path=${schema}`);
+      return await Promise.allSettled([db.client!,second].map((c,i)=>connectionContext.run(c,()=>run(i))));
+    } finally { await second.end(); }
+  }
+
+  it("visual rounds serialize reservations, reject replays and quarantine an interrupted authorized change",async()=>{
+    await withVisualLease("933300","recover",async({post,request,requestId})=>{
+      await expect(post("reserve",{...visualInput(1),image:"personal"})).rejects.toMatchObject({status:400});
+      const race=await visualRace(i=>post("reserve",visualInput(i+1)));
+      expect(race.filter(v=>v.status==="fulfilled")).toHaveLength(1);
+      const winner=race.findIndex(v=>v.status==="fulfilled");
+      const body=visualInput(winner+1), reserved=await post("reserve",body);
+      expect(reserved).toMatchObject({round:1});
+      expect(reserved).toMatchObject((race[winner] as PromiseFulfilledResult<Record<string,unknown>>).value);
+      const action={...body,reservation:reserved.reservation,action:"reopen"};
+      for(const delta of [{target:"b".repeat(64)},{generation:4},{action:"submit"},{issue:"content_delayed"}])
+        await expect(post("authorize",{...action,...delta})).rejects.toBeTruthy();
+      const grantRace=await visualRace(()=>post("authorize",action));
+      if (grantRace.every(v=>v.status==="rejected")) throw (grantRace[0] as PromiseRejectedResult).reason;
+      expect(grantRace.filter(v=>v.status==="fulfilled")).toHaveLength(1);
+      await expect(post("authorize",action)).rejects.toMatchObject({status:409});
+      await expect(post("reserve",visualInput(3))).rejects.toMatchObject({status:409});
+      await expect(withQueueLease(request,requestId,async()=>true,"facts")).rejects.toMatchObject({status:409});
+      const result={reservation:reserved.reservation,...resultInput};
+      expect(await post("outcome",result)).toEqual({recorded:true});
+      expect(await post("outcome",result)).toEqual({recorded:true});
+      expect(await withQueueLease(request,requestId,async()=>true,"facts")).toBe(true);
+      await expect(post("reserve",{...body,observation:visualInput(5).observation})).rejects.toMatchObject({status:409});
+      await expect(post("outcome",{...result,outcome:"uncertain"})).rejects.toMatchObject({status:409});
+      await expect(post("outcome",{...result,outcome:"uncertain"})).rejects.toMatchObject({status:409});
+      const rows=await db.client!.query(`SELECT outcome,conflict_at IS NOT NULL AS conflict FROM ai_apply_visual_rounds WHERE request_id=$1`,[requestId]);
+      expect(rows.rows).toEqual([{outcome:"verified",conflict:true}]);
+      await expect(withQueueLease(request,requestId,async()=>true,"facts")).rejects.toMatchObject({status:409});
+    });
+  });
+
+  it("visual rounds count timeouts, deny shadow interactions and accept terminal reporting after pause",async()=>{
+    await withVisualLease("933301","shadow",async({post,policy,requestId})=>{
+      for(let i=10;i<=12;i++) {
+        const body=visualInput(i);
+        const {reservation}=await post("reserve",body);
+        await expect(post("authorize",{...body,reservation,action:"wait"})).rejects.toMatchObject({status:409});
+        await expect(post("outcome",{reservation,...resultInput})).rejects.toMatchObject({status:409});
+        if(i===12)vi.stubEnv("AI_APPLY_VISUAL_RECOVERY_V1","false");
+        expect(await post("outcome",{reservation,...resultInput,decision:"unknown",outcome:"timeout"})).toEqual({recorded:true});
+      }
+      vi.stubEnv("AI_APPLY_VISUAL_RECOVERY_V1","true");
+      await expect(post("reserve",visualInput(13))).rejects.toMatchObject({status:409});
+      expect((await db.client!.query("SELECT count(*)::int n FROM ai_apply_visual_rounds WHERE request_id=$1 AND policy_id=$2",
+        [requestId,policy])).rows[0].n).toBe(3);
+    });
+  });
+  it("visual rounds require a matching live scope and never exceed the ticket action ceiling",async()=>{
+    await withVisualLease("933302","inspect",async({post})=>{
+      for(let i=20;i<=22;i++){
+        const input=visualInput(i);
+        const {reservation}=await post("reserve",input);
+        const base={...input,reservation};
+        await expect(post("authorize",{...base,action:"reopen"})).rejects.toMatchObject({status:409});
+        if(i===22) {
+          await expect(post("authorize",{...base,action:"reread"})).rejects.toMatchObject({status:409});
+          break;
+        }
+        expect(await post("authorize",{...base,action:"reread"})).toMatchObject({authorized:true});
+        await post("outcome",{reservation,...resultInput});
+      }
+    });
+  });
+
+  it("visual rounds API accepts only authenticated codes, expires stale reservations and blocks a revoked policy",async()=>{
+    const client=db.client!;
+    await withVisualLease("933303","recover",async({grant,request,requestId,policy})=>{
+      const {POST}=await import("@/app/api/browser-worker/v3/jobs/[id]/visual-recovery/[operation]/route");
+      const call=(operation:string,payload:object,headers:HeadersInit=request.headers)=>{
+        const opts=new Headers(headers);opts.set("content-type","application/json");
+        return POST(new Request("http://127.0.0.1/round",{headers:opts,method:"POST",body:JSON.stringify({grant,...payload})}),
+          {params:{id:requestId,operation}});
+      };
+      const body=visualInput(61);
+      expect((await call("reserve",body,{})).status).toBe(401);
+      expect((await call("reserve",{...body,label:"test"})).status).toBe(400);
+      expect((await call("click",body)).status).toBe(400);
+      const response=await call("reserve",body);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      const {reservation}=await response.json();
+      await client.query(`UPDATE ai_apply_visual_rounds SET reserved_at=now()-interval '10 seconds',
+        expires_at=now()-interval '4 seconds' WHERE id=$1`,[reservation]);
+      expect((await call("authorize",{...body,reservation,action:"reopen"})).status).toBe(409);
+      expect((await call("reserve",body)).status).toBe(409);
+      const another=visualInput(62);
+      const fresh=await (await call("reserve",another)).json();
+      expect(fresh.round).toBe(2);
+      await client.query("UPDATE ai_apply_visual_policies SET revoked_by=$2,revoked_at=now() WHERE id=$1",[policy,actor]);
+      expect((await call("authorize",{...another,reservation:fresh.reservation,action:"reopen"})).status).toBe(409);
+      const outcome={...resultInput,reservation:fresh.reservation,decision:"unknown",outcome:"paused"};
+      expect((await call("outcome",outcome)).status).toBe(200);
+      expect((await call("outcome",outcome)).status).toBe(200);
+    });
+  });
+
+  it("visual rounds enforce the shared hourly portal limit across resets",async()=>{
+    const client=db.client!;
+    const count=async()=>Number((await client.query(`SELECT count(*) AS n FROM ai_apply_visual_rounds
+      WHERE portal='workday' AND reserved_at>now()-interval '1 hour'`)).rows[0].n);
+    const before=await count();
+    await withVisualLease("933304","shadow",async({post})=>{
+      const {reservation}=await post("reserve",visualInput(71));
+      await post("outcome",{...resultInput,reservation,decision:"unknown",outcome:"timeout"});
+      await expect(post("reserve",visualInput(72))).rejects.toMatchObject({status:409});
+    },before+1);
+    await withVisualLease("933305","shadow",async({post})=>{
+      await expect(post("reserve",visualInput(73))).rejects.toMatchObject({status:409});
+    },before+1);
+    expect(await count()).toBe(before+1);
+  });
 
   async function stopForShift(f:{ticket:string;pc:string},choices=["Day","Night"]) {
     const queued=await routeAiApplyTicket(f.ticket,actor,"shift:"+f.ticket,f.pc);

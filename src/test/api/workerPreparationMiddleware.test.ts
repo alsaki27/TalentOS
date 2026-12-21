@@ -8,6 +8,17 @@ const check = (path: string, method: string) => middleware(
   new NextRequest("https://talent.skarion.com/api/browser-worker/v3/" + path, { method }),
 );
 
+it.each(["reserve","authorize","outcome"])("admits visual recovery %s only with both credentials and a canonical job POST",async action=>{
+  const keys={authorization:"Bearer tbwq_"+"c".repeat(64),"x-browser-worker-lease":"tblq_"+"b".repeat(64)};
+  const send=(op:string,method="POST",headers:HeadersInit=keys)=>middleware(new NextRequest(
+    "https://talent.skarion.com/api/browser-worker/v3/jobs/"+job+"/visual-recovery/"+op,{method,headers}));
+  expect((await send(action)).headers.get("x-middleware-next")).toBe("1");
+  for (const field of Object.keys(keys)) expect((await send(action,"POST",{...keys,[field]:""})).status).toBe(401);
+  expect((await send(action,"GET")).status).toBe(401);
+  expect((await send(action+"/extra")).status).toBe(401);
+  expect((await send("submit")).status).toBe(401);
+});
+
 it.each(machinePaths)("passes only the worker POST for %s to the lease-authenticated handler", async path => {
   const post = await check(path, "POST");
   expect(post.headers.get("x-middleware-next")).toBe("1");

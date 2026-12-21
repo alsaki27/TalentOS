@@ -86,7 +86,7 @@ export async function issueVisualGrant(request:Request,input:unknown,id:string,l
       SELECT q.id,q.attempt,p.id,q.lease_token_hash,q.profile_version,b.step_form_fingerprints,
         CASE WHEN 'shadow' IN ($3,p.mode) THEN 'shadow' WHEN 'inspect' IN ($3,p.mode) THEN 'inspect' ELSE 'recover' END,
         LEAST(p.expires_at,g.expires_at,q.lease_expires_at)
-      ${visualScopeSql} WHERE q.id=$1 AND q.lease_token_hash=$2 AND ${visualLiveSql}
+      ${visualScopeSql} WHERE q.id=$1 AND q.lease_token_hash=$2 AND to_regclass('ai_apply_visual_rounds') IS NOT NULL AND ${visualLiveSql}
       ON CONFLICT DO NOTHING RETURNING *
     ) SELECT ${fields} ${visualScopeSql} JOIN issued v ${visualBindingSql} WHERE q.id=$1`,[id,lease,mode]);
   } catch { return; } // An optional journal can never prevent ordinary preparation.

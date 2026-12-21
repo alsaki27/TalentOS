@@ -1,0 +1,23 @@
+# Visual recovery in a disposable lab
+
+This protocol starts off. Migrations 210 and 211 follow the existing queue, route, playbook and access migrations. Neither creates a policy. The only model revision accepted by this version is `synthetic-v1`. No real PC, portal or provider has been qualified.
+
+## Negotiation
+
+An authenticated availability or check-in request may send `X-TalentOS-Visual-Recovery` with value `1` after a local self-test. Only an affirmative response permits a worker to offer `visualRecoverySupport` version 1 and `visualRecoveryMode` on a claim. An older or incompatible pair proceeds with the usual preparation contract. A grant applies to one worker, profile, request, lease, attempt, access approval, route, handler and approved playbook.
+
+The feature requires `AI_APPLY_VISUAL_RECOVERY_V1`, `AI_APPLY_VISUAL_MODE`, `AI_APPLY_VISUAL_MODEL`, canonical portal permissions and managed playbooks. The server, PC and immutable policy jointly set the lowest mode. The server requires an independently approved synthetic form capture, an exact portal grant including capture permission and capacity of one. Any missing approval keeps recovery off. Revocation and a lower ceiling immediately block new permissions. A changed policy requires a fresh claim.
+
+## Round history
+
+Each operation is an authenticated POST under `/api/browser-worker/v3/jobs/[id]/visual-recovery/`.
+
+- `reserve` records a fresh observation, generation, structural target digest and issue code before observation. The same pending observation returns its original reservation. Do not restart an expired observation.
+- `authorize` rechecks current scope and consumes a reservation once. Shadow authorizes no interaction. Inspect allows a wait, reread or in-form scroll. Recover can also permit a reviewed reopen or dismissal. No action can select a candidate answer or submit a form.
+- `outcome` accepts a coded result and elapsed time, including after pause or policy revocation, for the same registered worker and original lease. This version accepts zero external cost only. An identical replay is harmless. A conflicting report leaves the original outcome intact and requires staff reconciliation.
+
+The pilot serializes accounting through one short PostgreSQL transaction lock. Maximums are three rounds per attempt, six seconds per call, twenty seconds allocated per attempt, one action per target and two per ticket across attempts. Each new reservation also checks the portal hourly cap. No transaction spans browser activity or inference.
+
+An authorized change without an outcome, a conflict or an uncertain result blocks reuse. Migration 211 preserves the previous route check under `ai_apply_route_identity_issue` and adds the hold to `ai_apply_route_issue`, with an additional queue transition guard for older code. Staff must reconcile independently. Avoid dropping the ledger, restoring old route SQL over it or clearing a hold as a rollback. Disable the capability and preserve the evidence.
+
+No screenshot, credential, selector, page text, applicant value or provider response belongs in a round. The only lease reference stored in the grant is the existing hash. No live retention schedule has been authorized.
