@@ -34,7 +34,7 @@ describe.skipIf(!explicitlyLocal)("C2.2 existing handoff safety in isolated Post
         completed_at timestamptz,result jsonb,result_hash text,created_at timestamptz DEFAULT now());
       CREATE UNIQUE INDEX browser_worker_queue_worker_lease ON browser_worker_queue_jobs(worker_id) WHERE status='leased';
       CREATE TABLE browser_worker_submission_attempts(application_id uuid);`);
-    for (const migration of ["165_ae_live_browser_handoff.sql", "170_parked_browser_handoffs.sql", "182_automation_controls.sql"]) {
+    for (const migration of ["165_ae_live_browser_handoff.sql", "170_parked_browser_handoffs.sql", "182_automation_controls.sql", "200_worker_ai_apply_concurrency.sql"]) {
       await client.query(readFileSync(`sql/neon_fixes/${migration}`, "utf8"));
     }
   });
@@ -81,6 +81,37 @@ describe.skipIf(!explicitlyLocal)("C2.2 existing handoff safety in isolated Post
     await client.query("UPDATE automation_controls SET enabled=true WHERE key='ai_apply_pause_all'");
     clearAutomationControlCache();
   }
+
+  it("two AEs on concurrent profiles have one interactive owner per lab worker and a safe retry", async () => {
+    const first = await world("mfa_required");
+    const second = await world("phone_verification_required");
+    // Migration 200 permits parallel leases for distinct candidates.
+    await client.query("UPDATE browser_worker_queue_jobs SET worker_id=$1 WHERE id=$2", [first.worker, second.requestId]);
+    await client.query("UPDATE browser_handoff_tickets SET worker_id=$1 WHERE id=$2", [first.worker, second.ticket]);
+    const gates = [first, second];
+    const results = await Promise.allSettled(gates.map(g => aeHandoffAction(g.ticket, g.ae, false, { action: "claim" })));
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    const i = results.findIndex(r => r.status === "rejected");
+    expect(results[i]).toMatchObject({ status: "rejected", reason: { status: 409 } });
+    const owner = gates[1-i], waiting = gates[i];
+    await expect(aeHandoffAction(owner.ticket, waiting.ae, true, { action: "focus" })).rejects.toMatchObject({ status: 409 });
+    await expect(aeHandoffAction(waiting.ticket, waiting.ae, false, { action: "focus" })).rejects.toMatchObject({ status: 409 });
+    expect((await client.query("SELECT status,ae_user_id FROM browser_handoff_tickets WHERE id=$1",
+      [waiting.ticket])).rows[0]).toEqual({ status: "queued", ae_user_id: null });
+    await aeHandoffAction(owner.ticket, owner.ae, false, { action: "release" });
+    await expect(aeHandoffAction(waiting.ticket, waiting.ae, false, { action: "claim" })).resolves.toMatchObject({ status: "claimed" });
+    expect((await client.query("SELECT count(*)::int AS n FROM browser_handoff_events WHERE ticket_id=$1 AND action='claim'",
+      [waiting.ticket])).rows[0].n).toBe(1);
+  });
+
+  it("different labs can give their own AEs focus without sharing candidate tabs", async () => {
+    const first = await world("sms_verification_required");
+    const second = await world("mfa_required");
+    await Promise.all([focus(first), focus(second)]);
+    await expect(pollBrowserHandoff(first.request, second.ticket)).rejects.toMatchObject({ status: 409 });
+    await expect(workerHandoffAction(second.request, first.ticket, { action: "focused" })).rejects.toMatchObject({ status: 409 });
+    for (const gate of [first,second]) expect((await pollBrowserHandoff(gate.request,gate.ticket)).status).toBe("focused");
+  });
 
   it("Pause all denies new work while the owning AE and bound worker finish an existing live gate", async () => {
     const f = await world("employer_sign_in_required");

@@ -385,7 +385,16 @@ export async function aeHandoffAction(ticketId: string, actor: string, manager: 
        INSERT INTO browser_handoff_events(ticket_id,actor_type,actor_id,action,to_status)
        SELECT id,'ae',$2,$5,status FROM changed RETURNING id
      ) SELECT id,status FROM changed`,
-    [uuid(ticketId, "handoff ticket"), uuid(actor, "AE"), manager, target, action]);
+    [uuid(ticketId, "handoff ticket"), uuid(actor, "AE"), manager, target, action]).catch((error: unknown) => {
+      // The database arbitrates simultaneous claims on different candidate
+      // profiles. The losing ticket is still queued and can be claimed later.
+      const conflict = error as { code?: string; constraint?: string } | null;
+      if (action === "claim" && conflict?.code === "23505" &&
+          conflict.constraint === "browser_handoff_one_interactive_per_worker") {
+        throw new BrowserWorkerQueueError(409, "Another handoff is active on this lab PC. Try again when it finishes.");
+      }
+      throw error;
+    });
   if (!row) throw new BrowserWorkerQueueError(409, action === "resume" && !newResumeEnabled
     ? "New handoffs and parked resumes are disabled or paused. Existing owned live work may finish or park."
     : "Ticket is no longer available to you. Refresh the desk.");
