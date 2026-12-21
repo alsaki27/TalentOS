@@ -442,7 +442,7 @@ function Tickets({ storageKey }: { storageKey: string }) {
             <th scope="col" role="columnheader">Candidate / ticket</th>
             <th scope="col" role="columnheader">Job</th>
             <th scope="col" role="columnheader">Run status</th>
-            <th scope="col" role="columnheader">Worker / last activity</th>
+            <th scope="col" role="columnheader" aria-sort="descending" title="Newest activity first">Worker / last activity <span aria-hidden="true">↓</span></th>
             <th scope="col" role="columnheader"><span className="sr-only">Actions</span></th>
           </tr></thead>
           <tbody role="rowgroup">{tickets.map(ticket => {

@@ -10,12 +10,27 @@ vi.mock("@/server/db/neon", () => ({
 import { query, queryOne } from "@/server/db/neon";
 import { listApplicationQueue } from "@/server/repositories/applicationsRepository";
 import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
+import { aiApplyLatestActivityAt } from "@/server/repositories/aiApplyQueueProjection";
 import { parseQueueSort } from "@/lib/applicationQueueFilters";
 
 describe("application queue query", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (query as unknown as { mockResolvedValue: (value: unknown) => void }).mockResolvedValue([]);
+  });
+
+  it("orders each AI queue by newest activity before pagination, breaking ties with the newest ticket", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+    try {
+      for (const view of ["ai_apply_history", "ai_apply", "ai_apply_attention"] as const) {
+        await listApplicationQueue({ view, page: 2, pageSize: 10 });
+        const sql = vi.mocked(query).mock.calls.at(-1)![0];
+        const order = `ORDER BY (${aiApplyLatestActivityAt}) DESC NULLS LAST, a.app_number DESC NULLS LAST, a.id ASC`;
+        expect(sql).toContain(order);
+        expect(sql.indexOf(order)).toBeLessThan(sql.lastIndexOf("OFFSET"));
+      }
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("separates AI work before counting and paginating, and does not require the new schema while disabled", async () => {
