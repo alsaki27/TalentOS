@@ -1,4 +1,6 @@
-import { labProfileEnabled } from "./labControlSql";
+import { labCapacity, labProfileEnabled } from "./labControlSql";
+import { aiLeaseCapacitySql } from "./browserWorkerQueueService";
+import { TEMPORARY_RESUME_PDF_PROVIDER } from "../storage/approvedResumePdfStorage";
 import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { createHash } from "node:crypto";
 import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
@@ -200,32 +202,11 @@ export async function resetAllAiApplyActivities(actor: string, cursor: string | 
   return { resetCount: resetApplications.length, skippedCount: batch.length - resetApplications.length - failedCount, failedCount, nextCursor, skippedReasons };
 }
 
-// The first statement takes the same ticket lock used when reserving a submission.
-// The second then reads a fresh snapshot, pins the PDF, and either routes the ticket
-// or records a specific explanation for the regular queue, all in the same commit.
-export async function routeAiApplyTicket(applicationId: string, actor: string, key: string, workerId: string | null = null,
-  pendingOnly = false, requireLinkedInSubmission = false, recovery?: AiApplyRecovery, reset?: ResetRouteContext,
-  eventActorType: "ae" | "system" = "ae", atsOrigins?: readonly string[],
-  options: { manualSelection?: boolean; reprint?: boolean } = {}): Promise<RouteResult> {
-  const manualSelection = options.manualSelection === true;
-  if (options.reprint && !manualSelection) {
-    throw new BrowserWorkerQueueError(400, "Reprinting requires an individual staff handoff");
-  }
-  if (manualSelection && (pendingOnly || requireLinkedInSubmission || recovery || reset || eventActorType !== "ae" || atsOrigins)) {
-    throw new BrowserWorkerQueueError(400, "Manual selection is only available for an explicit staff preparation handoff");
-  }
-  checkTicket(applicationId);
-  if (requireLinkedInSubmission && jobApplicationRoutesEnabled()) {
-    throw new BrowserWorkerQueueError(409, "Canonical application routes only prepare an application; an AE must review and submit it");
-  }
-  if (requireLinkedInSubmission && !linkedInBrowserEnabled()) throw new BrowserWorkerQueueError(409, "LinkedIn browser submission is disabled");
-  if (!/^[a-z0-9][a-z0-9._:-]{0,110}$/i.test(key) || !uuid.test(actor) || (workerId !== null && !uuid.test(workerId))) {
-    throw new BrowserWorkerQueueError(400, "Invalid worker or handoff request ID");
-  }
-  await refreshAutomationSnapshot();
-  // Pause stops new routing; nothing is written so resuming picks the ticket up as before.
-  if (await isAiApplyPaused()) return { status: "routing_blocked", requestId: null, reason: "automation_paused" };
-  const connection = sql();
+// Keep the diagnostic path outside all routing mutations, locks and PDF recovery.
+// A preview has no idempotency key or pending handoff actor to consume.
+async function buildRoutingDecision(applicationId: string, request: {actor: string; key: string} | null,
+  workerId: string | null = null, pendingOnly = true, requireLinkedInSubmission = false, recovery?: AiApplyRecovery,
+  reset?: ResetRouteContext, eventActorType: "ae" | "system" = "system", atsOrigins?: readonly string[], manualSelection = false) {
   const routesEnabled = jobApplicationRoutesEnabled();
   const routeJoin = routesEnabled ? `LEFT JOIN LATERAL (SELECT r.* FROM job_application_routes r
     WHERE r.job_id=j.id AND r.posting_key=job_application_posting_key(
@@ -241,7 +222,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         THEN ${employerJobUrlSql("site.policy", routeUrl ?? "NULL::text")} END)` : "NULL::text"
     : employerEnabled ? `(CASE WHEN site.policy->>'kind'='linkedin_easy_apply' THEN ${BROWSER_QUEUE_JOB_URL_SQL}
       ELSE ${employerJobUrlSql("site.policy")} END)` : BROWSER_QUEUE_JOB_URL_SQL;
-  const params: unknown[] = [applicationId, actor, `ai:${manualSelection ? "manual:" : ""}${key}`, workerId, pendingOnly,
+  const params: unknown[] = [applicationId, request?.actor ?? null, request ? `ai:${manualSelection ? "manual:" : ""}${request.key}` : null, workerId, !!request && pendingOnly,
     ...(employerEnabled ? [JSON.stringify(employerSites)] : [])];
   const ticketEnrollment = manualSelection ? "TRUE" : aiApplyEnrollmentSql("a");
   const poolReset = Boolean(reset && !reset.dispatching && workerId === null);
@@ -265,7 +246,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     const run = "$" + params.push(reset.runId), created = "$" + params.push(reset.createdAt);
     selectedReset = resetSelection(run, created);
   }
-  const recordTicketEvents = await isTicketEventRecordingAvailable();
+  const recordTicketEvents = !!request && await isTicketEventRecordingAvailable();
   const isAutomaticRecovery = eventActorType === "system" || Boolean(recovery || reset?.dispatching);
   let recoveryGate = "";
   let grantProfile = "";
@@ -340,7 +321,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
         ${employerEnabled ? `AND (site.policy IS NULL OR
           (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins)) OR
           (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(w.browser_submission_origins)))` : ""}
-      ORDER BY w.id LIMIT 2 FOR SHARE OF w
+      ORDER BY w.id LIMIT 2${request ? ' FOR SHARE OF w' : ''}
     ), existing AS MATERIALIZED (
       SELECT q.* FROM browser_worker_queue_jobs q WHERE q.requested_by=$2 AND q.idempotency_key=$3
     ${poolReset ? `), existing_reset AS MATERIALIZED (
@@ -417,6 +398,113 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     )`;
   // Recovery requires the original bytes unless a manager explicitly selected
   // a new, separately recorded print of this ticket's reviewed P29 version.
+  return { decision, params, recordTicketEvents, isAutomaticRecovery, employerEnabled, employerSites, grantProfile,
+    routesEnabled, poolReset, bulkReset, resetSelection, restoredParameter, routeJoin, siteJoin, url, routeUrl, ticketEnrollment };
+}
+
+// Strip posting paths, query parameters and credentials before returning diagnostics.
+function postingHost(value: string | null) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password ? url.hostname : null;
+  } catch { return null; }
+}
+
+function nextOwner(reason: string | null) {
+  if (!reason || reason === "worker_busy" || reason === "worker_scheduled") return "Lab worker";
+  if (["pilot_not_enrolled","automation_paused"].includes(reason)) return "Automation manager";
+  if (["candidate_profile_not_registered","multiple_candidate_workers","application_route_worker_unavailable",
+      "employer_worker_unavailable","linkedin_submit_worker_unavailable","worker_offline"].includes(reason)) return "Lab operator";
+  if (["application_route_unresolved","application_route_platform_not_qualified","unsupported_platform",
+      "linkedin_browser_submission_unavailable"].includes(reason)) return "Portal review team";
+  return "AE";
+}
+
+export async function explainPreparation(applicationId: string) {
+  checkTicket(applicationId);
+  await refreshAutomationSnapshot();
+  const paused = await isAiApplyPaused();
+  const { decision, params, routeJoin, siteJoin, url, routeUrl, ticketEnrollment, employerEnabled } =
+    await buildRoutingDecision(applicationId, null);
+  const row = await queryOne<{
+    reason: string | null; hold: string | null; source: string | null; destination: string | null;
+    stage: boolean; review: boolean; candidate: boolean; job: boolean; pdf: boolean; reviewer: boolean;
+    enrolled: boolean; policy: boolean; workers: number; availability: string | null; previous: boolean;
+  }>(`${decision()}, capacity AS (
+    SELECT id, last_seen_at, next_claim_at, ${labCapacity} AS max_ai_apply_concurrent_jobs
+    FROM browser_worker_queue_workers WHERE id IN (SELECT id FROM candidate_workers)
+  )
+  SELECT d.reason, COALESCE(NULLIF(btrim(j.source_url),''),j.apply_url) AS source,
+    ${routeUrl ?? "COALESCE(NULLIF(btrim(j.apply_url),''),j.source_url)"} AS destination,
+    (COALESCE(a.application_stage,a.ae_stage)='ready_for_application'
+      AND a.status IN ('ready_for_application','assigned','in_progress','stacked')
+      AND a.applied_at IS NULL AND a.ae_applied_at IS NULL AND a.source_type IS DISTINCT FROM 'custom_interview') IS TRUE AS stage,
+    (a.review_status='approved' OR (a.review_status='not_required' AND a.ae_reviewed_at IS NOT NULL)) IS TRUE AS review,
+    (c.status='active' AND c.pipeline_stage='applying') IS TRUE AS candidate,
+    (j.is_active AND octet_length(btrim(j.company)) BETWEEN 1 AND 160 AND j.company !~ '[[:cntrl:]]') IS TRUE AS job,
+    (${ticketEnrollment}) IS TRUE AS enrolled,
+    (${url} IS NOT NULL ${employerEnabled ? "AND site.policy IS NOT NULL" : "AND FALSE"}) IS TRUE AS policy,
+    EXISTS (SELECT FROM applications a ${snapshot.sourceJoins} WHERE a.id=$1 AND v.status='approved'
+      AND ((x.storage_provider='sharepoint' AND NULLIF(btrim(x.storage_url),'') IS NOT NULL)
+        OR (x.storage_provider IN ('r2','${TEMPORARY_RESUME_PDF_PROVIDER}') AND NULLIF(btrim(x.file_path),'') IS NOT NULL))) AS pdf,
+    EXISTS (SELECT FROM profiles p WHERE p.is_active AND p.user_id=CASE WHEN h.reason='review_handoff_pending'
+      THEN h.requested_by ELSE COALESCE(a.ae_reviewed_by_user_id,a.reviewed_by_user_id,
+        CASE WHEN h.reason<>'reviewer_unavailable' THEN h.requested_by END) END) AS reviewer,
+    CASE WHEN ${aiApplyManualTakeoverSql("a")} THEN (SELECT e.reason FROM browser_worker_queue_routing_events e
+      WHERE e.application_id=a.id AND e.reason IN ('manual_takeover','approved_pdf_restored_hold','staff_reset')
+      ORDER BY e.created_at DESC,e.id DESC LIMIT 1) END AS hold,
+    EXISTS (SELECT FROM browser_worker_queue_jobs q WHERE q.application_id=a.id AND q.queue_lane='ai_apply'
+      AND NOT (q.status='failed' AND q.attempt=0 AND q.started_at IS NULL
+        AND COALESCE(q.result->>'reason','')='worker_pickup_timed_out')) AS previous,
+    (SELECT count(*)::int FROM capacity) AS workers,
+    (SELECT CASE WHEN w.next_claim_at>now() THEN 'worker_scheduled'
+      WHEN w.last_seen_at IS NULL OR w.last_seen_at<=now()-interval '5 minutes' THEN 'worker_offline'
+      WHEN ${pcCompletingAiSubmissionSql} OR NOT (${aiLeaseCapacitySql("a.candidate_id")}) THEN 'worker_busy'
+      END FROM capacity w ORDER BY w.id LIMIT 1) AS availability
+  FROM decision d JOIN applications a ON a.id=d.id
+  LEFT JOIN candidates c ON c.id=a.candidate_id LEFT JOIN jobs j ON j.id=a.job_id
+  LEFT JOIN browser_worker_queue_handoffs h ON h.application_id=a.id ${routeJoin} ${siteJoin}`, params);
+  if (!row) throw new BrowserWorkerQueueError(404, "Application not found");
+  const { reason: gate, hold, previous, source, destination, availability, ...checks } = row;
+  const reason = gate === "submission_already_reserved" ? gate : hold ??
+    (gate === "existing_worker_request" ? gate : paused ? "automation_paused" : gate) ??
+    (previous ? "existing_worker_request" : !checks.reviewer ? "reviewer_unavailable" :
+      !checks.policy ? "unsupported_platform" : !checks.pdf ? "approved_pdf_unavailable" : availability);
+  return { reason, owner: nextOwner(reason), source: postingHost(source), destination: postingHost(destination),
+    checks: { ...checks, paused, availability: checks.workers === 1 ? availability : null } };
+}
+
+// The first statement takes the same ticket lock used when reserving a submission.
+// The second then reads a fresh snapshot, pins the PDF, and either routes the ticket
+// or records a specific explanation for the regular queue, all in the same commit.
+export async function routeAiApplyTicket(applicationId: string, actor: string, key: string, workerId: string | null = null,
+  pendingOnly = false, requireLinkedInSubmission = false, recovery?: AiApplyRecovery, reset?: ResetRouteContext,
+  eventActorType: "ae" | "system" = "ae", atsOrigins?: readonly string[],
+  options: { manualSelection?: boolean; reprint?: boolean } = {}): Promise<RouteResult> {
+  const manualSelection = options.manualSelection === true;
+  if (options.reprint && !manualSelection) {
+    throw new BrowserWorkerQueueError(400, "Reprinting requires an individual staff handoff");
+  }
+  if (manualSelection && (pendingOnly || requireLinkedInSubmission || recovery || reset || eventActorType !== "ae" || atsOrigins)) {
+    throw new BrowserWorkerQueueError(400, "Manual selection is only available for an explicit staff preparation handoff");
+  }
+  checkTicket(applicationId);
+  if (requireLinkedInSubmission && jobApplicationRoutesEnabled()) {
+    throw new BrowserWorkerQueueError(409, "Canonical application routes only prepare an application; an AE must review and submit it");
+  }
+  if (requireLinkedInSubmission && !linkedInBrowserEnabled()) throw new BrowserWorkerQueueError(409, "LinkedIn browser submission is disabled");
+  if (!/^[a-z0-9][a-z0-9._:-]{0,110}$/i.test(key) || !uuid.test(actor) || (workerId !== null && !uuid.test(workerId))) {
+    throw new BrowserWorkerQueueError(400, "Invalid worker or handoff request ID");
+  }
+  await refreshAutomationSnapshot();
+  // Pause stops new routing; nothing is written so resuming picks the ticket up as before.
+  if (await isAiApplyPaused()) return { status: "routing_blocked", requestId: null, reason: "automation_paused" };
+  const connection = sql();
+  const { decision, params, recordTicketEvents, isAutomaticRecovery, employerEnabled, employerSites, grantProfile,
+    routesEnabled, poolReset, bulkReset, resetSelection, restoredParameter } =
+    await buildRoutingDecision(applicationId, { actor, key }, workerId, pendingOnly, requireLinkedInSubmission,
+      recovery, reset, eventActorType, atsOrigins, manualSelection);
   // Use the same eligibility decision before and after rendering. Background
   // polling, batch resets and submission lanes must never initiate a repair.
   let recoveryError: string | undefined;

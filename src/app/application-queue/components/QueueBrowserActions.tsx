@@ -1,5 +1,6 @@
 "use client";
 
+import { PreparationExplanation } from "./PreparationExplanation";
 import { browserQueueJobUrl, manualBrowserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import type { AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 import type { ApplicationRouteProjection } from "@/lib/aiApplyQueueDisplay";
@@ -66,6 +67,9 @@ export function QueueBrowserActions({ item, aiEnabled, workers, onQueued, onReco
     ["approved", "not_required"].includes(item.review_status);
 
   return <>
+    {aiEnabled && (item.effective_application_stage ?? item.ae_stage) === "ready_for_application" &&
+      !item.applied_at && !item.ae_applied_at && !activity?.requestId &&
+      <PreparationExplanation key={item.id} id={item.id} />}
     {(activity || employerHandoff) && <AiApplyDialog activity={activity ?? null} candidateId={item.candidates.id}
       applicationId={item.id} jobId={item.jobs?.id} job={item.jobs} title={item.jobs?.title ?? "Application activity"}
       staffActionsAllowed={(item.effective_application_stage ?? item.ae_stage) === "ready_for_application" && !item.applied_at && !item.ae_applied_at}

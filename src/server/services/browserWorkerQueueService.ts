@@ -249,6 +249,20 @@ export const browserQueueSnapshotSql = { sourceJoins: SOURCE_JOINS, ready: READY
   jobVersionForUrl: aiJobVersionSql,
   resumeVersion: RESUME_VERSION };
 
+// Same lease exclusions in claim and read-only ticket diagnostics. Aliases are internal.
+export function aiLeaseCapacitySql(candidate: "q.candidate_id" | "a.candidate_id") {
+  return `NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs legacy
+                WHERE legacy.worker_id=w.id AND legacy.status='leased' AND legacy.queue_lane IS DISTINCT FROM 'ai_apply'
+                  AND legacy.lease_expires_at>now())
+              AND (SELECT count(*) FROM browser_worker_queue_jobs active_ai
+                WHERE active_ai.worker_id=w.id AND active_ai.status='leased' AND active_ai.queue_lane='ai_apply'
+                  AND active_ai.lease_expires_at>now()) < w.max_ai_apply_concurrent_jobs
+              AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs same_candidate
+                WHERE same_candidate.worker_id=w.id AND same_candidate.candidate_id=${candidate}
+                  AND same_candidate.status='leased' AND same_candidate.queue_lane='ai_apply'
+                  AND same_candidate.lease_expires_at>now())`;
+}
+
 // A verified Review releases the preparation lease's unique index. Keep this PC
 // on the same candidate until its grant resolves or expires. The ticket's own
 // reservation still prevents a retry even after the PC is free for other work.
@@ -630,16 +644,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          AND answered.status='needs_human' AND answered.result->>'reason' IN ('missing_required_answers','missing_verified_contact')` : ""}
        WHERE p.busy IS NOT TRUE AND (q.queue_lane IS DISTINCT FROM 'ai_apply' OR ${labProfileEnabled("w","q.candidate_id")})
           AND ((q.queue_lane='ai_apply'
-              AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs legacy
-                WHERE legacy.worker_id=w.id AND legacy.status='leased' AND legacy.queue_lane IS DISTINCT FROM 'ai_apply'
-                  AND legacy.lease_expires_at>now())
-              AND (SELECT count(*) FROM browser_worker_queue_jobs active_ai
-                WHERE active_ai.worker_id=w.id AND active_ai.status='leased' AND active_ai.queue_lane='ai_apply'
-                  AND active_ai.lease_expires_at>now()) < w.max_ai_apply_concurrent_jobs
-              AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs same_candidate
-                WHERE same_candidate.worker_id=w.id AND same_candidate.candidate_id=q.candidate_id
-                  AND same_candidate.status='leased' AND same_candidate.queue_lane='ai_apply'
-                  AND same_candidate.lease_expires_at>now()))
+              AND ${aiLeaseCapacitySql("q.candidate_id")})
             OR (q.queue_lane IS DISTINCT FROM 'ai_apply' AND NOT EXISTS (
               SELECT 1 FROM browser_worker_queue_jobs leased WHERE leased.worker_id=w.id AND leased.status='leased'
                 AND leased.lease_expires_at>now())))

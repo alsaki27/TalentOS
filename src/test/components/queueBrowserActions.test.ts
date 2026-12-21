@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { PreparationChecks } from "@/app/application-queue/components/PreparationExplanation";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect } from "vitest";
 import { QueueBrowserActions, type BrowserActionTicket } from "@/app/application-queue/components/QueueBrowserActions";
@@ -16,6 +17,25 @@ const render = (changes: Partial<BrowserActionTicket> = {}, aiEnabled = true) =>
     onQueued() {}, onReconciled() {}, onHandoffChange() {} }));
 
 describe("Application Queue browser action", () => {
+  it("renders the blocker, responsible team and supporting checks without a dispatch action", () => {
+    const html = renderToStaticMarkup(createElement(PreparationChecks,{data:{
+      reason:"approved_pdf_unavailable",owner:"AE",source:"www.linkedin.com",destination:"example.org",
+      checks:{pdf:false,stage:true,candidate:true,review:true,reviewer:true,job:true,policy:true,enrolled:true,
+        workers:1,availability:"worker_busy",paused:false},
+    }}));
+    expect(html).toContain("Next owner — AE");
+    expect(html).toContain("Approved PDF storage record — No");
+    expect(html).toContain("example.org");
+    expect(html).toContain("busy");
+    expect(html).not.toContain("<button");
+  });
+
+  it("offers a read-only explanation even when a Ready ticket cannot be dispatched", () => {
+    expect(render({ review_status:"pending" })).toContain("Why isn");
+    expect(render({},false)).not.toContain("Why isn");
+    expect(render({ae_stage:"ready_for_review"})).not.toContain("Why isn");
+  });
+
   it("offers AI preparation for a reviewed enrolled job on an unregistered portal origin", () => {
     const html = render({ jobs:{title:"Engineer",is_active:true,source_url:"https://jobs.unlisted-portal.example/jobs/123",
       application_routes_enabled:true, application_route:{routeKind:"unknown",destinationStatus:"unresolved",routeNeedsReview:true}} });

@@ -42,7 +42,7 @@ import { POST as approveAiApplyAnswer } from "@/app/api/applications/[id]/ai-app
 import { GET as readApplicationQueue } from "@/app/api/application-queue/route";
 import { GET as listNotifications } from "@/app/api/notifications/route";
 import { POST as claimQueueRoute } from "@/app/api/browser-worker/v3/claims/route";
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 type Statement = { text: string; values: unknown[] };
 const connectionContext = new AsyncLocalStorage<Client>();
@@ -140,6 +140,120 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await db.client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",[resume,candidate,app,job,target]);
     await db.client.query("INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'fixture.pdf',now(),now())",[pdf,app,resume,"c".repeat(64)]);
     await db.client.query("INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by) VALUES($1,'Test PC',$2,$3)",[worker,createHash("sha256").update(key).digest("hex"),actor]);
+  });
+
+  it("restricts ticket explanations to staff, honors pause and keeps responses private", async () => {
+    const { GET } = await import("@/app/api/ai-apply-queue/[id]/readiness/route");
+    const readTicket = (id:string) => GET(new Request("http://127.0.0.1/"),{params:{id}});
+    const login = vi.spyOn(auth,"requireCurrentUser").mockResolvedValue({
+      context: null, response: new NextResponse(null,{status:403}),
+    });
+    const controls = await import("@/server/services/automationControls");
+    const paused = vi.spyOn(controls,"isAiApplyPaused").mockResolvedValue(true);
+    try {
+      expect((await readTicket("invalid")).status).toBe(403);
+      expect(login).toHaveBeenCalledWith(auth.APPLICATION_WORKER_ROLES);
+      login.mockResolvedValue({context:{profile:{user_id:actor,role:"manager"}} as NonNullable<Awaited<ReturnType<typeof auth.requireCurrentUser>>["context"]>,response:null});
+      expect((await readTicket("invalid")).status).toBe(400);
+      expect((await readTicket(randomUUID())).status).toBe(404);
+      const result = await readTicket(app);
+      expect(result.headers.get("cache-control")).toContain("no-store");
+      expect(await result.json()).toMatchObject({reason:"automation_paused",owner:"Automation manager",source:"www.linkedin.com"});
+      vi.stubEnv("AI_APPLY_QUEUE_ENABLED","false");
+      expect((await readTicket(app)).status).toBe(404);
+    } finally {
+      vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true");
+      login.mockRestore();
+      paused.mockRestore();
+    }
+  });
+
+  it("explains Ready without dispatch, rendering, repairs or handoff writes", async () => {
+    const client = db.client!;
+    const { explainPreparation } = await import("@/server/services/aiApplyRoutingService");
+    await client.query("BEGIN READ ONLY");
+    try {
+      expect(await explainPreparation(app)).toMatchObject({reason:"ticket_not_ready"});
+    } finally { await client.query("ROLLBACK"); }
+
+    await client.query("BEGIN");
+    try {
+      await client.query("UPDATE applications SET application_stage='ready_for_application',ae_reviewed_at=now(),ae_reviewed_by_user_id=$1 WHERE id=$2",[actor,app]);
+      await client.query(`UPDATE browser_worker_queue_workers SET advertised_candidate_ids=ARRAY[$1::uuid],
+        browser_submission_origins=ARRAY['https://www.linkedin.com'],last_seen_at=now() WHERE id=$2`,[candidate,worker]);
+      expect(await explainPreparation(app)).toMatchObject({reason:null, owner:"Lab worker", checks:{pdf:true,review:true,workers:1}});
+      const cases = [
+        ["applications SET status='applied'","ticket_not_ready"],
+        ["applications SET applied_at=now()","ticket_not_ready"],
+        ["applications SET ae_applied_at=now()","ticket_not_ready"],
+        ["applications SET source_type='custom_interview'","ticket_not_ready"],
+        ["applications SET ae_reviewed_at=null","review_incomplete"],
+        ["applications SET review_status='pending'","review_incomplete"],
+        ["applications SET ae_reviewed_by_user_id=null","reviewer_unavailable"],
+        ["candidates SET status='inactive'","candidate_inactive"],
+        ["candidates SET pipeline_stage='new'","candidate_not_applying"],
+        ["jobs SET is_active=false","posting_closed"],
+        ["jobs SET company=''","posting_company_unverified"],
+        ["jobs SET apply_url=null","posting_url_missing"],
+        ["jobs SET apply_url='https://example.org/new'","unsupported_platform"],
+        ["application_resume_versions SET status='draft'","approved_pdf_unavailable"],
+        ["application_resume_versions SET candidate_id=null","approved_pdf_unavailable"],
+        ["application_resume_exports SET file_path=null","approved_pdf_unavailable"],
+        ["browser_worker_queue_workers SET revoked_at=now()","linkedin_submit_worker_unavailable"],
+        ["browser_worker_queue_workers SET next_claim_at=now()+interval '1 hour'","worker_scheduled"],
+      ];
+      for (const [change,reason] of cases) {
+        await client.query("SAVEPOINT scenario");
+        await client.query("UPDATE "+change);
+        expect((await explainPreparation(app)).reason, change).toBe(reason);
+        await client.query("ROLLBACK TO scenario");
+      }
+      vi.stubEnv("AI_APPLY_ROLLOUT","off");
+      expect((await explainPreparation(app)).reason).toBe("pilot_not_enrolled");
+      vi.stubEnv("AI_APPLY_ROLLOUT","all");
+      vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","true");
+      expect((await explainPreparation(app)).reason).toBe("application_route_unresolved");
+      vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","false");
+      await client.query(`INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
+        VALUES($1,$2,'fixture:manual','manual_takeover')`,[app,actor]);
+      expect(await explainPreparation(app)).toMatchObject({reason:"manual_takeover",owner:"AE"});
+      for (const table of ["browser_worker_queue_jobs","browser_worker_queue_handoffs","browser_worker_submission_attempts"]) {
+        expect((await client.query("SELECT * FROM "+table)).rows).toHaveLength(0);
+      }
+    } finally {
+      await client.query("ROLLBACK");
+      vi.stubEnv("AI_APPLY_ROLLOUT","all");
+      vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","false");
+    }
+  });
+
+  it("shows live capacity and the existing request without revealing another candidate", async () => {
+    const { explainPreparation } = await import("@/server/services/aiApplyRoutingService");
+    const f = await resetFixture("unused",false);
+    const client = db.client!;
+    await client.query("BEGIN");
+    try {
+      await client.query(`UPDATE browser_worker_queue_jobs SET status='leased',attempt=1,profile_version='reset-test',
+        lease_token_hash=repeat('a',64),lease_expires_at=now()+interval '5 minutes' WHERE id=$1`,[f.run]);
+      await client.query("UPDATE applications SET application_stage='ready_for_application',ae_reviewed_at=now(),ae_reviewed_by_user_id=$1 WHERE id=$2",[actor,app]);
+      await client.query("UPDATE browser_worker_queue_workers SET advertised_candidate_ids=array_append(advertised_candidate_ids,$1::uuid),last_seen_at=now() WHERE id=$2",[candidate,f.pc]);
+      const busy = await explainPreparation(app);
+      expect(busy).toMatchObject({reason:"worker_busy",owner:"Lab worker"});
+      for (const id of [f.owner,f.pc,f.ticket,f.workerKey,f.exportId]) expect(JSON.stringify(busy)).not.toContain(id);
+      expect((await explainPreparation(f.ticket)).reason).toBe("existing_worker_request");
+      await client.query("UPDATE browser_worker_queue_workers SET max_ai_apply_concurrent_jobs=2 WHERE id=$1",[f.pc]);
+      expect((await explainPreparation(app)).reason).toBeNull();
+    } finally {
+      await client.query("ROLLBACK");
+      // resetFixture routes in its own committed transaction. Remove only that fixture.
+      await client.query("DELETE FROM applications WHERE id=$1",[f.ticket]);
+      await client.query("DELETE FROM application_resume_exports WHERE id=$1",[f.exportId]);
+      await client.query("DELETE FROM application_resume_versions WHERE id=$1",[f.version]);
+      await client.query("DELETE FROM target_jobs WHERE id=$1",[f.lane]);
+      await client.query("DELETE FROM jobs WHERE id=$1",[f.posting]);
+      await client.query("DELETE FROM candidates WHERE id=$1",[f.owner]);
+      await client.query("DELETE FROM browser_worker_queue_workers WHERE id=$1",[f.pc]);
+    }
   });
 
   it("keeps route, worker-result, and review writes working when event migrations are missing", async () => {
