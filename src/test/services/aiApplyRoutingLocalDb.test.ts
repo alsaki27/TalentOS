@@ -3066,6 +3066,113 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }
   }
 
+  async function reviewedCase(a:CaseLease){
+    const client=db.client!;
+    const version=randomUUID();
+    await client.query(`INSERT INTO portal_playbook_versions(id,profile_id,version,status,behaviors,step_form_fingerprints,
+        capture_id,change_summary,created_by,approved_by,approved_at)
+        SELECT $2,profile_id,2,'approved',behaviors,step_form_fingerprints,capture_id,'reviewed menu repair',
+          created_by,approved_by,now() FROM portal_playbook_versions WHERE id=$1`,[a.book,version]);
+    await client.query("UPDATE portal_profiles SET active_playbook_version=2 WHERE id=$1",[a.profile]);
+    const id=(await client.query(`UPDATE portal_discovery_cases SET linked_playbook_version=2
+      WHERE profile_id=$1 AND evidence->>'reasonCode'='visual_technical_stop' RETURNING id`,[a.profile])).rows[0].id;
+    return {id,version};
+  }
+
+  async function stopCase(a:CaseLease,i:number,reason="unsupported_portal_step"){
+    await (await a.stop(i))();
+    if(reason)await recordBrowserQueueResult(a.request,a.requestId,{status:"needs_human",reason,
+      ...(reason==="missing_required_answers"?{missingQuestions:["Private fixture question"]}:{})});
+  }
+
+  it("visual retry preview lists distinct dispositions and never claims, updates or returns candidate evidence",async()=>{
+    const {previewVisualCase}=await import("@/server/services/visualCasePreview");
+    const client=db.client!;
+    const old=process.env.AI_APPLY_QUESTION_GROUPS_V1;
+    try{
+      vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1","true");
+      await withVisualCases(934200,3,async([a,b,c])=>{
+        await stopCase(a,2110);
+        await stopCase(b,2111,"");
+        await stopCase(c,2112,"missing_required_answers");
+        const {id,version}=await reviewedCase(a);
+        const view=()=>previewVisualCase(id,actor);
+        const summary=await view();
+        expect(summary.items).toHaveLength(3);
+        expect(summary.items).toContainEqual({applicationId:a.ticket,reason:null,version:2,revision:expect.stringMatching(/^[a-f0-9]{64}$/)});
+        expect(summary.items).toContainEqual({applicationId:b.ticket,reason:"active",version:2,revision:null});
+        expect(summary.items).toContainEqual({applicationId:c.ticket,reason:"human_decision",version:2,revision:null});
+        for(const secret of [a.owner,b.owner,c.owner,a.worker,a.policy,a.requestId,"private","fixture","profile_version","credential","https:"])
+          expect(JSON.stringify(summary).toLowerCase()).not.toContain(secret);
+        expect(await view()).toEqual(summary);
+        expect((await client.query("SELECT status FROM browser_worker_queue_jobs WHERE application_id=$1",[a.ticket])).rows)
+          .toEqual([{status:"needs_human"}]);
+        await client.query("UPDATE portal_playbook_versions SET approved_by=created_by WHERE id=$1",[version]);
+        expect((await view()).items.find(r=>r.applicationId===a.ticket)?.reason).toBe("version_unavailable");
+        await client.query("UPDATE portal_playbook_versions SET approved_by=$2 WHERE id=$1",[version,actor]);
+        await client.query("UPDATE browser_worker_queue_workers SET last_seen_at=now()-interval '1 day' WHERE id=$1",[a.worker]);
+        expect((await view()).items.find(r=>r.applicationId===a.ticket)?.reason).toBe("worker_unavailable");
+        await client.query("UPDATE browser_worker_queue_workers SET last_seen_at=now() WHERE id=$1",[a.worker]);
+        await client.query("UPDATE job_application_routes SET route_version=route_version+1 WHERE id=$1",[a.route]);
+        expect((await view()).items.find(r=>r.applicationId===a.ticket)?.reason).toBe("route_changed");
+        await expect(previewVisualCase(id,randomUUID())).rejects.toMatchObject({status:404});
+      });
+    }finally{vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1",old);}
+  });
+
+  it("visual retry preview refuses a worker expiry and closed case, and requires a fresh approval snapshot",async()=>{
+    const {previewVisualCase}=await import("@/server/services/visualCasePreview");
+    const previous=process.env.AI_APPLY_QUESTION_GROUPS_V1;
+    const client=db.client!;
+    try{
+      vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1","true");
+      await withVisualCases(934230,2,async([a,b])=>{
+        await stopCase(a,2141,"worker_lease_expired");await stopCase(b,2142);
+        const {id}=await reviewedCase(a);
+        const view=()=>previewVisualCase(id,actor);
+        const first=await view();
+        expect(first.items.find(r=>r.applicationId===a.ticket)?.reason).toBe("expired");
+        const eligible=first.items.find(r=>r.applicationId===b.ticket)!;
+        expect(eligible.reason).toBeNull();
+        expect((await previewVisualCase(id,actor,first.items[0].applicationId)).items).toEqual([first.items[1]]);
+        await client.query("UPDATE candidates SET name='New fixture name' WHERE id=$1",[b.owner]);
+        expect((await view()).items.find(r=>r.applicationId===b.ticket)?.revision).not.toBe(eligible.revision);
+        await client.query("UPDATE portal_discovery_cases SET status='resolved',resolved_at=now() WHERE id=$1",[id]);
+        expect((await view()).items.find(r=>r.applicationId===b.ticket)?.reason).toBe("case_unavailable");
+      });
+    }finally{vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1",previous);}
+  });
+
+  it("visual retry preview excludes submissions, uncertainty, manual ownership, stale documents and expired access",async()=>{
+    const {previewVisualCase}=await import("@/server/services/visualCasePreview");
+    const client=db.client!;
+    const old=process.env.AI_APPLY_QUESTION_GROUPS_V1;
+    try{
+      vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1","true");
+      await withVisualCases(934210,3,async([a,b,c])=>{
+        await stopCase(a,2120);
+        await stopCase(b,2121);
+        const report=await c.stop(2122);
+        await report("uncertain");
+        const {id}=await reviewedCase(a);
+        const reason=async(ticket:string)=>(await previewVisualCase(id,actor)).items.find(r=>r.applicationId===ticket)?.reason;
+        expect(await reason(c.ticket)).toBe("uncertain");
+        await client.query("UPDATE application_resume_exports SET content_sha256=repeat('c',64) WHERE application_id=$1",[a.ticket]);
+        expect(await reason(a.ticket)).toBe("evidence_changed");
+        await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1 AND revoked_at IS NULL",[b.ticket]);
+        expect(await reason(b.ticket)).toBe("permission_expired");
+        await client.query(`INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
+          VALUES($1,$2,'fixture:hold','manual_takeover')`,[a.ticket,actor]);
+        expect(await reason(a.ticket)).toBe("manual_hold");
+        await client.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,facts_digest,expires_at)
+          VALUES($1,$2,'fixture','fixture',repeat('a',64),now()+interval '1 hour')`,[b.requestId,b.ticket]);
+        expect(await reason(b.ticket)).toBe("submission_hold");
+        vi.stubEnv("AI_APPLY_VISUAL_CASES_V1","false");
+        await expect(previewVisualCase(id,actor)).rejects.toMatchObject({status:404});
+      });
+    }finally{vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1",old);}
+  });
+
   it("visual cases group matching technical failures across tickets and reopen once on recurrence",async()=>{
     await withVisualCases(934101,3,async([a,b,c])=>{
       const client=db.client!;
