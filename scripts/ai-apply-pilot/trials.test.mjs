@@ -2,23 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assessTrial, combinedTrial } from './trials.mjs';
 
-function trial(portal='workday') {
-  const tickets=Array.from({length:50},(_,i)=>({
-    ticket:i+1, candidate:1+i%2, attempt:1,
-    outcome:i%2?'named_blocker':'review', blocker:i%2?'captcha_required':null,
-    independentlyChecked:true, observed:i<10, recovered:true, critical:false,
-    activeSlots:1, pc:1, sequence:i+1
-  }));
-  return {
-    scope:{portal,handler:portal==='workday'?'workday_menu_v1':'greenhouse_school_v1',tenant:'example',
-      playbookVersion:1,version:1,model:'example-v1',pc:1,synthetic:true},
-    shadow:{opportunities:102,labels:102,negative:1,ambiguous:1,correct:98,falsePositives:2,
-      actionable:100,abstentions:2,timeouts:0,unavailable:0,critical:0,conflicts:0,unresolved:0},
-    inspection:{independentlyChecked:true,approved:true,critical:0,verified:true},
-    firstCorrection:{ticket:1,approved:true,verified:true,reversible:true,actions:1},
-    tickets
-  };
-}
+import {trial} from './synthetic-fixtures.mjs';
 test('synthetic samples can exercise every gate but never count as live',()=>{
   const result=assessTrial(trial());
   assert.equal(result.stage,'evidence_review');

@@ -1,18 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { compare, pilotReport } from "./benefit.mjs";
-function study(n=200) {
- const tickets = Array.from({length:2*n},(_,index)=>{
-  const arm=index<n?'baseline':'pilot', pilot=arm==='pilot';
-  return {ticket:index+1,candidate:index+1,arm,attempts:1,visual:pilot,grouped:false,
-   eligible:true,disposition:'assigned',review:pilot||index%2===0,priorTouch:false,
-   aeSeconds:pilot?30:60,addedMs:pilot?100:0,timeouts:0,falsePositives:0,critical:false,
-   audit:'pass',downstreamFailure:false,late:false,pendingHours:0,contact:false,
-   costMicros:{preparation:100,review:10,support:10,upkeep:10,compute:10,lab:10,provider:pilot?10:0}};
- });
- return {experiment:'visual',portal:'workday',tenant:'tenant',version:1,synthetic:true,
-   hours:{baseline:12,pilot:12},tickets};
-}
+import {study} from './synthetic-fixtures.mjs';
 test('report covers costs and uncertainty while separating live qualification',()=>{
  const input=study(),report=compare(input);
  assert.equal(report.baseline.eligible,200);
