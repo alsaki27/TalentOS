@@ -2979,17 +2979,20 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     expect(await count()).toBe(before+1);
   });
 
-  it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT)("visual worker negotiates shadow through v3 without any page or ticket changes",async()=>{
+  it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT).each(["shadow","inspect","recover"] as const)(
+    "visual worker negotiates %s through v3 without any page or ticket changes",async(mode)=>{
     const root=process.env.AI_APPLY_WORKER_TEST_ROOT!;
     const {createDedicatedBrowserWorker}=createRequire(join(root,"package.json"))("./dist/applications/dedicated-browser-worker");
     const {execFileSync}=await import("node:child_process");
     const python=execFileSync("python",["-I","-B","-S","-c","import sys;print(sys.executable)"],{encoding:"utf8"}).trim();
     const {POST:available}=await import("@/app/api/browser-worker/v3/availability/route");
     const {POST:round}=await import("@/app/api/browser-worker/v3/jobs/[id]/visual-recovery/[operation]/route");
-    const f=await visualFixture("https://www.linkedin.com/jobs/view/933306/");
+    const source={shadow:"933306",inspect:"933307",recover:"933308"}[mode];
+    const f=await visualFixture("https://www.linkedin.com/jobs/view/"+source+"/");
     try {
       await withGuardedRoutes(async({add})=>{
         await f.setup(add);
+        vi.stubEnv("AI_APPLY_VISUAL_MODE",mode);
         const calls:string[]=[];
         const bridge:typeof fetch=async(input,init)=>{
           const req=new NextRequest(String(input),init as ConstructorParameters<typeof NextRequest>[1]);
@@ -3006,22 +3009,30 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
           TALENTOS_ATS_PREPARATION_ORIGINS:JSON.stringify(["https://acme.wd5.myworkdayjobs.com"]),
           TALENTOS_ATS_PREPARATION_ONLY:"true",TALENTOS_APPLICATION_ROUTES_ENABLED:"true",TALENTOS_PORTAL_ACCESS_V1:"true",
           TALENTOS_PORTAL_PLAYBOOKS_ENABLED:"true",TALENTOS_AI_APPLY_MAX_CONCURRENT_JOBS:"1"
-        },{fetch:bridge,visualLab:{mode:"shadow",python}});
+        },{fetch:bridge,visualLab:{mode,python}});
         const profiles=[{candidateId:f.item.owner,profileRef:f.item.owner,profileVersion:"synthetic"}];
         expect(await worker.availability(profiles,{timeZone:"UTC",acceptingClaims:true,nextOpenAt:null})).toBe(true);
         const claim=await worker.claim(profiles);
         const session=claim.job.visualRecovery;
-        expect(session?.mode).toBe("shadow");
-        expect(session.authorize).toBeUndefined();
+        expect(session?.mode).toBe(mode);
+        if(mode==="shadow")expect(session.authorize).toBeUndefined();
         const state=async()=> (await db.client!.query(`SELECT q.status,q.result,a.application_stage,
           (SELECT count(*) FROM notifications) AS messages FROM browser_worker_queue_jobs q JOIN applications a
           ON q.application_id=a.id WHERE q.id=$1`,[claim.requestId])).rows;
         const before=await state();
-        const reservation=await session.reserve(visualInput(91));
+        const target=visualInput(Number(source));
+        const reservation=await session.reserve(target);
         expect(reservation?.round).toBe(1);
-        expect(await session.outcome(reservation.reservation,{outcome:"observed",decision:"loading",durationMs:67})).toBe(true);
+        if(mode!=="shadow"){
+          const action=mode==="recover"?"reopen":"wait";
+          expect(await session.authorize(reservation.reservation,target,action)).toBe(true);
+          expect(await session.authorize(reservation.reservation,target,action)).toBe(false);
+        }
+        expect(await session.outcome(reservation.reservation,{
+          outcome:mode==="shadow"?"observed":"no_progress",decision:"loading",durationMs:67
+        })).toBe(true);
         expect(await state()).toEqual(before);
-        expect(calls).toEqual(["availability","claims","reserve","outcome"]);
+        expect(calls).toEqual(["availability","claims","reserve",...(mode==="shadow"?[]:["authorize"]),"outcome"]);
       });
     } finally { await f.cleanup(); }
   });
