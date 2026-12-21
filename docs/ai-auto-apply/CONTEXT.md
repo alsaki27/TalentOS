@@ -2,6 +2,8 @@
 
 A worker that polls within an explicit preparation ticket list checks verified, same-request approvals ahead of ordinary scoped pickups. It never restarts unrelated applications. A manual Review result that the worker has already acknowledged allows an AE to record AE Applied without waiting for the old preparation lease to expire. Live leases and unresolved submission receipts still block the stage change.
 
+Eligible verified answer restarts that have never been leased may refresh their pickup window while the registered candidate or PC is busy. Scoped claim checks and busy answer-only availability renew at most once per five minutes and until 45 minutes after creation. The original 15-minute live window, exact binding and scope remain mandatory. A timed-out row or expired lease cannot be revived by this refresh.
+
 A staff-reviewed personal Phone number from the imported Candidate Details Word paragraphs is eligible when its complete approved digits match the current candidate profile. TalentOS sends an explicit verification flag for that fact only on leased ATS preparation. Original source and revision remain intact. An expired, conflicting or previously failed AE approval stays subject to review.
 
 ## Claim interruptions before commit (21 December 2026)
