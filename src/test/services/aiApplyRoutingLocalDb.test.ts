@@ -3020,6 +3020,66 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally {flags.forEach((k,i)=>vi.stubEnv(k,previous[i]));}
   });
 
+  it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT)("connects the isolated inspection runner to the real handler without external requests",async()=>{
+    const {POST}=await import("@/app/api/browser-worker/v3/portal-profiles/inspect/route");
+    const requireWorker=createRequire(join(process.env.AI_APPLY_WORKER_TEST_ROOT!,"package.json"));
+    const dns=requireWorker("node:dns/promises");
+    const https=requireWorker("node:https");
+    const {Readable}=requireWorker("node:stream");
+    const {EventEmitter}=requireWorker("node:events");
+    const {runInspection}=requireWorker("./scripts/run-portal-inspection.cjs");
+    const flags=["AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","AI_APPLY_PORTAL_INSPECTION_V1","BROWSER_WORKER_QUEUE_ENABLED"];
+    const previous=flags.map(k=>process.env[k]);
+    const client=db.client!;
+    const target="https://isolated.example.org/acme/jobs/ABC-123";
+    const html='<script type="application/ld+json">'+JSON.stringify({"@type":"JobPosting",
+      hiringOrganization:{name:"Acme"},identifier:{value:"ABC-123"}})+'</script>'+
+      '<form><h1>Job application</h1><label>Full Name<input></label><input type="email">'+
+      '<input type="file"><button>Submit application</button></form>';
+    const lookup=vi.spyOn(dns,"lookup").mockResolvedValue([{address:"8.8.8.8",family:4}]);
+    const requests=vi.spyOn(https,"request").mockImplementation((...args:unknown[])=>{
+      const receive=args[2] as (response:unknown)=>void;
+      const req=new EventEmitter();
+      req.end=()=>queueMicrotask(()=>receive(Object.assign(Readable.from([Buffer.from(html)]),{
+        headers:{"content-type":"text/html"},statusCode:200})));
+      return req;
+    });
+    const api=vi.spyOn(globalThis,"fetch").mockImplementation(async(input,init)=>{
+      if(typeof input!=="string" || input!=="https://talent.skarion.com/api/browser-worker/v3/portal-profiles/inspect")
+        throw Error("Unexpected request");
+      return POST(new Request(input,init));
+    });
+    try {
+      flags.forEach(k=>vi.stubEnv(k,"true"));
+      await withGuardedRoutes(async({add})=>{
+        const item=await add("https://www.linkedin.com/jobs/view/929332/",undefined,target,"ABC-123");
+        await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[item.ticket]);
+        await client.query("UPDATE job_application_routes SET destination_platform_id=NULL WHERE id=$1",[item.route]);
+        await routeAiApplyTicket(item.ticket,actor,randomUUID(),item.pc);
+        const token="tins_"+createHash("sha256").update(randomUUID()).digest("hex");
+        const {rows:[grant]}=await client.query(`INSERT INTO ai_apply_inspections
+          (case_id,route_id,route_version,destination,posting,employer_name,employer,tenant,requisition,region,version,
+           credential_hash,evidence,approved_by,source_authorized,expires_at)
+          SELECT d.id,r.id,r.route_version,r.destination_url,r.source_url,'Acme','acme','acme','ABC-123','US',1,$2,
+            'synthetic',$3,true,now()+interval '5 minutes' FROM portal_discovery_cases d,job_application_routes r
+          WHERE d.first_application_id=$1 AND r.id=$4 RETURNING id`,
+          [item.ticket,createHash("sha256").update(token).digest("hex"),actor,item.route]);
+        const env={TALENTOS_ISOLATED_INSPECTION_V1:"true",TALENTOS_INSPECTION_KEY:token};
+        expect(await runInspection(env)).toBe("observed_form");
+        expect(api).toHaveBeenCalledTimes(7);
+        expect(await runInspection(env)).toBe("unavailable");
+        expect(requests).toHaveBeenCalledTimes(1);
+        expect(lookup).toHaveBeenCalledTimes(1);
+        expect((requests.mock.calls[0][0] as URL).href).toBe(target);
+        expect((await client.query("SELECT step,result FROM ai_apply_inspections WHERE id=$1",[grant.id])).rows[0])
+          .toEqual({step:7,result:{reason:"observed_form",fields:2,upload:true}});
+      });
+    } finally {
+      api.mockRestore();requests.mockRestore();lookup.mockRestore();
+      flags.forEach((k,i)=>vi.stubEnv(k,previous[i]));
+    }
+  });
+
   it("groups unknown employer metadata before a worker request without opening candidate resources",async()=>{
     const {explainPreparation}=await import("@/server/services/aiApplyRoutingService");
     const client=db.client!;
