@@ -82,7 +82,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   const candidate=randomUUID(),job=randomUUID(),app=randomUUID(),actor=randomUUID(),worker=randomUUID(),resume=randomUUID(),target=randomUUID(),pdf=randomUUID();
   const key="tbwq_"+"b".repeat(64);
   const schema="routing_fixture_"+randomUUID().replaceAll("-","");
-  const read = async (ticket=app) => (await db.client!.query(`SELECT ${aiApplyDetails} AS details,${aiApplyOwnsTicket} AS owned,${aiApplyHistoryVisible} AS activity_visible
+  const read = async (ticket:string=app) => (await db.client!.query(`SELECT ${aiApplyDetails} AS details,${aiApplyOwnsTicket} AS owned,${aiApplyHistoryVisible} AS activity_visible
     FROM applications a ${aiApplyStateJoins()} ${aiApplyDetailsJoins} WHERE a.id=$1`,[ticket])).rows[0];
   const pollRequest = () => new Request("http://127.0.0.1/claims",{headers:{Authorization:"Bearer "+key}});
   const pollBody = (profileVersion='test') => ({profiles:[{candidateId:candidate,profileRef:candidate,profileVersion}],browserSubmissionOrigins:["https://www.linkedin.com"]});
@@ -466,6 +466,17 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         return body.items;
       }));
       expect(visible.flat()).toHaveLength(6);
+      expect(visible.flat()[0].ai_apply).not.toHaveProperty("handoff");
+      const previousView=process.env.AI_APPLY_HANDOFF_VIEW_V1;
+      try{
+        vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1","true");
+        const extra=await readApplicationQueue(new NextRequest("http://127.0.0.1/api/application-queue?view=ai_apply_easy&pageSize=10"));
+        const summary=await extra.json();
+        expect(extra.status,JSON.stringify(summary)).toBe(200);
+        expect(summary).toMatchObject({total:6,handoffViewEnabled:true});
+        expect(summary.items.map((i:{id:string})=>i.id)).toEqual(visible.flat().map(i=>i.id));
+        for(const item of summary.items) expect(item.ai_apply.handoff.stage).toBeTruthy();
+      }finally{vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",previousView);}
       for (const { name, platform, reason } of fixtures.filter(fixture => fixture.platform)) {
         expect(visible.flat()).toContainEqual(expect.objectContaining({
           jobs: expect.objectContaining({ title: name, easy_apply: expect.objectContaining({ platform, mode: "native" }) }),
@@ -2855,6 +2866,101 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       });
     } finally { await f.cleanup(); }
   }
+  it("handoff view stays off when the optional journal is unavailable",async()=>{
+    const prev=process.env.AI_APPLY_HANDOFF_VIEW_V1;
+    const {handoffViewAvailable,currentActivitySql}=await import("@/server/repositories/aiApplyHandoffView");
+    const client=db.client!;
+    await client.query("BEGIN");
+    try{
+      vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1","true");
+      expect(await handoffViewAvailable()).toBe(true);
+      await client.query("ALTER TABLE ai_apply_visual_rounds RENAME TO held_visual_rounds");
+      expect(await handoffViewAvailable()).toBe(false);
+      expect(currentActivitySql(false)).toBe(aiApplyDetails);
+    }finally{await client.query("ROLLBACK");vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",prev);}
+  });
+
+  async function readHandoff(ticket:string){
+    const {currentActivitySql,handoffViewAvailable}=await import("@/server/repositories/aiApplyHandoffView");
+    const available=await handoffViewAvailable();
+    return (await db.client!.query(`SELECT ${currentActivitySql(available)} AS activity FROM applications a
+      ${aiApplyStateJoins(false,available)} ${aiApplyDetailsJoins} WHERE a.id=$1`,[ticket])).rows[0].activity;
+  }
+
+  it("handoff view keeps a scoped round separate from final review and past evidence",async()=>{
+    const prev=process.env.AI_APPLY_HANDOFF_VIEW_V1;
+    try{
+      await withVisualLease("933410","inspect",async({ticket,requestId,post,request})=>{
+        const sql=db.client!;
+        await sql.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1",[ticket,actor]);
+        vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",undefined);
+        expect(await readHandoff(ticket)).toEqual((await read(ticket)).details);
+        vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1","true");
+        expect((await readHandoff(ticket)).handoff).toMatchObject({stage:"preparing",owner:"Fixture staff",round:null,questions:0});
+        const target=visualInput(941);
+        const {reservation}=await post("reserve",target);
+        const pending=(await readHandoff(ticket)).handoff;
+        expect(pending).toMatchObject({stage:"recovering",round:1,outcome:null,reviewFields:null});
+        expect((await getAiApplyRun(requestId))?.ai_apply).toMatchObject({handoff:pending});
+        await post("authorize",{...target,reservation,action:"wait"});
+        await post("outcome",{reservation,outcome:"verified",decision:"loading",costMicros:0,durationMs:120});
+        expect((await readHandoff(ticket)).handoff).toMatchObject({stage:"preparing",outcome:"verified",round:1});
+        await recordBrowserQueueResult(request,requestId,{status:"prepared",reason:"final_review_ready",manualReview:true,
+          reviewSnapshot:[{label:"Employer field",displayedValue:"private fixture answer"}]});
+        const ready=await readHandoff(ticket);
+        expect(ready.handoff).toMatchObject({stage:"review_ready",owner:"Fixture staff",reviewFields:1,round:1});
+        expect(JSON.stringify(ready)).not.toMatch(/private fixture answer|Employer field|tblq_|observation|target|lease_token/);
+      });
+      const sql=db.client!;
+      const old=await resetFixture("unused",false);
+      await sql.query(`UPDATE browser_worker_queue_jobs SET status='prepared',attempt=1,completed_at=now(),
+        lease_expires_at=now()-interval '1 minute',result='{"status":"prepared","reason":"final_review_ready","manualReview":true}',
+        result_hash=repeat('d',64) WHERE id=$1`,[old.run]);
+      expect((await readHandoff(old.ticket)).handoff).toMatchObject({stage:"expired",reviewFields:null});
+    }finally{vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",prev);}
+  });
+
+  it("handoff view keeps manual ownership and proof holds in queue and linked event",async()=>{
+    const {changeManualPacket,readManualPacket}=await import("@/server/services/aiApplyManualPacket");
+    const prev=process.env.AI_APPLY_HANDOFF_VIEW_V1,packets=process.env.AI_APPLY_MANUAL_PACKETS;
+    const staff={id:actor,manager:false};
+    try{
+      vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1","true");
+      vi.stubEnv("AI_APPLY_MANUAL_PACKETS","true");
+      await withGuardedRoutes(async({add})=>{
+        const {ticket}=await add("https://www.linkedin.com/jobs/view/933411/");
+        await db.client!.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1",[ticket,actor]);
+        let prior:string|undefined;
+        for(const [action,stage] of [["take_over","manual"],["candidate_action","candidate_action"],["proof_pending","proof_pending"]] as const){
+          await changeManualPacket(ticket,staff,action,(await readManualPacket(ticket,staff)).revision);
+          const activity=await readHandoff(ticket);
+          expect(activity.handoff).toMatchObject({stage,owner:"Fixture staff",round:null});
+          expect(activity.routingEventId).toBeTruthy();
+          expect(await getAiApplyRun(activity.routingEventId)).toMatchObject({current:true,ai_apply:{handoff:activity.handoff}});
+          if(prior){
+            const old=await getAiApplyRun(prior);
+            expect(old?.current).toBe(false);
+            expect(old?.ai_apply).not.toHaveProperty("handoff");
+          }
+          prior=activity.routingEventId;
+        }
+        expect((await read(ticket)).owned).toBe(false);
+      });
+    }finally{vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",prev);vi.stubEnv("AI_APPLY_MANUAL_PACKETS",packets);}
+  });
+
+  it("handoff view defers to a confirmed receipt over an older worker stop",async()=>{
+    const prev=process.env.AI_APPLY_HANDOFF_VIEW_V1;
+    try{
+      const f=await resetFixture();
+      vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1","true");
+      await db.client!.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,facts_digest,
+        expires_at,status,confirmed_at,external_reference,receipt)
+        VALUES($1,$2,'fixture','fixture',repeat('a',64),now()+interval '5 minutes','submitted',now(),$1::uuid::text,'{}'::jsonb)`,[f.run,f.ticket]);
+      expect((await readHandoff(f.ticket)).handoff).toMatchObject({stage:"submitted",questions:0,reviewFields:null});
+    }finally{vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",prev);}
+  });
+
   const visualInput=(i:number)=>({observation:"o"+i.toString(16).padStart(32,"0"),
     target:i.toString(16).padStart(64,"a"),generation:3,issue:"menu_stale"});
   const resultInput={decision:"detached",outcome:"verified",durationMs:100,costMicros:0};
@@ -3810,6 +3916,15 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         expect(rows[0]).toMatchObject({owner_label:"Portal Operations",first_queue_job_id:null,status:"open",case_type:"novel_route"});
         expect(JSON.stringify([rows[0].route_prefix,rows[0].evidence])).not.toMatch(/91000|tenant-a|candidate|linkedin/i);
         expect(await explainPreparation(a.ticket)).toMatchObject({owner:"Portal Operations",portalCaseId:rows[0].id});
+        const oldView=process.env.AI_APPLY_HANDOFF_VIEW_V1;
+        try{
+          vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1","true");
+          for(const ticket of [a.ticket,b.ticket]){
+            expect(await readHandoff(ticket)).toMatchObject({requestId:null,routingEventId:null,
+              handoff:{caseId:rows[0].id,caseOwner:"Portal Operations",stage:"portal_review"}});
+            expect((await read(ticket)).details).toBeNull();
+          }
+        }finally{vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",oldView);}
         expect((await client.query("SELECT id FROM portal_discovery_case_occurrences WHERE case_id=$1",[rows[0].id])).rows).toHaveLength(2);
         expect((await client.query("SELECT id FROM portal_discovery_case_events WHERE case_id=$1",[rows[0].id])).rows).toHaveLength(1);
         await dispatch(other);

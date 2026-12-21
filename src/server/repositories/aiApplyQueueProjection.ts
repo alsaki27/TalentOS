@@ -33,7 +33,23 @@ export const aiRunReasonSql = `CASE WHEN ai_state.status='submitting' THEN NULL
   WHEN ai_job.status='queued' AND ai_state.status='needs_human' THEN 'worker_pickup_timed_out'
   ELSE ai_job.result->>'reason' END`;
 
-export const aiApplyStateJoins = (checkAnswers = false) => `
+// Queue display only. Discovery can precede a routing event. Such a case
+// has no worker, requester or reset ID and must never enter dispatch SQL.
+const discoveryIssue = `LATERAL (
+    SELECT h.application_id,h.requested_by,h.reason,h.created_at FROM browser_worker_queue_handoffs h
+    WHERE h.application_id=a.id
+    UNION ALL
+    (SELECT a.id,NULL::uuid,'portal_discovery_needed',x.observed_at
+     FROM portal_discovery_case_occurrences x JOIN portal_discovery_cases d ON d.id=x.case_id
+     WHERE x.application_id=a.id AND x.queue_job_id IS NULL AND d.status IN ('open','assigned')
+       AND ai_attempt.application_id IS NULL AND ai_job.id IS NULL
+       AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
+       AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+       AND NOT EXISTS (SELECT FROM browser_worker_queue_handoffs h WHERE h.application_id=a.id)
+     ORDER BY x.observed_at DESC,d.id DESC LIMIT 1)
+  )`;
+
+export const aiApplyStateJoins = (checkAnswers = false, displayDiscovery = false) => `
   LEFT JOIN LATERAL (
     SELECT id,candidate_id,job_id,application_id,status,result,attempt,worker_id,requested_by,idempotency_key,created_at,started_at,completed_at,lease_expires_at,pickup_after,
       to_jsonb(q)->'browser_policy' AS browser_policy
@@ -42,7 +58,7 @@ export const aiApplyStateJoins = (checkAnswers = false) => `
   ) ai_job ON true
   LEFT JOIN browser_worker_queue_workers ai_pc ON ai_pc.id=ai_job.worker_id
   LEFT JOIN browser_worker_submission_attempts ai_attempt ON ai_attempt.application_id=a.id
-  LEFT JOIN browser_worker_queue_handoffs ai_issue ON ai_issue.application_id=a.id
+  LEFT JOIN ${displayDiscovery ? discoveryIssue : 'browser_worker_queue_handoffs'} ai_issue ON ai_issue.application_id=a.id
     AND ai_attempt.request_id IS NULL
     AND (ai_issue.reason<>'review_handoff_pending' OR ${aiApplyEnrollmentSql("a")})
     AND (ai_job.id IS NULL OR (ai_issue.created_at>ai_job.created_at AND NOT (

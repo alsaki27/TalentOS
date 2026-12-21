@@ -2,7 +2,9 @@ import { queryOne } from "@/server/db/neon";
 import type { LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
 import { APPLICATION_QUEUE_TICKET_SOURCE_SQL } from "./applicationsRepository";
 import { aiApplyEnrollmentSql } from "../services/aiApplyEnrollment";
-import { aiApplyDetails, aiApplyDetailsJoins, aiApplyStateJoins, aiHandoffEventId, aiRunStatusSql } from "./aiApplyQueueProjection";
+import { currentActivitySql, handoffViewAvailable } from "./aiApplyHandoffView";
+import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
+import { aiApplyDetailsJoins, aiApplyStateJoins, aiHandoffEventId, aiRunStatusSql } from "./aiApplyQueueProjection";
 import { aiApplyJobSourceSql } from "./aiApplyQueueFiltersSql";
 import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
 
@@ -10,6 +12,11 @@ import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
 // routing event first, then determine whether the ticket is still at that event.
 export async function getAiApplyRun(runId: string) {
   const checkAnswers = await answerChecksEnabled();
+  const handoff=await handoffViewAvailable();
+  const current=`CASE WHEN matched.worker_run IS NOT NULL THEN latest.worker_run=matched.worker_run AND latest.status<>'routing_blocked'
+          AND latest.handoff_reason IS DISTINCT FROM 'staff_reset_waiting_worker'
+        ELSE (latest.status='routing_blocked' OR latest.handoff_reason='staff_reset_waiting_worker')
+          AND latest.routing_event=matched.routing_event END IS TRUE`;
   return queryOne<LinkedAiApplyTicket>(`
     WITH matched AS (
       SELECT application_id, id AS worker_run, NULL::uuid AS routing_event FROM browser_worker_queue_jobs
@@ -22,13 +29,12 @@ export async function getAiApplyRun(runId: string) {
       jsonb_build_object('id',j.id,'title',j.title,'company',j.company,'source_url',j.source_url,'apply_url',j.apply_url,
         'listing_platform_id',to_jsonb(j)->>'listing_platform_id','listing_platform_status',to_jsonb(j)->>'listing_platform_status',
         'listing_platform_source',to_jsonb(j)->>'listing_platform_source','application_platform_id',to_jsonb(j)->>'application_platform_id',
-        'application_platform_status',to_jsonb(j)->>'application_platform_status','source',${aiApplyJobSourceSql}) AS jobs, ${aiApplyDetails} AS ai_apply,
+        'application_platform_status',to_jsonb(j)->>'application_platform_status','source',${aiApplyJobSourceSql}
+        ${handoff && jobApplicationRoutesEnabled()?`, 'application_routes_enabled',true,'application_route',${jobApplicationRouteProjectionSql("j")}`:""}) AS jobs,
+      ${currentActivitySql(handoff,current)} AS ai_apply,
       CASE WHEN latest.status='routing_blocked' OR latest.handoff_reason='staff_reset_waiting_worker'
         THEN latest.routing_event ELSE latest.worker_run END AS "currentRunId",
-      CASE WHEN matched.worker_run IS NOT NULL THEN latest.worker_run=matched.worker_run AND latest.status<>'routing_blocked'
-          AND latest.handoff_reason IS DISTINCT FROM 'staff_reset_waiting_worker'
-        ELSE (latest.status='routing_blocked' OR latest.handoff_reason='staff_reset_waiting_worker')
-          AND latest.routing_event=matched.routing_event END IS TRUE AS current
+      ${current} AS current
     FROM matched JOIN applications a ON a.id=matched.application_id
     JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
     LEFT JOIN browser_worker_queue_jobs ai_job ON ai_job.id=matched.worker_run

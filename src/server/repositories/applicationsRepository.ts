@@ -5,7 +5,8 @@ import { parseQueueSort, type QueueSort } from "@/lib/applicationQueueFilters";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
 import { currentApprovedRevisionSql, recoverableStudioPdfSql } from "@/server/services/approvedStudioPdfRecovery";
-import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyDetails, aiApplyLatestActivityAt, aiApplyOwnsTicket, aiApplyInProgress, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
+import { currentActivitySql, handoffViewAvailable } from "./aiApplyHandoffView";
+import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyLatestActivityAt, aiApplyOwnsTicket, aiApplyInProgress, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
 import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
 import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { aiApplyJobSourceSql, aiApplyQueueFilterSql } from "./aiApplyQueueFiltersSql";
@@ -172,6 +173,7 @@ export interface UpdateApplicationInput {
 }
 
 export interface ListApplicationsQuery {
+  includeHandoffView?: boolean;
   applicationId?: string;
   aiApplyFilters?: AiApplyQueueFilters;
   page?: number;
@@ -224,6 +226,7 @@ export interface ApplicationQueueStats {
 }
 
 export interface ApplicationQueueResult extends PaginatedApplicationsResult {
+  handoffViewEnabled?: boolean;
   stats: ApplicationQueueStats;
 }
 
@@ -736,6 +739,7 @@ export async function listApplicationQueue(
     : null;
   const lifecycleStage = APPLICATION_QUEUE_LIFECYCLE_SQL;
   const aiEnabled = isAiApplyQueueEnabled();
+  const handoffView = aiEnabled && queryParams.includeHandoffView === true && await handoffViewAvailable();
   const aiView = ["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy"].includes(queryParams.view ?? "");
   const easyApplyCheck = easyApplyProjectionSql();
   const excludeStatuses = queryParams.excludeStatuses ?? (
@@ -798,7 +802,7 @@ export async function listApplicationQueue(
       WHERE ${effectiveStage} = 'ready_for_review'
     ) review_entry ON true
     LEFT JOIN application_resume_qc rq ON rq.application_id = a.id
-    ${aiEnabled ? aiApplyStateJoins(await answerChecksEnabled()) : ""}
+    ${aiEnabled ? aiApplyStateJoins(await answerChecksEnabled(),handoffView) : ""}
   `;
   const commonWhere = `
     ${APPLICATION_QUEUE_TICKET_SOURCE_SQL}
@@ -856,7 +860,7 @@ export async function listApplicationQueue(
 
   const dataSql = `
     SELECT a.id, a.candidate_id, a.app_number, a.status, a.assigned_by, a.assigned_to, a.assigned_by_user_id, a.assigned_to_user_id,
-      ${aiEnabled ? aiApplyDetails : "NULL::jsonb"} AS ai_apply,
+      ${aiEnabled ? currentActivitySql(handoffView) : "NULL::jsonb"} AS ai_apply,
       a.assignment_note, a.assignment_due_at, a.priority, a.review_status, a.review_note, a.reviewed_at,
       a.next_action, a.notes, a.applied_at, a.proof_url, a.proof_filename, a.proof_uploaded_at, a.source_type,
       a.ae_stage, ${effectiveStage} AS effective_application_stage, a.ae_stage_updated_at, a.ae_stage_updated_by_user_id, a.ae_stage_updated_by_name,
@@ -954,6 +958,7 @@ export async function listApplicationQueue(
   );
   return {
     items,
+    ...(handoffView && {handoffViewEnabled:true}),
     total: counts?.[view] ?? 0,
     page,
     pageSize,

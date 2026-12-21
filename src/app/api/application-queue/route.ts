@@ -67,6 +67,8 @@ export async function GET(req: NextRequest) {
     }
     await refreshAutomationSnapshot();
     const result = await listApplicationQueue({
+      ...(process.env.AI_APPLY_HANDOFF_VIEW_V1==="true" && APPLICATION_WORKER_ROLES.includes(context!.profile.role)
+        && {includeHandoffView:true}),
       ...(applicationId && { applicationId }),
       page,
       pageSize,
@@ -101,6 +103,7 @@ export async function GET(req: NextRequest) {
       ...(process.env.AI_APPLY_MANUAL_PACKETS==="true" && jobApplicationRoutesEnabled() && {ai_apply_manual_packet_enabled:true}),
     })) : result.items;
     return NextResponse.json({ items, total: result.total, page, pageSize, stats: result.stats, aiApplyEnabled,
+      ...(canRoute && result.handoffViewEnabled && {handoffViewEnabled:true}),
       easyApplyTagsEnabled: isEasyApplyTagsEnabled(),
       applicationRoutesEnabled: jobApplicationRoutesEnabled(),
       aiApplyResetBlockedReason: !canRoute ? "permission_denied" : !hasAiApplyEnrollment() ? "pilot_not_configured" : null,

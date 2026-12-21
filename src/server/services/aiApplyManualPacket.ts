@@ -154,16 +154,16 @@ export async function changeManualPacket(ticket:string, staff:PacketActor, actio
       UPDATE applications a SET assigned_to_user_id=$2,assigned_to=staff.display_name
         FROM started s,profiles staff WHERE a.id=s.application_id AND staff.user_id=$2 AND staff.is_active
     ), held AS (
-      INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason)
-        SELECT application_id,$2,'manual_takeover' FROM result WHERE state<>'released'
-        ON CONFLICT(application_id) DO UPDATE SET requested_by=EXCLUDED.requested_by,reason=EXCLUDED.reason,created_at=clock_timestamp()
+      INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at)
+        SELECT application_id,$2,'manual_takeover',statement_timestamp() FROM result WHERE state<>'released'
+        ON CONFLICT(application_id) DO UPDATE SET requested_by=EXCLUDED.requested_by,reason=EXCLUDED.reason,created_at=EXCLUDED.created_at
     ), cleared AS (
       DELETE FROM browser_worker_queue_handoffs h USING changed c WHERE h.application_id=c.application_id
         AND c.state='released' AND h.reason='manual_takeover' AND h.requested_by=$2
     ), logged AS (
       INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason,created_at)
       SELECT application_id,$2,'packet:'||state||':'||revision,CASE WHEN state='released' THEN 'staff_reset' ELSE 'manual_takeover' END,
-        clock_timestamp() FROM result
+        statement_timestamp() FROM result
     ) SELECT state FROM result`,[ticket,staff.id,staff.manager,revision,action]),
   ]);
   const changed=results[2]?.[0];
