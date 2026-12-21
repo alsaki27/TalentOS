@@ -147,6 +147,9 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/213_ai_apply_visual_cases.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/214_ai_apply_visual_controls.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/215_ai_apply_review_proof.sql","utf8"));
+    await db.client.query(`CREATE TABLE application_proofs(id uuid PRIMARY KEY,application_id uuid REFERENCES applications(id),
+      file_type text,file_url text,uploaded_by uuid,uploaded_at timestamptz DEFAULT now())`);
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/216_ai_apply_proof_evidence.sql","utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -2754,7 +2757,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   });
 
   const sharedPrompt="Preferred shift";
-  async function visualFixture(source:string,hourlyCap=60,shared?:{profile:string;book:string;capture:string}) {
+  async function visualFixture(source:string,hourlyCap=60,shared?:{profile:string;book:string;capture:string},allowProof=false) {
     const client=db.client!;
     let item!:Awaited<ReturnType<Parameters<Parameters<typeof withGuardedRoutes>[0]>[0]["add"]>>;
     const flags={AI_APPLY_PORTAL_PLAYBOOKS_ENABLED:"true",AI_APPLY_VISUAL_RECOVERY_V1:"true",
@@ -2787,8 +2790,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         (application_id,candidate_id,job_id,route_id,route_version,destination,adapter,version,tenant,employer,requisition,
          region,evidence,approved_by,expires_at,operations,source_authorized,candidate_authorized)
         SELECT application_id,candidate_id,job_id,route_id,route_version,destination,adapter,2,tenant,employer,requisition,
-          region,evidence,approved_by,expires_at,array_append(operations,'capture'),true,true FROM ai_apply_portal_grants
-        WHERE application_id=$1 AND version=1`,[item.ticket]);
+          region,evidence,approved_by,expires_at,array_append(operations,'capture')||$2::text[],true,true FROM ai_apply_portal_grants
+        WHERE application_id=$1 AND version=1`,[item.ticket,allowProof?["proof"]:[]]);
       await client.query(`INSERT INTO ai_apply_visual_policies(id,access_id,worker_id,playbook_id,version,mode,handler,
         model_revision,hourly_cap,approved_by,expires_at)
         SELECT $1,g.id,$2,$3,1,'recover','workday_menu_v1','synthetic-v1',$6,$4,now()+interval '5 minutes'
@@ -2863,8 +2866,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   async function withVisualLease(source:string,mode:"shadow"|"inspect"|"recover",run:(h:{
     ticket:string; requestId:string; grant:string; request:Request; policy:string;
     post:(op:string,patch:object)=>Promise<Record<string,unknown>>;
-  })=>Promise<void>,hourlyCap=60) {
-    const f=await visualFixture("https://www.linkedin.com/jobs/view/"+source+"/",hourlyCap);
+  })=>Promise<void>,hourlyCap=60,allowProof=false) {
+    const f=await visualFixture("https://www.linkedin.com/jobs/view/"+source+"/",hourlyCap,undefined,allowProof);
     try {
       await withGuardedRoutes(async({add})=>{
         await f.setup(add);
@@ -3033,7 +3036,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
 
   async function withStaffReview(source:string,run:(f:{
     requestId:string;ticket:string;job:string;owner:string;report:Record<string,unknown>;prepare:()=>Promise<void>
-  })=>Promise<void>){
+  })=>Promise<void>,allowProof=false){
     const flags=["AI_APPLY_HUMAN_PROOF_V1","AI_APPLY_HANDOFF_VIEW_V1","AI_APPLY_MANUAL_PACKETS"];
     const saved=flags.map(k=>[k,process.env[k]] as const);
     try{
@@ -3046,9 +3049,93 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
             reviewSnapshot:[{label:"Private",displayedValue:"Do not echo"}]});
         };
         await run({requestId,ticket,job:a.job_id,owner:a.candidate_id,report,prepare});
-      });
+      },60,allowProof);
     } finally{for(const [key,value] of saved)vi.stubEnv(key,value);}
   }
+
+  it("proof review requires independent staff and an exact late receipt for the reported opening",async()=>{
+    const {reportHumanSubmission}=await import("@/server/services/aiApplyHumanProof");
+    const {readProofEvidence,reviewProofEvidence}=await import("@/server/services/aiApplyProofEvidence");
+    const client=db.client!;
+    const reviewer=randomUUID(),other=randomUUID();
+    await client.query("INSERT INTO profiles(user_id,role,is_active) VALUES($1,'manager',true),($2,'application_engineer',true)",[reviewer,other]);
+    await withStaffReview("934510",async({ticket,requestId,prepare,report})=>{
+      await prepare();
+      expect(await readProofEvidence(ticket,actor)).toMatchObject({state:"review",requestId,attempt:1,proofs:[]});
+      await expect(readProofEvidence(ticket,other)).rejects.toMatchObject({status:409});
+      const upload=async(target:string,owner:string,mime="image/png")=>{
+        const id=randomUUID();
+        await client.query(`INSERT INTO application_proofs(id,application_id,uploaded_by,file_url,file_type)
+          VALUES($1,$2,$3,$4,$5)`,[id,target,owner,"/private/"+id,mime]);
+        return id;
+      };
+      const stale=await upload(ticket,actor);
+      await reportHumanSubmission(ticket,actor,report);
+      const pending=await readProofEvidence(ticket,reviewer);
+      expect(pending).toMatchObject({state:"proof_pending",proofs:[]});
+      const wrong=await upload(app,actor);
+      await upload(ticket,other);
+      await upload(ticket,actor,"text/html");
+      const id=await upload(ticket,actor);
+      const data=await readProofEvidence(ticket,reviewer);
+      expect(data.proofs).toHaveLength(1);
+      expect(data.proofs[0]).toMatchObject({id,stamp:expect.stringMatching(/^[a-f0-9]{64}$/)});
+      expect(JSON.stringify(data)).not.toMatch(/Do not echo|private|fixture|worker_key|file_url|token/i);
+      expect((await readProofEvidence(ticket,actor)).proofs).toEqual([]);
+      const requisition=(await client.query("SELECT requisition FROM ai_apply_portal_grants WHERE application_id=$1 AND version=2",[ticket])).rows[0].requisition;
+      const body={...report,action:"verify_receipt",proofId:id,stamp:data.proofs[0].stamp,employer:"Acme",requisition,candidateAndAttemptConfirmed:true};
+      const verify=(changes:object={},user:string=reviewer)=>reviewProofEvidence(ticket,user,{...body,...changes});
+      for(const patch of [{action:"thank_you"},{candidateAndAttemptConfirmed:false},{banner:"Thanks"},{employer:""}])
+        await expect(verify(patch)).rejects.toMatchObject({status:400});
+      for(const patch of [{proofId:stale},{proofId:wrong},{candidateId:randomUUID()},{jobId:randomUUID()},{employer:"Other"},
+        {requisition:"JR0000"},{requestId:randomUUID()},{attempt:2},{stamp:"a".repeat(64)}])
+        await expect(verify(patch)).rejects.toMatchObject({status:409});
+      await expect(verify({},actor)).rejects.toMatchObject({status:409});
+      await expect(verify({},other)).rejects.toMatchObject({status:409});
+      vi.stubEnv("AI_APPLY_PORTAL_ACCESS_V1","false");
+      await expect(verify()).rejects.toMatchObject({status:409});
+      vi.stubEnv("AI_APPLY_PORTAL_ACCESS_V1","true");
+      await client.query("UPDATE jobs SET title='Changed role' WHERE id=$1",[report.jobId]);
+      await expect(verify()).rejects.toMatchObject({status:409});
+      await client.query("UPDATE jobs SET title='Engineer' WHERE id=$1",[report.jobId]);
+      const result=await visualRace(()=>verify());
+      expect(result.filter(r=>r.status==="fulfilled")).toHaveLength(2);
+      expect(await verify()).toEqual({state:"staff_verified"});
+      expect(await readProofEvidence(ticket,actor)).toMatchObject({state:"staff_verified",proofs:[]});
+      const saved=await client.query(`SELECT count(*)::int AS records FROM ai_apply_manual_packets p
+        JOIN applications a ON a.id=p.application_id WHERE a.id=$1 AND p.review_proof_id=$2 AND p.proof_verified_by=$3
+        AND a.application_stage='ready_for_application' AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+        AND ai_apply_packet_held(a.id) AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts WHERE application_id=a.id)`,[ticket,id,reviewer]);
+      expect(saved.rows).toEqual([{records:1}]);
+      await expect(client.query("UPDATE ai_apply_manual_packets SET proof_verified_by=$1 WHERE application_id=$2",[other,ticket]))
+        .rejects.toThrow(/immutable/i);
+      await client.query("UPDATE application_proofs SET file_url='changed' WHERE id=$1",[id]);
+      expect(await readProofEvidence(ticket,reviewer)).toMatchObject({state:"proof_pending",proofs:[]});
+      await expect(verify()).rejects.toMatchObject({status:409});
+    },true);
+  });
+
+  it.each([false,true])("proof review cannot use missing or withdrawn observation authority (%s)",async allowed=>{
+    const {reportHumanSubmission}=await import("@/server/services/aiApplyHumanProof");
+    const {readProofEvidence,reviewProofEvidence}=await import("@/server/services/aiApplyProofEvidence");
+    const reviewer=randomUUID();
+    const client=db.client!;
+    await client.query("INSERT INTO profiles(user_id,role,is_active) VALUES($1,'admin',true)",[reviewer]);
+    await withStaffReview(allowed?"934511":"934512",async({ticket,prepare,report})=>{
+      await prepare();
+      await reportHumanSubmission(ticket,actor,report);
+      const id=randomUUID();
+      await client.query("INSERT INTO application_proofs(id,application_id,uploaded_by,file_url,file_type) VALUES($1,$2,$3,'internal','image/png')",[id,ticket,actor]);
+      const offered=await readProofEvidence(ticket,reviewer);
+      expect(offered.proofs).toHaveLength(allowed?1:0);
+      if(allowed){
+        const {rows:[grant]}=await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1 AND version=2 RETURNING requisition",[ticket]);
+        await expect(reviewProofEvidence(ticket,reviewer,{...report,action:"verify_receipt",proofId:id,stamp:offered.proofs[0].stamp,
+          employer:"Acme",requisition:grant.requisition,candidateAndAttemptConfirmed:true})).rejects.toMatchObject({status:409});
+      }
+      expect(await readProofEvidence(ticket,reviewer)).toMatchObject({state:"proof_pending",proofs:[]});
+    },allowed);
+  });
 
   it("human proof creates one operator hold after Review and survives repeated reports and switch-off",async()=>{
     const {reportHumanSubmission}=await import("@/server/services/aiApplyHumanProof");
