@@ -1,0 +1,11 @@
+# Staff time pilot
+
+This optional baseline samples focused interaction on the AI run details and AE Assist answer cards. It does not track the employer’s browser tab, other staff work, reading time after the last interaction or candidate contact. The report covers tickets observed in the selected queue and routing history window. Missing intervals cannot prove unattended preparation.
+
+## Local qualification and rollout
+
+- Migration 202 adds a dedicated table. Apply on disposable PostgreSQL twice and run `src/test/services/aiApplyStaffTime.test.ts`. Production still needs the normal migration, backup, retention review and staff notice.
+- Only in an approved pilot build set `NEXT_PUBLIC_AI_APPLY_STAFF_TIME=true`. The service also requires the existing worker and AI queue switches and `AI_APPLY_STAFF_TIME_ENABLED=true`. Both new flags default to off. Disable the service flag to reject writes immediately after the configuration change. Remove the public flag and rebuild to stop browser sampling.
+- A trusted interaction starts an interval for the displayed run. Gaps of 30 seconds or longer add no time. Changing ticket, blurring, hiding the tab or unmounting closes the interval at the last interaction. Each interval has a unique ID. A single touch counts as a touch with zero measured duration. A dropped request or clock error can undercount. The staff action does not wait for timing.
+- Managers can read `GET /api/ai-apply-queue/staff-time?days=14` for one to 31 days. Each ticket appears once. Queue wait is time to start or completion for each attempt. Open age and total labor are separate. Staff time merges overlapping intervals for the same person and role per ticket. The response contains role totals and omits actor IDs. The internal table retains the specific run, portal family, staff role, checkpoint, reason group and observed outcome. Application deletion removes its samples.
+- For a supervised sample compare stopwatch totals for preparation and final review separately. Include blur, closed sessions, two retries, staff switches and unanswered tickets. Record missing coverage, browser clock drift and distribution of differences. Keep savings and unattended rates unqualified until sample coverage and the complete eligible cohort are verified.

@@ -1,5 +1,7 @@
 "use client";
 
+import { StaffWorkSurface } from "@/components/StaffWorkSurface";
+
 import { ArrowRight, ArrowUpRight, BriefcaseBusiness, ClipboardList, Hand, ListChecks, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -325,7 +327,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
   const takenOver = activity.reason === "manual_takeover" || activity.status === "manual_takeover";
   const verifyProof = current && staffActionsAllowed && !applied && canVerifyWorkerSubmission(activity);
   const confirmedPosting = safeActivityUrl(activity.receiptPostingUrl);
-  return <div className={styles.detail}>
+  return <StaffWorkSurface className={styles.detail} applicationId={applicationId} runId={current && !applied ? runId : null}>
     <nav className={styles.recordLinks} aria-label="Linked records">
       <Link className={styles.control} href={ticketHref} onClick={onNavigate}><ClipboardList aria-hidden="true" />Application ticket</Link>
       <Link className={styles.control} href={`/candidates/${encodeURIComponent(candidateId)}`} onClick={onNavigate}>
@@ -411,7 +413,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
       </dl>
     </section>
     <PreviousRuns applicationId={applicationId} onOpenAttempt={onNavigate} runHref={runHref} />
-  </div>;
+  </StaffWorkSurface>;
 }
 
 export function AiApplyHandoff({ applicationId, activity, linkedInSubmit = false, paused = false, retry = false, allowReprint, onQueued }: {

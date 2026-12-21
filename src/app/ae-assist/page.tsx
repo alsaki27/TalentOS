@@ -1,5 +1,7 @@
 "use client";
 
+import { StaffWorkSurface } from "@/components/StaffWorkSurface";
+
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./page.module.css";
@@ -339,7 +341,8 @@ export default function AeAssistPage() {
       <div className={styles.heading}><h2>Answer needed</h2><span>{desk?.answerTickets.length ?? 0} open</span></div>
       <p className={styles.help}>The worker paused for a verified answer. Check the candidate’s information before approving. Claim any unassigned ticket first. Only managers and admins can share answers across candidates.</p>
       {desk && !desk.answerTickets.length && <p>No candidate answers are waiting.</p>}
-      {desk?.answerTickets.map(ticket => <article className={styles.ticket} key={ticket.application_id}>
+      {desk?.answerTickets.map(ticket => <StaffWorkSurface as="article" className={styles.ticket} key={ticket.application_id}
+          applicationId={ticket.application_id} runId={ticket.runId}>
         <strong>{ticket.candidate_name}</strong>
         <p>{ticket.app_number ? `A#${ticket.app_number} · ` : ""}{ticket.job_title} · {ticket.company_name}</p>
         <JobPlatformBadge job={ticket} compact />
@@ -354,7 +357,7 @@ export default function AeAssistPage() {
               initialCanApplyGlobally={desk.canManageAssignments} initialAnswerMatches={ticket.answerMatches ?? []}
               initialReusableAnswers={ticket.reusableAnswers}
               draftPrefill={draftPrefills[ticket.application_id] ?? null} />}
-      </article>)}
+      </StaffWorkSurface>)}
     </section>
     {desk?.viewerId && <PreviousPortalQuestions key={desk.viewerId} styles={styles} activeTickets={desk.answerTickets} />}
     <section className={styles.section} aria-label="Live help tickets">
