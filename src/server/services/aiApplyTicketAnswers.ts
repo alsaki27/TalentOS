@@ -6,7 +6,7 @@ import { isGlobalApplicationAnswerQuestion, STAFF_REVIEW_PREFIX, type ReusableTi
 import { staffAnswerDefaults } from "./staffAnswerDefaults";
 import { parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
-import { compatibleRuns, decisionLinkCte, decisionLinks, groupScopeSql, requireDecisionLinks, type ObservedRun } from "./aiApplyQuestionGroups";
+import { deskDecisions, type QuestionDecision, compatibleRuns, decisionLinkCte, decisionLinks, groupScopeSql, requireDecisionLinks, type ObservedRun } from "./aiApplyQuestionGroups";
 import { answerRunUrlSql, noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { query, queryOne, sql } from "@/server/db/neon";
@@ -21,6 +21,7 @@ import type { AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
 export type AiTicketQuestionsResult = {
   candidateId: string | null;
   questions: string[];
+  decisions?: QuestionDecision[];
   /** Raw positions in the worker result; kept parallel to questions after fact filtering. */
   questionIndices?: number[];
   runId?: string;
@@ -82,7 +83,7 @@ async function deriveTicketQuestions(
   const screeningReportedAt = new Map<string, number>();
   if (observed !== null) for (const question of reported) screeningReportedAt.set(applicationQuestionKey(question), observed);
   for (const key of choicesByKey.keys()) screeningReportedAt.set(key, new Date(run.completed_at).getTime());
-  const shared = globalAnswerSnapshot ?? await listGlobalApplicationAnswers(reported);
+  const shared = run.scope ? [] : globalAnswerSnapshot ?? await listGlobalApplicationAnswers(reported);
   const pending = await pendingReportedQuestions(run.candidate_id, profile, facts, reported, screeningReportedAt, choicesByKey,
     shared);
   if (run.scope) requireDecisionLinks(run,pending,reported,profile,facts,links ?? await decisionLinks([run]));
@@ -97,6 +98,7 @@ export async function getAiTicketQuestions(applicationId: string, assignedTo?: s
   const data = await ticketQuestions(applicationId, assignedTo);
   const choices = data?.choiceReports.filter(report => data.pending.includes(report.question)) ?? [];
   return { candidateId: data?.run.candidate_id ?? null, questions: data?.pending ?? [],
+    ...(data?.run.scope && { candidateOnly:true }),
     ...(data && data.pending.length ? { questionIndices: data.pendingQuestionIndices } : {}),
     ...(data && data.pending.length ? { runId: data.run.id } : {}),
     ...(data?.reusableAnswers.length ? { reusableAnswers: data.reusableAnswers } : {}),
@@ -162,7 +164,7 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
       (!parseExperience(fact.question) || (!unusable.has(parseExperience(fact.question)?.scope) &&
         resolved.evidence[fact.question]?.factId === fact.id && resolved.evidence[fact.question]?.revision === fact.revision)) &&
       (!fact.expiresAt || Date.parse(fact.expiresAt) > now)).slice(0, 200);
-    const activeGlobals = globalAnswers.filter(answer => answer.state === "active" && answer.value !== null &&
+    const activeGlobals = (run.scope ? [] : globalAnswers).filter(answer => answer.state === "active" && answer.value !== null &&
       !answer.sourceRef?.startsWith(STAFF_REVIEW_PREFIX) && isGlobalApplicationAnswerQuestion(answer.question)).slice(0, 200);
     if (!approvedFacts.length && !activeGlobals.length) continue;
     const answerValues = new Map<string, AnswerMatcherSourceValue>();
@@ -188,6 +190,7 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
       answerValues,
     });
   }
+  deskDecisions(ids,runs,results,factsByCandidate);
   if (!matcherTasks.length) return results;
   // Suggestions are optional. A slow provider can populate the existing run cache for
   // the next desk refresh without delaying or removing the AE's answer form.
@@ -248,6 +251,9 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
     throw new BrowserWorkerQueueError(409, "This ticket no longer needs that answer. Refresh the ticket.");
   }
   const { run } = data;
+  if (run.scope && (applyGlobally || matchDecision?.sourceType==="global_answer")) {
+    throw new BrowserWorkerQueueError(400,"Grouped decisions can use only this candidate’s answers.");
+  }
   const reviewOnly = !isGlobalApplicationAnswerQuestion(body.question);
   const choiceReport = data.choiceReports.find(report => report.question === body.question);
   if ((choiceReport || body.runId !== undefined) && (!isApplicationFactUuid(body.runId) || body.runId.toLowerCase() !== run.id)) {

@@ -2774,6 +2774,17 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         const a=await make(1,["Day","Night"]),b=await make(2,["Night","Day"]);
         const changed=await make(3,["Day","Weekend"]),other=await make(4,["Day","Night"],randomUUID());
         const decision={question:sharedPrompt,runId:a.run,valueType:"option",answer:"Day"};
+        const {getAiTicketQuestionsForApplications}=await import("@/server/services/aiApplyTicketAnswers");
+        const visible=[a,b,changed,other].map(f=>f.ticket);
+        for (const [i,id] of visible.entries()) await client.query("UPDATE applications SET app_number=$1 WHERE id=$2",[9100+i,id]);
+        const desk=await getAiTicketQuestionsForApplications(visible,undefined,{questionsOnly:true});
+        expect(desk.get(a.ticket)).toMatchObject({decisions:[{question:sharedPrompt,primary:true,
+          affected:[9100,9101],separate:[9102],source:"none",expiresAt:null}]});
+        expect(desk.get(b.ticket)).toMatchObject({decisions:[{primary:false,affected:[9100,9101]}]});
+        expect(desk.get(changed.ticket)).toMatchObject({decisions:[{primary:true,affected:[9102]}]});
+        expect(desk.get(other.ticket)).toMatchObject({decisions:[{primary:true,affected:[9103],separate:[]}]});
+        expect((await getAiTicketQuestionsForApplications(visible,randomUUID(),{questionsOnly:true})).size).toBe(0);
+        await expect(approveAiTicketAnswer(a.ticket,actor,{...decision,applyGlobally:true})).rejects.toMatchObject({status:400});
         await approveAiTicketAnswer(a.ticket,actor,decision);
         const current=async()=> (await client.query(`SELECT application_id,status,attempt FROM browser_worker_queue_jobs
           WHERE application_id=ANY($1::uuid[]) AND status='queued' ORDER BY application_id`,

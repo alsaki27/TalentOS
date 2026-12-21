@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { parseReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
-import { applicationQuestionKey, normalizeApplicationQuestion, resolveApplicationFacts,
+import { APPLICATION_PROFILE_NOTES_SECTION, applicationQuestionKey, normalizeApplicationQuestion, resolveApplicationFacts,
   type ApplicationFactProfile, type CandidateApplicationFact } from "@/lib/candidateApplicationFacts";
 import { query } from "@/server/db/neon";
 import { scopedQuestionsEnabled } from "./aiApplyRecoveryEvidence";
 
-type Scope = { host: string; tenant: string; adapter: string; region: string; employer: string;
+type Scope = { appNumber?:number|null; host: string; tenant: string; adapter: string; region: string; employer: string;
   company: string; title: string; location: string | null; assignee: string | null; grant: string };
 export type ObservedRun = { id: string; candidate_id: string; questions: string[];
   choice_reports: unknown; scope?: Scope | null; reason: string };
@@ -15,7 +15,7 @@ export function groupScopeSql() {
   if (!scopedQuestionsEnabled()) return "";
   return `, (SELECT jsonb_build_object('host',split_part(g.destination,'/',3),'tenant',g.tenant,'adapter',g.adapter,
       'region',g.region,'employer',g.employer,'company',j.company,'title',j.title,'location',j.location,
-      'assignee',a.assigned_to_user_id,'grant',g.id) FROM ai_apply_portal_grants g WHERE g.id=q.portal_access_id) AS scope`;
+      'assignee',a.assigned_to_user_id,'appNumber',a.app_number,'grant',g.id) FROM ai_apply_portal_grants g WHERE g.id=q.portal_access_id) AS scope`;
 }
 
 // Initial reviewed question families. A question with no reported type,
@@ -36,6 +36,46 @@ export function questionGroupKey(run: ObservedRun, prompt: string) {
     scope.company,scope.title,scope.location,scope.assignee,run.reason,key,options??null,
     report?.ambiguousChoices??[],reusable ? null : run.id];
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+}
+
+export type QuestionDecision = {
+  question: string; primary: boolean; affected: (number|null)[]; separate: (number|null)[];
+  source: "none"|"multiple"|"profile"|"candidate_attested"|"document"|"staff"; expiresAt: string|null;
+};
+
+// Only include pending prompts that passed this viewer's ticket permissions.
+// Avoid exposing a grant, actor, candidate answer, source reference or digest.
+export function deskDecisions(ids: string[], runs: (ObservedRun & {application_id:string})[],
+  results: Map<string,{questions:string[]; decisions?:QuestionDecision[]}>,
+  factsByCandidate: Map<string,CandidateApplicationFact[]>) {
+  const byApp=new Map(runs.filter(r=>r.scope).map(r=>[r.application_id,r]));
+  const groups=new Map<string,{id:string;number:number|null;digest:string}[]>();
+  for (const id of ids) {
+    const run=byApp.get(id);
+    if (!run?.scope) continue;
+    for (const question of results.get(id)?.questions ?? []) {
+      const digest=questionGroupKey(run,question);
+      if (!digest) continue;
+      const key=JSON.stringify([run.candidate_id,question]);
+      const rows=groups.get(key) ?? [];
+      rows.push({id,number:run.scope.appNumber??null,digest});
+      groups.set(key,rows);
+    }
+  }
+  for (const [key,rows] of groups) {
+    const [candidate,question]=JSON.parse(key) as [string,string];
+    const prior=(factsByCandidate.get(candidate)??[]).filter(f=>f.candidateId===candidate && f.reviewState!=="revoked" &&
+      f.section!==APPLICATION_PROFILE_NOTES_SECTION && applicationQuestionKey(f.question)===applicationQuestionKey(question));
+    const source=!prior.length?"none":prior.length>1?"multiple":
+      prior[0].sourceKind==="document" && prior[0].sourceRef.startsWith("staff-entry:")?"staff":prior[0].sourceKind;
+    for (const row of rows) {
+      const matches=rows.filter(r=>r.digest===row.digest);
+      const result=results.get(row.id)!;
+      (result.decisions??=[]).push({question,primary:matches[0].id===row.id,source,
+        expiresAt:prior.length===1?prior[0].expiresAt:null,affected:matches.map(r=>r.number),
+        separate:rows.filter(r=>r.digest!==row.digest).map(r=>r.number)});
+    }
+  }
 }
 
 export async function compatibleRuns(source: ObservedRun, question: string, currentBlock: string) {
