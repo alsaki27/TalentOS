@@ -133,6 +133,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await db.client.query(await readFile("sql/neon_fixes/192_application_route_queue_binding.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/200_worker_ai_apply_concurrency.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/203_ai_apply_portal_grants.sql", "utf8"));
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/204_ai_apply_route_identity.sql","utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -1362,6 +1363,11 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
           {headers:req.headers}),{params:{id:routed.requestId!}});
         expect((await check("submit")).status).toBe(400);
         expect((await check("capture")).status).toBe(409);
+        expect((await check("upload")).status).toBe(204);
+        await client.query("UPDATE jobs SET location='changed' WHERE id=$1",[fixture.posting]);
+        expect((await check("upload")).status).toBe(409);
+        await expect(withQueueLease(req,routed.requestId,effect,"facts")).rejects.toMatchObject({status:409});
+        await client.query("UPDATE jobs SET location=null WHERE id=$1",[fixture.posting]);
         expect((await check("upload")).status).toBe(204);
         await expect(withQueueLease(req,routed.requestId,effect)).rejects.toMatchObject({status:409});
         await expect(withQueueLease(req,routed.requestId,effect,"capture")).rejects.toMatchObject({status:409});
@@ -2630,5 +2636,136 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", previous.candidateIds ?? "");
       vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", previous.applicationIds ?? "");
     }
+  });
+
+  async function withGuardedRoutes(run:(fixture:{
+    add:(source:string, owner?:string, destination?:string, req?:string)=>Promise<{owner:string;ticket:string;job:string;route:string;pc:string}>;
+    destination:string;
+  })=>Promise<void>) {
+    const client = db.client!;
+    const origin = "https://acme.wd5.myworkdayjobs.com";
+    const requisition = "JR"+randomUUID().replaceAll("-","").slice(0,12).toUpperCase();
+    const destination = origin+"/en-US/acme/job/Seattle/Engineer_"+requisition;
+    const flags:Record<string,string> = { AI_APPLY_PORTAL_ACCESS_V1:"true", JOB_APPLICATION_ROUTES_ENABLED:"true",
+      AI_APPLY_ATS_PREPARATION_ENABLED:"true",AI_APPLY_ROLLOUT:"all",
+      AI_APPLY_ATS_PREPARATION_SITES:JSON.stringify([{portal:"workday",origin}]) };
+    const saved = Object.keys(flags).map(k=>[k,process.env[k]] as const);
+    for(const [k,v] of Object.entries(flags)) vi.stubEnv(k,v);
+    async function add(source:string,owner=randomUUID() as string, dest=destination, req=requisition) {
+      const ticket=randomUUID(),job=randomUUID(),pc=randomUUID(),version=randomUUID(),lane=randomUUID();
+      await client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic') ON CONFLICT DO NOTHING",[owner]);
+      await client.query(`INSERT INTO jobs(id,company,title,location,source_url,apply_url,source,is_active)
+        VALUES($1,'Acme','Engineer','Seattle',$2,$2,'extension',true)`,[job,source]);
+      await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
+        tailored_resume_version_id,ae_reviewed_at,ae_reviewed_by_user_id)
+        VALUES($1,$2,$3,'ready_for_application','ready_for_application','in_progress','approved',$4,now(),$5)`,
+        [ticket,owner,job,version,actor]);
+      await client.query("INSERT INTO target_jobs VALUES($1,$2,$3)",[lane,owner,job]);
+      await client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')",[version,owner,ticket,job,lane]);
+      await client.query(`INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'r2',null,'fixture.pdf',now(),now())`,
+        [randomUUID(),ticket,version,"a".repeat(64)]);
+      await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,advertised_candidate_ids,
+        ats_preparation_origins,application_route_support,last_seen_at)
+        VALUES($1,'Fixture PC',$2,$3,ARRAY[$4::uuid],ARRAY[$5],true,now())`,
+        [pc,createHash("sha256").update(randomUUID()).digest("hex"),actor,owner,origin]);
+      const route=randomUUID();
+      await client.query(`INSERT INTO job_application_routes(id,job_id,posting_key,source_url,route_kind,destination_url,
+        destination_platform_id,destination_status,observation_method,evidence_source,observed_at,route_version)
+        VALUES($1,$2,job_application_posting_key($3),$3,'external',$4,'workday','verified',
+        'verified_final_main_frame_url','background_verifier',now(),1)`,[route,job,source,dest]);
+      await client.query(`INSERT INTO ai_apply_portal_grants
+        (application_id,candidate_id,job_id,route_id,route_version,destination,adapter,version,
+        tenant,employer,requisition,region,evidence,approved_by,expires_at,operations,source_authorized,candidate_authorized)
+        VALUES($1,$2,$3,$4,1,$5,'workday',1,'acme','acme',$6,'US','synthetic',$7,now()+interval '1 hour',
+        ARRAY['request','claim','navigate','prepare','facts','resume','upload'],true,true)`,[ticket,owner,job,route,dest,req,actor]);
+      return {ticket,owner,job,pc,route};
+    }
+    try { await run({add,destination}); }
+    finally { for (const [k,v] of saved) vi.stubEnv(k,v); }
+  }
+
+  it("serializes one verified requisition across three sources and PCs without merging candidates",async()=>{
+    await withGuardedRoutes(async({add,destination})=>{
+      const sources=["https://www.linkedin.com/jobs/view/921101/","https://www.indeed.com/jobs/921102",
+        "https://www.ziprecruiter.com/jobs/921103"];
+      const a=await add(sources[0]);
+      const b=await add(sources[1],a.owner,destination+"?source=second");
+      const c=await add(sources[2],a.owner);
+      const clients = [new Client({connectionString:url}),new Client({connectionString:url})];
+      const route=(x:typeof a)=>routeAiApplyTicket(x.ticket,actor,"race:"+x.ticket,x.pc);
+      try {
+        await Promise.all(clients.map(async client=>{await client.connect();await client.query("SET search_path="+schema+",public");}));
+        const results = await Promise.all([a,b].map((x,i)=>connectionContext.run(clients[i],()=>route(x))));
+        expect(results.map(r=>r.status).sort()).toEqual(["queued","routing_blocked"]);
+        expect(results.find(r=>!r.requestId)?.reason).toBe("application_route_duplicate");
+        const winner=results[0].requestId?a:b;
+        expect((await route(winner)).requestId).toBe(results.find(r=>r.requestId)!.requestId);
+        for(let i=0;i<2;i++) expect(await route(c)).toMatchObject({reason:"application_route_duplicate",requestId:null});
+        const {explainPreparation}=await import("@/server/services/aiApplyRoutingService");
+        expect(await explainPreparation(c.ticket)).toMatchObject({reason:"application_route_duplicate",owner:"Portal review team"});
+        const client=db.client!;
+        expect((await client.query("SELECT * FROM browser_worker_queue_jobs WHERE candidate_id=$1",[a.owner])).rows).toHaveLength(1);
+        expect((await client.query("SELECT * FROM job_application_route_cases WHERE route_id=$1",[c.route])).rows).toHaveLength(1);
+        const urls=await client.query("SELECT source_url,apply_url FROM jobs WHERE id=ANY($1::uuid[])",[[a.job,b.job,c.job]]);
+        expect(urls.rows.map(x=>x.source_url).sort()).toEqual([...sources].sort());
+        expect(urls.rows.every(x=>x.source_url===x.apply_url)).toBe(true);
+        const other=await add(sources[0]);
+        expect((await route(other)).status).toBe("queued");
+      } finally {await Promise.all(clients.map(client=>client.end()));}
+    });
+  });
+
+  it.each(["applied","review expired","uncertain"])("blocks cross-source repeat after %s without reusing a second candidate",async state=>{
+    await withGuardedRoutes(async({add,destination})=>{
+      const client=db.client!;
+      const a=await add("https://www.linkedin.com/jobs/view/927811/");
+      const b=await add("https://www.indeed.com/jobs/927812",a.owner,destination+"?alternate=1");
+      if (state==="applied") {
+        await client.query("UPDATE applications SET applied_at=now() WHERE id=$1",[a.ticket]);
+      } else {
+        const queued=await routeAiApplyTicket(a.ticket,actor,randomUUID(),a.pc);
+        expect(queued.status).toBe("queued");
+        if(state==="review expired") await client.query(`UPDATE browser_worker_queue_jobs SET status='prepared',attempt=1,
+          completed_at=now(),lease_expires_at=now()-interval '1 minute',
+          result='{"status":"prepared","reason":"final_review_ready"}',result_hash=repeat('d',64) WHERE id=$1`,[queued.requestId]);
+        else {
+          await client.query(`UPDATE browser_worker_queue_jobs SET status='failed',attempt=1,completed_at=now(),
+            result='{"status":"failed","reason":"partner_timeout"}',result_hash=repeat('d',64) WHERE id=$1`,[queued.requestId]);
+          await client.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,
+            facts_digest,expires_at,status) VALUES($1,$2,'fixture','fixture',repeat('a',64),now()+interval '5 minutes','submission_unknown')`,
+            [queued.requestId,a.ticket]);
+        }
+      }
+      await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[a.ticket]);
+      const {explainPreparation}=await import("@/server/services/aiApplyRoutingService");
+      expect((await explainPreparation(b.ticket)).reason).toBe("application_route_duplicate");
+      expect((await client.query("SELECT id FROM job_application_route_cases WHERE route_id=$1",[b.route])).rows).toHaveLength(0);
+      expect(await routeAiApplyTicket(b.ticket,actor,randomUUID(),b.pc)).toMatchObject({reason:"application_route_duplicate",requestId:null});
+    });
+  });
+
+  it.each(["changed source","stale","job changed","shared destination","conflicting observation","version changed","untrusted evidence"])
+  ("holds disputed routes once for staff on %s",async change=>{
+    await withGuardedRoutes(async({add,destination})=>{
+      const a=await add("https://www.linkedin.com/jobs/view/928811/");
+      const client=db.client!;
+      if(change==="shared destination") await add("https://www.indeed.com/jobs/928822",a.owner,destination,"JR999909");
+      if(change==="changed source") await client.query("UPDATE jobs SET source_url=source_url||'?source=other' WHERE id=$1",[a.job]);
+      if(change==="job changed") await client.query("UPDATE jobs SET location='Boston' WHERE id=$1",[a.job]);
+      if(change==="stale") await client.query("UPDATE job_application_routes SET destination_status='stale' WHERE id=$1",[a.route]);
+      if(change==="version changed") await client.query("UPDATE job_application_routes SET route_version=2 WHERE id=$1",[a.route]);
+      if(change==="untrusted evidence") await client.query("UPDATE job_application_routes SET evidence_source='extension' WHERE id=$1",[a.route]);
+      if(change==="conflicting observation") await client.query(`INSERT INTO job_application_route_cases(route_id,job_id,posting_key,reason_code)
+        SELECT id,job_id,posting_key,'conflicting_route_observation' FROM job_application_routes WHERE id=$1`,[a.route]);
+      for(let i=0;i<2;i++) {
+        const result=await routeAiApplyTicket(a.ticket,actor,randomUUID(),a.pc);
+        expect(result).toMatchObject({status:"routing_blocked",reason:"application_route_identity_review",requestId:null});
+      }
+      const cases=await client.query("SELECT status,reason_code FROM job_application_route_cases WHERE route_id=$1",[a.route]);
+      expect(cases.rows).toHaveLength(1);
+      expect(cases.rows[0].status).toBe("open");
+      if(change==="conflicting observation") expect(cases.rows[0].reason_code).toBe("conflicting_route_observation");
+      expect((await client.query("SELECT * FROM browser_worker_queue_jobs WHERE application_id=$1",[a.ticket])).rows).toHaveLength(0);
+    });
   });
 });

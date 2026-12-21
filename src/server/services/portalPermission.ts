@@ -21,7 +21,7 @@ type Approval = {
 };
 
 type Pin = {
-  portal_access_id?:string|null; candidate_id:string; job_id:string; job_url:string;
+  id:string; portal_access_id?:string|null; candidate_id:string; job_id:string; job_url:string;
   application_route_id?:string|null; application_route_version?:number|string|null;
   browser_policy?: unknown;
 };
@@ -37,7 +37,8 @@ export async function portalPermission(applicationId:string, operation:PortalOpe
     JOIN applications a ON a.id=g.application_id AND a.candidate_id=g.candidate_id AND a.job_id=g.job_id
     JOIN job_application_routes r ON r.id=g.route_id AND r.job_id=g.job_id AND r.route_version=g.route_version
       AND r.destination_status='verified' AND r.route_kind IN ('external','direct_site') AND r.destination_url=g.destination
-    WHERE g.application_id=$1 AND ${active}`,[applicationId]);
+    WHERE g.application_id=$1 AND ${active}
+      AND ($2::uuid IS NULL OR ai_apply_route_issue(g.application_id,$2::uuid) IS NULL)`,[applicationId,pin?.id ?? null]);
   if (!g) return null;
   if (pin) {
     const policy = pin.browser_policy as {kind?:unknown; portal?:unknown} | undefined;
@@ -64,7 +65,7 @@ export function permissionSourceSql(parameter: string, url: string) {
     AND g.application_id=a.id AND g.candidate_id=a.candidate_id AND g.job_id=a.job_id
     AND g.route_id=application_route.id AND g.route_version=application_route.route_version
     AND g.destination=${url} AND g.adapter=site.policy->>'portal' AND site.policy->>'kind'='ats_preparation'
-    AND ${active} FOR SHARE OF g)`;
+    AND ai_apply_route_issue(a.id) IS NULL AND ${active} FOR SHARE OF g)`;
 }
 
 export function permissionClaimSql(supports:boolean) {
@@ -75,5 +76,6 @@ export function permissionClaimSql(supports:boolean) {
     SELECT FROM ai_apply_portal_grants g WHERE g.id=q.portal_access_id AND ${active}
     AND g.application_id=q.application_id AND g.candidate_id=q.candidate_id AND g.job_id=q.job_id
     AND g.route_id=q.application_route_id AND g.route_version=q.application_route_version
+    AND ai_apply_route_issue(q.application_id,q.id) IS NULL
     AND g.destination=q.job_url AND g.adapter=q.browser_policy->>'portal' AND 'claim'=ANY(g.operations) FOR SHARE OF g))`;
 }

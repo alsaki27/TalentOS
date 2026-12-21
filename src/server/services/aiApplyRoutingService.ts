@@ -1,4 +1,4 @@
-import { requirePortalAccess, portalPermission, permissionSourceSql } from "./portalPermission";
+import { portalAccessEnabled, requirePortalAccess, portalPermission, permissionSourceSql } from "./portalPermission";
 import { labCapacity, labProfileEnabled } from "./labControlSql";
 import { aiLeaseCapacitySql } from "./browserWorkerQueueService";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "../storage/approvedResumePdfStorage";
@@ -65,6 +65,31 @@ const recoveryMessages = {
   ticket_changed: "The ticket or its approved export changed during recovery. Refresh the ticket before retrying.",
   unavailable: "The approved PDF recovery check failed. Please retry or check the approved export in Studio.",
 };
+const identityReasons = new Set(["application_route_duplicate", "application_route_identity_review"]);
+
+// Recheck on mutation. Preserve assigned reviewers and any more specific open
+// evidence. A changed route may no longer join through the current source URL.
+async function recordIdentityHold(applicationId:string, manual:boolean) {
+  const result = await queryOne<{reason:string}>(`WITH held AS MATERIALIZED (
+    SELECT r.id AS route_id,r.job_id,r.posting_key,ai_apply_route_issue(a.id) AS reason
+    FROM applications a JOIN ai_apply_portal_grants g ON g.application_id=a.id AND g.revoked_at IS NULL
+    JOIN job_application_routes r ON r.id=g.route_id AND r.job_id=g.job_id
+    WHERE a.id=$1 AND ${manual ? "TRUE" : aiApplyEnrollmentSql("a")}
+      AND a.candidate_id=g.candidate_id AND a.job_id=g.job_id
+      AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application'
+      AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+      AND NOT ${aiApplyManualTakeoverSql("a")}
+      AND r.route_kind<>'closed'
+  ), reopened AS (
+    INSERT INTO job_application_route_cases AS c(route_id,job_id,posting_key,reason_code)
+      SELECT route_id,job_id,posting_key,reason FROM held WHERE reason IS NOT NULL
+    ON CONFLICT (route_id) DO UPDATE SET status=CASE WHEN c.owner_user_id IS NULL THEN 'open' ELSE 'assigned' END,
+      reason_code=EXCLUDED.reason_code,resolved_at=NULL,updated_at=now()
+      WHERE c.status IN ('resolved','rejected')
+  ) SELECT reason FROM held WHERE reason IS NOT NULL`,[applicationId]);
+  return result?.reason;
+}
+
 const centralRouteReasons = new Set(["application_route_unresolved", "application_route_platform_not_qualified", "application_route_worker_unavailable"]);
 
 async function persistCentralRouteCase(applicationId: string, reason: string) {
@@ -381,7 +406,7 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
         WHEN c.status IS DISTINCT FROM 'active' THEN 'candidate_inactive'
         WHEN c.pipeline_stage IS DISTINCT FROM 'applying' THEN 'candidate_not_applying'
         WHEN j.is_active IS DISTINCT FROM TRUE THEN 'posting_closed'
-        ${routesEnabled ? `WHEN application_route.route_kind='closed' THEN 'application_route_closed'
+        ${portalAccessEnabled() ? "WHEN ai_apply_route_issue(a.id) IS NOT NULL THEN ai_apply_route_issue(a.id)\n        " : ""}${routesEnabled ? `WHEN application_route.route_kind='closed' THEN 'application_route_closed'
         WHEN application_route.id IS NULL OR application_route.destination_status<>'verified' THEN 'application_route_unresolved'
         WHEN ${employerEnabled ? "site.policy IS NULL" : "application_route.id IS NOT NULL"} THEN 'application_route_platform_not_qualified'` : ""}
         WHEN coalesce(nullif(btrim(j.apply_url),''),nullif(btrim(j.source_url),'')) IS NULL THEN 'posting_url_missing'
@@ -418,7 +443,7 @@ function nextOwner(reason: string | null) {
   if (["pilot_not_enrolled","automation_paused"].includes(reason)) return "Automation manager";
   if (["candidate_profile_not_registered","multiple_candidate_workers","application_route_worker_unavailable",
       "employer_worker_unavailable","linkedin_submit_worker_unavailable","worker_offline"].includes(reason)) return "Lab operator";
-  if (["application_route_unresolved","application_route_platform_not_qualified","unsupported_platform","portal_permission_required",
+  if (identityReasons.has(reason) || ["application_route_unresolved","application_route_platform_not_qualified","unsupported_platform","portal_permission_required",
       "linkedin_browser_submission_unavailable"].includes(reason)) return "Portal review team";
   return "AE";
 }
@@ -504,7 +529,10 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   // Pause stops new routing; nothing is written so resuming picks the ticket up as before.
   if (await isAiApplyPaused()) return { status: "routing_blocked", requestId: null, reason: "automation_paused" };
   const access = requirePortalAccess() ? await portalPermission(applicationId,"request") : null;
-  if (requirePortalAccess() && !access) return { status:"routing_blocked", requestId:null, reason:"portal_permission_required" };
+  if (requirePortalAccess() && !access) {
+    const hold = portalAccessEnabled() ? await recordIdentityHold(applicationId,manualSelection) : null;
+    return { status:"routing_blocked", requestId:null, reason:hold ?? "portal_permission_required" };
+  }
   const connection = sql();
   const { decision, params, recordTicketEvents, isAutomaticRecovery, employerEnabled, employerSites, grantProfile,
     routesEnabled, poolReset, bulkReset, resetSelection, restoredParameter } =
@@ -594,6 +622,13 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   }
   const results = await connection.transaction<RouteResult[]>([
     connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE", [applicationId]),
+    // Take the candidate lock in a separate statement so a competing source
+    // sees the winner after waiting. A partial unique index covers a stale snapshot.
+    ...(access ? [
+      connection.query("SELECT c.id FROM candidates c JOIN applications a ON a.candidate_id=c.id WHERE a.id=$1 FOR UPDATE OF c",[applicationId]),
+      connection.query(`SELECT j.id FROM jobs j JOIN job_application_routes r ON r.job_id=j.id
+        JOIN ai_apply_portal_grants g ON g.route_id=r.id WHERE g.id=$1 FOR SHARE OF j,r,g`,[access.id]),
+    ] : []),
     // Stabilize the posting from the scope recheck through cleanup and the canonical decision.
     ...(atsOrigins ? [connection.query("SELECT j.id FROM jobs j JOIN applications a ON a.job_id=j.id WHERE a.id=$1 FOR SHARE OF j", [applicationId])] : []),
     ...(recovery?.answerEvidence ? [connection.query("SELECT c.id FROM candidates c JOIN applications a ON a.candidate_id=c.id WHERE a.id=$1 FOR UPDATE OF c", [applicationId])] : []),
@@ -619,6 +654,10 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     throw new BrowserWorkerQueueError(403, "This ticket is outside the AI Apply pilot");
   }
   if (rows[0].reason === "idempotency_conflict") throw new BrowserWorkerQueueError(409, "Request ID belongs to a different ticket or worker");
+  if (access && rows[0].reason && identityReasons.has(rows[0].reason)) {
+    await recordIdentityHold(applicationId,manualSelection);
+    return rows[0];
+  }
   if (routesEnabled && rows[0].reason && centralRouteReasons.has(rows[0].reason)) {
     await persistCentralRouteCase(applicationId, rows[0].reason);
   }

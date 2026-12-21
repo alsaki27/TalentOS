@@ -2,11 +2,19 @@
 
 ## Activation and limits
 
-This opt-in protocol is under local verification. No setting in this change enables a live rollout. Existing requests remain on their original contracts. Setting `AI_APPLY_PORTAL_ACCESS_V1=true` in an isolated environment makes all new AI Apply routing there require a versioned approval from migration 203 and a verified canonical application route. Use that setting only in a dedicated pilot environment. It is not a per-PC rollout switch.
+This opt-in protocol is under local verification. No setting in this change enables a live rollout. Existing requests remain on their original contracts. Setting `AI_APPLY_PORTAL_ACCESS_V1=true` in an isolated environment makes all new AI Apply routing there require a versioned approval from migrations 203 and 204 and a verified canonical application route. Use that setting only in a dedicated pilot environment. It is not a per-PC rollout switch.
 
 Keep production defaults. A missing approval, inactive reviewer, invalid setting, unverified route, inconsistent posting or denied operation stops the new flow. No permission is created by adding a hostname. A reviewer must validate source use, employer, tenant, exact requisition, region, candidate authority, permitted adapter, evidence reference, operation set and expiry. Account use also requires approved consent. Store only opaque evidence identifiers. The migration seeds no records. Use separate approval and revocation procedures. Do not edit a previously issued grant. Remove access by setting its revocation time and reviewing remaining work before issuing a different version.
 
 The new path excludes native job boards. A verified employer destination is evaluated separately. Legacy submission routes do not participate. The initial version accepts only the six recognized employer adapters. Public inspection and general-form write permissions are distinct. A grant has no final submission operation.
+
+## Source and duplicate checks
+
+Apply migration 204 before enabling v1. It binds new approvals to an exact saved source observation and the original job and route details. Revoke and re-review older grants that lack that evidence. A staff correction requires fresh review. The automatic verifier and staff review are the recognized authorities. Old URLs remain in the observations. No original URL is overwritten. Workday, Lever and Greenhouse also require matching structured tenant and posting keys. Unrecognized formats stay on hold.
+
+Use the same canonical employer identifier and requisition for the same opening across all imports. A title alone cannot identify a job. Conflicting source, role, tenant, location or destination evidence requires portal review. A guarded enqueue locks the candidate before reading again. A unique index prevents two open scoped requests for the same candidate and opening across PCs. A different applicant can use the same verified route. Existing unscoped attempts are compared by known job ID or exact destination. Never assume an unverified legacy URL identifies the same requisition.
+
+A previous application, uncertain delivery or retained Review prevents another attempt, including after lease expiry or grant revocation. Reconcile the prior outcome first. Revoking a grant cannot erase that history. The router reuses a route case and preserves existing ownership and contradictory evidence. A readiness preview is read-only.
 
 ## Lifecycle
 

@@ -130,6 +130,8 @@ export function aiApplyState(status: string): [string, string] {
 }
 
 const aiApplyAttentionHandoffReasons = new Set([
+  "application_route_duplicate",
+  "application_route_identity_review",
   "application_route_unresolved",
   "application_route_platform_not_qualified",
   "application_route_worker_unavailable",
@@ -147,6 +149,8 @@ const reasons: Record<string, string> = {
   linkedin_browser_submission_unavailable: "LinkedIn submission is unavailable. Check the posting, submission settings and registered worker PC.",
   linkedin_submit_worker_unavailable: "Start the assigned worker with this candidate’s registered profile and LinkedIn submission enabled.",
   employer_worker_unavailable: "Start the assigned worker with this candidate’s registered profile and the employer site enabled.",
+  application_route_duplicate: "This candidate already has an attempt for this employer opening. Check its outcome before starting another.",
+  application_route_identity_review: "The saved posting and verified destination need review. The portal team must confirm the employer and requisition.",
   application_route_unresolved: "Added to AI Apply attention. TalentOS must identify and verify the application route before a worker can start.",
   application_route_platform_not_qualified: "Added to AI Apply attention. This portal needs route qualification before a worker can start.",
   application_route_worker_unavailable: "Added to AI Apply attention. No online worker currently advertises this portal for this candidate.",
