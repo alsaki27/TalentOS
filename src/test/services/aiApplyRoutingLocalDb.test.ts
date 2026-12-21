@@ -146,6 +146,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/212_ai_apply_visual_reviews.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/213_ai_apply_visual_cases.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/214_ai_apply_visual_controls.sql","utf8"));
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/215_ai_apply_review_proof.sql","utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -3029,6 +3030,97 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       return await Promise.allSettled([db.client!,second].map((c,i)=>connectionContext.run(c,()=>run(i))));
     } finally { await second.end(); }
   }
+
+  async function withStaffReview(source:string,run:(f:{
+    requestId:string;ticket:string;job:string;owner:string;report:Record<string,unknown>;prepare:()=>Promise<void>
+  })=>Promise<void>){
+    const flags=["AI_APPLY_HUMAN_PROOF_V1","AI_APPLY_HANDOFF_VIEW_V1","AI_APPLY_MANUAL_PACKETS"];
+    const saved=flags.map(k=>[k,process.env[k]] as const);
+    try{
+      for(const flag of flags)vi.stubEnv(flag,"true");
+      await withVisualLease(source,"inspect",async({requestId,ticket,request})=>{
+        const {rows:[a]}=await db.client!.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1 RETURNING candidate_id,job_id",[ticket,actor]);
+        const report={action:"report_submitted",requestId,attempt:1,candidateId:a.candidate_id,jobId:a.job_id};
+        const prepare=async()=>{
+          await recordBrowserQueueResult(request,requestId,{status:"prepared",reason:"final_review_ready",manualReview:true,
+            reviewSnapshot:[{label:"Private",displayedValue:"Do not echo"}]});
+        };
+        await run({requestId,ticket,job:a.job_id,owner:a.candidate_id,report,prepare});
+      });
+    } finally{for(const [key,value] of saved)vi.stubEnv(key,value);}
+  }
+
+  it("human proof creates one operator hold after Review and survives repeated reports and switch-off",async()=>{
+    const {reportHumanSubmission}=await import("@/server/services/aiApplyHumanProof");
+    await withStaffReview("934501",async({ticket,requestId,prepare,report})=>{
+      const send=()=>reportHumanSubmission(ticket,actor,report);
+      await expect(send()).rejects.toMatchObject({status:409});
+      await prepare();
+      const results=await visualRace(send);
+      expect(results.filter(r=>r.status==="fulfilled")).toHaveLength(2);
+      expect(await send()).toEqual({state:"proof_pending"});
+      expect(await matchesHandoff(ticket,"proof_pending")).toBe(true);
+      expect(await matchesHandoff(ticket,"review_ready")).toBe(false);
+      const sql=db.client!;
+      await expect(sql.query("UPDATE browser_worker_queue_jobs SET lease_expires_at=now() WHERE id=$1",[requestId]))
+        .rejects.toThrow(/immutable/);
+      expect((await readHandoff(ticket)).handoff).toMatchObject({stage:"proof_pending",packetHeld:true,owner:"Fixture staff"});
+      vi.stubEnv("AI_APPLY_HUMAN_PROOF_V1","false");
+      await expect(send()).rejects.toMatchObject({status:404});
+      const state=await sql.query(`SELECT a.application_stage,a.applied_at,a.ae_applied_at,ai_apply_packet_held(a.id) AS held,
+        (SELECT count(*)::int FROM ai_apply_manual_packets WHERE application_id=a.id AND review_request_id=$2 AND review_attempt=1) AS tasks,
+        (SELECT count(*)::int FROM browser_worker_queue_routing_events WHERE application_id=a.id AND reason='manual_takeover') AS records,
+        (SELECT count(*)::int FROM browser_worker_submission_attempts WHERE application_id=a.id) AS attempts,
+        (SELECT count(*)::int FROM browser_worker_queue_jobs WHERE application_id=a.id) AS jobs FROM applications a WHERE a.id=$1`,[ticket,requestId]);
+      expect(state.rows).toEqual([{application_stage:"ready_for_application",applied_at:null,ae_applied_at:null,
+        held:true,tasks:1,records:1,attempts:0,jobs:1}]);
+      await expect(routeAiApplyTicket(ticket,actor,randomUUID())).rejects.toMatchObject({status:409});
+      const {rows:[original]}=await sql.query("SELECT job_url,candidate_id FROM browser_worker_queue_jobs WHERE id=$1",[requestId]);
+      await withGuardedRoutes(async({add})=>{
+        const requisition=original.job_url.split("_").at(-1);
+        const duplicate=await add("https://www.linkedin.com/jobs/view/934504/",original.candidate_id,original.job_url,requisition);
+        const independent=await add("https://www.linkedin.com/jobs/view/934505/",undefined,original.job_url,requisition);
+        const holds=await sql.query("SELECT ai_apply_packet_held($1) AS duplicate,ai_apply_packet_held($2) AS independent",
+          [duplicate.ticket,independent.ticket]);
+        expect(holds.rows).toEqual([{duplicate:true,independent:false}]);
+        expect((await routeAiApplyTicket(duplicate.ticket,actor,randomUUID(),duplicate.pc)).requestId).toBeNull();
+      });
+      await expect(sql.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,
+        receipt_public_key,facts_digest,expires_at) VALUES($1,$2,'legacy','none',repeat('b',64),now()+interval '5 minutes')`,
+        [requestId,ticket])).rejects.toThrow(/proof pending/i);
+    });
+  });
+
+  it("human proof accepts a late staff report for the exact expired Review without reopening it",async()=>{
+    const {reportHumanSubmission}=await import("@/server/services/aiApplyHumanProof");
+    await withStaffReview("934503",async({ticket,requestId,report})=>{
+      await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='prepared',completed_at=now()-interval '2 minutes',
+        lease_expires_at=now()-interval '1 minute',result='{"status":"prepared","reason":"final_review_ready","manualReview":true}',
+        result_hash=repeat('e',64) WHERE id=$1`,[requestId]);
+      expect((await readHandoff(ticket)).handoff.stage).toBe("expired");
+      expect(await reportHumanSubmission(ticket,actor,report)).toEqual({state:"proof_pending"});
+      expect((await readHandoff(ticket)).handoff).toMatchObject({stage:"proof_pending",packetHeld:true});
+      expect(await matchesHandoff(ticket,"proof_pending")).toBe(true);
+    });
+  });
+
+  it("human proof refuses an unsupported report or mismatched candidate, posting, operator and attempt",async()=>{
+    const {reportHumanSubmission}=await import("@/server/services/aiApplyHumanProof");
+    await withStaffReview("934502",async({ticket,report,prepare})=>{
+      await prepare();
+      for(const patch of [{action:"thank_you"},{action:"apply"},{banner:"Submitted"},{attempt:0},{attempt:"1"}]){
+        await expect(reportHumanSubmission(ticket,actor,{...report,...patch})).rejects.toMatchObject({status:400});
+      }
+      for(const patch of [{requestId:randomUUID()},{candidateId:randomUUID()},{jobId:randomUUID()},{attempt:2}]){
+        await expect(reportHumanSubmission(ticket,actor,{...report,...patch})).rejects.toMatchObject({status:409});
+      }
+      const other=randomUUID();
+      await db.client!.query("INSERT INTO profiles(user_id,role,is_active) VALUES($1,'application_engineer',true)",[other]);
+      await expect(reportHumanSubmission(ticket,other,report)).rejects.toMatchObject({status:409});
+      expect(await matchesHandoff(ticket,"review_ready")).toBe(true);
+      expect((await db.client!.query("SELECT ai_apply_packet_held($1) AS held",[ticket])).rows).toEqual([{held:false}]);
+    });
+  });
 
   async function withControls(run:(manage:typeof import("@/server/services/visualControls").manageVisual,admin:string)=>Promise<void>){
     const prev=process.env.AI_APPLY_VISUAL_CONTROLS_V1,admin=randomUUID();
