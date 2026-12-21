@@ -7,7 +7,7 @@ import { staffAnswerDefaults } from "./staffAnswerDefaults";
 import { parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { deskDecisions, type QuestionDecision, compatibleRuns, decisionLinkCte, decisionLinks, groupScopeSql, requireDecisionLinks, type ObservedRun } from "./aiApplyQuestionGroups";
-import { answerRunUrlSql, noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
+import { answerRunUrlSql, noLaterStaffResetSql, scopedQuestionsEnabled } from "./aiApplyRecoveryEvidence";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError } from "./browserWorkerQueueService";
@@ -210,6 +210,43 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
     clearTimeout(timer);
   }
   return results;
+}
+
+// Manager-only read model. Never return raw worker results, staff IDs, source
+// references, decision digests or saved answers. Old approvals remain historical.
+export async function profileDecisionHistory(candidateId:string) {
+  if (!scopedQuestionsEnabled()) return;
+  const [recent,open]=await Promise.all([
+    query<{question:string;revision:number;approved:string;affected:(number|null)[];questions:string[];
+      reports:unknown;expires:string|null;source:QuestionDecision["source"]}>(`SELECT f.question,f.revision,
+        to_char(l.approved_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS approved,
+        to_char(f.expires_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS expires,
+        CASE WHEN f.source_kind='document' AND f.source_ref LIKE 'staff-entry:%' THEN 'staff' ELSE f.source_kind END AS source,
+        s.result->'missingQuestions' AS questions,s.result->'missingQuestionChoices' AS reports,
+        jsonb_agg(a.app_number ORDER BY a.app_number) AS affected
+      FROM ai_apply_question_links l
+      JOIN candidate_application_facts f ON f.candidate_id=l.candidate_id AND f.id=l.fact_id AND f.revision=l.fact_revision
+      JOIN browser_worker_queue_jobs s ON s.id=l.source_request_id AND s.candidate_id=l.candidate_id
+      JOIN browser_worker_queue_jobs q ON q.id=l.request_id AND q.candidate_id=l.candidate_id
+      JOIN applications a ON a.id=q.application_id AND a.job_id=q.job_id AND a.candidate_id=l.candidate_id
+      WHERE l.candidate_id=$1
+      GROUP BY f.id,f.revision,l.approved_at,s.id
+      ORDER BY l.approved_at DESC,f.id LIMIT 20`,[candidateId]),
+    query<{application_id:string}>(currentBlock().replace("SELECT a.candidate_id,", "SELECT a.id AS application_id,a.candidate_id,")
+      .replace("WHERE a.id = $1","WHERE a.candidate_id=$1 AND q.portal_access_id IS NOT NULL")+
+      " ORDER BY q.completed_at DESC,q.id LIMIT 100",[candidateId]),
+  ]);
+  const results=await getAiTicketQuestionsForApplications(open.map(r=>r.application_id),undefined,{questionsOnly:true});
+  const pending=[...results.values()].flatMap(row=>row.candidateId!==candidateId?[]:
+    (row.decisions??[]).filter(d=>d.primary).map(({question,affected,separate,source,expiresAt})=>({
+      question,affected,separate,source,expires:expiresAt?.slice(0,10)??null,
+      choices:row.missingQuestionChoices?.find(c=>c.question===question)?.choices??[],
+    })));
+  const approved=recent.map(({question,revision,approved,expires,affected,source,questions,reports})=>({
+    question,revision,approved,expires,affected,source,
+    choices:Array.isArray(questions)?parseReportedQuestionChoices(reports,questions)?.find(c=>c.question===question)?.choices??[]:[],
+  }));
+  return {pending,approved};
 }
 
 export async function isAiRunAnswerSetReady(applicationId: string, runId: string) {

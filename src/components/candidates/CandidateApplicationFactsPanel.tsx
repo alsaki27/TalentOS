@@ -84,11 +84,44 @@ const kindNames: Record<ApplicationFactValueKind, string> = {
   date: "Date", option: "Exact option label",
 };
 
-export function CandidateApplicationFactsPanel({
+type DecisionHistory=Awaited<ReturnType<typeof import("@/server/services/aiApplyTicketAnswers").profileDecisionHistory>>;
+
+export function ProfileDecisionHistory({history}:{history:DecisionHistory}) {
+  if (!history || (!history.approved.length && !history.pending.length)) return null;
+  const tickets=(numbers:(number|null)[])=>numbers.map(n=>n===null?"Unnumbered ticket":`A#${n}`).join(", ");
+  return <details className={styles.attention} open={history.pending.length>0}>
+    <summary>Recent ticket decisions · {history.pending.length} pending groups</summary>
+    <ul className={styles.attentionList}>
+      {[...history.pending,...history.approved].map((item,i)=><li key={i} className={styles.attentionRow}>
+        <div>
+          <strong>{item.question}</strong>
+          <p>{"approved" in item ? `Approved ${item.approved} · Revision ${item.revision}` : "Needs staff review"} · {tickets(item.affected)}</p>
+          {!!item.choices.length && <p>Reported options · {item.choices.join(" / ")}</p>}
+          <p className={styles.answerMeta}>
+            {{none:"No previous answer",multiple:"Multiple records",staff:"Staff entry",...sourceNames}[item.source]}
+            {item.expires ? ` · Expires ${item.expires} UTC` : ""}
+          </p>
+          {"separate" in item && <>
+            {item.separate.length>0 && <p>Review separately · {tickets(item.separate)}</p>}
+            <Link href="/ae-assist">Review this question or draft a follow-up in AE Assist</Link>
+          </>}
+        </div>
+      </li>)}
+    </ul>
+    <p className="muted">Past approvals show the tickets linked at the time. Each new use requires current evidence.</p>
+  </details>;
+}
+
+export function CandidateApplicationFactsPanel(props:Props) {
+  return <CandidateFactsContent key={props.candidateId} {...props}/>;
+}
+
+function CandidateFactsContent({
   candidateId, canManage, profile, hasPrimaryResume, jobs,
 }: Props) {
   const endpoint = `/api/candidates/${encodeURIComponent(candidateId)}/application-facts`;
   const [facts, setFacts] = useState<CandidateApplicationFact[]>([]);
+  const [decisionHistory,setDecisionHistory]=useState<DecisionHistory>();
   const [missingQuestions, setMissingQuestions] = useState<MissingQuestion[]>([]);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [loading, setLoading] = useState(canManage);
@@ -130,6 +163,7 @@ export function CandidateApplicationFactsPanel({
         if (!response.ok) throw new Error(body.error || "Could not load application answers.");
         if (controller.signal.aborted) return;
         setFacts(body.facts);
+        setDecisionHistory(body.decisionHistory);
         const pending = new Map<string, MissingQuestion>();
         const observed: MissingQuestion[] = Array.isArray(body.missingQuestions) ? body.missingQuestions : [];
         for (const question of [...observed].sort((left, right) =>
@@ -329,7 +363,7 @@ export function CandidateApplicationFactsPanel({
             <h2 id={`${id}-title`}>
               Application Readiness and Answers
             </h2>
-            <p>Answers apply to all job applications for this candidate.</p>
+            <p>{decisionHistory ? "Review individual ticket requirements before reusing a saved answer." : "Answers apply to all job applications for this candidate."}</p>
           </div>
           <button type="button" className="btn-outline btn-sm" disabled={busy || loading}
             onClick={() => setRefreshVersion((current) => current + 1)}>Refresh answers</button>
@@ -352,6 +386,7 @@ export function CandidateApplicationFactsPanel({
             <h3 className={styles.sectionTitle} id={`${id}-answers-title`}>Questions and answers</h3>
             {!loading && !form && (
               <>
+                <ProfileDecisionHistory history={decisionHistory} />
                 {missingQuestions.length > 0 && (
                   <div className={styles.attention}>
                     <h4>Questions needing an approved answer</h4>

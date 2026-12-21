@@ -2800,6 +2800,16 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         const links=await client.query(`SELECT request_id,source_request_id,fact_revision FROM ai_apply_question_links
           WHERE candidate_id=$1 ORDER BY request_id`,[owner]);
         expect(links.rows).toEqual([a.run,b.run].sort().map(request_id=>({request_id,source_request_id:a.run,fact_revision:1})));
+        const {profileDecisionHistory}=await import("@/server/services/aiApplyTicketAnswers");
+        const history=await profileDecisionHistory(owner);
+        expect(history?.approved).toHaveLength(1);
+        expect(history?.approved[0]).toMatchObject({question:sharedPrompt,revision:1,affected:[9100,9101],choices:["Day","Night"]});
+        expect(history?.pending).toMatchObject([{question:sharedPrompt,affected:[9102],choices:["Day","Weekend"]}]);
+        for (const secret of [owner,other.owner,other.ticket,"9103",a.run,a.ticket,"https://","scope_digest","sourceRef","answer"])
+          expect(JSON.stringify(history)).not.toContain(secret);
+        expect((await profileDecisionHistory(other.owner))?.approved).toEqual([]);
+        vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1","false");
+        expect(await profileDecisionHistory(owner)).toBeUndefined();
       });
     } finally { vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1",prev); }
   });

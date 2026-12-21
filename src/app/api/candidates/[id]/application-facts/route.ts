@@ -54,13 +54,16 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const profile = await loadApplicationFactProfile(candidateId);
     if (!profile) return error("Candidate not found.", 404);
     const facts = await listCandidateApplicationFacts(candidateId, undefined, true);
-    const [active,previous] = await Promise.all([
+    const [decisionHistory,active,previous] = await Promise.all([
+      process.env.AI_APPLY_QUESTION_GROUPS_V1==="true" ?
+        import("@/server/services/aiApplyTicketAnswers").then(m=>m.profileDecisionHistory(candidateId))
+          .catch(cause=>{ if (cause?.code!=="42P01" && cause?.code!=="42703") throw cause; }) : undefined,
       listMissingApplicationQuestions(candidateId, profile, facts),
       profileHistoryQuestions(context.profile.user_id,candidateId,facts),
     ]);
     const keys = new Set(active.map(item => applicationQuestionKey(item.question)));
     const missingQuestions = [...active,...previous.filter(item => !keys.has(applicationQuestionKey(item.question)))];
-    return NextResponse.json({ facts, missingQuestions }, { headers });
+    return NextResponse.json({ facts, missingQuestions, ...(decisionHistory ? {decisionHistory} : {}) }, { headers });
   } catch (cause) {
     return serviceError(cause);
   }
