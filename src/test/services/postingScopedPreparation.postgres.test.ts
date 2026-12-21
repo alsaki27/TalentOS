@@ -38,6 +38,16 @@ describe.skipIf(!localPostgres)("scoped ATS dispatch and lease SQL", () => {
   });
   afterAll(async () => { vi.unstubAllEnvs(); await db?.close(); });
 
+  it("does not route or revive board URLs through public HTTPS, including aliases", async () => {
+    for (const host of ["uk.indeed.com","www.indeed.co.uk","apply.indeedapply.com","glassdoor.co.in","lnkd.in","www.linkedin.cn"]) {
+      const origin = "https://" + host, jobUrl=origin+"/jobs/123";
+      const stale: Policy = {kind:"ats_preparation",portal:"public",origin,jobUrl};
+      expect(await route(jobUrl,stale)).toMatchObject({policy:null,current:false});
+      expect(currentBrowserPolicy(stale,jobUrl)).toBeNull();
+      expect(currentBrowserPolicy({...stale,portal:"generic"},jobUrl)).toBeNull();
+    }
+  });
+
   it("routes all configured paths, rejects a stale public lease and preserves the original job URL", async () => {
     const config: Array<{origin:string;portal:string;postingPaths?:string[]}> = JSON.parse(process.env.AI_APPLY_ATS_PREPARATION_SITES!);
     let checked = 0;

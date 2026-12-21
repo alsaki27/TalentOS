@@ -1,4 +1,5 @@
 import { PUBLIC_PREPARATION, publicPostingOrigin, publicHostPattern, reservedHostPattern } from "@/lib/publicPosting";
+import { restrictedBoardPattern } from "./portalAccessPolicy";
 import { isAutomationEffectiveCached } from "./automationControls";
 import { validatePortalTenantScope } from "./portalRouteScope";
 import { BROWSER_QUEUE_JOB_URL_SQL, MANUAL_QUEUE_JOB_URL_SQL, browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
@@ -13,6 +14,7 @@ export interface EmployerBrowserPolicy {
   submitUrl?: string;
   singlePageSubmit?: true;
 }
+const restrictedBoardHost = new RegExp(restrictedBoardPattern, "i");
 export const LINKEDIN_ORIGIN = "https://www.linkedin.com";
 interface LinkedInPolicy {
   kind: "linkedin_easy_apply";
@@ -52,7 +54,7 @@ export function parseBrowserPolicy(value: unknown, jobUrl: string | undefined): 
     if (p.kind === "ats_preparation") {
       if (p.portal === "public") {
         if (!jobUrl || p.jobUrl !== jobUrl || Object.keys(p).length !== 4 || typeof p.origin !== "string" ||
-            publicPostingOrigin(jobUrl) !== p.origin) return null;
+            publicPostingOrigin(jobUrl) !== p.origin || restrictedBoardHost.test(new URL(jobUrl).hostname)) return null;
         return {kind:"ats_preparation",portal:"public",origin:p.origin,jobUrl};
       }
       const site = parseAtsPreparationSite({ kind:p.kind, origin:p.origin, portal:p.portal });
@@ -107,7 +109,7 @@ export function employerBrowserOrigin(value: unknown): string | null {
     const url = new URL(value);
     if (url.origin !== value || url.protocol !== "https:" || url.port ||
         !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(url.hostname) ||
-        /(?:^|\.)(?:linkedin|indeed|glassdoor)\./.test(url.hostname) ||
+        restrictedBoardHost.test(url.hostname) ||
         /\.(?:localhost|local|internal)$/.test(url.hostname)) return null;
     return url.origin;
   } catch { return null; }
@@ -235,6 +237,7 @@ function publicPolicySql(binding: string) {
     AND octet_length(${source})<=2048 AND ${source} !~ '[[:space:][:cntrl:]#]' AND strpos(${source},chr(92))=0
     AND split_part(substr(${source},length(${origin})+2),'?',1)<>''
     AND ${host} COLLATE "C" ~ '${publicHostPattern}' AND ${host} COLLATE "C" !~ '${reservedHostPattern}'
+    AND ${host} COLLATE "C" !~ '${restrictedBoardPattern}'
     AND NOT EXISTS (SELECT FROM jsonb_array_elements(${binding}::jsonb) explicit_site
       WHERE explicit_site->>'origin'=${origin} AND ${postingScopeSql("explicit_site",source)})
     THEN jsonb_build_object('kind','ats_preparation','portal','public','origin',${origin},'jobUrl',${source}) END)`;
