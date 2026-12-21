@@ -2941,7 +2941,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
           reviewSnapshot:[{label:"Employer field",displayedValue:"private fixture answer"}]});
         const ready=await readHandoff(ticket);
         expect(await matchesHandoff(ticket,"review_ready")).toBe(true);
-        expect(ready.handoff).toMatchObject({stage:"review_ready",owner:"Fixture staff",reviewFields:1,round:1});
+        expect(ready.handoff).toMatchObject({stage:"review_ready",owner:"Fixture staff",reviewFields:1,round:1,
+          reviewUntil:expect.any(String),profileCode:null,packetHeld:false});
         expect(JSON.stringify(ready)).not.toMatch(/private fixture answer|Employer field|tblq_|observation|target|lease_token/);
       });
       const sql=db.client!;
@@ -2951,6 +2952,23 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         result_hash=repeat('d',64) WHERE id=$1`,[old.run]);
       expect((await readHandoff(old.ticket)).handoff).toMatchObject({stage:"expired",reviewFields:null});
       expect(await matchesHandoff(old.ticket,"review_ready")).toBe(false);
+    }finally{vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",prev);}
+  });
+
+  it("handoff view only exposes the suffix of a generated browser version on a retained human Review",async()=>{
+    const prev=process.env.AI_APPLY_HANDOFF_VIEW_V1;
+    try{
+      vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1","true");
+      const code="existing-chrome-20261221t000000000z-12ab34cd";
+      for(const [version,expected] of [[code,"12ab34cd"],["private-custom-12ab34cd",null]]){
+        const f=await resetFixture("unused",false);
+        await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='prepared',attempt=1,completed_at=now(),
+          profile_version=$2,lease_expires_at=now()+interval '10 minutes',
+          result='{"status":"prepared","reason":"final_review_ready","manualReview":true}',result_hash=repeat('e',64) WHERE id=$1`,[f.run,version]);
+        const projected=await readHandoff(f.ticket);
+        expect(projected.handoff).toMatchObject({stage:"review_ready",profileCode:expected});
+        expect(JSON.stringify(projected)).not.toContain(version);
+      }
     }finally{vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",prev);}
   });
 
@@ -2968,7 +2986,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         for(const [action,stage] of [["take_over","manual"],["candidate_action","candidate_action"],["proof_pending","proof_pending"]] as const){
           await changeManualPacket(ticket,staff,action,(await readManualPacket(ticket,staff)).revision);
           const activity=await readHandoff(ticket);
-          expect(activity.handoff).toMatchObject({stage,owner:"Fixture staff",round:null});
+          expect(activity.handoff).toMatchObject({stage,owner:"Fixture staff",round:null,packetHeld:true});
           expect(await matchesHandoff(ticket,"proof_pending")).toBe(stage==="proof_pending");
           expect(activity.routingEventId).toBeTruthy();
           expect(await getAiApplyRun(activity.routingEventId)).toMatchObject({current:true,ai_apply:{handoff:activity.handoff}});

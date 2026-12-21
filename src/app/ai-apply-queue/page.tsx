@@ -6,12 +6,12 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { EasyApplyBadge } from "@/components/EasyApplyBadge";
 import { JobPlatformBadge } from "@/components/JobPlatformBadge";
-import { canShowStaffActions, isAppliedTicket, JobPostingLinks, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
+import { HandoffSummary, canShowStaffActions, isAppliedTicket, JobPostingLinks, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
 import { pushQueueUrl, QueueLink, replaceQueueUrl } from "./QueueLink";
 import { watchAiApplyQueue, notifyAiApplyQueue } from "@/lib/aiApplyQueueRefresh";
 import { aiApplyBlockerOptions, aiApplyMethodOptions } from "@/lib/aiApplyQueueFilters";
 import { SUBMISSION_UUID } from "@/lib/submissionRecords";
-import { aiApplyTicketHref } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyTicketHref, handoffHold } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, aiApplyRunHref, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import { handoffActionOptions, isHandoffAction, aiApplyActionOptions, aiApplyDestinationPlatformOptions, aiApplyPlatformOptions, aiApplyRouteStatusOptions, aiApplySourceOptions, aiApplyTimelineOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import styles from "./queue.module.css";
@@ -410,7 +410,7 @@ function Tickets() {
             const staffActionsAllowed = canShowStaffActions(ticket);
             const staffAction = candidateId && staffActionsAllowed ? aiApplyResolutionLink(activity, candidateId, ticket.id, ticket.jobs?.id) : null;
             const [firstQuestion] = activity.missingQuestions ?? [];
-            const hasQuestions = staffActionsAllowed && candidateId && firstQuestion && !activity.submissionStartedAt && !activity.receiptConfirmedAt &&
+            const hasQuestions = staffActionsAllowed && !handoffHold(activity) && candidateId && firstQuestion && !activity.submissionStartedAt && !activity.receiptConfirmedAt &&
               !activity.receiptReference && ["needs_human", "failed", "routing_blocked"].includes(activity.status);
             const actionHref = hasQuestions
               ? (activity.missingQuestions.length === 1 ? aiApplyAnswerHref(candidateId, ticket.id, firstQuestion) : detailsHref)
@@ -430,6 +430,7 @@ function Tickets() {
                 <EasyApplyBadge check={ticket.jobs?.easy_apply} /><JobPostingLinks job={ticket.jobs} compact />
               </td>
               <td role="cell" data-label="Run status"><RunBadge status={activity.status} reason={activity.reason} applied={applied} />
+                {!applied && <HandoffSummary activity={activity} compact />}
                 {activity.reason && <small className={styles.line}>
                   {applied && activity.status !== "submitted" && <>Earlier AI run · </>}{aiApplyActivityReason(activity)}
                 </small>}

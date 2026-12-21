@@ -4,9 +4,9 @@ import { portalDestination } from "@/server/services/portalAccessPolicy";
 import { ManualPacket } from "./ManualPacket";
 import { PreparationExplanation } from "./PreparationExplanation";
 import { browserQueueJobUrl, manualBrowserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
-import type { AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
+import { handoffHold, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 import type { ApplicationRouteProjection } from "@/lib/aiApplyQueueDisplay";
-import { AiApplyDialog } from "../../ai-apply-queue/AiApplyActivity";
+import { AiApplyDialog, HandoffSummary } from "../../ai-apply-queue/AiApplyActivity";
 import { LinkedInWorkerActions, type RegisteredBrowserWorker } from "./LinkedInWorkerActions";
 
 export interface BrowserActionTicket {
@@ -63,7 +63,7 @@ export function QueueBrowserActions({ item, aiEnabled, workers, onQueued, onReco
     ["ready_for_application", "assigned", "in_progress", "stacked"].includes(item.status) &&
     (item.effective_application_stage ?? item.ae_stage) === "ready_for_application";
   const reviewed = item.review_status === "approved" || (item.review_status === "not_required" && Boolean(item.ae_reviewed_at));
-  const retryRoutingBlock = activity?.status === "routing_blocked" && !activity.requestId && !activity.submissionStartedAt;
+  const retryRoutingBlock = !handoffHold(activity) && activity?.status === "routing_blocked" && !activity.requestId && !activity.submissionStartedAt;
   const canHandoff = Boolean(aiEnabled && item.ai_apply_manual_handoff_enabled && ready && reviewed &&
     !(item.ai_apply_manual_packet_enabled && activity?.reason==="manual_takeover") &&
     item.source_type !== "custom_interview" && route?.routeKind !== "closed" && (!activity || retryRoutingBlock));
@@ -76,6 +76,7 @@ export function QueueBrowserActions({ item, aiEnabled, workers, onQueued, onReco
     ["approved", "not_required"].includes(item.review_status);
 
   return <>
+    {activity?.handoff && ready && <HandoffSummary activity={activity} compact />}
     {aiEnabled && humanRoute && ready && reviewed &&
       <div className="queue-stage-meta">Apply on site · Human action needed</div>}
     {aiEnabled && item.ai_apply_manual_packet_enabled && ready && reviewed && route?.routeKind!=="closed" &&

@@ -8,7 +8,40 @@ export function aiApplyTicketHref(applicationId: string, status: string, applied
     : `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
 }
 
+export interface AiApplyHandoffSummary {
+  stage: string;
+  owner: string | null;
+  caseOwner: string | null;
+  caseId: string | null;
+  round: number | null;
+  outcome: string | null;
+  questions: number;
+  packetHeld: boolean;
+  profileCode: string | null;
+  reviewAt: string | null;
+  reviewUntil: string | null;
+  reviewFields: number | null;
+}
+
+export function handoffStage(activity: Pick<AiApplyActivity, "handoff">, now = Date.now()) {
+  const view = activity.handoff;
+  if (view?.stage === "review_ready" && !(Date.parse(view.reviewUntil ?? "") > now)) return "expired";
+  return view?.stage;
+}
+
+export function handoffHold(activity?: AiApplyActivity | null) {
+  if (!activity?.handoff) return null;
+  const stage = handoffStage(activity);
+  if (stage === "reconcile" || stage === "proof_pending") return "Keep this ticket on hold until staff verify the outcome.";
+  if (stage === "candidate_action") return "Keep automation on hold while the candidate completes their step.";
+  if (activity.handoff.packetHeld) return "Use the manual packet to release this ticket.";
+  if (stage === "review_ready") return "The AE must check the retained Review tab first.";
+  if (stage === "portal_review" && activity.handoff.caseId) return "Wait for the portal case to be resolved.";
+  return null;
+}
+
 export interface AiApplyActivity {
+  handoff?: AiApplyHandoffSummary;
   requestId: string | null;
   routingEventId?: string | null;
   canResetAnswerHandoff?: boolean;
@@ -92,6 +125,8 @@ export function aiApplyResetUnavailable(ticket: AiApplyQueueTicket): string | nu
       ["submitting", "submission_unknown", "receipt_sync_pending"].includes(activity.status)) {
     return "Check the existing submission before taking further action.";
   }
+  const hold = handoffHold(activity);
+  if (hold) return hold;
   if (ticket.effective_application_stage !== "ready_for_application") {
     return "Reset requires Ready for AE Application.";
   }
@@ -365,7 +400,12 @@ export function aiApplyReason(code: string): string {
   return reasons[code] ?? "The worker reported an issue without further details. Check the application ticket and its recorded reason.";
 }
 
-export function aiApplyActivityReason(activity: Pick<AiApplyActivity, "status" | "reason" | "nativeLinkedInAttempt" | "submissionStartedAt" | "emailVerifiedReceipt">, now = Date.now()) {
+export function aiApplyActivityReason(activity: Pick<AiApplyActivity, "status" | "reason" | "nativeLinkedInAttempt" | "submissionStartedAt" | "emailVerifiedReceipt" | "handoff">, now = Date.now()) {
+  const stage = handoffStage(activity, now);
+  if (stage === "expired") return "Recheck the tab, candidate, job and documents before preparing again.";
+  if (stage === "proof_pending" || stage === "reconcile") return "Keep this ticket on hold. Verify the outcome before any further action.";
+  if (stage === "candidate_action") return "Keep automation on hold while the candidate completes their step.";
+  if (stage === "review_ready") return "Review reached. Submission remains with the AE.";
   if (activity.emailVerifiedReceipt && activity.status === "submitted") return "LinkedIn confirmed the application by email. TalentOS recorded AE Applied.";
   if (activity.nativeLinkedInAttempt && activity.status === "submission_unknown") {
     const started = Date.parse(activity.submissionStartedAt ?? "");
@@ -380,6 +420,12 @@ export function aiApplyActivityReason(activity: Pick<AiApplyActivity, "status" |
 
 export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: string, applicationId: string, jobId?: string) {
   const ticket = `/application-queue?applicationId=${encodeURIComponent(applicationId)}`;
+  const stage = handoffStage(activity);
+  if (stage === "expired" || stage === "reconcile" || stage === "candidate_action" ||
+      (stage === "proof_pending" && activity.status !== "submission_unknown")) {
+    return { label: "Check this application ticket", href: ticket };
+  }
+  if (stage === "review_ready") return { label: "Check the retained Review tab", href: ticket };
   if (activity.reason === "references_required") {
     return { label: "Open ticket and exclude this role", href: ticket };
   }

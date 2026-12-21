@@ -81,6 +81,49 @@ const run: AiApplyActivity = {
   attempt: 2, reason: "missing_required_answers", missingQuestions: ["Work on A&B / evenings?"],
 };
 
+const handoff = {stage:"review_ready",owner:"Staff Two",caseOwner:null,caseId:null,round:2,outcome:"verified",questions:0,
+  packetHeld:false,profileCode:"a1b2c3d4",reviewAt:"2026-12-01T12:01:00Z",reviewUntil:"2099-12-01T12:05:00Z",reviewFields:4};
+function renderHandoff(activity:AiApplyActivity,current=true){
+  return renderToStaticMarkup(createElement(RunDetails,{activity,current,candidateId:"candidate",applicationId:"ticket"}));
+}
+
+it("shows current handoff evidence for the correct profile, separately from a receipt",()=>{
+  const activity={...run,reason:"manual_final_review_ready",handoff,missingQuestions:[]};
+  const html=renderHandoff(activity);
+  for(const part of ["Review ready","Staff Two","Profile version ending a1b2c3d4","4 fields","2099-12-01","Only the AE","Recovery step 2 verified"])
+    expect(html).toContain(part);
+  expect(html).not.toMatch(/AE Applied|Delivery confirmed|Verify submission evidence|Confirm takeover/);
+  expect(renderHandoff(activity,false)).not.toMatch(/Profile version ending|Staff Two|Only the AE/);
+  expect(renderHandoff({...activity,handoff:undefined})).not.toMatch(/Profile version ending|Staff Two|Only the AE/);
+});
+
+it("expires a previously ready handoff even when the server snapshot has not refreshed",()=>{
+  const activity={...run,reason:"manual_final_review_ready",missingQuestions:[],
+    handoff:{...handoff,reviewUntil:"2026-01-01T00:00:00Z"}};
+  expect(queueDisplay.handoffStage(activity,Date.parse("2026-01-01T00:00:00Z"))).toBe("expired");
+  const html=renderHandoff({...activity,handoff:{...handoff,reviewUntil:"invalid"}});
+  expect(html).toContain("Worker session expired");
+  expect(html).not.toMatch(/Only the AE|before you click Apply|Recovery step 2 verified/);
+});
+
+it("removes stale review guidance and retry links from expired and uncertain handoffs",()=>{
+  for(const stage of ["expired","reconcile","proof_pending","candidate_action"]){
+    const activity={...run,reason:"manual_final_review_ready",handoff:{...handoff,stage},missingQuestions:[]};
+    const html=renderHandoff(activity);
+    expect(html).not.toMatch(/before you click Apply|finish the reviewed application|Confirm takeover|Profile version ending|Recovery step 2 verified/);
+    expect(html).toContain(stage==="expired"?"Recheck the tab":"Keep");
+    if(stage!=="expired") expect(aiApplyResetUnavailable({id:"ticket",app_number:null,candidates:null,jobs:null,
+      ai_apply:activity,effective_application_stage:"ready_for_application"})).toBeTruthy();
+  }
+});
+
+it("separates staff decisions from unverified recovery and handles missing owners",()=>{
+  const html=renderHandoff({...run,handoff:{...handoff,stage:"waiting_facts",questions:1,owner:null,outcome:"observed"}});
+  expect(html).toContain("1 open question");
+  expect(html).toContain("No staff owner assigned");
+  expect(html).not.toMatch(/step 2 verified|Only the AE/);
+});
+
 it("offers an explicit reset in the retry dialog only for a confirmed pending answer handoff", () => {
   const handoff: AiApplyActivity = {
     ...run, requestId: null, routingEventId: null, status: "routing_blocked", reason: "review_handoff_pending",

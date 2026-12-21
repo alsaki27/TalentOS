@@ -7,10 +7,10 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { watchAiApplyQueue } from "@/lib/aiApplyQueueRefresh";
-import { aiApplyTicketHref } from "@/lib/aiApplyQueueDisplay";
+import { handoffHold, handoffStage, aiApplyTicketHref } from "@/lib/aiApplyQueueDisplay";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, canVerifyWorkerSubmission, isAiApplyAttentionHandoffReason, type AiApplyActivity, type AiApplyQueueTicket, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
-import { aiApplySourceOptions } from "@/lib/aiApplyQueueFilters";
+import { handoffActionOptions, aiApplySourceOptions } from "@/lib/aiApplyQueueFilters";
 import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock, type AiApplyStaffHandoff } from "@/lib/aiApplyStaffHandoff";
 import { safeActivityUrl } from "@/lib/candidateActivity";
@@ -25,6 +25,42 @@ export function RunTime({ value }: { value?: string | null }) {
   return Number.isNaN(date.valueOf()) ? <>—</> : <time dateTime={value}>{date.toLocaleString(undefined, {
     year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short",
   })}</time>;
+}
+
+const stageNames: Record<string, string> = {
+  ...Object.fromEntries(handoffActionOptions), manual: "Staff took over", candidate_action: "Waiting for candidate",
+  expired: "Worker session expired", reconcile: "Outcome needs verification", staff_review: "Staff review",
+  queued: "Queued", checking_answers: "Checking answers", pilot_paused: "Pilot paused", scheduled: "Scheduled",
+};
+
+export function HandoffSummary({ activity, compact = false }: {activity: AiApplyActivity; compact?: boolean}) {
+  const h = activity.handoff;
+  const stage = handoffStage(activity);
+  if (!h || !stage || !Object.hasOwn(stageNames, stage)) return null;
+  const review = stage === "review_ready";
+  const recovery = ["preparing","recovering","review_ready","staff_review","portal_review"].includes(stage);
+  const owner = stage === "portal_review" && h.caseOwner ? h.caseOwner : h.owner;
+  return <div className={compact ? styles.line : styles.reason} aria-label="Current handoff">
+    <strong>{stageNames[stage]}</strong>
+    <small className={styles.line}>{owner ? `Owner · ${owner}` : "No staff owner assigned"}</small>
+    {stage === "waiting_facts" && <small className={styles.line}>{h.questions
+      ? `${h.questions} open question${h.questions === 1 ? "" : "s"}`
+      : "Check the candidate’s verified answers"}</small>}
+    {recovery && h.round && <small className={styles.line}>
+      {h.outcome === "verified" ? `Recovery step ${h.round} verified`
+        : stage === "recovering" ? `Checking recovery step ${h.round}`
+        : `Recovery step ${h.round} has no verified change`}</small>}
+    {review && <small className={styles.line}>
+      {h.reviewFields !== null && <>{h.reviewFields} {h.reviewFields===1 ? "field" : "fields"} recorded · </>}
+      Review until <RunTime value={h.reviewUntil} />
+    </small>}
+    {!compact && review && <p>Checked <RunTime value={h.reviewAt} />. Only the AE can submit after confirming the candidate, posting, approved PDF and answers in the same tab. Recheck if the tab has changed.</p>}
+    {!compact && h.profileCode && ["preparing","recovering","review_ready","human_challenge"].includes(stage) &&
+      <small className={styles.line}>Profile version ending {h.profileCode}</small>}
+    {stage === "portal_review" && h.caseId && <small className={styles.line}>
+      Portal case <code>{h.caseId}</code>{h.caseOwner && h.owner && h.owner !== h.caseOwner && <> · Ticket owner {h.owner}</>}
+    </small>}
+  </div>;
 }
 
 export function RunBadge({ status, reason, applied }: { status: string; reason?: string | null; applied?: boolean }) {
@@ -316,7 +352,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
   const linkedJobId = jobId || job?.id;
   const jobSource = job?.source && aiApplySourceOptions.find(([key]) => key === job.source)?.[1];
   const action = current && staffActionsAllowed && !applied ? aiApplyResolutionLink(activity, candidateId, applicationId, linkedJobId) : null;
-  const blocked = current && staffActionsAllowed && !activity.submissionStartedAt && !activity.receiptConfirmedAt && !activity.receiptReference &&
+  const blocked = current && staffActionsAllowed && !handoffHold(activity) && handoffStage(activity) !== "expired" && !activity.submissionStartedAt && !activity.receiptConfirmedAt && !activity.receiptReference &&
     ["needs_human", "failed", "routing_blocked"].includes(activity.status);
   const terminalWorkerBlock = activity.requestId && activity.completedAt && canTakeOverAiWorkerBlock(activity.status, activity.reason);
   const needsCompletedRun = activity.reason === "chrome_window_not_ready" || activity.reason === "resume_not_verified";
@@ -338,6 +374,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
     </nav>
     <section className={styles.outcome} aria-label="Run outcome">
       <RunBadge status={activity.status} reason={activity.reason} applied={applied} />
+      {current && !applied && <HandoffSummary activity={activity} />}
       {activity.reason && <div className={styles.reason}>
         {applied && activity.status !== "submitted" && <small>Earlier AI run</small>}
         <p>{aiApplyActivityReason(activity)}</p>
@@ -531,7 +568,7 @@ export function AiApplyDialog({ title, contextLabel, activity, candidateId, appl
   allowHandoff?: boolean; retryHandoff?: boolean; onQueued?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const canHandoff = Boolean(allowHandoff);
+  const canHandoff = Boolean(allowHandoff && !handoffHold(activity));
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild><button type="button" className={`${styles.control} ${styles.detailsLink}`}>
       <ListChecks aria-hidden="true" />{activity ? retryHandoff ? "Retry AI Auto Apply" : "AI run details" : "Send to AI Auto Apply"}

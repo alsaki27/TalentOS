@@ -32,7 +32,7 @@ const stage=`CASE
   WHEN ai_state.status='leased' THEN 'preparing'
   WHEN ai_state.status='queued' OR ai_issue.reason='review_handoff_pending' THEN 'queued'
   WHEN ${sameRun} AND ai_job.status='prepared' AND ai_job.lease_expires_at>now()
-    AND ai_job.result @> '{"status":"prepared","reason":"final_review_ready"}'::jsonb THEN 'review_ready'
+    AND ai_job.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'::jsonb THEN 'review_ready'
   WHEN ai_state.status='checking_answers' THEN 'checking_answers'
   WHEN meta.reason IN ('missing_required_answers','missing_verified_contact','approved_answers_changed')
     OR meta.questions>0 THEN 'waiting_facts'
@@ -70,7 +70,11 @@ const context=`FROM (SELECT 1) seed
 export const handoffStageSql=`(SELECT ${stage} ${context})`;
 const summary=`(SELECT jsonb_build_object(
     'stage',h.stage,'owner',NULLIF(owner.display_name,''),'caseId',portal.id,
-    'caseOwner',portal.owner_label,
+    'caseOwner',portal.owner_label,'packetHeld',packet.state IS NOT NULL,
+    'reviewUntil',CASE WHEN h.stage='review_ready' THEN ai_job.lease_expires_at END,
+    'profileCode',CASE WHEN ${sameRun} AND h.stage IN ('preparing','recovering','review_ready','human_challenge')
+      THEN (SELECT right(bound.profile_version,8) FROM browser_worker_queue_jobs bound
+        WHERE bound.id=ai_job.id AND bound.profile_version ~ '^(owned|existing)-chrome-[0-9]{8}t[0-9]{9}z-[a-f0-9]{8}$') END,
     'round',CASE WHEN h.stage IN ('preparing','recovering','review_ready','reconcile','staff_review','portal_review') THEN vr.round END,
     'outcome',CASE WHEN h.stage IN ('preparing','recovering','review_ready','reconcile','staff_review','portal_review') THEN vr.outcome END,
     'questions',CASE WHEN h.stage='waiting_facts' THEN meta.questions ELSE 0 END,
