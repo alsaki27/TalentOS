@@ -2977,6 +2977,53 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     expect(await count()).toBe(before+1);
   });
 
+  it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT)("visual worker negotiates shadow through v3 without any page or ticket changes",async()=>{
+    const root=process.env.AI_APPLY_WORKER_TEST_ROOT!;
+    const {createDedicatedBrowserWorker}=createRequire(join(root,"package.json"))("./dist/applications/dedicated-browser-worker");
+    const {execFileSync}=await import("node:child_process");
+    const python=execFileSync("python",["-I","-B","-S","-c","import sys;print(sys.executable)"],{encoding:"utf8"}).trim();
+    const {POST:available}=await import("@/app/api/browser-worker/v3/availability/route");
+    const {POST:round}=await import("@/app/api/browser-worker/v3/jobs/[id]/visual-recovery/[operation]/route");
+    const f=await visualFixture("https://www.linkedin.com/jobs/view/933306/");
+    try {
+      await withGuardedRoutes(async({add})=>{
+        await f.setup(add);
+        const calls:string[]=[];
+        const bridge:typeof fetch=async(input,init)=>{
+          const req=new NextRequest(String(input),init as ConstructorParameters<typeof NextRequest>[1]);
+          const parts=req.nextUrl.pathname.split("/");
+          const operation=parts.at(-1)!;
+          calls.push(operation);
+          if(operation==="availability")return available(req);
+          if(operation==="claims")return claimQueueRoute(req);
+          if(parts.at(-2)!=="visual-recovery")throw Error("Unexpected worker request");
+          return round(req,{params:{id:parts.at(-3)!,operation}});
+        };
+        const worker=createDedicatedBrowserWorker("linkedin",{
+          TALENTOS_DEDICATED_BASE_URL:"https://talent.skarion.com",TALENTOS_DEDICATED_WORKER_KEY:f.auth.Authorization.slice(7),
+          TALENTOS_ATS_PREPARATION_ORIGINS:JSON.stringify(["https://acme.wd5.myworkdayjobs.com"]),
+          TALENTOS_ATS_PREPARATION_ONLY:"true",TALENTOS_APPLICATION_ROUTES_ENABLED:"true",TALENTOS_PORTAL_ACCESS_V1:"true",
+          TALENTOS_PORTAL_PLAYBOOKS_ENABLED:"true",TALENTOS_AI_APPLY_MAX_CONCURRENT_JOBS:"1"
+        },{fetch:bridge,visualLab:{mode:"shadow",python}});
+        const profiles=[{candidateId:f.item.owner,profileRef:f.item.owner,profileVersion:"synthetic"}];
+        expect(await worker.availability(profiles,{timeZone:"UTC",acceptingClaims:true,nextOpenAt:null})).toBe(true);
+        const claim=await worker.claim(profiles);
+        const session=claim.job.visualRecovery;
+        expect(session?.mode).toBe("shadow");
+        expect(session.authorize).toBeUndefined();
+        const state=async()=> (await db.client!.query(`SELECT q.status,q.result,a.application_stage,
+          (SELECT count(*) FROM notifications) AS messages FROM browser_worker_queue_jobs q JOIN applications a
+          ON q.application_id=a.id WHERE q.id=$1`,[claim.requestId])).rows;
+        const before=await state();
+        const reservation=await session.reserve(visualInput(91));
+        expect(reservation?.round).toBe(1);
+        expect(await session.outcome(reservation.reservation,{outcome:"observed",decision:"loading",durationMs:67})).toBe(true);
+        expect(await state()).toEqual(before);
+        expect(calls).toEqual(["availability","claims","reserve","outcome"]);
+      });
+    } finally { await f.cleanup(); }
+  });
+
   async function stopForShift(f:{ticket:string;pc:string},choices=["Day","Night"]) {
     const queued=await routeAiApplyTicket(f.ticket,actor,"shift:"+f.ticket,f.pc);
     expect(queued.status).toBe("queued");
