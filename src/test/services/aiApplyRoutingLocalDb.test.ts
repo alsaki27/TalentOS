@@ -138,6 +138,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/205_ai_apply_manual_packets.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/206_ai_apply_portal_inspection.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/207_ai_apply_generic_permissions.sql","utf8"));
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/208_ai_apply_question_links.sql","utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -2753,6 +2754,40 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         expect((await getAiTicketQuestions(f.ticket)).questions).toEqual([]);
         await expect(approveAiTicketAnswer(f.ticket,actor,{question:sharedPrompt,runId,valueType:"option",answer:"Day"}))
           .rejects.toMatchObject({status:409});
+      });
+    } finally { vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1",prev); }
+  });
+
+  it("one scoped decision resumes two compatible tickets once and holds a changed option set even with the same answer",async()=>{
+    const client=db.client!;
+    const prev=process.env.AI_APPLY_QUESTION_GROUPS_V1;
+    try {
+      await withGuardedRoutes(async({add,destination})=>{
+        vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1","true");
+        const owner=randomUUID();
+        const make=async(i:number,choices:string[],person:string=owner)=>{
+          const req="JR9230"+i;
+          const f=await add("https://www.linkedin.com/jobs/view/9230"+i+"/",person,destination.replace(/JR[A-Z0-9]+$/,req),req);
+          return {...f,run:await stopForShift(f,choices)};
+        };
+        const a=await make(1,["Day","Night"]),b=await make(2,["Night","Day"]);
+        const changed=await make(3,["Day","Weekend"]),other=await make(4,["Day","Night"],randomUUID());
+        const decision={question:sharedPrompt,runId:a.run,valueType:"option",answer:"Day"};
+        await approveAiTicketAnswer(a.ticket,actor,decision);
+        const current=async()=> (await client.query(`SELECT application_id,status,attempt FROM browser_worker_queue_jobs
+          WHERE application_id=ANY($1::uuid[]) AND status='queued' ORDER BY application_id`,
+          [[a.ticket,b.ticket,changed.ticket,other.ticket]])).rows;
+        const expected=[a.ticket,b.ticket].sort().map(application_id=>({application_id,status:"queued",attempt:0}));
+        expect(await current()).toEqual(expected);
+        await expect(approveAiTicketAnswer(a.ticket,actor,decision)).rejects.toMatchObject({status:409});
+        expect(await resumeAnsweredAiRuns(owner)).toBe(false);
+        expect(await current()).toEqual(expected);
+        for (const f of [changed,other]) {
+          expect(await getAiTicketQuestions(f.ticket)).toMatchObject({candidateId:f.owner,runId:f.run,questions:[sharedPrompt]});
+        }
+        const links=await client.query(`SELECT request_id,source_request_id,fact_revision FROM ai_apply_question_links
+          WHERE candidate_id=$1 ORDER BY request_id`,[owner]);
+        expect(links.rows).toEqual([a.run,b.run].sort().map(request_id=>({request_id,source_request_id:a.run,fact_revision:1})));
       });
     } finally { vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1",prev); }
   });

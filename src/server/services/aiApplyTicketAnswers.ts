@@ -6,6 +6,7 @@ import { isGlobalApplicationAnswerQuestion, STAFF_REVIEW_PREFIX, type ReusableTi
 import { staffAnswerDefaults } from "./staffAnswerDefaults";
 import { parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
+import { compatibleRuns, decisionLinkCte, decisionLinks, groupScopeSql, requireDecisionLinks, type ObservedRun } from "./aiApplyQuestionGroups";
 import { answerRunUrlSql, noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { query, queryOne, sql } from "@/server/db/neon";
@@ -32,7 +33,7 @@ export type AiTicketQuestionsResult = {
 // write access after a different PC takes the ticket or the posting changes.
 const currentBlock = () => `SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,
   q.result->'missingQuestionChoices' AS choice_reports, q.result->>'reason' AS reason,
-  CASE WHEN q.result->>'reason'='missing_required_answers' THEN q.completed_at END AS screening_reported_at
+  CASE WHEN q.result->>'reason'='missing_required_answers' THEN q.completed_at END AS screening_reported_at${groupScopeSql()}
   FROM applications a JOIN jobs j ON j.id = a.job_id
   JOIN LATERAL (SELECT * FROM browser_worker_queue_jobs WHERE application_id = a.id
     ORDER BY created_at DESC, id DESC LIMIT 1) q ON true
@@ -44,7 +45,7 @@ const currentBlock = () => `SELECT a.candidate_id, a.job_id, q.id, q.completed_a
     AND COALESCE(a.application_stage,a.ae_stage) = 'ready_for_application'`;
 
 async function ticketQuestions(applicationId: string, assignedTo?: string) {
-  const run = await queryOne<{
+  const run = await queryOne<ObservedRun & {
     candidate_id: string; job_id: string; id: string; completed_at: string | Date;
     questions: string[]; choice_reports: unknown; screening_reported_at: string | Date | null;
     reason: "missing_required_answers" | "missing_verified_contact";
@@ -59,11 +60,12 @@ async function ticketQuestions(applicationId: string, assignedTo?: string) {
 }
 
 async function deriveTicketQuestions(
-  run: { candidate_id: string; completed_at: string | Date; questions: string[]; choice_reports: unknown;
+  run: ObservedRun & { candidate_id: string; completed_at: string | Date; questions: string[]; choice_reports: unknown;
     screening_reported_at: string | Date | null },
   profile: NonNullable<Awaited<ReturnType<typeof loadApplicationFactProfile>>>,
   facts: Awaited<ReturnType<typeof listCandidateApplicationFacts>>,
   globalAnswerSnapshot?: Awaited<ReturnType<typeof listGlobalApplicationAnswers>>,
+  links?: Awaited<ReturnType<typeof decisionLinks>>,
 ) {
   const reportedEntries: Array<{ question: string; rawIndex: number }> = [];
   const seenQuestions = new Set<string>();
@@ -83,6 +85,7 @@ async function deriveTicketQuestions(
   const shared = globalAnswerSnapshot ?? await listGlobalApplicationAnswers(reported);
   const pending = await pendingReportedQuestions(run.candidate_id, profile, facts, reported, screeningReportedAt, choicesByKey,
     shared);
+  if (run.scope) requireDecisionLinks(run,pending,reported,profile,facts,links ?? await decisionLinks([run]));
   const pendingEntries = reportedEntries.filter(entry => pending.has(entry.question));
   const reusableAnswers = staffAnswerDefaults(run.candidate_id, profile, facts, pendingEntries, choicesByKey, shared);
   return { reported, choiceReports, pending: pendingEntries.map(entry => entry.question),
@@ -108,7 +111,7 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
   // Recheck ownership here in case a ticket moved between the desk list and the question read.
   const batchCurrentBlock = currentBlock().replace("WHERE a.id = $1",
     "WHERE a.id = ANY($1::uuid[])" + (assignedTo ? " AND a.assigned_to_user_id = $2::uuid" : ""));
-  const runs = await query<{
+  const runs = await query<ObservedRun & {
     application_id: string; candidate_id: string; job_id: string; id: string; completed_at: string | Date;
     questions: string[]; choice_reports: unknown; screening_reported_at: string | Date | null;
     reason: "missing_required_answers" | "missing_verified_contact";
@@ -124,12 +127,13 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
     listCandidateApplicationFactsForCandidates(candidateIds),
     listGlobalApplicationAnswers(runs.flatMap(run => Array.isArray(run.questions) ? run.questions : [])),
   ]);
+  const links = await decisionLinks(runs);
   const matcherTasks: AnswerMatcherBatchTask[] = [];
   for (const run of runs) {
     const profile = profiles.get(run.candidate_id);
     const candidateFacts = factsByCandidate.get(run.candidate_id) ?? [];
     if (!profile || !Array.isArray(run.questions)) continue;
-    const questionData = await deriveTicketQuestions(run, profile, candidateFacts, globalAnswers);
+    const questionData = await deriveTicketQuestions(run, profile, candidateFacts, globalAnswers,links);
     if (!questionData) continue;
     const choices = questionData.choiceReports.filter(report => questionData.pending.includes(report.question));
     if (!questionData.pending.length) continue;
@@ -279,6 +283,9 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
       AND s.status='accepted' AND s.decided_by=$13::uuid AND s.payload->>'question'=$4
       AND ${currentDraft}
   )` : "";
+  const links = run.scope ? await compatibleRuns(run,draft.question,currentBlock()) : [];
+  if (run.scope && !links.length) throw new BrowserWorkerQueueError(409,"This question has changed. Refresh before approving.");
+  const linkParams = links.length ? [JSON.stringify(links)] : [];
   const candidateSaveSql = `WITH ticket AS (${saveBlock}${draftCheck("$22")}), latest AS (
         SELECT DISTINCT ON (id) id, revision, review_state, disposition FROM candidate_application_facts
         WHERE candidate_id = $2 AND section <> $12 AND question_key = ANY($11::text[]) ORDER BY id, revision DESC
@@ -295,8 +302,8 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
           (SELECT COUNT(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$2) < 500)
           OR ((SELECT count(*) FROM active)=1 AND EXISTS (
             SELECT FROM active WHERE id=$8 AND revision=$9 AND disposition <> 'declined')))
-      ON CONFLICT (id,revision) DO NOTHING RETURNING id
-      ), match_decision AS (
+      ON CONFLICT (id,revision) DO NOTHING RETURNING id,revision
+      )${links.length ? decisionLinkCte(draftId ? "$23" : "$22") : ""}, match_decision AS (
         INSERT INTO ai_apply_answer_match_decisions(suggestion_id,match_index,source_type,source_id,decided_by)
         SELECT $17::uuid,$18::smallint,$19,$20::uuid,$13::uuid FROM candidate_insert WHERE $17::uuid IS NOT NULL
         ON CONFLICT (suggestion_id,match_index) DO NOTHING RETURNING suggestion_id
@@ -324,8 +331,8 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
           (SELECT COUNT(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$2) < 500)
           OR ((SELECT count(*) FROM active)=1 AND EXISTS (
             SELECT FROM active WHERE id=$8 AND revision=$9 AND disposition <> 'declined')))
-      ON CONFLICT (id,revision) DO NOTHING RETURNING id
-      ), match_decision AS (
+      ON CONFLICT (id,revision) DO NOTHING RETURNING id,revision
+      )${links.length ? decisionLinkCte(draftId ? "$25" : "$24") : ""}, match_decision AS (
         INSERT INTO ai_apply_answer_match_decisions(suggestion_id,match_index,source_type,source_id,decided_by)
         SELECT $18::uuid,$19::smallint,$20,$21::uuid,$13::uuid FROM candidate_insert WHERE $18::uuid IS NOT NULL
         ON CONFLICT (suggestion_id,match_index) DO NOTHING RETURNING suggestion_id
@@ -358,10 +365,10 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
     previous?.question ?? draft.question, previous?.section ?? draft.section];
   const matchParams = [matchDecision?.suggestionId ?? null, matchDecision?.matchIndex ?? null,
     matchDecision?.sourceType ?? null, matchDecision?.sourceId ?? null];
-  const candidateSaveParams = [...saveParams, ...matchParams, draft.sourceKind, ...(draftId ? [draftId] : [])];
+  const candidateSaveParams = [...saveParams, ...matchParams, draft.sourceKind, ...(draftId ? [draftId] : []), ...linkParams];
   const globalSaveParams = [...saveParams, reviewOnly ? normalizeApplicationQuestion(draft.question) : applicationQuestionKey(draft.question),
     ...matchParams, draft.sourceKind, reviewOnly ? STAFF_REVIEW_PREFIX + draft.sourceRef : draft.sourceRef,
-    ...(draftId ? [draftId] : [])];
+    ...(draftId ? [draftId] : []), ...linkParams];
   const save = (queryText: string, params: unknown[]) => sql().transaction<{ id: string | null; globalApplied: boolean; globalConflict: boolean; matchDecisionSaved: boolean }[]>(tx => [
     tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0)) WHERE $2::boolean",
       [`answer-match:${matchDecision?.suggestionId ?? ""}:${matchDecision?.matchIndex ?? ""}`, !!matchDecision]),
