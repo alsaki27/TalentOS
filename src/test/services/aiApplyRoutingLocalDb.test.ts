@@ -145,6 +145,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/202_ai_apply_interventions.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/212_ai_apply_visual_reviews.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/213_ai_apply_visual_cases.sql","utf8"));
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/214_ai_apply_visual_controls.sql","utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -3029,7 +3030,98 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally { await second.end(); }
   }
 
+  async function withControls(run:(manage:typeof import("@/server/services/visualControls").manageVisual,admin:string)=>Promise<void>){
+    const prev=process.env.AI_APPLY_VISUAL_CONTROLS_V1,admin=randomUUID();
+    const {manageVisual}=await import("@/server/services/visualControls");
+    vi.stubEnv("AI_APPLY_VISUAL_CONTROLS_V1","true");
+    try {
+      await db.client!.query("INSERT INTO profiles(user_id,role,is_active) VALUES($1,'admin',true)",[admin]);
+      await run(manageVisual,admin);
+    } finally {
+      vi.stubEnv("AI_APPLY_VISUAL_CONTROLS_V1",prev);
+      // Each synthetic scenario starts without operator overrides.
+      await db.client!.query("DELETE FROM ai_apply_visual_stops; DELETE FROM ai_apply_visual_limits");
+    }
+  }
+
+  it("operator controls cancel a pending decision selectively and prevent global restart on clearance",async()=>{
+    await withControls(async(manage,admin)=>withVisualCases(934400,2,async([a,b])=>{
+      const input=visualInput(22110);
+      const {reservation}=await a.post("reserve",input);
+      const one={action:"stop",scope:"policy",target:a.policy};
+      await expect(manage(randomUUID(),one)).rejects.toMatchObject({status:403});
+      await expect(manage(actor,{...one,note:"any"})).rejects.toMatchObject({status:400});
+      await expect(manage(actor,{...one,target:randomUUID()})).rejects.toMatchObject({status:409});
+      const race=await visualRace(()=>manage(actor,one));
+      expect(race.filter(r=>r.status==="fulfilled")).toHaveLength(1);
+      await expect(a.post("reserve",input)).rejects.toMatchObject({status:409});
+      await expect(a.post("authorize",{...input,reservation,action:"wait"})).rejects.toMatchObject({status:409});
+      expect(await a.post("outcome",{reservation,...resultInput,outcome:"paused"})).toEqual({recorded:true});
+      expect(await withQueueLease(a.request,a.requestId,async()=>true,"facts")).toBe(true);
+      await expect(b.post("reserve",input)).rejects.toMatchObject({status:409});
+      const otherInput=visualInput(22112);
+      const other=await b.post("reserve",otherInput);
+      const stop=await manage(actor,{action:"stop",scope:"all",target:"global"});
+      expect(stop.revoked).toBeGreaterThanOrEqual(1);
+      await expect(b.post("authorize",{...otherInput,reservation:other.reservation,action:"wait"})).rejects.toMatchObject({status:409});
+      const regrant=()=>db.client!.query(`INSERT INTO ai_apply_visual_policies(access_id,worker_id,playbook_id,
+        version,mode,handler,model_revision,hourly_cap,approved_by,expires_at)
+        SELECT access_id,worker_id,playbook_id,version+1,mode,handler,model_revision,hourly_cap,approved_by,expires_at
+        FROM ai_apply_visual_policies WHERE id=$1`,[b.policy]);
+      await expect(regrant()).rejects.toThrow(/stopped/i);
+      const clear={action:"clear",id:stop.id};
+      await expect(manage(actor,clear)).rejects.toMatchObject({status:403});
+      await manage(admin,clear);
+      await expect(manage(admin,clear)).rejects.toMatchObject({status:409});
+      await regrant();
+      await expect(b.post("reserve",otherInput)).rejects.toMatchObject({status:409});
+      expect(await b.post("outcome",{reservation:other.reservation,...resultInput,outcome:"paused"})).toEqual({recorded:true});
+    }));
+  });
+
+  it.each(["portal","profile","handler","model"] as const)("operator controls stop the %s and preserve an uncertain action hold",async scope=>{
+    const targets={portal:"workday",handler:"workday_menu_v1",profile:"",model:"synthetic-v1"};
+    await withControls(async(manage)=>withVisualLease(String(934410+Object.keys(targets).indexOf(scope)),"recover",async a=>{
+      const input=visualInput(22120+Object.keys(targets).indexOf(scope));
+      const {reservation}=await a.post("reserve",input);
+      await a.post("authorize",{...input,reservation,action:"reopen"});
+      const profile=(await db.client!.query("SELECT portal_profile_id FROM browser_worker_queue_jobs WHERE id=$1",[a.requestId])).rows[0].portal_profile_id;
+      expect((await manage(actor,{action:"stop",scope,target:targets[scope]||profile})).revoked).toBeGreaterThanOrEqual(1);
+      expect(await a.post("outcome",{reservation,...resultInput,outcome:"uncertain"})).toEqual({recorded:true});
+      await expect(withQueueLease(a.request,a.requestId,async()=>true,"facts")).rejects.toMatchObject({status:409});
+    }));
+  });
+
+  it("operator controls fail closed on incomplete migration without blocking normal preparation",async()=>{
+    await withVisualLease("934430","shadow",async a=>{
+      const client=db.client!;
+      await client.query("ALTER TABLE ai_apply_visual_limits RENAME TO held_visual_limits");
+      try{
+        await expect(a.post("reserve",visualInput(22150))).rejects.toMatchObject({status:409});
+        expect(await withQueueLease(a.request,a.requestId,async()=>true,"facts")).toBe(true);
+      }finally{
+        await client.query("ALTER TABLE held_visual_limits RENAME TO ai_apply_visual_limits");
+      }
+    });
+  });
+
+  it("operator controls lower the portal cap across workers and stay effective without the UI",async()=>{
+    await withControls(async manage=>withVisualCases(934420,2,async([a,b])=>{
+      const {reservation}=await a.post("reserve",visualInput(22113));
+      const lower={action:"lower",portal:"workday",cap:1};
+      await expect(manage(actor,{...lower,cap:0})).rejects.toMatchObject({status:400});
+      await manage(actor,lower);
+      await expect(manage(actor,{...lower,cap:2})).rejects.toMatchObject({status:409});
+      await expect(manage(actor,lower)).rejects.toMatchObject({status:409});
+      vi.stubEnv("AI_APPLY_VISUAL_CONTROLS_V1","false");
+      await expect(manage(actor,{action:"stop",scope:"all",target:"global"})).rejects.toMatchObject({status:404});
+      await expect(b.post("reserve",visualInput(22114))).rejects.toMatchObject({status:409});
+      expect(await a.post("outcome",{reservation,...resultInput,outcome:"paused"})).toEqual({recorded:true});
+    }));
+  });
+
   type CaseLease={
+    post:(op:string,patch:object)=>Promise<Record<string,unknown>>;
     ticket:string;requestId:string;worker:string;profile:string;book:string;owner:string;route:string;policy:string;request:Request;
     claim:(extra?:object)=>ReturnType<typeof claimBrowserQueueJob>;
     stop:(key:number,control?:number,step?:number)=>Promise<(outcome?:string)=>Promise<Record<string,unknown>>>;
@@ -3051,7 +3143,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
           const request=new Request("http://127.0.0.1/",{headers:{...f.auth,"x-browser-worker-lease":lease.leaseToken}});
           const post=(op:string,patch:object)=>handleVisualRound(request,lease.requestId,op,{grant,...patch});
           leases.push({ticket:f.item.ticket,requestId:lease.requestId,worker:f.item.pc,profile:f.profile,book:f.book,
-            owner:f.item.owner,route:f.item.route,policy:f.policy,request,claim:f.claim,
+            owner:f.item.owner,route:f.item.route,policy:f.policy,request,claim:f.claim,post,
             stop:async(key,control=991,step=0)=>{
               const input={...visualInput(key),target:visualInput(control).target,generation:step};
               const {reservation}=await post("reserve",input);

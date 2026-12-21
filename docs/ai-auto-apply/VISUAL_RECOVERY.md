@@ -1,6 +1,6 @@
 # Visual recovery in a disposable lab
 
-This protocol starts off. Migrations 210 and 211 follow the existing queue, route, playbook and access migrations. Neither creates a policy. The only model revision accepted by this version is `synthetic-v1`. No real PC, portal or provider has been qualified.
+This protocol starts off. Migrations 210 through 214 follow the existing queue, route, playbook and access migrations. They create no policy. The only model revision accepted by this version is `synthetic-v1`. No real PC, portal or provider has been qualified.
 
 ## Negotiation
 
@@ -37,3 +37,11 @@ Migration 213 and both `AI_APPLY_VISUAL_CASES_V1=true` and `AI_APPLY_PORTAL_PLAY
 A manager or admin can open a technical case in Portal Coverage and choose **Preview tickets**. The preview requires the handoff schema, scoped portal access, current route checks, the case and playbook switches and `AI_APPLY_QUESTION_GROUPS_V1` for the answer pin. It shows ten tickets at a time and lists exclusion reasons. The reviewer must link a newer independently approved playbook backed by a reviewed synthetic capture. This pilot accepts the exact Workday or Greenhouse behavior with human-only accounts and a single-slot PC.
 
 `AI_APPLY_CASE_RELEASE_V1` is a separate opt-in. Keep it off outside an approved rehearsal. When authorized, choose one eligible ticket and confirm preparation. One case can release one ticket per minute. The server checks the preview revision and the ordinary routing decision under lock and writes a fresh, version-pinned request and one retry event together. Check the ticket after an interrupted response. Never retry an uncertain submission. Disabling the switch stops pickup and protected reads on these releases, while the original result remains in history.
+
+## Operator stops
+
+Apply migration 214 before using visual recovery with this server. It creates no grants and adds a durable stop register and lower portal limits. A missing register or limit table prevents visual actions. Keep recovery off during mixed-server upgrades. A server predating 214 does not enforce the new lower limits.
+
+Enable `AI_APPLY_VISUAL_CONTROLS_V1` only for authorized operators. Active managers and admins can stop all visual recovery or one portal, profile, handler, model or policy. A stop revokes matching policies, prevents new approvals for that scope and denies the worker's next reservation check or authorization. An action already authorized cannot be recalled. Accept late reports and keep an uncertain change on hold. Ordinary authorized preparation remains available unless an existing hold requires staff review.
+
+Only an admin can clear a stop, and the old policies stay revoked. Roll back with a fresh independently approved policy pinned to the last reviewed playbook on a fresh claim. The cap can only decrease across the portal. New reservations count the previous hour, including abandoned reservations. A higher limit requires a separately audited release. Disabling the panel cannot undo stops, lower limits or history.

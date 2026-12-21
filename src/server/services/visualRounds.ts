@@ -60,7 +60,8 @@ async function write(statement:string,params:unknown[],incidentRound?:unknown) {
 function active() {
   return `WITH live AS MATERIALIZED (
     SELECT q.id,q.application_id,q.attempt,v.id AS grant_id,v.mode,v.expires_at,p.id AS policy_id,
-      p.call_ms,p.total_ms,p.hourly_cap,p.round_limit,p.ticket_limit,g.adapter,clock_timestamp() AS ts
+      p.call_ms,p.total_ms,p.round_limit,p.ticket_limit,g.adapter,clock_timestamp() AS ts,
+      LEAST(p.hourly_cap,(SELECT min(cap) FROM ai_apply_visual_limits WHERE portal=g.adapter)) AS hourly_cap
     ${visualScopeSql} JOIN ai_apply_visual_grants v ${visualBindingSql}
     WHERE q.id=$1 AND v.id=$2 AND w.credential_hash=$3 AND v.lease_hash=$4 AND ${visualLiveSql}
       AND ${aiApplyQueueEnrollmentSql("q")}

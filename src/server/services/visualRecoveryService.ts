@@ -61,6 +61,8 @@ export const visualScopeSql=`
     AND r.route_kind IN ('direct_site','external')`;
 export const visualLiveSql=`q.status='leased' AND q.queue_lane='ai_apply' AND q.portal_playbook_required
   AND q.browser_policy->>'kind'='ats_preparation' AND q.lease_expires_at>clock_timestamp()
+  AND to_regclass('ai_apply_visual_limits') IS NOT NULL
+  AND NOT visual_stopped(p.id,b.profile_id,g.adapter,p.handler,p.model_revision)
   AND ai_apply_route_issue(q.application_id,q.id) IS NULL
   AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs other WHERE other.worker_id=q.worker_id
     AND other.id<>q.id AND other.status='leased')`;
