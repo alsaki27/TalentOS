@@ -3143,6 +3143,36 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         const lease=await claim({genericPreparationSupport:1});
         expect(lease).toMatchObject({playbookRequired:true,portalProfile:{playbookId:book,stepFormFingerprints:steps},
           portalAccess:{generic:{jobId:item.job,routeId:item.route,employerName:"Acme",steps}}});
+        if(process.env.AI_APPLY_WORKER_TEST_ROOT){
+          const {createDedicatedBrowserWorker}=createRequire(join(process.env.AI_APPLY_WORKER_TEST_ROOT,"package.json"))(
+            "./dist/applications/dedicated-browser-worker");
+          const {middleware}=await import("@/middleware");
+          const {GET}=await import("@/app/api/browser-worker/v3/jobs/[id]/portal-access/route");
+          const seen:string[]=[];
+          const bridge:typeof fetch=async(input,init)=>{
+            const req=new NextRequest(String(input),init as ConstructorParameters<typeof NextRequest>[1]);
+            seen.push(req.nextUrl.pathname);
+            if(req.nextUrl.pathname==="/api/browser-worker/v3/claims"){
+              expect(await req.json()).toMatchObject({genericPreparationSupport:1,portalPlaybookSupport:1,portalAccessSupport:1});
+              return Response.json(lease);
+            }
+            if(req.nextUrl.pathname!=="/api/browser-worker/v3/jobs/"+lease!.requestId+"/portal-access")
+              throw Error("Unexpected material request");
+            expect((await middleware(req)).headers.get("x-middleware-next")).toBe("1");
+            return GET(req,{params:{id:lease!.requestId}});
+          };
+          const worker=createDedicatedBrowserWorker("linkedin",{
+            TALENTOS_DEDICATED_BASE_URL:"https://talent.skarion.com",TALENTOS_DEDICATED_WORKER_KEY:token,
+            TALENTOS_ATS_PREPARATION_ORIGINS:JSON.stringify([origin]),TALENTOS_ATS_PREPARATION_ONLY:"true",
+            TALENTOS_APPLICATION_ROUTES_ENABLED:"true",TALENTOS_PORTAL_ACCESS_V1:"true",
+            TALENTOS_PORTAL_PLAYBOOKS_ENABLED:"true",TALENTOS_GENERIC_FORMS_V1:"true",
+          },{fetch:bridge});
+          const actual=await worker.claim([{candidateId:item.owner,profileRef:item.owner,profileVersion:"generic-test"}]);
+          expect(actual.job.genericPreparation).toMatchObject({employerName:"Acme",requisition:"REQ-41"});
+          await actual.job.authorizePortal("prepare",destination);
+          await expect(actual.downloadArtifact()).rejects.toThrow(/current form/);
+          expect(seen).toHaveLength(2);
+        }
         const incoming=new Request("http://127.0.0.1/",{headers:{...auth,"x-browser-worker-lease":lease!.leaseToken}});
         const read=vi.fn(async()=>true);
         expect(await withQueueLease(incoming,lease!.requestId,read,"facts")).toBe(true);
