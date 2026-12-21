@@ -319,7 +319,9 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
   const action = current && staffActionsAllowed && !applied ? aiApplyResolutionLink(activity, candidateId, applicationId, linkedJobId) : null;
   const blocked = current && !applied && staffActionsAllowed && !activity.submissionStartedAt && !activity.receiptConfirmedAt && !activity.receiptReference &&
     ["needs_human", "failed", "routing_blocked"].includes(activity.status);
-  const questions = blocked && activity.pendingQuestions !== undefined ? activity.pendingQuestions : activity.missingQuestions;
+  const original = activity.pendingQuestions === null ? [] : [...new Set(activity.missingQuestions)];
+  const questions = blocked ? (activity.pendingQuestions === undefined ? original : activity.pendingQuestions ?? []) : [];
+  const reported = original.filter(question => !questions.includes(question));
   const terminalWorkerBlock = activity.requestId && activity.completedAt && canTakeOverAiWorkerBlock(activity.status, activity.reason);
   const needsCompletedRun = activity.reason === "chrome_window_not_ready" || activity.reason === "resume_not_verified";
   const canRecover = blocked && (!needsCompletedRun || (!applied && terminalWorkerBlock));
@@ -373,13 +375,18 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
     </section>}
     {syncResult && <p role="status">{syncResult}</p>}
     {!!questions?.length && <section className={styles.nextAction} aria-label="Required questions">
-      <h3>{blocked ? "Questions to answer" : "Questions reported in this attempt"}</h3>
+      <h3>Questions to answer</h3>
       {kind === "answers" && <p>After the last required answer is approved, this ticket gets priority on the next available eligible worker slot. No reset is needed. Other paused tickets stay paused.</p>}
       <ul className={styles.questions}>{questions.map(question => <li key={question}>
-        {blocked ? <Link className={`${styles.control} ${styles.nextLink}`} href={aiApplyAnswerHref(candidateId, applicationId, question)} onClick={onNavigate}>
+        <Link className={`${styles.control} ${styles.nextLink}`} href={aiApplyAnswerHref(candidateId, applicationId, question)} onClick={onNavigate}>
           {question}<ArrowRight aria-hidden="true" />
-        </Link> : question}
+        </Link>
       </li>)}</ul>
+    </section>}
+    {!!reported.length && <section className={styles.nextAction} aria-label="Questions reported in this attempt">
+      <h3>Questions reported in this attempt</h3>
+      {blocked && <p>These questions no longer need answers. Check the draft to see what the worker filled.</p>}
+      <ul className={styles.questions}>{reported.map(question => <li key={question}>{question}</li>)}</ul>
     </section>}
     {current && <EmployerAccountReview candidateId={candidateId} applicationId={applicationId} readOnly={!staffActionsAllowed || applied || refreshing} />}
     {kind && runId && <StaffHandoffActions key={runId} runId={runId} kind={kind} reason={activity.reason!} disabled={refreshing} onRefresh={onHandoffChange} />}

@@ -517,6 +517,38 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         expect(await snapshot()).toEqual(before);
       }));
     });
+    it.each(["already_approved","later_profile_edit","additional_question","unrelated_stop"])(
+      "limits scoped contact repair to a single resolved original report (%s)",async kind=>{
+      const w=await world(), held=await ticket(w);
+      await clean([held.app],()=>scope(w,async()=>{
+        await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1",[held.job,LEVER+"/fixture/"+randomUUID()]);
+        const add=async()=>db.client!.query(`INSERT INTO candidate_application_facts(candidate_id,section,question,question_key,value_kind,disposition,answer_value,source_kind,source_ref,review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
+          VALUES($1,'Contact','First Name','first name','text','known','"Example"','candidate_attested','fixture','approved',$2,$2,clock_timestamp())`,[w.candidate,actor]);
+        if(kind!=="later_profile_edit")await add();
+        await db.client!.query("INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason) VALUES($1,$2,'staff_reset_waiting_worker')",[held.app,actor]);
+        await db.client!.query("INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason,created_at) SELECT application_id,requested_by,application_id::text,'staff_reset_waiting_worker',created_at FROM browser_worker_queue_handoffs WHERE application_id=$1",[held.app]);
+        const poll=(prefix:string)=>{
+          const req=post(w);
+          req.headers.set(scopeHeader,prefix+held.app);
+          return publicClaim(req);
+        };
+        const report=(lease:{leaseToken:string;requestId:string})=>recordBrowserQueueResult(new Request("http://127.0.0.1/result",{headers:{
+          Authorization:"Bearer "+w.key,"X-Browser-Worker-Lease":lease.leaseToken
+        }}),lease.requestId,{status:"needs_human",reason:"missing_required_answers",missingQuestions:
+          kind==="additional_question"?["First Name","Work onsite?"]:kind==="unrelated_stop"?["Work onsite?"]:["First Name"]});
+        const initial=await poll("");
+        expect(initial.status).toBe(200);
+        await report(await initial.json());
+        if(kind==="later_profile_edit")await add();
+        expect((await poll("")).status).toBe(204);
+        const retry=await poll("answers:");
+        expect(retry.status).toBe(kind==="already_approved"?200:204);
+        if(retry.status===200){
+          await report(await retry.json());
+          expect((await poll("answers:")).status).toBe(204);
+        }
+      }));
+    });
     it("prioritizes only the answered ticket after reconnect, even with older queued work for the same candidate",async()=>{
       const w=await world(), held=await ticket(w), ordinary=await ticket(w), outside=await ticket(w);
       await clean([held.app,ordinary.app,outside.app],()=>scope(w,async()=>{

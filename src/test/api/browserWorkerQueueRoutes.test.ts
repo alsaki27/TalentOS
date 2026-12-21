@@ -129,6 +129,45 @@ describe("dedicated browser worker queue routes", () => {
       expect(await response.text()).not.toContain("private");
       expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("private");
     });
+    it.each(["connect","statements"])("recovers a transient %s disconnect before commit exactly once",async stage=>{
+      mocks.transaction.mockImplementationOnce(async (_,observer)=>{
+        observer.onPgPhase(stage);
+        throw Object.assign(new Error("private connection information"),{code:"ECONNRESET"});
+      }).mockResolvedValueOnce(empty);
+      expect((await send()).status).toBe(204);
+      expect(mocks.transaction).toHaveBeenCalledTimes(2);
+    });
+    it("identifies a confirmed pre-commit interruption, omitting private details",async()=>{
+      mocks.transaction.mockImplementation(async (_,observer)=>{
+        observer.onPgPhase("connect");
+        observer.onPgPhase("statements");
+        throw Object.assign(new Error("private information"),{code:"57014"});
+      });
+      const response=await send();
+      expect(response.status).toBe(500);
+      expect(response.headers.get(outcome)).toBe("no-lease");
+      expect(mocks.transaction).toHaveBeenCalledTimes(1);
+      const logs=JSON.stringify(vi.mocked(console.error).mock.calls);
+      expect(logs).toContain("claim_statements");
+      expect(logs).not.toContain("private information");
+    });
+    it("never repeats a commit on an observed or second-try disconnect",async()=>{
+      for(const retry of [false,true]){
+        mocks.transaction.mockReset();
+        let first=retry;
+        mocks.transaction.mockImplementation(async (_,observer)=>{
+          observer.onPgPhase("connect");
+          observer.onPgPhase("statements");
+          if(!first)observer.onPgPhase("commit");
+          first=false;
+          throw Object.assign(new Error("private information"),{code:"ECONNRESET"});
+        });
+        const response=await send();
+        expect(response.status).toBe(500);
+        expect(response.headers.get(outcome)).toBeNull();
+        expect(mocks.transaction).toHaveBeenCalledTimes(retry?2:1);
+      }
+    });
     it("never retries an ambiguous commit or supplies a no-lease header for one",async()=>{
       mocks.transaction.mockRejectedValue({code:"ECONNRESET",message:"private info"});
       const response=await send();
@@ -409,7 +448,7 @@ describe("dedicated browser worker queue routes", () => {
     expect(mocks.transaction).toHaveBeenCalledWith([
       expect.stringContaining("UPDATE browser_worker_queue_workers"),
       expect.stringContaining("WITH worker AS MATERIALIZED"),
-    ]);
+    ], { onPgPhase: expect.any(Function) });
     expect(response.status).toBe(200);
     const envelope = await response.json();
     expect(envelope).toMatchObject({

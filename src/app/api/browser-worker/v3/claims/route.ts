@@ -42,7 +42,7 @@ export function POST(request: Request) {
     const code = (error as { code?: unknown } | null)?.code;
     const cause = typeof code === "string" && ["40001","40P01","55P03","57014","ECONNRESET","ETIMEDOUT","53300","08006"].includes(code)
       ? code : "unclassified";
-    const safe = phase !== "claim_transaction" && phase !== "lease_response";
+    const safe = phase !== "claim_transaction" && phase !== "claim_commit" && phase !== "lease_response";
     console.error("[worker-claim] internal error", { phase, cause, outcome: safe ? "no-lease" : "unknown" });
     return safe ? { "X-TalentOS-Claim-Outcome": "no-lease" } : {};
   });

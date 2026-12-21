@@ -433,10 +433,14 @@ export function aiApplyReason(code: string): string {
   return reasons[code] ?? "The worker reported an issue without further details. Check the application ticket and its recorded reason.";
 }
 
-export function aiApplyActivityReason(activity: Pick<AiApplyActivity, "status" | "reason" | "nativeLinkedInAttempt" | "submissionStartedAt" | "emailVerifiedReceipt" | "pendingQuestions">, now = Date.now()) {
+export function aiApplyActivityReason(activity: Pick<AiApplyActivity, "status" | "reason" | "nativeLinkedInAttempt" | "submissionStartedAt" | "emailVerifiedReceipt" | "pendingQuestions"> & Partial<Pick<AiApplyActivity, "missingQuestions">>, now = Date.now()) {
   if (activity.status === "needs_human" && activity.pendingQuestions !== undefined) {
     if (!activity.pendingQuestions) return "Check the assigned AE and current ticket before answering.";
-    if (!activity.pendingQuestions.length) return "No open questions were found for this attempt. Check the ticket before retrying.";
+    if (!activity.pendingQuestions.length) {
+      const reported = [...new Set(activity.missingQuestions)];
+      if (reported.length) return "Worker reported · " + reported[0] + (reported.length > 1 ? ` (+${reported.length - 1} more)` : "");
+      return "No open questions were found for this attempt. Check the ticket before retrying.";
+    }
     return "Next question · " + activity.pendingQuestions[0];
   }
   if (activity.emailVerifiedReceipt && activity.status === "submitted") return "LinkedIn confirmed the application by email. TalentOS recorded AE Applied.";

@@ -194,12 +194,45 @@ describe("AI queue staff details", () => {
       job:{id:"job",source_url:"https://example.org/description",apply_url:"https://example.org/apply"}}));
     expect(html).toContain("2 answers needed");
     expect(html).toContain("Location?");
-    expect(html).not.toContain("Work on A");
+    expect(html).toContain("Questions reported in this attempt");
+    expect(html).toContain("<li>Work on A&amp;B / evenings?</li>");
+    expect(html.match(/aiApplyTicket=ticket/g)).toHaveLength(2);
+    expect(html).not.toContain("#question=Work+on");
     expect(html).not.toContain("/jobs/job");
     expect(html).not.toContain("https://example.org");
     for (const changes of [{pendingQuestions:[]},{pendingQuestions:null},{submissionStartedAt:run.createdAt},{status:"checking_answers"},{status:"submitted"}]) {
       expect(queueDisplay.aiApplyRowAction({...activity,...changes},"candidate","ticket","/details")?.href ?? "").not.toContain("aiApplyTicket=");
     }
+  });
+  it("keeps resolved question labels visible without reopening the editor or claiming the field was filled", () => {
+    const activity = { ...run, missingQuestions:["Location (City)", "First Name"], pendingQuestions:[] };
+    expect(queueDisplay.aiApplyActivityReason(activity)).toBe("Worker reported · Location (City) (+1 more)");
+    expect(queueDisplay.aiApplyRowAction(activity, "candidate", "ticket", "/details")).toEqual({
+      label:"Review ticket status", href:"/details",
+    });
+    const html = renderToStaticMarkup(createElement(RunDetails, {activity, candidateId:"candidate", applicationId:"ticket"}));
+    for (const label of ["No answers pending", "Questions reported in this attempt", "<li>Location (City)</li>", "<li>First Name</li>"]) {
+      expect(html).toContain(label);
+    }
+    expect(html).not.toContain("aiApplyTicket=");
+    expect(html).not.toContain("Questions to answer");
+    expect(html).not.toContain("this ticket gets priority");
+  });
+  it("respects an unavailable answer check and preserves read-only history", () => {
+    const activity = { ...run, missingQuestions:["Location (City)"], pendingQuestions:null };
+    for (const staffActionsAllowed of [true, false]) {
+      const hidden = renderToStaticMarkup(createElement(RunDetails, {
+        activity, candidateId:"candidate", applicationId:"ticket", staffActionsAllowed,
+      }));
+      expect(hidden).not.toContain("Location (City)");
+      expect(hidden).not.toContain("aiApplyTicket=");
+    }
+    const history = renderToStaticMarkup(createElement(RunDetails, {
+      activity:{...activity,pendingQuestions:undefined}, current:false, candidateId:"candidate", applicationId:"ticket",
+    }));
+    expect(history).toContain("<li>Location (City)</li>");
+    expect(history).not.toContain("aiApplyTicket=");
+    expect(history).not.toContain("no longer need answers");
   });
   it.each([
     ["step_controls_changed","Form fields changed","Check form changes"],

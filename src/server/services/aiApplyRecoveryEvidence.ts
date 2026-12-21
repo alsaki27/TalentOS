@@ -11,11 +11,33 @@ export const reportedAnswerApprovalSql = (report: "q" | "reported") => `EXISTS (
     AND ((f.source_kind='document' AND f.source_ref='staff-entry:'||f.reviewed_by_user_id::text||':worker-request:'||${report}.id::text)
       OR (f.source_kind='candidate_attested' AND f.source_ref LIKE 'candidate-reply:%')))`;
 
+// Once a scoped preparation pass is over, an upgraded listener can reconcile
+// one missed, already-approved contact. Require a staff-initiated first pass,
+// never another answer resume. Later profile changes cannot start a sibling.
+export const preapprovedContactSql = (job: "q" | "reported") => `(
+  ${job}.idempotency_key LIKE 'ai:reset-pickup:%'
+  AND ${job}.browser_policy->>'kind'='ats_preparation'
+  AND ${job}.result->>'reason'='missing_required_answers'
+  AND ${job}.result->'missingQuestions' IN ('["Location (City)"]'::jsonb,'["Phone"]'::jsonb,'["First Name"]'::jsonb,'["Last Name"]'::jsonb)
+  AND COALESCE(${job}.result->'missingQuestionChoices','[]'::jsonb)='[]'::jsonb
+  AND EXISTS (SELECT FROM candidate_application_facts f WHERE f.candidate_id=${job}.candidate_id
+    AND f.job_id IS NULL AND f.review_state='approved' AND f.disposition='known' AND f.value_kind='text'
+    AND f.reviewed_at<${job}.created_at AND f.reviewed_by_user_id IS NOT NULL
+    AND (f.expires_at IS NULL OR f.expires_at>now())
+    AND NOT EXISTS (SELECT FROM candidate_application_facts n WHERE n.id=f.id AND n.revision>f.revision)
+    AND f.question_key=ANY(CASE ${job}.result->'missingQuestions'->>0
+      WHEN 'Location (City)' THEN ARRAY['location','location (city)']
+      WHEN 'Phone' THEN ARRAY['phone','phone number','mobile phone number']
+      ELSE ARRAY[lower(${job}.result->'missingQuestions'->>0)] END))
+  AND NOT EXISTS (SELECT FROM candidate_application_facts later WHERE later.candidate_id=${job}.candidate_id
+    AND later.question_key IN ('location','location (city)','phone','phone number','mobile phone number','first name','last name')
+    AND (later.reviewed_at>=${job}.created_at OR later.created_at>=${job}.created_at)))`;
+
 // Cheap prefilter only. The recovery service checks every reported answer and
 // revalidates the evidence before creating a request for the original PC.
-export const possibleAnsweredStopSql = () => `q.queue_lane='ai_apply' AND ${aiApplyEnrollmentSql("q")}
+export const possibleAnsweredStopSql = (scopedFollowUp=false) => `q.queue_lane='ai_apply' AND ${aiApplyEnrollmentSql("q")}
   AND q.status='needs_human' AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
-  AND ${reportedAnswerApprovalSql("q")}
+  AND (${reportedAnswerApprovalSql("q")}${scopedFollowUp ? " OR " + preapprovedContactSql("q") : ""})
   AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id AND (newer.created_at,newer.id)>(q.created_at,q.id))
   AND NOT EXISTS (SELECT FROM browser_worker_queue_handoffs h WHERE h.application_id=q.application_id)
   AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=q.application_id)`;

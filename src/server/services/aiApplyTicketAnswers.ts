@@ -194,12 +194,19 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
   return results;
 }
 
-export async function isAiRunAnswerSetReady(applicationId: string, runId: string) {
+export async function isAiRunAnswerSetReady(applicationId: string, runId: string, missedContact=false) {
   const data = await ticketQuestions(applicationId);
   if (!data || data.run.id !== runId || !data.reported.length || data.pending.length) return false;
   const keys = new Set(data.reported.map(applicationQuestionKey));
   const relevant = data.facts.filter(f => f.reviewState === "approved" && f.reviewedAt && keys.has(applicationQuestionKey(f.question)));
   if (!relevant.length) return false;
+  if (missedContact && data.run.questions.length===1 && !data.choiceReports.length &&
+      ["Location (City)","Phone","First Name","Last Name"].includes(data.reported[0])) {
+    // The scoped poll also pins the original reset and the pre-run approved
+    // revision. No profile edit or another ticket's later answer is a trigger.
+    return relevant.every(f=>f.jobId===null && f.valueKind==="text" && f.disposition==="known" && f.reviewedBy &&
+      Date.parse(f.reviewedAt!)<new Date(data.run.completed_at).getTime());
+  }
   // A prior partial approval here does not authorize a retry when the last
   // missing answer is later saved on a different job. Use database precision
   // and require all ties to point to this exact report.
