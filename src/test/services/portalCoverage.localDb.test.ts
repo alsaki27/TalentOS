@@ -89,6 +89,11 @@ suite("managed portal profiles and cases (loopback PostgreSQL)",()=>{
     expect(approved.status).toBe("approved");
     if(approved.status==="approved"){
       expect(approved.profile.profileKey).toBe("lever_acme");
+      const {isPinnedPortalPlaybookApproved}=await import("@/server/services/portalProfileResolver");
+      const pin={...approved.profile,jobUrl:"https://jobs.lever.co/acme/12345"};
+      expect(await isPinnedPortalPlaybookApproved({...pin,preparationPortal:"lever"})).toBe(true);
+      expect(await isPinnedPortalPlaybookApproved({...pin,preparationPortal:"generic"})).toBe(false);
+      expect(await isPinnedPortalPlaybookApproved({...pin,preparationPortal:"public"})).toBe(false);
       expect(approved.profile.stepFingerprints).toHaveLength(1);
       expect(approved.profile.accountPolicy).toBe("human_only");
     }

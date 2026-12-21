@@ -3080,6 +3080,39 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }
   });
 
+  it("denies candidate reads on a legacy public discovery lease even if an older client asks",async()=>{
+    const client=db.client!;
+    const saved=process.env.AI_APPLY_PUBLIC_HTTPS_PREPARATION;
+    try {
+      await withGuardedRoutes(async({add})=>{
+        const item=await add("https://www.linkedin.com/jobs/view/929341/");
+        // This older source has no canonical route, only the literal public URL.
+        await client.query("DELETE FROM job_application_routes WHERE id=$1",[item.route]);
+        await client.query("UPDATE jobs SET apply_url=$2,source_url=$2 WHERE id=$1",
+          [item.job,"https://public.example.org/acme/jobs/9999"]);
+        const workerKey="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
+        vi.stubEnv("AI_APPLY_PUBLIC_HTTPS_PREPARATION","true");
+        vi.stubEnv("AI_APPLY_PORTAL_ACCESS_V1",undefined);
+        vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED",undefined);
+        await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[item.ticket]);
+        await client.query(`UPDATE browser_worker_queue_workers SET ats_preparation_origins=ARRAY['public-https'],
+          credential_hash=$2 WHERE id=$1`,[item.pc,createHash("sha256").update(workerKey).digest("hex")]);
+        const queued=await routeAiApplyTicket(item.ticket,actor,randomUUID(),item.pc);
+        expect(queued).toMatchObject({status:"queued"});
+        const auth={Authorization:"Bearer "+workerKey};
+        const claim=await claimBrowserQueueJob(new Request("http://127.0.0.1/claims",{headers:auth}),{
+          profiles:[{candidateId:item.owner,profileRef:item.owner,profileVersion:"public-test"}],
+          atsPreparationOnly:true,atsPreparationOrigins:["public-https"]});
+        expect(claim?.browserPolicy).toMatchObject({portal:"public"});
+        const request=new Request("http://127.0.0.1/",{headers:{...auth,"x-browser-worker-lease":claim!.leaseToken}});
+        const read=vi.fn(async()=>null);
+        for(const operation of ["facts","resume","account"] as const)
+          await expect(withQueueLease(request,claim!.requestId,read,operation)).rejects.toThrow(/Public discovery/);
+        expect(read).not.toHaveBeenCalled();
+      });
+    } finally {vi.stubEnv("AI_APPLY_PUBLIC_HTTPS_PREPARATION",saved);}
+  });
+
   it("groups unknown employer metadata before a worker request without opening candidate resources",async()=>{
     const {explainPreparation}=await import("@/server/services/aiApplyRoutingService");
     const client=db.client!;

@@ -38,7 +38,7 @@ import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionP
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
 import { getAiApplyNavigatorClaimContract } from "./aiApplyAgents/aiApplyAgentSettings";
-import { isPinnedPortalPlaybookApproved, resolveApprovedPortalProfile } from "./portalProfileResolver";
+import { isPinnedPortalPlaybookApproved, permitsPortalPreparation, resolveApprovedPortalProfile } from "./portalProfileResolver";
 import { recordPortalCaseForQueueJob } from "./portalCoverageCases";
 import { approvedLoginEmail } from "./candidateAccountEmail";
 
@@ -758,12 +758,8 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
         resolution.status === "not_approved" ? resolution.reasonCode :
         hadPortalPin && resolution.status === "not_enrolled" ? "portal_playbook_version_mismatch" : undefined;
       if (resolution.status === "approved") {
-        const expectedBehavior: Record<string,string> = {
-          greenhouse:"greenhouse_apply_v1",lever:"lever_apply_v1",ashby:"ashby_apply_v1",workday:"workday_apply_v1",
-          paycom:"paycom_apply_v1",paylocity:"paylocity_apply_v1",generic:"generic_form_inspect_v1",public:"generic_form_inspect_v1",
-        };
         if (!supportsPortalPlaybooks) holdReason = "portal_playbook_required";
-        else if (!resolution.profile.behaviors.includes(expectedBehavior[job.browser_policy.portal] as never)) holdReason = "portal_playbook_behavior_unsupported";
+        else if (!permitsPortalPreparation(job.browser_policy.portal,resolution.profile.behaviors)) holdReason = "portal_playbook_behavior_unsupported";
         else if (hadPortalPin && (!job.portal_playbook_required || !job.portal_profile_id || !job.portal_profile_key ||
             !job.portal_playbook_id || !job.portal_playbook_version || resolution.profile.profileId !== job.portal_profile_id ||
             resolution.profile.playbookId !== job.portal_playbook_id || resolution.profile.playbookVersion !== job.portal_playbook_version ||
@@ -859,6 +855,11 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
   );
   if (!job) throw new BrowserWorkerQueueError(409, "Lease expired or the pinned application is no longer ready");
   const required = checkAccountWorker ? "account" : operation;
+  const preparationPortal=job.browser_policy && "kind" in job.browser_policy &&
+    job.browser_policy.kind==="ats_preparation" ? job.browser_policy.portal : undefined;
+  if (preparationPortal==="public" && required) {
+    throw new BrowserWorkerQueueError(409,"Public discovery does not grant candidate access");
+  }
   if (job.portal_access_id && (!required || !await portalPermission(job.application_id,required,job))) {
     throw new BrowserWorkerQueueError(409,"Portal permission unavailable for this operation");
   }
@@ -882,7 +883,7 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
   if (portalPlaybooksEnabled() && job.portal_playbook_required) {
     if (!job.portal_profile_id || !job.portal_profile_key || !job.portal_playbook_id || !job.portal_playbook_version ||
         !await isPinnedPortalPlaybookApproved({ profileId:job.portal_profile_id,profileKey:job.portal_profile_key,
-          playbookId:job.portal_playbook_id,playbookVersion:job.portal_playbook_version,jobUrl:job.job_url })) {
+          playbookId:job.portal_playbook_id,playbookVersion:job.portal_playbook_version,jobUrl:job.job_url,preparationPortal })) {
       throw new BrowserWorkerQueueError(409,"The approved portal playbook changed before preparation completed");
     }
   } else if (portalPlaybooksEnabled() && job.queue_lane === "ai_apply" && job.browser_policy && "kind" in job.browser_policy &&

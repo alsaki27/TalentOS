@@ -62,8 +62,15 @@ export async function resolveApprovedPortalProfile(input: {
     stepFingerprints:row.step_form_fingerprints!,accountPolicy:accountPolicy! } };
 }
 
-export async function isPinnedPortalPlaybookApproved(input:{profileId:string;profileKey:string;playbookId:string;playbookVersion:number;jobUrl:string}) {
+export function permitsPortalPreparation(portal:string,behaviors:readonly string[]) {
+  // Public capability and generic inspection are never write permissions.
+  return ["greenhouse","lever","ashby","workday","paycom","paylocity"].includes(portal) &&
+    behaviors.includes(portal+"_apply_v1");
+}
+
+export async function isPinnedPortalPlaybookApproved(input:{profileId:string;profileKey:string;playbookId:string;playbookVersion:number;jobUrl:string;preparationPortal?:string}) {
   if (![input.profileId,input.playbookId].every(id=>/^[a-f0-9-]{36}$/i.test(id))) return false;
   const result=await resolveApprovedPortalProfile({jobUrl:input.jobUrl,expectedProfileKey:input.profileKey,expectedPlaybookVersion:input.playbookVersion});
-  return result.status==="approved"&&result.profile.profileId===input.profileId&&result.profile.playbookId===input.playbookId;
+  return result.status==="approved"&&result.profile.profileId===input.profileId&&result.profile.playbookId===input.playbookId &&
+    (input.preparationPortal===undefined || permitsPortalPreparation(input.preparationPortal,result.profile.behaviors));
 }

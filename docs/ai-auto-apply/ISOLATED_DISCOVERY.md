@@ -10,6 +10,10 @@ Case evidence uses a static path shape and internal fingerprint. Grouping includ
 
 Disabling inspection stops new intake. Preserve the cases and linked tickets for staff. Do not switch a held ticket to an older unguarded worker as a workaround.
 
+## Existing workers and playbooks
+
+The public discovery lease cannot read facts, account details or the résumé, even if an earlier client tries. A managed profile with only `generic_form_inspect_v1` must go to staff before writes. Preparation on an existing named adapter requires that adapter's approved behavior on pickup and when using the lease. Flag affected inspection-only playbooks for independent review and use the manual path in the meantime. Never rename an inspection approval to make it write-capable.
+
 ## Optional one-use inspection
 
 Migration 206 adds `ai_apply_inspections`. It provisions no access. Rehearse on a disposable system only. The worker uses the dedicated `portal-profiles/inspect` POST with a single inspection credential. It has no browser worker queue key, candidate profile, lease, answer or file permission. The route requires a current independently verified employer destination and the original posting on an open case. A source with an unknown route stays at intake.
