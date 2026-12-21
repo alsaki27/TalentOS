@@ -5,6 +5,8 @@ export type ReusableTicketAnswer = {
   question: string;
   valueType: ApplicationFactValueKind;
   answer: ApplicationFactValue;
+  /** A private approval that predates a failed run. Always require explicit review. */
+  source?: "candidate";
 };
 
 // Personal answers can be shared as editable defaults for staff review.

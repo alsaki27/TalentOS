@@ -105,6 +105,41 @@ it("keeps the original worker-result index after an earlier question is satisfie
   expect(result.get(app1)).toEqual({ candidateId: candidate1, questions: [pendingQuestion], questionIndices: [1], runId: run1 });
 });
 
+it("ranks exact candidate answers over the first 200 and resolves conflicts and refusals before truncating", async () => {
+  const fact = {
+    candidateId: candidate1, jobId: null, id: "saved", question: choiceQuestion, value: "Morning",
+    valueKind: "text", revision: 1, disposition: "known", reviewState: "approved", reviewedBy: "staff",
+    reviewedAt: "2026-01-01T00:00:00Z", sourceKind: "candidate_attested", sourceRef: "verified",
+  };
+  const unrelated = Array.from({ length: 210 }, (_, i) => ({ ...fact, id: "other-" + i, question: "Other " + i }));
+  fixtures.facts.mockResolvedValue(new Map([[candidate1, [
+    { ...fact, id: "conflict", question: "Tool" },
+    { ...fact, id: "old", question: "Former answer" },
+    { ...fact, id: "stale-profile", question: "Name", sourceKind: "profile", sourceRef: "name" },
+    { ...fact, id: "wrong-candidate", candidateId: candidate2 },
+    { ...fact, id: "different-job", jobId: "job2", question: "Legacy question" },
+    ...unrelated,
+    { ...fact, id: "disagrees", question: "Tool", value: "Other" },
+    { ...fact, id: "old", question: "Former answer", revision: 2, disposition: "declined", value: null },
+    { ...fact, id: "similar", question: "What shift would you prefer to work?" },
+    { ...fact, id: "variant", question: "Which shift can you work (required)" }, fact,
+  ]]]));
+  fixtures.globalAnswers.mockResolvedValue([{ id: "global", question: "Former answer", state: "active", value: "Yes" }]);
+  fixtures.matcher.mockResolvedValue(new Map());
+  await getAiTicketQuestionsForApplications([app1, app2]);
+  const tasks = fixtures.matcher.mock.calls[0][0];
+  const task = tasks.find((row: { applicationId: string }) => row.applicationId === app1);
+  expect(task.input.facts).toHaveLength(200);
+  expect(task.input.facts.slice(0, 3)).toMatchObject([{ id: "saved", value: "Morning" }, { id: "variant" }, { id: "similar" }]);
+  expect(task.input.globalAnswers).toEqual([]);
+  for (const id of ["wrong-candidate", "different-job", "old", "conflict", "disagrees", "stale-profile", "global"]) {
+    expect(task.answerValues.has(id)).toBe(false);
+  }
+  const second = tasks.find((row: { applicationId: string }) => row.applicationId === app2);
+  expect(second.input.facts).toEqual([]);
+  expect(second.input.globalAnswers).toMatchObject([{ id: "global" }]);
+});
+
 it("returns no work without touching the database for an empty application list", async () => {
   expect(await getAiTicketQuestionsForApplications([])).toEqual(new Map());
   expect(fixtures.query).not.toHaveBeenCalled();

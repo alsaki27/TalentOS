@@ -309,6 +309,27 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
     expect((await db.client!.query("SELECT * FROM browser_worker_submission_attempts")).rows).toEqual([]);
   });
 
+  it("shows an exact personal answer for review after a later report without accepting it or changing approvals", async () => {
+    const label = "Which software did you use?";
+    const report = (choices: string[]) => JSON.stringify({ reason: "missing_required_answers", missingQuestions: [label],
+      missingQuestionChoices: [{ question: label, choices }] });
+    const options = report(["NA", "N/A", "Not applicable"]);
+    await db.client!.query("UPDATE browser_worker_queue_jobs SET result=$1::jsonb", [options]);
+    const input = { question: label, answer: "NA", valueType: "option", runId: run, applyGlobally: false };
+    await expect(approveAiTicketAnswer(ticket, ae, input, undefined, undefined, true)).resolves.toMatchObject({ approved: true });
+    expect((await getAiTicketQuestions(ticket, ae)).questions).toEqual([]);
+    await db.client!.exec("UPDATE browser_worker_queue_jobs SET completed_at=now()+interval '1 minute'");
+    const suggestion = [{ question: label, answer: "NA", valueType: "option", source: "candidate" }];
+    expect(await getAiTicketQuestions(ticket, ae)).toMatchObject({ questions: [label], reusableAnswers: suggestion });
+    expect((await getAiTicketQuestionsForApplications([ticket], ae, { questionsOnly: true })).get(ticket)?.reusableAnswers).toEqual(suggestion);
+    expect((await getAiTicketQuestions(ticket, teammate)).reusableAnswers).toBeUndefined();
+    await db.client!.query("UPDATE browser_worker_queue_jobs SET result=$1::jsonb", [report(["N/A", "Not applicable"])]);
+    expect((await getAiTicketQuestions(ticket, ae)).reusableAnswers).toBeUndefined();
+    expect((await db.client!.query("SELECT revision, answer_value FROM candidate_application_facts")).rows)
+      .toEqual([{ revision: 1, answer_value: "NA" }]);
+    expect((await db.client!.query("SELECT * FROM global_application_answers")).rows).toEqual([]);
+  });
+
   it("saves an explicit shared age choice and offers it for staff review on an exact new question", async () => {
     const label = "This position requires employees to be at least 18 years of age. Are you 18 or older?";
     const result = JSON.stringify({reason:"missing_required_answers",missingQuestions:[label],

@@ -6,13 +6,13 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { EasyApplyBadge } from "@/components/EasyApplyBadge";
 import { JobPlatformBadge } from "@/components/JobPlatformBadge";
-import { canShowStaffActions, isAppliedTicket, JobPostingLinks, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
+import { canShowStaffActions, isAppliedTicket, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
 import { pushQueueUrl, QueueLink, replaceQueueUrl } from "./QueueLink";
 import { watchAiApplyQueue, notifyAiApplyQueue } from "@/lib/aiApplyQueueRefresh";
 import { aiApplyBlockerOptions, aiApplyMethodOptions } from "@/lib/aiApplyQueueFilters";
 import { SUBMISSION_UUID } from "@/lib/submissionRecords";
 import { aiApplyTicketHref } from "@/lib/aiApplyQueueDisplay";
-import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, aiApplyRunHref, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyActivityReason, aiApplyReason, aiApplyResetUnavailable, aiApplyRowAction, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyActionOptions, aiApplyDestinationPlatformOptions, aiApplyPlatformOptions, aiApplyRouteStatusOptions, aiApplySourceOptions, aiApplyTimelineOptions, validActivityDate, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import styles from "./queue.module.css";
 import { Workers } from "./Workers";
@@ -250,6 +250,7 @@ function Tickets({ storageKey }: { storageKey: string }) {
   async function resetAllActivity() {
     if (resetBusy.current || resetAllUnavailable || !window.confirm(
       `Send all eligible tickets in ${viewLabel}${filterQuery ? " matching these filters" : ""} back to the worker queue? This includes every page. ` +
+      (filters.action === "prepared" ? "This will restart eligible drafts at Review. " : "Drafts awaiting manual Review will stay at Review. ") +
       "A worker configured to submit can send these applications.",
     )) return;
     resetBusy.current = true;
@@ -453,15 +454,8 @@ function Tickets({ storageKey }: { storageKey: string }) {
             const ticketHref = aiApplyTicketHref(ticket.id, activity.status, applied);
             const detailsHref = runId ? queueHref(tab, filterQuery, page, runId) : ticketHref;
             const staffActionsAllowed = canShowStaffActions(ticket);
-            const staffAction = candidateId && staffActionsAllowed ? aiApplyResolutionLink(activity, candidateId, ticket.id, ticket.jobs?.id) : null;
-            const [firstQuestion] = activity.missingQuestions ?? [];
-            const hasQuestions = staffActionsAllowed && candidateId && firstQuestion && !activity.submissionStartedAt && !activity.receiptConfirmedAt &&
-              !activity.receiptReference && ["needs_human", "failed", "routing_blocked"].includes(activity.status);
-            const actionHref = hasQuestions
-              ? (activity.missingQuestions.length === 1 ? aiApplyAnswerHref(candidateId, ticket.id, firstQuestion) : detailsHref)
-              : activity.status === "receipt_sync_pending" || (runId && staffAction?.href === aiApplyRunHref(runId)) ? detailsHref : staffAction?.href;
-            const actionLabel = hasQuestions ? (activity.missingQuestions.length === 1 ? "Answer required question" : `Review ${activity.missingQuestions.length} required questions`)
-              : activity.status === "receipt_sync_pending" ? "Update AE stage from receipt" : staffAction?.label;
+            const action = candidateId && (staffActionsAllowed || activity.status === "receipt_sync_pending")
+              ? aiApplyRowAction(activity, candidateId, ticket.id, detailsHref, ticket.jobs?.id) : null;
             const resetUnavailable = aiApplyResetUnavailable(ticket);
             const jobSource = ticket.jobs?.source && aiApplySourceOptions.find(([key]) => key === ticket.jobs?.source)?.[1];
             return <tr key={ticket.id} role="row">
@@ -469,17 +463,17 @@ function Tickets({ storageKey }: { storageKey: string }) {
                 <small className={styles.line}><QueueLink className={styles.textLink} href={ticketHref}>{ticket.app_number ? `A#${ticket.app_number}` : "Application ticket"}</QueueLink></small>
               </td>
               <td role="cell" data-label="Job">
-                <strong>{ticket.jobs?.id ? <Link className={styles.textLink} href={`/jobs/${encodeURIComponent(ticket.jobs.id)}`}>{ticket.jobs.title || "View job"}</Link> : ticket.jobs?.title || "Job unavailable"}</strong>
+                <strong>{ticket.jobs?.title || "Job unavailable"}</strong>
                 <small className={styles.line}>{[ticket.jobs?.company, jobSource].filter(Boolean).join(" · ")}</small>
                 <small className={styles.line}><JobPlatformBadge job={ticket.jobs} compact /></small>
-                <EasyApplyBadge check={ticket.jobs?.easy_apply} /><JobPostingLinks job={ticket.jobs} compact />
+                <EasyApplyBadge check={ticket.jobs?.easy_apply} />
               </td>
-              <td role="cell" data-label="Run status"><RunBadge status={activity.status} reason={activity.reason} applied={applied} />
+              <td role="cell" data-label="Run status"><RunBadge status={activity.status} reason={activity.reason} pending={activity.pendingQuestions} applied={applied} />
                 {activity.reason && <small className={styles.line}>
                   {applied && activity.status !== "submitted" && <>Earlier AI run · </>}{aiApplyActivityReason(activity)}
                 </small>}
-                {actionHref && actionLabel && <QueueLink className={`${styles.control} ${styles.nextLink}`} href={actionHref}>
-                  {actionLabel}<ArrowRight aria-hidden="true" /></QueueLink>}
+                {action && <QueueLink className={`${styles.control} ${styles.nextLink}`} href={action.href}>
+                  {action.label}<ArrowRight aria-hidden="true" /></QueueLink>}
               </td>
               <td role="cell" data-label="Worker / last activity">{activity.workerLabel || activity.workerId || "Unassigned"}
                 <small className={styles.line}><RunTime value={activity.lastActivityAt || activity.completedAt || activity.submissionStartedAt || activity.startedAt || activity.createdAt} /></small>

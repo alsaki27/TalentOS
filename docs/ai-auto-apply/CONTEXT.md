@@ -1,3 +1,39 @@
+## AI Apply Queue actions (21 December 2026)
+
+Run status shows the specific blocker and its next action. For current questions, a single batched read checks the latest worker request, candidate and AE assignment. Managers can answer across assignments. The queue displays the pending count and first question. **Answer questions** opens Profile Overview on that ticket, with the first pending question selected. The editor checks access again before saving. The original worker report remains available in history.
+
+When no answers are pending, **Review ticket status** opens the current run. If the lookup cannot confirm access or freshness, **Check AE assignment** opens the answer desk. Browser and account holds open the run instructions and worker availability issues link to Workers. The queue shows the job title as text and omits job description buttons. No navigation link claims a ticket, resets a run or authorizes submission.
+
+## Scoped preparation and poll recovery (21 December 2026)
+
+For a ticket-limited rerun, an authenticated PC sends the same `X-TalentOS-Preparation-Scope` header on availability and claim requests. Supply 1 to 100 distinct lowercase application UUIDs separated by commas. Both endpoints require preparation-only mode and acknowledge the restriction with `X-TalentOS-Preparation-Scope: active` on success. If acknowledgement is missing the client must stop. The restriction narrows eligible pickups, expired lease handling, pending staff resets and scheduling. It disables automatic discovery and other recovery for that poll. It grants no access, reset or submission permission. Without the header, the usual queue applies.
+
+Idle preparation profiles can pick up pending staff resets and reviewed jobs while another candidate is active. A leased profile stays exclusive. The PC limit, profile pause, legacy lease exclusion and serialized final claim remain enforced.
+
+The claim transaction can retry once after a PostgreSQL serialization failure or deadlock that explicitly rolled it back. An unexpected claim error logs a fixed phase and error category without applicant values, query text or credentials. Only a proven absence of a lease allows a 500 response to carry `X-TalentOS-Claim-Outcome: no-lease`. A disconnect during commit and a failure while building an issued lease response remain ambiguous.
+
+## Site inspection and changing form controls (21 December 2026)
+
+An inspection-only worker reports `portal_discovery_only` and records a separate portal case. It loads no candidate answers or PDF. The staff link opens the matching run and the details link to its application ticket. The recovery coordinator can suggest checking the posting, controls or adapter and flags repeated stops for investigation. It cannot reset a ticket or authorize an action.
+
+Ten additional Workday posting paths have exact native preparation policies. Other requisitions on those hosts stay eligible only for their own configured routes. The corresponding Lab 1 launcher uses `TALENTOS_MANUAL_ACCOUNT_POSTINGS` to keep these ten postings out of automatic account creation, sign-in and recovery. Deploy the matching worker and launch settings together. No job link, approval, database schema or submission permission changes.
+
+## Ticket answer recovery and Review drafts (21 December 2026)
+
+Approving the last required answer can restart only the ticket and worker request where it was approved. The answer stays available on future applications under its existing reuse rules. Profile edits, submission reviews and answers on other tickets do not request a restart. Staff can still reset a paused ticket individually.
+
+When a PC reconnects, recovery checks the latest relevant approval against the original request. Candidate replies also require a matching active email thread and question. This prevents an earlier partial approval on a sibling ticket from restarting it when another job supplied its last missing answer.
+
+General **Reset all** skips drafts awaiting manual Review, including those with expired browser leases. Choose the **Review reached** filter to reset eligible Review drafts as a group, or use an individual ticket reset. Existing eligibility, submission and staff takeover checks still apply.
+
+## Repeated questions and exact choices (21 December 2026)
+
+The staff desk and background Answer Matcher check current approvals across the candidate’s answer bank before choosing up to 200 personal references and 200 shared references. Exact question labels come first, followed by formatting variants, matching experience scopes and related wording. Ranking only selects evidence for the matcher. A similar label never approves an answer.
+
+A fresh personal text or Yes/No approval can satisfy the same question in a menu when it matches one unambiguous choice. `NA`, `N/A` and `Not applicable` remain distinct. An unanswered field, a refusal and an expired record never supply one of those answers.
+
+When the worker reports a question again after approval, the AE may see the earlier professional answer on that ticket. **Load for review** copies it into the editor and keeps sharing off. The AE must still check the value and choose **Save and approve**. The historical question list does not expose these values.
+
 ## Reviewed employer account routes on Lab 1 (20 December 2026)
 
 An opted-in reviewed account lookup may include the active candidate’s full name, phone and country for a new registration. The response is bound to that candidate and application. The worker checks for conflicts and keeps these details separate from application approvals. A stored account, other worker, changed ticket or missing permission receives no registration contact.

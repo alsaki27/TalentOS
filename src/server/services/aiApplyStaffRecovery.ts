@@ -4,7 +4,7 @@ import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaf
 import { query, queryOne, sql } from "@/server/db/neon";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { refreshAutomationSnapshot } from "./automationControls";
-import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, possibleAnsweredStopSql } from "./aiApplyRecoveryEvidence";
+import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, possibleAnsweredStopSql, reportedAnswerApprovalSql } from "./aiApplyRecoveryEvidence";
 import { routeAiApplyTicket } from "./aiApplyRoutingService";
 import { isAiRunAnswerSetReady } from "./aiApplyTicketAnswers";
 import { configuredEmployerPolicies, currentBrowserPolicySql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
@@ -61,19 +61,20 @@ export async function completeAiApplyHandoff(runId: string, actor: string, actio
 // Resolve the exact reported questions against current candidate facts. Only a subsequent
 // approval can resume a held run. The registry, original posting and proof are checked again
 // under the same application lock that protects staff takeover and submission reservation.
-export async function resumeAnsweredAiRuns(candidateId: string, workerId?: string, actor?: string, atsOrigins?: string[]) {
-  if (!isAiApplyQueueEnabled()) return false;
+type AnswerTarget = { applicationId: string; runId: string };
+export async function resumeAnsweredAiRuns(candidateId: string, workerId?: string, actor?: string, atsOrigins?: string[], target?: AnswerTarget) {
+  if ((!workerId && !target) || !isAiApplyQueueEnabled()) return false;
   await refreshAutomationSnapshot();
   if (aiApplyEnrollmentSql('a') === 'FALSE') return false;
   const blocks = await query<Block & {evidence:string}>(`SELECT b.*,${answerEvidenceSql('b.candidate_id')} AS evidence
     FROM (${currentAiBlockSql()} AND a.candidate_id=$1 AND ${aiApplyEnrollmentSql('a')}) b
     JOIN browser_worker_queue_jobs reported ON reported.id=b.run_id
     WHERE b.reason IN ('missing_required_answers','missing_verified_contact') AND ($2::uuid IS NULL OR b.worker_id=$2)
-      ${atsOrigins ? "AND reported.queue_lane='ai_apply' AND reported.browser_policy->>'kind'='ats_preparation' AND reported.browser_policy->>'origin'=ANY($3::text[])" : ""}
+      AND ($3::uuid IS NULL OR (b.application_id=$3 AND b.run_id=$4::uuid))
+      ${atsOrigins ? "AND reported.queue_lane='ai_apply' AND reported.browser_policy->>'kind'='ats_preparation' AND reported.browser_policy->>'origin'=ANY($5::text[])" : ""}
       AND jsonb_array_length(coalesce(reported.result->'missingQuestions','[]'))>0
-      AND EXISTS (SELECT FROM candidate_application_facts f WHERE f.candidate_id=b.candidate_id
-        AND f.review_state='approved' AND f.reviewed_at>reported.completed_at)
-    ORDER BY reported.completed_at,b.run_id`,[candidateId,workerId ?? null,...(atsOrigins ? [atsOrigins] : [])]);
+      AND ${reportedAnswerApprovalSql("reported")}
+    ORDER BY reported.completed_at,b.run_id`,[candidateId,workerId ?? null,target?.applicationId ?? null,target?.runId ?? null,...(atsOrigins ? [atsOrigins] : [])]);
   let queued = false;
   for (const block of blocks) {
     if (!await isAiRunAnswerSetReady(block.application_id,block.run_id)) continue;
@@ -84,8 +85,8 @@ export async function resumeAnsweredAiRuns(candidateId: string, workerId?: strin
   return queued;
 }
 
-export async function afterAiAnswerApproval(candidateId: string, actor: string) {
-  try { await resumeAnsweredAiRuns(candidateId,undefined,actor); }
+export async function afterAiAnswerApproval(candidateId: string, actor: string, target: AnswerTarget) {
+  try { await resumeAnsweredAiRuns(candidateId,undefined,actor,undefined,target); }
   catch { console.error('[AI Apply] Answer recovery deferred until the registered PC next checks for work.'); }
 }
 

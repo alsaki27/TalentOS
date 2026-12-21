@@ -25,4 +25,8 @@ describe("AI Apply ticket answer notices", () => {
   it("learns ordinary answers for the candidate by default", () => {
     expect(aiApplyTicketAnswerNotice({}, false)).toMatch(/future tickets reuse it automatically/i);
   });
+
+  it.each([true, false])("distinguishes answer reuse from restarting a ticket (shared = %s)", shared => {
+    expect(aiApplyTicketAnswerNotice({ globalApplied: shared }, shared)).toMatch(/only this ticket can resume/i);
+  });
 });

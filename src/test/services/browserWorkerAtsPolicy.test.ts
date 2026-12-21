@@ -77,7 +77,7 @@ describe("preparation-only ATS policy", () => {
     const sites: Array<{origin:string;portal:string;postingPaths?:string[]}> = JSON.parse(raw!);
     enable(sites);
     expect(configuredAtsPreparationPolicies()).toHaveLength(sites.length);
-    for (const [portal,count] of [["greenhouse",2],["workday",9]] as const) {
+    for (const [portal,count] of [["greenhouse",2],["workday",19]] as const) {
       const entries = sites.filter(s => s.portal===portal && (portal==="workday" || s.origin===greenhouseEu));
       expect(entries.flatMap(s => s.postingPaths ?? [])).toHaveLength(count);
       for (const {origin,postingPaths} of entries) {

@@ -84,10 +84,13 @@ function asFact(row: FactRow): CandidateApplicationFact {
 }
 
 function draftValues(candidateId: string, draft: ApplicationFactDraft, userId: string): unknown[] {
+  // Editing a ticket answer from the candidate profile carries over its
+  // old citation. Keep that citation without issuing another retry signal.
+  const ticketSource = /^(?:staff-entry:[a-f0-9-]{36}:worker-request:|candidate-reply:)[a-f0-9-]{36}$/i.test(draft.sourceRef);
   return [
     candidateId, null, draft.section, draft.question, applicationQuestionKey(draft.question),
     draft.valueKind, draft.disposition, draft.value === null ? null : JSON.stringify(draft.value),
-    draft.sourceKind, draft.sourceRef, draft.expiresAt, userId,
+    draft.sourceKind, ticketSource ? `${draft.sourceRef}:profile-edit` : draft.sourceRef, draft.expiresAt, userId,
   ];
 }
 
@@ -433,6 +436,7 @@ export async function pendingReportedQuestions(
   const approvals = new Map(facts.filter(fact => fact.candidateId === candidateId)
     .map(fact => [`${fact.id}:${fact.revision}`, fact]));
   const globals = new Map(globalAnswers.map(answer => [`${answer.id}:${answer.revision}`, answer]));
+  const pair = clearancePair(questions);
   for (const [question, source] of Object.entries(evidence)) {
     const key = applicationQuestionKey(question);
     if (source.sourceRef === "global_application_answer") {
@@ -448,7 +452,15 @@ export async function pendingReportedQuestions(
     }
     const fact = approvals.get(`${source.factId}:${source.revision}`);
     const report = choiceReports.get(key);
-    if (report && (fact?.valueKind !== "option" || !exactReportedOption(report, answers[question]))) {
+    // An AE may approve the same answer in a text box or a Yes/No control
+    // before another portal offers it in a menu. Require a current personal
+    // proof, the exact offered label and the same freshness check as an option.
+    // Do not widen legacy job scope, contact aliases or clearance pairs.
+    const exactPersonalAnswer = fact?.jobId === null && !pair?.includes(question) &&
+      (fact.valueKind === "text" || fact.valueKind === "boolean") &&
+      normalizeApplicationQuestion(fact.question) === normalizeApplicationQuestion(question);
+    if (report && (report.question !== question || (fact?.valueKind !== "option" && !exactPersonalAnswer) ||
+        !exactReportedOption(report, answers[question]))) {
       pending.add(question);
       continue;
     }
@@ -459,7 +471,6 @@ export async function pendingReportedQuestions(
   }
   // The worker reports both sides of one contradiction. A single correction
   // can resolve it, but only within this run and with two current personal proofs.
-  const pair = clearancePair(questions);
   if (pair) {
     const [status, level] = pair;
     const consistent = clearanceConsistency(answers[status], answers[level]);
@@ -482,10 +493,10 @@ export async function pendingReportedQuestions(
   return pending;
 }
 
-async function notifyApprovedFacts(candidateId: string,actor: string) {
+// Profile and submission reviews update reusable knowledge. They have no
+// current worker request to resume.
+async function notifyApprovedFacts(candidateId: string) {
   await deliverAiApplyStaffNotices({candidates:[candidateId], answersChanged:true});
-  const { afterAiAnswerApproval } = await import('./aiApplyStaffRecovery');
-  await afterAiAnswerApproval(candidateId,actor);
 }
 
 export type SubmissionApproval = "approved" | "kept" | "unavailable" | "invalid" | "conflict" | ExistingAnswerPrompt;
@@ -614,7 +625,7 @@ export async function approveSubmissionAnswer(
     changed = true;
   }
   // The decision has committed. A failed notification must not invite a duplicate review.
-  if (changed) await notifyApprovedFacts(candidateId, userId).catch(() => console.error("[Submission review] Answer notification failed."));
+  if (changed) await notifyApprovedFacts(candidateId).catch(() => console.error("[Submission review] Answer notification failed."));
   return "approved";
 }
 
@@ -641,7 +652,7 @@ export async function createApplicationFactDraft(
     tx.query("SELECT id FROM candidates WHERE id = $1 FOR UPDATE", [candidateId]),
     tx.query<FactRow[]>(statement, values),
   ]);
-  if (approve && rows[0]) await notifyApprovedFacts(candidateId,userId);
+  if (approve && rows[0]) await notifyApprovedFacts(candidateId);
   return rows[0] ? asFact(rows[0]) : null;
 }
 
@@ -713,6 +724,6 @@ export async function reviewApplicationFact(
       : [candidateId, factId, expectedRevision, userId],
   )]);
   const row = rows[0] ?? null;
-  if (row && action === "approve") await notifyApprovedFacts(candidateId,userId);
+  if (row && action === "approve") await notifyApprovedFacts(candidateId);
   return row && asFact(row);
 }

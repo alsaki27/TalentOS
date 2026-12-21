@@ -8,6 +8,10 @@ import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaf
 import * as queueDisplay from "@/lib/aiApplyQueueDisplay";
 
 it.each([
+  ["step_controls_changed", "current draft"],
+  ["posting_scope_unverified", "full job ID"],
+  ["portal_discovery_only", "without loading candidate answers"],
+  ["unsupported_question_control", "ambiguous menu"],
   ["employer_consent_required", "consent"],
   ["employer_chat_required", "chat application"],
   ["employer_handoff_unverified", "confirm the employer destination"],
@@ -15,6 +19,12 @@ it.each([
   ["employer_site_verification_required", "needs verification"],
 ])("gives staff the next step for %s", (reason, hint) => {
   expect(aiApplyReason(reason)).toContain(hint);
+});
+
+it("routes inspection-only attempts to the exact ticket and preserves manual handling",()=>{
+  const reason="portal_discovery_only";
+  expect(aiApplyStaffHandoff(reason)).toBe("manual");
+  expect(aiApplyResolutionLink({...run,reason,missingQuestions:[]},"candidate","ticket","job")?.href).toBe("/application-queue?applicationId=ticket");
 });
 
 it("explains a restored PDF hold and links back to its own ticket", () => {
@@ -166,13 +176,40 @@ it("shows an approved account email mismatch as an informational note on success
 });
 
 describe("AI queue staff details", () => {
+  it("takes multiple pending questions directly to the first outstanding answer, scoped to this ticket", () => {
+    const pendingQuestions = ["Availability? A/B & C", "Location?"];
+    const activity = { ...run, missingQuestions:[...run.missingQuestions,...pendingQuestions],pendingQuestions };
+    const action = queueDisplay.aiApplyRowAction(activity,"candidate", "ticket", "/details","job");
+    expect(action).toEqual({label:"Answer questions",href:aiApplyAnswerHref("candidate","ticket",pendingQuestions[0])});
+    const html = renderToStaticMarkup(createElement(RunDetails, {activity,candidateId:"candidate",applicationId:"ticket",
+      job:{id:"job",source_url:"https://example.org/description",apply_url:"https://example.org/apply"}}));
+    expect(html).toContain("2 answers needed");
+    expect(html).toContain("Location?");
+    expect(html).not.toContain("Work on A");
+    expect(html).not.toContain("/jobs/job");
+    expect(html).not.toContain("https://example.org");
+    for (const changes of [{pendingQuestions:[]},{pendingQuestions:null},{submissionStartedAt:run.createdAt},{status:"checking_answers"},{status:"submitted"}]) {
+      expect(queueDisplay.aiApplyRowAction({...activity,...changes},"candidate","ticket","/details")?.href ?? "").not.toContain("aiApplyTicket=");
+    }
+  });
   it.each([
-    ["external_apply_lever", "/jobs/job"],
-    ["external_apply_handshake_sign_in_required", "/jobs/job"],
-    ["external_apply_handshake_account_page", "/jobs/job"],
-    ["apply_controls_ambiguous", "/jobs/job"],
-    ["apply_control_missing", "/jobs/job"],
-    ["posting_scope_unverified", "/jobs/job"],
+    ["step_controls_changed","Form fields changed","Check form changes"],
+    ["captcha_required","Site challenge","Review verification steps"],
+    ["challenge_tab_closed_retry_required","Verification tab closed","Review restart options"],
+    ["account_creation_required","Account needed","Check employer account"],
+  ])("identifies %s and opens the right run, preserving queue filters",(reason,badge,label)=>{
+    const activity = {...run,reason,missingQuestions:[]};
+    const href = "/ai-apply-queue?tab=needs-attention&run=req";
+    expect(queueDisplay.aiApplyStopLabel(activity.status,reason)).toBe(badge);
+    expect(queueDisplay.aiApplyRowAction(activity,"candidate","ticket",href)).toEqual({label,href});
+  });
+  it.each([
+    ["external_apply_lever", "/application-queue?applicationId=ticket"],
+    ["external_apply_handshake_sign_in_required", "/application-queue?applicationId=ticket"],
+    ["external_apply_handshake_account_page", "/application-queue?applicationId=ticket"],
+    ["apply_controls_ambiguous", "/application-queue?applicationId=ticket"],
+    ["apply_control_missing", "/application-queue?applicationId=ticket"],
+    ["posting_scope_unverified", "/application-queue?applicationId=ticket"],
     ["approved_pdf_unavailable", "/application-queue?applicationId=ticket"],
     ["worker_not_polling", "/application-queue?applicationId=ticket#worker-setup"],
     ["approved_answers_load_failed", "/candidates/candidate?tab=Profile+Overview#application-readiness"],
@@ -212,7 +249,7 @@ describe("AI queue staff details", () => {
   it("shows the observed reason, worker PC, operator, times, and candidate-scoped question link", () => {
     const html = renderToStaticMarkup(createElement(RunDetails, { activity: run, candidateId: "candidate", applicationId: "ticket" }));
     for (const value of ["Recruiting PC", "Staff One", "missing_required_answers", run.startedAt!, run.completedAt!,
-      run.workerLastSeenAt!, "Worker attempts", "Work on A&amp;B / evenings?", "worker queue automatically"]) expect(html).toContain(value);
+      run.workerLastSeenAt!, "Worker attempts", "Work on A&amp;B / evenings?", "Only this ticket can return to the worker queue automatically"]) expect(html).toContain(value);
     const target = new URL(aiApplyAnswerHref("candidate", "ticket", run.missingQuestions[0]), "https://talentos.test");
     expect(target.pathname).toBe("/candidates/candidate");
     expect(target.searchParams.get("tab")).toBe("Profile Overview");
@@ -350,10 +387,10 @@ describe("AI queue staff details", () => {
     }
   });
 
-  it("gives staff the manual ticket and job for a Handshake account page without a sign-in retry", () => {
+  it("gives staff the manual ticket for a Handshake account page without a sign-in retry", () => {
     const html = renderToStaticMarkup(createElement(RunDetails, { activity:{...run,reason:"external_apply_handshake_account_page",missingQuestions:[]},
       candidateId:"candidate", applicationId:"ticket", jobId:"job" }));
-    expect(html).toContain('href="/jobs/job"');
+    expect(html).not.toContain('href="/jobs/job"');
     expect(html).toContain("Open the manual application ticket");
     expect(html).toContain("Take over manually");
     expect(html).not.toContain("Sign-in completed");

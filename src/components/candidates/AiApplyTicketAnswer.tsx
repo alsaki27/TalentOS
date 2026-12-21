@@ -6,7 +6,7 @@ import { aiApplyTicketAnswerNotice } from "@/lib/aiApplyTicketAnswerNotice";
 import { aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyTicketAnswerRequest } from "@/lib/aiApplyTicketAnswerRequest";
 import { rawWorkerQuestionIndex } from "@/lib/aiApplyQuestionIndex";
-import { APPLICATION_FACT_KINDS, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
+import { APPLICATION_FACT_KINDS, formatApplicationFactValue, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
 import { isGlobalApplicationAnswerQuestion, type ReusableTicketAnswer } from "@/lib/globalApplicationAnswers";
 import { selectPendingTicketQuestion } from "@/lib/candidateAnswerNavigation";
 import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
@@ -47,6 +47,11 @@ type AiApplyTicketAnswerProps = {
 };
 
 export function sharedPrefill(answers: ReusableTicketAnswer[], question: string, observed?: ReportedQuestionChoices) {
+  if (answers.some(item => item?.question === question && item.source === "candidate")) return;
+  return answerPrefill(answers, question, observed);
+}
+
+function answerPrefill(answers: ReusableTicketAnswer[], question: string, observed?: ReportedQuestionChoices) {
   const matches = answers.filter(item => item?.question === question);
   if (matches.length !== 1) return;
   const { answer, valueType } = matches[0];
@@ -61,7 +66,8 @@ export function sharedPrefill(answers: ReusableTicketAnswer[], question: string,
     if (valueType === "date" && (!/^\d{4}-\d{2}-\d{2}$/.test(answer) || !Number.isFinite(Date.parse(answer)) ||
       new Date(answer).toISOString().slice(0, 10) !== answer)) return;
   }
-  return { value: String(answer), valueType };
+  return { value: String(answer), valueType,
+    ...(matches[0].source === "candidate" ? { candidateLabel: formatApplicationFactValue(answer) } : {}) };
 }
 
 export function TicketAnswerFields({ observed, valueType, value, saving, setValue, onTypeChange, answerField, shared }: {
@@ -143,8 +149,10 @@ function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQue
   const observed = portalOptions.find((item) => item.question === question);
   // Derive the suggestion only while the field is untouched. Clearing a field is an edit too.
   const edited = editor?.question === question && editor.runId === runId ? editor : null;
-  const shared = !edited && runId && questions.includes(question) && draftPrefill?.question !== question &&
-    editingDraft?.question !== question ? sharedPrefill(reusableAnswers, question, observed) : undefined;
+  const suggestion = runId && questions.includes(question) && draftPrefill?.question !== question &&
+    editingDraft?.question !== question ? answerPrefill(reusableAnswers, question, observed) : undefined;
+  const previous = suggestion?.candidateLabel ? suggestion : undefined;
+  const shared = !edited && !previous ? suggestion : undefined;
   const value = edited?.value ?? shared?.value ?? "";
   const valueType = edited?.valueType ?? shared?.valueType ?? "text";
   const setValue = (next: string) => setEditor({ question, runId, valueType, value: next });
@@ -262,7 +270,7 @@ function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQue
         ...(observed && runId ? { runId } : {}), applyGlobally }, !!observed);
       const reviewed = editingDraft?.question === question
         ? { ...requestBody, runId, answerDraftId: editingDraft.id }
-        : shared ? { ...requestBody, runId } : requestBody;
+        : shared || previous ? { ...requestBody, runId } : requestBody;
       const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(reviewed) });
       const body = await res.json();
@@ -336,7 +344,8 @@ function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQue
           setRequiresCandidateConfirmation(false); setCandidateConfirmed(false); setError(""); setNotice("");
         }}><option value="">Select a question</option>{questions.map(q => <option key={q} value={q}>{q}</option>)}</select>
       </label>
-      {answerMatches.filter(match => match.question === question && !clearancePair(questions)?.includes(question)).map(match => <div key={`${match.question}:${match.sourceType}:${match.sourceQuestion}`}
+      {answerMatches.filter(match => match.question === question && !clearancePair(questions)?.includes(question) &&
+        !(previous && match.sourceType === "candidate_fact" && match.sourceQuestion === question)).map(match => <div key={`${match.question}:${match.sourceType}:${match.sourceQuestion}`}
         style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
         <strong>Approved answer match</strong>
         <p>{String(match.answer)} <span className="muted">· from {match.sourceType === "global_answer" ? "the approved global answer library" : "this candidate’s approved facts"}</span></p>
@@ -344,6 +353,15 @@ function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQue
           onClick={() => void reuseApprovedMatch(match)}>Reuse approved answer for this candidate</button>
       </div>)}
       {question && <>
+        {previous && !edited && <div>
+          <strong>Previously approved for this candidate</strong>
+          <p>{previous.candidateLabel}</p>
+          <p className="muted">The worker still needs an answer. Check the earlier answer against this form before approving it again.</p>
+          <button type="button" className="btn-outline btn-sm" disabled={saving} onClick={() => {
+            setEditor({ question, runId, valueType: previous.valueType, value: previous.value });
+            setReuseGlobally(false);
+          }}>Load for review</button>
+        </div>}
         {editingDraft?.question === question && <div style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
           <strong>AI draft sources</strong>
           <ul>{editingDraft.sources.map((source, index) => <li key={`${source.type}:${source.ref}:${index}`}>

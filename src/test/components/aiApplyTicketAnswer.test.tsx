@@ -29,6 +29,24 @@ it("prefills an exact age option for review without preselecting all-candidate r
   expect(html).not.toContain('checked=""');
 });
 
+it.each(["NA", "N/A", "Not applicable"])("displays a previous private %s without selecting or saving it", answer => {
+  const question = "Which software did you use?";
+  const html = renderSharedAnswer({
+    requestedQuestion: question, initialQuestions: [question],
+    initialMissingQuestionChoices: [{ question, choices: ["NA", "N/A", "Not applicable"] }],
+    initialReusableAnswers: [{ question, answer, source: "candidate", valueType: "option" }],
+  });
+  expect(html).toContain("Previously approved for this candidate");
+  expect(html).toContain("<p>" + answer + "</p>");
+  expect(html).toContain("Load for review");
+  expect(html).not.toContain("Shared answer loaded.");
+  expect(html).not.toContain('checked=""');
+  for (const value of ["NA", "N/A", "Not applicable"]) {
+    expect(html).toContain('<option value="' + value + '">' + value + '</option>');
+  }
+  expect(html).toMatch(/<button type="submit"[^>]*disabled="">Save and approve/);
+});
+
 it("preserves a shared boolean false for review without granting sharing permission", () => {
   const html = renderSharedAnswer({
     initialCanApplyGlobally: false, initialMissingQuestionChoices: [],

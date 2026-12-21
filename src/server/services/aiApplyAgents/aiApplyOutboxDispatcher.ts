@@ -378,7 +378,8 @@ async function pendingAgentQuestions(item: AiApplyOutboxItem) {
 
 async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
   const questions = (await pendingAgentQuestions(item)).slice(0, 20);
-  const context = await buildTicketContext(item.application_id, ["candidateFacts", "globalAnswers"]);
+  const context = await buildTicketContext(item.application_id, ["candidateFacts", "globalAnswers"],
+    questions.map(entry => entry.question));
   if (context.candidateId !== item.candidate_id) throw new IncompleteHandlerInput("Event candidate does not match application.");
   const input: AnswerMatcherInput = {
     questions: questions.map(({ question, options }) => ({ question, ...(options.length ? { options } : {}) })),

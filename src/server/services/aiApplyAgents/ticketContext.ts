@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { STAFF_REVIEW_PREFIX } from "@/lib/globalApplicationAnswers";
 import { query, queryOne } from "@/server/db/neon";
+import { approvedMatcherReferences } from "./matcherReferences";
 
 export type TicketContextNeed =
   | "candidateFacts"
@@ -33,11 +34,15 @@ const contextCache = new Map<string, { expiresAt: number; value: TicketContext }
  * sections are queried and returned. Cache entries are short-lived and scoped
  * to application + sorted needs; values are never logged.
  */
-export async function buildTicketContext(applicationId: string, needs: readonly TicketContextNeed[]): Promise<TicketContext> {
+export async function buildTicketContext(
+  applicationId: string, needs: readonly TicketContextNeed[], matcherQuestions?: readonly string[],
+): Promise<TicketContext> {
   if (!isUuid(applicationId)) throw new Error("Invalid application id");
   const requested = [...new Set(needs)].sort();
   const key = `${applicationId}:${requested.join(",")}`;
-  const cached = contextCache.get(key);
+  // Match against current approvals. Neither another question set nor an
+  // earlier snapshot of the same ticket may decide which answers to keep.
+  const cached = matcherQuestions ? undefined : contextCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return structuredClone(cached.value);
   if (cached) contextCache.delete(key);
 
@@ -48,7 +53,14 @@ export async function buildTicketContext(applicationId: string, needs: readonly 
   if (!row) throw new Error("Application not found");
   const context: TicketContext = { applicationId, candidateId: row.candidateId, jobId: row.jobId };
   const tasks: Promise<void>[] = [];
+  if (matcherQuestions) {
+    if (!requested.includes("candidateFacts") || !requested.includes("globalAnswers")) {
+      throw new Error("Answer matching requires personal and shared references.");
+    }
+    tasks.push(loadMatcherReferences(context, matcherQuestions));
+  }
   for (const need of requested) {
+    if (matcherQuestions && (need === "candidateFacts" || need === "globalAnswers")) continue;
     if (need === "candidateFacts") tasks.push(loadFacts(row.candidateId).then(value => { context.candidateFacts = value; }));
     else if (need === "globalAnswers") tasks.push(loadGlobalAnswers().then(value => { context.globalAnswers = value; }));
     else if (need === "job") tasks.push(loadJob(row.jobId).then(value => { if (value) context.job = value; }));
@@ -59,8 +71,24 @@ export async function buildTicketContext(applicationId: string, needs: readonly 
       loadAccountState(row.candidateId, job?.applyUrl ?? null).then(value => { context.accountState = value; })));
   }
   await Promise.all(tasks);
-  cache(key, context);
+  if (!matcherQuestions) cache(key, context);
   return structuredClone(context);
+}
+
+async function loadMatcherReferences(context: TicketContext, questions: readonly string[]) {
+  const { loadApplicationFactProfile, listCandidateApplicationFacts, listGlobalApplicationAnswers } =
+    await import("../candidateApplicationFactsService");
+  const [profile, facts, globals] = await Promise.all([
+    loadApplicationFactProfile(context.candidateId), listCandidateApplicationFacts(context.candidateId),
+    listGlobalApplicationAnswers(),
+  ]);
+  if (!profile) throw new Error("Candidate no longer exists.");
+  const { approvedFacts, activeGlobals } = approvedMatcherReferences(
+    context.candidateId, context.jobId ?? "", profile, facts, globals, questions);
+  const reference = ({ id, revision, question, valueKind, value }: (typeof approvedFacts | typeof activeGlobals)[number]) =>
+    ({ id, revision, question: cleanText(question, 400), valueKind, value: cleanValue(value) });
+  context.candidateFacts = approvedFacts.map(reference);
+  context.globalAnswers = activeGlobals.map(reference);
 }
 
 /** Read only question labels from the immutable worker result pinned to this ticket. */

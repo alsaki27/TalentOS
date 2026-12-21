@@ -12,7 +12,7 @@ export function assertQueueOperatorOrigin(request: Request): void {
   assertStaffOperatorOrigin(request);
 }
 
-export async function queueResponse(action: () => Promise<Response>): Promise<Response> {
+export async function queueResponse(action: () => Promise<Response>, failureHeaders?: (error: unknown) => Record<string, string>): Promise<Response> {
   try {
     assertBrowserWorkerQueueEnabled();
     const response = await action();
@@ -23,7 +23,7 @@ export async function queueResponse(action: () => Promise<Response>): Promise<Re
       return NextResponse.json({ error: error.message }, { status: error.status, headers: privateHeaders });
     }
     return NextResponse.json({ error: "Dedicated browser worker queue operation failed" }, {
-      status: 500, headers: privateHeaders,
+      status: 500, headers: failureHeaders ? { ...privateHeaders, ...failureHeaders(error) } : privateHeaders,
     });
   }
 }

@@ -64,6 +64,7 @@ describe("AI Apply pending-answer outbox", () => {
 
   it("persists only raw indices and uses the same choices when model results arrive out of order", async () => {
     const matched = await matcher(item);
+    expect(mocks.context).toHaveBeenCalledWith("app", ["candidateFacts", "globalAnswers"], ["Other question", question]);
     expect(mocks.matcher.mock.calls[0][0].questions[1]).toEqual({ question, options: ["React", "Vue"] });
     const payload = sanitizeTicketEventPayload(matched.payload);
     expect(payload).toMatchObject({ indexBasis: "worker_result", unmatchedIndexes: [7] });

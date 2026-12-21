@@ -17,6 +17,35 @@ const approvedName = {
 };
 
 describe("candidate-wide application facts retrieval", () => {
+  it("reuses fresh exact text and boolean choices without equating NA, N/A and Not applicable", async () => {
+    const label = "Which tool did you use?";
+    const key = applicationQuestionKey(label);
+    const fresh: CandidateApplicationFact = {
+      ...approvedName, question: label, jobId: null, section: "Screening", valueKind: "text", disposition: "known",
+      value: "NA", reviewState: "approved", sourceKind: "candidate_attested", sourceRef: "verified",
+    };
+    const observed = new Map([[key, Date.parse(fresh.reviewedAt!) - 1]]);
+    const pending = (fact: Partial<CandidateApplicationFact>, choices: string[], ambiguousChoices?: string[]) =>
+      pendingReportedQuestions(candidateId, {}, [{ ...fresh, ...fact }], [label], observed,
+        new Map([[key, { question: label, choices, ambiguousChoices }]]), []);
+    for (const value of ["NA", "N/A", "Not applicable"]) {
+      const options = ["NA", "N/A", "Not applicable", "Unknown", "Not available", "Decline"];
+      expect(await pending({ value }, options)).toEqual(new Set());
+      expect(await pending({ value }, options.filter(option => option !== value))).toEqual(new Set([label]));
+      expect(await pending({ value }, options, [value])).toEqual(new Set([label]));
+    }
+    expect(await pending({ value: false, valueKind: "boolean" }, ["Yes", "No"])).toEqual(new Set());
+    expect(await pending({ value: true, valueKind: "boolean" }, ["Yes", "No"])).toEqual(new Set());
+    expect(await pending({ value: "NA" }, ["NA", " na "])).toEqual(new Set([label]));
+    for (const blocked of [
+      { disposition: "declined", value: null }, { disposition: "unknown", value: null }, { value: " " },
+      { jobId: legacyJob }, { reviewedAt: "2026-01-01T00:00:00Z" }, { reviewState: "draft" },
+      { candidateId: "another" }, { expiresAt: "2025-01-01T00:00:00Z" },
+    ] as const) {
+      expect(await pending(blocked, ["NA", "N/A", "Not applicable"])).toEqual(new Set([label]));
+    }
+  });
+
   it("keeps contradictory choices pending and accepts either verified correction without repeating the other", async () => {
     const status = "Do you hold a current, active DoD or IC security clearance? Note: Confirm.";
     const level = "If you hold an active DOD or IC security clearance, what level?";

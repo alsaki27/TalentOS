@@ -42,6 +42,10 @@ export function parseReportedQuestionChoices(raw: unknown, questions: readonly s
 export function exactReportedOption(report: ReportedQuestionChoices, value: unknown): string | undefined {
   if (typeof value !== "string") return;
   const key = normalizeApplicationQuestion(value);
-  const choice = report.choices.find(option => normalizeApplicationQuestion(option) === key);
-  if (choice && !report.ambiguousChoices?.includes(choice)) return choice;
+  // Keep punctuation and words significant, even for short answers such as
+  // "NA", "N/A" and "Not applicable". Matcher inputs can also come from
+  // unparsed option lists, where two choices may have the same visible label.
+  if (!key || report.ambiguousChoices?.some(option => normalizeApplicationQuestion(option) === key)) return;
+  const matches = report.choices.filter(option => normalizeApplicationQuestion(option) === key);
+  if (matches.length === 1) return matches[0];
 }

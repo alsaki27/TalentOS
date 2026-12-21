@@ -2,11 +2,20 @@ import { aiApplyStateJoins, aiHandoffEventId, aiRunReasonSql } from "@/server/re
 import { pinnedJobUrlSql } from './browserWorkerEmployerPolicy';
 import { aiApplyEnrollmentSql } from './aiApplyEnrollment';
 
+// Saving a reusable fact and requesting a retry are different actions. Only
+// consider approvals recorded through a ticket. Candidate replies retain the
+// original email reference, so the final check also verifies its thread.
+export const reportedAnswerApprovalSql = (report: "q" | "reported") => `EXISTS (
+  SELECT FROM candidate_application_facts f WHERE f.candidate_id=${report}.candidate_id
+    AND f.review_state='approved' AND f.reviewed_at>${report}.completed_at
+    AND ((f.source_kind='document' AND f.source_ref='staff-entry:'||f.reviewed_by_user_id::text||':worker-request:'||${report}.id::text)
+      OR (f.source_kind='candidate_attested' AND f.source_ref LIKE 'candidate-reply:%')))`;
+
 // Cheap prefilter only. The recovery service checks every reported answer and
 // revalidates the evidence before creating a request for the original PC.
 export const possibleAnsweredStopSql = () => `q.queue_lane='ai_apply' AND ${aiApplyEnrollmentSql("q")}
   AND q.status='needs_human' AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
-  AND EXISTS (SELECT FROM candidate_application_facts f WHERE f.candidate_id=q.candidate_id AND f.review_state='approved' AND f.reviewed_at>q.completed_at)
+  AND ${reportedAnswerApprovalSql("q")}
   AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id AND (newer.created_at,newer.id)>(q.created_at,q.id))
   AND NOT EXISTS (SELECT FROM browser_worker_queue_handoffs h WHERE h.application_id=q.application_id)
   AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=q.application_id)`;
