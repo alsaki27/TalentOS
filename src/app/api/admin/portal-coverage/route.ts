@@ -5,6 +5,8 @@ import { PortalCoverageError, normalizeRoutePrefix, validatePortalTenantScope } 
 import { employerBrowserOrigin } from "@/server/services/browserWorkerEmployerPolicy";
 import { assertPortalCoverageSameOrigin, readPortalCoverageJson } from "@/server/services/portalCoverageHttp";
 
+import { genericPreparationOrigins } from "@/server/services/portalPermission";
+
 export const dynamic = "force-dynamic";
 
 async function portalCoverageSchemaReady() {
@@ -83,7 +85,8 @@ export async function GET(request:Request) {
       query(`SELECT id,label,portal_playbook_support AS "portalPlaybookSupport",last_seen_at AS "lastSeenAt"
         FROM browser_worker_queue_workers WHERE revoked_at IS NULL ORDER BY label`),
     ]);
-    return NextResponse.json({ available:true, profiles, cases,captures,pagination:{offset,limit,nextOffset:cases.length===limit?offset+limit:null},
+    const genericOrigins=genericPreparationOrigins();
+    return NextResponse.json({ available:true, ...(genericOrigins.length && {genericOrigins}), profiles, cases,captures,pagination:{offset,limit,nextOffset:cases.length===limit?offset+limit:null},
       playbooksEnabled:process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED==="true",workers }, { headers: { "Cache-Control": "no-store, private" } });
   } catch (error) {
     return NextResponse.json({ error: "Portal coverage is temporarily unavailable" }, { status: 503 });

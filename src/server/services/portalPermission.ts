@@ -1,6 +1,7 @@
 import { queryOne } from "@/server/db/neon";
 import { evaluatePortalAccess, scopedBoardPath, type PortalOperation } from "./portalAccessPolicy";
 import { jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
+import { registeredPreparationSites } from "./browserWorkerEmployerPolicy";
 import { isAiApplyPaused } from "./automationControls";
 
 // No configuration means the existing contract. A malformed setting cannot enable it.
@@ -12,7 +13,23 @@ export function portalAccessEnabled() {
   return process.env.AI_APPLY_PORTAL_ACCESS_V1 === "true" && jobApplicationRoutesEnabled();
 }
 
+export function genericPreparationEnabled() {
+  return portalAccessEnabled() && process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED==="true" &&
+    process.env.AI_APPLY_GENERIC_FORMS_V1==="true";
+}
+
+export function genericPreparationOrigins() {
+  return genericPreparationEnabled() ? registeredPreparationSites().filter(s=>s.portal==="generic").map(s=>s.origin) : [];
+}
+
+// Older schemas and clients never reference the optional function.
+function genericGate(supported=true) {
+  return supported && genericPreparationEnabled()
+    ? "(g.adapter<>'generic' OR ai_apply_generic_permitted(g.id))" : "g.adapter<>'generic'";
+}
+
 type Approval = {
+  generic_playbook_id?:string;generic_playbook_version?:number;generic_steps?:string[];generic_employer_name?:string;
   source_url:string; posting_key:string; route_kind:string;
   id:string; application_id:string; candidate_id:string; job_id:string; route_id:string;
   route_version:number|string; destination:string; adapter:string; version:number; tenant:string;
@@ -24,6 +41,7 @@ type Approval = {
 type Pin = {
   id:string; portal_access_id?:string|null; candidate_id:string; job_id:string; job_url:string;
   application_route_id?:string|null; application_route_version?:number|string|null;
+  portal_playbook_id?:string|null; portal_playbook_version?:number|null; portal_playbook_required?:boolean;
   browser_policy?: unknown;
 };
 
@@ -55,9 +73,9 @@ export async function portalPermission(applicationId:string, operation:PortalOpe
     JOIN applications a ON a.id=g.application_id AND a.candidate_id=g.candidate_id AND a.job_id=g.job_id
     JOIN job_application_routes r ON r.id=g.route_id AND r.job_id=g.job_id AND r.route_version=g.route_version
       AND r.destination_status='verified' AND r.route_kind IN ('external','direct_site') AND r.destination_url=g.destination
-    WHERE g.application_id=$1 AND ${active} AND ${glassdoorEvidenceSql("r")}
+    WHERE g.application_id=$1 AND ${active} AND ${genericGate()} AND ${glassdoorEvidenceSql("r")}
       AND ($2::uuid IS NULL OR ai_apply_route_issue(g.application_id,$2::uuid) IS NULL)`,[applicationId,pin?.id ?? null]);
-  if (!g) return null;
+  if (!g || (g.adapter==="generic" && !genericPreparationOrigins().includes(new URL(g.destination).origin))) return null;
   const path=scopedBoardPath(g.source_url,g.posting_key,g.route_kind,true,g.destination);
   if (path && path!=="employer") return null;
   if (pin) {
@@ -66,12 +84,17 @@ export async function portalPermission(applicationId:string, operation:PortalOpe
         pin.application_route_id!==g.route_id || String(pin.application_route_version)!==String(g.route_version) ||
         pin.job_url!==g.destination || policy?.kind!=="ats_preparation" || policy.portal!==g.adapter) return null;
   }
+  if (g.adapter==="generic" && pin && operation!=="claim" &&
+      (!pin.portal_playbook_required || pin.portal_playbook_id!==g.generic_playbook_id ||
+       pin.portal_playbook_version!==g.generic_playbook_version)) return null;
   const scope = { region:g.region, routeVersion:Number(g.route_version), tenant:g.tenant, employer:g.employer,
     requisition:g.requisition, url:g.destination };
   const context = {
     enabled:true, paused:false, compatible:true, sensitive:false, authorizedSource:g.source_authorized,
     approvedRoute:true, candidateAuthority:g.candidate_authorized, accountConsent:g.account_consent,
     behavior:"write", policyVersion:g.version, ...scope,
+    ...(g.adapter==="generic" && {generic:{jobId:g.job_id,routeId:g.route_id,employerName:g.generic_employer_name,
+      playbookId:g.generic_playbook_id,playbookVersion:g.generic_playbook_version,steps:g.generic_steps}}),
     grant:{ status:"approved", version:g.version, purpose:"preparation", evidence:g.evidence, reviewer:g.approved_by,
       expiresAt:new Date(g.expires_at).getTime(), operations:g.operations, ...scope },
   };
@@ -85,15 +108,15 @@ export function permissionSourceSql(parameter: string, url: string) {
     AND g.application_id=a.id AND g.candidate_id=a.candidate_id AND g.job_id=a.job_id
     AND g.route_id=application_route.id AND g.route_version=application_route.route_version
     AND g.destination=${url} AND g.adapter=site.policy->>'portal' AND site.policy->>'kind'='ats_preparation'
-    AND ${glassdoorEvidenceSql("application_route")} AND ai_apply_route_issue(a.id) IS NULL AND ${active} FOR SHARE OF g)`;
+    AND ${glassdoorEvidenceSql("application_route")} AND ai_apply_route_issue(a.id) IS NULL AND ${active} AND ${genericGate()} FOR SHARE OF g)`;
 }
 
-export function permissionClaimSql(supports:boolean) {
+export function permissionClaimSql(supports:boolean,generic=false) {
   const unpinned = "(to_jsonb(q)->>'portal_access_id' IS NULL)";
   if (!supports) return unpinned;
   if (!portalAccessEnabled()) return "FALSE";
   return `(q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND EXISTS (
-    SELECT FROM ai_apply_portal_grants g WHERE g.id=q.portal_access_id AND ${active}
+    SELECT FROM ai_apply_portal_grants g WHERE g.id=q.portal_access_id AND ${active} AND ${genericGate(generic)}
     AND g.application_id=q.application_id AND g.candidate_id=q.candidate_id AND g.job_id=q.job_id
     AND g.route_id=q.application_route_id AND g.route_version=q.application_route_version
     AND EXISTS (SELECT FROM job_application_routes r WHERE r.id=g.route_id AND ${glassdoorEvidenceSql("r")})

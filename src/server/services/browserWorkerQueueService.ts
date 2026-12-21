@@ -421,7 +421,7 @@ export function leaseHash(request: Request) {
 }
 
 function registeredProfiles(input: unknown) {
-  const { profiles } = queueObject(input, ["portalAccessSupport", "profiles", "maxConcurrentJobs", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
+  const { profiles } = queueObject(input, ["portalAccessSupport", "genericPreparationSupport", "profiles", "maxConcurrentJobs", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
   if (!Array.isArray(profiles) || profiles.length === 0 || profiles.length > 100) {
     throw new BrowserWorkerQueueError(400, "Supply between 1 and 100 registered candidate profiles");
   }
@@ -585,7 +585,10 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   if (access !== undefined && (access !== 1 || !atsOnly || !supportsApplicationRoutes)) {
     throw new BrowserWorkerQueueError(400,"Portal access requires canonical preparation-only support");
   }
-  const accessGate = permissionClaimSql(access === 1);
+  const generic=(input as {genericPreparationSupport?:unknown}).genericPreparationSupport;
+  if (generic!==undefined && (generic!==1 || access!==1 || !supportsPortalPlaybooks))
+    throw new BrowserWorkerQueueError(400,"Generic preparation requires scoped access and playbooks");
+  const accessGate = permissionClaimSql(access === 1,generic===1);
   const sites = configuredBrowserRoutePolicies();
   const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
   const submitEnabled = configuredEmployerPolicies().length > 0 || linkedInBrowserEnabled();
@@ -759,7 +762,8 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
         hadPortalPin && resolution.status === "not_enrolled" ? "portal_playbook_version_mismatch" : undefined;
       if (resolution.status === "approved") {
         if (!supportsPortalPlaybooks) holdReason = "portal_playbook_required";
-        else if (!permitsPortalPreparation(job.browser_policy.portal,resolution.profile.behaviors)) holdReason = "portal_playbook_behavior_unsupported";
+        else if (!permitsPortalPreparation(job.browser_policy.portal,resolution.profile.behaviors,
+          generic===1 && permission?.context.generic?.playbookId===resolution.profile.playbookId)) holdReason = "portal_playbook_behavior_unsupported";
         else if (hadPortalPin && (!job.portal_playbook_required || !job.portal_profile_id || !job.portal_profile_key ||
             !job.portal_playbook_id || !job.portal_playbook_version || resolution.profile.profileId !== job.portal_profile_id ||
             resolution.profile.playbookId !== job.portal_playbook_id || resolution.profile.playbookVersion !== job.portal_playbook_version ||
@@ -791,6 +795,11 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
         return null;
       }
     }
+  }
+  if (permission?.context.generic && (!portalProfile || portalProfile.playbookId!==permission.context.generic.playbookId ||
+      portalProfile.playbookVersion!==permission.context.generic.playbookVersion ||
+      JSON.stringify(portalProfile.stepFingerprints)!==JSON.stringify(permission.context.generic.steps))) {
+    throw new BrowserWorkerQueueError(409,"Generic playbook changed before pickup");
   }
   const candidateName = resumeNamingLabel(job.candidate_name);
   const jobTitle = resumeNamingLabel(job.job_title);
@@ -883,7 +892,7 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
   if (portalPlaybooksEnabled() && job.portal_playbook_required) {
     if (!job.portal_profile_id || !job.portal_profile_key || !job.portal_playbook_id || !job.portal_playbook_version ||
         !await isPinnedPortalPlaybookApproved({ profileId:job.portal_profile_id,profileKey:job.portal_profile_key,
-          playbookId:job.portal_playbook_id,playbookVersion:job.portal_playbook_version,jobUrl:job.job_url,preparationPortal })) {
+          playbookId:job.portal_playbook_id,playbookVersion:job.portal_playbook_version,jobUrl:job.job_url,preparationPortal,genericAuthorized:!!job.portal_access_id && !!required })) {
       throw new BrowserWorkerQueueError(409,"The approved portal playbook changed before preparation completed");
     }
   } else if (portalPlaybooksEnabled() && job.queue_lane === "ai_apply" && job.browser_policy && "kind" in job.browser_policy &&

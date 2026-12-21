@@ -1,12 +1,18 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AccountPolicySelect, PlaybookVersionRow, PortalCoveragePanel, accountPolicyLabel } from "@/app/automation/PortalCoveragePanel";
+import { portalBehaviorOptions, AccountPolicySelect, PlaybookVersionRow, PortalCoveragePanel, accountPolicyLabel } from "@/app/automation/PortalCoveragePanel";
 
 const book = (accountPolicy: string) => ({ id: "b1", version: 3, status: "approved", behaviors: ["lever_apply_v1"], stepFingerprints: ["a".repeat(64)],
   accountPolicy, captureId: "c1", captureSource: "attended_capture", changeSummary: "reviewed", approvedAt: null });
 
 describe("PortalCoveragePanel account policy", () => {
+  it("offers a distinct generic write option only for enrolled origins",()=>{
+    const origin="https://careers.example.org";
+    expect(portalBehaviorOptions(origin)).not.toContain("generic_form_apply_v1");
+    expect(portalBehaviorOptions(origin,[origin+".other"])).not.toContain("generic_form_apply_v1");
+    expect(portalBehaviorOptions(origin,[origin])).toContain("generic_form_apply_v1");
+  });
   it("offers human only and bot sign-up/sign-in, defaulting to human only", () => {
     const html = renderToStaticMarkup(createElement(AccountPolicySelect, { value: "human_only", onChange: () => undefined }));
     expect(html).toContain("Human only");

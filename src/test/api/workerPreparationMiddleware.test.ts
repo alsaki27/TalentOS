@@ -20,6 +20,18 @@ it("keeps staff portal settings and non-job routes behind staff authentication",
     expect((await check(path, "POST")).status).toBe(401);
 });
 
+it("routes scoped authorization GETs only with a worker token and lease",async()=>{
+  const keys={authorization:"Bearer tbwq_"+"a".repeat(64),"x-browser-worker-lease":"tblq_"+"b".repeat(64)};
+  const request=(path:string,method="GET",patch:Record<string,string>={})=>middleware(
+    new NextRequest("https://talent.skarion.com/api/browser-worker/v3/jobs/"+path+"?operation=prepare",
+      {method,headers:{...keys,...patch}}));
+  const valid=job+"/portal-access";
+  expect((await request(valid)).headers.get("x-middleware-next")).toBe("1");
+  for(const field of Object.keys(keys))expect((await request(valid,"GET",{[field]:""})).status).toBe(401);
+  for(const path of ["bad/portal-access",valid+"/extra",job+"/other"])expect((await request(path)).status).toBe(401);
+  for(const method of ["POST","PUT","DELETE"])expect((await request(valid,method)).status).toBe(401);
+});
+
 it("routes reviewed account requests only to the matching worker and lease handlers", async () => {
   const headers = { authorization: "Bearer tbwq_" + "a".repeat(64), "x-browser-worker-lease": "tblq_" + "b".repeat(64),
     "x-talentos-account-route": "reviewed-v1" };

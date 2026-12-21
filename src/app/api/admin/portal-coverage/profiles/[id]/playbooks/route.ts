@@ -5,6 +5,8 @@ import { PORTAL_BEHAVIOR_IDS, PortalCoverageError } from "@/server/services/port
 import { assertPortalCoverageSameOrigin, readPortalCoverageJson } from "@/server/services/portalCoverageHttp";
 import { PORTAL_ACCOUNT_POLICIES, type PortalAccountPolicy } from "@/server/services/portalProfileResolver";
 
+import { genericPreparationOrigins } from "@/server/services/portalPermission";
+
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request, { params }: { params: { id: string } }) {
@@ -30,8 +32,12 @@ export async function POST(request: Request, { params }: { params: { id: string 
     if(changeSummary.length>500)throw new PortalCoverageError(400,"Invalid typed portal playbook draft");
     const profile = await queryOne<{origin:string;route_prefix:string}>(`SELECT origin,route_prefix FROM portal_profiles WHERE id=$1::uuid AND status<>'retired'`,[params.id]);
     if(!profile)throw new PortalCoverageError(404,"Portal profile not found or retired");
+    const generic=body.behaviors.includes("generic_form_apply_v1");
+    if (generic && (body.behaviors.length!==1 || accountPolicy!=="human_only" ||
+        profile.route_prefix==="/" || !genericPreparationOrigins().includes(profile.origin)))
+      throw new PortalCoverageError(400,"Generic preparation requires a configured tenant, human account control and a separate write playbook");
     const capture=await queryOne<{step_form_fingerprints:string[]}>(`SELECT step_form_fingerprints FROM portal_step_fingerprint_captures
-      WHERE id=$3::uuid AND source IN ('synthetic_sandbox','attended_capture') AND status='approved' AND origin=$1 AND route_prefix=$2`,[profile.origin,profile.route_prefix,body.captureId]);
+      WHERE id=$3::uuid AND ($4::boolean IS FALSE OR (submitted_by<>reviewed_by AND reviewed_at IS NOT NULL)) AND source IN ('synthetic_sandbox','attended_capture') AND status='approved' AND origin=$1 AND route_prefix=$2`,[profile.origin,profile.route_prefix,body.captureId,generic]);
     if(!capture||JSON.stringify(capture.step_form_fingerprints)!==JSON.stringify(body.stepFingerprints))throw new PortalCoverageError(409,"Bind drafts to an approved capture for this exact origin and route scope");
     const result = await queryOne<{id:string;version:number}>(`INSERT INTO portal_playbook_versions(profile_id,version,behaviors,step_form_fingerprints,capture_id,change_summary,created_by,account_policy)
       SELECT p.id,COALESCE(max(b.version),0)+1,$2::text[],$3::text[],$4::uuid,$5,$6::uuid,$7::text
@@ -57,6 +63,12 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const approved = await queryOne(`WITH candidate AS MATERIALIZED (
         SELECT b.id,b.profile_id,b.version FROM portal_playbook_versions b JOIN portal_profiles p ON p.id=b.profile_id
          WHERE p.id=$1::uuid AND b.id=$2::uuid AND p.status<>'retired' AND b.status='draft'
+           AND (NOT ('generic_form_apply_v1'=ANY(b.behaviors)) OR
+              (b.behaviors=ARRAY['generic_form_apply_v1'] AND b.created_by<>$3::uuid AND b.account_policy='human_only'
+               AND p.origin=ANY($4::text[]) AND p.route_prefix<>'/' AND EXISTS(
+                 SELECT FROM portal_step_fingerprint_captures c WHERE c.id=b.capture_id AND c.origin=p.origin
+                   AND c.route_prefix=p.route_prefix AND c.status='approved' AND c.submitted_by<>c.reviewed_by
+                   AND c.reviewed_at IS NOT NULL AND c.step_form_fingerprints=b.step_form_fingerprints)))
            AND cardinality(b.step_form_fingerprints) BETWEEN 1 AND 20 AND b.capture_id IS NOT NULL
       ), retired AS (
         UPDATE portal_playbook_versions b SET status='retired'
@@ -67,8 +79,8 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       ), current_profile AS (
         UPDATE portal_profiles p SET status='approved',active_playbook_version=b.version,approved_by=$3::uuid,approved_at=now(),updated_at=now()
           FROM promoted b WHERE p.id=b.profile_id RETURNING p.id
-      ) SELECT id FROM current_profile`,[params.id,body.playbookId,context.user.id]);
-    if (!approved) throw new PortalCoverageError(404,"Draft playbook not found or missing reviewed step fingerprints");
+      ) SELECT id FROM current_profile`,[params.id,body.playbookId,context.user.id,genericPreparationOrigins()]);
+    if (!approved) throw new PortalCoverageError(404,"Check draft, approved steps and independent reviewer for generic preparation");
     return NextResponse.json({ approved: true });
   } catch (error) {
     const status = error instanceof PortalCoverageError ? error.status : 409;

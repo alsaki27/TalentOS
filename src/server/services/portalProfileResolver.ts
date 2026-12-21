@@ -3,7 +3,7 @@ import { validatePortalTenantScope } from "./portalRouteScope";
 
 export const APPROVED_PORTAL_BEHAVIOR_IDS = [
   "greenhouse_apply_v1", "lever_apply_v1", "ashby_apply_v1", "workday_apply_v1",
-  "paycom_apply_v1", "paylocity_apply_v1", "generic_form_inspect_v1",
+  "paycom_apply_v1", "paylocity_apply_v1", "generic_form_inspect_v1", "generic_form_apply_v1",
 ] as const;
 export type ApprovedPortalBehaviorId = typeof APPROVED_PORTAL_BEHAVIOR_IDS[number];
 export const PORTAL_ACCOUNT_POLICIES = ["human_only", "bot_account_v1"] as const;
@@ -62,15 +62,16 @@ export async function resolveApprovedPortalProfile(input: {
     stepFingerprints:row.step_form_fingerprints!,accountPolicy:accountPolicy! } };
 }
 
-export function permitsPortalPreparation(portal:string,behaviors:readonly string[]) {
+export function permitsPortalPreparation(portal:string,behaviors:readonly string[],genericAuthorized=false) {
+  if (portal==="generic") return genericAuthorized && behaviors.length===1 && behaviors[0]==="generic_form_apply_v1";
   // Public capability and generic inspection are never write permissions.
   return ["greenhouse","lever","ashby","workday","paycom","paylocity"].includes(portal) &&
     behaviors.includes(portal+"_apply_v1");
 }
 
-export async function isPinnedPortalPlaybookApproved(input:{profileId:string;profileKey:string;playbookId:string;playbookVersion:number;jobUrl:string;preparationPortal?:string}) {
+export async function isPinnedPortalPlaybookApproved(input:{profileId:string;profileKey:string;playbookId:string;playbookVersion:number;jobUrl:string;preparationPortal?:string;genericAuthorized?:boolean}) {
   if (![input.profileId,input.playbookId].every(id=>/^[a-f0-9-]{36}$/i.test(id))) return false;
   const result=await resolveApprovedPortalProfile({jobUrl:input.jobUrl,expectedProfileKey:input.profileKey,expectedPlaybookVersion:input.playbookVersion});
   return result.status==="approved"&&result.profile.profileId===input.profileId&&result.profile.playbookId===input.playbookId &&
-    (input.preparationPortal===undefined || permitsPortalPreparation(input.preparationPortal,result.profile.behaviors));
+    (input.preparationPortal===undefined || permitsPortalPreparation(input.preparationPortal,result.profile.behaviors,input.genericAuthorized));
 }

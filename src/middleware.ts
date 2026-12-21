@@ -290,6 +290,12 @@ export async function middleware(req: NextRequest) {
   if (isExtensionApiPath(pathname)) return NextResponse.next();
   if (isMcpApiPath(pathname)) return NextResponse.next();
   if (isBrowserWorkerMachinePath(pathname, req.method)) return NextResponse.next();
+  // Permit only dispatch to the handler. It authenticates the registered
+  // worker and unexpired lease and rechecks the pinned grant for this operation.
+  if (req.method==="GET" &&
+      /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/portal-access$/.test(pathname) &&
+      /^Bearer tbwq_[a-f0-9]{64}$/.test(req.headers.get("authorization")??"") &&
+      /^tblq_[a-f0-9]{64}$/.test(req.headers.get("x-browser-worker-lease")??"")) return NextResponse.next();
   if (reviewedAccountRequest(req, pathname)) return NextResponse.next();
   if (isCrmIntegrationAuthorized(req, pathname)) return NextResponse.next();
   if (isCronAuthorized(req, pathname)) return NextResponse.next();

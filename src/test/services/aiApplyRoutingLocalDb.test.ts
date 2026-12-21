@@ -137,6 +137,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/204_ai_apply_route_identity.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/205_ai_apply_manual_packets.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/206_ai_apply_portal_inspection.sql","utf8"));
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/207_ai_apply_generic_permissions.sql","utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -3078,6 +3079,83 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       api.mockRestore();requests.mockRestore();lookup.mockRestore();
       flags.forEach((k,i)=>vi.stubEnv(k,previous[i]));
     }
+  });
+
+  it("requires an independent generic write playbook and stops a live lease on drift",async()=>{
+    const client=db.client!;
+    const keys=["AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","AI_APPLY_GENERIC_FORMS_V1"];
+    const previous=keys.map(k=>process.env[k]);
+    try {
+      await withGuardedRoutes(async({add})=>{
+        vi.stubEnv(keys[0],"true");
+        vi.stubEnv(keys[1],undefined);
+        const origin="https://forms.example.org", destination=origin+"/acme/jobs/REQ-41";
+        const item=await add("https://www.linkedin.com/jobs/view/929345/",undefined,destination,"REQ-41");
+        const token="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
+        vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",JSON.stringify([{portal:"generic",origin}]));
+        await client.query("UPDATE job_application_routes SET destination_platform_id=NULL WHERE id=$1",[item.route]);
+        await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[item.ticket]);
+        await client.query(`UPDATE browser_worker_queue_workers SET ats_preparation_origins=ARRAY[$2::text],
+          portal_playbook_support=true,credential_hash=$3 WHERE id=$1`,
+          [item.pc,origin,createHash("sha256").update(token).digest("hex")]);
+        const profile=randomUUID(),book=randomUUID(),author=randomUUID(),capture=randomUUID();
+        const steps=["f".repeat(64),"a".repeat(64)];
+        await client.query("INSERT INTO profiles(user_id,role,is_active) VALUES($1,'admin',true)",[author]);
+        await client.query(`INSERT INTO portal_profiles(id,profile_key,origin,route_prefix,status)
+          VALUES($1,'generic_acme',$2,'/acme','pending')`,[profile,origin]);
+        await client.query(`INSERT INTO portal_step_fingerprint_captures(id,capture_key,source,origin,route_prefix,
+          worker_version,step_form_fingerprints,status,submitted_by,reviewed_by,reviewed_at)
+          VALUES($1,'generic-test','synthetic_sandbox',$2,'/acme','test',$3,'approved',$4,$5,now())`,
+          [capture,origin,steps,author,actor]);
+        await client.query(`INSERT INTO portal_playbook_versions(id,profile_id,version,status,behaviors,step_form_fingerprints,
+          capture_id,change_summary,created_by,approved_by,approved_at)
+          VALUES($1,$2,1,'approved',ARRAY['generic_form_inspect_v1'],$3,$4,'test',$5,$6,now())`,
+          [book,profile,steps,capture,author,actor]);
+        await client.query("UPDATE portal_profiles SET status='approved',active_playbook_version=1 WHERE id=$1",[profile]);
+        await client.query(`INSERT INTO ai_apply_portal_grants
+          (application_id,candidate_id,job_id,route_id,route_version,destination,adapter,version,tenant,employer,requisition,
+           region,evidence,approved_by,expires_at,operations,source_authorized,candidate_authorized,
+           generic_playbook_id,generic_playbook_version,generic_steps,generic_employer_name)
+          VALUES($1,$2,$3,$4,1,$5,'generic',2,'acme','acme','REQ-41','US','fixture',$6,now()+interval '1 hour',
+           ARRAY['request','claim','navigate','prepare','facts','resume','upload'],true,true,$7,1,$8,'Acme')`,
+          [item.ticket,item.owner,item.job,item.route,destination,actor,book,steps]);
+        const request=()=>routeAiApplyTicket(item.ticket,actor,randomUUID(),item.pc);
+        const {portalPermission}=await import("@/server/services/portalPermission");
+        const granted=()=>portalPermission(item.ticket,"request");
+        expect(await granted()).toBeNull();
+        vi.stubEnv(keys[1],"true");
+        expect(await granted()).toBeNull();
+        await client.query("UPDATE portal_playbook_versions SET behaviors=ARRAY['generic_form_apply_v1'],approved_by=$2 WHERE id=$1",[book,author]);
+        expect(await granted()).toBeNull();
+        await client.query("UPDATE portal_playbook_versions SET approved_by=$2 WHERE id=$1",[book,actor]);
+        await client.query("UPDATE portal_profiles SET route_prefix='/acme-other' WHERE id=$1",[profile]);
+        expect(await granted()).toBeNull();
+        await client.query("UPDATE portal_profiles SET route_prefix='/acme' WHERE id=$1",[profile]);
+        expect(await granted()).toMatchObject({context:{generic:{employerName:"Acme",playbookId:book,steps}}});
+        const queued=await request();
+        expect(queued).toMatchObject({status:"queued"});
+        const auth={Authorization:"Bearer "+token};
+        const claim=(extra={})=>claimBrowserQueueJob(new Request("http://127.0.0.1/claims",{headers:auth}),{
+          profiles:[{candidateId:item.owner,profileRef:item.owner,profileVersion:"generic-test"}],
+          atsPreparationOnly:true,atsPreparationOrigins:[origin],applicationRouteSupport:1,
+          portalAccessSupport:1,portalPlaybookSupport:1,...extra});
+        expect(await claim()).toBeNull();
+        const lease=await claim({genericPreparationSupport:1});
+        expect(lease).toMatchObject({playbookRequired:true,portalProfile:{playbookId:book,stepFormFingerprints:steps},
+          portalAccess:{generic:{jobId:item.job,routeId:item.route,employerName:"Acme",steps}}});
+        const incoming=new Request("http://127.0.0.1/",{headers:{...auth,"x-browser-worker-lease":lease!.leaseToken}});
+        const read=vi.fn(async()=>true);
+        expect(await withQueueLease(incoming,lease!.requestId,read,"facts")).toBe(true);
+        await client.query("UPDATE portal_step_fingerprint_captures SET status='rejected' WHERE id=$1",[capture]);
+        await expect(withQueueLease(incoming,lease!.requestId,read,"resume")).rejects.toThrow(/permission/);
+        await client.query("UPDATE portal_step_fingerprint_captures SET status='approved' WHERE id=$1",[capture]);
+        await client.query("UPDATE portal_playbook_versions SET step_form_fingerprints=$2 WHERE id=$1",[book,[...steps].reverse()]);
+        await expect(withQueueLease(incoming,lease!.requestId,read,"prepare")).rejects.toThrow(/permission/);
+        await client.query("UPDATE portal_playbook_versions SET step_form_fingerprints=$2,status='retired' WHERE id=$1",[book,steps]);
+        await expect(withQueueLease(incoming,lease!.requestId,read,"upload")).rejects.toThrow(/permission/);
+        expect(read).toHaveBeenCalledTimes(1);
+      });
+    } finally {keys.forEach((k,i)=>vi.stubEnv(k,previous[i]));}
   });
 
   it("denies candidate reads on a legacy public discovery lease even if an older client asks",async()=>{

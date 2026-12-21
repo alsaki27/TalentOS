@@ -11,10 +11,13 @@ type Capture = {id:string;captureId:string;source:string;origin:string;routePref
 type PortalCase = { id:string;type:string;origin:string;routePrefix:string;profileKey:string|null;routeFingerprint:string;controlFingerprint:string|null;
   formFingerprint:string|null;occurrenceCount:number;evidence:Record<string,string>;status:string;ownerLabel:string;assignedTo:string|null;manualDisposition:string|null;
   resolutionNote:string|null;createdAt:string;occurrences:Occurrence[] };
-type Data = {available:boolean;unavailableReason?:string;profiles:Profile[];cases:PortalCase[];captures:Capture[];playbooksEnabled:boolean;
+type Data = {available:boolean;genericOrigins?:string[];unavailableReason?:string;profiles:Profile[];cases:PortalCase[];captures:Capture[];playbooksEnabled:boolean;
   workers:Array<{id:string;label:string;portalPlaybookSupport:boolean;lastSeenAt:string|null}>;pagination:{offset:number;limit:number;nextOffset:number|null}};
 const headers={"Content-Type":"application/json"};
 const behaviors=["greenhouse_apply_v1","lever_apply_v1","ashby_apply_v1","workday_apply_v1","paycom_apply_v1","paylocity_apply_v1","generic_form_inspect_v1"];
+export function portalBehaviorOptions(origin:string,enabled:readonly string[]=[]){
+  return enabled.includes(origin) ? [...behaviors,"generic_form_apply_v1"] : behaviors;
+}
 const scopeMatches=(casePrefix:string,profilePrefix:string)=>profilePrefix==="/"||casePrefix===profilePrefix||casePrefix.startsWith(`${profilePrefix}/`);
 
 type AccountPolicy="human_only"|"bot_account_v1";
@@ -86,12 +89,16 @@ export function PortalCoveragePanel({ canEdit, needsYouOnly=false }: { canEdit:b
         {(profile.playbooks??[]).map(book=><PlaybookVersionRow key={book.id} book={book} />)}
         {canEdit&&<form className={styles.filters} onSubmit={event=>{event.preventDefault();const draft=drafts[profile.id]??{behaviors:[],captureId:"",summary:""};
           const accountPolicy=draft.accountPolicy??"human_only";
+          if(draft.behaviors.includes("generic_form_apply_v1") && (draft.behaviors.length!==1 || accountPolicy!=="human_only")){
+            setError("Select generic preparation by itself and keep account handling human only.");return;
+          }
           const capture=data?.captures.find(item=>item.id===draft.captureId&&item.status==="approved");if(!capture){setError("Select an approved capture for this exact route scope.");return;}
           void send(`draft-${profile.id}`,`/api/admin/portal-coverage/profiles/${profile.id}/playbooks`,"POST",{behaviors:draft.behaviors,changeSummary:draft.summary,
             stepFingerprints:capture.stepFingerprints,captureId:capture.id,accountPolicy});}}>
           <label>Approved route capture<select value={drafts[profile.id]?.captureId??""} onChange={e=>setDrafts(old=>({...old,[profile.id]:{...old[profile.id],behaviors:old[profile.id]?.behaviors??[],captureId:e.target.value,summary:old[profile.id]?.summary??""}}))} required><option value="">Select reviewed capture</option>{data?.captures.filter(capture=>capture.status==="approved"&&capture.origin===profile.origin&&capture.routePrefix===profile.route_prefix).map(capture=><option key={capture.id} value={capture.id}>{capture.captureId} · {capture.source} · {capture.stepFingerprints.length} steps</option>)}</select></label>
           <label>Change summary<input value={drafts[profile.id]?.summary??""} onChange={e=>setDrafts(old=>({...old,[profile.id]:{...old[profile.id],behaviors:old[profile.id]?.behaviors??[],captureId:old[profile.id]?.captureId??"",summary:e.target.value}}))} required /></label>
-          <label>Typed behaviors<select multiple value={drafts[profile.id]?.behaviors??[]} onChange={e=>setDrafts(old=>({...old,[profile.id]:{...old[profile.id],behaviors:Array.from(e.target.selectedOptions).map(o=>o.value),captureId:old[profile.id]?.captureId??"",summary:old[profile.id]?.summary??""}}))}>{behaviors.map(id=><option key={id}>{id}</option>)}</select></label>
+          <label>Typed behaviors<select multiple value={drafts[profile.id]?.behaviors??[]} onChange={e=>setDrafts(old=>({...old,[profile.id]:{...old[profile.id],behaviors:Array.from(e.target.selectedOptions).map(o=>o.value),captureId:old[profile.id]?.captureId??"",summary:old[profile.id]?.summary??""}}))}>{portalBehaviorOptions(profile.origin,profile.route_prefix==="/"?[]:data?.genericOrigins).map(id=>
+            <option key={id} value={id}>{id==="generic_form_apply_v1"?"Prepare reviewed generic forms (separate approval required)":id}</option>)}</select></label>
           <AccountPolicySelect value={drafts[profile.id]?.accountPolicy??"human_only"} onChange={accountPolicy=>setDrafts(old=>({...old,[profile.id]:{behaviors:old[profile.id]?.behaviors??[],captureId:old[profile.id]?.captureId??"",summary:old[profile.id]?.summary??"",accountPolicy}}))} />
           <button disabled={busy!==null}>Save draft</button>
         </form>}

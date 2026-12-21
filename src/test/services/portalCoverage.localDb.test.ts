@@ -229,5 +229,37 @@ suite("managed portal profiles and cases (loopback PostgreSQL)",()=>{
       await basePool!.query(`UPDATE ${schema}.portal_playbook_versions SET account_policy='human_only' WHERE id=$1`,[revertedId]);
       await basePool!.query(`ALTER TABLE ${schema}.portal_playbook_versions ADD CONSTRAINT portal_playbook_versions_account_policy_check CHECK (account_policy IN ('human_only','bot_account_v1'))`);
     }
+  });  it.skipIf(!enabled||!loopback)("requires a separate generic reviewer and opt-in on a configured origin",async()=>{
+    const api=await import("@/app/api/admin/portal-coverage/profiles/[id]/playbooks/route");
+    const origin="https://careers.example.org",id=randomUUID(),capture=randomUUID(),other=randomUUID();
+    const flags:Record<string,string>={AI_APPLY_PORTAL_ACCESS_V1:"true",JOB_APPLICATION_ROUTES_ENABLED:"true",
+      AI_APPLY_GENERIC_FORMS_V1:"true",AI_APPLY_ATS_PREPARATION_SITES:JSON.stringify([{portal:"generic",origin}])};
+    const saved=Object.keys(flags).map(k=>[k,process.env[k]] as const);
+    const actions=["generic_form_apply_v1"],steps=["d".repeat(64)];
+    const request=(body:unknown)=>new Request("http://localhost/api/admin/portal-coverage/profiles",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const post=(extra={})=>api.POST(request({behaviors:actions,changeSummary:"approved forms",
+      stepFingerprints:steps,captureId:capture,...extra}),{params:{id}});
+    try{
+      await basePool!.query(`INSERT INTO ${schema}.profiles VALUES ($1)`,[other]);
+      await basePool!.query(`INSERT INTO ${schema}.portal_profiles(id,origin,route_prefix,profile_key)
+        VALUES($1,$2,'/acme','generic_request')`,[id,origin]);
+      await basePool!.query(`INSERT INTO ${schema}.portal_step_fingerprint_captures(id,capture_key,source,origin,
+        route_prefix,worker_version,step_form_fingerprints,status,submitted_by,reviewed_by,reviewed_at)
+        VALUES($1,'generic-test','synthetic_sandbox',$2,'/acme','test',$3,'approved',$4,$5,now())`,[capture,origin,steps,actorId,other]);
+      vi.stubEnv("AI_APPLY_GENERIC_FORMS_V1",undefined);
+      expect((await post()).status).toBe(400);
+      for(const [k,v] of Object.entries(flags))vi.stubEnv(k,v);
+      expect((await post({accountPolicy:"bot_account_v1"})).status).toBe(400);
+      expect((await post({behaviors:[...actions,"generic_form_inspect_v1"]})).status).toBe(400);
+      const response=await post();
+      expect(response.status).toBe(201);
+      const playbookId=(await response.json()).playbook.id;
+      const approve=()=>api.PATCH(request({playbookId}),{params:{id}});
+      expect((await approve()).status).not.toBe(200);
+      await basePool!.query(`UPDATE ${schema}.portal_playbook_versions SET created_by=$2 WHERE id=$1`,[playbookId,other]);
+      expect((await approve()).status).toBe(200);
+      expect(await resolver({jobUrl:origin+"/acme/jobs/123"})).toMatchObject({status:"approved",profile:{behaviors:actions}});
+    }finally{for(const [k,v] of saved)vi.stubEnv(k,v);}
   });
 });
