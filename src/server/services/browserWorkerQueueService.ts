@@ -426,7 +426,7 @@ export function leaseHash(request: Request) {
 }
 
 function registeredProfiles(input: unknown) {
-  const { profiles } = queueObject(input, ["portalAccessSupport", "genericPreparationSupport", "profiles", "maxConcurrentJobs", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
+  const { profiles } = queueObject(input, ["visualRecoverySupport", "visualRecoveryMode", "portalAccessSupport", "genericPreparationSupport", "profiles", "maxConcurrentJobs", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
   if (!Array.isArray(profiles) || profiles.length === 0 || profiles.length > 100) {
     throw new BrowserWorkerQueueError(400, "Supply between 1 and 100 registered candidate profiles");
   }
@@ -822,8 +822,12 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   const route = reviewedLinkedInEmployers.get(job.job_url)?.accountRoute;
   const employerAccountRoute = employerHandoff?.allowDraft && route && validAccountRoute(employerHandoff.landingUrl, route)
     ? route : undefined;
+  const visualRecovery=permission && portalProfile && job.applicationRoute && !aiPaused &&
+    permission.context.grant.operations.includes("capture") && (input as {visualRecoverySupport?:unknown}).visualRecoverySupport===1
+    ? await import("./visualRecoveryService").then(m=>m.issueVisualGrant(request,input,job.id,sha(leaseToken))) : undefined;
   return {
     ...navigator,
+    ...(visualRecovery && {visualRecovery}),
     ...(permission && {portalAccess:permission.context}),
     ...(employerHandoff && { employerHandoff }),
     ...(employerAccountRoute && { employerAccountRoute }),

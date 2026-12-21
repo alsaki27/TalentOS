@@ -140,6 +140,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/207_ai_apply_generic_permissions.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/208_ai_apply_question_links.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/209_ai_apply_resumed_evidence.sql","utf8"));
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/210_ai_apply_visual_policies.sql","utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -2729,6 +2730,110 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   });
 
   const sharedPrompt="Preferred shift";
+  async function visualFixture(source:string) {
+    const client=db.client!;
+    let item!:Awaited<ReturnType<Parameters<Parameters<typeof withGuardedRoutes>[0]>[0]["add"]>>;
+    const flags={AI_APPLY_PORTAL_PLAYBOOKS_ENABLED:"true",AI_APPLY_VISUAL_RECOVERY_V1:"true",
+      AI_APPLY_VISUAL_MODE:"inspect",AI_APPLY_VISUAL_MODEL:"synthetic-v1",BROWSER_WORKER_QUEUE_ENABLED:"true"};
+    const before=Object.keys(flags).map(k=>[k,process.env[k]] as const);
+    const origin="https://acme.wd5.myworkdayjobs.com";
+    const profile=randomUUID(),book=randomUUID(),author=randomUUID(),capture=randomUUID(),policy=randomUUID();
+    const token="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
+    const setup=async(add:Parameters<Parameters<typeof withGuardedRoutes>[0]>[0]["add"])=>{
+      for(const [name,value] of Object.entries(flags)) vi.stubEnv(name,value);
+      item=await add(source);
+      await client.query("UPDATE browser_worker_queue_workers SET portal_playbook_support=true,credential_hash=$2 WHERE id=$1",
+        [item.pc,createHash("sha256").update(token).digest("hex")]);
+      await client.query("INSERT INTO profiles(user_id,role,is_active) VALUES($1,'admin',true)",[author]);
+      await client.query(`INSERT INTO portal_profiles(id,profile_key,origin,route_prefix,status)
+        VALUES($1,$2,$3,'/en-US/acme','pending')`,[profile,"visual_"+profile.slice(0,7),origin]);
+      await client.query(`INSERT INTO portal_step_fingerprint_captures(id,capture_key,source,origin,route_prefix,
+        worker_version,step_form_fingerprints,status,submitted_by,reviewed_by,reviewed_at)
+        VALUES($1,$2,'synthetic_sandbox',$3,'/en-US/acme','test',$4,'approved',$5,$6,now())`,
+        [capture,"visual-"+profile,origin,["b".repeat(64)],author,actor]);
+      await client.query(`INSERT INTO portal_playbook_versions(id,profile_id,version,status,behaviors,step_form_fingerprints,
+        capture_id,change_summary,created_by,approved_by,approved_at)
+        VALUES($1,$2,1,'approved',ARRAY['workday_apply_v1'],$3,$4,'test',$5,$6,now())`,
+        [book,profile,["b".repeat(64)],capture,author,actor]);
+      await client.query("UPDATE portal_profiles SET status='approved',active_playbook_version=1 WHERE id=$1",[profile]);
+      await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[item.ticket]);
+      await client.query(`INSERT INTO ai_apply_portal_grants
+        (application_id,candidate_id,job_id,route_id,route_version,destination,adapter,version,tenant,employer,requisition,
+         region,evidence,approved_by,expires_at,operations,source_authorized,candidate_authorized)
+        SELECT application_id,candidate_id,job_id,route_id,route_version,destination,adapter,2,tenant,employer,requisition,
+          region,evidence,approved_by,expires_at,array_append(operations,'capture'),true,true FROM ai_apply_portal_grants
+        WHERE application_id=$1 AND version=1`,[item.ticket]);
+      await client.query(`INSERT INTO ai_apply_visual_policies(id,access_id,worker_id,playbook_id,version,mode,handler,
+        model_revision,hourly_cap,approved_by,expires_at)
+        SELECT $1,g.id,$2,$3,1,'recover','workday_menu_v1','synthetic-v1',3,$4,now()+interval '5 minutes'
+        FROM ai_apply_portal_grants g WHERE application_id=$5 AND version=2`,[policy,item.pc,book,actor,item.ticket]);
+      expect(await routeAiApplyTicket(item.ticket,actor,randomUUID(),item.pc)).toMatchObject({status:"queued"});
+    };
+    const auth={Authorization:"Bearer "+token,"x-talentos-visual-recovery":"1"};
+    const claim=(extra={})=>claimBrowserQueueJob(new Request("http://127.0.0.1/claims",{headers:auth}),{
+      profiles:[{candidateId:item.owner,profileRef:item.owner,profileVersion:"synthetic"}],maxConcurrentJobs:1,
+      atsPreparationOnly:true,atsPreparationOrigins:[origin],applicationRouteSupport:1,
+      portalAccessSupport:1,portalPlaybookSupport:1,visualRecoverySupport:1,visualRecoveryMode:"recover",...extra});
+    const cleanup=async()=>{
+      for(const [k,v] of before) vi.stubEnv(k,v);
+      await client.query("UPDATE portal_profiles SET route_prefix='/retired-'||id::text WHERE id=$1",[profile]);
+    };
+    return {setup,cleanup,claim,auth,profile,book,capture,policy,get item(){return item;}};
+  }
+
+  it("negotiates a bounded visual grant only for a current managed lease",async()=>{
+    const client=db.client!;
+    const f=await visualFixture("https://www.linkedin.com/jobs/view/933201/");
+    try {
+      await withGuardedRoutes(async({add})=>{
+        await f.setup(add);
+        const lease=await f.claim();
+        expect(lease?.visualRecovery).toMatchObject({schema:1,mode:"inspect",version:1,handler:"workday_menu_v1",
+          requestId:lease?.requestId,attempt:lease?.attempt,playbookId:f.book,profileVersion:"synthetic",
+          roundLimit:3,callMs:6000,totalMs:20000,ticketLimit:2,model:"synthetic-v1"});
+        expect(JSON.stringify(lease?.visualRecovery)).not.toContain(f.item.owner);
+        await expect(client.query("UPDATE ai_apply_visual_policies SET mode='shadow' WHERE id=$1",[f.policy])).rejects.toThrow(/immutable/);
+        const {currentVisualGrant}=await import("@/server/services/visualRecoveryService");
+        const request=new Request("http://127.0.0.1/",{headers:{...f.auth,"x-browser-worker-lease":lease!.leaseToken}});
+        const check=()=>currentVisualGrant(request,lease!.requestId,lease!.visualRecovery!.id);
+        expect(await currentVisualGrant(request,lease!.requestId,randomUUID())).toBeNull();
+        const stale=new Request("http://127.0.0.1/",{headers:{...f.auth,"x-browser-worker-lease":"tblq_"+"0".repeat(64)}});
+        expect(await currentVisualGrant(stale,lease!.requestId,lease!.visualRecovery!.id)).toBeNull();
+        await client.query("UPDATE job_application_routes SET route_version=2 WHERE id=$1",[f.item.route]);
+        expect(await check()).toBeNull();
+        await client.query("UPDATE job_application_routes SET route_version=1 WHERE id=$1",[f.item.route]);
+        expect(await check()).toMatchObject({mode:"inspect"});
+        vi.stubEnv("AI_APPLY_VISUAL_RECOVERY_V1","false");
+        expect(await check()).toBeNull();
+        vi.stubEnv("AI_APPLY_VISUAL_RECOVERY_V1","true");
+        const paused=vi.spyOn(await import("@/server/services/automationControls"),"isAiApplyPaused").mockResolvedValue(true);
+        try { expect(await check()).toBeNull(); } finally { paused.mockRestore(); }
+        await client.query("UPDATE portal_step_fingerprint_captures SET status='rejected' WHERE id=$1",[f.capture]);
+        expect(await check()).toBeNull();
+        await client.query("UPDATE portal_step_fingerprint_captures SET status='approved' WHERE id=$1",[f.capture]);
+        expect(await check()).toMatchObject({mode:"inspect"});
+        await client.query("UPDATE ai_apply_visual_policies SET revoked_at=now(),revoked_by=$2 WHERE id=$1",[f.policy,actor]);
+        expect(await check()).toBeNull();
+        expect(await withQueueLease(request,lease!.requestId,async()=>true,"facts")).toBe(true);
+      });
+    } finally { await f.cleanup(); }
+  });
+
+  it.each([["legacy",{}],["missing mode",{visualRecoverySupport:1}],["invalid mode",{visualRecoverySupport:1,visualRecoveryMode:"submit"}],
+    ["old version",{visualRecoverySupport:2}],["multiple slots",{maxConcurrentJobs:2}],["shadow",{visualRecoveryMode:"shadow"}]] as const)(
+    "keeps ordinary preparation with visual protocol %s",async(label,extra)=>{
+      const f=await visualFixture("https://www.linkedin.com/jobs/view/"+(933210+["legacy","missing mode","invalid mode","old version","multiple slots","shadow"].indexOf(label))+"/");
+      try {
+        await withGuardedRoutes(async({add})=>{
+          await f.setup(add);
+          const lease=await f.claim({...(["legacy","missing mode"].includes(label) && {visualRecoverySupport:undefined,visualRecoveryMode:undefined}),...extra});
+          expect(lease).toMatchObject({playbookRequired:true});
+          if(label==="shadow") expect(lease?.visualRecovery?.mode).toBe("shadow");
+          else expect(lease).not.toHaveProperty("visualRecovery");
+        });
+      } finally { await f.cleanup(); }
+    });
+
   async function stopForShift(f:{ticket:string;pc:string},choices=["Day","Night"]) {
     const queued=await routeAiApplyTicket(f.ticket,actor,"shift:"+f.ticket,f.pc);
     expect(queued.status).toBe("queued");
