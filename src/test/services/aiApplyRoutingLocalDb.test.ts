@@ -142,6 +142,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/209_ai_apply_resumed_evidence.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/210_ai_apply_visual_policies.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/211_ai_apply_visual_rounds.sql","utf8"));
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/202_ai_apply_interventions.sql","utf8"));
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/212_ai_apply_visual_reviews.sql","utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -3022,6 +3024,85 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         expect(calls).toEqual(["availability","claims","reserve","outcome"]);
       });
     } finally { await f.cleanup(); }
+  });
+
+  it("visual scorecards retain timeouts, count false positives and never count shadow as a correction",async()=>{
+    const client=db.client!;
+    const {visualScorecards,reviewVisualRound}=await import("@/server/services/visualScorecards");
+    const reviewer=randomUUID();
+    await client.query("INSERT INTO profiles(user_id,role,is_active) VALUES($1,'manager',true)",[reviewer]);
+    const read=async()=> (await visualScorecards(7)).find(r=>r.mode==="shadow" && r.tenant==="acme" && r.portal==="workday");
+    const first=await read();
+    let id="";
+    await withVisualLease("933385","shadow",async({post,requestId,ticket})=>{
+      id=requestId;
+      for (const i of [101,102,103]){
+        const {reservation}=await post("reserve",{...visualInput(i),target:visualInput(101).target});
+        await post("outcome",{reservation,decision:i===103?"unknown":"loading",
+          outcome:i===103?"timeout":"observed",durationMs:i===103?6000:120,costMicros:0});
+        const label={round:reservation,expected:i===101?"loading":i===102?"negative":"detached",verified:false,critical:false};
+        expect(await reviewVisualRound(actor,label)).toBe(false);
+        expect(await reviewVisualRound(reviewer,{...label,verified:true})).toBe(false);
+        expect(await reviewVisualRound(reviewer,{...label,notes:"private"})).toBe(false);
+        expect(await reviewVisualRound(reviewer,label)).toBe(true);
+        expect(await reviewVisualRound(reviewer,{...label,expected:"ambiguous"})).toBe(false);
+      }
+      for (let i=0;i<2;i++) await client.query(`INSERT INTO ai_apply_interventions
+        (id,application_id,run_id,actor_id,actor_role,checkpoint,reason_family,portal,outcome,started_at,ended_at)
+        VALUES($1,$2,$3,$4,'manager','preparation','technical','workday','leased',
+          date_trunc('minute',now())-interval '90 seconds',date_trunc('minute',now())-interval '60 seconds')`,
+        [randomUUID(),ticket,requestId,reviewer]);
+    });
+    const row=(await read())!;
+    expect(row).toMatchObject({handler:"workday_menu_v1",model:"synthetic-v1",synthetic:true,
+      opportunities:(first?.opportunities??0)+3,timeouts:(first?.timeouts??0)+1,
+      correct:1,falsePositives:1,missed:1,precision:0.5,p95Ms:6000,staffMinutes:0.5,verifiedSteps:0,
+      recoveryYield:0,labels:3,critical:0});
+    expect(row.repeats).toContainEqual({issue:"menu_stale",fingerprint:visualInput(101).target,count:3});
+    expect(JSON.stringify(row)).not.toContain(id);
+    expect(JSON.stringify(row)).not.toContain(reviewer);
+    await expect(visualScorecards(0)).rejects.toThrow(/window/);
+  });
+
+  it("visual scorecards require independent verification for recovered steps",async()=>{
+    const {visualScorecards,reviewVisualRound}=await import("@/server/services/visualScorecards");
+    const reviewer=randomUUID();
+    await db.client!.query("INSERT INTO profiles(user_id,role,is_active) VALUES($1,'manager',true)",[reviewer]);
+    await withVisualLease("933386","recover",async({post})=>{
+      const body=visualInput(170);
+      const {reservation}=await post("reserve",body);
+      await post("authorize",{...body,reservation,action:"reopen"});
+      await post("outcome",{reservation,...resultInput});
+      const row=async()=> (await visualScorecards(1)).find(r=>r.mode==="recover" && r.handler==="workday_menu_v1");
+      expect((await row())?.verifiedSteps).toBe(0);
+      expect(await reviewVisualRound(reviewer,{round:reservation,expected:"detached",verified:true,critical:false})).toBe(true);
+      expect((await row())?.verifiedSteps).toBe(1);
+    });
+  });
+
+  it("visual scorecards restrict the report to staff and keep unobserved stops separate",async()=>{
+    const {GET,POST}=await import("@/app/api/automation/visual-recovery/scorecards/route");
+    const login=vi.spyOn(auth,"requireCurrentUser").mockResolvedValue({context:null,response:new NextResponse(null,{status:403})});
+    const url="http://127.0.0.1/api/automation/visual-recovery/scorecards";
+    const flag=process.env.AI_APPLY_VISUAL_REPORTS_V1;
+    try {
+      await withVisualLease("933387","shadow",async({requestId})=>{
+        expect((await GET(new Request(url))).status).toBe(403);
+        expect(login).toHaveBeenCalledWith(["admin","manager"]);
+        login.mockResolvedValue({context:{profile:{user_id:actor,role:"manager"}} as NonNullable<Awaited<ReturnType<typeof auth.requireCurrentUser>>["context"]>,response:null});
+        vi.stubEnv("AI_APPLY_VISUAL_REPORTS_V1","false");
+        expect((await GET(new Request(url))).status).toBe(404);
+        vi.stubEnv("AI_APPLY_VISUAL_REPORTS_V1","true");
+        expect((await GET(new Request(url+"?days=32"))).status).toBe(400);
+        expect((await POST(new Request(url,{method:"POST"}))).status).toBe(403);
+        await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',completed_at=now(),
+          result='{"status":"needs_human","reason":"unsupported_question_control"}',result_hash=repeat('b',64)
+          WHERE id=$1`,[requestId]);
+        const response=await GET(new Request(url));
+        expect(response.headers.get("cache-control")).toContain("no-store");
+        expect(await response.json()).toMatchObject({unobservedStops:[{tenant:"acme",handler:"workday_menu_v1",stops:1}]});
+      });
+    } finally {login.mockRestore();vi.stubEnv("AI_APPLY_VISUAL_REPORTS_V1",flag);}
   });
 
   async function stopForShift(f:{ticket:string;pc:string},choices=["Day","Night"]) {

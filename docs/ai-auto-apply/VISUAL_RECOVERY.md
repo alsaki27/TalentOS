@@ -21,3 +21,9 @@ The pilot serializes accounting through one short PostgreSQL transaction lock. M
 An authorized change without an outcome, a conflict or an uncertain result blocks reuse. Migration 211 preserves the previous route check under `ai_apply_route_identity_issue` and adds the hold to `ai_apply_route_issue`, with an additional queue transition guard for older code. Staff must reconcile independently. Avoid dropping the ledger, restoring old route SQL over it or clearing a hold as a rollback. Disable the capability and preserve the evidence.
 
 No screenshot, credential, selector, page text, applicant value or provider response belongs in a round. The only lease reference stored in the grant is the existing hash. No live retention schedule has been authorized.
+
+## Reading the scorecards
+
+The manager and admin endpoint `/api/automation/visual-recovery/scorecards?days=14` uses local migrations 202 and 210–212 and the separate `AI_APPLY_VISUAL_REPORTS_V1` switch. It shows one to 31 days by portal, tenant, handler, policy and playbook version, mode and model. Independent staff review uses a coded POST with the round ID, expected state, verified progress and critical incident flag. The policy approver cannot review their own policy.
+
+Opportunities count reserved observations including failures. Precision uses only labeled actionable predictions. Missing labels do not count as successful predictions. Recovery yield counts distinct ticket and target pairs with a confirmed action and independent evidence. No classification alone can count as a repair. Separate unobserved stops are leads for investigation. The timing sample count accompanies the 95th percentile. Staff time merges overlapping intervals by person and ticket. Absent measurements remain unknown. Synthetic measurements cannot qualify a live release.
