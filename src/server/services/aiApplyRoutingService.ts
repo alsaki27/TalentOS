@@ -12,7 +12,7 @@ import { AI_APPLY_MANUAL_REASONS } from '@/lib/aiApplyStaffHandoff';
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { answerChecksEnabled } from "./aiApplyAgents/answerHandoff";
 import { aiApplyEnrollmentSql, aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
-import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
+import { scopedQuestionsEnabled, answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
 import { browserPolicySiteJoin, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { applicationRouteUrlSql, jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
 import { discoveryIntake } from "./portalDiscoveryIntake";
@@ -601,6 +601,10 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       if (restoredParameter) params[restoredParameter - 1] = true;
     }
   }
+  // The recovery decision already checks this evidence under the candidate
+  // lock. Keep the same snapshot through pickup and each protected read.
+  const pinAnswers = access && recovery?.answerEvidence && scopedQuestionsEnabled()
+    ? "$" + params.push(recovery.answerEvidence) : "";
   const routedEvent = recordTicketEvents ? emitTicketEventFromRows("event_source", {
     stage: "queued",
     eventType: "ticket_routed",
@@ -615,9 +619,9 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     )${routedEvent.sql}` : "";
   const statement = `${decision()}, enqueued AS (
       INSERT INTO browser_worker_queue_jobs(application_id,candidate_id,job_id,worker_id,requested_by,idempotency_key,queue_lane,
-        job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length${access ? ",portal_access_id" : ""}${employerEnabled ? ",browser_policy" : ""}${grantProfile ? ",profile_version" : ""}${routesEnabled ? ",application_route_id,application_route_version,application_route_destination_url,application_route_posting_key" : ""})
+        job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length${pinAnswers ? ",ai_answer_evidence" : ""}${access ? ",portal_access_id" : ""}${employerEnabled ? ",browser_policy" : ""}${grantProfile ? ",profile_version" : ""}${routesEnabled ? ",application_route_id,application_route_version,application_route_destination_url,application_route_posting_key" : ""})
       SELECT s.id,s.candidate_id,s.job_id,w.id,$2,$3,'ai_apply',s.url,s.heading,s.job_version,s.revision,s.export_id,s.version_id,
-        s.content_sha256,s.file_size_bytes${access ? ",s.portal_access_id" : ""}${employerEnabled ? ",s.policy" : ""}${grantProfile ? ` ,${grantProfile}` : ""}${routesEnabled ? ",s.application_route_id,s.application_route_version,s.application_route_destination_url,s.application_route_posting_key" : ""} FROM source s CROSS JOIN candidate_workers w JOIN decision d ON d.reason IS NULL
+        s.content_sha256,s.file_size_bytes${pinAnswers ? ","+pinAnswers : ""}${access ? ",s.portal_access_id" : ""}${employerEnabled ? ",s.policy" : ""}${grantProfile ? ` ,${grantProfile}` : ""}${routesEnabled ? ",s.application_route_id,s.application_route_version,s.application_route_destination_url,s.application_route_posting_key" : ""} FROM source s CROSS JOIN candidate_workers w JOIN decision d ON d.reason IS NULL
       WHERE ${poolReset ? 'FALSE' : 'TRUE'}
       ON CONFLICT DO NOTHING RETURNING id
     ), outcome AS (

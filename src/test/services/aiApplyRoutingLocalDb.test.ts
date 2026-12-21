@@ -139,6 +139,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/206_ai_apply_portal_inspection.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/207_ai_apply_generic_permissions.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/208_ai_apply_question_links.sql","utf8"));
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/209_ai_apply_resumed_evidence.sql","utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -2788,6 +2789,44 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         const links=await client.query(`SELECT request_id,source_request_id,fact_revision FROM ai_apply_question_links
           WHERE candidate_id=$1 ORDER BY request_id`,[owner]);
         expect(links.rows).toEqual([a.run,b.run].sort().map(request_id=>({request_id,source_request_id:a.run,fact_revision:1})));
+      });
+    } finally { vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1",prev); }
+  });
+
+  it.each(["before pickup","after pickup"])("rejects a revoked grouped answer %s",async timing=>{
+    const prev=process.env.AI_APPLY_QUESTION_GROUPS_V1;
+    try {
+      await withGuardedRoutes(async({add,destination})=>{
+        const client=db.client!;
+        vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1","true");
+        const f=await add("https://www.linkedin.com/jobs/view/"+(timing==="before pickup"?"923091":"923092")+"/");
+        const runId=await stopForShift(f);
+        await approveAiTicketAnswer(f.ticket,actor,{question:sharedPrompt,runId,valueType:"option",answer:"Day"});
+        const fresh=(await client.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1 AND status='queued'",[f.ticket])).rows[0];
+        expect(fresh.id).not.toBe(runId);
+        const key="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
+        await client.query("UPDATE browser_worker_queue_workers SET credential_hash=$2 WHERE id=$1",
+          [f.pc,createHash("sha256").update(key).digest("hex")]);
+        const headers={Authorization:"Bearer "+key};
+        const poll=()=>claimBrowserQueueJob(new Request("http://127.0.0.1/claims",{headers}),{
+          profiles:[{candidateId:f.owner,profileRef:f.owner,profileVersion:"question-fixture"}],
+          atsPreparationOrigins:[new URL(destination).origin],atsPreparationOnly:true,applicationRouteSupport:1,portalAccessSupport:1,
+        });
+        const revoke=()=>client.query(`UPDATE candidate_application_facts SET review_state='revoked',revoked_at=now(),
+           revoked_by_user_id=$1 WHERE candidate_id=$2`,[actor,f.owner]);
+        if (timing==="before pickup") {
+          await revoke();
+          expect(await poll()).toBeNull();
+        } else {
+          const claim=await poll();
+          expect(claim).toMatchObject({requestId:fresh.id,jobUrl:destination});
+          const request=new Request("http://127.0.0.1/facts",{headers:{...headers,"x-browser-worker-lease":claim!.leaseToken}});
+          expect(await withQueueLease(request,fresh.id,async()=>"ok","facts")).toBe("ok");
+          await revoke();
+          const read=vi.fn(async()=>"unexpected");
+          await expect(withQueueLease(request,fresh.id,read,"facts")).rejects.toMatchObject({status:409});
+          expect(read).not.toHaveBeenCalled();
+        }
       });
     } finally { vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1",prev); }
   });

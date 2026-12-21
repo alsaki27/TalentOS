@@ -14,7 +14,7 @@ import { applicationRoutePinCurrentSql, jobApplicationRoutesEnabled } from "@/se
 import { aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection";
-import { possibleAnsweredStopSql } from "./aiApplyRecoveryEvidence";
+import { answerEvidenceSql, scopedQuestionsEnabled, possibleAnsweredStopSql } from "./aiApplyRecoveryEvidence";
 import { PUBLIC_PREPARATION } from "@/lib/publicPosting";
 import { verifiedFormRoute } from "./verifiedFormRoute";
 import { accountVaultKey, reservedAccountHost, reviewedAccountWorkerSql, reviewedLabWorkerSql,
@@ -231,7 +231,12 @@ const manualReady = `${READY} AND ${JOB_URL} IS NOT NULL`;
 export const BOUND_JOINS = `JOIN applications a ON a.id = q.application_id ${SOURCE_JOINS}`;
 export function browserQueueBoundSql() {
   const routeBound = jobApplicationRoutesEnabled() ? `OR ${applicationRoutePinCurrentSql("q","j")}` : "";
+  const answerPin = "(to_jsonb(q)->>'ai_answer_evidence')";
+  const answerBound = scopedQuestionsEnabled()
+    ? `CASE WHEN ${answerPin} IS NULL THEN TRUE ELSE ${answerPin}=${answerEvidenceSql("q.candidate_id")} END`
+    : `${answerPin} IS NULL`;
   return `${READY}
+  AND (${answerBound})
   AND a.candidate_id = q.candidate_id AND a.job_id = q.job_id
   AND (${pinnedJobUrlSql()} = q.job_url ${routeBound}) AND (${DIALOG_HEADING}) = q.expected_dialog_heading
   AND ((to_jsonb(q)->>'queue_lane' = 'ai_apply' AND ${aiJobVersionSql("q.job_url")} = q.job_version)
