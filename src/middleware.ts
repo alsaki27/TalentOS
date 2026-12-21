@@ -92,6 +92,8 @@ function isBrowserWorkerMachinePath(pathname: string, method: string) {
       pathname === "/api/browser-worker/v3/check-in" ||
       pathname === "/api/browser-worker/v3/availability" ||
       pathname === "/api/browser-worker/v3/window-colors" ||
+      // A one-use inspection key grants no candidate or preparation access.
+      pathname === "/api/browser-worker/v3/portal-profiles/inspect" ||
       // The handlers authenticate the registered worker and current job lease.
       pathname === "/api/browser-worker/v3/portal-profiles/cases" ||
       /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/navigator$/.test(pathname)

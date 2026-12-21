@@ -136,6 +136,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await db.client.query(await readFile("sql/neon_fixes/203_ai_apply_portal_grants.sql", "utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/204_ai_apply_route_identity.sql","utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/205_ai_apply_manual_packets.sql","utf8"));
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/206_ai_apply_portal_inspection.sql","utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -2941,6 +2942,82 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         }
       });
     } finally {vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED",previous);}
+  });
+
+  it("issues one inspection per grant, pinning the route without granting a job or accepting candidate data",async()=>{
+    const {POST}=await import("@/app/api/browser-worker/v3/portal-profiles/inspect/route");
+    const client=db.client!;
+    const flags=["AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","AI_APPLY_PORTAL_INSPECTION_V1","BROWSER_WORKER_QUEUE_ENABLED"];
+    const previous=flags.map(k=>process.env[k]);
+    flags.forEach(k=>vi.stubEnv(k,"true"));
+    try {
+      await withGuardedRoutes(async({add})=>{
+        const destination="https://inspect.example.org/acme/jobs/ABC-123";
+        const item=await add("https://www.linkedin.com/jobs/view/929331/",undefined,destination,"ABC-123");
+        await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[item.ticket]);
+        await client.query("UPDATE job_application_routes SET destination_platform_id=NULL WHERE id=$1",[item.route]);
+        await routeAiApplyTicket(item.ticket,actor,randomUUID(),item.pc);
+        const caseId=(await client.query("SELECT id FROM portal_discovery_cases WHERE first_application_id=$1",[item.ticket])).rows[0].id;
+        const run=randomUUID();
+        const token="tins_"+createHash("sha256").update(randomUUID()).digest("hex");
+        const call=(step:number,operation:string,extra:Record<string,unknown>={},credential=token)=>
+          POST(new Request("https://talent.skarion.com/api/browser-worker/v3/portal-profiles/inspect",
+            {method:"POST",headers:{authorization:"Bearer "+credential,"content-type":"application/json"},
+             body:JSON.stringify({run,step,operation,...extra})}));
+        expect((await call(1,"request")).status).toBe(403);
+        const {rows:[grant]}=await client.query(`INSERT INTO ai_apply_inspections
+          (case_id,route_id,route_version,destination,posting,employer_name,employer,tenant,requisition,region,version,
+           credential_hash,evidence,approved_by,source_authorized,expires_at)
+          SELECT $1,id,route_version,destination_url,source_url,'Acme','acme','acme','ABC-123','US',1,$2,'synthetic',$3,true,
+          now()+interval '5 minutes' FROM job_application_routes WHERE id=$4 RETURNING id`,
+          [caseId,createHash("sha256").update(token).digest("hex"),actor,item.route]);
+        await expect(client.query("UPDATE ai_apply_inspections SET tenant='other' WHERE id=$1",[grant.id])).rejects.toThrow(/immutable/);
+        expect((await call(1,"request",{},key)).status).toBe(403);
+        expect((await call(1,"facts")).status).toBe(403);
+        expect((await call(2,"request")).status).toBe(403);
+        expect((await call(1,"request",{candidateId:item.owner})).status).toBe(403);
+        const attempts=await Promise.all([call(1,"request"),call(1,"request",{run:randomUUID()})]);
+        expect(attempts.map(r=>r.status).sort()).toEqual([200,403]);
+        const response=attempts.find(x=>x.ok)!;
+        expect(response.headers.get("Cache-Control")).toContain("no-store");
+        const scope=await response.json();
+        expect(scope).toMatchObject({candidateAuthority:false,behavior:"inspect",url:destination,employerName:"Acme",
+          grant:{purpose:"inspection",operations:["request","navigate","discovery"]}});
+        for(const value of [item.ticket,item.owner,item.job,actor,key,token,"linkedin","profile","resume","facts"])
+          expect(JSON.stringify(scope)).not.toContain(value);
+        const bound=(await client.query("SELECT run_id FROM ai_apply_inspections WHERE id=$1",[grant.id])).rows[0].run_id;
+        const step=(n:number,op:string,patch={})=>call(n,op,{run:bound,...patch});
+        expect((await step(2,"request",{run:randomUUID()})).status).toBe(403);
+        vi.stubEnv("AI_APPLY_PORTAL_INSPECTION_V1","false");
+        expect((await step(2,"request")).status).toBe(403);
+        vi.stubEnv("AI_APPLY_PORTAL_INSPECTION_V1","true");
+        expect((await step(2,"request")).status).toBe(200);
+        await client.query("UPDATE jobs SET company='Other Company' WHERE id=$1",[item.job]);
+        expect((await step(3,"navigate")).status).toBe(403);
+        await client.query("UPDATE jobs SET company='Acme' WHERE id=$1",[item.job]);
+        expect((await step(3,"navigate")).status).toBe(200);
+        const result={reason:"observed_form",fields:2,upload:true};
+        expect((await step(4,"result",{result})).status).toBe(403);
+        for(const [n,op] of [[4,"navigate"],[5,"discovery"],[6,"discovery"]] as const)
+          expect((await step(n,op)).status).toBe(200);
+        expect((await step(7,"result",{result:{...result,email:"test@example.invalid"}})).status).toBe(403);
+        expect((await step(7,"result",{result})).status).toBe(200);
+        expect((await step(7,"result",{result})).status).toBe(403);
+        const row=(await client.query("SELECT result FROM ai_apply_inspections WHERE id=$1",[grant.id])).rows[0];
+        expect(row.result).toEqual(result);
+        const freshToken="tins_"+createHash("sha256").update(randomUUID()).digest("hex");
+        await client.query(`INSERT INTO ai_apply_inspections(case_id,route_id,route_version,destination,posting,
+          employer_name,employer,tenant,requisition,region,version,credential_hash,evidence,approved_by,source_authorized,expires_at)
+          SELECT case_id,route_id,route_version,destination,posting,employer_name,employer,tenant,requisition,region,2,$2,
+            evidence,approved_by,true,now()+interval '5 minutes' FROM ai_apply_inspections WHERE id=$1`,
+          [grant.id,createHash("sha256").update(freshToken).digest("hex")]);
+        expect((await call(1,"request",{},freshToken)).status).toBe(200);
+        await client.query("UPDATE ai_apply_inspections SET revoked_at=now() WHERE case_id=$1 AND version=2",[caseId]);
+        expect((await call(2,"request",{},freshToken)).status).toBe(403);
+        expect((await client.query("SELECT status FROM portal_discovery_cases WHERE id=$1",[caseId])).rows[0].status).toBe("open");
+        expect((await client.query("SELECT 1 FROM browser_worker_queue_jobs WHERE application_id=$1",[item.ticket])).rowCount).toBe(0);
+      });
+    } finally {flags.forEach((k,i)=>vi.stubEnv(k,previous[i]));}
   });
 
   it("groups unknown employer metadata before a worker request without opening candidate resources",async()=>{
