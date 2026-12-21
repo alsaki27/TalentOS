@@ -1,5 +1,6 @@
 import { questionPreflight, type QuestionPreflight } from "./aiApplyQuestionPreflight";
-import { glassdoorEvidenceSql, portalAccessEnabled, requirePortalAccess, portalPermission, permissionSourceSql } from "./portalPermission";
+import { visualCandidates, visualCandidateSql } from "./visualCasePreview";
+import { caseReleaseEnabled, glassdoorEvidenceSql, portalAccessEnabled, requirePortalAccess, portalPermission, permissionSourceSql } from "./portalPermission";
 import { labCapacity, labProfileEnabled } from "./labControlSql";
 import { aiLeaseCapacitySql } from "./browserWorkerQueueService";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "../storage/approvedResumePdfStorage";
@@ -482,6 +483,71 @@ function nextOwner(reason: string | null) {
   if (identityReasons.has(reason) || ["application_route_unresolved","application_route_platform_not_qualified","unsupported_platform","portal_permission_required",
       "linkedin_browser_submission_unavailable"].includes(reason)) return "Portal review team";
   return "AE";
+}
+
+// This path cannot invoke automatic cleanup, PDF recovery or a pool reset.
+// Preview and the ordinary route decision must both pass again after locking.
+export async function releaseVisualCase(caseId:string,applicationId:string,actor:string,revision:string){
+  const changed=()=>new BrowserWorkerQueueError(409,"The case, ticket or worker changed. Refresh the preview.");
+  if(!caseReleaseEnabled() || !isAiApplyQueueEnabled())throw new BrowserWorkerQueueError(404,"Portal releases are disabled.");
+  if(![caseId,applicationId,actor].every(id=>typeof id==="string" && uuid.test(id)) ||
+    typeof revision!=="string" || !/^[a-f0-9]{64}$/.test(revision))throw changed();
+  const selection={caseId,actor,applicationId};
+  const {rows:[prior]}=await visualCandidates(selection);
+  if(!prior || prior.reason || prior.revision!==revision || !prior.version)throw changed();
+  const releaseKey=createHash("sha256").update(JSON.stringify([caseId.toLowerCase(),prior.version,applicationId.toLowerCase()])).digest("hex");
+  const {decision,params,recordTicketEvents,routesEnabled,employerEnabled}=await buildRoutingDecision(
+    applicationId,{actor,key:"visual-case-v1:"+releaseKey,accessId:prior.accessId},prior.workerId,false,false,
+    undefined,{runId:prior.runId,createdAt:prior.createdAt},"ae");
+  if(!routesEnabled || !employerEnabled || !caseReleaseEnabled() || await isAiApplyPaused())throw changed();
+  const review=visualCandidateSql(params,selection);
+  const caseParam="$"+params.push(caseId), approval="$"+params.push(revision);
+  const routed=recordTicketEvents ? emitTicketEventFromRows("event_source",{
+    stage:"queued",eventType:"ticket_routed",actorType:"ae",actorId:actor,payload:{source:"ai_apply_queue"},
+  },params.length+1) : null;
+  if(routed)params.push(...routed.values);
+  const enqueue=`${decision()}, checked AS MATERIALIZED (${review}), enqueued AS (
+    INSERT INTO browser_worker_queue_jobs(application_id,candidate_id,job_id,worker_id,requested_by,idempotency_key,queue_lane,
+      job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length,
+      ai_answer_evidence,portal_access_id,browser_policy,profile_version,application_route_id,application_route_version,
+      application_route_destination_url,application_route_posting_key,portal_profile_id,portal_profile_key,portal_playbook_id,
+      portal_playbook_version,portal_playbook_required)
+    SELECT s.id,s.candidate_id,s.job_id,w.id,$2,$3,'ai_apply',s.url,s.heading,s.job_version,s.revision,s.export_id,s.version_id,
+      s.content_sha256,s.file_size_bytes,r.answer_pin,s.portal_access_id,s.policy,r.profile_version,s.application_route_id,
+      s.application_route_version,s.application_route_destination_url,s.application_route_posting_key,
+      r."profileId",r."profileKey",r."bookId",r.version,true
+    FROM source s JOIN decision d ON d.id=s.id AND d.reason IS NULL
+      JOIN checked r ON r."applicationId"=s.id AND r."accessId"=s.portal_access_id
+      JOIN candidate_workers w ON w.id=r."workerId"
+    WHERE r.reason IS NULL AND r.revision=${approval} AND r.answer_pin IS NOT NULL
+      AND s.policy->>'kind'='ats_preparation' AND s.url=r."jobUrl"
+      AND NOT EXISTS(SELECT FROM portal_discovery_case_events e WHERE e.case_id=${caseParam}::uuid
+        AND e.event_type='retry_requested' AND e.details->>'releaseKey'=$3)
+    ON CONFLICT DO NOTHING RETURNING id,application_id,candidate_id,portal_playbook_version
+  ), audit AS (
+    INSERT INTO portal_discovery_case_events(case_id,actor_id,event_type,details)
+    SELECT ${caseParam}::uuid,$2,'retry_requested',jsonb_build_object('applicationId',application_id,
+      'requestId',id,'version',portal_playbook_version,'releaseKey',$3::text) FROM enqueued RETURNING case_id
+  )${routed?`, event_source AS (SELECT application_id,candidate_id,id::text AS request_id FROM enqueued)${routed.sql}`:""}
+  SELECT id FROM enqueued CROSS JOIN audit`;
+  const db=sql();
+  const results=await db.transaction<{id:string}[]>([
+    // Serialize the case before reading its rate and audit records. The next
+    // statement obtains a new snapshot, including any competing release.
+    db.query("SELECT id FROM portal_discovery_cases WHERE id=$1 FOR UPDATE",[caseId]),
+    db.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE",[applicationId]),
+    db.query("SELECT c.id FROM candidates c JOIN applications a ON a.candidate_id=c.id WHERE a.id=$1 FOR UPDATE OF c",[applicationId]),
+    db.query(`SELECT j.id FROM jobs j JOIN job_application_routes r ON r.job_id=j.id
+      JOIN ai_apply_portal_grants g ON g.route_id=r.id WHERE g.id=$1 FOR SHARE OF j,r,g`,[prior.accessId]),
+    db.query(`SELECT t.id FROM portal_profiles t JOIN portal_playbook_versions b ON b.profile_id=t.id
+      JOIN portal_step_fingerprint_captures cap ON cap.id=b.capture_id
+      WHERE b.id=$1 FOR SHARE OF t,b,cap`,[prior.bookId]),
+    db.query("SELECT id FROM browser_worker_queue_workers WHERE id=$1 FOR UPDATE",[prior.workerId]),
+    db.query(enqueue,params),
+  ]);
+  const fresh=results[results.length-1][0];
+  if(!fresh)throw changed();
+  return {status:"queued",requestId:fresh.id};
 }
 
 export async function explainPreparation(applicationId: string) {

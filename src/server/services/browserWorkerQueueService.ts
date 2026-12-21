@@ -1,4 +1,4 @@
-import { requirePortalAccess, portalPermission, permissionClaimSql } from "./portalPermission";
+import { caseReleaseEnabled, requirePortalAccess, portalPermission, permissionClaimSql } from "./portalPermission";
 import type { PortalOperation } from "./portalAccessPolicy";
 import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { materializeWorkerCredentialVersion } from "./browserWorkerCredentialVersions";
@@ -107,6 +107,7 @@ interface QueueResult {
 }
 
 interface QueueJob {
+  idempotency_key?: string;
   id: string;
   application_id: string;
   candidate_id: string;
@@ -571,6 +572,18 @@ export function registeredAtsPreparationOrigins(input: unknown): string[] {
   return origins as string[];
 }
 
+// A reviewed retry must retain both independent approvals, including when
+// an operator withdraws the supporting capture after the worker picked it up.
+const caseReleaseProof = `EXISTS(
+  SELECT FROM portal_profiles t JOIN portal_playbook_versions b ON b.profile_id=t.id
+    AND t.active_playbook_version=b.version JOIN portal_step_fingerprint_captures cap ON cap.id=b.capture_id
+    WHERE q.portal_profile_id=t.id AND q.portal_profile_key=t.profile_key AND q.portal_playbook_id=b.id
+      AND q.portal_playbook_version=b.version AND b.status='approved' AND t.status='approved'
+      AND b.approved_by<>b.created_by AND b.account_policy='human_only'
+      AND b.behaviors=ARRAY[(q.browser_policy->>'portal')||'_apply_v1']
+      AND cap.source='synthetic_sandbox' AND cap.status='approved' AND cap.reviewed_by<>cap.submitted_by
+      AND cap.origin=t.origin AND cap.route_prefix=t.route_prefix AND cap.step_form_fingerprints=b.step_form_fingerprints)`;
+
 export async function claimBrowserQueueJob(request: Request, input: unknown, recoverAnswers?: () => Promise<boolean>) {
   await assertPortalPlaybookSchemaReady();
   // Prime the control snapshot so synchronous gates (ATS preparation, pilot
@@ -593,6 +606,10 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   const generic=(input as {genericPreparationSupport?:unknown}).genericPreparationSupport;
   if (generic!==undefined && (generic!==1 || access!==1 || !supportsPortalPlaybooks))
     throw new BrowserWorkerQueueError(400,"Generic preparation requires scoped access and playbooks");
+  const releasePickup = caseReleaseEnabled() && isAiApplyQueueEnabled() && access===1 && supportsPortalPlaybooks &&
+    supportsApplicationRoutes && maxConcurrentJobs===1 && !aiPaused;
+  const caseGate = `((q.idempotency_key LIKE 'ai:visual-case-v1:%') IS NOT TRUE${releasePickup ? ` OR
+    (e.id IS NOT NULL AND q.profile_version=p."profileVersion" AND q.portal_playbook_required AND ${caseReleaseProof})` : ""})`;
   const accessGate = permissionClaimSql(access === 1,generic===1);
   const sites = configuredBrowserRoutePolicies();
   const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
@@ -675,7 +692,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
               AND q.browser_policy->>'origin'=ANY($10::text[]))` : ""})
             ${aiQueue ? "AND (q.pickup_after IS NULL OR q.pickup_after<=now())" : ""} ${aiQueue ? `AND NOT ${pcCompletingAiSubmissionSql}` : ""}))
          ${atsOnly ? `AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($12::text[])` : ""}
-         ${routeClaimGate} AND ${accessGate}
+         ${routeClaimGate} AND ${accessGate} AND ${caseGate}
        ORDER BY (q.status = 'leased') DESC,
          (e.id IS NOT NULL) DESC,
          ${aiQueue ? "answered.completed_at ASC NULLS LAST," : ""}
@@ -872,6 +889,11 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
     [requestId, credential, lease],
   );
   if (!job) throw new BrowserWorkerQueueError(409, "Lease expired or the pinned application is no longer ready");
+  if(job.idempotency_key?.startsWith("ai:visual-case-v1:") && (!caseReleaseEnabled() || !isAiApplyQueueEnabled() ||
+    await isAiApplyPaused() || !await queryOne(`SELECT q.id FROM browser_worker_queue_jobs q WHERE q.id=$1
+      AND q.status='leased' AND q.lease_token_hash=$2 AND q.lease_expires_at>now() AND ${caseReleaseProof}`,[requestId,lease]))){
+    throw new BrowserWorkerQueueError(409,"Portal release paused");
+  }
   const required = checkAccountWorker ? "account" : operation;
   const preparationPortal=job.browser_policy && "kind" in job.browser_policy &&
     job.browser_policy.kind==="ats_preparation" ? job.browser_policy.portal : undefined;

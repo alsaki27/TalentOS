@@ -13,6 +13,14 @@ export function portalAccessEnabled() {
   return process.env.AI_APPLY_PORTAL_ACCESS_V1 === "true" && jobApplicationRoutesEnabled();
 }
 
+// Releasing a reviewed case is a separate, lower-only pilot control. An
+// approved version alone never starts a retry.
+export function caseReleaseEnabled() {
+  return portalAccessEnabled() && process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED==="true" &&
+    process.env.AI_APPLY_VISUAL_CASES_V1==="true" && process.env.AI_APPLY_QUESTION_GROUPS_V1==="true" &&
+    process.env.AI_APPLY_CASE_RELEASE_V1==="true";
+}
+
 export function genericPreparationEnabled() {
   return portalAccessEnabled() && process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED==="true" &&
     process.env.AI_APPLY_GENERIC_FORMS_V1==="true";

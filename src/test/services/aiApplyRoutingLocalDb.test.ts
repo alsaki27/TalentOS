@@ -3031,6 +3031,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
 
   type CaseLease={
     ticket:string;requestId:string;worker:string;profile:string;book:string;owner:string;route:string;policy:string;request:Request;
+    claim:(extra?:object)=>ReturnType<typeof claimBrowserQueueJob>;
     stop:(key:number,control?:number,step?:number)=>Promise<(outcome?:string)=>Promise<Record<string,unknown>>>;
   };
   async function withVisualCases(start:number,count:number,run:(leases:CaseLease[])=>Promise<void>){
@@ -3050,7 +3051,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
           const request=new Request("http://127.0.0.1/",{headers:{...f.auth,"x-browser-worker-lease":lease.leaseToken}});
           const post=(op:string,patch:object)=>handleVisualRound(request,lease.requestId,op,{grant,...patch});
           leases.push({ticket:f.item.ticket,requestId:lease.requestId,worker:f.item.pc,profile:f.profile,book:f.book,
-            owner:f.item.owner,route:f.item.route,policy:f.policy,request,
+            owner:f.item.owner,route:f.item.route,policy:f.policy,request,claim:f.claim,
             stop:async(key,control=991,step=0)=>{
               const input={...visualInput(key),target:visualInput(control).target,generation:step};
               const {reservation}=await post("reserve",input);
@@ -3084,6 +3085,88 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     if(reason)await recordBrowserQueueResult(a.request,a.requestId,{status:"needs_human",reason,
       ...(reason==="missing_required_answers"?{missingQuestions:["Private fixture question"]}:{})});
   }
+
+  async function withCaseRelease(seed:number,count:number,run:(items:CaseLease[],id:string,version:string)=>Promise<void>){
+    const old=process.env.AI_APPLY_QUESTION_GROUPS_V1,release=process.env.AI_APPLY_CASE_RELEASE_V1;
+    try{
+      vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1","true");
+      vi.stubEnv("AI_APPLY_CASE_RELEASE_V1","true");
+      await withVisualCases(seed,count,async items=>{
+        for(const [i,item] of items.entries())await stopCase(item,seed+i);
+        const {id,version}=await reviewedCase(items[0]);
+        await run(items,id,version);
+      });
+    }finally{
+      vi.stubEnv("AI_APPLY_CASE_RELEASE_V1",release);
+      vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1",old);
+    }
+  }
+
+  it("visual case release admits one reviewed ticket once and pins every protected read to the approved version",async()=>{
+    const {previewVisualCase}=await import("@/server/services/visualCasePreview");
+    const {releaseVisualCase}=await import("@/server/services/aiApplyRoutingService");
+    const client=db.client!;
+    await withCaseRelease(934311,2,async([a,b],id,version)=>{
+      const preview=await previewVisualCase(id,actor);
+      const revision=(item:CaseLease)=>preview.items.find(r=>r.applicationId===item.ticket)!.revision!;
+      const release=(item:CaseLease)=>releaseVisualCase(id,item.ticket,actor,revision(item));
+      const results=await visualRace(()=>release(a));
+      if(results.every(r=>r.status==="rejected"))throw (results[0] as PromiseRejectedResult).reason;
+      expect(results.filter(r=>r.status==="fulfilled")).toHaveLength(1);
+      const rows=await client.query(`SELECT id,status,worker_id,profile_version,portal_playbook_id,portal_playbook_version,
+        portal_playbook_required,ai_answer_evidence IS NOT NULL AS pinned FROM browser_worker_queue_jobs
+        WHERE application_id=$1 AND id<>$2`,[a.ticket,a.requestId]);
+      expect(rows.rows).toMatchObject([{status:"queued",worker_id:a.worker,profile_version:"synthetic",
+        portal_playbook_id:version,portal_playbook_version:2,portal_playbook_required:true,pinned:true}]);
+      const fresh=rows.rows[0].id;
+      const events=await client.query("SELECT * FROM portal_discovery_case_events WHERE event_type='retry_requested' AND case_id=$1",[id]);
+      expect(events.rows).toMatchObject([{actor_id:actor,details:{requestId:fresh,applicationId:a.ticket,version:2}}]);
+      await expect(release(b)).rejects.toMatchObject({status:409});
+      expect((await client.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1",[b.ticket])).rowCount).toBe(1);
+      expect(await a.claim({profiles:[{candidateId:a.owner,profileRef:a.owner,profileVersion:"other"}]})).toBeNull();
+      expect(await a.claim({portalPlaybookSupport:undefined})).toBeNull();
+      vi.stubEnv("AI_APPLY_CASE_RELEASE_V1","false");
+      expect(await a.claim()).toBeNull();
+      vi.stubEnv("AI_APPLY_CASE_RELEASE_V1","true");
+      const lease=await a.claim();
+      expect(lease).toMatchObject({requestId:fresh,playbookRequired:true,manifest:{applicationId:a.ticket}});
+      expect(lease).not.toHaveProperty("visualRecovery");
+      const headers=new Headers(a.request.headers);
+      headers.set("x-browser-worker-lease",lease!.leaseToken);
+      const request=new Request("http://127.0.0.1/",{headers});
+      expect(await withQueueLease(request,fresh,async()=>true,"facts")).toBe(true);
+      vi.stubEnv("AI_APPLY_CASE_RELEASE_V1","false");
+      await expect(withQueueLease(request,fresh,async()=>true,"facts")).rejects.toMatchObject({status:409});
+      vi.stubEnv("AI_APPLY_CASE_RELEASE_V1","true");
+      await client.query("UPDATE portal_step_fingerprint_captures SET status='rejected' WHERE id=(SELECT capture_id FROM portal_playbook_versions WHERE id=$1)",[version]);
+      await expect(withQueueLease(request,fresh,async()=>true,"facts")).rejects.toMatchObject({status:409});
+      await client.query("UPDATE portal_step_fingerprint_captures SET status='approved' WHERE id=(SELECT capture_id FROM portal_playbook_versions WHERE id=$1)",[version]);
+      await client.query("UPDATE portal_profiles SET active_playbook_version=1 WHERE id=$1",[a.profile]);
+      await expect(withQueueLease(request,fresh,async()=>true,"facts")).rejects.toMatchObject({status:409});
+    });
+  });
+
+  it("visual case release refuses a stale preview, a revoked capture and disabled release without touching either queue",async()=>{
+    const {previewVisualCase}=await import("@/server/services/visualCasePreview");
+    const {releaseVisualCase}=await import("@/server/services/aiApplyRoutingService");
+    const client=db.client!;
+    await withCaseRelease(934316,1,async([a],id,version)=>{
+      const revision=(await previewVisualCase(id,actor)).items[0].revision!;
+      const release=()=>releaseVisualCase(id,a.ticket,actor,revision);
+      vi.stubEnv("AI_APPLY_CASE_RELEASE_V1",undefined);
+      await expect(release()).rejects.toMatchObject({status:404});
+      vi.stubEnv("AI_APPLY_CASE_RELEASE_V1","true");
+      await expect(releaseVisualCase(id,a.ticket,actor,"b".repeat(64))).rejects.toMatchObject({status:409});
+      await client.query("UPDATE candidates SET name='Different fixture name' WHERE id=$1",[a.owner]);
+      await expect(release()).rejects.toMatchObject({status:409});
+      const refreshed=(await previewVisualCase(id,actor)).items[0].revision!;
+      await client.query("UPDATE portal_step_fingerprint_captures SET status='rejected' WHERE id=(SELECT capture_id FROM portal_playbook_versions WHERE id=$1)",[version]);
+      await expect(releaseVisualCase(id,a.ticket,actor,refreshed)).rejects.toMatchObject({status:409});
+      expect((await client.query("SELECT status FROM browser_worker_queue_jobs WHERE application_id=$1",[a.ticket])).rows).toEqual([{status:"needs_human"}]);
+      expect((await client.query("SELECT * FROM portal_discovery_case_events WHERE case_id=$1 AND event_type='retry_requested'",[id])).rowCount).toBe(0);
+      expect((await client.query("SELECT * FROM browser_worker_queue_handoffs WHERE application_id=$1",[a.ticket])).rowCount).toBe(0);
+    });
+  });
 
   it("visual retry preview lists distinct dispositions and never claims, updates or returns candidate evidence",async()=>{
     const {previewVisualCase}=await import("@/server/services/visualCasePreview");

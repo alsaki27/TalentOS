@@ -90,6 +90,8 @@ export function visualCandidateSql(params:unknown[], selection:Selection){
            WHERE a.id=q.application_id AND ${browserQueueBoundSql()} AND ${currentBrowserPolicySql(sites)}
            AND ((x.storage_provider='sharepoint' AND nullif(btrim(x.storage_url),'') IS NOT NULL)
              OR nullif(btrim(x.file_path),'') IS NOT NULL)) THEN 'evidence_changed'
+        WHEN EXISTS(SELECT FROM portal_discovery_case_events e WHERE e.case_id=d.id AND e.event_type='retry_requested'
+          AND e.details ? 'releaseKey' AND e.created_at>clock_timestamp()-interval '1 minute') THEN 'rate_limited'
         WHEN (w.revoked_at IS NULL AND w.application_route_support AND w.portal_playbook_support
           AND q.profile_version IS NOT NULL AND w.last_seen_at>now()-interval '5 minutes'
           AND w.max_ai_apply_concurrent_jobs=1 AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
