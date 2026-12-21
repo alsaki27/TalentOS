@@ -24,7 +24,7 @@ import { submissionAnswer } from "@/lib/submissionAnswer";
 import type { ExistingAnswerPrompt, SubmissionResolution } from "@/lib/submissionRecords";
 import { dismissalColumnsReady } from "./submissionSchema";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
-import { portableQuestionLabel, priorAnswerRequestsSql, priorPersonalAnswerApplies } from "./reportedAnswerReuse";
+import { portableQuestionLabel, priorAnswerRequestsSql, priorPersonalAnswerApplies, verifiedContactRecordings } from "./reportedAnswerReuse";
 
 const maxFacts = 500;
 const columns = `id, candidate_id AS "candidateId", job_id AS "jobId", revision, section, question,
@@ -372,6 +372,7 @@ export async function listMissingApplicationQuestions(
   // decide the answer for this one. Load shared defaults only once per profile.
   const questions = new Map<string, MissingApplicationQuestion>();
   const globalAnswers = runs.length ? await listGlobalApplicationAnswers() : [];
+  const recordings = await verifiedContactRecordings(facts, runs.flatMap(run => Array.isArray(run.questions) ? run.questions : []));
   const seenApplications = new Set<string>();
   runs.sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime());
   for (const run of runs) {
@@ -390,7 +391,7 @@ export async function listMissingApplicationQuestions(
     }
     const requestIds = new Set(run.priorRequestIds ?? []);
     if (run.currentChoiceRunId) requestIds.add(run.currentChoiceRunId);
-    const pending = await pendingReportedQuestions(candidateId, profile, facts, labels, observed, choicesByKey, globalAnswers, requestIds);
+    const pending = await pendingReportedQuestions(candidateId, profile, facts, labels, observed, choicesByKey, globalAnswers, requestIds, recordings);
     for (const raw of labels) {
       if (!pending.has(raw)) continue;
       const question = run.currentChoiceRunId ? raw : raw.trim().replace(/\s+/g, " ");
@@ -420,6 +421,7 @@ export async function pendingReportedQuestions(
   choiceReports: ReadonlyMap<string, ReportedQuestionChoices> = new Map(),
   globalAnswerSnapshot?: readonly GlobalApplicationAnswer[],
   requestIds: ReadonlySet<string> = new Set(),
+  reviewedContactRecordings?: ReadonlySet<string>,
 ): Promise<Set<string>> {
   const globalAnswers = globalAnswerSnapshot ?? await listGlobalApplicationAnswers();
   const resolved = mergeGlobalApplicationAnswers(
@@ -428,6 +430,7 @@ export async function pendingReportedQuestions(
   const { answers, blocked, evidence } = resolved;
   const pending = new Set(blocked.map(block => block.question));
   if (screeningReportedAt.size === 0 && choiceReports.size === 0) return pending;
+  const recordings = reviewedContactRecordings ?? await verifiedContactRecordings(facts, questions);
   const approvals = new Map(facts.filter(fact => fact.candidateId === candidateId)
     .map(fact => [`${fact.id}:${fact.revision}`, fact]));
   const globals = new Map(globalAnswers.map(answer => [`${answer.id}:${answer.revision}`, answer]));
@@ -452,7 +455,7 @@ export async function pendingReportedQuestions(
     // proof and the exact offered label. A reusable approval can also match
     // the narrow contact and punctuation aliases used by the worker.
     const priorAnswer = fact && !pair?.includes(question) &&
-      priorPersonalAnswerApplies(question, answers[question], fact, profile, !!report, requestIds);
+      priorPersonalAnswerApplies(question, answers[question], fact, profile, !!report, requestIds, recordings, facts);
     const exactPersonalAnswer = fact?.jobId === null && !pair?.includes(question) &&
       (fact.valueKind === "text" || fact.valueKind === "boolean") &&
       (normalizeApplicationQuestion(fact.question) === normalizeApplicationQuestion(question) || priorAnswer);

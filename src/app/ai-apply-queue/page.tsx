@@ -468,11 +468,13 @@ function Tickets({ storageKey }: { storageKey: string }) {
                 <small className={styles.line}><JobPlatformBadge job={ticket.jobs} compact /></small>
                 <EasyApplyBadge check={ticket.jobs?.easy_apply} />
               </td>
-              <td role="cell" data-label="Run status"><RunBadge status={activity.status} reason={activity.reason} pending={activity.pendingQuestions} applied={applied} />
+              <td role="cell" data-label="Run status"><RunBadge status={activity.status} reason={activity.reason} pending={activity.pendingQuestions} applied={applied} answerPriority={activity.answerPriority} />
+                {activity.answerPriority && activity.status === "queued" && !applied &&
+                  <small className={styles.line}>The worker will resume this ticket automatically when its profile is free.</small>}
                 {activity.reason && <small className={styles.line}>
                   {applied && activity.status !== "submitted" && <>Earlier AI run · </>}{aiApplyActivityReason(activity)}
                 </small>}
-                {action && <QueueLink className={`${styles.control} ${styles.nextLink}`} href={action.href}>
+                {action && <QueueLink key={action.href} className={`${styles.control} ${styles.nextLink}`} href={action.href}>
                   {action.label}<ArrowRight aria-hidden="true" /></QueueLink>}
               </td>
               <td role="cell" data-label="Worker / last activity">{activity.workerLabel || activity.workerId || "Unassigned"}
@@ -483,7 +485,7 @@ function Tickets({ storageKey }: { storageKey: string }) {
                   <small className={styles.line}>Next pickup <RunTime value={activity.nextPickupAt} /></small>}
               </td>
               <td role="cell"><div className={styles.rowActions}>
-                {runId && <QueueLink id={`ai-queue-run-link-${runId}`} className={`${styles.control} ${styles.detailsLink}`} href={detailsHref}>
+                {runId && <QueueLink key={runId} id={`ai-queue-run-link-${runId}`} className={`${styles.control} ${styles.detailsLink}`} href={detailsHref}>
                   <ListChecks aria-hidden="true" />AI run details</QueueLink>}
                 <button type="button" className={styles.control}
                   aria-label={`Reset ${ticket.app_number ? `A#${ticket.app_number}` : "activity"}`}

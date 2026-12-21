@@ -300,8 +300,10 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         const w = await world();
         const question = "Will you now or in the future require sponsorship?";
         const facts = await leasedFacts(w, undefined, async candidate => {
+          await db.client!.query("UPDATE candidates SET phone=$2 WHERE id=$1", [candidate, "+1 (219) 555-0123"]);
           for (const [label, value, kind] of [
             ["First Name", "Verified", "text"],
+            ["Phone", "2195550123", "text"],
             ["Location (City)", "Fixture City", "text"],
             ["Will you now or in the future require sponsorship ?", "No", "option"],
             ["Do you have experience with React?", true, "boolean"],
@@ -319,6 +321,10 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         expect(parsed.answers).toMatchObject({ "First Name": "Verified", Location: "Fixture City", [question]: "No",
           "Do you have experience with React?": "Yes" });
         expect(parsed.evidence[question]).toMatchObject({ sourceRef: "candidate_attested:fixture" });
+        expect(parsed.answers["Phone number"]).toBe("2195550123");
+        expect(parsed.evidence["Phone number"]).toMatchObject({ sourceRef: "candidate_attested:fixture" });
+        expect(parsed.answers).not.toHaveProperty("Phone");
+        expect(parsed.answers).not.toHaveProperty("Country Code");
         expect(parsed.answers).not.toHaveProperty("Last Name");
         expect(parsed.answers).not.toHaveProperty("Country");
         expect(parsed.blocked).toContainEqual({ question: "Do you have experience with Vue?", reason: "conflict" });

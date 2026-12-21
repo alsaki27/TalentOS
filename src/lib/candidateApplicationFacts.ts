@@ -64,7 +64,7 @@ export function normalizeApplicationQuestion(question: string): string {
 const questionAliases = [
   { label: "Full name", keys: ["full name", "name", "fullname"] },
   { label: "Email address", keys: ["email address", "email", "e-mail", "e-mail address"] },
-  { label: "Phone number", keys: ["phone number", "mobile phone number"] },
+  { label: "Phone number", keys: ["phone number", "mobile phone number", "phone"] },
   { label: "Location", keys: ["location", "location (city)"] },
   // Preserve the wording of the declaration. Only this extra space differs.
   { label: "Will you now or in the future require sponsorship?", keys: [
@@ -160,14 +160,35 @@ export function parseApplicationFactDraft(input: unknown): ApplicationFactDraft 
   };
 }
 
+// Comparison only. Never send this key as a phone number, infer a country,
+// or strip a dialing prefix from the approved value delivered to a worker.
+function phoneComparisonKey(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 40 || /[\p{Cc}\p{Cf}]/u.test(value)) return;
+  const text = value.trim();
+  if (!/^(?:\+[1-9]\d{0,3}[ .-]?|\d{1,4}[ .-]?)?(?:\(\d{2,5}\)[ .-]?)?\d+(?:[ .-]\d+)*$/.test(text)) return;
+  const number = text.replace(/[ .()-]/g, "");
+  if (!/^\+?\d{7,15}$/.test(number) || /^\+?(\d)\1+$/.test(number)) return;
+  if (!number.startsWith("+1")) return number;
+  // An explicit +1 can agree with all ten domestic digits. Never compare
+  // arbitrary suffixes, extension numbers or other international prefixes.
+  return /^\+1[2-9]\d{2}[2-9]\d{6}$/.test(number) ? number.slice(2) : undefined;
+}
+
+export function sameApplicationPhone(left: unknown, right: unknown): boolean {
+  const key = phoneComparisonKey(left);
+  return !!key && key === phoneComparisonKey(right);
+}
+
 export function profileMatchesApplicationFact(
-  fact: Pick<ApplicationFactDraft, "sourceKind" | "sourceRef" | "value">,
+  fact: Pick<ApplicationFactDraft, "sourceKind" | "sourceRef" | "value"> & Partial<Pick<ApplicationFactDraft, "question">>,
   profile: ApplicationFactProfile,
 ): boolean {
   if (fact.sourceKind !== "profile") return true;
   const currentValue = Object.prototype.hasOwnProperty.call(APPLICATION_FACT_PROFILE_FIELDS, fact.sourceRef)
     ? profile[fact.sourceRef as ApplicationFactProfileField]
     : undefined;
+  if (fact.sourceRef === "phone" && fact.question && applicationQuestionKey(fact.question) === "phone number")
+    return sameApplicationPhone(currentValue, fact.value);
   return typeof currentValue === "string" && currentValue.trim() === fact.value;
 }
 
@@ -237,7 +258,10 @@ export function resolveApplicationFacts(
     // Approval cannot resolve a duplicate by silently selecting either answer.
     const known = active.filter(record => record.disposition === "known" && record.value !== null);
     const [firstKnown] = known;
-    if (firstKnown && known.some(other => other.valueKind !== firstKnown.valueKind || other.value !== firstKnown.value) &&
+    const phone = applicationQuestionKey(question) === "phone number";
+    const samePhone = phone && known.length > 1 && known.every(row =>
+      row.valueKind === "text" && sameApplicationPhone(row.value, firstKnown.value));
+    if (firstKnown && !samePhone && known.some(other => other.valueKind !== firstKnown.valueKind || other.value !== firstKnown.value) &&
         !identicalSkillAnswers(known)) {
       blocked.push({ question, reason: "conflict" });
       continue;
@@ -247,6 +271,15 @@ export function resolveApplicationFacts(
     const reason = active.map(record => applicationFactBlockReason(record, profile, now)).find(Boolean);
     if (reason || fact.value === null) {
       blocked.push({ question, reason: reason ?? "unknown" });
+      continue;
+    }
+    if (phone && active.some(row => row.valueKind !== "text" || !phoneComparisonKey(row.value) ||
+        (row.sourceKind === "profile" && row.sourceRef !== "phone"))) {
+      blocked.push({ question, reason: "unreviewed" });
+      continue;
+    }
+    if (phone && profile.phone?.trim() && !sameApplicationPhone(fact.value, profile.phone)) {
+      blocked.push({ question, reason: "conflict" });
       continue;
     }
     answers.push([question, formatApplicationFactValue(fact.value)]);

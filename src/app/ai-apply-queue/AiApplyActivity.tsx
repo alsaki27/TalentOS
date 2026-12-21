@@ -25,9 +25,12 @@ export function RunTime({ value }: { value?: string | null }) {
   })}</time>;
 }
 
-export function RunBadge({ status, reason, applied, pending }: { status: string; reason?: string | null; applied?: boolean; pending?: string[] | null }) {
+export function RunBadge({ status, reason, applied, pending, answerPriority }: { status: string; reason?: string | null; applied?: boolean; pending?: string[] | null; answerPriority?: boolean }) {
   if (applied && status !== "submitted") return <span className="badge badge-success">Applied</span>;
   if (reason === "review_handoff_pending") return <span className="badge badge-warning">Waiting for routing</span>;
+  if (answerPriority && (status === "queued" || status === "scheduled")) return <span className="badge badge-info">
+    {status === "scheduled" ? "Priority · Waiting for working hours" : "Priority · Answers approved"}
+  </span>;
   const [label, color] = aiApplyState(reason === "manual_takeover" || reason === "staff_reset" ? reason : status);
   return <span className={`badge ${color}`}>{aiApplyStopLabel(status, reason, pending) ?? label}</span>;
 }
@@ -333,7 +336,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
         <UserRound aria-hidden="true" />Candidate profile</Link>
     </nav>
     <section className={styles.outcome} aria-label="Run outcome">
-      <RunBadge status={activity.status} reason={activity.reason} pending={current ? activity.pendingQuestions : undefined} applied={applied} />
+      <RunBadge status={activity.status} reason={activity.reason} pending={current ? activity.pendingQuestions : undefined} applied={applied} answerPriority={current && activity.answerPriority} />
       {activity.reason && <div className={styles.reason}>
         {applied && activity.status !== "submitted" && <small>Earlier AI run</small>}
         <p>{aiApplyActivityReason(activity)}</p>

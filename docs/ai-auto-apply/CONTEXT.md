@@ -1,5 +1,7 @@
 ## Answer priority on Lab 1 (21 December 2026)
 
+The AI Apply Queue shows “Priority · Answers approved” while an answer restart waits for a free slot. A scheduled pickup still displays its working-hours restriction. Both badges use the same original-run match as the claim service. Changing a request or answer destination replaces its link on the next queue update.
+
 Approve the last outstanding answer from the ticket or its linked candidate question. The original PC can pick up that ticket ahead of ordinary queued work as soon as the candidate is free. A partial approval, an earlier approval on another application or a general profile edit cannot restart the ticket. Active work keeps its lease. The PC checks for an approved stop again after reconnection if no new request was created immediately.
 
 For a restricted follow-up after a one-pass batch, the worker can prefix its preparation scope with `answers:`. Both endpoints acknowledge `answers`. The server limits scheduling, recovery and leasing to the listed application IDs, and leases only a verified answer restart linked to the same candidate, application, job and previous missing-answer report. This mode excludes ordinary requests, resets, discovery and submission. It creates no new permission or database schema.
@@ -13,6 +15,12 @@ Keep requests open for conflicting, expired, declined or unreviewed evidence, am
 Resolving a pending question does not authorize a reset. Automatic recovery still requires a new approval on the exact request. When existing answers cover everything, use **Review ticket status** to inspect the run. A resolved question is not proof that the worker filled the field or submitted the application.
 
 ## Worker answer delivery and long reports (21 December 2026)
+
+Phone, Phone number and Mobile phone number look up the same candidate approval. The resolver compares complete numbers while ignoring ordinary spaces, dots, hyphens and area-code parentheses. An explicit +1 can match exactly ten domestic digits with valid North American area and exchange prefixes. The comparison never supplies a country or changes the approved phone text. Other international prefixes remain significant. A profile phone alone cannot authorize a worker entry.
+
+The profile conflict warning, leased answers and repeated-question check use the same comparison. Conflicting digits, invalid numbers, extensions, a stale profile citation, expired or unapproved answers, and a previous failed AE answer on this posting still need attention. Work, emergency, reference, extension and country-code fields are separate questions.
+
+For repeated First name, Last name and Phone questions the staff list checks each verified submission against its recording, candidate, approved fact revision, original question and exact answer. A multi-word first name remains intact. Each name part requires its own approval. A phone entry must also match the current profile number. A missing, unapproved or dismissed recording cannot satisfy this check. A duplicate recording cannot hide an earlier failed AE answer from the same posting. This lookup returns references only and does not treat a recording as proof that an application was submitted.
 
 “Will you now or in the future require sponsorship ?” and the identical question without the space before the question mark share a lookup key. The alias does not cover another country, employer, or differently worded declaration. A current candidate-wide Yes/No skill approval can agree with an identical menu or text answer. All supporting records must still be approved, valid and unexpired. Conflicts remain blocked.
 

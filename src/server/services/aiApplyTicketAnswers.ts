@@ -4,7 +4,7 @@ import {
 } from "@/lib/candidateApplicationFacts";
 import { isGlobalApplicationAnswerQuestion, STAFF_REVIEW_PREFIX, type ReusableTicketAnswer } from "@/lib/globalApplicationAnswers";
 import { staffAnswerDefaults } from "./staffAnswerDefaults";
-import { priorAnswerRequestsSql } from "./reportedAnswerReuse";
+import { priorAnswerRequestsSql, verifiedContactRecordings } from "./reportedAnswerReuse";
 import { approvedMatcherReferences } from "./aiApplyAgents/matcherReferences";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
@@ -67,6 +67,7 @@ async function deriveTicketQuestions(
   profile: NonNullable<Awaited<ReturnType<typeof loadApplicationFactProfile>>>,
   facts: Awaited<ReturnType<typeof listCandidateApplicationFacts>>,
   globalAnswerSnapshot?: Awaited<ReturnType<typeof listGlobalApplicationAnswers>>,
+  recordings?: ReadonlySet<string>,
 ) {
   const reportedEntries: Array<{ question: string; rawIndex: number }> = [];
   const seenQuestions = new Set<string>();
@@ -85,7 +86,7 @@ async function deriveTicketQuestions(
   for (const key of choicesByKey.keys()) screeningReportedAt.set(key, new Date(run.completed_at).getTime());
   const shared = globalAnswerSnapshot ?? await listGlobalApplicationAnswers(reported);
   const pending = await pendingReportedQuestions(run.candidate_id, profile, facts, reported, screeningReportedAt, choicesByKey,
-    shared, new Set([run.id, ...(run.prior_request_ids ?? [])]));
+    shared, new Set([run.id, ...(run.prior_request_ids ?? [])]), recordings);
   const pendingEntries = reportedEntries.filter(entry => pending.has(entry.question));
   const reusableAnswers = staffAnswerDefaults(run.candidate_id, profile, facts, pendingEntries, choicesByKey, shared,
     screeningReportedAt);
@@ -129,11 +130,13 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
     listGlobalApplicationAnswers(runs.flatMap(run => Array.isArray(run.questions) ? run.questions : [])),
   ]);
   const matcherTasks: AnswerMatcherBatchTask[] = [];
+  const recordings = await verifiedContactRecordings([...factsByCandidate.values()].flat(),
+    runs.flatMap(run => Array.isArray(run.questions) ? run.questions : []));
   for (const run of runs) {
     const profile = profiles.get(run.candidate_id);
     const candidateFacts = factsByCandidate.get(run.candidate_id) ?? [];
     if (!profile || !Array.isArray(run.questions)) continue;
-    const questionData = await deriveTicketQuestions(run, profile, candidateFacts, globalAnswers);
+    const questionData = await deriveTicketQuestions(run, profile, candidateFacts, globalAnswers, recordings);
     if (!questionData) continue;
     const choices = questionData.choiceReports.filter(report => questionData.pending.includes(report.question));
     if (!questionData.pending.length && !(options?.questionsOnly && options.includeResolved)) continue;

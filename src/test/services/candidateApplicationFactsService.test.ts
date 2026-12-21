@@ -17,6 +17,21 @@ const approvedName = {
 };
 
 describe("candidate-wide application facts retrieval", () => {
+  it("does not re-ask Greenhouse Phone for an existing domestic approval with the same explicit +1 profile", async () => {
+    const phone: CandidateApplicationFact = { ...approvedName, question: "Phone number", value: "2195550123",
+      jobId: null, sourceKind: "document", sourceRef: "staff-entry:reviewer:worker-request:earlier" };
+    const seen = new Map([[applicationQuestionKey("Phone"), Date.parse("2026-12-02T10:00:00Z")]]);
+    const pending = (facts: CandidateApplicationFact[], number = "+1 (219) 555-0123", requests = new Set<string>()) =>
+      pendingReportedQuestions(candidateId, { phone: number }, facts, ["Phone"], seen, new Map(), [], requests);
+    expect(await pending([phone])).toEqual(new Set());
+    expect(await pending([{ ...phone, sourceKind: "profile", sourceRef: "phone" }])).toEqual(new Set());
+    expect(await pending([])).toEqual(new Set(["Phone"]));
+    expect(await pending([phone], undefined, new Set(["earlier"]))).toEqual(new Set(["Phone"]));
+    expect(await pending([phone], "+1 (219) 555-0124")).toEqual(new Set(["Phone"]));
+    expect(await pending([phone], "+44 2195550123")).toEqual(new Set(["Phone"]));
+    expect(await pending([phone, { ...phone, id: legacyJob, question: "Phone", value: "2195550124" }])).toEqual(new Set(["Phone"]));
+  });
+
   it("retains authority, context and conflicts when a newer report repeats a prior approval", async () => {
     const label = "First Name";
     const fact: CandidateApplicationFact = {

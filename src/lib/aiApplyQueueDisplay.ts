@@ -9,6 +9,7 @@ export function aiApplyTicketHref(applicationId: string, status: string, applied
 }
 
 export interface AiApplyActivity {
+  answerPriority?: boolean;
   requestId: string | null;
   routingEventId?: string | null;
   canResetAnswerHandoff?: boolean;

@@ -11,7 +11,7 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { applicationRoutePinCurrentSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 import { aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
-import { aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection";
+import { aiApplyManualTakeoverSql, answerResumeJoinSql } from "../repositories/aiApplyQueueProjection";
 import { possibleAnsweredStopSql } from "./aiApplyRecoveryEvidence";
 import { PUBLIC_PREPARATION } from "@/lib/publicPosting";
 import { verifiedFormRoute } from "./verifiedFormRoute";
@@ -531,11 +531,7 @@ const ANSWER_SCOPE_PREFIX = "answers:";
 export function answerResumeOnly(request: Request) {
   return request.headers.get(PREPARATION_SCOPE_HEADER)?.startsWith(ANSWER_SCOPE_PREFIX) === true;
 }
-const answerResumeJoin = `answered.id=CASE WHEN q.idempotency_key ~ '^ai:resume:[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
-           THEN split_part(q.idempotency_key,':',3)::uuid END
-         AND q.queue_lane='ai_apply' AND answered.queue_lane='ai_apply'
-         AND answered.application_id=q.application_id AND answered.candidate_id=q.candidate_id AND answered.job_id=q.job_id
-         AND answered.status='needs_human' AND answered.result->>'reason' IN ('missing_required_answers','missing_verified_contact')`;
+const answerResumeJoin = answerResumeJoinSql("q");
 // This header may only subtract from an authenticated PC's existing scope.
 // Missing preserves normal polling. Malformed or empty never means "all".
 export function preparationScope(request: Request, input: unknown): string[] | null {

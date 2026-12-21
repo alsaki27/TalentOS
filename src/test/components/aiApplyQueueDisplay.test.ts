@@ -1,11 +1,20 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AiApplyHandoff, RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
+import { AiApplyHandoff, RunBadge, RunDetails } from "@/app/ai-apply-queue/AiApplyActivity";
 import { SubmissionProofForm } from "@/app/ai-apply-queue/SubmissionProof";
 import { aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyResetUnavailable, aiApplyState, type AiApplyActivity, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock } from "@/lib/aiApplyStaffHandoff";
 import * as queueDisplay from "@/lib/aiApplyQueueDisplay";
+
+it("shows the approved priority state only while waiting for an eligible pickup",()=>{
+  const badge=(status:string,answerPriority=true,applied=false)=>renderToStaticMarkup(createElement(RunBadge,{status,answerPriority,applied}));
+  expect(badge("queued")).toContain("Priority · Answers approved");
+  expect(badge("scheduled")).toContain("Priority · Waiting for working hours");
+  expect(badge("queued",false)).not.toContain("Priority");
+  expect(badge("leased")).not.toContain("Priority");
+  expect(badge("queued",true,true)).toContain(">Applied<");
+});
 
 it.each([
   ["step_controls_changed", "current draft"],

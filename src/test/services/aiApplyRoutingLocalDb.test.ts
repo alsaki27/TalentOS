@@ -1843,7 +1843,10 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       const ordinary = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/627", true, f);
       fixtures.push(ordinary);
       await approveAiTicketAnswer(f.ticket, actor, { question: questionLoopQuestion, valueType: "boolean", answer: true });
+      expect((await read(f.ticket)).details).toMatchObject({status:"queued",answerPriority:true});
+      expect((await read(ordinary.ticket)).details).toMatchObject({status:"queued",answerPriority:false});
       const fresh = (await questionLoopPoll(f))!;
+      expect((await read(f.ticket)).details).toMatchObject({status:"leased",answerPriority:false});
       expect(fresh.manifest.applicationId).toBe(f.ticket);
       expect(fresh.requestId).not.toBe(stopped.requestId);
       expect(await questionLoopPoll(f)).toBeNull();
