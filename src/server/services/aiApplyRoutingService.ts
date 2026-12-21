@@ -1,3 +1,4 @@
+import { questionPreflight, type QuestionPreflight } from "./aiApplyQuestionPreflight";
 import { glassdoorEvidenceSql, portalAccessEnabled, requirePortalAccess, portalPermission, permissionSourceSql } from "./portalPermission";
 import { labCapacity, labProfileEnabled } from "./labControlSql";
 import { aiLeaseCapacitySql } from "./browserWorkerQueueService";
@@ -56,7 +57,7 @@ export async function listAiApplyCandidateWorkers(applicationId: string, manualS
      ORDER BY w.label,w.id`, [applicationId,...(browserEnabled ? [JSON.stringify(sites)] : [])]) };
 }
 
-type RouteResult = { status: string; requestId: string | null; reason: string | null; resetEventId?: string | null; error?: string };
+type RouteResult = { questionPreflight?: QuestionPreflight; status: string; requestId: string | null; reason: string | null; resetEventId?: string | null; error?: string };
 const recoveryMessages = {
   ...approvedPdfDiagnosticMessages,
   missing_proof: "TalentOS could not verify the selected résumé’s approval, version and export together. Check the approved version in Studio.",
@@ -529,7 +530,8 @@ export async function explainPreparation(applicationId: string) {
   LEFT JOIN browser_worker_queue_handoffs h ON h.application_id=a.id ${routeJoin} ${siteJoin}`, params);
   if (!row) throw new BrowserWorkerQueueError(404, "Application not found");
   const { reason: original, hold, previous, source, destination, availability, ...checks } = row;
-  const denied = requirePortalAccess() && !await portalPermission(applicationId,"request");
+  const permission = requirePortalAccess() ? await portalPermission(applicationId,"request") : null;
+  const denied = requirePortalAccess() && !permission;
   const board=denied && !hold && !paused && (!original || original.startsWith("application_route_") ||
     ["unsupported_platform","candidate_profile_not_registered","multiple_candidate_workers"].includes(original))
     ? await scopedBoardStop(applicationId) : null;
@@ -540,7 +542,9 @@ export async function explainPreparation(applicationId: string) {
     (gate === "existing_worker_request" ? gate : paused ? "automation_paused" : gate) ?? (denied ? "portal_permission_required" : null) ??
     (previous ? "existing_worker_request" : !checks.reviewer ? "reviewer_unavailable" :
       !checks.policy ? "unsupported_platform" : !checks.pdf ? "approved_pdf_unavailable" : availability);
-  return { reason, owner: intake?.owner ?? nextOwner(reason), ...(intake?.id && {portalCaseId:intake.id}), source: postingHost(source), destination: postingHost(destination),
+  const forecast = !hold && !paused && checks.stage && checks.review && checks.candidate && checks.job && checks.enrolled
+    ? await questionPreflight(applicationId,permission?.id) : undefined;
+  return { ...(forecast && { questionPreflight: forecast }), reason, owner: intake?.owner ?? nextOwner(reason), ...(intake?.id && {portalCaseId:intake.id}), source: postingHost(source), destination: postingHost(destination),
     checks: { ...checks, paused, availability: checks.workers === 1 ? availability : null } };
 }
 
@@ -664,6 +668,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
           WHERE a.id=$1 AND site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(${origins}::text[]))`;
     }
   }
+  const forecast = await questionPreflight(applicationId,access?.id);
   const results = await connection.transaction<RouteResult[]>([
     connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE", [applicationId]),
     // Take the candidate lock in a separate statement so a competing source
@@ -718,7 +723,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     const detail = await ticketResumeEvidence(applicationId,actor).catch(() => "");
     return { ...rows[0], error: [recoveryError, detail].filter(Boolean).join(" ") };
   }
-  return rows[0];
+  return forecast && rows[0].status==="queued" ? { ...rows[0], questionPreflight:forecast } : rows[0];
 }
 
 // Only reopen a pre-assignment PDF stop after a successful staff approval.

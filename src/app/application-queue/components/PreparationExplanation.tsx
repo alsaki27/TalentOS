@@ -37,6 +37,10 @@ export function PreparationChecks({ data }: { data: Explanation }) {
     <ul>{items.map(([label,ok]) => <li key={label}>{label} — {ok ? "Yes" : "No"}</li>)}</ul>
     <div>Eligible PCs — {c.workers > 1 ? "Multiple, select one" : c.workers}</div>
     {c.availability && c.availability !== reason && <div>{messages[c.availability]}</div>}
+    {data.questionPreflight && <div>
+      {data.questionPreflight.approved} of {data.questionPreflight.expected} likely questions have approved answers.
+      {" "}Predictions never block pickup.
+    </div>}
     <small>Snapshot only. The worker rechecks the profile and PDF before use.</small>
   </div>;
 }

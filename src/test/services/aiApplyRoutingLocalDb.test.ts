@@ -2688,6 +2688,44 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     finally { for (const [k,v] of saved) vi.stubEnv(k,v); }
   }
 
+  it("preflights scoped answers before queueing without making a prediction a blocker",async()=>{
+    const client=db.client!;
+    const { explainPreparation }=await import("@/server/services/aiApplyRoutingService");
+    const saved=process.env.AI_APPLY_QUESTION_PREFLIGHT_V1;
+    const migration=(await readFile("sql/neon_fixes/198_candidate_portal_questions.sql","utf8")).replaceAll("public",schema);
+    await client.query(migration);
+    try {
+      await withGuardedRoutes(async({add,destination})=>{
+        const first=await add("https://www.linkedin.com/jobs/view/922101/");
+        const queued=await routeAiApplyTicket(first.ticket,actor,"history:"+first.ticket,first.pc);
+        expect(queued.status).toBe("queued");
+        const prompt="Preferred shift";
+        const result={status:"needs_human",reason:"missing_required_answers",missingQuestions:[prompt,"Unknown schedule"],
+          missingQuestionChoices:[{question:prompt,choices:["Day","Night"]}]};
+        await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,completed_at=clock_timestamp(),
+          result=$2::jsonb,result_hash=repeat('e',64) WHERE id=$1`,[queued.requestId,JSON.stringify(result)]);
+        await client.query(`INSERT INTO candidate_application_facts(id,revision,candidate_id,section,question,question_key,
+          value_kind,disposition,answer_value,source_kind,source_ref,created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
+          VALUES($1,1,$2,'Screening',$3,'preferred shift','option','known','"Day"'::jsonb,
+            'candidate_attested','synthetic-attestation',$4,'approved',$4,now())`,[randomUUID(),first.owner,prompt,actor]);
+        const next=await add("https://www.linkedin.com/jobs/view/922102/",first.owner,
+          destination.replace(/JR[A-Z0-9]+$/,"JR922102"),"JR922102");
+        expect(await explainPreparation(next.ticket)).not.toHaveProperty("questionPreflight");
+        vi.stubEnv("AI_APPLY_QUESTION_PREFLIGHT_V1","true");
+        const summary={expected:2,approved:1,needsReview:1};
+        const preview=await explainPreparation(next.ticket);
+        expect(preview).toMatchObject({questionPreflight:summary});
+        expect(JSON.stringify(preview)).not.toMatch(/Preferred shift|Day|synthetic-attestation|Unknown schedule/);
+        const other=await add("https://www.linkedin.com/jobs/view/922103/");
+        expect(await explainPreparation(other.ticket)).not.toHaveProperty("questionPreflight");
+        const outcome=await routeAiApplyTicket(next.ticket,actor,"prediction:"+next.ticket,next.pc);
+        expect(outcome).toMatchObject({status:"queued",questionPreflight:summary});
+        expect((await client.query("SELECT status,attempt FROM browser_worker_queue_jobs WHERE id=$1",[outcome.requestId]))
+          .rows[0]).toEqual({status:"queued",attempt:0});
+      });
+    } finally { vi.stubEnv("AI_APPLY_QUESTION_PREFLIGHT_V1",saved); }
+  });
+
   it("serializes one verified requisition across three sources and PCs without merging candidates",async()=>{
     await withGuardedRoutes(async({add,destination})=>{
       const sources=["https://www.linkedin.com/jobs/view/921101/","https://www.indeed.com/viewjob?jk=0000000000921102",

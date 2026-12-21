@@ -58,11 +58,14 @@ describe("Application Queue browser action", () => {
 
   it("renders the blocker, responsible team and supporting checks without a dispatch action", () => {
     const html = renderToStaticMarkup(createElement(PreparationChecks,{data:{
+      questionPreflight:{expected:3,approved:2,needsReview:1},
       reason:"approved_pdf_unavailable",owner:"AE",source:"www.linkedin.com",destination:"example.org",
       checks:{pdf:false,stage:true,candidate:true,review:true,reviewer:true,job:true,policy:true,enrolled:true,
         workers:1,availability:"worker_busy",paused:false},
     }}));
     expect(html).toContain("Next owner — AE");
+    expect(html).toContain("2 of 3 likely questions have approved answers");
+    expect(html).toContain("Predictions never block pickup");
     expect(html).toContain("Approved PDF storage record — No");
     expect(html).toContain("example.org");
     expect(html).toContain("busy");
