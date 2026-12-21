@@ -14,7 +14,7 @@ const approvedName = {
   section: "Contact", question: "Name", disposition: "known", valueKind: "text", value: "Sample Applicant",
   sourceKind: "profile", sourceRef: "name", expiresAt: null, reviewState: "approved",
   reviewedBy: "reviewer", reviewedAt: "2026-11-18T00:00:00.000Z",
-};
+} as const;
 
 describe("candidate-wide application facts retrieval", () => {
   it("does not re-ask Greenhouse Phone for an existing domestic approval with the same explicit +1 profile", async () => {

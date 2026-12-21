@@ -16,7 +16,7 @@ it("batches the current page, filters to the assigned AE, preserves history and 
   ]));
   const result=await withQueueQuestions(rows,"staff");
   expect(read).toHaveBeenCalledExactlyOnceWith(["a","b","c","e"],"staff",{questionsOnly:true,includeResolved:true});
-  expect(result.map(row=>row.ai_apply?.pendingQuestions)).toEqual([["Pending"],[],null,undefined,null]);
+  expect(result.map(({ai_apply})=>ai_apply && "pendingQuestions" in ai_apply ? ai_apply.pendingQuestions : undefined)).toEqual([["Pending"],[],null,undefined,null]);
   expect(result[0].ai_apply?.missingQuestions).toEqual(["Approved","Pending"]);
   expect(JSON.stringify(result)).not.toContain("private");
 });

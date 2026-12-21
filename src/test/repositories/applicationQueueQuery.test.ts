@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRequire } from "node:module";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/db/neon", () => ({
@@ -76,6 +76,11 @@ describe("application queue query", () => {
   it("paginates all activity including blocked handoffs before assignment", async () => {
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
+    // The test runtime provides SQLite. The application still targets Node 20 types.
+    const { DatabaseSync }: { DatabaseSync: new (filename: string) => {
+      prepare(sql: string): { all(): Record<string, unknown>[] };
+      close(): void;
+    } } = createRequire(import.meta.url)("node:sqlite");
     const db = new DatabaseSync(":memory:");
     try {
       await listApplicationQueue({ view: "ai_apply_history", search: "engineer", page: 2, pageSize: 10 });

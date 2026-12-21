@@ -39,7 +39,10 @@ it("keeps combined PC, issue and method filters and rejects single-ticket bulk r
   reset.mockResolvedValue({ resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null });
   expect((await post(undefined, undefined, "ai_apply_attention", scope)).status).toBe(200);
   expect(reset).toHaveBeenCalledWith("staff-user", null, "ai_apply_attention", expect.objectContaining(scope));
-  for (const invalid of [{ applicationId: candidateId }, { blocker: "all" }, { method: "unknown" }, { worker: "x".repeat(121) }]) {
+  const invalidFilters: Record<string,string>[] = [
+    { applicationId: candidateId }, { blocker: "all" }, { method: "unknown" }, { worker: "x".repeat(121) },
+  ];
+  for (const invalid of invalidFilters) {
     expect((await post(undefined, undefined, "ai_apply_history", { ...scope, ...invalid })).status).toBe(400);
   }
   expect(reset).toHaveBeenCalledTimes(1);
