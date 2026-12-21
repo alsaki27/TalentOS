@@ -69,7 +69,7 @@ const recoveryMessages = {
 async function scopedBoardStop(applicationId:string, manual=false, record=false) {
   if (!portalAccessEnabled()) return null;
   const row = await queryOne<{source:string; key:string|null; kind:string|null; verified:boolean; destination:string|null;
-    status:string|null}>(`SELECT src.url AS source,r.posting_key AS key,r.route_kind AS kind,
+    status:string|null}>(`SELECT src.url AS source,job_application_posting_key(src.url) AS key,r.route_kind AS kind,
       r.destination_url AS destination,r.destination_status AS status,
       (r.source_url=src.url AND r.destination_status='verified' AND
         ((r.evidence_source='staff_review' AND r.observation_method='staff_review') OR
@@ -90,7 +90,7 @@ async function scopedBoardStop(applicationId:string, manual=false, record=false)
   const path=scopedBoardPath(row.source,row.key,row.kind,row.verified,row.destination);
   if (path==='closed') return 'application_route_closed';
   if (path==='review') {
-    if (record && jobApplicationRouteObservationsEnabled()) {
+    if (record && row.key && jobApplicationRouteObservationsEnabled()) {
       const reason=row.status==='verified'?'application_route_platform_not_qualified':'application_route_unresolved';
       await persistCentralRouteCase(applicationId,reason);
     }

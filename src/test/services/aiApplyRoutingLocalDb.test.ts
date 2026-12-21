@@ -2687,7 +2687,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
 
   it("serializes one verified requisition across three sources and PCs without merging candidates",async()=>{
     await withGuardedRoutes(async({add,destination})=>{
-      const sources=["https://www.linkedin.com/jobs/view/921101/","https://www.indeed.com/jobs/921102",
+      const sources=["https://www.linkedin.com/jobs/view/921101/","https://www.indeed.com/viewjob?jk=0000000000921102",
         "https://www.ziprecruiter.com/jobs/921103"];
       const a=await add(sources[0]);
       const b=await add(sources[1],a.owner,destination+"?source=second");
@@ -2724,7 +2724,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     try {
       await withGuardedRoutes(async({add,destination})=>{
         const a=await add("https://www.linkedin.com/jobs/view/909919/");
-        const b=await add("https://www.indeed.com/jobs/909920",a.owner,destination+"?second=1");
+        const b=await add("https://www.indeed.com/viewjob?jk=0000000000909920",a.owner,destination+"?second=1");
         await client.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1",[a.ticket,actor]);
         vi.stubEnv("AI_APPLY_MANUAL_PACKETS",undefined);
         await expect(readManualPacket(a.ticket,staff)).rejects.toMatchObject({status:404});
@@ -2854,11 +2854,40 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally {vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED",previous);}
   });
 
+  it.each(["board_native","unknown","closed"])("chooses the scoped Indeed %s path without offering browser access",async kind=>{
+    const {explainPreparation}=await import("@/server/services/aiApplyRoutingService");
+    const {enqueueBrowserQueueJob}=await import("@/server/services/browserWorkerQueueService");
+    const client=db.client!;
+    const previous=process.env.JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED;
+    vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED","true");
+    try {
+      await withGuardedRoutes(async({add})=>{
+        const a=await add("https://uk.indeed.co.uk/viewjob?jk=1122334455667788");
+        await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[a.ticket]);
+        await client.query(`UPDATE job_application_routes SET route_kind=$2,destination_url=null,destination_platform_id=null,
+          observation_method='verified_native_form_on_posting',route_version=route_version+1,
+          destination_status=CASE $2 WHEN 'board_native' THEN 'verified' WHEN 'unknown' THEN 'unresolved' ELSE 'none' END
+          WHERE id=$1`,[a.route,kind]);
+        vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",JSON.stringify([{portal:"generic",origin:"https://uk.indeed.co.uk"}]));
+        const reason=kind==="closed"?"application_route_closed":kind==="unknown"?"application_route_unresolved":"indeed_human_only";
+        const inspect=await explainPreparation(a.ticket);
+        expect(inspect.reason).toBe(reason);
+        if(kind==="board_native") expect(inspect.owner).toBe("AE");
+        for(let pass=0;pass<2;pass++) expect(await routeAiApplyTicket(a.ticket,actor,randomUUID(),a.pc))
+          .toMatchObject({reason,status:"routing_blocked",requestId:null});
+        await expect(enqueueBrowserQueueJob({applicationId:a.ticket,workerId:a.pc},actor,randomUUID())).rejects.toMatchObject({status:409});
+        expect((await client.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1",[a.ticket])).rows).toHaveLength(0);
+        expect((await client.query("SELECT id FROM job_application_route_cases WHERE route_id=$1",[a.route])).rows)
+          .toHaveLength(kind==="unknown"?1:0);
+      });
+    } finally {vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED",previous);}
+  });
+
   it.each(["applied","review expired","uncertain"])("blocks cross-source repeat after %s without reusing a second candidate",async state=>{
     await withGuardedRoutes(async({add,destination})=>{
       const client=db.client!;
       const a=await add("https://www.linkedin.com/jobs/view/927811/");
-      const b=await add("https://www.indeed.com/jobs/927812",a.owner,destination+"?alternate=1");
+      const b=await add("https://www.indeed.com/viewjob?jk=0000000000927812",a.owner,destination+"?alternate=1");
       if (state==="applied") {
         await client.query("UPDATE applications SET applied_at=now() WHERE id=$1",[a.ticket]);
       } else {
@@ -2888,7 +2917,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await withGuardedRoutes(async({add,destination})=>{
       const a=await add("https://www.linkedin.com/jobs/view/928811/");
       const client=db.client!;
-      if(change==="shared destination") await add("https://www.indeed.com/jobs/928822",a.owner,destination,"JR999909");
+      if(change==="shared destination") await add("https://www.indeed.com/viewjob?jk=0000000000928822",a.owner,destination,"JR999909");
       if(change==="changed source") await client.query("UPDATE jobs SET source_url=source_url||'?source=other' WHERE id=$1",[a.job]);
       if(change==="job changed") await client.query("UPDATE jobs SET location='Boston' WHERE id=$1",[a.job]);
       if(change==="stale") await client.query("UPDATE job_application_routes SET destination_status='stale' WHERE id=$1",[a.route]);

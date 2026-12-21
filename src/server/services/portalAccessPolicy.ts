@@ -41,17 +41,27 @@ export function portalDestination(raw: unknown): 'human_only' | 'unsafe_url' | '
 }
 
 // Board links are evidence only. This classifier never resolves a redirect.
-export type BoardPath = 'employer' | 'review' | 'closed' | 'linkedin_human_only';
+export type BoardPath = 'employer' | 'review' | 'closed' | 'linkedin_human_only' | 'indeed_human_only';
 export function scopedBoardPath(source: string, key: string|null, kind: string|null,
   verified: boolean, destination: string|null): BoardPath | null {
   let u: URL;
   try { u = new URL(source); } catch { return 'review'; }
   const host = u.hostname;
   const linkedin = /(^|\.)(linkedin|licdn|lnkd)(\.|$)/i.test(host);
-  if (!linkedin) return key?.startsWith('linkedin:') ? 'review' : null;
+  const indeed = /(^|\.)(indeed|indeedapply|indeedjobs|indeedmail|indeedcdn)(\.|$)/i.test(host);
+  if (!linkedin && !indeed) return key && /^(linkedin|indeed):/.test(key) ? 'review' : null;
   if (kind === 'closed') return 'closed';
   if (u.protocol !== 'https:' || u.href !== source || u.username || u.password || u.port || u.hash ||
       !verified || !key) return 'review';
+  if (indeed) {
+    const ids = u.searchParams.getAll('jk');
+    if (!/^([a-z]{2,3}\.)?indeed\.(com|co\.uk|ca|co\.in|com\.au)$/.test(host) ||
+        !/^\/(?:m\/)?viewjob\/?$/.test(u.pathname) || ids.length !== 1 ||
+        Array.from(u.searchParams.keys()).filter(k=>k.toLowerCase()==='jk').length !== 1 ||
+        !/[?&]jk=[0-9a-fA-F]{16}(?:&|$)/.test(u.search) || key !== 'indeed:'+ids[0].toLowerCase()) return 'review';
+    if (kind === 'board_native' && !destination) return 'indeed_human_only';
+    return kind === 'external' && portalDestination(destination) === 'employer' ? 'employer' : 'review';
+  }
   const id = /^\/jobs\/view\/(?:[A-Za-z0-9-]+-)?([1-9]\d{0,24})\/?$/.exec(u.pathname)?.[1];
   if (!/(^|\.)linkedin\.com$/.test(host) || !id || key !== 'linkedin:'+id) return 'review';
   if (kind === 'board_native' && !destination) return 'linkedin_human_only';

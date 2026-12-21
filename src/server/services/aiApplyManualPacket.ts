@@ -1,6 +1,7 @@
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { APPLICATION_PROFILE_NOTES_SECTION, isApplicationFactUuid, resolveApplicationFacts } from "@/lib/candidateApplicationFacts";
+import { portalDestination } from "./portalAccessPolicy";
 import { aiApplyManualTakeoverSql } from "@/server/repositories/aiApplyQueueProjection";
 import { queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot } from "./browserWorkerQueueService";
@@ -83,7 +84,12 @@ const contextSql = `SELECT a.id AS ticket,a.candidate_id AS candidate,a.job_id A
 function safePosting(raw:string|null) {
   if (!raw || !exactPublicHttpsUrl(raw)) return null;
   const url=new URL(raw);
-  // Plain text only. Never render query values or fragments from a source link.
+  // Show only a recognized posting ID. Other query values and fragments stay private.
+  if (/^([a-z]{2,3}\.)?indeed\.(com|co\.uk|ca|co\.in|com\.au)$/.test(url.hostname) &&
+      /^\/(?:m\/)?viewjob\/?$/.test(url.pathname)) {
+    const ids=url.searchParams.getAll("jk");
+    if(ids.length===1 && /^[a-f0-9]{16}$/i.test(ids[0])) return url.origin+url.pathname+"?jk="+ids[0];
+  }
   return url.origin+url.pathname;
 }
 
@@ -109,7 +115,7 @@ export async function readManualPacket(ticket:string, staff:PacketActor) {
   const after=await read();
   if (!after?.permitted || after.revision!==row.revision || after.problem!==row.problem) throw conflict();
   return {state:row.state,revision:row.revision,owner:row.owner,canChange:row.editable && !row.problem,
-    problem:row.problem,source:safePosting(row.source),destination:safePosting(row.destination),routeKind:row.route_kind,
+    problem:row.problem,source:safePosting(row.source),destination:portalDestination(row.destination)==="employer"?safePosting(row.destination):null,routeKind:row.route_kind,
     resumeVersion:row.resume_version,answers,unresolved:current.blocked};
 }
 

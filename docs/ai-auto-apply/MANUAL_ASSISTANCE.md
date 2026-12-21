@@ -7,11 +7,17 @@ Keep `AI_APPLY_MANUAL_PACKETS` unset on production. For an isolated rehearsal, a
 ## Staff steps
 
 1. In Application Queue, expand **Manual assistance** on a Ready, reviewed ticket. The packet needs a current approved résumé with a stored PDF. The assigned application engineer or a manager can view it. A manager may claim an unassigned ticket. Another staff member cannot displace the owner.
-2. Verify the candidate and opening on the ticket. Check the source and verified destination. The packet shows plain text without query values or fragments. Never reconstruct a destination from this display. Use the approved document on the original ticket. The packet filters facts by candidate and job and excludes profile notes. Do not fill an unknown answer.
+2. Verify the candidate and opening on the ticket. Check the source and verified destination. The packet shows plain text. Only recognized posting identifiers may be displayed from query values. Other query values and fragments are omitted. Never reconstruct a destination from this display. Use the approved document on the original ticket. The packet filters facts by candidate and job and excludes profile notes. Do not fill an unknown answer.
 3. Choose **Take over and hold automation** before manual work. Wait for confirmation and refresh if the request was interrupted. An existing worker, retained Review, prior receipt or unresolved outcome requires reconciliation first.
 4. For a personal account, consent, phone, MFA or another candidate-only action, choose **Hand off to candidate**. Coordinate using the existing authorized contact process. This action only records responsibility.
 5. If submission is possible or reported, choose **Hold for proof**. Match the confirmation, employer, requisition, candidate and time to this attempt through the existing staff process. The packet cannot submit, mark Applied, contact the candidate or clear proof pending. Escalate ambiguous evidence to the assigned reviewer.
 6. If no submission occurred and no person is still working on the ticket, the owner can explicitly release a manual or candidate hold. Release alone creates no worker request. A proof hold has no release button.
+
+## Guarded board paths
+
+Use the separate scoped preparation protocol only in a reviewed pilot. New standalone LinkedIn preparation requests cannot bypass it. Existing unscoped jobs keep their earlier contract. Reconcile those separately before a pilot.
+
+LinkedIn requires a matching job ID on the posting. Indeed requires one unambiguous 16-character hexadecimal job key on a supported regional posting URL. Native Easy Apply and Indeed Apply go to a person. Unknown formats remain for staff review. A closed posting gets no worker. An employer URL is eligible only after separate route verification, matching candidate and requisition approval and fresh checks. The worker must never open a source board to discover a redirect. The shared public URL helper rejects restricted board families, including regional host labels.
 
 ## Safety and rollback
 

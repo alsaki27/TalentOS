@@ -25,7 +25,7 @@ export function ManualPacketSummary({packet,busy,change}:{
     {p.state==="proof_pending" && <p>Keep the hold. Check the existing submission before any further action.</p>}
     <div>Original posting — {p.source ?? "Check the source on the ticket"}</div>
     <div>Verified employer page — {p.destination ?? "No verified external destination"}</div>
-    <small>Links are shown without query values. Confirm the full posting on the ticket.</small>
+    <small>Only recognized posting identifiers are shown from link queries. Confirm the full posting on the ticket.</small>
     <div>Approved résumé version — <code>{p.resumeVersion}</code></div>
     <strong>Confirmed answers</strong>
     {p.answers.length ? <ul>{p.answers.map(a=><li key={a.question}>{a.question} — {a.value}
