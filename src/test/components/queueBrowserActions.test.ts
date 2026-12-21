@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { ManualPacketSummary } from "@/app/application-queue/components/ManualPacket";
 import { PreparationChecks } from "@/app/application-queue/components/PreparationExplanation";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect } from "vitest";
@@ -17,6 +18,25 @@ const render = (changes: Partial<BrowserActionTicket> = {}, aiEnabled = true) =>
     onQueued() {}, onReconciled() {}, onHandoffChange() {} }));
 
 describe("Application Queue browser action", () => {
+  it("shows the opt-in packet only on eligible tickets and separates candidate work from proof",()=>{
+    expect(render({})).not.toContain("Manual assistance");
+    expect(render({ai_apply_manual_packet_enabled:true})).toContain("Manual assistance");
+    expect(render({ai_apply_manual_packet_enabled:true,review_status:"pending"})).not.toContain("Manual assistance");
+    const packet={state:"candidate_action" as const,canChange:true,owner:"Fixture staff",source:"https://www.linkedin.com/jobs/view/12345/",
+      destination:null,routeKind:"board_native",revision:"a".repeat(64),problem:null,resumeVersion:"approved-version",
+      answers:[{question:"Schedule?",value:"Yes",expiresAt:null}],unresolved:[{question:"Start date?",reason:"unknown" as const}]};
+    const html=renderToStaticMarkup(createElement(ManualPacketSummary,{packet,busy:false,change() {}}));
+    expect(html).toContain("Candidate must act");
+    expect(html).toContain("Fixture staff");
+    expect(html).toContain("approved-version");
+    expect(html).toContain("Start date?");
+    expect(html).not.toMatch(/<a |<img|<iframe|type="submit"/);
+    const proof=renderToStaticMarkup(createElement(ManualPacketSummary,{
+      packet:{...packet,state:"proof_pending",canChange:false},busy:false,change() {}}));
+    expect(proof).toContain("Proof pending");
+    expect(proof).not.toContain("<button");
+  });
+
   it("renders the blocker, responsible team and supporting checks without a dispatch action", () => {
     const html = renderToStaticMarkup(createElement(PreparationChecks,{data:{
       reason:"approved_pdf_unavailable",owner:"AE",source:"www.linkedin.com",destination:"example.org",

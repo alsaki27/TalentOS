@@ -1,5 +1,6 @@
 "use client";
 
+import { ManualPacket } from "./ManualPacket";
 import { PreparationExplanation } from "./PreparationExplanation";
 import { browserQueueJobUrl, manualBrowserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import type { AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
@@ -12,6 +13,7 @@ export interface BrowserActionTicket {
   ai_apply?: AiApplyActivity | null;
   ai_apply_enrolled?: boolean;
   ai_apply_manual_handoff_enabled?: boolean;
+  ai_apply_manual_packet_enabled?: boolean;
   applied_at: string | null;
   ae_applied_at: string | null;
   review_status: string;
@@ -61,12 +63,15 @@ export function QueueBrowserActions({ item, aiEnabled, workers, onQueued, onReco
   const reviewed = item.review_status === "approved" || (item.review_status === "not_required" && Boolean(item.ae_reviewed_at));
   const retryRoutingBlock = activity?.status === "routing_blocked" && !activity.requestId && !activity.submissionStartedAt;
   const canHandoff = Boolean(aiEnabled && item.ai_apply_manual_handoff_enabled && ready && reviewed &&
+    !(item.ai_apply_manual_packet_enabled && activity?.reason==="manual_takeover") &&
     item.source_type !== "custom_interview" && route?.routeKind !== "closed" && (!activity || retryRoutingBlock));
   const employerHandoff = canHandoff && queueablePosting(posting);
   const legacyPrepare = !routeEnabled && !enrolled && !activity && ready && linkedIn &&
     ["approved", "not_required"].includes(item.review_status);
 
   return <>
+    {aiEnabled && item.ai_apply_manual_packet_enabled && ready && reviewed && route?.routeKind!=="closed" &&
+      item.source_type!=="custom_interview" && <ManualPacket key={"packet-"+item.id} id={item.id} onChange={()=>onHandoffChange()}/>}
     {aiEnabled && (item.effective_application_stage ?? item.ae_stage) === "ready_for_application" &&
       !item.applied_at && !item.ae_applied_at && !activity?.requestId &&
       <PreparationExplanation key={item.id} id={item.id} />}

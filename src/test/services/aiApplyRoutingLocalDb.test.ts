@@ -134,6 +134,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await db.client.query(await readFile("sql/neon_fixes/200_worker_ai_apply_concurrency.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/203_ai_apply_portal_grants.sql", "utf8"));
     for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/204_ai_apply_route_identity.sql","utf8"));
+    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/205_ai_apply_manual_packets.sql","utf8"));
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -2713,6 +2714,115 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         expect((await route(other)).status).toBe("queued");
       } finally {await Promise.all(clients.map(client=>client.end()));}
     });
+  });
+
+  it("manual packet keeps the assigned human in control across refresh, restart and proof pending",async()=>{
+    const {readManualPacket,changeManualPacket}=await import("@/server/services/aiApplyManualPacket");
+    const previous=process.env.AI_APPLY_MANUAL_PACKETS;
+    const client=db.client!;
+    const staff={id:actor,manager:false};
+    try {
+      await withGuardedRoutes(async({add,destination})=>{
+        const a=await add("https://www.linkedin.com/jobs/view/909919/");
+        const b=await add("https://www.indeed.com/jobs/909920",a.owner,destination+"?second=1");
+        await client.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1",[a.ticket,actor]);
+        vi.stubEnv("AI_APPLY_MANUAL_PACKETS",undefined);
+        await expect(readManualPacket(a.ticket,staff)).rejects.toMatchObject({status:404});
+        vi.stubEnv("AI_APPLY_MANUAL_PACKETS","true");
+        await expect(readManualPacket(a.ticket,{id:randomUUID(),manager:false})).rejects.toMatchObject({status:403});
+        const question="Available for posted schedule?";
+        await client.query(`INSERT INTO candidate_application_facts(candidate_id,section,question,question_key,value_kind,
+          disposition,answer_value,source_kind,source_ref,created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
+          VALUES($1,'Screening',$2,$3,'boolean','known','true'::jsonb,'document','private evidence ref',
+            $4,'approved',$4,now())`,[a.owner,question,applicationQuestionKey(question),actor]);
+        await client.query(`INSERT INTO candidate_application_facts(candidate_id,job_id,section,question,question_key,value_kind,
+          disposition,answer_value,source_kind,source_ref,created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
+          VALUES($1,$2,'Screening','Another opening?','another opening?','boolean','known','true'::jsonb,'document','other job',
+            $3,'approved',$3,now()),($1,NULL,'Screening','Password?','password?','boolean','known','true'::jsonb,'document','never display',
+            $3,'approved',$3,now())`,[a.owner,b.job,actor]);
+        const packet=await readManualPacket(a.ticket,staff);
+        expect(JSON.stringify(packet)).not.toMatch(/Another opening|Password/);
+        expect(packet).toMatchObject({state:"available",owner:"Fixture staff",source:"https://www.linkedin.com/jobs/view/909919/",
+          destination,canChange:true,answers:[{question,value:"Yes"}]});
+        expect(packet.resumeVersion).toBeTruthy();
+        expect(JSON.stringify(packet)).not.toMatch(/private evidence ref|fixture\.pdf|credential_hash/);
+        await changeManualPacket(a.ticket,staff,"take_over",packet.revision);
+        await expect(changeManualPacket(a.ticket,staff,"take_over",packet.revision)).rejects.toMatchObject({status:409});
+        const handoff=await readManualPacket(a.ticket,staff);
+        expect(handoff.state).toBe("manual");
+        expect(handoff.revision).not.toBe(packet.revision);
+        await changeManualPacket(a.ticket,staff,"candidate_action",handoff.revision);
+        const candidate=await readManualPacket(a.ticket,staff);
+        expect(candidate.state).toBe("candidate_action");
+        await changeManualPacket(a.ticket,staff,"proof_pending",candidate.revision);
+        const proof=await readManualPacket(a.ticket,staff);
+        expect(proof).toMatchObject({state:"proof_pending",canChange:false});
+        await expect(changeManualPacket(a.ticket,staff,"release",proof.revision)).rejects.toMatchObject({status:409});
+        vi.stubEnv("AI_APPLY_MANUAL_PACKETS","false");
+        await expect(routeAiApplyTicket(a.ticket,actor,randomUUID(),a.pc)).rejects.toMatchObject({status:409});
+        const other=await routeAiApplyTicket(b.ticket,actor,randomUUID(),b.pc);
+        expect(other.requestId).toBeNull();
+        expect((await client.query("SELECT * FROM browser_worker_queue_jobs WHERE candidate_id=$1",[a.owner])).rows).toHaveLength(0);
+        expect((await client.query("SELECT application_stage,applied_at FROM applications WHERE id=$1",[a.ticket])).rows[0])
+          .toMatchObject({application_stage:"ready_for_application",applied_at:null});
+      });
+    } finally {vi.stubEnv("AI_APPLY_MANUAL_PACKETS",previous);}
+  });
+
+  it("manual packet checks revisions, explicit release, no automatic dispatch, and worker ownership",async()=>{
+    const {readManualPacket,changeManualPacket}=await import("@/server/services/aiApplyManualPacket");
+    const previous=process.env.AI_APPLY_MANUAL_PACKETS;
+    vi.stubEnv("AI_APPLY_MANUAL_PACKETS","true");
+    const staff={id:actor,manager:true};
+    try {
+      await withGuardedRoutes(async({add})=>{
+        const a=await add("https://www.linkedin.com/jobs/view/909921/");
+        const packet=await readManualPacket(a.ticket,staff);
+        await db.client!.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1",[a.ticket,actor]);
+        await expect(changeManualPacket(a.ticket,staff,"take_over",packet.revision)).rejects.toMatchObject({status:409});
+        await changeManualPacket(a.ticket,staff,"take_over",(await readManualPacket(a.ticket,staff)).revision);
+        await changeManualPacket(a.ticket,staff,"release",(await readManualPacket(a.ticket,staff)).revision);
+        expect((await db.client!.query("SELECT * FROM browser_worker_queue_jobs WHERE application_id=$1",[a.ticket])).rows).toHaveLength(0);
+        const fresh=await readManualPacket(a.ticket,staff);
+        expect(fresh.state).toBe("available");
+        expect((await routeAiApplyTicket(a.ticket,actor,randomUUID(),a.pc)).status).toBe("queued");
+        await expect(changeManualPacket(a.ticket,staff,"take_over",fresh.revision)).rejects.toMatchObject({status:409});
+      });
+    } finally {vi.stubEnv("AI_APPLY_MANUAL_PACKETS",previous);}
+  });
+
+  it("manual packet allows one manager to claim an unassigned ticket and survives a fresh connection",async()=>{
+    const {readManualPacket,changeManualPacket}=await import("@/server/services/aiApplyManualPacket");
+    const previous=process.env.AI_APPLY_MANUAL_PACKETS;
+    const other=randomUUID();
+    vi.stubEnv("AI_APPLY_MANUAL_PACKETS","true");
+    const clients=[new Client({connectionString:url}),new Client({connectionString:url})];
+    try {
+      await withGuardedRoutes(async({add})=>{
+        const a=await add("https://www.linkedin.com/jobs/view/942211/");
+        await db.client!.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Other staff','manager',true)",[other]);
+        const viewers=[actor,other].map(id=>({id,manager:true}));
+        const packet=await readManualPacket(a.ticket,viewers[0]);
+        for(const c of clients) {await c.connect();await c.query("SET search_path="+schema+",public");}
+        const outcomes=await Promise.allSettled(viewers.map((staff,i)=>connectionContext.run(clients[i],()=>
+          changeManualPacket(a.ticket,staff,"take_over",packet.revision))));
+        expect(outcomes.filter(x=>x.status==="fulfilled")).toHaveLength(1);
+        const loser=viewers[outcomes.findIndex(x=>x.status==="rejected")];
+        const next=await readManualPacket(a.ticket,loser);
+        expect(next).toMatchObject({state:"manual",canChange:false});
+        await expect(changeManualPacket(a.ticket,loser,"release",next.revision)).rejects.toMatchObject({status:409});
+        const fresh=new Client({connectionString:url});
+        await fresh.connect();
+        try {
+          await fresh.query("SET search_path="+schema+",public");
+          await expect(connectionContext.run(fresh,()=>routeAiApplyTicket(a.ticket,actor,randomUUID(),a.pc)))
+            .rejects.toMatchObject({status:409});
+        } finally {await fresh.end();}
+      });
+    } finally {
+      await Promise.all(clients.map(c=>c.end()));
+      vi.stubEnv("AI_APPLY_MANUAL_PACKETS",previous);
+    }
   });
 
   it.each(["applied","review expired","uncertain"])("blocks cross-source repeat after %s without reusing a second candidate",async state=>{
