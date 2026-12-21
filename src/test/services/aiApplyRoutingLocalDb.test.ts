@@ -3640,6 +3640,41 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
   });
 
+  it("AP14 keeps the uncertain route hold when the earlier identity migration is replayed alone", async()=>{
+    await withVisualLease("934591","recover",async({ticket,requestId,post,request})=>{
+      const client=db.client!;
+      const input=visualInput(28501);
+      const {reservation}=await post("reserve",input);
+      await post("authorize",{...input,reservation,action:"reopen"});
+      const status=async()=>(await client.query("SELECT ai_apply_route_issue($1,$2) AS issue",[ticket,requestId])).rows[0].issue;
+      expect(await status()).toBe("staff_handoff_changed");
+      const prior = process.env.AI_APPLY_VISUAL_RECOVERY_V1;
+      try {
+        vi.stubEnv("AI_APPLY_VISUAL_RECOVERY_V1","false");
+        await client.query(await readFile("sql/neon_fixes/204_ai_apply_route_identity.sql","utf8"));
+        expect(await status()).toBe("staff_handoff_changed");
+        await expect(withQueueLease(request,requestId,async()=>true,"facts")).rejects.toMatchObject({status:409});
+        await expect(post("authorize",{...input,reservation,action:"reopen"})).rejects.toMatchObject({status:409});
+        expect(await post("outcome",{reservation,...resultInput,outcome:"uncertain"})).toEqual({recorded:true});
+        expect(await status()).toBe("staff_handoff_changed");
+      } finally {
+        vi.stubEnv("AI_APPLY_VISUAL_RECOVERY_V1",prior);
+        await client.query(await readFile("sql/neon_fixes/211_ai_apply_visual_rounds.sql","utf8"));
+      }
+    });
+  });
+
+  it("visual rounds reject altered reservation details and a final action",async()=>{
+    await withVisualLease("934593","recover",async({post})=>{
+      const input=visualInput(28503);
+      const {reservation}=await post("reserve",input);
+      const action={...input,reservation,action:"reopen"};
+      for(const delta of [{target:"b".repeat(64)},{generation:4},{action:"submit"},{issue:"content_delayed"}])
+        await expect(post("authorize",{...action,...delta})).rejects.toBeTruthy();
+      expect(await post("outcome",{reservation,...resultInput,outcome:"paused"})).toEqual({recorded:true});
+    });
+  });
+
   it("visual rounds serialize reservations, reject replays and quarantine an interrupted authorized change",async()=>{
     await withVisualLease("933300","recover",async({post,request,requestId})=>{
       await expect(post("reserve",{...visualInput(1),image:"personal"})).rejects.toMatchObject({status:400});
@@ -3650,8 +3685,6 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       expect(reserved).toMatchObject({round:1});
       expect(reserved).toMatchObject((race[winner] as PromiseFulfilledResult<Record<string,unknown>>).value);
       const action={...body,reservation:reserved.reservation,action:"reopen"};
-      for(const delta of [{target:"b".repeat(64)},{generation:4},{action:"submit"},{issue:"content_delayed"}])
-        await expect(post("authorize",{...action,...delta})).rejects.toBeTruthy();
       const grantRace=await visualRace(()=>post("authorize",action));
       if (grantRace.every(v=>v.status==="rejected")) throw (grantRace[0] as PromiseRejectedResult).reason;
       expect(grantRace.filter(v=>v.status==="fulfilled")).toHaveLength(1);

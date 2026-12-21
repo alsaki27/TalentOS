@@ -61,7 +61,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ai_apply_one_opening_per_candidate
   ON browser_worker_queue_jobs(candidate_id,portal_opening_key)
   WHERE portal_opening_key IS NOT NULL AND status IN ('queued','leased','parked','prepared','submission_unknown','submitted');
 
-CREATE OR REPLACE FUNCTION ai_apply_route_issue(p_application uuid,p_request uuid DEFAULT NULL)
+CREATE OR REPLACE FUNCTION ai_apply_route_identity_issue(p_application uuid,p_request uuid DEFAULT NULL)
 RETURNS text LANGUAGE plpgsql STABLE AS $$
 DECLARE g ai_apply_portal_grants%ROWTYPE;
 DECLARE identity_issue CONSTANT text := 'application_route_identity_review';
@@ -121,4 +121,17 @@ BEGIN
   RETURN NULL;
 END;
 $$;
+
+-- Keep the public entry point installed by 211 when this earlier migration
+-- is replayed independently. It wraps the identity check with a durable hold.
+DO $install$
+BEGIN
+  IF to_regprocedure('ai_visual_uncertain(uuid)') IS NULL THEN
+    CREATE OR REPLACE FUNCTION ai_apply_route_issue(p_application uuid,p_request uuid DEFAULT NULL)
+    RETURNS text LANGUAGE sql STABLE AS $identity$
+      SELECT ai_apply_route_identity_issue(p_application,p_request)
+    $identity$;
+  END IF;
+END;
+$install$;
 COMMIT;
