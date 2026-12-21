@@ -3785,6 +3785,32 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
   });
 
+  it("visual authorization holds the grant, profile, playbook and capture until the transaction ends",async()=>{
+    const {visualScopeSql,visualBindingSql,visualLiveSql,visualLocksSql}=
+      await import("@/server/services/visualRecoveryService");
+    await withVisualLease("934599","recover",async({grant,requestId})=>{
+      const client=db.client!;
+      const second=new Client({connectionString:url});
+      await second.connect();
+      try {
+        await second.query(`SET search_path=`+schema);
+        await client.query("BEGIN");
+        try {
+          const locked=await client.query(`SELECT g.id AS access,b.profile_id,b.id AS book,b.capture_id
+            ${visualScopeSql} JOIN ai_apply_visual_grants v ${visualBindingSql}
+            WHERE q.id=$1 AND v.id=$2 AND ${visualLiveSql} ${visualLocksSql}`,[requestId,grant]);
+          expect(locked.rowCount).toBe(1);
+          const row=locked.rows[0];
+          for (const [table,id] of [["ai_apply_portal_grants",row.access],["portal_profiles",row.profile_id],
+            ["portal_playbook_versions",row.book],["portal_step_fingerprint_captures",row.capture_id]]) {
+            await expect(second.query("SELECT id FROM "+table+" WHERE id=$1 FOR UPDATE NOWAIT",[id]))
+              .rejects.toMatchObject({code:"55P03"});
+          }
+        } finally {await client.query("ROLLBACK");}
+      } finally {await second.end();}
+    });
+  });
+
   it("visual rounds reject altered reservation details and a final action",async()=>{
     await withVisualLease("934593","recover",async({post})=>{
       const input=visualInput(28503);

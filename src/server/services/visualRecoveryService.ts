@@ -32,30 +32,44 @@ export type VisualGrant={
 
 // Shared by claim and every subsequent read. The ordinary bound lease checks
 // still run separately. Never consult a newer policy for an existing attempt.
+// Bound the planner's join search to the selected grant and approved
+// playbook. OFFSET 0 keeps each correlated check separate. FOR SHARE on
+// both subqueries locks every underlying row during a round.
+export const visualLocksSql="FOR SHARE OF w,p,g,b,r,v";
 export const visualScopeSql=`
   FROM browser_worker_queue_jobs q
   JOIN browser_worker_queue_workers w ON w.id=q.worker_id AND w.revoked_at IS NULL
     AND w.application_route_support AND w.portal_playbook_support AND w.max_ai_apply_concurrent_jobs=1
     AND q.candidate_id=ANY(w.advertised_candidate_ids)
-  JOIN ai_apply_portal_grants g ON g.id=q.portal_access_id AND g.application_id=q.application_id
-    AND g.job_id=q.job_id AND g.candidate_id=q.candidate_id AND g.route_id=q.application_route_id
-    AND g.route_version=q.application_route_version AND g.destination=q.job_url AND g.source_authorized
-    AND g.revoked_at IS NULL AND g.candidate_authorized AND 'capture'=ANY(g.operations)
-    AND g.adapter=q.browser_policy->>'portal' AND g.expires_at>clock_timestamp()
+  JOIN LATERAL (
+    SELECT g.id,g.adapter,g.expires_at,g.destination,g.route_id,g.job_id,g.route_version
+    FROM ai_apply_portal_grants g
+    WHERE g.id=q.portal_access_id AND g.application_id=q.application_id
+      AND g.job_id=q.job_id AND g.candidate_id=q.candidate_id AND g.route_id=q.application_route_id
+      AND g.route_version=q.application_route_version AND g.destination=q.job_url AND g.source_authorized
+      AND g.revoked_at IS NULL AND g.candidate_authorized AND 'capture'=ANY(g.operations)
+      AND g.adapter=q.browser_policy->>'portal' AND g.expires_at>clock_timestamp()
+    OFFSET 0
+  ) g ON true
   JOIN ai_apply_visual_policies p ON p.access_id=g.id AND p.worker_id=w.id AND p.playbook_id=q.portal_playbook_id
     AND p.revoked_at IS NULL AND p.approved_at<=clock_timestamp() AND p.expires_at>clock_timestamp()
     AND p.model_revision='synthetic-v1'
     AND ((g.adapter='workday' AND p.handler='workday_menu_v1') OR
          (g.adapter='greenhouse' AND p.handler='greenhouse_school_v1'))
-  JOIN portal_profiles t ON t.id=q.portal_profile_id AND t.profile_key=q.portal_profile_key
-    AND t.active_playbook_version=q.portal_playbook_version AND t.status='approved'
-    AND t.origin='https://'||split_part(g.destination,'/',3)
-  JOIN portal_playbook_versions b ON b.id=p.playbook_id AND b.status='approved' AND b.profile_id=t.id
-    AND b.version=q.portal_playbook_version AND (g.adapter||'_apply_v1')=ANY(b.behaviors)
-    AND b.approved_by<>b.created_by
-  JOIN portal_step_fingerprint_captures c ON c.id=b.capture_id AND c.origin=t.origin
-    AND c.route_prefix=t.route_prefix AND c.status='approved' AND c.source='synthetic_sandbox'
-    AND c.reviewed_by<>c.submitted_by AND c.step_form_fingerprints=b.step_form_fingerprints
+  JOIN LATERAL (
+    SELECT b.id,b.capture_id,b.profile_id,b.version,b.step_form_fingerprints
+    FROM portal_profiles t
+    JOIN portal_playbook_versions b ON b.id=p.playbook_id AND b.status='approved' AND b.profile_id=t.id
+      AND b.version=q.portal_playbook_version AND (g.adapter||'_apply_v1')=ANY(b.behaviors)
+      AND b.approved_by<>b.created_by
+    JOIN portal_step_fingerprint_captures c ON c.id=b.capture_id AND c.origin=t.origin
+      AND c.route_prefix=t.route_prefix AND c.status='approved' AND c.source='synthetic_sandbox'
+      AND c.reviewed_by<>c.submitted_by AND c.step_form_fingerprints=b.step_form_fingerprints
+    WHERE t.id=q.portal_profile_id AND t.profile_key=q.portal_profile_key
+      AND t.active_playbook_version=q.portal_playbook_version AND t.status='approved'
+      AND t.origin='https://'||split_part(g.destination,'/',3)
+    OFFSET 0
+  ) b ON true
   JOIN job_application_routes r ON r.id=g.route_id AND r.job_id=q.job_id AND r.route_version=g.route_version
     AND r.destination_status='verified' AND r.destination_url=g.destination AND r.posting_key=q.application_route_posting_key
     AND r.route_kind IN ('direct_site','external')`;

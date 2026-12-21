@@ -1,7 +1,7 @@
 import { queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError, leaseHash, workerHash, browserQueueBoundSql, browserQueueSnapshotSql } from "./browserWorkerQueueService";
 import { aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
-import { currentVisualGrant, visualScopeSql, visualBindingSql, visualLiveSql } from "./visualRecoveryService";
+import { currentVisualGrant, visualScopeSql, visualBindingSql, visualLiveSql, visualLocksSql } from "./visualRecoveryService";
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const matches=(v:unknown,r:RegExp)=>typeof v==="string" && r.test(v);
@@ -67,7 +67,7 @@ function active() {
       AND ${aiApplyQueueEnrollmentSql("q")}
       AND EXISTS(SELECT FROM applications a ${browserQueueSnapshotSql.sourceJoins}
         WHERE a.id=q.application_id AND ${browserQueueBoundSql()})
-    FOR SHARE OF w,p,g,t,b,c,r,v
+    ${visualLocksSql}
   )`;
 }
 
