@@ -17,6 +17,7 @@ import { aiApplyStaffHandoff, canTakeOverAiWorkerBlock, type AiApplyStaffHandoff
 import { safeActivityUrl } from "@/lib/candidateActivity";
 import { QueueLink, replaceQueueUrl } from "./QueueLink";
 import { RecordedProof, SubmissionProofForm } from "./SubmissionProof";
+import { HumanProofPanel } from "./HumanProofPanel";
 import { EmployerAccountReview } from "./EmployerAccountReview";
 import styles from "./queue.module.css";
 
@@ -391,6 +392,12 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
           <Link className={styles.textLink} href={ticketHref}>View ticket</Link>}</p>}
       {current && activity.status === "submission_unknown" && !activity.nativeLinkedInAttempt && <p role="status">Check the employer’s record before another attempt. Automatic retry is on hold.</p>}
     </section>
+    {current && staffActionsAllowed && !applied && linkedJobId && !activity.attemptId &&
+      ["review_ready","expired","proof_pending"].includes(handoffStage(activity)??"") &&
+      <HumanProofPanel key={[applicationId,candidateId,linkedJobId,activity.requestId,activity.attempt,handoffStage(activity)].join("/")}
+        applicationId={applicationId} candidateId={candidateId} jobId={linkedJobId} run={activity.requestId}
+        attempt={activity.attempt} stage={handoffStage(activity)??""} disabled={refreshing}
+        onRecorded={message=>{if(onHandoffChange)onHandoffChange(message);else onReconciled?.();}}/>}
     {verifyProof && activity.requestId && activity.attemptId && activity.submissionStartedAt && <section className={styles.nextAction} aria-label="Worker submission evidence">
       <fieldset className={styles.actionFields} disabled={refreshing}>
         <button type="button" className={styles.control} aria-expanded={checkingProof} onClick={() => setCheckingProof(open => !open)}>Verify submission evidence</button>

@@ -3,6 +3,11 @@ import { sql } from "@/server/db/neon";
 import { manualPacketsEnabled } from "./aiApplyManualPacket";
 import { BrowserWorkerQueueError } from "./browserWorkerQueueService";
 
+// Role variants can narrow a base login. Check the same manager assignment
+// rule used for the application team while holding the active staff row.
+export const receiptManager=`(staff.role IN ('admin','manager') AND
+  candidate_application_team_eligible('manager',staff.role::text,staff.role_variant))`;
+
 export function humanProofEnabled(){
   return manualPacketsEnabled() && process.env.AI_APPLY_HANDOFF_VIEW_V1==="true" &&
     process.env.AI_APPLY_HUMAN_PROOF_V1==="true";
@@ -37,7 +42,7 @@ export async function reportHumanSubmission(ticket:string,actor:string,body:unkn
         AND q.queue_lane='ai_apply' AND q.status='prepared' AND q.completed_at IS NOT NULL
         AND q.browser_policy->>'kind'='ats_preparation'
         AND q.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'::jsonb
-        AND (a.assigned_to_user_id=$2 OR (a.assigned_to_user_id IS NULL AND staff.role IN ('admin','manager')))
+        AND (a.assigned_to_user_id=$2 OR (a.assigned_to_user_id IS NULL AND ${receiptManager}))
         AND q.id=(SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1)
         AND a.applied_at IS NULL AND a.ae_applied_at IS NULL AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
         AND NOT EXISTS(SELECT FROM browser_worker_submission_attempts WHERE application_id=$1)

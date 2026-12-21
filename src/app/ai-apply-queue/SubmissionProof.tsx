@@ -19,7 +19,7 @@ async function ticketProofs(applicationId: string, signal?: AbortSignal): Promis
   return response.json();
 }
 
-export function RecordedProof({ applicationId, proofId }: { applicationId: string; proofId: string }) {
+export function RecordedProof({ applicationId, proofId, forReview=false }: { applicationId: string; proofId: string; forReview?:boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
@@ -33,7 +33,7 @@ export function RecordedProof({ applicationId, proofId }: { applicationId: strin
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load the proof."); }
     finally { setChecking(false); }
   }
-  return <>{url ? <a href={url} className={styles.textLink} target="_blank" rel="noopener noreferrer">Open verified attachment</a> :
+  return <>{url ? <a href={url} className={styles.textLink} target="_blank" rel="noopener noreferrer">{forReview?"Open attachment for review":"Open verified attachment"}</a> :
     <button type="button" className={styles.control} disabled={checking} onClick={() => void find()}>View ticket proof</button>}
     {error && <p role="alert">{error}</p>}</>;
 }

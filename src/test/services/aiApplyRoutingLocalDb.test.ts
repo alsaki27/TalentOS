@@ -3092,6 +3092,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         await expect(verify(patch)).rejects.toMatchObject({status:409});
       await expect(verify({},actor)).rejects.toMatchObject({status:409});
       await expect(verify({},other)).rejects.toMatchObject({status:409});
+      await client.query("UPDATE profiles SET role='manager',role_variant='application_engineer_grunter' WHERE user_id=$1",[other]);
+      await expect(verify({},other)).rejects.toMatchObject({status:409});
       vi.stubEnv("AI_APPLY_PORTAL_ACCESS_V1","false");
       await expect(verify()).rejects.toMatchObject({status:409});
       vi.stubEnv("AI_APPLY_PORTAL_ACCESS_V1","true");
@@ -3250,6 +3252,9 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       await expect(regrant()).rejects.toThrow(/stopped/i);
       const clear={action:"clear",id:stop.id};
       await expect(manage(actor,clear)).rejects.toMatchObject({status:403});
+      await db.client!.query("UPDATE profiles SET role_variant='co_manager' WHERE user_id=$1",[admin]);
+      await expect(manage(admin,clear)).rejects.toMatchObject({status:403});
+      await db.client!.query("UPDATE profiles SET role_variant=NULL WHERE user_id=$1",[admin]);
       await manage(admin,clear);
       await expect(manage(admin,clear)).rejects.toMatchObject({status:409});
       await regrant();

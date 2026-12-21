@@ -64,7 +64,8 @@ export async function manageVisual(actor:string,body:unknown){
     db.query("SELECT pg_advisory_xact_lock(211,1)",[]),
     db.query(`WITH staff AS MATERIALIZED (
       SELECT user_id FROM profiles WHERE user_id=$1 AND is_active AND
-        ${action==="clear"?"role='admin'":"role IN ('manager','admin')"} FOR SHARE
+        ${action==="clear"?"role='admin' AND role_variant IS NULL":
+          "role IN ('manager','admin') AND candidate_application_team_eligible('manager',role::text,role_variant)"} FOR SHARE
     ), ${change}
     SELECT EXISTS(SELECT FROM staff) AS permitted,(SELECT id FROM changed) AS id,
       ${action==="stop"?"(SELECT count(*)::int FROM revoked)":"0"} AS revoked`,params)

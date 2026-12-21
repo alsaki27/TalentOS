@@ -1,7 +1,7 @@
 import { isApplicationFactUuid } from "@/lib/candidateApplicationFacts";
 import { queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError } from "./browserWorkerQueueService";
-import { humanProofEnabled } from "./aiApplyHumanProof";
+import { humanProofEnabled,receiptManager } from "./aiApplyHumanProof";
 import { portalAccessEnabled } from "./portalPermission";
 
 export type EvidenceView={
@@ -24,7 +24,7 @@ function evidence(locked:boolean){
     SELECT q.id,q.attempt,q.application_id,q.candidate_id,q.job_id,q.portal_access_id,q.job_url,
       q.application_route_id,q.application_route_version,q.application_route_posting_key,
       p.id AS packet,p.review_proof_id,p.proof_stamp,p.created_at,p.revision,p.owner_id,p.opening_key,
-      (staff.role IN ('admin','manager') AND staff.user_id<>p.owner_id) AS independent
+      (${receiptManager} AND staff.user_id<>p.owner_id) AS independent
     FROM applications a JOIN browser_worker_queue_jobs q ON q.application_id=a.id
       AND q.candidate_id=a.candidate_id AND q.job_id=a.job_id
     JOIN profiles staff ON staff.user_id=$2 AND staff.is_active AND staff.role IN ('admin','manager','application_engineer')
@@ -36,8 +36,8 @@ function evidence(locked:boolean){
       AND q.browser_policy->>'kind'='ats_preparation'
       AND q.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'::jsonb
       AND NOT EXISTS(SELECT FROM browser_worker_submission_attempts WHERE application_id=a.id)
-      AND ((p.id IS NULL AND (a.assigned_to_user_id=$2 OR (a.assigned_to_user_id IS NULL AND staff.role IN ('admin','manager'))))
-        OR (p.state='proof_pending' AND p.owner_id=a.assigned_to_user_id AND (p.owner_id=$2 OR staff.role IN ('admin','manager'))
+      AND ((p.id IS NULL AND (a.assigned_to_user_id=$2 OR (a.assigned_to_user_id IS NULL AND ${receiptManager})))
+        OR (p.state='proof_pending' AND p.owner_id=a.assigned_to_user_id AND (p.owner_id=$2 OR ${receiptManager})
           AND p.candidate_id=a.candidate_id AND p.job_id=a.job_id AND p.destination=q.job_url
           AND p.review_request_id=q.id AND p.review_attempt=q.attempt))
       ${locked?"FOR SHARE OF q,staff":""}
