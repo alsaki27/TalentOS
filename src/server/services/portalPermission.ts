@@ -1,0 +1,79 @@
+import { queryOne } from "@/server/db/neon";
+import { evaluatePortalAccess, type PortalOperation } from "./portalAccessPolicy";
+import { jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
+import { isAiApplyPaused } from "./automationControls";
+
+// No configuration means the existing contract. A malformed setting cannot enable it.
+export function requirePortalAccess() {
+  const value = process.env.AI_APPLY_PORTAL_ACCESS_V1;
+  return value !== undefined && value !== "false";
+}
+export function portalAccessEnabled() {
+  return process.env.AI_APPLY_PORTAL_ACCESS_V1 === "true" && jobApplicationRoutesEnabled();
+}
+
+type Approval = {
+  id:string; application_id:string; candidate_id:string; job_id:string; route_id:string;
+  route_version:number|string; destination:string; adapter:string; version:number; tenant:string;
+  employer:string; requisition:string; region:string; evidence:string; approved_by:string;
+  operations:string[]; expires_at:string|Date; candidate_authorized:boolean;
+  source_authorized:boolean; account_consent:boolean;
+};
+
+type Pin = {
+  portal_access_id?:string|null; candidate_id:string; job_id:string; job_url:string;
+  application_route_id?:string|null; application_route_version?:number|string|null;
+  browser_policy?: unknown;
+};
+
+const active = `g.revoked_at IS NULL AND g.approved_at<=now() AND g.expires_at>clock_timestamp()
+    AND g.source_authorized AND g.candidate_authorized
+    AND EXISTS (SELECT FROM profiles reviewer WHERE reviewer.user_id=g.approved_by AND reviewer.is_active)`;
+
+// No approval author, internal evidence reference, actor or credential travels to the worker.
+export async function portalPermission(applicationId:string, operation:PortalOperation, pin?:Pin) {
+  if (!portalAccessEnabled() || await isAiApplyPaused()) return null;
+  const g = await queryOne<Approval>(`SELECT g.* FROM ai_apply_portal_grants g
+    JOIN applications a ON a.id=g.application_id AND a.candidate_id=g.candidate_id AND a.job_id=g.job_id
+    JOIN job_application_routes r ON r.id=g.route_id AND r.job_id=g.job_id AND r.route_version=g.route_version
+      AND r.destination_status='verified' AND r.route_kind IN ('external','direct_site') AND r.destination_url=g.destination
+    WHERE g.application_id=$1 AND ${active}`,[applicationId]);
+  if (!g) return null;
+  if (pin) {
+    const policy = pin.browser_policy as {kind?:unknown; portal?:unknown} | undefined;
+    if (pin.portal_access_id!==g.id || pin.candidate_id!==g.candidate_id || pin.job_id!==g.job_id ||
+        pin.application_route_id!==g.route_id || String(pin.application_route_version)!==String(g.route_version) ||
+        pin.job_url!==g.destination || policy?.kind!=="ats_preparation" || policy.portal!==g.adapter) return null;
+  }
+  const scope = { region:g.region, routeVersion:Number(g.route_version), tenant:g.tenant, employer:g.employer,
+    requisition:g.requisition, url:g.destination };
+  const context = {
+    enabled:true, paused:false, compatible:true, sensitive:false, authorizedSource:g.source_authorized,
+    approvedRoute:true, candidateAuthority:g.candidate_authorized, accountConsent:g.account_consent,
+    behavior:"write", policyVersion:g.version, ...scope,
+    grant:{ status:"approved", version:g.version, purpose:"preparation", evidence:g.evidence, reviewer:g.approved_by,
+      expiresAt:new Date(g.expires_at).getTime(), operations:g.operations, ...scope },
+  };
+  if (evaluatePortalAccess(context,operation).decision!=="allow") return null;
+  return { id:g.id, context:{ ...context, grant:{ ...context.grant, evidence:"verified", reviewer:"staff" } } };
+}
+
+// All aliases are fixed by the caller. Check again in the same statement as pin or lease.
+export function permissionSourceSql(parameter: string, url: string) {
+  return `EXISTS (SELECT FROM ai_apply_portal_grants g WHERE g.id=${parameter}::uuid
+    AND g.application_id=a.id AND g.candidate_id=a.candidate_id AND g.job_id=a.job_id
+    AND g.route_id=application_route.id AND g.route_version=application_route.route_version
+    AND g.destination=${url} AND g.adapter=site.policy->>'portal' AND site.policy->>'kind'='ats_preparation'
+    AND ${active} FOR SHARE OF g)`;
+}
+
+export function permissionClaimSql(supports:boolean) {
+  const unpinned = "(to_jsonb(q)->>'portal_access_id' IS NULL)";
+  if (!supports) return unpinned;
+  if (!portalAccessEnabled()) return "FALSE";
+  return `(q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND EXISTS (
+    SELECT FROM ai_apply_portal_grants g WHERE g.id=q.portal_access_id AND ${active}
+    AND g.application_id=q.application_id AND g.candidate_id=q.candidate_id AND g.job_id=q.job_id
+    AND g.route_id=q.application_route_id AND g.route_version=q.application_route_version
+    AND g.destination=q.job_url AND g.adapter=q.browser_policy->>'portal' AND 'claim'=ANY(g.operations) FOR SHARE OF g))`;
+}

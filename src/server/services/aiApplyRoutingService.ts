@@ -1,3 +1,4 @@
+import { requirePortalAccess, portalPermission, permissionSourceSql } from "./portalPermission";
 import { labCapacity, labProfileEnabled } from "./labControlSql";
 import { aiLeaseCapacitySql } from "./browserWorkerQueueService";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "../storage/approvedResumePdfStorage";
@@ -204,7 +205,7 @@ export async function resetAllAiApplyActivities(actor: string, cursor: string | 
 
 // Keep the diagnostic path outside all routing mutations, locks and PDF recovery.
 // A preview has no idempotency key or pending handoff actor to consume.
-async function buildRoutingDecision(applicationId: string, request: {actor: string; key: string} | null,
+async function buildRoutingDecision(applicationId: string, request: {actor: string; key: string; accessId?: string} | null,
   workerId: string | null = null, pendingOnly = true, requireLinkedInSubmission = false, recovery?: AiApplyRecovery,
   reset?: ResetRouteContext, eventActorType: "ae" | "system" = "system", atsOrigins?: readonly string[], manualSelection = false) {
   const routesEnabled = jobApplicationRoutesEnabled();
@@ -312,6 +313,7 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
     : pendingOnly && employerEnabled
       ? "AND (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' OR w.last_seen_at>now()-interval '5 minutes')"
       : "";
+  const permission = request?.accessId ? "$" + params.push(request.accessId) : "";
   const decision = (forRecovery = false) => `WITH candidate_workers AS MATERIALIZED (
       SELECT w.id FROM applications a JOIN browser_worker_queue_workers w ON
         w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","a.candidate_id")}
@@ -331,12 +333,12 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
     ), source AS MATERIALIZED (
       SELECT a.id, a.candidate_id, a.job_id, ${url} AS url, ${snapshot.dialogHeading} AS heading,
         ${employerEnabled ? "site.policy," : ""}
-        ${snapshot.jobVersionForUrl(url)} AS job_version, ${snapshot.resumeVersion} AS revision, x.id AS export_id,
+        ${snapshot.jobVersionForUrl(url)} AS job_version, ${snapshot.resumeVersion} AS revision, x.id AS export_id,${permission ? permission + "::uuid AS portal_access_id," : ""}
         v.id AS version_id, x.content_sha256, x.file_size_bytes
         ${routesEnabled ? `,application_route.id AS application_route_id,application_route.route_version AS application_route_version,
           ${url} AS application_route_destination_url,application_route.posting_key AS application_route_posting_key` : ""}
       FROM applications a ${snapshot.sourceJoins} ${routeJoin}
-      ${siteJoin} WHERE a.id=$1 AND ${ticketEnrollment} AND ${snapshot.ready} AND ${url} IS NOT NULL
+      ${siteJoin} WHERE a.id=$1 AND ${ticketEnrollment} AND ${snapshot.ready} AND ${url} IS NOT NULL${permission ? (employerEnabled && routesEnabled ? " AND " + permissionSourceSql(permission,url) : " AND FALSE") : ""}
         ${routesEnabled ? "AND application_route.destination_status='verified' AND application_route.route_kind IN ('board_native','direct_site','external')" : ""}
     ), decision AS MATERIALIZED (
       SELECT a.id, CASE${atsScope ? `
@@ -416,7 +418,7 @@ function nextOwner(reason: string | null) {
   if (["pilot_not_enrolled","automation_paused"].includes(reason)) return "Automation manager";
   if (["candidate_profile_not_registered","multiple_candidate_workers","application_route_worker_unavailable",
       "employer_worker_unavailable","linkedin_submit_worker_unavailable","worker_offline"].includes(reason)) return "Lab operator";
-  if (["application_route_unresolved","application_route_platform_not_qualified","unsupported_platform",
+  if (["application_route_unresolved","application_route_platform_not_qualified","unsupported_platform","portal_permission_required",
       "linkedin_browser_submission_unavailable"].includes(reason)) return "Portal review team";
   return "AE";
 }
@@ -467,8 +469,9 @@ export async function explainPreparation(applicationId: string) {
   LEFT JOIN browser_worker_queue_handoffs h ON h.application_id=a.id ${routeJoin} ${siteJoin}`, params);
   if (!row) throw new BrowserWorkerQueueError(404, "Application not found");
   const { reason: gate, hold, previous, source, destination, availability, ...checks } = row;
+  const denied = requirePortalAccess() && !await portalPermission(applicationId,"request");
   const reason = gate === "submission_already_reserved" ? gate : hold ??
-    (gate === "existing_worker_request" ? gate : paused ? "automation_paused" : gate) ??
+    (gate === "existing_worker_request" ? gate : paused ? "automation_paused" : gate) ?? (denied ? "portal_permission_required" : null) ??
     (previous ? "existing_worker_request" : !checks.reviewer ? "reviewer_unavailable" :
       !checks.policy ? "unsupported_platform" : !checks.pdf ? "approved_pdf_unavailable" : availability);
   return { reason, owner: nextOwner(reason), source: postingHost(source), destination: postingHost(destination),
@@ -500,15 +503,17 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   await refreshAutomationSnapshot();
   // Pause stops new routing; nothing is written so resuming picks the ticket up as before.
   if (await isAiApplyPaused()) return { status: "routing_blocked", requestId: null, reason: "automation_paused" };
+  const access = requirePortalAccess() ? await portalPermission(applicationId,"request") : null;
+  if (requirePortalAccess() && !access) return { status:"routing_blocked", requestId:null, reason:"portal_permission_required" };
   const connection = sql();
   const { decision, params, recordTicketEvents, isAutomaticRecovery, employerEnabled, employerSites, grantProfile,
     routesEnabled, poolReset, bulkReset, resetSelection, restoredParameter } =
-    await buildRoutingDecision(applicationId, { actor, key }, workerId, pendingOnly, requireLinkedInSubmission,
+    await buildRoutingDecision(applicationId, { actor, key, accessId:access?.id }, workerId, pendingOnly, requireLinkedInSubmission,
       recovery, reset, eventActorType, atsOrigins, manualSelection);
   // Use the same eligibility decision before and after rendering. Background
   // polling, batch resets and submission lanes must never initiate a repair.
   let recoveryError: string | undefined;
-  if (employerEnabled && !pendingOnly && !bulkReset && !reset?.dispatching && !requireLinkedInSubmission &&
+  if (!access && employerEnabled && !pendingOnly && !bulkReset && !reset?.dispatching && !requireLinkedInSubmission &&
       eventActorType === "ae" && !atsOrigins && (!recovery || recovery.reason === "approved_pdf_unavailable")) {
     const recovered = await recoverMissingApprovedPdf({ decision: decision(true), params, ...(options.reprint === true && { reprint: true }) }).catch(() => {
       console.warn("[AI Apply] Could not recover the approved PDF.");
@@ -534,9 +539,9 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     )${routedEvent.sql}` : "";
   const statement = `${decision()}, enqueued AS (
       INSERT INTO browser_worker_queue_jobs(application_id,candidate_id,job_id,worker_id,requested_by,idempotency_key,queue_lane,
-        job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length${employerEnabled ? ",browser_policy" : ""}${grantProfile ? ",profile_version" : ""}${routesEnabled ? ",application_route_id,application_route_version,application_route_destination_url,application_route_posting_key" : ""})
+        job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length${access ? ",portal_access_id" : ""}${employerEnabled ? ",browser_policy" : ""}${grantProfile ? ",profile_version" : ""}${routesEnabled ? ",application_route_id,application_route_version,application_route_destination_url,application_route_posting_key" : ""})
       SELECT s.id,s.candidate_id,s.job_id,w.id,$2,$3,'ai_apply',s.url,s.heading,s.job_version,s.revision,s.export_id,s.version_id,
-        s.content_sha256,s.file_size_bytes${employerEnabled ? ",s.policy" : ""}${grantProfile ? ` ,${grantProfile}` : ""}${routesEnabled ? ",s.application_route_id,s.application_route_version,s.application_route_destination_url,s.application_route_posting_key" : ""} FROM source s CROSS JOIN candidate_workers w JOIN decision d ON d.reason IS NULL
+        s.content_sha256,s.file_size_bytes${access ? ",s.portal_access_id" : ""}${employerEnabled ? ",s.policy" : ""}${grantProfile ? ` ,${grantProfile}` : ""}${routesEnabled ? ",s.application_route_id,s.application_route_version,s.application_route_destination_url,s.application_route_posting_key" : ""} FROM source s CROSS JOIN candidate_workers w JOIN decision d ON d.reason IS NULL
       WHERE ${poolReset ? 'FALSE' : 'TRUE'}
       ON CONFLICT DO NOTHING RETURNING id
     ), outcome AS (

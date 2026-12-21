@@ -1,3 +1,5 @@
+import { portalPermission, permissionClaimSql } from "./portalPermission";
+import type { PortalOperation } from "./portalAccessPolicy";
 import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { materializeWorkerCredentialVersion } from "./browserWorkerCredentialVersions";
 import { pruneEmployerCredentialHistorySql } from "./employerCredentialHistory";
@@ -122,6 +124,7 @@ interface QueueJob {
 }
 
 interface JobClaim extends QueueJob {
+  portal_access_id?:string|null;
   lease_expires_at: string;
   job_url: string;
   expected_dialog_heading: string;
@@ -415,7 +418,7 @@ export function leaseHash(request: Request) {
 }
 
 function registeredProfiles(input: unknown) {
-  const { profiles } = queueObject(input, ["profiles", "maxConcurrentJobs", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
+  const { profiles } = queueObject(input, ["portalAccessSupport", "profiles", "maxConcurrentJobs", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
   if (!Array.isArray(profiles) || profiles.length === 0 || profiles.length > 100) {
     throw new BrowserWorkerQueueError(400, "Supply between 1 and 100 registered candidate profiles");
   }
@@ -575,6 +578,11 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   const atsOnly = isAtsPreparationOnly(input);
   const supportsPortalPlaybooks = portalPlaybookSupport(input);
   const supportsApplicationRoutes = jobApplicationRoutesEnabled() && applicationRouteSupport(input);
+  const access = (input as { portalAccessSupport?:unknown }).portalAccessSupport;
+  if (access !== undefined && (access !== 1 || !atsOnly || !supportsApplicationRoutes)) {
+    throw new BrowserWorkerQueueError(400,"Portal access requires canonical preparation-only support");
+  }
+  const accessGate = permissionClaimSql(access === 1);
   const sites = configuredBrowserRoutePolicies();
   const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
   const submitEnabled = configuredEmployerPolicies().length > 0 || linkedInBrowserEnabled();
@@ -607,23 +615,23 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          COALESCE((to_jsonb(browser_worker_queue_workers)->>'application_route_support')::boolean,false) AS application_route_support
        FROM browser_worker_queue_workers
        WHERE credential_hash = $1 AND revoked_at IS NULL
-     ), profiles AS (
+     ), reported_profiles AS (
        SELECT * FROM jsonb_to_recordset($2::jsonb) AS p("candidateId" uuid, "profileVersion" text, busy boolean)
      )${aiQueue ? `, advertised AS (
        UPDATE browser_worker_queue_workers w
        SET ${submitEnabled ? "browser_submission_origins=$10::text[]," : ""}
          ${atsEnabled ? "ats_preparation_origins=$12::text[]," : ""}
          ${jobApplicationRoutesEnabled() ? `application_route_support=${routeSupportParam}::boolean,` : ""}
-         advertised_candidate_ids = ARRAY(SELECT "candidateId" FROM profiles ORDER BY "candidateId"), last_seen_at=now()
+         advertised_candidate_ids = ARRAY(SELECT "candidateId" FROM reported_profiles ORDER BY "candidateId"), last_seen_at=now()
        FROM worker WHERE w.id = worker.id AND (w.advertised_candidate_ids IS DISTINCT FROM
-         ARRAY(SELECT "candidateId" FROM profiles ORDER BY "candidateId") ${submitEnabled ? 'OR w.browser_submission_origins IS DISTINCT FROM $10::text[]' : ''}
+         ARRAY(SELECT "candidateId" FROM reported_profiles ORDER BY "candidateId") ${submitEnabled ? 'OR w.browser_submission_origins IS DISTINCT FROM $10::text[]' : ''}
          ${atsEnabled ? 'OR w.ats_preparation_origins IS DISTINCT FROM $12::text[]' : ''}
          ${jobApplicationRoutesEnabled() ? `OR w.application_route_support IS DISTINCT FROM ${routeSupportParam}::boolean` : ""}
          OR w.last_seen_at IS NULL OR w.last_seen_at<now()-interval '1 minute')
      )` : ""}, eligible AS MATERIALIZED (
        SELECT q.id, p."profileVersion", c.name AS candidate_name, j.title AS job_title
        FROM browser_worker_queue_jobs q JOIN worker w ON w.id = q.worker_id
-       JOIN profiles p ON p."candidateId" = q.candidate_id ${BOUND_JOINS}
+       JOIN reported_profiles p ON p."candidateId" = q.candidate_id ${BOUND_JOINS}
        WHERE q.status IN ('queued','leased') AND (q.profile_version IS NULL OR q.profile_version = p."profileVersion") AND ${browserQueueBoundSql()}
          AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiPaused ? "q.status = 'leased'" : aiApplyQueueEnrollmentSql("q")})
          ${atsOnly ? `AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($12::text[])` : ""}
@@ -634,7 +642,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
        SELECT q.id,e."profileVersion",p."profileVersion" AS reported_version,
          ${checkAnswers ? "q.queue_lane='ai_apply' AND q.status='queued' AND e.id IS NOT NULL AND answered.id IS NULL AND NOT q.parked_resume_pending AS ordinary," : ""}
          q.parked_resume_pending AS resumed_from_park FROM browser_worker_queue_jobs q
-       JOIN worker w ON w.id = q.worker_id JOIN jobs j ON j.id=q.job_id LEFT JOIN profiles p ON p."candidateId" = q.candidate_id
+       JOIN worker w ON w.id = q.worker_id JOIN jobs j ON j.id=q.job_id LEFT JOIN reported_profiles p ON p."candidateId" = q.candidate_id
        LEFT JOIN eligible e ON e.id = q.id
        ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs answered
          ON answered.id=CASE WHEN q.idempotency_key ~ '^ai:resume:[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
@@ -656,7 +664,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
               AND q.browser_policy->>'origin'=ANY($10::text[]))` : ""})
             ${aiQueue ? "AND (q.pickup_after IS NULL OR q.pickup_after<=now())" : ""} ${aiQueue ? `AND NOT ${pcCompletingAiSubmissionSql}` : ""}))
          ${atsOnly ? `AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($12::text[])` : ""}
-         ${routeClaimGate}
+         ${routeClaimGate} AND ${accessGate}
        ORDER BY (q.status = 'leased') DESC,
          (e.id IS NOT NULL) DESC,
          ${aiQueue ? "answered.completed_at ASC NULLS LAST," : ""}
@@ -665,7 +673,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
      ), deferred AS MATERIALIZED (
        ${checkAnswers ? `SELECT 1 FROM candidate c WHERE c.ordinary AND EXISTS (
           SELECT FROM browser_worker_queue_jobs q JOIN worker w ON w.id=q.worker_id
-          JOIN profiles p ON p."candidateId"=q.candidate_id
+          JOIN reported_profiles p ON p."candidateId"=q.candidate_id
           WHERE p.busy IS NOT TRUE AND (q.queue_lane IS DISTINCT FROM 'ai_apply' OR ${labProfileEnabled("w","q.candidate_id")}) AND (${possibleAnsweredStopSql()})
             ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($12::text[])" : ""}
        )` : "SELECT 1 WHERE false"}
@@ -730,6 +738,10 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   if (!result?.authorized) throw new BrowserWorkerQueueError(401, "Worker credential is invalid or revoked");
   const job = result.job;
   if (!job) return null;
+  const permission = job.portal_access_id ? await portalPermission(job.application_id,"claim",job) : null;
+  if ((job.portal_access_id || access === 1) && (!permission || access !== 1)) {
+    throw new BrowserWorkerQueueError(409,"Portal permission changed before pickup");
+  }
   let portalProfile: { profileId:string; profileKey:string; playbookId:string; playbookVersion:number; origin:string;
     routePrefix:string; behaviors:string[]; stepFingerprints:string[]; accountPolicy:"human_only"|"bot_account_v1" } | undefined;
   if (portalPlaybooksEnabled() && job.queue_lane === "ai_apply" && job.browser_policy && "kind" in job.browser_policy && job.browser_policy.kind === "ats_preparation") {
@@ -799,6 +811,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
     ? route : undefined;
   return {
     ...navigator,
+    ...(permission && {portalAccess:permission.context}),
     ...(employerHandoff && { employerHandoff }),
     ...(employerAccountRoute && { employerAccountRoute }),
     ...(formUrl && { preparationFormUrl: formUrl }),
@@ -826,7 +839,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   };
 }
 
-async function getQueueLease(requestId: string, credential: string, lease: string, checkAccountWorker = false) {
+async function getQueueLease(requestId: string, credential: string, lease: string, checkAccountWorker = false, operation?: PortalOperation) {
   await assertPortalPlaybookSchemaReady();
   // A follow-up read may hit a different Worker instance from the claim.
   // Both enrollment SQL and the pinned ATS policy read controls synchronously.
@@ -842,6 +855,10 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
     [requestId, credential, lease],
   );
   if (!job) throw new BrowserWorkerQueueError(409, "Lease expired or the pinned application is no longer ready");
+  const required = checkAccountWorker ? "account" : operation;
+  if (job.portal_access_id && (!required || !await portalPermission(job.application_id,required,job))) {
+    throw new BrowserWorkerQueueError(409,"Portal permission unavailable for this operation");
+  }
   const routePinFields = [job.application_route_id, job.application_route_version, job.application_route_destination_url,
     job.application_route_posting_key];
   if (routePinFields.some(value => value != null) && routePinFields.some(value => value == null)) {
@@ -872,13 +889,13 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
   return job;
 }
 
-export async function withQueueLease<T>(request: Request, value: unknown, read: (job: JobClaim) => Promise<T>) {
+export async function withQueueLease<T>(request: Request, value: unknown, read: (job: JobClaim) => Promise<T>, operation?: PortalOperation) {
   const requestId = queueUuid(value, "request ID");
   const worker = workerHash(request);
   const lease = leaseHash(request);
-  const job = await getQueueLease(requestId, worker, lease);
+  const job = await getQueueLease(requestId, worker, lease, false, operation);
   const data = await read(job);
-  await getQueueLease(requestId, worker, lease);
+  await getQueueLease(requestId, worker, lease, false, operation);
   return data;
 }
 
@@ -1231,7 +1248,7 @@ export function getBrowserQueueArtifact(request: Request, value: unknown) {
     if (buffer.byteLength !== job.byte_length || Buffer.from(buffer.subarray(0, 5)).toString("ascii") !== "%PDF-" ||
         sha(buffer) !== job.content_sha256) throw new BrowserWorkerQueueError(409, "Pinned résumé bytes changed");
     return buffer;
-  });
+  }, "resume");
 }
 
 // Candidate facts are intentionally candidate-wide. Only an explicit approval
@@ -1314,7 +1331,7 @@ export function getPreparationAnswers(job: JobClaim, resumeLinkedInCandidate?: s
 
 export function getBrowserQueueFacts(request: Request, value: unknown) {
   return withQueueLease(request, value, async job => {
-    const accountEmail = job.queue_lane === "ai_apply" ? await approvedLoginEmail(job.candidate_id) : null;
+    const accountEmail = job.queue_lane === "ai_apply" && !job.portal_access_id ? await approvedLoginEmail(job.candidate_id) : null;
     const withAccountEmail = (facts: object) =>
       accountEmail ? { ...facts, accountEmail } : facts;
     const config = job.queue_lane === "ai_apply" ? submissionProvider() : null;
@@ -1341,7 +1358,7 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
       throw new BrowserWorkerQueueError(409, "Candidate answers changed while preparing the ticket");
     }
     return withAccountEmail({ ...facts, submission: { factsDigest: snapshot.digest, provider: config.provider, endpoint: config.endpoint } });
-  });
+  }, "facts");
 }
 
 export function validateBrowserQueueResult(input: unknown): QueueResult {
