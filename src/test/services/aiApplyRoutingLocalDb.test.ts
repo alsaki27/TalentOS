@@ -2726,6 +2726,37 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally { vi.stubEnv("AI_APPLY_QUESTION_PREFLIGHT_V1",saved); }
   });
 
+  const sharedPrompt="Preferred shift";
+  async function stopForShift(f:{ticket:string;pc:string},choices=["Day","Night"]) {
+    const queued=await routeAiApplyTicket(f.ticket,actor,"shift:"+f.ticket,f.pc);
+    expect(queued.status).toBe("queued");
+    const result={status:"needs_human",reason:"missing_required_answers",missingQuestions:[sharedPrompt],
+      missingQuestionChoices:[{question:sharedPrompt,choices}]};
+    await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,completed_at=clock_timestamp(),
+      result=$2::jsonb,result_hash=repeat('e',64) WHERE id=$1`,[queued.requestId,JSON.stringify(result)]);
+    return queued.requestId!;
+  }
+
+  it("binds held answer reads to the approved employer route even when the source is a board",async()=>{
+    const prev=process.env.AI_APPLY_QUESTION_GROUPS_V1;
+    try {
+      await withGuardedRoutes(async({add})=>{
+        const f=await add("https://www.linkedin.com/jobs/view/922201/");
+        const runId=await stopForShift(f);
+        vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1","true");
+        const { getAiTicketQuestionsForApplications }=await import("@/server/services/aiApplyTicketAnswers");
+        expect(await getAiTicketQuestions(f.ticket)).toMatchObject({candidateId:f.owner,runId,questions:[sharedPrompt]});
+        expect((await getAiTicketQuestionsForApplications([f.ticket],undefined,{questionsOnly:true})).get(f.ticket))
+          .toMatchObject({candidateId:f.owner,runId,questions:[sharedPrompt]});
+        expect((await getAiTicketQuestions(f.ticket,randomUUID())).questions).toEqual([]);
+        await db.client!.query("UPDATE job_application_routes SET route_version=route_version+1 WHERE id=$1",[f.route]);
+        expect((await getAiTicketQuestions(f.ticket)).questions).toEqual([]);
+        await expect(approveAiTicketAnswer(f.ticket,actor,{question:sharedPrompt,runId,valueType:"option",answer:"Day"}))
+          .rejects.toMatchObject({status:409});
+      });
+    } finally { vi.stubEnv("AI_APPLY_QUESTION_GROUPS_V1",prev); }
+  });
+
   it("serializes one verified requisition across three sources and PCs without merging candidates",async()=>{
     await withGuardedRoutes(async({add,destination})=>{
       const sources=["https://www.linkedin.com/jobs/view/921101/","https://www.indeed.com/viewjob?jk=0000000000921102",

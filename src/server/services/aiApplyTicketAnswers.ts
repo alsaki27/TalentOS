@@ -6,8 +6,7 @@ import { isGlobalApplicationAnswerQuestion, STAFF_REVIEW_PREFIX, type ReusableTi
 import { staffAnswerDefaults } from "./staffAnswerDefaults";
 import { parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
-import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
-import { noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
+import { answerRunUrlSql, noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError } from "./browserWorkerQueueService";
@@ -31,7 +30,7 @@ export type AiTicketQuestionsResult = {
 
 // Choose the latest attempt before testing its status. An old block must not grant
 // write access after a different PC takes the ticket or the posting changes.
-const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,
+const currentBlock = () => `SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,
   q.result->'missingQuestionChoices' AS choice_reports, q.result->>'reason' AS reason,
   CASE WHEN q.result->>'reason'='missing_required_answers' THEN q.completed_at END AS screening_reported_at
   FROM applications a JOIN jobs j ON j.id = a.job_id
@@ -40,7 +39,7 @@ const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.r
   WHERE a.id = $1 AND q.queue_lane = 'ai_apply' AND q.status = 'needs_human'
     AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
     AND ${noLaterStaffResetSql("q")}
-    AND q.candidate_id = a.candidate_id AND q.job_id = a.job_id AND q.job_url = ${pinnedJobUrlSql()}
+    AND q.candidate_id = a.candidate_id AND q.job_id = a.job_id AND q.job_url = ${answerRunUrlSql()}
     AND j.is_active AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
     AND COALESCE(a.application_stage,a.ae_stage) = 'ready_for_application'`;
 
@@ -49,7 +48,7 @@ async function ticketQuestions(applicationId: string, assignedTo?: string) {
     candidate_id: string; job_id: string; id: string; completed_at: string | Date;
     questions: string[]; choice_reports: unknown; screening_reported_at: string | Date | null;
     reason: "missing_required_answers" | "missing_verified_contact";
-  }>(assignedTo ? `${currentBlock} AND a.assigned_to_user_id=$2::uuid` : currentBlock,
+  }>(assignedTo ? `${currentBlock()} AND a.assigned_to_user_id=$2::uuid` : currentBlock(),
     assignedTo ? [applicationId, assignedTo] : [applicationId]);
   if (!run || !Array.isArray(run.questions)) return null;
   const [profile, facts] = await Promise.all([loadApplicationFactProfile(run.candidate_id), listCandidateApplicationFacts(run.candidate_id)]);
@@ -107,7 +106,7 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
   const ids = [...new Set(applicationIds.filter(id => typeof id === "string" && id.trim()))];
   if (!ids.length) return new Map<string, AiTicketQuestionsResult>();
   // Recheck ownership here in case a ticket moved between the desk list and the question read.
-  const batchCurrentBlock = currentBlock.replace("WHERE a.id = $1",
+  const batchCurrentBlock = currentBlock().replace("WHERE a.id = $1",
     "WHERE a.id = ANY($1::uuid[])" + (assignedTo ? " AND a.assigned_to_user_id = $2::uuid" : ""));
   const runs = await query<{
     application_id: string; candidate_id: string; job_id: string; id: string; completed_at: string | Date;
@@ -269,7 +268,7 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
   const previous = active[0];
   // Recheck the AE under the application row lock. A reassignment between opening
   // the form and saving must not write a fact or consume an agent suggestion.
-  const saveBlock = requireAssignment ? `${currentBlock} AND a.assigned_to_user_id=$13::uuid` : currentBlock;
+  const saveBlock = requireAssignment ? `${currentBlock()} AND a.assigned_to_user_id=$13::uuid` : currentBlock();
   // A draft may be open in an AE's browser when the cited approval changes.
   // Revalidate the server-side sources in the same statement as the write.
   const currentDraft = draftId ? (await import("./aiApplyAgents/aiApplySuggestionDesk")).currentAnswerDraft : "";

@@ -1,6 +1,33 @@
 import { aiApplyStateJoins, aiHandoffEventId, aiRunReasonSql } from "@/server/repositories/aiApplyQueueProjection";
 import { pinnedJobUrlSql } from './browserWorkerEmployerPolicy';
+import { genericPreparationEnabled, glassdoorEvidenceSql, portalAccessEnabled } from "./portalPermission";
+import { applicationRoutePinCurrentSql } from "./jobApplicationRouteProjection";
 import { aiApplyEnrollmentSql } from './aiApplyEnrollment';
+
+export function scopedQuestionsEnabled() {
+  return process.env.AI_APPLY_QUESTION_GROUPS_V1==="true" && portalAccessEnabled();
+}
+
+// A board may be the source even though the worker observed the question
+// at a verified employer. Never resolve an old grant against a new route.
+export function answerRunUrlSql(q: "q" | "w" = "q") {
+  const original=pinnedJobUrlSql(q);
+  if (!scopedQuestionsEnabled()) return original;
+  return `(CASE WHEN ${q}.portal_access_id IS NULL THEN ${original}
+    WHEN ${q}.queue_lane='ai_apply' AND ${q}.status='needs_human'
+      AND ${q}.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
+      AND ${q}.browser_policy->>'kind'='ats_preparation' AND ${applicationRoutePinCurrentSql(q,"j")}
+      AND EXISTS (SELECT FROM ai_apply_portal_grants g JOIN profiles reviewer ON reviewer.user_id=g.approved_by AND reviewer.is_active
+        WHERE g.id=${q}.portal_access_id AND g.candidate_id=${q}.candidate_id AND g.application_id=${q}.application_id
+          AND g.job_id=${q}.job_id AND g.destination=${q}.job_url AND g.route_id=${q}.application_route_id
+          AND g.route_version=${q}.application_route_version AND g.adapter=${q}.browser_policy->>'portal'
+          AND ${genericPreparationEnabled() ? "(g.adapter<>'generic' OR ai_apply_generic_permitted(g.id))" : "g.adapter<>'generic'"}
+          AND EXISTS (SELECT FROM job_application_routes r WHERE r.id=g.route_id AND ${glassdoorEvidenceSql("r")})
+          AND g.source_authorized AND g.candidate_authorized AND 'facts'=ANY(g.operations)
+          AND g.revoked_at IS NULL AND g.approved_at<=now() AND g.expires_at>clock_timestamp()
+          AND ai_apply_route_issue(g.application_id,${q}.id) IS NULL)
+    THEN ${q}.job_url END)`;
+}
 
 // Cheap prefilter only. The recovery service checks every reported answer and
 // revalidates the evidence before creating a request for the original PC.
@@ -22,7 +49,7 @@ export const currentAiBlockSql = () => `SELECT a.id AS application_id,a.candidat
   WHERE ai_state.status IN ('needs_human','failed','routing_blocked') AND ai_attempt.request_id IS NULL
     AND ${aiApplyEnrollmentSql('a')} AND (ai_issue.application_id IS NOT NULL OR EXISTS (
       SELECT FROM browser_worker_queue_jobs q JOIN jobs j ON j.id=a.job_id
-      WHERE q.id=ai_job.id AND q.candidate_id=a.candidate_id AND q.job_id=a.job_id AND q.job_url=${pinnedJobUrlSql()}))
+      WHERE q.id=ai_job.id AND q.candidate_id=a.candidate_id AND q.job_id=a.job_id AND q.job_url=${answerRunUrlSql()}))
     AND a.applied_at IS NULL AND a.ae_applied_at IS NULL AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'`;
 
 // Fact revisions have mutable approval and revocation fields. Cover those fields, the

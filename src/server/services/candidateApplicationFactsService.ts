@@ -17,8 +17,7 @@ import { isGlobalApplicationAnswerQuestion, STAFF_REVIEW_PREFIX } from "@/lib/gl
 import { clearancePair, clearanceConsistency } from "@/lib/clearancePair";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
-import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
-import { noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
+import { answerRunUrlSql, noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { submissionAnswer } from "@/lib/submissionAnswer";
 import type { ExistingAnswerPrompt, SubmissionResolution } from "@/lib/submissionRecords";
@@ -349,7 +348,7 @@ export async function listMissingApplicationQuestions(
         JOIN applications a ON a.id = w.application_id AND a.candidate_id = w.candidate_id AND a.job_id = w.job_id
         JOIN jobs j ON j.id = w.job_id
         WHERE w.candidate_id = $1 AND a.applied_at IS NULL AND j.is_active
-          AND ${pinnedJobUrlSql("w")} = w.job_url AND w.completed_at IS NOT NULL
+          AND ${answerRunUrlSql("w")} = w.job_url AND w.completed_at IS NOT NULL
           ${followStaffResets ? `AND ${noLaterStaffResetSql("w")}` : ""}
           AND ((w.status = 'needs_human' AND w.result->>'reason' IN ('missing_required_answers', 'missing_verified_contact'))
             OR (w.status = 'prepared' AND w.result->>'reason' = 'final_review_ready'))

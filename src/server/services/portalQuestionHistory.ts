@@ -1,7 +1,6 @@
 import { query, sql } from "@/server/db/neon";
 import { candidateTeamEligibleSql } from "./candidateApplicationTeam";
-import { noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
-import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
+import { answerRunUrlSql, noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
 import { parseReportedQuestionChoices, exactReportedOption } from "@/lib/applicationQuestionChoices";
 import {
   applicationQuestionKey, applicationQuestionAliases, APPLICATION_PROFILE_NOTES_SECTION,
@@ -31,13 +30,13 @@ const access = `($2::boolean OR EXISTS (
   ))`;
 
 // Active ticket questions continue to use the run-bound approval path.
-const live = `(h.source='queue_missing' AND EXISTS (
+const live = () => `(h.source='queue_missing' AND EXISTS (
     SELECT 1 FROM browser_worker_queue_jobs q
     JOIN applications a ON a.id=q.application_id AND a.job_id=q.job_id AND a.candidate_id=q.candidate_id
     JOIN jobs j ON j.id=q.job_id
     WHERE q.id=h.request_id AND q.application_id=h.application_id AND q.candidate_id=h.candidate_id
       AND q.queue_lane='ai_apply' AND q.status='needs_human' AND j.is_active
-      AND q.job_url=${pinnedJobUrlSql()} AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+      AND q.job_url=${answerRunUrlSql()} AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
       AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application'
       AND ${noLaterStaffResetSql("q")}
       AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs n WHERE n.application_id=q.application_id
@@ -49,7 +48,7 @@ async function observations(viewer: Viewer, candidateId?: string) {
     return await query<Observation>(
       `SELECT h.id,h.candidate_id AS "candidateId",c.name AS "candidateName",h.question,h.job_id AS "jobId",
           h.job_title AS "jobTitle",h.detected_at AS "detectedAt",h.choice_report AS "choiceReport",
-          h.is_answered AS "isAnswered",${live} AS live
+          h.is_answered AS "isAnswered",${live()} AS live
         FROM candidate_portal_questions h JOIN candidates c ON c.id=h.candidate_id
         WHERE ($3::uuid IS NULL OR h.candidate_id=$3) AND ${access}
         ORDER BY h.detected_at DESC,h.id DESC`,
@@ -161,7 +160,7 @@ export async function approvePreviousPortalQuestion(viewer: Viewer, input: unkno
          source_ref,created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
       SELECT h.candidate_id,NULL,'Screening',h.question,$6,$7,'known',$8::jsonb,'document',$9,$1,'approved',$1,now()
       FROM candidate_portal_questions h
-      WHERE h.candidate_id=$3 AND h.id=$4 AND h.question=$5 AND ${access} AND NOT ${live}
+      WHERE h.candidate_id=$3 AND h.id=$4 AND h.question=$5 AND ${access} AND NOT ${live()}
         AND NOT EXISTS (SELECT FROM candidate_portal_questions later WHERE later.candidate_id=h.candidate_id
           AND lower(later.question)=lower(h.question) AND (later.detected_at,later.id)>(h.detected_at,h.id))
         AND (SELECT count(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$3)<500
