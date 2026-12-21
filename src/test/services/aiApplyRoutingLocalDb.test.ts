@@ -3768,6 +3768,71 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
   });
 
+  it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT)("AP16 compares 70 origins without adding a single route or changing a claim",async()=>{
+    const {compareRegistryPage}=await import("@/server/services/portalRegistryComparison");
+    const {compareWorkerRegistry}=createRequire(join(process.env.AI_APPLY_WORKER_TEST_ROOT!,"package.json"))("./dist/applications/registry-comparison");
+    const client=db.client!,prior=process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED;
+    const proposal={registryPreparationSupport:1,atsPreparationOnly:true,operations:["prepare"],families:["workday"]};
+    const tickets:string[]=[],origins:string[]=[],profiles:string[]=[],books:string[]=[];
+    const pins=new Map<string,unknown>();
+    const compare=(scope:{jobUrl:string})=>{
+      const previous=pins.get(scope.jobUrl)??scope;
+      pins.set(scope.jobUrl,scope);
+      return compareWorkerRegistry(proposal,previous,scope).match;
+    };
+    const count=async()=>(await client.query("SELECT count(*) AS n FROM browser_worker_queue_jobs")).rows[0].n;
+    const before=await count();
+    try {
+      vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","true");
+      await withGuardedRoutes(async({add})=>{
+        const author=randomUUID();
+        await client.query("INSERT INTO profiles(user_id,role,is_active) VALUES($1,'admin',true)",[author]);
+        for(let i=0;i<70;i++){
+          const origin="https://acme.wd"+(130+i)+".myworkdayjobs.com",req="JR"+(991010+i);
+          const item=await add("https://www.linkedin.com/jobs/view/"+(993810+i)+"/",randomUUID(),
+            origin+"/en-US/acme/job/Seattle/Engineer_"+req,req);
+          const profile=randomUUID(),book=randomUUID(),cap=randomUUID();
+          tickets.push(item.ticket);origins.push(origin);profiles.push(profile);books.push(book);
+          await client.query(`INSERT INTO portal_profiles(id,profile_key,origin,route_prefix,status)
+            VALUES($1,$2,$3,'/en-US/acme','pending')`,[profile,'compare_'+i,origin]);
+          await client.query(`INSERT INTO portal_step_fingerprint_captures(id,capture_key,source,origin,route_prefix,
+            worker_version,step_form_fingerprints,status,submitted_by,reviewed_by,reviewed_at)
+            VALUES($1,$2,'synthetic_sandbox',$3,'/en-US/acme','test',$4,'approved',$5,$6,now())`,
+            [cap,"compare-"+profile,origin,["b".repeat(64)],author,actor]);
+          await client.query(`INSERT INTO portal_playbook_versions(id,profile_id,version,status,behaviors,step_form_fingerprints,
+            capture_id,change_summary,created_by,approved_by,approved_at)
+            VALUES($1,$2,1,'approved',ARRAY['workday_apply_v1'],$3,$4,'compare',$5,$6,now())`,
+            [book,profile,["b".repeat(64)],cap,author,actor]);
+          await client.query("UPDATE portal_profiles SET status='approved',active_playbook_version=1 WHERE id=$1",[profile]);
+        }
+        vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",JSON.stringify(origins.slice(0,64).map(origin=>({portal:"workday",origin}))));
+        const page=(after=0,version:number|undefined=1)=>compareRegistryPage({tickets,after,size:23,workerVersion:version,
+          ceiling:["workday"],compare});
+        const parts=[await page(0),await page(23),await page(46),await page(69)];
+        expect(parts.map(p=>p.next)).toEqual([23,46,69,null]);
+        const rows=parts.flatMap(p=>p.results);
+        expect(rows.filter(r=>r.result==="aligned")).toHaveLength(64);
+        expect(rows.filter(r=>r.result==="outside_static")).toHaveLength(6);
+        expect(rows.every(r=>!r.dispatch)).toBe(true);
+        expect(pins.size).toBe(70);
+        expect(JSON.stringify(rows)).not.toContain("https:");
+        expect((await page(0,0)).results.every(r=>r.result==="legacy")).toBe(true);
+        await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[tickets[0]]);
+        await client.query("UPDATE portal_playbook_versions SET status='retired' WHERE id=$1",[books[1]]);
+        await client.query("UPDATE portal_profiles SET route_prefix='/en-US/ac' WHERE id=$1",[profiles[2]]);
+        const staleKey=origins[3]+"/en-US/acme/job/Seattle/Engineer_JR991013";
+        pins.set(staleKey,{playbookVersion:99});
+        expect((await page()).results.slice(0,4).map(r=>r.result)).toEqual(["denied","denied","denied","mismatch"]);
+        await client.query("ALTER TABLE portal_profiles RENAME TO disconnected_registry");
+        try {
+          const offline=await compareRegistryPage({tickets:[tickets[5]],after:0,size:1,workerVersion:1,ceiling:["workday"],compare});
+          expect(offline.results).toEqual([{result:"unavailable",staticMatch:true,dispatch:false}]);
+        } finally { await client.query("ALTER TABLE disconnected_registry RENAME TO portal_profiles"); }
+        expect(await count()).toBe(before);
+      });
+    } finally {vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED",prior);}
+  },120000);
+
   it("visual rounds serialize reservations, reject replays and quarantine an interrupted authorized change",async()=>{
     await withVisualLease("933300","recover",async({post,request,requestId})=>{
       await expect(post("reserve",{...visualInput(1),image:"personal"})).rejects.toMatchObject({status:400});
