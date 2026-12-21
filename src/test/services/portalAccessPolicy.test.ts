@@ -52,6 +52,22 @@ describe('operation-level portal access v1', () => {
       }
     }
   });
+  it('keeps the three board families human-only across regions including a simulated full grant',async()=>{
+    const calls=spy.fn();
+    const operations=['request','discovery','claim','navigate','redirect','frame','facts','resume','capture',
+      'prepare','upload','account','proof','submit'];
+    for(const [host,region] of [['www.linkedin.com','US'],['ca.linkedin.com','CA'],['www.indeed.co.uk','GB'],
+      ['apply.indeed.com','US'],['au.indeed.com','AU'],['glassdoor.co.in','IN'],['www.glassdoor.de','DE']]) {
+      const url='https://'+host+'/jobs/12345';
+      for(const op of operations) {
+        const ctx={...base,region,url,grant:{...evidence,operations,region,url}};
+        expect(evaluatePortalAccess(ctx,op,now)).toMatchObject({decision:'deny',reason:'human_only'});
+        await withPortalAccess(()=>ctx,op,calls,()=>now);
+      }
+    }
+    expect(calls).not.toHaveBeenCalled();
+  });
+
   it.skipIf(!process.env.AI_APPLY_WORKER_TEST_ROOT)('shares code and fixtures with the worker build', () => {
     const worker = process.env.AI_APPLY_WORKER_TEST_ROOT!;
     for (const [a,b] of [[fixturePath,'test/fixtures/portal-access-v1.json'],['src/server/services/portalAccessPolicy.ts','src/applications/portal-access-policy.ts']]) {
