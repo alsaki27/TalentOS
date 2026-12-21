@@ -41,7 +41,7 @@ export function portalDestination(raw: unknown): 'human_only' | 'unsafe_url' | '
 }
 
 // Board links are evidence only. This classifier never resolves a redirect.
-export type BoardPath = 'employer' | 'review' | 'closed' | 'linkedin_human_only' | 'indeed_human_only';
+export type BoardPath = 'employer' | 'review' | 'closed' | 'linkedin_human_only' | 'indeed_human_only' | 'glassdoor_human_only';
 export function scopedBoardPath(source: string, key: string|null, kind: string|null,
   verified: boolean, destination: string|null): BoardPath | null {
   let u: URL;
@@ -49,10 +49,26 @@ export function scopedBoardPath(source: string, key: string|null, kind: string|n
   const host = u.hostname;
   const linkedin = /(^|\.)(linkedin|licdn|lnkd)(\.|$)/i.test(host);
   const indeed = /(^|\.)(indeed|indeedapply|indeedjobs|indeedmail|indeedcdn)(\.|$)/i.test(host);
-  if (!linkedin && !indeed) return key && /^(linkedin|indeed):/.test(key) ? 'review' : null;
+  const glassdoor = /(^|\.)(glassdoor|glassdoorjobs|glassdoorcdn|gldr)(\.|$)/i.test(host);
+  if (!linkedin && !indeed && !glassdoor) return key && /^(linkedin|indeed|glassdoor):/.test(key) ? 'review' : null;
   if (kind === 'closed') return 'closed';
   if (u.protocol !== 'https:' || u.href !== source || u.username || u.password || u.port || u.hash ||
       !verified || !key) return 'review';
+  if (glassdoor) {
+    const ids=u.searchParams.getAll('jl');
+    if (!/^([a-z]{2,3}\.)?glassdoor\.(com|co\.uk|ca|co\.in|com\.au)$/.test(host) ||
+        !/^\/job-listing\/[^/]+\/?$/.test(u.pathname) || ids.length!==1 ||
+        Array.from(u.searchParams.keys()).filter(k=>k.toLowerCase()==='jl').length!==1 ||
+        !/[?&]jl=[0-9]{1,20}(?:&|$)/.test(u.search) || key!=='glassdoor:'+ids[0]) return 'review';
+    if (kind==='board_native' && !destination) return 'glassdoor_human_only';
+    if (kind!=='external' || !destination) return 'review';
+    try {
+      const target=new URL(destination);
+      if (target.protocol==='https:' && !target.username && !target.password && !target.port &&
+          !target.hash && /(^|\.)(indeed|indeedapply|indeedjobs)(\.|$)/.test(target.hostname)) return 'indeed_human_only';
+    } catch { return 'review'; }
+    return portalDestination(destination)==='employer' ? 'employer' : 'review';
+  }
   if (indeed) {
     const ids = u.searchParams.getAll('jk');
     if (!/^([a-z]{2,3}\.)?indeed\.(com|co\.uk|ca|co\.in|com\.au)$/.test(host) ||

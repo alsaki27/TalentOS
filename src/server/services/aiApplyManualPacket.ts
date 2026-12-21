@@ -1,6 +1,7 @@
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "@/server/storage/approvedResumePdfStorage";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { APPLICATION_PROFILE_NOTES_SECTION, isApplicationFactUuid, resolveApplicationFacts } from "@/lib/candidateApplicationFacts";
+import { glassdoorEvidenceSql } from "./portalPermission";
 import { portalDestination } from "./portalAccessPolicy";
 import { aiApplyManualTakeoverSql } from "@/server/repositories/aiApplyQueueProjection";
 import { queryOne, sql } from "@/server/db/neon";
@@ -37,7 +38,7 @@ const contextSql = `SELECT a.id AS ticket,a.candidate_id AS candidate,a.job_id A
     coalesce(p.state,'available') AS state,owner.display_name AS owner,v.id AS resume_version,
     coalesce(nullif(btrim(j.source_url),''),nullif(btrim(j.apply_url),'')) AS source,
     r.route_kind,CASE WHEN r.destination_status='verified' AND r.route_kind IN ('direct_site','external')
-      AND r.source_url=coalesce(nullif(btrim(j.source_url),''),nullif(btrim(j.apply_url),''))
+      AND ${glassdoorEvidenceSql("r")} AND r.source_url=coalesce(nullif(btrim(j.source_url),''),nullif(btrim(j.apply_url),''))
       AND (r.evidence_source,r.observation_method) IN (('staff_review','staff_review'),('background_verifier','verified_final_main_frame_url'))
       AND NOT EXISTS (SELECT FROM job_application_route_cases rc WHERE rc.route_id=r.id AND rc.status IN ('open','assigned'))
       AND ai_apply_route_issue(a.id) IS NULL THEN r.destination_url END AS destination,
@@ -89,6 +90,11 @@ function safePosting(raw:string|null) {
       /^\/(?:m\/)?viewjob\/?$/.test(url.pathname)) {
     const ids=url.searchParams.getAll("jk");
     if(ids.length===1 && /^[a-f0-9]{16}$/i.test(ids[0])) return url.origin+url.pathname+"?jk="+ids[0];
+  }
+  if (/^([a-z]{2,3}\.)?glassdoor\.(com|co\.uk|ca|co\.in|com\.au)$/.test(url.hostname) &&
+      /^\/job-listing\/[^/]+\/?$/.test(url.pathname)) {
+    const ids=url.searchParams.getAll("jl");
+    if(ids.length===1 && /^[0-9]{1,20}$/.test(ids[0])) return url.origin+url.pathname+"?jl="+ids[0];
   }
   return url.origin+url.pathname;
 }

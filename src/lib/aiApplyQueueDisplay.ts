@@ -206,6 +206,7 @@ const reasons: Record<string, string> = {
   posting_company_unverified: "Confirm the employer on the linked job before retrying.",
   approved_pdf_unavailable: "TalentOS could not find a usable PDF for the tailored résumé selected on this ticket.",
   approved_pdf_restored_hold: "The approved PDF is saved in SharePoint. Worker pickup is on hold until staff restart this ticket individually.",
+  glassdoor_human_only: "This Glassdoor application needs a person. Check the site handling the form before using the approved packet.",
   indeed_human_only: "Indeed Apply needs a person. Use the approved packet on the application ticket and verify the job ID.",
   linkedin_human_only: "LinkedIn Easy Apply needs a person. Open Manual assistance on the application ticket and confirm who may act.",
   portal_permission_required: "The employer posting needs an active permission for this candidate and route. Ask the portal review team.",

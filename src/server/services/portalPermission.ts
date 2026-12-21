@@ -31,6 +31,23 @@ const active = `g.revoked_at IS NULL AND g.approved_at<=now() AND g.expires_at>c
     AND g.source_authorized AND g.candidate_authorized
     AND EXISTS (SELECT FROM profiles reviewer WHERE reviewer.user_id=g.approved_by AND reviewer.is_active)`;
 
+// A Glassdoor result may be hosted by a different service. Demand the exact
+// accepted observation for the active route, never an intermediate hop or hint.
+export function glassdoorEvidenceSql(r:"r"|"application_route") {
+  return `(${r}.posting_key NOT LIKE 'glassdoor:%' OR EXISTS(
+    SELECT FROM job_application_route_observations o
+    WHERE o.id=${r}.last_observation_id AND o.job_id=${r}.job_id AND o.route_id=${r}.id
+      AND o.posting_key=${r}.posting_key AND o.route_kind=${r}.route_kind
+      AND o.candidate_destination_url IS NOT DISTINCT FROM ${r}.destination_url
+      AND o.destination_status='verified' AND o.outcome='accepted'
+      AND o.observed_at=${r}.observed_at AND o.observation_method=${r}.observation_method
+      AND o.evidence_source=${r}.evidence_source
+      AND ((o.evidence_source='background_verifier' AND o.observation_method=CASE WHEN o.route_kind='board_native'
+        THEN 'verified_native_form_on_posting' ELSE 'verified_final_main_frame_url' END)
+        OR (o.evidence_source='staff_review' AND o.observation_method='staff_review' AND o.actor_user_id IS NOT NULL))
+  ))`;
+}
+
 // No approval author, internal evidence reference, actor or credential travels to the worker.
 export async function portalPermission(applicationId:string, operation:PortalOperation, pin?:Pin) {
   if (!portalAccessEnabled() || await isAiApplyPaused()) return null;
@@ -38,7 +55,7 @@ export async function portalPermission(applicationId:string, operation:PortalOpe
     JOIN applications a ON a.id=g.application_id AND a.candidate_id=g.candidate_id AND a.job_id=g.job_id
     JOIN job_application_routes r ON r.id=g.route_id AND r.job_id=g.job_id AND r.route_version=g.route_version
       AND r.destination_status='verified' AND r.route_kind IN ('external','direct_site') AND r.destination_url=g.destination
-    WHERE g.application_id=$1 AND ${active}
+    WHERE g.application_id=$1 AND ${active} AND ${glassdoorEvidenceSql("r")}
       AND ($2::uuid IS NULL OR ai_apply_route_issue(g.application_id,$2::uuid) IS NULL)`,[applicationId,pin?.id ?? null]);
   if (!g) return null;
   const path=scopedBoardPath(g.source_url,g.posting_key,g.route_kind,true,g.destination);
@@ -68,7 +85,7 @@ export function permissionSourceSql(parameter: string, url: string) {
     AND g.application_id=a.id AND g.candidate_id=a.candidate_id AND g.job_id=a.job_id
     AND g.route_id=application_route.id AND g.route_version=application_route.route_version
     AND g.destination=${url} AND g.adapter=site.policy->>'portal' AND site.policy->>'kind'='ats_preparation'
-    AND ai_apply_route_issue(a.id) IS NULL AND ${active} FOR SHARE OF g)`;
+    AND ${glassdoorEvidenceSql("application_route")} AND ai_apply_route_issue(a.id) IS NULL AND ${active} FOR SHARE OF g)`;
 }
 
 export function permissionClaimSql(supports:boolean) {
@@ -79,6 +96,7 @@ export function permissionClaimSql(supports:boolean) {
     SELECT FROM ai_apply_portal_grants g WHERE g.id=q.portal_access_id AND ${active}
     AND g.application_id=q.application_id AND g.candidate_id=q.candidate_id AND g.job_id=q.job_id
     AND g.route_id=q.application_route_id AND g.route_version=q.application_route_version
+    AND EXISTS (SELECT FROM job_application_routes r WHERE r.id=g.route_id AND ${glassdoorEvidenceSql("r")})
     AND ai_apply_route_issue(q.application_id,q.id) IS NULL
     AND g.destination=q.job_url AND g.adapter=q.browser_policy->>'portal' AND 'claim'=ANY(g.operations) FOR SHARE OF g))`;
 }

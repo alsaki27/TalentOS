@@ -1,5 +1,6 @@
 "use client";
 
+import { portalDestination } from "@/server/services/portalAccessPolicy";
 import { ManualPacket } from "./ManualPacket";
 import { PreparationExplanation } from "./PreparationExplanation";
 import { browserQueueJobUrl, manualBrowserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
@@ -67,13 +68,15 @@ export function QueueBrowserActions({ item, aiEnabled, workers, onQueued, onReco
     !(item.ai_apply_manual_packet_enabled && activity?.reason==="manual_takeover") &&
     item.source_type !== "custom_interview" && route?.routeKind !== "closed" && (!activity || retryRoutingBlock));
   const scopedRoute = item.ai_apply_scoped_routes===true;
-  const employerHandoff = canHandoff && queueablePosting(posting) && (!scopedRoute ||
+  const humanRoute = scopedRoute && (route?.routeKind==="board_native" ||
+    (route?.routeKind==="external" && routeVerified && portalDestination(route.destinationUrl)==="human_only"));
+  const employerHandoff = !humanRoute && canHandoff && queueablePosting(posting) && (!scopedRoute ||
     (routeVerified && (route?.routeKind==="external" || route?.routeKind==="direct_site")));
   const legacyPrepare = !scopedRoute && !routeEnabled && !enrolled && !activity && ready && linkedIn &&
     ["approved", "not_required"].includes(item.review_status);
 
   return <>
-    {aiEnabled && scopedRoute && ready && reviewed && route?.routeKind==="board_native" &&
+    {aiEnabled && humanRoute && ready && reviewed &&
       <div className="queue-stage-meta">Apply on site · Human action needed</div>}
     {aiEnabled && item.ai_apply_manual_packet_enabled && ready && reviewed && route?.routeKind!=="closed" &&
       item.source_type!=="custom_interview" && <ManualPacket key={"packet-"+item.id} id={item.id} onChange={()=>onHandoffChange()}/>}

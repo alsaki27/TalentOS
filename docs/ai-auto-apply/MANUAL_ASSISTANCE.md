@@ -19,6 +19,8 @@ Use the separate scoped preparation protocol only in a reviewed pilot. New stand
 
 LinkedIn requires a matching job ID on the posting. Indeed requires one unambiguous 16-character hexadecimal job key on a supported regional posting URL. Native Easy Apply and Indeed Apply go to a person. Unknown formats remain for staff review. A closed posting gets no worker. An employer URL is eligible only after separate route verification, matching candidate and requisition approval and fresh checks. The worker must never open a source board to discover a redirect. The shared public URL helper rejects restricted board families, including regional host labels.
 
+A Glassdoor posting needs one matching listing ID and the accepted observation for this exact source, route, date and destination. An Indeed-hosted application stays with a person. A missing or contradictory step stays under review. Never follow a board redirect automatically. A separately verified employer page still needs its own permission.
+
 ## Safety and rollback
 
 Requests require the active operator session. Mutations check same origin, current revision and ticket eligibility under the application and candidate locks. The existing takeover event and durable database guard protect the ticket after restart. Queue inserts for other tickets with a matching known opening are refused while the hold is active. An unverified URL cannot establish two openings are the same. Resolve possible duplicates manually.

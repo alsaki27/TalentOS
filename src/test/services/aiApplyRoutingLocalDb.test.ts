@@ -2883,6 +2883,65 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally {vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED",previous);}
   });
 
+  it.each(["native","Indeed","missing evidence","wrong job ID","employer"])("checks Glassdoor destination evidence for %s",async route=>{
+    const {explainPreparation}=await import("@/server/services/aiApplyRoutingService");
+    const previous=process.env.JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED;
+    vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED","true");
+    const client=db.client!;
+    try {
+      await withGuardedRoutes(async({add,destination})=>{
+        const a=await add("https://www.glassdoor.co.uk/job-listing/engineer.htm?jl=339900123");
+        if(route==="native" || route==="Indeed") {
+          await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[a.ticket]);
+          await client.query(`UPDATE job_application_routes SET route_kind=$2,destination_url=$3,destination_platform_id=null,
+            observation_method=$4,route_version=route_version+1 WHERE id=$1`,
+            [a.route,route==="native"?"board_native":"external",route==="native"?null:"https://apply.indeed.com/job/12345",
+              route==="native"?"verified_native_form_on_posting":"verified_final_main_frame_url"]);
+        }
+        if(route!=="missing evidence") {
+          const observation=randomUUID();
+          await client.query(`INSERT INTO job_application_route_observations(id,job_id,route_id,posting_key,idempotency_key,
+            request_digest,route_kind,candidate_destination_url,destination_status,observation_method,evidence_source,observed_at,outcome)
+            SELECT $2,job_id,id,posting_key,'fixture:'||id,repeat('e',64),route_kind,
+              CASE WHEN $3::boolean THEN destination_url||'99' ELSE destination_url END,
+              destination_status,observation_method,evidence_source,observed_at,'accepted' FROM job_application_routes WHERE id=$1`,
+            [a.route,observation,route==="wrong job ID"]);
+          await client.query("UPDATE job_application_routes SET last_observation_id=$2 WHERE id=$1",[a.route,observation]);
+        }
+        const reason=route==="native"?"glassdoor_human_only":route==="Indeed"?"indeed_human_only":
+          route==="employer"?null:"application_route_unresolved";
+        expect((await explainPreparation(a.ticket)).reason).toBe(reason);
+        const result=await routeAiApplyTicket(a.ticket,actor,randomUUID(),a.pc);
+        expect(result).toMatchObject({reason,status:reason?"routing_blocked":"queued"});
+        const requests=await client.query("SELECT job_url FROM browser_worker_queue_jobs WHERE application_id=$1",[a.ticket]);
+        expect(requests.rows).toEqual(reason?[]:[{job_url:destination}]);
+        if(route==="employer") {
+          const workerKey="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
+          await client.query("UPDATE browser_worker_queue_workers SET credential_hash=$2 WHERE id=$1",
+            [a.pc,createHash("sha256").update(workerKey).digest("hex")]);
+          const headers={Authorization:"Bearer "+workerKey};
+          const poll=()=>claimBrowserQueueJob(new Request("http://127.0.0.1/claims",{headers}),{
+            profiles:[{candidateId:a.owner,profileRef:a.owner,profileVersion:"glassdoor-fixture"}],
+            atsPreparationOrigins:[new URL(destination).origin],atsPreparationOnly:true,applicationRouteSupport:1,portalAccessSupport:1,
+          });
+          await client.query("UPDATE job_application_routes SET last_observation_id=NULL WHERE id=$1",[a.route]);
+          expect(await poll()).toBeNull();
+          await client.query("UPDATE job_application_routes SET last_observation_id=(SELECT id FROM job_application_route_observations WHERE route_id=$1) WHERE id=$1",[a.route]);
+          const claim=await poll();
+          expect(claim).toMatchObject({jobUrl:destination,requestId:result.requestId});
+          const request=new Request("http://127.0.0.1/facts",{headers:{...headers,"x-browser-worker-lease":claim!.leaseToken}});
+          expect(await withQueueLease(request,result.requestId,async()=>"ok","facts")).toBe("ok");
+          await client.query("UPDATE job_application_routes SET last_observation_id=NULL WHERE id=$1",[a.route]);
+          const callback=vi.fn(async()=>"never");
+          await expect(withQueueLease(request,result.requestId,callback,"facts")).rejects.toMatchObject({status:409});
+          expect(callback).not.toHaveBeenCalled();
+          const {portalPermission}=await import("@/server/services/portalPermission");
+          expect(await portalPermission(a.ticket,"request")).toBeNull();
+        }
+      });
+    } finally {vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED",previous);}
+  });
+
   it.each(["applied","review expired","uncertain"])("blocks cross-source repeat after %s without reusing a second candidate",async state=>{
     await withGuardedRoutes(async({add,destination})=>{
       const client=db.client!;

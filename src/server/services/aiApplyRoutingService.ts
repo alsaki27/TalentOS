@@ -1,4 +1,4 @@
-import { portalAccessEnabled, requirePortalAccess, portalPermission, permissionSourceSql } from "./portalPermission";
+import { glassdoorEvidenceSql, portalAccessEnabled, requirePortalAccess, portalPermission, permissionSourceSql } from "./portalPermission";
 import { labCapacity, labProfileEnabled } from "./labControlSql";
 import { aiLeaseCapacitySql } from "./browserWorkerQueueService";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "../storage/approvedResumePdfStorage";
@@ -71,7 +71,7 @@ async function scopedBoardStop(applicationId:string, manual=false, record=false)
   const row = await queryOne<{source:string; key:string|null; kind:string|null; verified:boolean; destination:string|null;
     status:string|null}>(`SELECT src.url AS source,job_application_posting_key(src.url) AS key,r.route_kind AS kind,
       r.destination_url AS destination,r.destination_status AS status,
-      (r.source_url=src.url AND r.destination_status='verified' AND
+      (r.source_url=src.url AND r.destination_status='verified' AND ${glassdoorEvidenceSql("r")} AND
         ((r.evidence_source='staff_review' AND r.observation_method='staff_review') OR
          (r.evidence_source='background_verifier' AND r.observation_method=CASE WHEN r.route_kind='board_native'
             THEN 'verified_native_form_on_posting' ELSE 'verified_final_main_frame_url' END))

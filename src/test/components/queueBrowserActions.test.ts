@@ -46,6 +46,16 @@ describe("Application Queue browser action", () => {
     expect(html).not.toMatch(/Send to AI Auto Apply|Prepare LinkedIn/);
   });
 
+  it("keeps an Indeed form hosted for a Glassdoor listing off the guarded worker path",()=>{
+    const destination="https://apply.indeed.com/job/12345";
+    const html=render({ai_apply_scoped_routes:true,ai_apply_manual_packet_enabled:true,
+      jobs:{title:"Engineer",is_active:true,source_url:"https://www.glassdoor.ca/job-listing/engineer.htm?jl=123456789",
+        application_routes_enabled:true,application_route:{routeKind:"external",destinationStatus:"verified",
+          postingKey:"glassdoor:123456789",destinationUrl:destination,effectiveApplicationUrl:destination,routeNeedsReview:false}}});
+    expect(html).toContain("Human action needed");
+    expect(html).not.toContain("Send to AI Auto Apply");
+  });
+
   it("renders the blocker, responsible team and supporting checks without a dispatch action", () => {
     const html = renderToStaticMarkup(createElement(PreparationChecks,{data:{
       reason:"approved_pdf_unavailable",owner:"AE",source:"www.linkedin.com",destination:"example.org",
