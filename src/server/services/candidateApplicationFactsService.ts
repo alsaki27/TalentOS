@@ -4,6 +4,7 @@ import {
   APPLICATION_PROFILE_NOTES_SECTION,
   applicationQuestionAliases,
   applicationQuestionKey,
+  isApplicationFactUuid,
   normalizeApplicationQuestion,
   formatApplicationFactValue,
   profileMatchesApplicationFact,
@@ -24,7 +25,7 @@ import { submissionAnswer } from "@/lib/submissionAnswer";
 import type { ExistingAnswerPrompt, SubmissionResolution } from "@/lib/submissionRecords";
 import { dismissalColumnsReady } from "./submissionSchema";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
-import { portableQuestionLabel, priorAnswerRequestsSql, priorPersonalAnswerApplies, verifiedContactRecordings } from "./reportedAnswerReuse";
+import { portableQuestionLabel, priorAnswerRequestsSql, priorPersonalAnswerApplies, verifiedContactRecordings, verifiedImportedProfilePhone } from "./reportedAnswerReuse";
 
 const maxFacts = 500;
 const columns = `id, candidate_id AS "candidateId", job_id AS "jobId", revision, section, question,
@@ -255,6 +256,26 @@ export async function getApprovedApplicationAnswers(
     ...globalAnswers.map(answer => answer.question),
   ])];
   const resolved = resolveApplicationFacts(facts, candidateId, jobId, profile, questions);
+  const phone = APPLICATION_FACT_PROFILE_FIELDS.phone;
+  const phoneProof = resolved.evidence[phone];
+  if (purpose === "leased_ats_preparation" && phoneProof?.sourceRef.startsWith("document:")) {
+    const row = facts.find(f => f.candidateId === candidateId && f.id === phoneProof.factId && f.revision === phoneProof.revision);
+    if (row && verifiedImportedProfilePhone(row, profile, resolved.answers[phone])) {
+      // A duplicate staff approval can sort after the import. A later failure
+      // on this posting must not become a new trusted source via that import.
+      const prior = facts.flatMap(f => {
+        if (f.candidateId !== candidateId || f.reviewState !== "approved" || f.sourceKind !== "document" ||
+            !f.sourceRef.startsWith("staff-entry:") || applicationQuestionKey(f.question) !== "phone number") return [];
+        const request = f.sourceRef.match(/:worker-request:([^:]+)$/)?.[1];
+        return request ? [request] : [];
+      });
+      const rejected = prior.some(id => !isApplicationFactUuid(id)) || (prior.length > 0 && (await query(`SELECT 1 FROM browser_worker_queue_jobs q
+        WHERE q.candidate_id=$1 AND q.job_id=$2 AND q.queue_lane='ai_apply' AND q.status='needs_human'
+          AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
+          AND q.id=ANY($3::uuid[]) LIMIT 1`, [candidateId, jobId, prior])).length > 0);
+      if (!rejected) resolved.evidence[phone] = { ...phoneProof, profilePhoneVerified: true };
+    }
+  }
   // listCandidateApplicationFacts returns the latest revision per id. It
   // also reads legacy job-scoped rows, so never infer scope from a missing
   // sameJob marker. Only a current, independently approved personal answer

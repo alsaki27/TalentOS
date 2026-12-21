@@ -48,6 +48,8 @@ export type ApplicationFactEvidence = {
   sameJob?: true;
   /** Exact approved U.S. any-employer declaration with a current NULL job scope. */
   candidateWide?: true;
+  /** Leased ATS contact only. A reviewed document phone agrees with the current profile. */
+  profilePhoneVerified?: true;
 };
 
 export interface ApprovedApplicationAnswers {

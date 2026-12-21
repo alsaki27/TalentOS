@@ -17,6 +17,55 @@ const approvedName = {
 };
 
 describe("candidate-wide application facts retrieval", () => {
+  it("reuses an approved Word-imported phone only with independent current profile agreement", async () => {
+    const phone: CandidateApplicationFact = {
+      ...approvedName, question: "Phone number", jobId: null, revision: 7,
+      value: "2195550123", valueKind: "text", disposition: "known", reviewState: "approved",
+      sourceKind: "document", sourceRef: "Candidates Details (1).docx, Word paragraph 340",
+    };
+    const profile = { phone: "+1 (219) 555-0123" };
+    const seen = new Map([[applicationQuestionKey("Phone"), Date.parse("2026-12-02T10:00:00Z")]]);
+    async function check(rows: CandidateApplicationFact[], current: { phone?: string } = profile) {
+      mocks.queryOne.mockResolvedValue(current);
+      mocks.query.mockImplementation((sql: string) => sql.includes("global_application_answers") ? [] : rows);
+      const leased = await getApprovedApplicationAnswers(candidateId, requestedJob, undefined, "leased_ats_preparation");
+      const pending = await pendingReportedQuestions(candidateId, current, rows, ["Phone"], seen, new Map(), [], new Set(["prior"]));
+      return { leased, pending };
+    }
+    const { leased, pending } = await check([phone]);
+    expect(leased.answers).toEqual({ "Phone number": phone.value });
+    expect(leased.evidence["Phone number"]).toEqual({ factId: phone.id, revision: 7,
+      sourceRef: "document:" + phone.sourceRef, profilePhoneVerified: true });
+    expect(pending.size).toBe(0);
+    expect((await getApprovedApplicationAnswers(candidateId, requestedJob)).evidence["Phone number"])
+      .not.toHaveProperty("profilePhoneVerified");
+    expect(await pendingReportedQuestions(candidateId, profile, [phone], ["Phone"], seen, new Map([
+      [applicationQuestionKey("Phone"), { question: "Phone", choices: ["2195550123", "2195550124"] }],
+    ]), [])).toEqual(new Set(["Phone"]));
+    for (const change of [
+      { jobId: legacyJob }, { candidateId: legacyJob }, { reviewedAt: null }, { reviewedBy: null },
+      { reviewState: "revoked" }, { reviewState: "draft" }, { expiresAt: "2001-01-01T00:00:00Z" },
+      { disposition: "declined", value: null }, { value: "2195550124" }, { value: "2195550123 x123" },
+      { question: "Work phone" }, { question: "Reference phone" }, { sourceRef: "unverified" },
+      { sourceRef: "Other.docx, Word paragraph 340" }, { sourceRef: "Candidates Details.docx, Word paragraph 0" },
+      { sourceRef: "folder/" + phone.sourceRef }, { sourceRef: phone.sourceRef + " extra" },
+    ] as const) {
+      const blocked = await check([{ ...phone, ...change }]);
+      expect(blocked.pending).toEqual(new Set(["Phone"]));
+      expect(Object.values(blocked.leased.evidence).some(proof => proof.profilePhoneVerified)).toBe(false);
+    }
+    for (const current of [{}, { phone: "+44 2195550123" }, { phone: "2195550124" }]) {
+      const blocked = await check([phone], current);
+      expect(blocked.pending).toEqual(new Set(["Phone"]));
+      expect(blocked.leased.evidence["Phone number"]?.profilePhoneVerified).toBeUndefined();
+    }
+    for (const other of [{ value: "2195550124" }, { sourceRef: "staff-entry:reviewer:worker-request:prior" }]) {
+      const blocked = await check([phone, { ...phone, id: "z", ...other }]);
+      expect(blocked.pending).toEqual(new Set(["Phone"]));
+      expect(blocked.leased.evidence["Phone number"]?.profilePhoneVerified).toBeUndefined();
+    }
+  });
+
   it("does not re-ask Greenhouse Phone for an existing domestic approval with the same explicit +1 profile", async () => {
     const phone: CandidateApplicationFact = { ...approvedName, question: "Phone number", value: "2195550123",
       jobId: null, sourceKind: "document", sourceRef: "staff-entry:reviewer:worker-request:earlier" };

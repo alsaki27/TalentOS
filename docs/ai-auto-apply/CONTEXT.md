@@ -2,6 +2,8 @@
 
 A worker that polls within an explicit preparation ticket list checks verified, same-request approvals ahead of ordinary scoped pickups. It never restarts unrelated applications. A manual Review result that the worker has already acknowledged allows an AE to record AE Applied without waiting for the old preparation lease to expire. Live leases and unresolved submission receipts still block the stage change.
 
+A staff-reviewed personal Phone number from the imported Candidate Details Word paragraphs is eligible when its complete approved digits match the current candidate profile. TalentOS sends an explicit verification flag for that fact only on leased ATS preparation. Original source and revision remain intact. An expired, conflicting or previously failed AE approval stays subject to review.
+
 ## Claim interruptions before commit (21 December 2026)
 
 The Lab claim transaction distinguishes a database connection failure, a failure during the SQL statements and loss of the commit response. A confirmed connection interruption before commit can be retried once on a fresh connection. A pre-commit failure still reaching the worker can use the short retry schedule. A lost commit response, missing phase information or failure after a lease remains subject to the full lease wait. The driver does not replay a claim on its own. No claim parameters or applicant details are logged.

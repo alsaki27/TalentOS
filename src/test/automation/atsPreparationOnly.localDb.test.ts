@@ -329,6 +329,22 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         expect(parsed.answers).not.toHaveProperty("Country");
         expect(parsed.blocked).toContainEqual({ question: "Do you have experience with Vue?", reason: "conflict" });
       });
+      it.each(["matching", "changed", "missing"])("scopes the approved imported phone proof to a %s profile", async kind => {
+        const source = "Candidates Details (1).docx, Word paragraph 340";
+        const facts = await leasedFacts(await world(), undefined, async candidate => {
+          const current = kind === "matching" ? "+1 (219) 555-0123" : kind === "changed" ? "2195550124" : null;
+          await db.client!.query("UPDATE candidates SET phone=$2 WHERE id=$1", [candidate, current]);
+          await db.client!.query(`INSERT INTO candidate_application_facts(candidate_id,section,question,question_key,
+            value_kind,disposition,answer_value,source_kind,source_ref,review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
+            VALUES($1,'Contact','Phone number','phone number','text','known','"2195550123"','document',$2,'approved',$3,$3,clock_timestamp())`,
+          [candidate, source, actor]);
+        });
+        const proof = (facts.evidence as Record<string, { profilePhoneVerified?: true }>)["Phone number"];
+        if (kind === "matching") {
+          expect(facts.answers).toMatchObject({ "Phone number": "2195550123" });
+          expect(proof).toMatchObject({ sourceRef: "document:" + source, profilePhoneVerified: true });
+        } else expect(proof?.profilePhoneVerified).toBeUndefined();
+      });
       it("adds employerTermsAuthorized: true only when the switch is on and the candidate is currently authorized", async () => {
         const facts = await leasedFacts(await world(), "true", async candidate => { await authorize(candidate); });
         expect(facts.employerTermsAuthorized).toBe(true);

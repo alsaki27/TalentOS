@@ -11,6 +11,19 @@ import { query } from "@/server/db/neon";
 // string alone is insufficient. Never return raw recording values to callers.
 const recordedContacts = new Set(["first name", "last name", "phone number", "location"]);
 
+// A citation is staff-entered text. It cannot establish ownership on its own.
+// Call after resolving current revisions and candidate-wide conflicts. The
+// worker must keep the actual approved text, including any dialing prefix.
+export function verifiedImportedProfilePhone(
+  fact: CandidateApplicationFact, profile: ApplicationFactProfile, label: string,
+): boolean {
+  return fact.jobId === null && applicationQuestionKey(fact.question) === "phone number" &&
+    fact.sourceKind === "document" && /^Candidates? Details(?: \([1-9]\d{0,3}\))?\.docx, Word paragraph [1-9]\d{0,6}$/i.test(fact.sourceRef) &&
+    fact.reviewState === "approved" && !!fact.reviewedBy && !!fact.reviewedAt && Number.isFinite(Date.parse(fact.reviewedAt)) &&
+    (!fact.expiresAt || Date.parse(fact.expiresAt) > Date.now()) && fact.disposition === "known" &&
+    fact.valueKind === "text" && fact.value === label && sameApplicationPhone(profile.phone, label);
+}
+
 // Keep the city disclosure narrower than the worker's address parser. Never
 // recover city from a street address, postal code, preferred location or job.
 function recordedCity(value: unknown): value is string {
@@ -121,6 +134,7 @@ export function priorPersonalAnswerApplies(
   })) return false;
   if (fact.sourceKind === "profile") return !!profileField && fact.sourceRef === profileField;
   if (fact.sourceKind === "document") {
+    if (profileField === "phone" && !hasOptions && verifiedImportedProfilePhone(fact, profile, label)) return true;
     if (recordedContacts.has(key) && (!hasOptions || key === "location") && fact.sourceRef.startsWith("submission-record:")) {
       // The caller checks the current portal's exact unambiguous menu label.
       // An independently saved city cannot disagree with the recorded label.
