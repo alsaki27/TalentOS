@@ -17,6 +17,34 @@ const approvedName = {
 };
 
 describe("candidate-wide application facts retrieval", () => {
+  it("retains authority, context and conflicts when a newer report repeats a prior approval", async () => {
+    const label = "First Name";
+    const fact: CandidateApplicationFact = {
+      ...approvedName, question: label, jobId: null, section: "Contact", valueKind: "text", disposition: "known",
+      value: "Sample", reviewState: "approved", sourceKind: "candidate_attested", sourceRef: "verified",
+    };
+    const check = (update: Partial<CandidateApplicationFact>, extra: CandidateApplicationFact[] = []) => {
+      const row = { ...fact, ...update };
+      const observed = new Map([[applicationQuestionKey(row.question), Date.parse("2026-12-02T10:00:00Z")]]);
+      return pendingReportedQuestions(candidateId, { name: "Sample Applicant" }, [row, ...extra], [row.question], observed, new Map(), []);
+    };
+    expect(await check({})).toEqual(new Set());
+    expect(await check({ question:"Full name", value:"Sample Applicant", sourceKind:"profile", sourceRef:"name" })).toEqual(new Set());
+    for (const change of [
+      {jobId:legacyJob}, {reviewState:"revoked"}, {reviewState:"draft"}, {candidateId:"other"},
+      {expiresAt:"2001-01-01T00:00:00Z"}, {sourceKind:"document",sourceRef:"unverified"},
+      {disposition:"declined", value:null}, {disposition:"unknown", value:null}, {value:"NA"},
+      {question:"Full name", value:"Old Name", sourceKind:"profile", sourceRef:"name"},
+      {question:"Full name", value:"Old Name"}, {question:"How many years of experience do you have?"},
+      {question:"Which tools will you use in this role?"}, {question:"Do you require sponsorship for this employer?"},
+      {question:"I agree to the terms"}, {question:"Can you commute?"}, {question:"Which software have you used?",valueKind:"option"},
+    ] as const) {
+      expect(await check(change)).toEqual(new Set(["question" in change ? change.question : label]));
+    }
+    expect(await check({}, [{...fact,id:legacyJob,value:"Alternate"}])).toEqual(new Set([label]));
+    expect(await check({}, [{...fact,revision:2,reviewState:"revoked"}])).toEqual(new Set([label]));
+  });
+
   it("reuses fresh exact text and boolean choices without equating NA, N/A and Not applicable", async () => {
     const label = "Which tool did you use?";
     const key = applicationQuestionKey(label);

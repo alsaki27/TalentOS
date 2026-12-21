@@ -5,7 +5,7 @@ import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
 import { parseReportedQuestionChoices, exactReportedOption } from "@/lib/applicationQuestionChoices";
 import {
   applicationQuestionKey, applicationQuestionAliases, APPLICATION_PROFILE_NOTES_SECTION,
-  isApplicationFactUuid, parseApplicationFactDraft, type CandidateApplicationFact,
+  isApplicationFactUuid, parseApplicationFactDraft, resolveApplicationFacts, type CandidateApplicationFact,
 } from "@/lib/candidateApplicationFacts";
 import { BrowserWorkerQueueError } from "./browserWorkerQueueService";
 import {
@@ -109,6 +109,7 @@ export async function portalQuestionDesk(viewer: Viewer, candidateId?: string) {
     const history = grouped.get(id)!;
     const pending = unanswered(history, facts);
     // Keep answered labels discoverable without exposing profile values.
+    const current = resolveApplicationFacts(facts, id, "", profiles.get(id) ?? {}, history.map(row => row.question));
     const displayed = new Set<string>();
     for (const row of history) {
       const key = applicationQuestionKey(row.question);
@@ -117,9 +118,7 @@ export async function portalQuestionDesk(viewer: Viewer, candidateId?: string) {
         fact.reviewState !== "revoked" && applicationQuestionKey(fact.question) === key);
       if (!local.length) continue;
       displayed.add(key);
-      const [fact] = local;
-      const approved = local.length === 1 && fact.reviewState === "approved" && fact.disposition === "known" &&
-        (!fact.expiresAt || Date.parse(fact.expiresAt)>Date.now());
+      const approved = Object.hasOwn(current.evidence, row.question);
       onFile.push({id:row.id,candidateName:row.candidateName,question:row.question,jobTitle:row.jobTitle,approved});
     }
     const reports = new Map(pending.flatMap(q => q.choices ?

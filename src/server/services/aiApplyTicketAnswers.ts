@@ -4,6 +4,7 @@ import {
 } from "@/lib/candidateApplicationFacts";
 import { isGlobalApplicationAnswerQuestion, STAFF_REVIEW_PREFIX, type ReusableTicketAnswer } from "@/lib/globalApplicationAnswers";
 import { staffAnswerDefaults } from "./staffAnswerDefaults";
+import { priorAnswerRequestsSql } from "./reportedAnswerReuse";
 import { approvedMatcherReferences } from "./aiApplyAgents/matcherReferences";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { pinnedJobUrlSql } from "./browserWorkerEmployerPolicy";
@@ -33,6 +34,7 @@ export type AiTicketQuestionsResult = {
 // write access after a different PC takes the ticket or the posting changes.
 const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,
   q.result->'missingQuestionChoices' AS choice_reports, q.result->>'reason' AS reason,
+  ${priorAnswerRequestsSql("q")} AS prior_request_ids,
   CASE WHEN q.result->>'reason'='missing_required_answers' THEN q.completed_at END AS screening_reported_at
   FROM applications a JOIN jobs j ON j.id = a.job_id
   JOIN LATERAL (SELECT * FROM browser_worker_queue_jobs WHERE application_id = a.id
@@ -46,7 +48,7 @@ const currentBlock = `SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.r
 
 async function ticketQuestions(applicationId: string, assignedTo?: string) {
   const run = await queryOne<{
-    candidate_id: string; job_id: string; id: string; completed_at: string | Date;
+    candidate_id: string; job_id: string; id: string; completed_at: string | Date; prior_request_ids: string[];
     questions: string[]; choice_reports: unknown; screening_reported_at: string | Date | null;
     reason: "missing_required_answers" | "missing_verified_contact";
   }>(assignedTo ? `${currentBlock} AND a.assigned_to_user_id=$2::uuid` : currentBlock,
@@ -60,7 +62,7 @@ async function ticketQuestions(applicationId: string, assignedTo?: string) {
 }
 
 async function deriveTicketQuestions(
-  run: { candidate_id: string; completed_at: string | Date; questions: string[]; choice_reports: unknown;
+  run: { id: string; prior_request_ids: string[]; candidate_id: string; completed_at: string | Date; questions: string[]; choice_reports: unknown;
     screening_reported_at: string | Date | null },
   profile: NonNullable<Awaited<ReturnType<typeof loadApplicationFactProfile>>>,
   facts: Awaited<ReturnType<typeof listCandidateApplicationFacts>>,
@@ -83,7 +85,7 @@ async function deriveTicketQuestions(
   for (const key of choicesByKey.keys()) screeningReportedAt.set(key, new Date(run.completed_at).getTime());
   const shared = globalAnswerSnapshot ?? await listGlobalApplicationAnswers(reported);
   const pending = await pendingReportedQuestions(run.candidate_id, profile, facts, reported, screeningReportedAt, choicesByKey,
-    shared);
+    shared, new Set([run.id, ...(run.prior_request_ids ?? [])]));
   const pendingEntries = reportedEntries.filter(entry => pending.has(entry.question));
   const reusableAnswers = staffAnswerDefaults(run.candidate_id, profile, facts, pendingEntries, choicesByKey, shared,
     screeningReportedAt);
@@ -111,7 +113,7 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
   const batchCurrentBlock = currentBlock.replace("WHERE a.id = $1",
     "WHERE a.id = ANY($1::uuid[])" + (assignedTo ? " AND a.assigned_to_user_id = $2::uuid" : ""));
   const runs = await query<{
-    application_id: string; candidate_id: string; job_id: string; id: string; completed_at: string | Date;
+    application_id: string; candidate_id: string; job_id: string; id: string; completed_at: string | Date; prior_request_ids: string[];
     questions: string[]; choice_reports: unknown; screening_reported_at: string | Date | null;
     reason: "missing_required_answers" | "missing_verified_contact";
   }>(`${batchCurrentBlock.replace("SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,",

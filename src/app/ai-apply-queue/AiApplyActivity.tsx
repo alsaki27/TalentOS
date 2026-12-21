@@ -371,7 +371,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
     {syncResult && <p role="status">{syncResult}</p>}
     {!!questions?.length && <section className={styles.nextAction} aria-label="Required questions">
       <h3>{blocked ? "Questions to answer" : "Questions reported in this attempt"}</h3>
-      {kind === "answers" && <p>Approve all required answers here. Only this ticket can return to the worker queue automatically. Other paused tickets stay paused.</p>}
+      {kind === "answers" && <p>After the last required answer is approved, this ticket gets priority on the next available eligible worker slot. No reset is needed. Other paused tickets stay paused.</p>}
       <ul className={styles.questions}>{questions.map(question => <li key={question}>
         {blocked ? <Link className={`${styles.control} ${styles.nextLink}`} href={aiApplyAnswerHref(candidateId, applicationId, question)} onClick={onNavigate}>
           {question}<ArrowRight aria-hidden="true" />

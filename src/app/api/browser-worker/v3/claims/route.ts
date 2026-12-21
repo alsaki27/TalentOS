@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readPrepareJson } from "@/server/services/browserWorkerPrepareService";
-import { claimBrowserQueueJob, isAtsPreparationOnly, PREPARATION_SCOPE_HEADER, type ClaimPhase } from "@/server/services/browserWorkerQueueService";
+import { answerResumeOnly, claimBrowserQueueJob, isAtsPreparationOnly, PREPARATION_SCOPE_HEADER, type ClaimPhase } from "@/server/services/browserWorkerQueueService";
 import { queueResponse } from "../_http";
 import { dispatchPendingAiReset, recoverPendingAiHandoff } from "@/server/services/aiApplyRoutingService";
 import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService";
@@ -15,8 +15,13 @@ export function POST(request: Request) {
   return queueResponse(async () => {
     const input = await readPrepareJson(request, 64);
     const scoped = request.headers.has(PREPARATION_SCOPE_HEADER);
+    const answersOnly = scoped && answerResumeOnly(request);
     // These recovery paths can enqueue a request but cannot issue a lease.
     const recover = async () => {
+      if (answersOnly) {
+        phase = "staff_recovery";
+        return recoverAnswersForPollingPc(request,input);
+      }
       phase = "reset_recovery";
       if (await dispatchPendingAiReset(request, input)) return true;
       if (scoped) return false;
@@ -30,7 +35,7 @@ export function POST(request: Request) {
     let claim = await claimBrowserQueueJob(request, input, () => recoverAnswersForPollingPc(request, input), mark);
     if (!claim && await recover()) claim = await claimBrowserQueueJob(request, input, undefined, mark);
     const response = claim ? NextResponse.json(claim) : new Response(null, { status: 204 });
-    if (scoped) response.headers.set(PREPARATION_SCOPE_HEADER,"active");
+    if (scoped) response.headers.set(PREPARATION_SCOPE_HEADER,answersOnly ? "answers" : "active");
     return response;
   }, (error): Record<string, string> => {
     // Use a fixed vocabulary. Never log messages, SQL, request bodies or identifiers.

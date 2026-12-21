@@ -1,3 +1,25 @@
+## Answer priority on Lab 1 (21 December 2026)
+
+Approve the last outstanding answer from the ticket or its linked candidate question. The original PC can pick up that ticket ahead of ordinary queued work as soon as the candidate is free. A partial approval, an earlier approval on another application or a general profile edit cannot restart the ticket. Active work keeps its lease. The PC checks for an approved stop again after reconnection if no new request was created immediately.
+
+For a restricted follow-up after a one-pass batch, the worker can prefix its preparation scope with `answers:`. Both endpoints acknowledge `answers`. The server limits scheduling, recovery and leasing to the listed application IDs, and leases only a verified answer restart linked to the same candidate, application, job and previous missing-answer report. This mode excludes ordinary requests, resets, discovery and submission. It creates no new permission or database schema.
+
+## Repeated candidate questions (21 December 2026)
+
+The queue, ticket editor, AE notices and Profile Overview check the same current candidate revisions and each run’s reported choices. A later missing-question report alone no longer expires an approved personal contact field, an exact professional answer or the specific current/future sponsorship question with an exact Yes or No option. A saved first name is eligible. A full name alone cannot supply a first name. The worker must still verify the entry on the site.
+
+Keep requests open for conflicting, expired, declined or unreviewed evidence, ambiguous or changed options, employer-specific declarations and a repeated failure after an AE approved that answer on this same posting. Never substitute NA, N/A and Not applicable for each other. The candidate profile groups identical reusable questions after each ticket’s checks and links to the latest matching ticket. Distinct menus remain visible. Earlier observations stay in history.
+
+Resolving a pending question does not authorize a reset. Automatic recovery still requires a new approval on the exact request. When existing answers cover everything, use **Review ticket status** to inspect the run. A resolved question is not proof that the worker filled the field or submitted the application.
+
+## Worker answer delivery and long reports (21 December 2026)
+
+“Will you now or in the future require sponsorship ?” and the identical question without the space before the question mark share a lookup key. The alias does not cover another country, employer, or differently worded declaration. A current candidate-wide Yes/No skill approval can agree with an identical menu or text answer. All supporting records must still be approved, valid and unexpired. Conflicts remain blocked.
+
+For a worker report of up to 50 pending questions, the background Answer Matcher checks pages of at most 20 under a shared deadline. It selects approved references independently per page and returns original worker question indices. The event can carry up to 20 unanswered indices and prioritizes draftable questions on long reports. The Answer Drafter still attempts at most three suggestions. Neither agent approves an answer. The AE desk binds clickable matches to the current first 20 pending questions, keyed by the same page used by the matcher. Later questions move into that window as earlier questions are resolved.
+
+The local PostgreSQL worker-delivery fixture in `atsPreparationOnly.localDb.test.ts` checks separately approved First Name, Location (City), sponsorship, and matching and conflicting skill answers. With `AI_APPLY_WORKER_TEST_ROOT` pointing to a compiled local worker, it also runs that worker’s facts parser against the leased response.
+
 ## AI Apply Queue actions (21 December 2026)
 
 Run status shows the specific blocker and its next action. For current questions, a single batched read checks the latest worker request, candidate and AE assignment. Managers can answer across assignments. The queue displays the pending count and first question. **Answer questions** opens Profile Overview on that ticket, with the first pending question selected. The editor checks access again before saving. The original worker report remains available in history.

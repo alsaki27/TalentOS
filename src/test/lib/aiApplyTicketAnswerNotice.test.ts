@@ -28,5 +28,6 @@ describe("AI Apply ticket answer notices", () => {
 
   it.each([true, false])("distinguishes answer reuse from restarting a ticket (shared = %s)", shared => {
     expect(aiApplyTicketAnswerNotice({ globalApplied: shared }, shared)).toMatch(/only this ticket can resume/i);
+    expect(aiApplyTicketAnswerNotice({ globalApplied: shared }, shared)).toContain("priority without a reset");
   });
 });

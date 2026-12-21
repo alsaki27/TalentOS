@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   APPLICATION_PROFILE_NOTES_SECTION,
+  applicationQuestionAliases,
   applicationQuestionKey,
   parseApplicationFactDraft,
   resolveApplicationFacts,
@@ -35,6 +36,37 @@ function fact(overrides: Partial<CandidateApplicationFact> = {}): CandidateAppli
 }
 
 describe("Candidate application facts", () => {
+  it("matches only the spacing variant of the exact sponsorship question and blocks opposing answers", () => {
+    const question = "Will you now or in the future require sponsorship?";
+    const variant = "Will you now or in the future require sponsorship ?";
+    const approved = fact({ question: variant });
+    expect(applicationQuestionAliases(question)).toEqual([question.toLowerCase(), variant.toLowerCase()]);
+    expect(resolveApplicationFacts([approved], candidate, job, {}, [question], now).answers).toEqual({ [question]: "No" });
+    expect(resolveApplicationFacts([approved], candidate, job, {}, ["Will you now or in the future require sponsorship from us?"], now).answers).toEqual({});
+    expect(resolveApplicationFacts([approved, fact({ id: "duplicate", question, value: true })], candidate, job, {}, undefined, now).blocked)
+      .toEqual([{ question, reason: "conflict" }]);
+  });
+
+  it("accepts identical approved skills Yes/No responses across controls, keeping the earliest expiry", () => {
+    const question = "Do you have experience with React?";
+    const expiresAt = "2026-12-01T00:00:00.000Z";
+    const approvals = [fact({ question }), fact({ id: "menu", question, valueKind: "option", value: "No", expiresAt }),
+      fact({ id: "text", question, valueKind: "text", value: "No" })];
+    const result = resolveApplicationFacts(approvals, candidate, job, {}, undefined, now);
+    expect(result.answers).toEqual({ [question]: "No" });
+    expect(result.evidence[question]).toMatchObject({ factId: approvals[0].id, expiresAt });
+    expect(resolveApplicationFacts(approvals, candidate, job, {}, undefined, Date.parse(expiresAt)).answers).toEqual({});
+    for (const override of [{ value: "Yes" }, { value: "N/A" }, { jobId: otherJob },
+      { reviewState: "draft" as const }, { sourceKind: "document" as const, sourceRef: "other" }]) {
+      expect(resolveApplicationFacts([approvals[0], { ...approvals[1], ...override }], candidate, job, {}, undefined, now).answers).toEqual({});
+    }
+    for (const restricted of ["Will you now or in the future require sponsorship?", "Do you have experience with this employer?",
+      "Do you have experience with disabilities?", "Are you 18?", "Do you accept the privacy policy?"]) {
+      expect(resolveApplicationFacts(approvals.map(row => ({ ...row, question: restricted })), candidate, job, {}, undefined, now).answers)
+        .toEqual({});
+    }
+  });
+
   it("keeps staff notes out of the worker even when a legacy client approved a note", () => {
     const note = fact({ section: APPLICATION_PROFILE_NOTES_SECTION, valueKind: "text", value: "Private staff context" });
     expect(parseApplicationFactDraft(note)).not.toBeNull();

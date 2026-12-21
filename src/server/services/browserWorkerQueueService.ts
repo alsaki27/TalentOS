@@ -500,6 +500,7 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
       FROM browser_worker_queue_workers w WHERE q.worker_id=w.id AND w.credential_hash=$1 AND w.revoked_at IS NULL
         AND q.candidate_id=ANY($2::uuid[]) AND q.queue_lane='ai_apply' AND q.status='queued' AND ${aiApplyQueueEnrollmentSql("q")}
         ${scope ? "AND q.application_id=ANY($5::uuid[])" : ""}
+        ${answerResumeOnly(request) ? `AND EXISTS (SELECT FROM browser_worker_queue_jobs answered WHERE ${answerResumeJoin})` : ""}
         ${atsOnly ? `AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($4::text[])` : ""}
         AND COALESCE(q.pickup_after,q.created_at)>now()-interval '15 minutes'
         AND q.pickup_after IS DISTINCT FROM COALESCE($3::timestamptz,now())`, [credential,candidateIds,nextOpenAt,...(atsOnly ? [atsOrigins] : []),...(scope ? [scope] : [])]),
@@ -525,11 +526,22 @@ export function isAtsPreparationOnly(input: unknown): boolean {
 }
 
 export const PREPARATION_SCOPE_HEADER = "X-TalentOS-Preparation-Scope";
+// A single, versioned value keeps older servers fail-closed: the prefix cannot parse as a UUID.
+const ANSWER_SCOPE_PREFIX = "answers:";
+export function answerResumeOnly(request: Request) {
+  return request.headers.get(PREPARATION_SCOPE_HEADER)?.startsWith(ANSWER_SCOPE_PREFIX) === true;
+}
+const answerResumeJoin = `answered.id=CASE WHEN q.idempotency_key ~ '^ai:resume:[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+           THEN split_part(q.idempotency_key,':',3)::uuid END
+         AND q.queue_lane='ai_apply' AND answered.queue_lane='ai_apply'
+         AND answered.application_id=q.application_id AND answered.candidate_id=q.candidate_id AND answered.job_id=q.job_id
+         AND answered.status='needs_human' AND answered.result->>'reason' IN ('missing_required_answers','missing_verified_contact')`;
 // This header may only subtract from an authenticated PC's existing scope.
 // Missing preserves normal polling. Malformed or empty never means "all".
 export function preparationScope(request: Request, input: unknown): string[] | null {
-  const value = request.headers.get(PREPARATION_SCOPE_HEADER);
-  if (value === null) return null;
+  const raw = request.headers.get(PREPARATION_SCOPE_HEADER);
+  if (raw === null) return null;
+  const value = answerResumeOnly(request) ? raw.slice(ANSWER_SCOPE_PREFIX.length) : raw;
   const ids = value.length <= 3699 ? value.split(",") : [];
   if (!isAtsPreparationOnly(input) || !ids.length || ids.length > 100 || new Set(ids).size !== ids.length ||
       ids.some(id => id.length !== 36 || !UUID.test(id) || id !== id.toLowerCase())) {
@@ -644,14 +656,10 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          q.parked_resume_pending AS resumed_from_park FROM browser_worker_queue_jobs q
        JOIN worker w ON w.id = q.worker_id JOIN jobs j ON j.id=q.job_id LEFT JOIN profiles p ON p."candidateId" = q.candidate_id
        LEFT JOIN eligible e ON e.id = q.id
-       ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs answered
-         ON answered.id=CASE WHEN q.idempotency_key ~ '^ai:resume:[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
-           THEN split_part(q.idempotency_key,':',3)::uuid END
-         AND e.id IS NOT NULL AND q.queue_lane='ai_apply' AND answered.queue_lane='ai_apply'
-         AND answered.application_id=q.application_id AND answered.candidate_id=q.candidate_id AND answered.job_id=q.job_id
-         AND answered.status='needs_human' AND answered.result->>'reason' IN ('missing_required_answers','missing_verified_contact')` : ""}
+       ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs answered ON e.id IS NOT NULL AND ${answerResumeJoin}` : ""}
        WHERE p.busy IS NOT TRUE AND (q.queue_lane IS DISTINCT FROM 'ai_apply' OR ${labProfileEnabled("w","q.candidate_id")})
           ${ticketFilter}
+          ${answerResumeOnly(request) ? (aiQueue ? "AND answered.id IS NOT NULL" : "AND FALSE") : ""}
           AND ((q.queue_lane='ai_apply'
               AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs legacy
                 WHERE legacy.worker_id=w.id AND legacy.status='leased' AND legacy.queue_lane IS DISTINCT FROM 'ai_apply'
@@ -677,7 +685,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          ${routeClaimGate}
        ORDER BY (q.status = 'leased') DESC,
          (e.id IS NOT NULL) DESC,
-         ${aiQueue ? "answered.completed_at ASC NULLS LAST," : ""}
+         ${aiQueue ? "(answered.id IS NOT NULL) DESC, answered.completed_at ASC NULLS LAST," : ""}
          q.created_at, q.id
        FOR UPDATE OF q SKIP LOCKED LIMIT 1
      ), deferred AS MATERIALIZED (

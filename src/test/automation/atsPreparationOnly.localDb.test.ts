@@ -1,5 +1,7 @@
 import { randomUUID, createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("@/server/services/automationControls", () => ({
@@ -271,7 +273,7 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         expect(claim).toMatchObject({ portalProfile: { profileKey: enrolled.profileKey, playbookVersion: 1, accountPolicy: "bot_account_v1" }, playbookRequired: true });
       }, true));
     });
-    describe("employer terms authorization in worker facts", () => {
+    describe("approval delivery and employer terms authorization in worker facts", () => {
       const FLAG = "AI_APPLY_BOT_TERMS_ACCEPTANCE_ENABLED";
       async function leasedFacts(w: World, flag: string | undefined, setup: (candidate: string) => Promise<void>) {
         const t = await ticket(w);
@@ -294,6 +296,33 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
       const authorize = (candidate: string) => db.client!.query(`INSERT INTO candidate_employer_terms_authorizations(candidate_id,authorized,authorization_version,authorized_by)
         VALUES($1,true,'employer-terms-v1',$2) ON CONFLICT (candidate_id) DO UPDATE SET authorized=true,revoked_at=NULL`, [candidate, actor]);
 
+      it("delivers candidate approvals through the lease and worker parser without splitting names or inferring jurisdiction", async () => {
+        const w = await world();
+        const question = "Will you now or in the future require sponsorship?";
+        const facts = await leasedFacts(w, undefined, async candidate => {
+          for (const [label, value, kind] of [
+            ["First Name", "Verified", "text"],
+            ["Location (City)", "Fixture City", "text"],
+            ["Will you now or in the future require sponsorship ?", "No", "option"],
+            ["Do you have experience with React?", true, "boolean"],
+            ["Do you have experience with React?", "Yes", "option"],
+            ["Do you have experience with Vue?", false, "boolean"],
+            ["Do you have experience with Vue?", "Yes", "option"],
+          ] as const) {
+            await db.client!.query(`INSERT INTO candidate_application_facts(candidate_id,section,question,question_key,value_kind,disposition,answer_value,source_kind,source_ref,review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
+              VALUES($1,'Screening',$2,$3,$4,'known',$5::jsonb,'candidate_attested','fixture','approved',$6,$6,clock_timestamp())`,
+            [candidate, label, label.toLowerCase(), kind, JSON.stringify(value), actor]);
+          }
+        });
+        const root = process.env.AI_APPLY_WORKER_TEST_ROOT;
+        const parsed = root ? createRequire(resolve(root, "package.json"))("./dist/applications/browser-worker-facts").parseFacts(facts) : facts;
+        expect(parsed.answers).toMatchObject({ "First Name": "Verified", Location: "Fixture City", [question]: "No",
+          "Do you have experience with React?": "Yes" });
+        expect(parsed.evidence[question]).toMatchObject({ sourceRef: "candidate_attested:fixture" });
+        expect(parsed.answers).not.toHaveProperty("Last Name");
+        expect(parsed.answers).not.toHaveProperty("Country");
+        expect(parsed.blocked).toContainEqual({ question: "Do you have experience with Vue?", reason: "conflict" });
+      });
       it("adds employerTermsAuthorized: true only when the switch is on and the candidate is currently authorized", async () => {
         const facts = await leasedFacts(await world(), "true", async candidate => { await authorize(candidate); });
         expect(facts.employerTermsAuthorized).toBe(true);
@@ -467,7 +496,7 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
       await clean([item.app], () => scope(w,async()=>{
         const before=await snapshot();
         const upper="ABCDEF00-0000-4000-8000-000000000001";
-        for(const bad of ["",upper,item.app+",",item.app+","+item.app,item.app+", "+randomUUID(),"invalid",
+        for(const bad of ["","answers:","answers:bad","answers:"+item.app+","+item.app,upper,item.app+",",item.app+","+item.app,item.app+", "+randomUUID(),"invalid",
           Array.from({length:101},()=>randomUUID()).join(",")]){
           const request=post(w);
           request.headers.set(scopeHeader,bad);
@@ -480,6 +509,41 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         badAvailability.headers.set(scopeHeader,"bad");
         expect((await publicAvailability(badAvailability)).status).toBe(400);
         expect(await snapshot()).toEqual(before);
+      }));
+    });
+    it("prioritizes only the answered ticket after reconnect, even with older queued work for the same candidate",async()=>{
+      const w=await world(), held=await ticket(w), ordinary=await ticket(w), outside=await ticket(w);
+      await clean([held.app,ordinary.app,outside.app],()=>scope(w,async()=>{
+        for(const item of [outside,held,ordinary]){
+          await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1",[item.job,LEVER+"/fixture/"+randomUUID()]);
+          expect(await routeAiApplyTicket(item.app,actor,"scope:"+randomUUID())).toMatchObject({status:"queued"});
+          if(item===ordinary)continue;
+          const lease=await claimBrowserQueueJob(post(w),input(w));
+          expect(lease?.manifest.applicationId).toBe(item.app);
+          await recordBrowserQueueResult(new Request("http://127.0.0.1/result",{headers:{
+            Authorization:"Bearer "+w.key,"X-Browser-Worker-Lease":lease!.leaseToken
+          }}),lease!.requestId,{status:"needs_human",reason:"missing_required_answers",missingQuestions:[item===outside?"Work weekends?":"Work onsite?"]});
+          const question=item===outside?"Work weekends":"Work onsite";
+          await db.client!.query(`INSERT INTO candidate_application_facts(candidate_id,section,question,question_key,value_kind,disposition,answer_value,source_kind,source_ref,review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
+            VALUES($1,'Work',$4,$5,'boolean','known','true','document',$3,'approved',$2,$2,clock_timestamp()+interval '1 second')`,
+            [w.candidate,actor,`staff-entry:${actor}:worker-request:${lease!.requestId}`,question+"?",question.toLowerCase()]);
+        }
+        const poll=(availability=false)=>{
+          const req=post(w,availability?{...input(w),timeZone:"UTC",acceptingClaims:true,nextOpenAt:null}:input(w));
+          req.headers.set(scopeHeader,"answers:"+[held.app,ordinary.app].join(","));
+          return availability?publicAvailability(req):publicClaim(req);
+        };
+        const excluded=async()=> (await db.client!.query("SELECT to_jsonb(q) FROM browser_worker_queue_jobs q WHERE application_id<>$1 ORDER BY q.id",[held.app])).rows;
+        const before=await excluded();
+        const available=await poll(true);
+        expect(available.status).toBe(204);
+        expect(available.headers.get(scopeHeader)).toBe("answers");
+        const response=await poll();
+        expect(response.status).toBe(200);
+        expect(response.headers.get(scopeHeader)).toBe("answers");
+        expect(await response.json()).toMatchObject({manifest:{applicationId:held.app}});
+        expect((await poll()).status).toBe(204);
+        expect(await excluded()).toEqual(before);
       }));
     });
     it.each(["queued","staff_reset"])("limits scoped %s pickup and scheduling to listed applications only",async kind=>{

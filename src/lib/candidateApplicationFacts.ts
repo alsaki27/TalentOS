@@ -61,26 +61,30 @@ export function normalizeApplicationQuestion(question: string): string {
     .trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-const contactQuestionAliases = [
+const questionAliases = [
   { label: "Full name", keys: ["full name", "name", "fullname"] },
   { label: "Email address", keys: ["email address", "email", "e-mail", "e-mail address"] },
   { label: "Phone number", keys: ["phone number", "mobile phone number"] },
   { label: "Location", keys: ["location", "location (city)"] },
+  // Preserve the wording of the declaration. Only this extra space differs.
+  { label: "Will you now or in the future require sponsorship?", keys: [
+    "will you now or in the future require sponsorship?", "will you now or in the future require sponsorship ?",
+  ] },
 ];
 
 export function applicationQuestionKey(question: string): string {
   const key = normalizeApplicationQuestion(question);
-  return contactQuestionAliases.find(group => group.keys.includes(key))?.keys[0] ?? key;
+  return questionAliases.find(group => group.keys.includes(key))?.keys[0] ?? key;
 }
 
 export function applicationQuestionAliases(question: string): string[] {
   const key = applicationQuestionKey(question);
-  return [...(contactQuestionAliases.find(group => group.keys[0] === key)?.keys ?? [key])];
+  return [...(questionAliases.find(group => group.keys[0] === key)?.keys ?? [key])];
 }
 
 function applicationQuestionLabel(question: string): string {
   const key = applicationQuestionKey(question);
-  return contactQuestionAliases.find(group => group.keys[0] === key)?.label ?? question;
+  return questionAliases.find(group => group.keys[0] === key)?.label ?? question;
 }
 
 export function isApplicationFactUuid(value: unknown): value is string {
@@ -167,6 +171,25 @@ export function profileMatchesApplicationFact(
   return typeof currentValue === "string" && currentValue.trim() === fact.value;
 }
 
+// AE menus store a string while profile Yes/No fields store booleans. Only
+// reconcile the two representations for literal, approved skills answers.
+// Numeric, free-form, regulatory, employer-specific and consent fields keep
+// strict type checks. Expiration and source validity are still checked below.
+function identicalSkillAnswers(known: CandidateApplicationFact[]): boolean {
+  const question = normalizeApplicationQuestion(known[0].question);
+  const subject = /^(?:do you have (?:professional )?experience (?:with|using)|have you used|are you proficient (?:in|with)) ([a-z0-9+.#/ -]{1,65})\??$/.exec(question)?.[1];
+  if (!subject ||
+      /\b(?:you|your|our|us|this|that|the|employer|company|organization|applicant|government|veteran|disab\w*|visa|immigration|sponsor\w*|citizen\w*|authorization|consent|privacy|personal|medical|salary|gender|age|race|religion|ethnicity)\b/.test(subject)) return false;
+  const value = known[0].value;
+  if (value === null) return false;
+  const display = formatApplicationFactValue(value);
+  return (display === "Yes" || display === "No") && known.every(row =>
+    row.jobId === null && row.reviewState === "approved" && row.reviewedBy && row.reviewedAt &&
+    (row.sourceKind === "candidate_attested" || (row.sourceKind === "document" && row.sourceRef.startsWith("staff-entry:"))) &&
+    normalizeApplicationQuestion(row.question) === question && ["boolean", "option", "text"].includes(row.valueKind) &&
+    row.value !== null && formatApplicationFactValue(row.value) === display);
+}
+
 /**
  * Current candidate revisions apply across applications, including legacy rows
  * with a recorded job. Only identical usable approvals can be reused together.
@@ -214,7 +237,8 @@ export function resolveApplicationFacts(
     // Approval cannot resolve a duplicate by silently selecting either answer.
     const known = active.filter(record => record.disposition === "known" && record.value !== null);
     const [firstKnown] = known;
-    if (firstKnown && known.some(other => other.valueKind !== firstKnown.valueKind || other.value !== firstKnown.value)) {
+    if (firstKnown && known.some(other => other.valueKind !== firstKnown.valueKind || other.value !== firstKnown.value) &&
+        !identicalSkillAnswers(known)) {
       blocked.push({ question, reason: "conflict" });
       continue;
     }

@@ -8,7 +8,7 @@ import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, possibleAns
 import { routeAiApplyTicket } from "./aiApplyRoutingService";
 import { isAiRunAnswerSetReady } from "./aiApplyTicketAnswers";
 import { configuredEmployerPolicies, currentBrowserPolicySql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
-import { BrowserWorkerQueueError, browserQueueSnapshotSql, pcCompletingAiSubmissionSql, isAtsPreparationOnly, registeredAtsPreparationOrigins, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
+import { BrowserWorkerQueueError, browserQueueSnapshotSql, pcCompletingAiSubmissionSql, isAtsPreparationOnly, preparationScope, registeredAtsPreparationOrigins, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
 
 type Block = { application_id: string; candidate_id: string; job_id: string; worker_id: string | null; status: string; reason: string; run_id: string; requester: string };
 type StaffAction = 'take_over' | 'sign_in_completed' | 'prerequisite_completed';
@@ -62,7 +62,7 @@ export async function completeAiApplyHandoff(runId: string, actor: string, actio
 // approval can resume a held run. The registry, original posting and proof are checked again
 // under the same application lock that protects staff takeover and submission reservation.
 type AnswerTarget = { applicationId: string; runId: string };
-export async function resumeAnsweredAiRuns(candidateId: string, workerId?: string, actor?: string, atsOrigins?: string[], target?: AnswerTarget) {
+export async function resumeAnsweredAiRuns(candidateId: string, workerId?: string, actor?: string, atsOrigins?: string[], target?: AnswerTarget, scope?: string[]) {
   if ((!workerId && !target) || !isAiApplyQueueEnabled()) return false;
   await refreshAutomationSnapshot();
   if (aiApplyEnrollmentSql('a') === 'FALSE') return false;
@@ -71,10 +71,11 @@ export async function resumeAnsweredAiRuns(candidateId: string, workerId?: strin
     JOIN browser_worker_queue_jobs reported ON reported.id=b.run_id
     WHERE b.reason IN ('missing_required_answers','missing_verified_contact') AND ($2::uuid IS NULL OR b.worker_id=$2)
       AND ($3::uuid IS NULL OR (b.application_id=$3 AND b.run_id=$4::uuid))
+      ${scope ? `AND b.application_id=ANY($${atsOrigins ? 6 : 5}::uuid[])` : ""}
       ${atsOrigins ? "AND reported.queue_lane='ai_apply' AND reported.browser_policy->>'kind'='ats_preparation' AND reported.browser_policy->>'origin'=ANY($5::text[])" : ""}
       AND jsonb_array_length(coalesce(reported.result->'missingQuestions','[]'))>0
       AND ${reportedAnswerApprovalSql("reported")}
-    ORDER BY reported.completed_at,b.run_id`,[candidateId,workerId ?? null,target?.applicationId ?? null,target?.runId ?? null,...(atsOrigins ? [atsOrigins] : [])]);
+    ORDER BY reported.completed_at,b.run_id`,[candidateId,workerId ?? null,target?.applicationId ?? null,target?.runId ?? null,...(atsOrigins ? [atsOrigins] : []),...(scope ? [scope] : [])]);
   let queued = false;
   for (const block of blocks) {
     if (!await isAiRunAnswerSetReady(block.application_id,block.run_id)) continue;
@@ -124,13 +125,15 @@ export async function recoverAnswersForPollingPc(request: Request, input: unknow
   if (!isAiApplyQueueEnabled() || aiApplyEnrollmentSql('a') === 'FALSE') return false;
   const atsOnly = isAtsPreparationOnly(input);
   const atsOrigins = atsOnly ? registeredAtsPreparationOrigins(input) : undefined;
+  const scope = preparationScope(request,input) ?? undefined;
   const workers = await query<{id:string; candidate_id:string}>(`SELECT w.id,q.candidate_id
     FROM browser_worker_queue_workers w JOIN browser_worker_queue_jobs q ON q.worker_id=w.id
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
       AND q.candidate_id=ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","q.candidate_id")} AND ${possibleAnsweredStopSql()}
       ${atsOnly ? "AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'origin'=ANY($2::text[])" : ""}
-    GROUP BY w.id,q.candidate_id ORDER BY min(q.completed_at),q.candidate_id`, [workerHash(request),...(atsOnly ? [atsOrigins] : [])]);
-  for (const worker of workers) if (await resumeAnsweredAiRuns(worker.candidate_id,worker.id,undefined,atsOrigins)) return true;
+      ${scope ? "AND q.application_id=ANY($3::uuid[])" : ""}
+    GROUP BY w.id,q.candidate_id ORDER BY min(q.completed_at),q.candidate_id`, [workerHash(request),...(atsOnly ? [atsOrigins] : []),...(scope ? [scope] : [])]);
+  for (const worker of workers) if (await resumeAnsweredAiRuns(worker.candidate_id,worker.id,undefined,atsOrigins,undefined,scope)) return true;
   return false;
 }
 

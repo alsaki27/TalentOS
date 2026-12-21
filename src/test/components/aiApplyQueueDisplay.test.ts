@@ -249,7 +249,7 @@ describe("AI queue staff details", () => {
   it("shows the observed reason, worker PC, operator, times, and candidate-scoped question link", () => {
     const html = renderToStaticMarkup(createElement(RunDetails, { activity: run, candidateId: "candidate", applicationId: "ticket" }));
     for (const value of ["Recruiting PC", "Staff One", "missing_required_answers", run.startedAt!, run.completedAt!,
-      run.workerLastSeenAt!, "Worker attempts", "Work on A&amp;B / evenings?", "Only this ticket can return to the worker queue automatically"]) expect(html).toContain(value);
+      run.workerLastSeenAt!, "Worker attempts", "Work on A&amp;B / evenings?", "this ticket gets priority", "No reset is needed"]) expect(html).toContain(value);
     const target = new URL(aiApplyAnswerHref("candidate", "ticket", run.missingQuestions[0]), "https://talentos.test");
     expect(target.pathname).toBe("/candidates/candidate");
     expect(target.searchParams.get("tab")).toBe("Profile Overview");

@@ -2,8 +2,7 @@ import {
   APPLICATION_FACT_PROFILE_FIELDS, APPLICATION_PROFILE_NOTES_SECTION, applicationQuestionKey, formatApplicationFactValue,
   normalizeApplicationQuestion, resolveApplicationFacts, type ApplicationFactProfile, type CandidateApplicationFact,
 } from "@/lib/candidateApplicationFacts";
-import { isDraftEvidence } from "@/lib/ai/ai-apply-agents/answerDrafter";
-import { isDurationQuestion } from "@/lib/ai/ai-apply-agents/experienceDuration";
+import { reusableProfessionalAnswer } from "./reportedAnswerReuse";
 import { exactReportedOption, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { STAFF_REVIEW_PREFIX, type ReusableTicketAnswer } from "@/lib/globalApplicationAnswers";
 import type { GlobalApplicationAnswer } from "./candidateApplicationFactsService";
@@ -33,7 +32,7 @@ export function staffAnswerDefaults(
     if (owned.has(key)) {
       const proof = local?.evidence[question];
       const observed = screeningReportedAt?.get(key);
-      if (!proof || !observed || isDurationQuestion(question)) continue;
+      if (!proof || !observed) continue;
       const active = personal.filter(f => f.reviewState !== "revoked" && applicationQuestionKey(f.question) === key);
       const [fact] = active;
       if (active.length !== 1 || fact.id !== proof.factId || fact.revision !== proof.revision || fact.jobId !== null ||
@@ -41,8 +40,7 @@ export function staffAnswerDefaults(
           normalizeApplicationQuestion(fact.question) !== normalizeApplicationQuestion(question) ||
           !(fact.sourceKind === "candidate_attested" || (fact.sourceKind === "document" && fact.sourceRef.startsWith("staff-entry:")))) continue;
       const label = formatApplicationFactValue(fact.value);
-      if (!isDraftEvidence(question, label) ||
-          /\b(?:this|our|your company|role|position|employer|company|application|job|posting|references?|resume|résumé)\b/i.test(question + " " + label)) continue;
+      if (!reusableProfessionalAnswer(question, label)) continue;
       if (report) {
         if (!["option", "text", "boolean"].includes(fact.valueKind)) continue;
         const choice = report.question === question && exactReportedOption(report, label);

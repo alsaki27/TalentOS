@@ -4,8 +4,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { GET as getNotifications } from "@/app/api/notifications/route";
 import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
-import { approveAiTicketAnswer, getAiTicketQuestions, getAiTicketQuestionsForApplications } from "@/server/services/aiApplyTicketAnswers";
-import { getApprovedApplicationAnswers } from "@/server/services/candidateApplicationFactsService";
+import { approveAiTicketAnswer, getAiTicketQuestions, getAiTicketQuestionsForApplications, isAiRunAnswerSetReady } from "@/server/services/aiApplyTicketAnswers";
+import { getApprovedApplicationAnswers, listCandidateApplicationFacts, listMissingApplicationQuestions } from "@/server/services/candidateApplicationFactsService";
 import { portalQuestionDesk, previousPortalQuestions, approvePreviousPortalQuestion, profileHistoryQuestions } from "@/server/services/portalQuestionHistory";
 import { decideAiApplySuggestionForViewer } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
 import { listAeAssist } from "@/server/services/browserHandoffService";
@@ -166,6 +166,56 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
       VALUES ($1,$2,$3,$4,'Engineer',$5,$6,$7,now())`,
       [historical.id,candidate,ticket,job,run,question,JSON.stringify({question,choices:["Yes","No"]})]);
   }
+
+  it("does not re-ask for current personal answers, imply a retry or hide a rejected menu on the same posting", async () => {
+    const otherRun = "a0000000-0000-4000-8000-000000000099";
+    const sponsorship = "Will you now or in the future require sponsorship ?";
+    const questions = ["First Name", "Location (City)", sponsorship, "Which software have you used?", "Can you commute?"];
+    const menu = { question: sponsorship, choices: ["Yes", "No"] };
+    const city = { question: questions[1], choices: ["City A, Region", "City B, Region"] };
+    const client = db.client!;
+    await client.exec(`
+      CREATE TEMP TABLE browser_worker_prepare_enrollments(id uuid,application_id uuid,job_id uuid,candidate_id uuid,job_url text);
+      CREATE TEMP TABLE browser_worker_prepare_runs(id uuid,enrollment_id uuid,status text,completed_at timestamptz,result jsonb);
+    `);
+    for (const [label, value, kind] of [
+      ["First Name", "Synthetic", "text"], ["Location", "City A, Region", "text"],
+      [sponsorship.replace(" ?", "?"), false, "boolean"], [questions[3], "CAD", "text"],
+      [questions[4], true, "boolean"],
+    ]) {
+      await client.query(`INSERT INTO candidate_application_facts
+        (candidate_id,section,question,question_key,value_kind,answer_value,review_state,reviewed_by_user_id,
+         reviewed_at,source_kind,source_ref,disposition)
+        VALUES($1,'Screening',$2,lower($2),$3,$4,'approved',$5,now()-interval '1 day','document',$6,'known')`,
+        [candidate,label,kind,JSON.stringify(value),ae,`staff-entry:${ae}:worker-request:${otherRun}`]);
+    }
+    const report = async (labels: string[], options = [menu,city]) => client.query(
+      `UPDATE browser_worker_queue_jobs SET result=$1 WHERE id=$2`,
+      [JSON.stringify({ reason: "missing_required_answers", missingQuestions: labels, missingQuestionChoices: options }), run]);
+    await report(questions);
+    const profile = async () => listMissingApplicationQuestions(candidate, {}, await listCandidateApplicationFacts(candidate));
+    const current = { candidateId: candidate, questions: [questions[4]], questionIndices: [4], runId: run };
+    expect(await getAiTicketQuestions(ticket)).toEqual(current);
+    expect((await getAiTicketQuestionsForApplications([ticket], ae, {questionsOnly: true})).get(ticket)).toEqual(current);
+    expect(await profile()).toEqual([expect.objectContaining({applicationId:ticket, runId:run, question:questions[4]})]);
+    await syncAiApplyStaffNotices({applications:[ticket]});
+    expect((await client.query("SELECT DISTINCT link FROM notifications WHERE read_at IS NULL")).rows)
+      .toEqual([{link:aiApplyAnswerHref(candidate,ticket,questions[4])}]);
+    await report(questions.slice(0,4));
+    expect(await getAiTicketQuestions(ticket)).toEqual({candidateId:candidate, questions:[]});
+    expect(await profile()).toEqual([]);
+    expect(await isAiRunAnswerSetReady(ticket,run)).toBe(false);
+    expect((await client.query("SELECT count(*)::int AS n FROM browser_worker_queue_jobs")).rows).toEqual([{n:1}]);
+    await report(questions.slice(0,4), [menu,{...city, choices:["City B, Region"]}]);
+    expect((await getAiTicketQuestions(ticket)).questions).toEqual([questions[1]]);
+    expect(await profile()).toEqual([expect.objectContaining({applicationId:ticket, runId:run, question:questions[1], choices:["City B, Region"]})]);
+    await client.query(`INSERT INTO browser_worker_queue_jobs
+      (id,application_id,candidate_id,job_id,queue_lane,job_url,status,result,created_at,completed_at)
+      SELECT $1,application_id,candidate_id,job_id,queue_lane,job_url,status,result,now()-interval '2 days',now()-interval '2 days'
+      FROM browser_worker_queue_jobs WHERE id=$2`, [otherRun,run]);
+    expect((await getAiTicketQuestions(ticket)).questions).toEqual(questions.slice(0,4));
+    expect((await profile()).map(q => q.question)).toEqual(questions.slice(0,4));
+  });
 
   it("keeps the live question in the original workflow, then retains it after ticket removal for the current team",async()=>{
     await retain();
