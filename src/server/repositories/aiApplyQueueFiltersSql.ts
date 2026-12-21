@@ -43,7 +43,7 @@ const actionSql: Record<Exclude<AiApplyQueueFilters["action"], "">, string> = {
 const blockerPatterns = {
   resume: "(^|_)(pdf|resume)(_|$)",
   worker: "(^|_)(worker|workers|profile|lease)(_|$)",
-  access: "(^|_)(account|signup|login|signin|sign_in|password|credential|credentials|verification|captcha|otp|mfa|auth|challenge)(_|$)",
+  access: "(^|_)(account|signup|login|signin|sign_in|password|credential|credentials|verification|captcha|otp|mfa|auth|challenge|access_denied)(_|$)",
   route: "(^|_)(route|destination|posting|url|redirect)(_|$)",
   form: "(^|_)(form|controls|control|dropdown|prefill)(_|$)",
   answers: "^missing_(required_answers|verified_contact)$",

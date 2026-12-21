@@ -37,6 +37,7 @@ import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiAp
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
 import { getAiApplyNavigatorClaimContract } from "./aiApplyAgents/aiApplyAgentSettings";
 import { isPinnedPortalPlaybookApproved, resolveApprovedPortalProfile } from "./portalProfileResolver";
+import { EMBEDDED_GREENHOUSE_BEHAVIOR, embeddedGreenhousePostingAllowed } from "@/lib/greenhouseEmbeddedPolicy";
 import { recordPortalCaseForQueueJob } from "./portalCoverageCases";
 import { approvedLoginEmail } from "./candidateAccountEmail";
 
@@ -860,6 +861,8 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
         };
         if (!supportsPortalPlaybooks) holdReason = "portal_playbook_required";
         else if (!resolution.profile.behaviors.includes(expectedBehavior[job.browser_policy.portal] as never)) holdReason = "portal_playbook_behavior_unsupported";
+        else if (resolution.profile.behaviors.includes(EMBEDDED_GREENHOUSE_BEHAVIOR) && job.browser_policy.portal !== "public")
+          holdReason = "portal_playbook_behavior_unsupported";
         else if (hadPortalPin && (!job.portal_playbook_required || !job.portal_profile_id || !job.portal_profile_key ||
             !job.portal_playbook_id || !job.portal_playbook_version || resolution.profile.profileId !== job.portal_profile_id ||
             resolution.profile.playbookId !== job.portal_playbook_id || resolution.profile.playbookVersion !== job.portal_playbook_version ||
@@ -908,6 +911,9 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   const route = reviewedLinkedInEmployers.get(job.job_url)?.accountRoute;
   const employerAccountRoute = employerHandoff?.allowDraft && route && validAccountRoute(employerHandoff.landingUrl, route)
     ? route : undefined;
+  const embeddedGreenhouseDiscoverySupport = atsOnly && supportsPortalPlaybooks && portalPlaybooksEnabled() &&
+    job.queue_lane === "ai_apply" && preparationPortal === "public" && !job.applicationRoute && !formUrl &&
+    embeddedGreenhousePostingAllowed(job.job_url) && (!portalProfile || portalProfile.behaviors.includes(EMBEDDED_GREENHOUSE_BEHAVIOR));
   return {
     ...navigator,
     ...(employerHandoff && { employerHandoff }),
@@ -915,6 +921,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
     ...(formUrl && { preparationFormUrl: formUrl }),
     ...(preparationPortal === "public" &&
       !portalPlaybooksEnabled() && { portalCaseReporting: false }),
+    ...(embeddedGreenhouseDiscoverySupport && { embeddedGreenhouseDiscoverySupport: true as const }),
     requestId: job.id, attempt: job.attempt, leaseToken,
     leaseExpiresAt: new Date(job.lease_expires_at).toISOString(), jobUrl: job.job_url,
     ...(job.applicationRoute ? { applicationRoute: job.applicationRoute } : {}),

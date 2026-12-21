@@ -5,6 +5,7 @@ import { employerBrowserOrigin } from "./browserWorkerEmployerPolicy";
 import { APPROVED_PORTAL_BEHAVIOR_IDS, isPinnedPortalPlaybookApproved, resolveApprovedPortalProfile } from "./portalProfileResolver";
 import { recordPortalCaseForQueueJob } from "./portalCoverageCases";
 import { sanitizeUnmanagedRouteScope } from "./portalRouteScope";
+import { EMBEDDED_GREENHOUSE_BEHAVIOR, embeddedGreenhousePostingAllowed } from "@/lib/greenhouseEmbeddedPolicy";
 
 export const PORTAL_BEHAVIOR_IDS = APPROVED_PORTAL_BEHAVIOR_IDS;
 export type PortalBehaviorId = typeof APPROVED_PORTAL_BEHAVIOR_IDS[number];
@@ -83,7 +84,13 @@ export async function recordPortalDiscoveryCase(request: Request, input: unknown
   try { saved = new URL(queue.job_url); } catch { throw new BrowserWorkerQueueError(409, "Saved job URL is invalid"); }
   const origin = exactOrigin(saved.origin);
   if (body.origin !== origin) throw new BrowserWorkerQueueError(409, "Portal case origin does not match the saved job URL");
-  const routePrefix = queue.route_prefix ?? sanitizeUnmanagedRouteScope(saved.pathname);
+  const evidence = safeEvidence(body.evidence);
+  const embeddedObservation = !queue.route_prefix && evidence.adapterId === EMBEDDED_GREENHOUSE_BEHAVIOR;
+  if (embeddedObservation && !embeddedGreenhousePostingAllowed(queue.job_url))
+    throw new BrowserWorkerQueueError(409, "Embedded Greenhouse observation does not match the saved job URL");
+  // The reviewed embedded fingerprint binds the public posting ID, so enroll that exact path.
+  // Preserve the existing grouped scope for generic observations and older workers.
+  const routePrefix = queue.route_prefix ?? (embeddedObservation ? saved.pathname.replace(/\/$/,"") : sanitizeUnmanagedRouteScope(saved.pathname));
   if (body.routePrefix !== undefined && body.routePrefix !== routePrefix) throw new BrowserWorkerQueueError(409, "Portal route scope does not match the queue lease");
   if (body.applicationId !== undefined && body.applicationId !== queue.application_id) throw new BrowserWorkerQueueError(409, "Portal case application does not match the queue lease");
   if (body.profileKey !== undefined && body.profileKey !== queue.portal_profile_key) throw new BrowserWorkerQueueError(409, "Portal profile does not match the queue lease");
@@ -99,12 +106,11 @@ export async function recordPortalDiscoveryCase(request: Request, input: unknown
   const key = portalCaseIdempotencyKey({ origin,routePrefix,type:caseType,route,control:control as string|null,form:form as string|null });
   if (body.idempotencyKey !== undefined && body.idempotencyKey !== key) throw new BrowserWorkerQueueError(400, "Invalid portal idempotency key");
   const idempotency = key;
-  const evidence = safeEvidence(body.evidence);
   const reasonCode=evidence.reasonCode;
   if(!reasonCode)throw new BrowserWorkerQueueError(400,"Portal case reason code is required");
   const caseRow=await recordPortalCaseForQueueJob({queueJobId,type:caseType,reasonCode,
     leaseBinding:{workerCredentialHash:credential,leaseTokenHash:lease},
-    observedRouteFingerprint:route,observedControlFingerprint:control as string|null,observedFormFingerprint:form as string|null});
+    routePrefix,observedRouteFingerprint:route,observedControlFingerprint:control as string|null,observedFormFingerprint:form as string|null});
   if (!caseRow) throw new BrowserWorkerQueueError(409,"Portal case could not be recorded for this queue job");
   if (caseRow.idempotency_key !== idempotency) throw new BrowserWorkerQueueError(409,"Portal idempotency scope does not match the queue lease");
   return { caseId: caseRow.id, status: caseRow.status, duplicate: caseRow.duplicate };

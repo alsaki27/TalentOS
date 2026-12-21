@@ -1,3 +1,9 @@
+## Managed embedded Greenhouse preparation
+
+An employer-hosted Greenhouse form on the exact Formlabs or Lucid Motors job URL may use a managed playbook only after staff enroll its route, review one matching fingerprint capture and approve the playbook. The playbook includes both `generic_form_inspect_v1` and `greenhouse_embedded_apply_v1` with Human only account handling. The posting's numeric ID must equal `gh_jid`. A generic approval alone remains generic. For a new embedded observation the case scope retains the exact posting path so staff can enroll that path explicitly. The approved capture, profile and version are checked again when the worker claims the ticket and accesses its leased resources.
+
+Only an eligible public ATS-only claim with playbooks enabled and acknowledged carries `embeddedGreenhouseDiscoverySupport: true`. The worker requires this explicit server acknowledgment for the embedded route. An older server's public claim keeps generic discovery and its existing grouped route scope.
+
 ## Lab 1 review and answer priority
 
 A worker that polls within an explicit preparation ticket list checks verified, same-request approvals ahead of ordinary scoped pickups. It never restarts unrelated applications. A manual Review result that the worker has already acknowledged allows an AE to record AE Applied without waiting for the old preparation lease to expire. Live leases and unresolved submission receipts still block the stage change.
@@ -31,6 +37,10 @@ The queue, ticket editor, AE notices and Profile Overview check the same current
 Keep requests open for conflicting, expired, declined or unreviewed evidence, ambiguous or changed options, employer-specific declarations and a repeated failure after an AE approved that answer on this same posting. Never substitute NA, N/A and Not applicable for each other. The candidate profile groups identical reusable questions after each ticket’s checks and links to the latest matching ticket. Distinct menus remain visible. Earlier observations stay in history.
 
 Resolving a pending question does not authorize a reset. Automatic recovery still requires a new approval on the exact request. When existing answers cover everything, use **Review ticket status** to inspect the run. A resolved question is not proof that the worker filled the field or submitted the application.
+
+## Native portal access denials
+
+The ATS preparation worker can report `posting_access_denied` for an unauthorized, forbidden or rate-limited response. The AI Apply Queue includes these stops in its site-access issue filter and provides a manual staff handoff to the exact ticket. The blocker triage guard sends them to browser help. Staff inspect the candidate's registered browser and wait for access to be restored before retrying. Confirmed verification remains a separate human gate, and a missing posting remains a separate stop.
 
 ## Worker answer delivery and long reports (21 December 2026)
 

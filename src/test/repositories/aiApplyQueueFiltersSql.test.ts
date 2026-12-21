@@ -37,6 +37,16 @@ it("checks the active reason and excludes routing, checking and submission state
   expect(sql).toContain("jsonb_array_length(ai_job.result->'missingQuestions') > 0");
 });
 
+it("classifies an access-denied posting as a site access issue", () => {
+  const params: unknown[] = [];
+  const sql = aiApplyQueueFilterSql(parseAiApplyQueueFilters(new URLSearchParams({blocker:"access"})),params);
+  expect(sql).toContain("coalesce(ai_issue.reason,");
+  expect(params).toHaveLength(1);
+  const pattern = new RegExp(String(params[0]));
+  expect(pattern.test("posting_access_denied")).toBe(true);
+  expect(pattern.test("posting_unavailable")).toBe(false);
+});
+
 it("keeps source domain boundaries and never treats a disabled destination lookup as a global match", () => {
   vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","false");
   expect(aiApplyJobSourceSql).toContain("(^|[.])(hiringcafe[.]com|hiring[.]cafe)$");

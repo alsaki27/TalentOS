@@ -225,4 +225,50 @@ suite("managed portal profiles and cases (loopback PostgreSQL)",()=>{
       await basePool!.query(`ALTER TABLE ${schema}.portal_playbook_versions ADD CONSTRAINT portal_playbook_versions_account_policy_check CHECK (account_policy IN ('human_only','bot_account_v1'))`);
     }
   });
+  it.skipIf(!enabled||!loopback)("enrolls an embedded Greenhouse posting only from its exact approved observation",async()=>{
+    const origin="https://careers.formlabs.com", prefix="/job/12345/apply", saved=origin+prefix+"/?gh_jid=12345";
+    const fingerprint="c".repeat(64), routeFingerprint="d".repeat(64);
+    const application=randomUUID(),queue=randomUUID(),worker=randomUUID(),profile=randomUUID(),capture=randomUUID();
+    const rawCredential="tbwq_"+"a".repeat(64),rawLease="tblq_"+"b".repeat(64);
+    const digest=(value:string)=>createHash("sha256").update(value).digest("hex");
+    const request=new Request("http://localhost/api/browser-worker/v3/portal-cases",{headers:{Authorization:"Bearer "+rawCredential,"X-Browser-Worker-Lease":rawLease}});
+    const {recordPortalDiscoveryCase}=await import("@/server/services/portalCoverageService");
+    const body={queueJobId:queue,origin,routePrefix:prefix,applicationId:application,type:"novel_route",observedRouteFingerprint:routeFingerprint,
+      observedFormFingerprint:fingerprint,evidence:{adapterId:"greenhouse_embedded_apply_v1",reasonCode:"portal_novel_route"}};
+    await basePool!.query(`INSERT INTO ${schema}.applications(id) VALUES($1)`,[application]);
+    await basePool!.query(`INSERT INTO ${schema}.browser_worker_queue_workers(id,label,credential_hash) VALUES($1,'embedded fixture',$2)`,[worker,digest(rawCredential)]);
+    await basePool!.query(`INSERT INTO ${schema}.browser_worker_queue_jobs(id,application_id,job_url,worker_id,status,attempt,profile_version,lease_token_hash,lease_expires_at)
+      VALUES($1,$2,$3,$4,'leased',1,'fixture-v1',$5,now()+interval '5 minutes')`,[queue,application,saved,worker,digest(rawLease)]);
+    expect(await resolver({jobUrl:saved})).toEqual({status:"not_enrolled"});
+    await expect(recordPortalDiscoveryCase(request,{...body,routePrefix:prefix.replace("12345","54321")})).rejects.toMatchObject({status:409});
+    const observed=await recordPortalDiscoveryCase(request,body);
+    expect((await basePool!.query(`SELECT origin,route_prefix FROM ${schema}.portal_discovery_cases WHERE id=$1`,[observed.caseId])).rows[0])
+      .toEqual({origin,route_prefix:prefix});
+    const legacy=await recordPortalDiscoveryCase(request,{...body,routePrefix:"/job/~/apply",evidence:{reasonCode:"portal_novel_route"}});
+    expect(legacy.caseId).not.toBe(observed.caseId);
+    expect(await resolver({jobUrl:saved})).toEqual({status:"not_enrolled"});
+
+    await basePool!.query(`INSERT INTO ${schema}.portal_profiles(id,profile_key,origin,route_prefix,status) VALUES($1,'formlabs_fixture',$2,$3,'pending')`,[profile,origin,prefix]);
+    await basePool!.query(`INSERT INTO ${schema}.portal_step_fingerprint_captures(id,capture_key,source,origin,route_prefix,worker_version,step_form_fingerprints,status)
+      VALUES($1,'formlabs-fixture','attended_capture',$2,$3,'fixture-v1',ARRAY[$4]::text[],'approved')`,[capture,origin,prefix,fingerprint]);
+    const playbookApi=await import("@/app/api/admin/portal-coverage/profiles/[id]/playbooks/route");
+    const behaviors=["generic_form_inspect_v1","greenhouse_embedded_apply_v1"];
+    const post=(input:Record<string,unknown>,id=profile)=>playbookApi.POST(new Request("http://localhost/api/admin/portal-coverage/profiles",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({behaviors,changeSummary:"Embedded Greenhouse fixture",stepFingerprints:[fingerprint],captureId:capture,...input})}),{params:{id}});
+    expect((await post({accountPolicy:"bot_account_v1"})).status).toBe(400);
+    expect((await post({behaviors:["greenhouse_embedded_apply_v1"]})).status).toBe(400);
+    expect((await post({stepFingerprints:[fingerprint,fingerprint]})).status).toBe(400);
+    expect((await post({captureId,stepFingerprints:["a".repeat(64)]},profileId)).status).toBe(400);
+    const drafted=await post({});
+    expect(drafted.status).toBe(201);
+    const id=(await drafted.json() as {playbook:{id:string}}).playbook.id;
+    expect(await resolver({jobUrl:saved})).toMatchObject({status:"not_approved"});
+    const approved=await playbookApi.PATCH(new Request("http://localhost/api/admin/portal-coverage/profiles",{
+      method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({playbookId:id})}),{params:{id:profile}});
+    expect(approved.status).toBe(200);
+    expect(await resolver({jobUrl:saved})).toMatchObject({status:"approved",profile:{behaviors,accountPolicy:"human_only",stepFingerprints:[fingerprint]}});
+    expect(await resolver({jobUrl:saved.replace("gh_jid=12345","gh_jid=54321")})).toMatchObject({status:"not_approved",reasonCode:"portal_playbook_behavior_unsupported"});
+    await basePool!.query(`UPDATE ${schema}.portal_step_fingerprint_captures SET status='rejected' WHERE id=$1`,[capture]);
+    expect(await resolver({jobUrl:saved})).toMatchObject({status:"not_approved",reasonCode:"portal_playbook_fingerprint_missing"});
+  });
 });

@@ -36,6 +36,20 @@ it("routes inspection-only attempts to the exact ticket and preserves manual han
   expect(aiApplyResolutionLink({...run,reason,missingQuestions:[]},"candidate","ticket","job")?.href).toBe("/application-queue?applicationId=ticket");
 });
 
+it("preserves denied posting access as a staff handoff", () => {
+  const reason = "posting_access_denied";
+  const activity = { ...run, reason, missingQuestions: [] };
+  const html = renderToStaticMarkup(createElement(RunDetails, {activity, candidateId:"candidate", applicationId:"ticket"}));
+  expect(aiApplyStaffHandoff(reason)).toBe("manual");
+  expect(aiApplyResolutionLink(activity,"candidate","ticket")).toEqual({
+    label:"Check site access",href:"/application-queue?applicationId=ticket",
+  });
+  expect(html).toContain("blocked or limited access");
+  expect(html).toContain("Take over manually");
+  expect(html).not.toContain("Worker is ready");
+  expect(html).not.toContain("Retry AI Auto Apply");
+});
+
 it("explains a restored PDF hold and links back to its own ticket", () => {
   const reason = "approved_pdf_restored_hold";
   expect(aiApplyReason(reason)).toContain("Worker pickup is on hold");
@@ -237,6 +251,7 @@ describe("AI queue staff details", () => {
   it.each([
     ["step_controls_changed","Form fields changed","Check form changes"],
     ["captcha_required","Site challenge","Review verification steps"],
+    ["posting_access_denied","Site access denied","Check site access"],
     ["challenge_tab_closed_retry_required","Verification tab closed","Review restart options"],
     ["account_creation_required","Account needed","Check employer account"],
   ])("identifies %s and opens the right run, preserving queue filters",(reason,badge,label)=>{
@@ -252,6 +267,7 @@ describe("AI queue staff details", () => {
     ["apply_controls_ambiguous", "/application-queue?applicationId=ticket"],
     ["apply_control_missing", "/application-queue?applicationId=ticket"],
     ["posting_scope_unverified", "/application-queue?applicationId=ticket"],
+    ["posting_access_denied", "/application-queue?applicationId=ticket"],
     ["approved_pdf_unavailable", "/application-queue?applicationId=ticket"],
     ["worker_not_polling", "/application-queue?applicationId=ticket#worker-setup"],
     ["approved_answers_load_failed", "/candidates/candidate?tab=Profile+Overview#application-readiness"],

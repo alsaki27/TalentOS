@@ -176,7 +176,8 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         }
       }
     }
-    async function managedPortal(w: World, origin: string, routePrefix: string, status: "pending" | "approved", accountPolicy: "human_only" | "bot_account_v1" = "human_only") {
+    async function managedPortal(w: World, origin: string, routePrefix: string, status: "pending" | "approved", accountPolicy: "human_only" | "bot_account_v1" = "human_only",
+      behaviors: string[] = ["lever_apply_v1"]) {
       const profileId = randomUUID(), playbookId = randomUUID(), captureId = randomUUID();
       const profileKey = "fixture-" + randomUUID().replaceAll("-", "").slice(0, 24);
       const fingerprint = "a".repeat(64);
@@ -189,8 +190,8 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         [captureId, "synthetic-" + randomUUID(), origin, routePrefix, fingerprint, actor]);
         await db.client!.query(`INSERT INTO portal_playbook_versions(id,profile_id,version,status,behaviors,step_form_fingerprints,
           capture_id,change_summary,created_by,approved_by,approved_at,account_policy)
-          VALUES($1,$2,1,'approved',ARRAY['lever_apply_v1']::text[],ARRAY[$3]::text[],$4,'Fixture approved behavior',$5,$5,now(),$6)`,
-        [playbookId, profileId, fingerprint, captureId, actor, accountPolicy]);
+          VALUES($1,$2,1,'approved',$7::text[],ARRAY[$3]::text[],$4,'Fixture approved behavior',$5,$5,now(),$6)`,
+        [playbookId, profileId, fingerprint, captureId, actor, accountPolicy, behaviors]);
         await db.client!.query("UPDATE portal_profiles SET status='approved',active_playbook_version=1,approved_by=$2,approved_at=now() WHERE id=$1", [profileId, actor]);
       }
       return { profileId, profileKey, playbookId, fingerprint };
@@ -272,6 +273,46 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         expect(claim).toBeTruthy();
         expect(claim).toMatchObject({ portalProfile: { profileKey: enrolled.profileKey, playbookVersion: 1, accountPolicy: "bot_account_v1" }, playbookRequired: true });
       }, true));
+    });
+    const embeddedCases=["formlabs","lucid","unmanaged","unmanaged-old-worker","unmanaged-disabled","generic","pending","mismatch","bot","wrong-employer","unsupported-worker"];
+    it.each(embeddedCases)(
+      "keeps the embedded public route bound to explicit reviewed behavior: %s", async kind=>{
+      const w=await world(), t=await ticket(w);
+      const id=String(123450+embeddedCases.indexOf(kind));
+      const origin=kind==="lucid"?"https://lucidmotors.com":kind==="wrong-employer"?"https://careers.formlabs.net":"https://careers.formlabs.com";
+      const prefix=kind==="lucid"?`/careers/search/${id}`:`/job/${id}/apply`;
+      const posting=origin+prefix+(kind==="lucid"?"":"/")+`?gh_jid=${kind==="mismatch"?id+"1":id}`;
+      const embedded=["generic_form_inspect_v1","greenhouse_embedded_apply_v1"];
+      await clean([t.app],()=>scope(w,async()=>{
+        const previous=process.env.AI_APPLY_PUBLIC_HTTPS_PREPARATION;
+        process.env.AI_APPLY_PUBLIC_HTTPS_PREPARATION="true";
+        try {
+          await db.client!.query(`UPDATE browser_worker_queue_workers SET ats_preparation_origins=ARRAY['public-https']::text[] WHERE id=$1`,[w.workerId]);
+          if(!kind.startsWith("unmanaged"))await managedPortal(w,origin,prefix,kind==="pending"?"pending":"approved",kind==="bot"?"bot_account_v1":"human_only",
+            kind==="generic"?["generic_form_inspect_v1"]:embedded);
+          await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1",[t.job,posting]);
+          const routed=await routeAiApplyTicket(t.app,actor,"embedded-profile:"+randomUUID());
+          expect(routed).toMatchObject({status:"queued"});
+          const optedIn=input(w,{atsPreparationOrigins:["public-https"],...(!["unsupported-worker","unmanaged-old-worker"].includes(kind)?{portalPlaybookSupport:1}:{})});
+          const claim=await claimBrowserQueueJob(post(w,optedIn),optedIn);
+          if (["formlabs","lucid","generic"].includes(kind)||kind.startsWith("unmanaged")) {
+            expect(claim).toMatchObject({browserPolicy:{kind:"ats_preparation",portal:"public",jobUrl:posting}});
+            if(kind.startsWith("unmanaged"))expect(claim?.portalProfile).toBeUndefined();
+            else expect(claim).toMatchObject({playbookRequired:true,portalProfile:{behaviors:kind==="generic"?["generic_form_inspect_v1"]:embedded,
+              accountPolicy:"human_only",stepFormFingerprints:["a".repeat(64)]}});
+            expect(claim?.embeddedGreenhouseDiscoverySupport).toBe(["formlabs","lucid","unmanaged"].includes(kind)?true:undefined);
+            if(kind==="unmanaged-disabled")expect(claim?.portalCaseReporting).toBe(false);
+          } else {
+            expect(claim).toBeNull();
+            const result=(await db.client!.query("SELECT status,result FROM browser_worker_queue_jobs WHERE application_id=$1",[t.app])).rows[0];
+            expect(result).toMatchObject({status:"needs_human",result:{reason:kind==="pending"?"portal_profile_not_approved":kind==="bot"?"portal_playbook_account_policy_unsupported":
+              kind==="unsupported-worker"?"portal_playbook_required":"portal_playbook_behavior_unsupported"}});
+          }
+        } finally {
+          if(previous===undefined)delete process.env.AI_APPLY_PUBLIC_HTTPS_PREPARATION;
+          else process.env.AI_APPLY_PUBLIC_HTTPS_PREPARATION=previous;
+        }
+      },kind!=="unmanaged-disabled"));
     });
     describe("approval delivery and employer terms authorization in worker facts", () => {
       const FLAG = "AI_APPLY_BOT_TERMS_ACCEPTANCE_ENABLED";

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { EMBEDDED_GREENHOUSE_BEHAVIOR, embeddedGreenhouseScopeAllowed } from "@/lib/greenhouseEmbeddedPolicy";
 import styles from "./page.module.css";
 
 type Profile = { id:string;profile_key:string;origin:string;route_prefix:string;status:string;owner_label:string;active_playbook_version:number|null;
@@ -91,7 +92,8 @@ export function PortalCoveragePanel({ canEdit, needsYouOnly=false }: { canEdit:b
             stepFingerprints:capture.stepFingerprints,captureId:capture.id,accountPolicy});}}>
           <label>Approved route capture<select value={drafts[profile.id]?.captureId??""} onChange={e=>setDrafts(old=>({...old,[profile.id]:{...old[profile.id],behaviors:old[profile.id]?.behaviors??[],captureId:e.target.value,summary:old[profile.id]?.summary??""}}))} required><option value="">Select reviewed capture</option>{data?.captures.filter(capture=>capture.status==="approved"&&capture.origin===profile.origin&&capture.routePrefix===profile.route_prefix).map(capture=><option key={capture.id} value={capture.id}>{capture.captureId} · {capture.source} · {capture.stepFingerprints.length} steps</option>)}</select></label>
           <label>Change summary<input value={drafts[profile.id]?.summary??""} onChange={e=>setDrafts(old=>({...old,[profile.id]:{...old[profile.id],behaviors:old[profile.id]?.behaviors??[],captureId:old[profile.id]?.captureId??"",summary:e.target.value}}))} required /></label>
-          <label>Typed behaviors<select multiple value={drafts[profile.id]?.behaviors??[]} onChange={e=>setDrafts(old=>({...old,[profile.id]:{...old[profile.id],behaviors:Array.from(e.target.selectedOptions).map(o=>o.value),captureId:old[profile.id]?.captureId??"",summary:old[profile.id]?.summary??""}}))}>{behaviors.map(id=><option key={id}>{id}</option>)}</select></label>
+          <label>Typed behaviors<select multiple value={drafts[profile.id]?.behaviors??[]} onChange={e=>setDrafts(old=>({...old,[profile.id]:{...old[profile.id],behaviors:Array.from(e.target.selectedOptions).map(o=>o.value),captureId:old[profile.id]?.captureId??"",summary:old[profile.id]?.summary??""}}))}>{behaviors.map(id=><option key={id}>{id}</option>)}{embeddedGreenhouseScopeAllowed(profile.origin,profile.route_prefix)&&<option value={EMBEDDED_GREENHOUSE_BEHAVIOR}>{EMBEDDED_GREENHOUSE_BEHAVIOR}</option>}</select></label>
+          {drafts[profile.id]?.behaviors.includes(EMBEDDED_GREENHOUSE_BEHAVIOR)&&<p className={styles.help}>Select generic_form_inspect_v1 as well, one reviewed step fingerprint and Human only accounts.</p>}
           <AccountPolicySelect value={drafts[profile.id]?.accountPolicy??"human_only"} onChange={accountPolicy=>setDrafts(old=>({...old,[profile.id]:{behaviors:old[profile.id]?.behaviors??[],captureId:old[profile.id]?.captureId??"",summary:old[profile.id]?.summary??"",accountPolicy}}))} />
           <button disabled={busy!==null}>Save draft</button>
         </form>}
