@@ -14,6 +14,7 @@ vi.mock("@/server/services/automationControls", () => ({
 
 const defaultBody = () => ({ text: "Reset your password: https://boards.greenhouse.io/reset?fixture=opaque", html: "" });
 const dbState = vi.hoisted(() => ({ pool: null as any, jobs: new Map<string, any>(), body: { text: "Reset your password: https://boards.greenhouse.io/reset?fixture=opaque", html: "" },
+  mailMode: "available" as "available" | "read_failed" | "revoked",
   selectorCalls: [] as any[], selectorMode: "first" as "first" | "ambiguous" }));
 
 vi.mock("@/server/db/neon", () => ({
@@ -45,7 +46,11 @@ vi.mock("@/server/services/employerAccountRecoveryEmailLocator", () => ({
     sourceObservationId: target.sourceObservationId, portalDomain: "boards.greenhouse.io", recipient: "person@example.test",
     sender: "no-reply@greenhouse.io", subject: "password_reset", receivedAt: new Date().toISOString(),
   } }),
-  readVerifiedEmployerAccountRecoveryMessage: async () => ({ status: "verified", ...dbState.body }),
+  readVerifiedEmployerAccountRecoveryMessage: async () => {
+    if (dbState.mailMode === "revoked") process.env.ACCOUNT_RECOVERY_ENABLED = "false";
+    if (dbState.mailMode === "read_failed") return { status: "unavailable" };
+    return { status: "verified", ...dbState.body };
+  },
 }));
 vi.mock("@/server/services/aiApplyAgents/recoveryLinkSelectorService", () => ({ runRecoveryLinkSelector: async (input: any) => {
   dbState.selectorCalls.push(input);
@@ -271,6 +276,29 @@ describe("account recovery broker (loopback PostgreSQL, fake Gmail and crypto)",
     "SELECT payload_kind FROM employer_account_recovery_secrets WHERE recovery_id=$1",[recoveryId]).then(r => r.rows);
   const recoveryRow = (recoveryId: string) => dbPool!.query(
     "SELECT state,failure_reason FROM employer_account_recovery_requests WHERE id=$1",[recoveryId]).then(r => r.rows[0]);
+
+  it.skipIf(!enabled || !hostAllowed).each(["read_failed", "revoked"] as const)(
+    "keeps verification pending and stores no secret after %s during mailbox lookup", async mode => {
+      const ticket = addTicket(); await seedTicket(ticket);
+      const versionId = await seedPendingSignup(ticket);
+      const { recoveryId } = await startRecovery(ticket, "email_verification");
+      dbState.mailMode = mode;
+      dbState.body = { text: "Your verification code is 123456", html: "" };
+      const read = reportEmployerRecoveryRequested(leaseRequest(ticket.job.lease), ticket.requestId, recoveryId);
+      try {
+        if (mode === "revoked") await expect(read).rejects.toMatchObject({ status: 404 });
+        else await expect(read).resolves.toEqual({ status: "waiting" });
+      } finally {
+        process.env.ACCOUNT_RECOVERY_ENABLED = "true";
+        dbState.mailMode = "available";
+      }
+      expect(await secretRows(recoveryId)).toEqual([]);
+      expect(await recoveryRow(recoveryId)).toMatchObject({ state: "requested" });
+      expect((await dbPool!.query("SELECT state FROM candidate_employer_credential_versions WHERE id=$1", [versionId]))
+        .rows[0]).toEqual({ state: "pending" });
+      await expect(fetchEmployerRecoverySecret(leaseRequest(ticket.job.lease), ticket.requestId, recoveryId))
+        .rejects.toMatchObject({ status: 409 });
+    });
 
   it.skipIf(!enabled || !hostAllowed)("verification email with only a link stores a one-time verification_link and confirms the signup", async () => {
     const ticket = addTicket(); await seedTicket(ticket);
