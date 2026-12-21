@@ -97,6 +97,7 @@ export async function GET(req: NextRequest) {
     const canRoute = aiApplyEnabled && APPLICATION_WORKER_ROLES.includes(context!.profile.role);
     const items = canRoute ? result.items.map(item => ({
       ...item, ai_apply_enrolled: isAiApplyEnrolled(item.candidate_id, item.id), ai_apply_manual_handoff_enabled: true,
+      ...(process.env.AI_APPLY_PORTAL_ACCESS_V1==="true" && {ai_apply_scoped_routes:true}),
       ...(process.env.AI_APPLY_MANUAL_PACKETS==="true" && jobApplicationRoutesEnabled() && {ai_apply_manual_packet_enabled:true}),
     })) : result.items;
     return NextResponse.json({ items, total: result.total, page, pageSize, stats: result.stats, aiApplyEnabled,

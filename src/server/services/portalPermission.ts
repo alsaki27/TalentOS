@@ -1,5 +1,5 @@
 import { queryOne } from "@/server/db/neon";
-import { evaluatePortalAccess, type PortalOperation } from "./portalAccessPolicy";
+import { evaluatePortalAccess, scopedBoardPath, type PortalOperation } from "./portalAccessPolicy";
 import { jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
 import { isAiApplyPaused } from "./automationControls";
 
@@ -13,6 +13,7 @@ export function portalAccessEnabled() {
 }
 
 type Approval = {
+  source_url:string; posting_key:string; route_kind:string;
   id:string; application_id:string; candidate_id:string; job_id:string; route_id:string;
   route_version:number|string; destination:string; adapter:string; version:number; tenant:string;
   employer:string; requisition:string; region:string; evidence:string; approved_by:string;
@@ -33,13 +34,15 @@ const active = `g.revoked_at IS NULL AND g.approved_at<=now() AND g.expires_at>c
 // No approval author, internal evidence reference, actor or credential travels to the worker.
 export async function portalPermission(applicationId:string, operation:PortalOperation, pin?:Pin) {
   if (!portalAccessEnabled() || await isAiApplyPaused()) return null;
-  const g = await queryOne<Approval>(`SELECT g.* FROM ai_apply_portal_grants g
+  const g = await queryOne<Approval>(`SELECT g.*, r.source_url, r.posting_key, r.route_kind FROM ai_apply_portal_grants g
     JOIN applications a ON a.id=g.application_id AND a.candidate_id=g.candidate_id AND a.job_id=g.job_id
     JOIN job_application_routes r ON r.id=g.route_id AND r.job_id=g.job_id AND r.route_version=g.route_version
       AND r.destination_status='verified' AND r.route_kind IN ('external','direct_site') AND r.destination_url=g.destination
     WHERE g.application_id=$1 AND ${active}
       AND ($2::uuid IS NULL OR ai_apply_route_issue(g.application_id,$2::uuid) IS NULL)`,[applicationId,pin?.id ?? null]);
   if (!g) return null;
+  const path=scopedBoardPath(g.source_url,g.posting_key,g.route_kind,true,g.destination);
+  if (path && path!=="employer") return null;
   if (pin) {
     const policy = pin.browser_policy as {kind?:unknown; portal?:unknown} | undefined;
     if (pin.portal_access_id!==g.id || pin.candidate_id!==g.candidate_id || pin.job_id!==g.job_id ||

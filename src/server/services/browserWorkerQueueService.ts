@@ -1,4 +1,4 @@
-import { portalPermission, permissionClaimSql } from "./portalPermission";
+import { requirePortalAccess, portalPermission, permissionClaimSql } from "./portalPermission";
 import type { PortalOperation } from "./portalAccessPolicy";
 import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { materializeWorkerCredentialVersion } from "./browserWorkerCredentialVersions";
@@ -347,6 +347,9 @@ export async function getBrowserQueueJob(applicationId: string) {
 }
 
 export async function enqueueBrowserQueueJob(input: unknown, actor: string, idempotency: string | null) {
+  // This entry point only creates standalone legacy LinkedIn requests.
+  // Already queued work retains its contract. New scoped jobs must route via TalentOS.
+  if (requirePortalAccess()) throw new BrowserWorkerQueueError(409,"Use AI Apply routing or manual assistance for this posting.");
   const body = queueObject(input, ["applicationId", "workerId"]);
   const applicationId = queueUuid(body.applicationId, "application ID");
   const requestedWorker = body.workerId === undefined ? null : queueUuid(body.workerId, "worker ID");

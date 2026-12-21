@@ -14,6 +14,7 @@ export interface BrowserActionTicket {
   ai_apply_enrolled?: boolean;
   ai_apply_manual_handoff_enabled?: boolean;
   ai_apply_manual_packet_enabled?: boolean;
+  ai_apply_scoped_routes?: boolean;
   applied_at: string | null;
   ae_applied_at: string | null;
   review_status: string;
@@ -65,11 +66,15 @@ export function QueueBrowserActions({ item, aiEnabled, workers, onQueued, onReco
   const canHandoff = Boolean(aiEnabled && item.ai_apply_manual_handoff_enabled && ready && reviewed &&
     !(item.ai_apply_manual_packet_enabled && activity?.reason==="manual_takeover") &&
     item.source_type !== "custom_interview" && route?.routeKind !== "closed" && (!activity || retryRoutingBlock));
-  const employerHandoff = canHandoff && queueablePosting(posting);
-  const legacyPrepare = !routeEnabled && !enrolled && !activity && ready && linkedIn &&
+  const scopedRoute = item.ai_apply_scoped_routes===true;
+  const employerHandoff = canHandoff && queueablePosting(posting) && (!scopedRoute ||
+    (routeVerified && (route?.routeKind==="external" || route?.routeKind==="direct_site")));
+  const legacyPrepare = !scopedRoute && !routeEnabled && !enrolled && !activity && ready && linkedIn &&
     ["approved", "not_required"].includes(item.review_status);
 
   return <>
+    {aiEnabled && scopedRoute && ready && reviewed && route?.routeKind==="board_native" &&
+      <div className="queue-stage-meta">Apply on site · Human action needed</div>}
     {aiEnabled && item.ai_apply_manual_packet_enabled && ready && reviewed && route?.routeKind!=="closed" &&
       item.source_type!=="custom_interview" && <ManualPacket key={"packet-"+item.id} id={item.id} onChange={()=>onHandoffChange()}/>}
     {aiEnabled && (item.effective_application_stage ?? item.ae_stage) === "ready_for_application" &&

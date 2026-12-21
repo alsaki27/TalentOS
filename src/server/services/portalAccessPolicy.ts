@@ -40,6 +40,24 @@ export function portalDestination(raw: unknown): 'human_only' | 'unsafe_url' | '
   } catch { return 'unsafe_url'; }
 }
 
+// Board links are evidence only. This classifier never resolves a redirect.
+export type BoardPath = 'employer' | 'review' | 'closed' | 'linkedin_human_only';
+export function scopedBoardPath(source: string, key: string|null, kind: string|null,
+  verified: boolean, destination: string|null): BoardPath | null {
+  let u: URL;
+  try { u = new URL(source); } catch { return 'review'; }
+  const host = u.hostname;
+  const linkedin = /(^|\.)(linkedin|licdn|lnkd)(\.|$)/i.test(host);
+  if (!linkedin) return key?.startsWith('linkedin:') ? 'review' : null;
+  if (kind === 'closed') return 'closed';
+  if (u.protocol !== 'https:' || u.href !== source || u.username || u.password || u.port || u.hash ||
+      !verified || !key) return 'review';
+  const id = /^\/jobs\/view\/(?:[A-Za-z0-9-]+-)?([1-9]\d{0,24})\/?$/.exec(u.pathname)?.[1];
+  if (!/(^|\.)linkedin\.com$/.test(host) || !id || key !== 'linkedin:'+id) return 'review';
+  if (kind === 'board_native' && !destination) return 'linkedin_human_only';
+  return kind === 'external' && portalDestination(destination) === 'employer' ? 'employer' : 'review';
+}
+
 export function evaluatePortalAccess(context: unknown, operation: unknown, now = Date.now()): PortalDecision {
   if (!record(context)) return deny('permission_missing');
   const dest = portalDestination(context.url);

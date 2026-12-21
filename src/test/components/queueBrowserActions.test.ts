@@ -37,6 +37,15 @@ describe("Application Queue browser action", () => {
     expect(proof).not.toContain("<button");
   });
 
+  it("keeps LinkedIn native work in the guarded human path even for an enrolled ticket",()=>{
+    const html=render({ai_apply_scoped_routes:true,ai_apply_manual_packet_enabled:true,
+      jobs:{title:"Engineer",is_active:true,source_url:"https://www.linkedin.com/jobs/view/12345/",
+        application_routes_enabled:true,application_route:{routeKind:"board_native",destinationStatus:"verified",routeNeedsReview:false}}});
+    expect(html).toContain("Human action needed");
+    expect(html).toContain("Manual assistance");
+    expect(html).not.toMatch(/Send to AI Auto Apply|Prepare LinkedIn/);
+  });
+
   it("renders the blocker, responsible team and supporting checks without a dispatch action", () => {
     const html = renderToStaticMarkup(createElement(PreparationChecks,{data:{
       reason:"approved_pdf_unavailable",owner:"AE",source:"www.linkedin.com",destination:"example.org",

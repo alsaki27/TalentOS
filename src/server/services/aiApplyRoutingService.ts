@@ -14,7 +14,8 @@ import { aiApplyEnrollmentSql, aiApplyQueueEnrollmentSql } from "./aiApplyEnroll
 import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
 import { browserPolicySiteJoin, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { applicationRouteUrlSql, jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
-import { ensureJobApplicationRouteCase } from "./jobApplicationRouteService";
+import { scopedBoardPath } from "./portalAccessPolicy";
+import { jobApplicationRouteObservationsEnabled, ensureJobApplicationRouteCase } from "./jobApplicationRouteService";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, isAtsPreparationOnly, registeredAtsPreparationOrigins, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
 import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention, canResetAnswerHandoffSql } from "../repositories/aiApplyQueueProjection";
@@ -65,6 +66,39 @@ const recoveryMessages = {
   ticket_changed: "The ticket or its approved export changed during recovery. Refresh the ticket before retrying.",
   unavailable: "The approved PDF recovery check failed. Please retry or check the approved export in Studio.",
 };
+async function scopedBoardStop(applicationId:string, manual=false, record=false) {
+  if (!portalAccessEnabled()) return null;
+  const row = await queryOne<{source:string; key:string|null; kind:string|null; verified:boolean; destination:string|null;
+    status:string|null}>(`SELECT src.url AS source,r.posting_key AS key,r.route_kind AS kind,
+      r.destination_url AS destination,r.destination_status AS status,
+      (r.source_url=src.url AND r.destination_status='verified' AND
+        ((r.evidence_source='staff_review' AND r.observation_method='staff_review') OR
+         (r.evidence_source='background_verifier' AND r.observation_method=CASE WHEN r.route_kind='board_native'
+            THEN 'verified_native_form_on_posting' ELSE 'verified_final_main_frame_url' END))
+        AND NOT EXISTS (SELECT FROM job_application_route_cases c WHERE c.route_id=r.id AND c.status IN ('open','assigned')
+          AND c.reason_code NOT IN ('application_route_platform_not_qualified','application_route_worker_unavailable',
+            'application_route_duplicate'))) IS TRUE AS verified
+    FROM applications a JOIN jobs j ON j.id=a.job_id JOIN candidates c ON c.id=a.candidate_id
+    CROSS JOIN LATERAL (SELECT coalesce(nullif(btrim(j.source_url),''),nullif(btrim(j.apply_url),'')) AS url) src
+    LEFT JOIN job_application_routes r ON r.job_id=a.job_id AND r.posting_key=job_application_posting_key(src.url)
+    WHERE a.id=$1 AND ${manual ? "TRUE" : aiApplyEnrollmentSql("a")}
+      AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
+      AND a.status IN ('ready_for_application','assigned','in_progress','stacked') AND a.source_type IS DISTINCT FROM 'custom_interview'
+      AND c.status='active' AND c.pipeline_stage='applying' AND j.is_active IS TRUE
+      AND a.applied_at IS NULL AND a.ae_applied_at IS NULL AND NOT (${aiApplyManualTakeoverSql("a")})`,[applicationId]);
+  if (!row?.source) return null;
+  const path=scopedBoardPath(row.source,row.key,row.kind,row.verified,row.destination);
+  if (path==='closed') return 'application_route_closed';
+  if (path==='review') {
+    if (record && jobApplicationRouteObservationsEnabled()) {
+      const reason=row.status==='verified'?'application_route_platform_not_qualified':'application_route_unresolved';
+      await persistCentralRouteCase(applicationId,reason);
+    }
+    return 'application_route_unresolved';
+  }
+  return path==='employer' ? null : path;
+}
+
 const identityReasons = new Set(["application_route_duplicate", "application_route_identity_review"]);
 
 // Recheck on mutation. Preserve assigned reviewers and any more specific open
@@ -493,8 +527,12 @@ export async function explainPreparation(applicationId: string) {
   LEFT JOIN candidates c ON c.id=a.candidate_id LEFT JOIN jobs j ON j.id=a.job_id
   LEFT JOIN browser_worker_queue_handoffs h ON h.application_id=a.id ${routeJoin} ${siteJoin}`, params);
   if (!row) throw new BrowserWorkerQueueError(404, "Application not found");
-  const { reason: gate, hold, previous, source, destination, availability, ...checks } = row;
+  const { reason: original, hold, previous, source, destination, availability, ...checks } = row;
   const denied = requirePortalAccess() && !await portalPermission(applicationId,"request");
+  const board=denied && !hold && !paused && (!original || original.startsWith("application_route_") ||
+    ["unsupported_platform","candidate_profile_not_registered","multiple_candidate_workers"].includes(original))
+    ? await scopedBoardStop(applicationId) : null;
+  const gate=board ?? original;
   const reason = gate === "submission_already_reserved" ? gate : hold ??
     (gate === "existing_worker_request" ? gate : paused ? "automation_paused" : gate) ?? (denied ? "portal_permission_required" : null) ??
     (previous ? "existing_worker_request" : !checks.reviewer ? "reviewer_unavailable" :
@@ -531,7 +569,8 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   const access = requirePortalAccess() ? await portalPermission(applicationId,"request") : null;
   if (requirePortalAccess() && !access) {
     const hold = portalAccessEnabled() ? await recordIdentityHold(applicationId,manualSelection) : null;
-    return { status:"routing_blocked", requestId:null, reason:hold ?? "portal_permission_required" };
+    const board = hold ? null : await scopedBoardStop(applicationId,manualSelection,true);
+    return { status:"routing_blocked", requestId:null, reason:hold ?? board ?? "portal_permission_required" };
   }
   const connection = sql();
   const { decision, params, recordTicketEvents, isAutomaticRecovery, employerEnabled, employerSites, grantProfile,

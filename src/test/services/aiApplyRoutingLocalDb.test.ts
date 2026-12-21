@@ -2825,6 +2825,35 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }
   });
 
+  it.each(["board_native","unknown","closed"])("chooses the scoped LinkedIn %s path without offering browser access",async kind=>{
+    const {explainPreparation}=await import("@/server/services/aiApplyRoutingService");
+    const {enqueueBrowserQueueJob}=await import("@/server/services/browserWorkerQueueService");
+    const client=db.client!;
+    const previous=process.env.JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED;
+    vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED","true");
+    try {
+      await withGuardedRoutes(async({add})=>{
+        const a=await add("https://www.linkedin.com/jobs/view/927971/");
+        await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[a.ticket]);
+        await client.query(`UPDATE job_application_routes SET route_kind=$2,destination_url=null,destination_platform_id=null,
+          observation_method='verified_native_form_on_posting',route_version=route_version+1,
+          destination_status=CASE $2 WHEN 'board_native' THEN 'verified' WHEN 'unknown' THEN 'unresolved' ELSE 'none' END
+          WHERE id=$1`,[a.route,kind]);
+        vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",JSON.stringify([{portal:"linkedin",origin:"https://www.linkedin.com"}]));
+        const reason=kind==="closed"?"application_route_closed":kind==="unknown"?"application_route_unresolved":"linkedin_human_only";
+        const inspect=await explainPreparation(a.ticket);
+        expect(inspect.reason).toBe(reason);
+        if(kind==="board_native") expect(inspect.owner).toBe("AE");
+        for(let pass=0;pass<2;pass++) expect(await routeAiApplyTicket(a.ticket,actor,randomUUID(),a.pc))
+          .toMatchObject({reason,status:"routing_blocked",requestId:null});
+        await expect(enqueueBrowserQueueJob({applicationId:a.ticket,workerId:a.pc},actor,randomUUID())).rejects.toMatchObject({status:409});
+        expect((await client.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1",[a.ticket])).rows).toHaveLength(0);
+        expect((await client.query("SELECT id FROM job_application_route_cases WHERE route_id=$1",[a.route])).rows)
+          .toHaveLength(kind==="unknown"?1:0);
+      });
+    } finally {vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED",previous);}
+  });
+
   it.each(["applied","review expired","uncertain"])("blocks cross-source repeat after %s without reusing a second candidate",async state=>{
     await withGuardedRoutes(async({add,destination})=>{
       const client=db.client!;

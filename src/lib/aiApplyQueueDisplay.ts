@@ -206,6 +206,7 @@ const reasons: Record<string, string> = {
   posting_company_unverified: "Confirm the employer on the linked job before retrying.",
   approved_pdf_unavailable: "TalentOS could not find a usable PDF for the tailored résumé selected on this ticket.",
   approved_pdf_restored_hold: "The approved PDF is saved in SharePoint. Worker pickup is on hold until staff restart this ticket individually.",
+  linkedin_human_only: "LinkedIn Easy Apply needs a person. Open Manual assistance on the application ticket and confirm who may act.",
   portal_permission_required: "The employer posting needs an active permission for this candidate and route. Ask the portal review team.",
   pilot_not_enrolled: "This ticket is outside the current AI Apply enrollment.",
   staff_handoff_changed: "This ticket’s activity changed. Refresh the queue before resetting it.",
