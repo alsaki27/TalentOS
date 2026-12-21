@@ -18,6 +18,7 @@ import { LabPcsTab } from "./LabPcsTab";
 import { NeedsYouTab } from "./NeedsYouTab";
 import { OverviewTab } from "./OverviewTab";
 import { PortalCoveragePanel } from "./PortalCoveragePanel";
+import { VisualControlsPanel } from "./VisualControlsPanel";
 import {
   canWrite, reasonProblem, type AgentSuggestion, type AnswerTicket, type Desk, type PromptProps, type PromptState,
 } from "./shared";
@@ -291,6 +292,7 @@ export default function AutomationPage() {
         draftPrefills={draftPrefills} onClaim={claimAnswerTicket} onDecide={decideSuggestion} canEdit={canEdit} />}
       {tab === "Application routes" && canEdit && <ApplicationRouteReviewPanel canApprove={role === "admin"} canResolve={canEdit} />}
       {tab === "Portal coverage" && canEdit && <PortalCoveragePanel canEdit={canEdit} />}
+      {tab === "Controls" && canEdit && <VisualControlsPanel admin={role === "admin"} />}
       {tab === "Controls" && overview && <ControlsTab controls={overview.controls} canEdit={canEdit} prompt={promptProps}
         pilot={pilot} pilotError={pilotError} pilotForm={pilotForm} onPilotForm={setPilotForm}
         readiness={readiness} readinessError={readinessError} />}

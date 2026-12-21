@@ -45,3 +45,11 @@ Apply migration 214 before using visual recovery with this server. It creates no
 Enable `AI_APPLY_VISUAL_CONTROLS_V1` only for authorized operators. Active managers and admins can stop all visual recovery or one portal, profile, handler, model or policy. A stop revokes matching policies, prevents new approvals for that scope and denies the worker's next reservation check or authorization. An action already authorized cannot be recalled. Accept late reports and keep an uncertain change on hold. Ordinary authorized preparation remains available unless an existing hold requires staff review.
 
 Only an admin can clear a stop, and the old policies stay revoked. Roll back with a fresh independently approved policy pinned to the last reviewed playbook on a fresh claim. The cap can only decrease across the portal. New reservations count the previous hour, including abandoned reservations. A higher limit requires a separately audited release. Disabling the panel cannot undo stops, lower limits or history.
+
+### Automation panel
+
+Open **Automation → Controls → Visual recovery**. Refresh before making a decision. The panel appears only for managers and admins when the controls switch is on. One portal can have several policies. Check the exact portal profile, assigned PC, model, handler, version, approval and expiry. PC compatibility lists basic capabilities. It does not confirm the installed SHA, a successful self-test or permission for a live attempt.
+
+The hourly meter includes every reservation across the portal. Per-policy totals cover its lifetime, including interrupted rounds. Only independent positive reviews count as verified. A zero model charge in this synthetic environment says nothing about staff or PC cost. The server keeps no screenshots. A failed masking check is not separately counted as a privacy incident.
+
+If status is unavailable, **Stop all recovery** can still be requested. Confirm that a response was recorded and check outstanding holds before declaring a rollback complete. An unconfirmed response never proves that a stop succeeded. If the server is unreachable, stop the affected local worker, preserve the profiles and reconcile outstanding actions before restarting.

@@ -3105,6 +3105,41 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
   });
 
+  it("operator control snapshot separates policy versions, usage, worker compatibility and verified evidence without credentials",async()=>{
+    const {visualControlStatus}=await import("@/server/services/visualControlStatus");
+    await withControls(async manage=>withVisualCases(934470,2,async([a,b])=>{
+      const report=await a.stop(22371);
+      await report();
+      const reservation=(await b.post("reserve",visualInput(22372))).reservation;
+      await manage(actor,{action:"lower",portal:"workday",cap:16});
+      await manage(actor,{action:"stop",scope:"policy",target:b.policy});
+      await b.post("outcome",{reservation,...resultInput,outcome:"paused"});
+      const view=await visualControlStatus();
+      expect(view.stops).toEqual([expect.objectContaining({scope:"policy",target:b.policy})]);
+      expect(view.ceiling).toBe("inspect");
+      expect(view.portals.find(p=>p.portal==="workday")).toMatchObject({cap:16,used:expect.any(Number)});
+      let policies=view.policies,cursor=view.next;
+      while(cursor){
+        const more=await visualControlStatus(cursor);
+        policies=policies.concat(more.policies);cursor=more.next;
+      }
+      expect(new Set(policies.map(p=>p.id)).size).toBe(policies.length);
+      const current=policies.find(p=>p.id===a.policy);
+      expect(current).toMatchObject({profile:a.profile,handler:"workday_menu_v1",model:"synthetic-v1",portal:"workday",
+        playbook:1,worker:"Fixture PC",compatible:true,mode:"recover",version:1,cap:16,revoked:false,approvalCurrent:true,
+        calls:1,aborted:0,noProgress:1,completed:1,verified:0,holds:0,pending:0,costMicros:0,source:"synthetic_sandbox"});
+      expect(policies.find(p=>p.id===b.policy)).toMatchObject({revoked:true,approvalCurrent:false,calls:1,aborted:1,verified:0});
+      for(const privateValue of [a.ticket,a.owner,a.requestId,a.request.headers.get("authorization"),
+        a.request.headers.get("x-browser-worker-lease"),"credential","application_id","step_fingerprints","job_url"]){
+        expect(JSON.stringify(policies)).not.toContain(privateValue);
+      }
+      await db.client!.query("UPDATE browser_worker_queue_workers SET max_ai_apply_concurrent_jobs=2 WHERE id=$1",[a.worker]);
+      let status=await visualControlStatus();
+      while(!status.policies.some(p=>p.id===a.policy)&&status.next)status=await visualControlStatus(status.next);
+      expect(status.policies.find(p=>p.id===a.policy)?.compatible).toBe(false);
+    }));
+  });
+
   it("operator controls lower the portal cap across workers and stay effective without the UI",async()=>{
     await withControls(async manage=>withVisualCases(934420,2,async([a,b])=>{
       const {reservation}=await a.post("reserve",visualInput(22113));
@@ -3514,6 +3549,26 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       const outcome={...resultInput,reservation:fresh.reservation,decision:"unknown",outcome:"paused"};
       expect((await call("outcome",outcome)).status).toBe(200);
       expect((await call("outcome",outcome)).status).toBe(200);
+    });
+  });
+
+  it("visual rounds never extend a decision deadline while checking a slow lease",async()=>{
+    await withVisualLease("934480","inspect",async({post})=>{
+      const grants=await import("@/server/services/visualRecoveryService");
+      const readGrant=grants.currentVisualGrant;
+      const delayed=vi.spyOn(grants,"currentVisualGrant").mockImplementationOnce(async(...args)=>{
+        await new Promise(resolve=>setTimeout(resolve,1150));
+        return readGrant(...args);
+      });
+      try{
+        const input=visualInput(22380);
+        const start=Date.now();
+        const first=await post("reserve",input);
+        expect(delayed).toHaveBeenCalledOnce();
+        expect(new Date(first.expiresAt as string).getTime()).toBeLessThanOrEqual(start+6100);
+        expect(await post("reserve",input)).toEqual(first);
+        await post("outcome",{reservation:first.reservation,...resultInput,outcome:"paused"});
+      }finally{delayed.mockRestore();}
     });
   });
 

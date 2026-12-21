@@ -80,13 +80,14 @@ function reserveSql(){
     INSERT INTO ai_apply_visual_rounds(grant_id,request_id,policy_id,attempt,round,observation,target,
       generation,issue,portal,reserved_at,allocated_ms,expires_at)
     SELECT l.grant_id,l.id,l.policy_id,l.attempt,stats.n+1,$5,$6,$7,$8,l.adapter,l.ts,l.call_ms,
-      LEAST(l.expires_at,l.ts+l.call_ms*interval '1 millisecond')
+      LEAST(l.expires_at,LEAST(l.ts,$9::timestamptz)+l.call_ms*interval '1 millisecond')
     FROM live l CROSS JOIN LATERAL (
       SELECT count(*)::integer n,COALESCE(sum(x.allocated_ms),0) AS spent,
         bool_or(x.expires_at>l.ts AND x.completed_at IS NULL) AS busy
       FROM ai_apply_visual_rounds x WHERE x.request_id=l.id AND x.attempt=l.attempt
     ) stats
-    WHERE l.ts<l.expires_at AND stats.n<l.round_limit AND stats.spent+l.call_ms<=l.total_ms
+    WHERE l.ts<l.expires_at AND l.ts<$9::timestamptz+l.call_ms*interval '1 millisecond'
+      AND stats.n<l.round_limit AND stats.spent+l.call_ms<=l.total_ms
       AND stats.busy IS NOT TRUE AND NOT EXISTS(SELECT FROM previous)
       AND (SELECT count(*) FROM ai_apply_visual_rounds x WHERE x.portal=l.adapter
         AND x.reserved_at>l.ts-interval '1 hour')<l.hourly_cap
@@ -144,7 +145,10 @@ export async function handleVisualRound(request:Request,id:string,operation:stri
     await write(outcomeSql,[...auth,b.reservation,b.decision,b.outcome,b.durationMs,b.costMicros],b.reservation);
     return {recorded:true};
   }
+  // Scope checks and lock waits consume the round's deadline too. Only the
+  // server sets this timestamp. A replay keeps the first expiration unchanged.
+  const arrived=new Date().toISOString();
   if(!await currentVisualGrant(request,id,String(b.grant))) throw denied();
   const target=[...auth,b.observation,b.target,b.generation,b.issue];
-  return operation==="reserve"?write(reserveSql(),target):write(authorizeSql(),[...target,b.reservation,b.action]);
+  return operation==="reserve"?write(reserveSql(),[...target,arrived]):write(authorizeSql(),[...target,b.reservation,b.action]);
 }
