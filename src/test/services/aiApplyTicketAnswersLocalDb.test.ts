@@ -27,7 +27,7 @@ vi.mock("@/server/db/neon", () => ({
 }));
 vi.mock("@/server/services/aiApplyStaffNotifications", () => ({ deliverAiApplyStaffNotices: vi.fn(async () => undefined) }));
 vi.mock("@/server/services/aiApplyStaffRecovery", () => ({ afterAiAnswerApproval: vi.fn(async () => { db.recoveryCalls++; }) }));
-import { approveAiTicketAnswer, getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
+import { approveAiTicketAnswer, getAiTicketQuestions, getAiTicketQuestionsForApplications } from "@/server/services/aiApplyTicketAnswers";
 import { getApprovedApplicationAnswers, listCandidateApplicationFacts, listMissingApplicationQuestions } from "@/server/services/candidateApplicationFactsService";
 import { GET as history } from "@/app/api/ai-apply-queue/[id]/history/route";
 import { POST as approveRoute } from "@/app/api/applications/[id]/ai-apply-answer/route";
@@ -45,6 +45,8 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
     await db.client.connect();
     await db.client.query(`CREATE SCHEMA ${schema}; SET search_path=${schema}; CREATE TABLE profiles(user_id uuid PRIMARY KEY);`);
     await db.client.query("INSERT INTO profiles(user_id) VALUES($1)", [actor]);
+    await db.client.query(`CREATE TEMP TABLE candidate_submission_records(id uuid, candidate_id uuid, application_fact_id uuid,
+      application_fact_revision int, approved_at timestamptz, dismissed_at timestamptz, field_type text, question text, answer text)`);
     await db.client.query(`CREATE TEMP TABLE candidates(id uuid PRIMARY KEY,name text,email text,phone text,linkedin_url text,github_url text,portfolio_url text);
       CREATE TEMP TABLE jobs(id uuid PRIMARY KEY,is_active boolean,apply_url text,source_url text,title text);
       CREATE TEMP TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,applied_at timestamptz,ae_applied_at timestamptz,application_stage text,ae_stage text,assigned_to_user_id uuid);
@@ -82,6 +84,90 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
     expect((await db.client!.query("SELECT job_id,reviewed_by_user_id,source_ref FROM candidate_application_facts")).rows)
       .toEqual([{job_id:null,reviewed_by_user_id:actor,source_ref:`staff-entry:${actor}:worker-request:${requestId}`}]);
   });
+  it("reuses a prior verified submission phone only with its matching current profile and exact live recording", async () => {
+    const person = randomUUID(), app = randomUUID(), role = randomUUID(), run = randomUUID(), previous = randomUUID();
+    const receipt = randomUUID(), fact = "00000000-0000-4000-8000-000000000001";
+    await db.client!.query("INSERT INTO candidates(id,phone) VALUES($1,'+1 (219) 555-0123')", [person]);
+    await db.client!.query("INSERT INTO jobs(id,is_active,apply_url) VALUES($1,true,'https://www.linkedin.com/jobs/view/93804')", [role]);
+    await db.client!.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,assigned_to_user_id)
+      VALUES($1,$2,$3,'ready_for_application',$4)`, [app, person, role, actor]);
+    await db.client!.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,job_url,queue_lane,status,result,created_at,completed_at)
+      VALUES($1,$2,$3,$4,'https://www.linkedin.com/jobs/view/93804','ai_apply','needs_human',$5,now(),now()),
+      ($6,$2,$3,$4,'https://www.linkedin.com/jobs/view/93804','ai_apply','needs_human',$5,now()-interval '2 days',now()-interval '2 days')`,
+    [run, app, person, role, JSON.stringify({ reason: "missing_required_answers", missingQuestions: ["Phone"] }), previous]);
+    const add = async (id: string, source: string) => db.client!.query(`INSERT INTO candidate_application_facts(
+      id,candidate_id,section,question,question_key,value_kind,disposition,answer_value,source_kind,source_ref,
+      review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
+      VALUES ($1,$2,'Verified submissions','Phone number','phone number','text','known','"2195550123"','document',$3,
+      'approved',$4,$4,now()-interval '1 day')`, [id, person, source, actor]);
+    await add(fact, "submission-record:" + receipt);
+    const pending = async () => {
+      const result = await getAiTicketQuestions(app);
+      expect(result.candidateId).toBe(person);
+      return result.questions;
+    };
+    expect(await pending()).toEqual(["Phone"]);
+    await db.client!.query(`INSERT INTO candidate_submission_records VALUES($1,$2,$3,1,now(),null,'tel','Phone number','2195550123')`,
+      [receipt, person, fact]);
+    expect(await pending()).toEqual([]);
+    for (const change of ["approved_at=null", "dismissed_at=now()", "application_fact_revision=2", "field_type='hidden'",
+      "answer='2195550124'", "question='Reference phone'"]) {
+      await db.client!.query("BEGIN");
+      try {
+        await db.client!.query("UPDATE candidate_submission_records SET " + change);
+        expect(await pending()).toEqual(["Phone"]);
+      } finally { await db.client!.query("ROLLBACK"); }
+    }
+    await db.client!.query("UPDATE candidates SET phone=null WHERE id=$1", [person]);
+    expect(await pending()).toEqual(["Phone"]);
+    await db.client!.query("UPDATE candidates SET phone='+1 (219) 555-0123' WHERE id=$1", [person]);
+    await add(randomUUID(), "staff-entry:" + actor + ":worker-request:" + previous);
+    expect(await pending()).toEqual(["Phone"]);
+  });
+
+  it("keeps an approved multi-word first name and a separate verified last name across repeated requests", async () => {
+    const person = randomUUID(), app = randomUUID(), role = randomUUID(), run = randomUUID();
+    await db.client!.query("INSERT INTO candidates(id,name) VALUES($1,'A. Example Test')", [person]);
+    await db.client!.query("INSERT INTO jobs(id,is_active,apply_url) VALUES($1,true,'https://www.linkedin.com/jobs/view/93805')", [role]);
+    await db.client!.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,assigned_to_user_id)
+      VALUES($1,$2,$3,'ready_for_application',$4)`, [app, person, role, actor]);
+    const questions = ["First Name", "Last Name", "Given name"];
+    await db.client!.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,job_url,queue_lane,status,result,created_at,completed_at)
+      VALUES($1,$2,$3,$4,'https://www.linkedin.com/jobs/view/93805','ai_apply','needs_human',$5,now(),now())`,
+    [run, app, person, role, JSON.stringify({ reason: "missing_required_answers", missingQuestions: questions })]);
+    const add = async (question: string, value: string) => {
+      const id = randomUUID(), receipt = randomUUID();
+      await db.client!.query(`INSERT INTO candidate_application_facts(
+        id,candidate_id,section,question,question_key,value_kind,disposition,answer_value,source_kind,source_ref,
+        review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
+        VALUES ($1,$2,'Verified submissions',$3,lower($3),'text','known',$4::jsonb,'document',$5,'approved',$6,$6,now()-interval '1 day')`,
+      [id, person, question, JSON.stringify(value), "submission-record:" + receipt, actor]);
+      await db.client!.query(`INSERT INTO candidate_submission_records VALUES($1,$2,$3,1,now(),null,'textbox',$4,$5)`,
+        [receipt, person, id, question, value]);
+      return id;
+    };
+    const pending = async () => (await getAiTicketQuestions(app)).questions;
+    expect(await pending()).toEqual(questions);
+    await add("First name", "A. Example");
+    expect(await pending()).toEqual(["Last Name", "Given name"]);
+    await add("Last name", "Test");
+    expect(await pending()).toEqual(["Given name"]);
+    const batch = await getAiTicketQuestionsForApplications([app], actor, { questionsOnly: true });
+    expect(batch.get(app)?.questions).toEqual(["Given name"]);
+    expect((await getApprovedApplicationAnswers(person, role)).answers).toMatchObject({ "First name": "A. Example", "Last name": "Test" });
+    for (const change of ["question='Last Name'", "question='Full name'", "answer='Example'", "answer='A. EXAMPLE'"]) {
+      await db.client!.query("BEGIN");
+      try {
+        await db.client!.query("UPDATE candidate_submission_records SET " + change + " WHERE question='First name'");
+        expect(await pending()).toEqual(["First Name", "Given name"]);
+      } finally { await db.client!.query("ROLLBACK"); }
+    }
+    const duplicate = await add("First name", "Example");
+    expect(await pending()).toEqual(["First Name", "Given name"]);
+    await db.client!.query("UPDATE candidate_application_facts SET review_state='revoked',revoked_at=now(),revoked_by_user_id=$2 WHERE id=$1", [duplicate, actor]);
+    expect(await pending()).toEqual(["Given name"]);
+  });
+
   it("stores an AE-approved candidate reply with candidate-attested source and bound-message provenance", async () => {
     const ticketCandidate=randomUUID(),ticketApplication=randomUUID(),ticketJob=randomUUID(),ticketRun=randomUUID();
     const inboundMessageId=randomUUID(),replyQuestion="Which timezone can you work?";

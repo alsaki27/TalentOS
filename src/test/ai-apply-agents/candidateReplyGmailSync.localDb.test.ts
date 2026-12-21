@@ -40,7 +40,7 @@ vi.mock("@/lib/ai/routing", () => ({
 import { bindCandidateQuestionReply, approveCandidateReplySuggestion } from "@/server/services/aiApplyAgents/candidateQuestionLoop";
 import { triageStoredMessage } from "@/server/services/gmailSyncService";
 import { AI_APPLY_OUTBOX_HANDLERS, dispatchAiApplyOutbox } from "@/server/services/aiApplyAgents/aiApplyOutboxDispatcher";
-import { getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
+import { getAiTicketQuestions, isAiRunAnswerSetReady } from "@/server/services/aiApplyTicketAnswers";
 
 const url = process.env.AI_APPLY_TICKET_TEST_DB;
 const schema = `candidate_reply_${randomUUID().replaceAll("-", "")}`;
@@ -199,10 +199,13 @@ describe.skipIf(!url)("candidate reply Gmail-sync loop (disposable loopback Post
     expect(learned.rows).toEqual([{ source_kind:"candidate_attested",source_ref:`candidate-reply:${replyEmail}`,answer_value:"Eastern time" }]);
     expect(testDb.recoveryCalls).toBe(1);
     expect(network).not.toHaveBeenCalled();
+    expect(await isAiRunAnswerSetReady(application, request)).toBe(true);
 
     const retry = await approveCandidateReplySuggestion({ suggestionId:parserSuggestion.id,viewerId:actor,canManage:false });
     expect(retry).toEqual({ approved:true,idempotent:true });
     expect(testDb.recoveryCalls).toBe(1);
+    await testDb.client!.query("UPDATE ai_apply_candidate_question_threads SET request_id=gen_random_uuid() WHERE email_communication_id=$1", [replyEmail]);
+    expect(await isAiRunAnswerSetReady(application, request)).toBe(false);
     expect((await testDb.client!.query(`SELECT status FROM ai_apply_outbox WHERE event_id IN
       (SELECT id FROM ai_apply_ticket_events WHERE event_type='candidate_reply_ingested' AND request_id=$1)`, [replyEmail])).rows)
       .toEqual([{ status:"done" }]);

@@ -1,3 +1,69 @@
+## Answer priority on Lab 1 (21 December 2026)
+
+The AI Apply Queue shows “Priority · Answers approved” while an answer restart waits for a free slot. A scheduled pickup still displays its working-hours restriction. Both badges use the same original-run match as the claim service. Changing a request or answer destination replaces its link on the next queue update.
+
+Approve the last outstanding answer from the ticket or its linked candidate question. The original PC can pick up that ticket ahead of ordinary queued work as soon as the candidate is free. A partial approval, an earlier approval on another application or a general profile edit cannot restart the ticket. Active work keeps its lease. The PC checks for an approved stop again after reconnection if no new request was created immediately.
+
+For a restricted follow-up after a one-pass batch, the worker can prefix its preparation scope with `answers:`. Both endpoints acknowledge `answers`. The server limits scheduling, recovery and leasing to the listed application IDs, and leases only a verified answer restart linked to the same candidate, application, job and previous missing-answer report. This mode excludes ordinary requests, resets, discovery and submission. It creates no new permission or database schema.
+
+## Repeated candidate questions (21 December 2026)
+
+The queue, ticket editor, AE notices and Profile Overview check the same current candidate revisions and each run’s reported choices. A later missing-question report alone no longer expires an approved personal contact field, an exact professional answer or the specific current/future sponsorship question with an exact Yes or No option. A saved first name is eligible. A full name alone cannot supply a first name. The worker must still verify the entry on the site.
+
+Keep requests open for conflicting, expired, declined or unreviewed evidence, ambiguous or changed options, employer-specific declarations and a repeated failure after an AE approved that answer on this same posting. Never substitute NA, N/A and Not applicable for each other. The candidate profile groups identical reusable questions after each ticket’s checks and links to the latest matching ticket. Distinct menus remain visible. Earlier observations stay in history.
+
+Resolving a pending question does not authorize a reset. Automatic recovery still requires a new approval on the exact request. When existing answers cover everything, use **Review ticket status** to inspect the run. A resolved question is not proof that the worker filled the field or submitted the application.
+
+## Worker answer delivery and long reports (21 December 2026)
+
+Phone, Phone number and Mobile phone number look up the same candidate approval. The resolver compares complete numbers while ignoring ordinary spaces, dots, hyphens and area-code parentheses. An explicit +1 can match exactly ten domestic digits with valid North American area and exchange prefixes. The comparison never supplies a country or changes the approved phone text. Other international prefixes remain significant. A profile phone alone cannot authorize a worker entry.
+
+The profile conflict warning, leased answers and repeated-question check use the same comparison. Conflicting digits, invalid numbers, extensions, a stale profile citation, expired or unapproved answers, and a previous failed AE answer on this posting still need attention. Work, emergency, reference, extension and country-code fields are separate questions.
+
+For repeated First name, Last name and Phone questions the staff list checks each verified submission against its recording, candidate, approved fact revision, original question and exact answer. A multi-word first name remains intact. Each name part requires its own approval. A phone entry must also match the current profile number. A missing, unapproved or dismissed recording cannot satisfy this check. A duplicate recording cannot hide an earlier failed AE answer from the same posting. This lookup returns references only and does not treat a recording as proof that an application was submitted.
+
+“Will you now or in the future require sponsorship ?” and the identical question without the space before the question mark share a lookup key. The alias does not cover another country, employer, or differently worded declaration. A current candidate-wide Yes/No skill approval can agree with an identical menu or text answer. All supporting records must still be approved, valid and unexpired. Conflicts remain blocked.
+
+For a worker report of up to 50 pending questions, the background Answer Matcher checks pages of at most 20 under a shared deadline. It selects approved references independently per page and returns original worker question indices. The event can carry up to 20 unanswered indices and prioritizes draftable questions on long reports. The Answer Drafter still attempts at most three suggestions. Neither agent approves an answer. The AE desk binds clickable matches to the current first 20 pending questions, keyed by the same page used by the matcher. Later questions move into that window as earlier questions are resolved.
+
+The local PostgreSQL worker-delivery fixture in `atsPreparationOnly.localDb.test.ts` checks separately approved First Name, Location (City), sponsorship, and matching and conflicting skill answers. With `AI_APPLY_WORKER_TEST_ROOT` pointing to a compiled local worker, it also runs that worker’s facts parser against the leased response.
+
+## AI Apply Queue actions (21 December 2026)
+
+Run status shows the specific blocker and its next action. For current questions, a single batched read checks the latest worker request, candidate and AE assignment. Managers can answer across assignments. The queue displays the pending count and first question. **Answer questions** opens Profile Overview on that ticket, with the first pending question selected. The editor checks access again before saving. The original worker report remains available in history.
+
+When no answers are pending, **Review ticket status** opens the current run. If the lookup cannot confirm access or freshness, **Check AE assignment** opens the answer desk. Browser and account holds open the run instructions and worker availability issues link to Workers. The queue shows the job title as text and omits job description buttons. No navigation link claims a ticket, resets a run or authorizes submission.
+
+## Scoped preparation and poll recovery (21 December 2026)
+
+For a ticket-limited rerun, an authenticated PC sends the same `X-TalentOS-Preparation-Scope` header on availability and claim requests. Supply 1 to 100 distinct lowercase application UUIDs separated by commas. Both endpoints require preparation-only mode and acknowledge the restriction with `X-TalentOS-Preparation-Scope: active` on success. If acknowledgement is missing the client must stop. The restriction narrows eligible pickups, expired lease handling, pending staff resets and scheduling. It disables automatic discovery and other recovery for that poll. It grants no access, reset or submission permission. Without the header, the usual queue applies.
+
+Idle preparation profiles can pick up pending staff resets and reviewed jobs while another candidate is active. A leased profile stays exclusive. The PC limit, profile pause, legacy lease exclusion and serialized final claim remain enforced.
+
+The claim transaction can retry once after a PostgreSQL serialization failure or deadlock that explicitly rolled it back. An unexpected claim error logs a fixed phase and error category without applicant values, query text or credentials. Only a proven absence of a lease allows a 500 response to carry `X-TalentOS-Claim-Outcome: no-lease`. A disconnect during commit and a failure while building an issued lease response remain ambiguous.
+
+## Site inspection and changing form controls (21 December 2026)
+
+An inspection-only worker reports `portal_discovery_only` and records a separate portal case. It loads no candidate answers or PDF. The staff link opens the matching run and the details link to its application ticket. The recovery coordinator can suggest checking the posting, controls or adapter and flags repeated stops for investigation. It cannot reset a ticket or authorize an action.
+
+Ten additional Workday posting paths have exact native preparation policies. Other requisitions on those hosts stay eligible only for their own configured routes. The corresponding Lab 1 launcher uses `TALENTOS_MANUAL_ACCOUNT_POSTINGS` to keep these ten postings out of automatic account creation, sign-in and recovery. Deploy the matching worker and launch settings together. No job link, approval, database schema or submission permission changes.
+
+## Ticket answer recovery and Review drafts (21 December 2026)
+
+Approving the last required answer can restart only the ticket and worker request where it was approved. The answer stays available on future applications under its existing reuse rules. Profile edits, submission reviews and answers on other tickets do not request a restart. Staff can still reset a paused ticket individually.
+
+When a PC reconnects, recovery checks the latest relevant approval against the original request. Candidate replies also require a matching active email thread and question. This prevents an earlier partial approval on a sibling ticket from restarting it when another job supplied its last missing answer.
+
+General **Reset all** skips drafts awaiting manual Review, including those with expired browser leases. Choose the **Review reached** filter to reset eligible Review drafts as a group, or use an individual ticket reset. Existing eligibility, submission and staff takeover checks still apply.
+
+## Repeated questions and exact choices (21 December 2026)
+
+The staff desk and background Answer Matcher check current approvals across the candidate’s answer bank before choosing up to 200 personal references and 200 shared references. Exact question labels come first, followed by formatting variants, matching experience scopes and related wording. Ranking only selects evidence for the matcher. A similar label never approves an answer.
+
+A fresh personal text or Yes/No approval can satisfy the same question in a menu when it matches one unambiguous choice. `NA`, `N/A` and `Not applicable` remain distinct. An unanswered field, a refusal and an expired record never supply one of those answers.
+
+When the worker reports a question again after approval, the AE may see the earlier professional answer on that ticket. **Load for review** copies it into the editor and keeps sharing off. The AE must still check the value and choose **Save and approve**. The historical question list does not expose these values.
+
 ## Reviewed employer account routes on Lab 1 (20 December 2026)
 
 An opted-in reviewed account lookup may include the active candidate’s full name, phone and country for a new registration. The response is bound to that candidate and application. The worker checks for conflicts and keeps these details separate from application approvals. A stored account, other worker, changed ticket or missing permission receives no registration contact.

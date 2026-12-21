@@ -98,6 +98,28 @@ describe("Candidate application questions", () => {
     await expect(listMissingApplicationQuestions(candidateId, {}, [])).resolves.toEqual([]);
   });
 
+  it("groups identical current prompts after checking each menu and keeps a fresh ticket link", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+    const label = "Location (City)";
+    const later = "2026-11-10T10:00:00.000Z";
+    const observed = { applicationId, status:"needs_human", jobId, detectedAt, currentChoiceRunId:"first",
+      questions:["First Name",label,"Can you commute?"], requireNewApproval:true,
+      choiceReports:[{question:label, choices:["Town A","Town B"]}] };
+    const next = { ...observed, applicationId:secondApplicationId, jobId:secondJobId, detectedAt:later, currentChoiceRunId:"second" };
+    const read = async (second: typeof next) => {
+      query.mockResolvedValueOnce([]).mockResolvedValueOnce([observed,second]).mockResolvedValueOnce([]);
+      const pending = await listMissingApplicationQuestions(candidateId, {}, []);
+      expect(pending.filter(q => q.question === "First Name")).toEqual([expect.objectContaining({
+        applicationId:secondApplicationId,runId:"second",question:"First Name",
+      })]);
+      expect(pending.filter(q => q.question === "Can you commute?")).toHaveLength(2);
+      return pending.filter(q => q.question === label);
+    };
+    expect(await read(next)).toHaveLength(1);
+    expect(await read({...next,choiceReports:[{question:label,choices:["Town C"]}]})).toHaveLength(2);
+    expect(query).toHaveBeenCalledTimes(6);
+  });
+
   it("holds a reported v3 screening field until the same candidate's matching revision has a later approval", async () => {
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
     const label = "Can you commute?";

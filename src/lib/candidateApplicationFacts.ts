@@ -61,26 +61,30 @@ export function normalizeApplicationQuestion(question: string): string {
     .trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-const contactQuestionAliases = [
+const questionAliases = [
   { label: "Full name", keys: ["full name", "name", "fullname"] },
   { label: "Email address", keys: ["email address", "email", "e-mail", "e-mail address"] },
-  { label: "Phone number", keys: ["phone number", "mobile phone number"] },
+  { label: "Phone number", keys: ["phone number", "mobile phone number", "phone"] },
   { label: "Location", keys: ["location", "location (city)"] },
+  // Preserve the wording of the declaration. Only this extra space differs.
+  { label: "Will you now or in the future require sponsorship?", keys: [
+    "will you now or in the future require sponsorship?", "will you now or in the future require sponsorship ?",
+  ] },
 ];
 
 export function applicationQuestionKey(question: string): string {
   const key = normalizeApplicationQuestion(question);
-  return contactQuestionAliases.find(group => group.keys.includes(key))?.keys[0] ?? key;
+  return questionAliases.find(group => group.keys.includes(key))?.keys[0] ?? key;
 }
 
 export function applicationQuestionAliases(question: string): string[] {
   const key = applicationQuestionKey(question);
-  return [...(contactQuestionAliases.find(group => group.keys[0] === key)?.keys ?? [key])];
+  return [...(questionAliases.find(group => group.keys[0] === key)?.keys ?? [key])];
 }
 
 function applicationQuestionLabel(question: string): string {
   const key = applicationQuestionKey(question);
-  return contactQuestionAliases.find(group => group.keys[0] === key)?.label ?? question;
+  return questionAliases.find(group => group.keys[0] === key)?.label ?? question;
 }
 
 export function isApplicationFactUuid(value: unknown): value is string {
@@ -156,15 +160,55 @@ export function parseApplicationFactDraft(input: unknown): ApplicationFactDraft 
   };
 }
 
+// Comparison only. Never send this key as a phone number, infer a country,
+// or strip a dialing prefix from the approved value delivered to a worker.
+function phoneComparisonKey(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 40 || /[\p{Cc}\p{Cf}]/u.test(value)) return;
+  const text = value.trim();
+  if (!/^(?:\+[1-9]\d{0,3}[ .-]?|\d{1,4}[ .-]?)?(?:\(\d{2,5}\)[ .-]?)?\d+(?:[ .-]\d+)*$/.test(text)) return;
+  const number = text.replace(/[ .()-]/g, "");
+  if (!/^\+?\d{7,15}$/.test(number) || /^\+?(\d)\1+$/.test(number)) return;
+  if (!number.startsWith("+1")) return number;
+  // An explicit +1 can agree with all ten domestic digits. Never compare
+  // arbitrary suffixes, extension numbers or other international prefixes.
+  return /^\+1[2-9]\d{2}[2-9]\d{6}$/.test(number) ? number.slice(2) : undefined;
+}
+
+export function sameApplicationPhone(left: unknown, right: unknown): boolean {
+  const key = phoneComparisonKey(left);
+  return !!key && key === phoneComparisonKey(right);
+}
+
 export function profileMatchesApplicationFact(
-  fact: Pick<ApplicationFactDraft, "sourceKind" | "sourceRef" | "value">,
+  fact: Pick<ApplicationFactDraft, "sourceKind" | "sourceRef" | "value"> & Partial<Pick<ApplicationFactDraft, "question">>,
   profile: ApplicationFactProfile,
 ): boolean {
   if (fact.sourceKind !== "profile") return true;
   const currentValue = Object.prototype.hasOwnProperty.call(APPLICATION_FACT_PROFILE_FIELDS, fact.sourceRef)
     ? profile[fact.sourceRef as ApplicationFactProfileField]
     : undefined;
+  if (fact.sourceRef === "phone" && fact.question && applicationQuestionKey(fact.question) === "phone number")
+    return sameApplicationPhone(currentValue, fact.value);
   return typeof currentValue === "string" && currentValue.trim() === fact.value;
+}
+
+// AE menus store a string while profile Yes/No fields store booleans. Only
+// reconcile the two representations for literal, approved skills answers.
+// Numeric, free-form, regulatory, employer-specific and consent fields keep
+// strict type checks. Expiration and source validity are still checked below.
+function identicalSkillAnswers(known: CandidateApplicationFact[]): boolean {
+  const question = normalizeApplicationQuestion(known[0].question);
+  const subject = /^(?:do you have (?:professional )?experience (?:with|using)|have you used|are you proficient (?:in|with)) ([a-z0-9+.#/ -]{1,65})\??$/.exec(question)?.[1];
+  if (!subject ||
+      /\b(?:you|your|our|us|this|that|the|employer|company|organization|applicant|government|veteran|disab\w*|visa|immigration|sponsor\w*|citizen\w*|authorization|consent|privacy|personal|medical|salary|gender|age|race|religion|ethnicity)\b/.test(subject)) return false;
+  const value = known[0].value;
+  if (value === null) return false;
+  const display = formatApplicationFactValue(value);
+  return (display === "Yes" || display === "No") && known.every(row =>
+    row.jobId === null && row.reviewState === "approved" && row.reviewedBy && row.reviewedAt &&
+    (row.sourceKind === "candidate_attested" || (row.sourceKind === "document" && row.sourceRef.startsWith("staff-entry:"))) &&
+    normalizeApplicationQuestion(row.question) === question && ["boolean", "option", "text"].includes(row.valueKind) &&
+    row.value !== null && formatApplicationFactValue(row.value) === display);
 }
 
 /**
@@ -214,7 +258,11 @@ export function resolveApplicationFacts(
     // Approval cannot resolve a duplicate by silently selecting either answer.
     const known = active.filter(record => record.disposition === "known" && record.value !== null);
     const [firstKnown] = known;
-    if (firstKnown && known.some(other => other.valueKind !== firstKnown.valueKind || other.value !== firstKnown.value)) {
+    const phone = applicationQuestionKey(question) === "phone number";
+    const samePhone = phone && known.length > 1 && known.every(row =>
+      row.valueKind === "text" && sameApplicationPhone(row.value, firstKnown.value));
+    if (firstKnown && !samePhone && known.some(other => other.valueKind !== firstKnown.valueKind || other.value !== firstKnown.value) &&
+        !identicalSkillAnswers(known)) {
       blocked.push({ question, reason: "conflict" });
       continue;
     }
@@ -223,6 +271,15 @@ export function resolveApplicationFacts(
     const reason = active.map(record => applicationFactBlockReason(record, profile, now)).find(Boolean);
     if (reason || fact.value === null) {
       blocked.push({ question, reason: reason ?? "unknown" });
+      continue;
+    }
+    if (phone && active.some(row => row.valueKind !== "text" || !phoneComparisonKey(row.value) ||
+        (row.sourceKind === "profile" && row.sourceRef !== "phone"))) {
+      blocked.push({ question, reason: "unreviewed" });
+      continue;
+    }
+    if (phone && profile.phone?.trim() && !sameApplicationPhone(fact.value, profile.phone)) {
+      blocked.push({ question, reason: "conflict" });
       continue;
     }
     answers.push([question, formatApplicationFactValue(fact.value)]);

@@ -7,7 +7,7 @@ export const AI_APPLY_MANUAL_REASONS: readonly string[] = [
   "ae_live_review_unresolved", "application_popup_blocked",
   "unsupported_platform", "browser_portal_not_qualified", "employer_form_unverified",
   "unsupported_open_control", "unsupported_question_control", "unsupported_application_step",
-  "unsupported_advance_control", "unsupported_resume_step", "unsupported_portal_step", "ats_form_unverified",
+  "unsupported_advance_control", "unsupported_resume_step", "unsupported_portal_step", "portal_discovery_only", "ats_form_unverified",
   "ats_entry_navigation_required", "paylocity_multistep_unverified", "posting_scope_unverified",
   "apply_control_missing", "apply_control_disabled", "apply_controls_ambiguous",
   "apply_control_unverified", "apply_control_unstable", "apply_open_failed",

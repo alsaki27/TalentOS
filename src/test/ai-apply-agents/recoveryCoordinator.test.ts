@@ -14,6 +14,15 @@ const url="https://recruiting.paylocity.com/Recruiting/Jobs/Apply/123?test=priva
 const source={requestId:"10000000-0000-4000-8000-000000000001",applicationId:"app",candidateId:"candidate",
   reason:"ats_form_unverified",status:"needs_human"};
 describe("recovery plans",()=>{
+  it.each([
+    ["step_controls_changed","inspect_form"],
+    ["posting_unavailable","check_destination"],
+    ["portal_discovery_only","check_destination"],
+  ])("gives %s a reason-specific check and escalates repetition", (reason,expected)=>{
+    const job="https://job-boards.greenhouse.io/test/jobs/12";
+    expect(recoveryInput(reason,job,false)?.choices[0]).toBe(expected);
+    expect(recoveryInput(reason,job,true)?.choices).toEqual(["escalate_repeat"]);
+  });
   beforeEach(()=>{
     vi.resetAllMocks();
     mocks.setting.mockResolvedValue({mode:"suggest"});

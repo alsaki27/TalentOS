@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ query: vi.fn() }));
-vi.mock("@/server/db/neon", () => ({ query: mocks.query }));
+const mocks = vi.hoisted(() => ({ query: vi.fn(), queryOne: vi.fn() }));
+vi.mock("@/server/db/neon", () => ({ query: mocks.query, queryOne: mocks.queryOne }));
 
 import { buildTicketContext, getCurrentWorkerResultQuestionEntries, getCurrentWorkerResultQuestions, invalidateTicketContext, ticketContextDigest } from "@/server/services/aiApplyAgents/ticketContext";
 
@@ -54,6 +54,40 @@ describe("shared AI Apply ticket context", () => {
     await expect(buildTicketContext("not-a-uuid", ["job"])).rejects.toThrow("Invalid application id");
     const digest = ticketContextDigest({ applicationId: APP, candidateId: CANDIDATE, jobId: null });
     expect(digest).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("looks beyond 200 labels for the background matcher and never caches previous answers", async () => {
+    const target = "Which tool did you use?";
+    const approved = { candidateId: CANDIDATE, id: "personal", revision: 2, jobId: null,
+      sourceKind: "candidate_attested", sourceRef: "staff", reviewState: "approved",
+      reviewedBy: "actor", reviewedAt: "2026-01-01T00:00:00Z", disposition: "known",
+      question: target, value: "NA", valueKind: "text" };
+    const rows = Array.from({ length: 205 }, (_, i) => ({
+      ...approved, question: "Other topic " + i, id: "other-" + i, state: "active",
+    }));
+    let facts = [...rows, approved];
+    const globals = [...rows.map((row, i) => ({ ...row, question: "Shared " + i })),
+      { ...approved, id: "shared", question: "Which method?", state: "active", value: "N/A" }];
+    mocks.queryOne.mockResolvedValue({});
+    mocks.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM applications")) return [{ candidateId: CANDIDATE, jobId: JOB }];
+      if (sql.includes("FROM candidate_application_facts")) return facts;
+      if (sql.includes("FROM global_application_answers")) return globals;
+      return [];
+    });
+    const read = () => buildTicketContext(APP, ["candidateFacts", "globalAnswers"], [target, "Which method?"]);
+    const context = await read();
+    expect(context.candidateFacts).toHaveLength(200);
+    expect(context.candidateFacts?.[0]).toEqual({ id: "personal", revision: 2, question: target, valueKind: "text", value: "NA" });
+    expect(context.globalAnswers).toHaveLength(200);
+    expect(context.globalAnswers?.[0]).toMatchObject({ id: "shared", value: "N/A" });
+    mocks.query.mockClear();
+    const personal = await buildTicketContext(APP, ["candidateFacts"], [target]);
+    expect(personal.candidateFacts?.[0]?.id).toBe("personal");
+    expect(personal).not.toHaveProperty("globalAnswers");
+    expect(mocks.query.mock.calls.some(([sql]) => String(sql).includes("FROM global_application_answers"))).toBe(false);
+    facts = [...rows, { ...approved, revision: 3, reviewState: "revoked" }];
+    expect((await read()).candidateFacts?.some(f => f.id === "personal")).toBe(false);
   });
 
   it("reads questions only from the latest current needs-human AI Apply attempt", async () => {

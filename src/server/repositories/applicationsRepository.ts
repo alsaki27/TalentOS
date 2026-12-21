@@ -931,7 +931,7 @@ export async function listApplicationQueue(
     LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
     ${APPROVED_RESUME_PDF_JOIN}
     WHERE ${commonWhere} AND (${viewPredicates[view]})
-    ORDER BY ${aiEnabled && aiView ? `(${aiApplyLatestActivityAt}) DESC NULLS LAST, a.id ASC` : orderBy}
+    ORDER BY ${aiEnabled && aiView ? `(${aiApplyLatestActivityAt}) DESC NULLS LAST, a.app_number DESC NULLS LAST, a.id ASC` : orderBy}
     OFFSET $${offsetParam} LIMIT $${pageSizeParam}
   `;
   const statsSql = `

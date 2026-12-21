@@ -370,15 +370,19 @@ async function pendingAgentQuestions(item: AiApplyOutboxItem) {
     const report = data.missingQuestionChoices?.find(entry => entry.question === question);
     if (report?.ambiguousChoices?.length || redactAnswerText(question) !== question ||
         report?.choices.some(choice => redactAnswerText(choice) !== choice)) return [];
-    return [{ question, rawIndex: data.questionIndices![index], options: report?.choices ?? [] }];
+    return [{ question, rawIndex: data.questionIndices![index], options: report?.choices ?? [], candidateOnly: data.candidateOnly === true }];
   });
   if (!entries.length) throw new IncompleteHandlerInput("No current unambiguous question.");
   return entries;
 }
 
-async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
-  const questions = (await pendingAgentQuestions(item)).slice(0, 20);
-  const context = await buildTicketContext(item.application_id, ["candidateFacts", "globalAnswers"]);
+async function matchWorkerPage(
+  item: AiApplyOutboxItem, questions: Awaited<ReturnType<typeof pendingAgentQuestions>>, signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  const personalOnly = questions.some(entry => entry.candidateOnly);
+  const context = await buildTicketContext(item.application_id, personalOnly ? ["candidateFacts"] : ["candidateFacts", "globalAnswers"],
+    questions.map(entry => entry.question));
   if (context.candidateId !== item.candidate_id) throw new IncompleteHandlerInput("Event candidate does not match application.");
   const input: AnswerMatcherInput = {
     questions: questions.map(({ question, options }) => ({ question, ...(options.length ? { options } : {}) })),
@@ -386,14 +390,14 @@ async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise
       isFactValue(fact.value) && isFactKind(fact.valueKind)
         ? [{ id: fact.id, question: fact.question, revision: fact.revision, valueKind: fact.valueKind, value: fact.value }]
         : []),
-    globalAnswers: (context.globalAnswers ?? []).flatMap((answer) =>
+    globalAnswers: (personalOnly ? [] : context.globalAnswers ?? []).flatMap((answer) =>
       isFactValue(answer.value) && isFactKind(answer.valueKind)
         ? [{ id: answer.id, question: answer.question, revision: answer.revision, valueKind: answer.valueKind }]
         : []),
   };
-  item.signal?.throwIfAborted();
+  signal.throwIfAborted();
   const run = await runAnswerMatcher(input, { applicationId: item.application_id, candidateId: item.candidate_id,
-    ...(item.signal && { signal: item.signal }) });
+    signal });
   if (run.outcome === "route_error") throw new Error("Answer matcher provider route failed.");
   // Schema validation allows reordering. Match by normalized question instead
   // of accidentally treating an output position as a worker result index.
@@ -402,12 +406,35 @@ async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise
     const index = byLabel.get(normalizeApplicationQuestion(match.question));
     return match.sameMeaning || index === undefined ? [] : [index];
   }) ?? [];
-  return { eventType: "agent_answer_matched", payload: {
-    outcome: run.outcome, matchAttempt: item.attempts,
+  return { outcome: run.outcome, unmatchedIndexes,
     matchedCount: run.output?.matches.filter((match) => match.sameMeaning).length ?? 0,
-    questionCount: questions.length,
-    indexBasis: "worker_result", unmatchedIndexes,
     confidence: run.output?.matches.length ? Math.min(...run.output.matches.map((match) => match.confidence)) : 0,
+  };
+}
+
+async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  // A worker can report 50 questions. The matcher accepts at most 20, so
+  // rank references for each page independently under one outbox deadline.
+  const signal = item.signal ?? AbortSignal.timeout(95_000);
+  const questions = (await pendingAgentQuestions(item)).slice(0, 50);
+  const pages: Awaited<ReturnType<typeof matchWorkerPage>>[] = [];
+  for (let offset = 0; offset < questions.length; offset += 20) {
+    const page = await matchWorkerPage(item, questions.slice(offset, offset + 20), signal);
+    pages.push(page);
+    if (page.outcome !== "ok") break;
+  }
+  const outcome = pages[pages.length - 1].outcome;
+  const unmatched = new Set(pages.flatMap(page => page.unmatchedIndexes));
+  // Events hold at most 20 entries. Give draftable questions priority when
+  // the worker reported a longer list. The AE always sees the full report.
+  const unmatchedIndexes = unmatched.size <= 20 ? [...unmatched] : questions
+    .filter(entry => unmatched.has(entry.rawIndex) && canDraftQuestion(entry.question))
+    .slice(0, 20).map(entry => entry.rawIndex);
+  return { eventType: "agent_answer_matched", payload: {
+    outcome, matchAttempt: item.attempts, questionCount: questions.length,
+    matchedCount: pages.reduce((n, page) => n + page.matchedCount, 0),
+    indexBasis: "worker_result", unmatchedIndexes: outcome === "ok" ? unmatchedIndexes : [],
+    confidence: Math.min(...pages.map(page => page.confidence)),
   } };
 }
 

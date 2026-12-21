@@ -76,7 +76,13 @@ export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unkn
   const listingPlatform = jobApplicationRoutesEnabled() ? "j.listing_platform_id" : "(to_jsonb(j)->>'listing_platform_id')";
   const applicationPlatform = jobApplicationRoutesEnabled() ? "j.application_platform_id" : "(to_jsonb(j)->>'application_platform_id')";
   if (filters.candidateId) where.push(`a.candidate_id = $${params.push(filters.candidateId)}::uuid`);
-  if (filters.timeline) {
+  if (filters.activityDate) {
+    const day = `$${params.push(filters.activityDate)}::date`;
+    const zone = `$${params.push(filters.activityZone || "UTC")}::text`;
+    // Convert each local midnight separately to include 23- and 25-hour days.
+    where.push(`(${aiApplyLatestActivityAt} >= (${day}::timestamp AT TIME ZONE ${zone})
+      AND ${aiApplyLatestActivityAt} < ((${day} + 1)::timestamp AT TIME ZONE ${zone}))`);
+  } else if (filters.timeline) {
     const days = filters.timeline === "24h" ? 1 : Number(filters.timeline.slice(0, -1));
     where.push(`${aiApplyLatestActivityAt} >= (${asOf} - $${params.push(days)}::int * interval '24 hours')`);
   }

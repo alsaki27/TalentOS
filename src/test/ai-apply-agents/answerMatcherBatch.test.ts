@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ setting: vi.fn(), query: vi.fn(), run: vi.fn() }));
+const mocks = vi.hoisted(() => ({ setting: vi.fn(), query: vi.fn(), run: vi.fn(), digest: vi.fn(() => "digest-1") }));
 vi.mock("@/server/db/neon", () => ({ query: mocks.query }));
 vi.mock("@/server/services/aiApplyAgents/aiApplyAgentSettings", () => ({ getAiApplyAgentSetting: mocks.setting }));
 vi.mock("@/lib/ai/ai-apply-agents/answerMatcher", () => ({
-  answerMatcherInputHash: () => "digest-1",
+  answerMatcherInputHash: mocks.digest,
   runAnswerMatcher: mocks.run,
 }));
 
@@ -36,6 +36,13 @@ beforeEach(() => {
 });
 
 describe("answer matcher batch integration", () => {
+  it("uses the same 0–19 proposal page and digest as the matcher for a large pending ticket", async () => {
+    const questions = Array.from({ length: 42 }, (_, i) => ({ question: "Skill " + i }));
+    await getAnswerMatcherSuggestionsForBatch([{ ...task, input: { ...task.input, questions } }]);
+    expect(mocks.digest).toHaveBeenCalledWith({ ...task.input, questions: questions.slice(0, 20) });
+    expect(mocks.run.mock.calls[0][0].questions).toEqual(questions.slice(0, 20));
+  });
+
   const years = "Years of professional experience using Civil 3D";
   const question = "How many months have you used Civil 3D professionally?";
   const duration: AnswerMatcherBatchTask = {

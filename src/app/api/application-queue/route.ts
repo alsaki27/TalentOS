@@ -7,7 +7,7 @@ import { isEasyApplyTagsEnabled } from "@/lib/easyApply";
 import { configuredEmployerPolicies, linkedInBrowserEnabled } from "@/server/services/browserWorkerEmployerPolicy";
 import { hasAiApplyEnrollment, isAiApplyEnrolled } from "@/server/services/aiApplyEnrollment";
 import { refreshAutomationSnapshot } from "@/server/services/automationControls";
-import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
+import { APPLICATION_WORKER_ROLES, DESTRUCTIVE_MANAGER_ROLES, hasRole, requireCurrentUser } from "@/lib/auth";
 import { QUEUE_ACTIVITY_WINDOWS, parseQueueSort } from "@/lib/applicationQueueFilters";
 import { invalidAiApplyQueueFilters, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { isKnownJobPlatform } from "@/lib/jobPlatformClassifier";
@@ -102,7 +102,11 @@ export async function GET(req: NextRequest) {
       ...(process.env.AI_APPLY_PORTAL_ACCESS_V1==="true" && {ai_apply_scoped_routes:true}),
       ...(process.env.AI_APPLY_MANUAL_PACKETS==="true" && jobApplicationRoutesEnabled() && {ai_apply_manual_packet_enabled:true}),
     })) : result.items;
-    return NextResponse.json({ items, total: result.total, page, pageSize, stats: result.stats, aiApplyEnabled,
+    const visibleItems = aiView && canRoute && items.some(item => "ai_apply" in item && item.ai_apply)
+      ? await (await import("@/server/services/aiApplyQueueQuestions")).withQueueQuestions(items,
+        hasRole(context!.profile, DESTRUCTIVE_MANAGER_ROLES) ? undefined : context!.profile.user_id)
+      : items;
+    return NextResponse.json({ items: visibleItems, total: result.total, page, pageSize, stats: result.stats, aiApplyEnabled,
       ...(canRoute && result.handoffViewEnabled && {handoffViewEnabled:true}),
       easyApplyTagsEnabled: isEasyApplyTagsEnabled(),
       applicationRoutesEnabled: jobApplicationRoutesEnabled(),

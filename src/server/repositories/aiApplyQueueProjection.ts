@@ -51,7 +51,7 @@ const discoveryIssue = `LATERAL (
 
 export const aiApplyStateJoins = (checkAnswers = false, displayDiscovery = false) => `
   LEFT JOIN LATERAL (
-    SELECT id,candidate_id,job_id,application_id,status,result,attempt,worker_id,requested_by,idempotency_key,created_at,started_at,completed_at,lease_expires_at,pickup_after,
+    SELECT id,candidate_id,job_id,application_id,queue_lane,status,result,attempt,worker_id,requested_by,idempotency_key,created_at,started_at,completed_at,lease_expires_at,pickup_after,
       to_jsonb(q)->'browser_policy' AS browser_policy
     FROM browser_worker_queue_jobs q WHERE application_id=a.id AND queue_lane='ai_apply'
     ORDER BY created_at DESC,id DESC LIMIT 1
@@ -134,6 +134,14 @@ export const receiptPostingUrlSql = `CASE WHEN ai_attempt.receipt->>'confirmatio
 export const receiptReferenceSql = `CASE WHEN ${staffReceiptSql} OR ${emailReceiptSql} OR ai_attempt.receipt->>'confirmationKind'='linkedin_posting_applied'
   THEN NULL ELSE ai_attempt.external_reference END`;
 
+// Use the same proof for queue priority, the staff badge and restricted follow-up claims.
+export const answerResumeJoinSql = (job: "ai_job" | "q") => `answered.id=CASE
+    WHEN ${job}.idempotency_key ~ '^ai:resume:[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+      THEN split_part(${job}.idempotency_key,':',3)::uuid END
+    AND ${job}.queue_lane='ai_apply' AND answered.queue_lane='ai_apply'
+    AND answered.application_id=${job}.application_id AND answered.candidate_id=${job}.candidate_id AND answered.job_id=${job}.job_id
+    AND answered.status='needs_human' AND answered.result->>'reason' IN ('missing_required_answers','missing_verified_contact')`;
+
 export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_worker' THEN jsonb_build_object(
   'status',ai_state.status,'requestId',NULL,'routingEventId',(${aiHandoffEventId}),'attempt',0,
   'workerId',NULL,'workerLabel','First available eligible PC','workerLastSeenAt',NULL,
@@ -146,6 +154,8 @@ export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_wo
   'startedAt',NULL,'completedAt',NULL,'reason',ai_issue.reason,'missingQuestions','[]'::jsonb)
   WHEN ai_state.status IS NOT NULL THEN jsonb_build_object(
   'status',ai_state.status, 'requestId',ai_job.id,'attempt',COALESCE(ai_job.attempt,0),
+  'answerPriority',CASE WHEN ai_state.status IN ('scheduled','queued') AND ai_job.idempotency_key LIKE 'ai:resume:%'
+    THEN EXISTS (SELECT FROM browser_worker_queue_jobs answered WHERE ${answerResumeJoinSql("ai_job")}) ELSE false END,
   'workerId',ai_job.worker_id,'workerLabel',ai_pc.label,'workerLastSeenAt',ai_pc.last_seen_at,
   'requestedBy',COALESCE(ai_issue.requested_by,ai_job.requested_by),'requestedByName',ai_requester.display_name,
   'createdAt',COALESCE(ai_issue.created_at,ai_job.created_at),'startedAt',ai_job.started_at,

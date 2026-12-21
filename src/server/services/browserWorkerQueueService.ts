@@ -13,7 +13,7 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { applicationRoutePinCurrentSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 import { aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
-import { aiApplyManualTakeoverSql } from "../repositories/aiApplyQueueProjection";
+import { aiApplyManualTakeoverSql, answerResumeJoinSql } from "../repositories/aiApplyQueueProjection";
 import { answerEvidenceSql, scopedQuestionsEnabled, possibleAnsweredStopSql } from "./aiApplyRecoveryEvidence";
 import { PUBLIC_PREPARATION } from "@/lib/publicPosting";
 import { verifiedFormRoute } from "./verifiedFormRoute";
@@ -479,6 +479,7 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
   await assertPortalPlaybookSchemaReady();
   if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
   const credential = workerHash(request);
+  const scope = preparationScope(request,input);
   await refreshAutomationSnapshot();
   const maxConcurrentJobs = requestedWorkerConcurrency(input);
   const { profiles, timeZone, acceptingClaims, nextOpenAt } = queueObject(input,
@@ -524,9 +525,11 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
     connection.query(`UPDATE browser_worker_queue_jobs q SET pickup_after=COALESCE($3::timestamptz,now())
       FROM browser_worker_queue_workers w WHERE q.worker_id=w.id AND w.credential_hash=$1 AND w.revoked_at IS NULL
         AND q.candidate_id=ANY($2::uuid[]) AND q.queue_lane='ai_apply' AND q.status='queued' AND ${aiApplyQueueEnrollmentSql("q")}
+        ${scope ? "AND q.application_id=ANY($5::uuid[])" : ""}
+        ${answerResumeOnly(request) ? `AND EXISTS (SELECT FROM browser_worker_queue_jobs answered WHERE ${answerResumeJoin})` : ""}
         ${atsOnly ? `AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($4::text[])` : ""}
         AND COALESCE(q.pickup_after,q.created_at)>now()-interval '15 minutes'
-        AND q.pickup_after IS DISTINCT FROM COALESCE($3::timestamptz,now())`, [credential,candidateIds,nextOpenAt,...(atsOnly ? [atsOrigins] : [])]),
+        AND q.pickup_after IS DISTINCT FROM COALESCE($3::timestamptz,now())`, [credential,candidateIds,nextOpenAt,...(atsOnly ? [atsOrigins] : []),...(scope ? [scope] : [])]),
   ]);
   if (!workers.length) throw new BrowserWorkerQueueError(401, "Worker credential is invalid or revoked");
 }
@@ -546,6 +549,27 @@ export function isAtsPreparationOnly(input: unknown): boolean {
     throw new BrowserWorkerQueueError(400, "ATS preparation only must be a boolean");
   }
   return value === true;
+}
+
+export const PREPARATION_SCOPE_HEADER = "X-TalentOS-Preparation-Scope";
+// A single, versioned value keeps older servers fail-closed: the prefix cannot parse as a UUID.
+const ANSWER_SCOPE_PREFIX = "answers:";
+export function answerResumeOnly(request: Request) {
+  return request.headers.get(PREPARATION_SCOPE_HEADER)?.startsWith(ANSWER_SCOPE_PREFIX) === true;
+}
+const answerResumeJoin = answerResumeJoinSql("q");
+// This header may only subtract from an authenticated PC's existing scope.
+// Missing preserves normal polling. Malformed or empty never means "all".
+export function preparationScope(request: Request, input: unknown): string[] | null {
+  const raw = request.headers.get(PREPARATION_SCOPE_HEADER);
+  if (raw === null) return null;
+  const value = answerResumeOnly(request) ? raw.slice(ANSWER_SCOPE_PREFIX.length) : raw;
+  const ids = value.length <= 3699 ? value.split(",") : [];
+  if (!isAtsPreparationOnly(input) || !ids.length || ids.length > 100 || new Set(ids).size !== ids.length ||
+      ids.some(id => id.length !== 36 || !UUID.test(id) || id !== id.toLowerCase())) {
+    throw new BrowserWorkerQueueError(400,"Invalid preparation application scope");
+  }
+  return ids;
 }
 
 function portalPlaybookSupport(input: unknown): boolean {
@@ -584,7 +608,10 @@ const caseReleaseProof = `EXISTS(
       AND cap.source='synthetic_sandbox' AND cap.status='approved' AND cap.reviewed_by<>cap.submitted_by
       AND cap.origin=t.origin AND cap.route_prefix=t.route_prefix AND cap.step_form_fingerprints=b.step_form_fingerprints)`;
 
-export async function claimBrowserQueueJob(request: Request, input: unknown, recoverAnswers?: () => Promise<boolean>) {
+export type ClaimPhase = "claim_preflight" | "claim_transaction" | "claim_rolled_back" | "answer_recovery" | "lease_response";
+export async function claimBrowserQueueJob(request: Request, input: unknown, recoverAnswers?: () => Promise<boolean>,
+  onPhase?: (phase: ClaimPhase) => void) {
+  onPhase?.("claim_preflight");
   await assertPortalPlaybookSchemaReady();
   // Prime the control snapshot so synchronous gates (ATS preparation, pilot
   // enrollment) read fresh state; a missing table reads as off / not paused.
@@ -592,6 +619,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   // Pause stops new AI Apply claims only; other lanes and already-leased work are untouched.
   const aiPaused = await isAiApplyPaused();
   const credential = workerHash(request);
+  const scope = preparationScope(request,input);
   const maxConcurrentJobs = requestedWorkerConcurrency(input);
   const profiles = registeredProfiles(input);
   const origins = registeredBrowserOrigins(input);
@@ -626,6 +654,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
     !jobApplicationRoutesEnabled() && !portalPlaybooksEnabled();
   const employerWorker = handoffEnabled ? `, 'reviewed_employer_worker', ${reviewedLabWorkerSql}` : "";
   const routeSupportParam = jobApplicationRoutesEnabled() ? `$${10 + (browserEnabled ? 3 : 0)}` : "";
+  const ticketFilter = scope ? `AND q.application_id=ANY($${10 + (browserEnabled ? 3 : 0) + (routeSupportParam ? 1 : 0)}::uuid[])` : "";
   const routeClaimGate = jobApplicationRoutesEnabled()
     ? `AND (q.application_route_id IS NULL OR (w.application_route_support IS TRUE AND ${applicationRoutePinCurrentSql("q","j")}))` : "";
   const applicationRouteJson = jobApplicationRoutesEnabled() ? `(SELECT jsonb_build_object(
@@ -661,6 +690,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
        FROM browser_worker_queue_jobs q JOIN worker w ON w.id = q.worker_id
        JOIN reported_profiles p ON p."candidateId" = q.candidate_id ${BOUND_JOINS}
        WHERE q.status IN ('queued','leased') AND (q.profile_version IS NULL OR q.profile_version = p."profileVersion") AND ${browserQueueBoundSql()}
+         ${ticketFilter}
          AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiPaused ? "q.status = 'leased'" : aiApplyQueueEnrollmentSql("q")})
          ${atsOnly ? `AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($12::text[])` : ""}
          ${routeClaimGate}
@@ -672,13 +702,10 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          q.parked_resume_pending AS resumed_from_park FROM browser_worker_queue_jobs q
        JOIN worker w ON w.id = q.worker_id JOIN jobs j ON j.id=q.job_id LEFT JOIN reported_profiles p ON p."candidateId" = q.candidate_id
        LEFT JOIN eligible e ON e.id = q.id
-       ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs answered
-         ON answered.id=CASE WHEN q.idempotency_key ~ '^ai:resume:[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
-           THEN split_part(q.idempotency_key,':',3)::uuid END
-         AND e.id IS NOT NULL AND q.queue_lane='ai_apply' AND answered.queue_lane='ai_apply'
-         AND answered.application_id=q.application_id AND answered.candidate_id=q.candidate_id AND answered.job_id=q.job_id
-         AND answered.status='needs_human' AND answered.result->>'reason' IN ('missing_required_answers','missing_verified_contact')` : ""}
+       ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs answered ON e.id IS NOT NULL AND ${answerResumeJoin}` : ""}
        WHERE p.busy IS NOT TRUE AND (q.queue_lane IS DISTINCT FROM 'ai_apply' OR ${labProfileEnabled("w","q.candidate_id")})
+          ${ticketFilter}
+          ${answerResumeOnly(request) ? (aiQueue ? "AND answered.id IS NOT NULL" : "AND FALSE") : ""}
           AND ((q.queue_lane='ai_apply'
               AND ${aiLeaseCapacitySql("q.candidate_id")})
             OR (q.queue_lane IS DISTINCT FROM 'ai_apply' AND NOT EXISTS (
@@ -695,7 +722,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          ${routeClaimGate} AND ${accessGate} AND ${caseGate}
        ORDER BY (q.status = 'leased') DESC,
          (e.id IS NOT NULL) DESC,
-         ${aiQueue ? "answered.completed_at ASC NULLS LAST," : ""}
+         ${aiQueue ? "(answered.id IS NOT NULL) DESC, answered.completed_at ASC NULLS LAST," : ""}
          q.created_at, q.id
        FOR UPDATE OF q SKIP LOCKED LIMIT 1
      ), deferred AS MATERIALIZED (
@@ -737,10 +764,11 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   const claimParams = [credential, JSON.stringify(profiles), sha(leaseToken), JSON.stringify(stale), sha(JSON.stringify(stale)),
       JSON.stringify(exhausted), sha(JSON.stringify(exhausted)), JSON.stringify(missingProfile), sha(JSON.stringify(missingProfile)),
       ...(browserEnabled ? [browserOrigins,JSON.stringify(sites),atsOrigins] : []),
-      ...(jobApplicationRoutesEnabled() ? [supportsApplicationRoutes] : [])];
+      ...(jobApplicationRoutesEnabled() ? [supportsApplicationRoutes] : []), ...(scope ? [scope] : [])];
   const connection = sql();
   type PickResult = { authorized: boolean; deferred: boolean; job: ClaimWithResumeNaming | null };
-  const pick = async (checkAnswers: boolean) => {
+  const pick = async (checkAnswers: boolean, retryRollback = true): Promise<PickResult | undefined> => {
+    onPhase?.("claim_transaction");
     const transaction = await connection.transaction([
       connection.query(`UPDATE browser_worker_queue_workers SET
           max_ai_apply_concurrent_jobs=COALESCE($2::integer,max_ai_apply_concurrent_jobs),last_seen_at=now()
@@ -748,24 +776,33 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
       connection.query<PickResult[]>(claimStatement(checkAnswers), claimParams),
     ]).catch((error: unknown) => {
       const failure = error as { code?: string; constraint?: string };
-      if (failure.code === "23505" && ["browser_worker_queue_worker_ai_candidate_lease", "browser_worker_queue_worker_legacy_lease"].includes(failure.constraint ?? "")) {
+      // PostgreSQL explicitly aborted the whole transaction. A lost response,
+      // disconnect or timeout is ambiguous and must never enter this retry.
+      if (failure?.code === "40001" || failure?.code === "40P01") {
+        onPhase?.("claim_rolled_back");
+        if (retryRollback) return "retry" as const;
+      }
+      if (failure?.code === "23505" && ["browser_worker_queue_worker_ai_candidate_lease", "browser_worker_queue_worker_legacy_lease"].includes(failure.constraint ?? "")) {
         return null;
       }
       throw error;
     });
+    if (transaction === "retry") return pick(checkAnswers, false);
     if (!transaction) return { authorized: true, deferred: false, job: null };
     return transaction[1]?.[0] as PickResult | undefined;
   };
-  let result = await pick(Boolean(recoverAnswers && aiQueue && !aiPaused));
-  if (result?.authorized && result.deferred && recoverAnswers) {
+  let result = await pick(Boolean(!scope && recoverAnswers && aiQueue && !aiPaused));
+  if (!scope && result?.authorized && result.deferred && recoverAnswers) {
     // Reconnect after an offline approval. Check once, then claim normally
     // even if only some questions were answered. Never preempt a live lease.
+    onPhase?.("answer_recovery");
     await recoverAnswers();
     result = await pick(false);
   }
   if (!result?.authorized) throw new BrowserWorkerQueueError(401, "Worker credential is invalid or revoked");
   const job = result.job;
   if (!job) return null;
+  onPhase?.("lease_response");
   const permission = job.portal_access_id ? await portalPermission(job.application_id,"claim",job) : null;
   if ((job.portal_access_id || access === 1) && (!permission || access !== 1)) {
     throw new BrowserWorkerQueueError(409,"Portal permission changed before pickup");

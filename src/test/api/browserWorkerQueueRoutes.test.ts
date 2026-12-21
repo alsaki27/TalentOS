@@ -101,6 +101,67 @@ describe("dedicated browser worker queue routes", () => {
     expect(mocks.query).not.toHaveBeenCalled();
   });
 
+  describe("claim interruption", () => {
+    const profiles = [{ candidateId: applicationId, profileRef: applicationId, profileVersion: "v1" }];
+    const send = () => claim(post("claims", { profiles }, workerHeaders));
+    const empty = [[], [{ authorized:true, deferred:false, job:null }]];
+    const outcome = "X-TalentOS-Claim-Outcome";
+    beforeEach(() => {
+      vi.stubEnv("AI_APPLY_QUEUE_ENABLED","false");
+      mocks.connectionQuery.mockImplementation(text => text);
+      vi.spyOn(console,"error").mockImplementation(()=>{});
+    });
+    afterEach(() => vi.restoreAllMocks());
+    it.each(["40001","40P01"])("retries a transaction rolled back by PostgreSQL (%s) exactly once",async code=>{
+      mocks.transaction.mockRejectedValueOnce({code}).mockResolvedValueOnce(empty);
+      const response=await send();
+      expect(response.status).toBe(204);
+      expect(response.headers.get(outcome)).toBeNull();
+      expect(mocks.transaction).toHaveBeenCalledTimes(2);
+    });
+    it("marks two explicit database rollbacks safe to repoll and never exposes the raw error",async()=>{
+      mocks.transaction.mockRejectedValue({code:"40P01",message:"private query info"});
+      const response=await send();
+      expect(response.status).toBe(500);
+      expect(mocks.transaction).toHaveBeenCalledTimes(2);
+      expect(response.headers.get(outcome)).toBe("no-lease");
+      expect(response.headers.get("cache-control")).toBe("no-store, private");
+      expect(await response.text()).not.toContain("private");
+      expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("private");
+    });
+    it("never retries an ambiguous commit or supplies a no-lease header for one",async()=>{
+      mocks.transaction.mockRejectedValue({code:"ECONNRESET",message:"private info"});
+      const response=await send();
+      expect(response.status).toBe(500);
+      expect(mocks.transaction).toHaveBeenCalledTimes(1);
+      expect(response.headers.get(outcome)).toBeNull();
+      expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("private");
+    });
+    it("a malformed response after leasing does not grant permission to repoll",async()=>{
+      mocks.transaction.mockResolvedValue([[],[{authorized:true,job:{lease_expires_at:"bad"}}]]);
+      const response=await send();
+      expect(response.status).toBe(500);
+      expect(response.headers.get(outcome)).toBeNull();
+      expect(mocks.transaction).toHaveBeenCalledTimes(1);
+    });
+    it("an empty poll followed by failed reset recovery can be polled again",async()=>{
+      vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true");
+      vi.stubEnv("AI_APPLY_ROLLOUT","all");
+      mocks.transaction.mockResolvedValue(empty);
+      mocks.queryOne.mockImplementation(async statement=>{
+        if (statement.includes("staff_reset_waiting_worker")) throw new Error("private database failure");
+        return null;
+      });
+      const response=await send();
+      expect(response.status).toBe(500);
+      expect(response.headers.get(outcome)).toBe("no-lease");
+      expect(mocks.transaction).toHaveBeenCalledTimes(1);
+      const logged=JSON.stringify(vi.mocked(console.error).mock.calls);
+      expect(logged).toContain("reset_recovery");
+      expect(logged).not.toContain("private");
+    });
+  });
+
   describe("lab PC check-in", () => {
     const headers = { Authorization: workerHeaders.Authorization };
     const profiles = [operatorId, applicationId].map(candidateId =>
@@ -190,6 +251,24 @@ describe("dedicated browser worker queue routes", () => {
       expect((await middleware(new NextRequest(request.url, { headers }))).status).toBe(401);
       expect((await middleware(new NextRequest(post("availability/extra", state, headers)))).status).toBe(401);
       expect(mocks.transaction).not.toHaveBeenCalled();
+    });
+
+    it("acknowledges an answer-only batch and visual protocol independently", async () => {
+      vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", "true");
+      vi.stubEnv("AI_APPLY_PORTAL_ACCESS_V1", "true");
+      vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED", "true");
+      vi.stubEnv("AI_APPLY_VISUAL_RECOVERY_V1", "true");
+      vi.stubEnv("AI_APPLY_VISUAL_MODEL", "synthetic-v1");
+      vi.stubEnv("AI_APPLY_VISUAL_MODE", "shadow");
+      mocks.queryOne.mockResolvedValueOnce({ready:true});
+      mocks.query.mockResolvedValueOnce([{ controls: "automation_controls", pilots: null }])
+        .mockResolvedValueOnce([{ key: "ats_preparation", enabled: true }]);
+      mocks.transaction.mockResolvedValueOnce([[{ id: workerId }], []]);
+      const response=await availability(post("availability",state,{...headers,
+        "X-TalentOS-Preparation-Scope":"answers:"+applicationId,"X-TalentOS-Visual-Recovery":"1"}));
+      expect(response.status).toBe(204);
+      expect(response.headers.get("X-TalentOS-Preparation-Scope")).toBe("answers");
+      expect(response.headers.get("X-TalentOS-Visual-Recovery")).toBe("1");
     });
 
     it("accepts an approved ATS origin on the first availability request", async () => {

@@ -43,6 +43,7 @@ export function handoffHold(activity?: AiApplyActivity | null) {
 
 export interface AiApplyActivity {
   handoff?: AiApplyHandoffSummary;
+  answerPriority?: boolean;
   requestId: string | null;
   routingEventId?: string | null;
   canResetAnswerHandoff?: boolean;
@@ -75,6 +76,8 @@ export interface AiApplyActivity {
   reason: string | null;
   informationReason?: "account_email_differs_from_answers" | null;
   missingQuestions: string[];
+  /** Current authorized subset. null means the lookup could not confirm access or freshness. */
+  pendingQuestions?: string[] | null;
 }
 
 export interface AiApplyQueueTicket {
@@ -165,6 +168,80 @@ export function aiApplyState(status: string): [string, string] {
   return states[status] ?? [status.replaceAll("_", " "), "badge-info"];
 }
 
+const stops: Record<string, [string, string?]> = {
+  manual_final_review_ready: ["Ready for manual review"],
+  final_review_ready: ["Review reached"],
+  missing_required_answers: ["Answers needed"],
+  missing_verified_contact: ["Contact details needed"],
+  invalid_approved_answer: ["Answer does not match"],
+  approved_answers_changed: ["Answers changed"],
+  step_controls_changed: ["Form fields changed", "Check form changes"],
+  unsupported_question_control: ["Field needs review", "Check form controls"],
+  unsupported_portal_step: ["Unsupported form step", "Check application step"],
+  portal_discovery_only: ["Inspection only", "Check portal support"],
+  posting_unavailable: ["Posting unavailable"],
+  posting_scope_unverified: ["Job ID unverified"],
+  application_route_unresolved: ["Application link unverified", "Check application route"],
+  application_route_platform_not_qualified: ["Portal needs approval", "Check portal support"],
+  application_route_worker_unavailable: ["No eligible worker"],
+  employer_worker_unavailable: ["No eligible worker"],
+  worker_not_polling: ["Worker offline"],
+  worker_pickup_timed_out: ["Worker pickup timed out"],
+  chrome_window_not_ready: ["Browser window unavailable"],
+  chrome_profile_not_active: ["Browser profile inactive"],
+  approved_pdf_restored_hold: ["Restored résumé on hold"],
+  approved_pdf_unavailable: ["Approved résumé unavailable"],
+  resume_not_verified: ["Résumé attachment unverified"],
+  captcha_required: ["Site challenge", "Review verification steps"],
+  employer_site_verification_required: ["Site verification needed", "Review verification steps"],
+  human_verification_required: ["Human verification needed", "Review verification steps"],
+  challenge_tab_closed_retry_required: ["Verification tab closed", "Review restart options"],
+  challenge_handoff_reset_retry_required: ["Verification session changed", "Review restart options"],
+  employer_sign_in_required: ["Employer sign-in needed", "Review sign-in steps"],
+  linkedin_sign_in_required: ["LinkedIn sign-in needed", "Review sign-in steps"],
+  account_creation_required: ["Account needed", "Check employer account"],
+  employer_account_unexpected_redirect: ["Account redirect", "Check employer account"],
+  employer_signup_pending: ["Account setup pending", "Check employer account"],
+  employer_account_sign_in_required: ["Employer sign-in needed", "Check employer account"],
+  email_verification_required: ["Verify email", "Review verification steps"],
+  mfa_required: ["Two-step verification", "Review verification steps"],
+  employer_consent_required: ["Consent needed", "Review consent request"],
+};
+
+const stopped = (status: string) => ["needs_human", "failed", "routing_blocked"].includes(status);
+export function aiApplyStopLabel(status: string, reason?: string | null, pending?: string[] | null) {
+  if (!stopped(status) || !reason) return;
+  if (["missing_required_answers","missing_verified_contact"].includes(reason) && pending !== undefined) {
+    if (!pending) return "Check question status";
+    return pending.length ? `${pending.length} ${pending.length === 1 ? "answer" : "answers"} needed` : "No answers pending";
+  }
+  return stops[reason]?.[0];
+}
+
+export function aiApplyRowAction(activity: AiApplyActivity, candidateId: string, applicationId: string, detailsHref: string, jobId?: string) {
+  if (handoffHold(activity) || handoffStage(activity) === "expired") return null;
+  if (activity.status === "receipt_sync_pending") return { label: "Update AE stage from receipt", href: detailsHref };
+  const run = activity.requestId || activity.routingEventId;
+  const reason = activity.reason ?? "";
+  if (stopped(activity.status) && !activity.submissionStartedAt && !activity.receiptConfirmedAt && !activity.receiptReference) {
+    const questions = activity.pendingQuestions === undefined ? activity.missingQuestions : activity.pendingQuestions;
+    if (["missing_required_answers","missing_verified_contact"].includes(reason)) {
+      if (questions?.[0]) return {
+        label: questions.length === 1 ? "Answer question" : "Answer questions",
+        href: aiApplyAnswerHref(candidateId, applicationId, questions[0]),
+      };
+      if (activity.pendingQuestions === null) return { label: "Check AE assignment", href: "/ae-assist#answer-tickets" };
+      if (activity.pendingQuestions?.length === 0) return { label: "Review ticket status", href: detailsHref };
+    }
+    const label = stops[reason]?.[1];
+    if (run && label) return { label, href: detailsHref };
+    if (["application_route_worker_unavailable", "employer_worker_unavailable", "worker_not_polling", "worker_pickup_timed_out"].includes(reason))
+      return { label: "Check workers", href: "/ai-apply-queue?tab=workers" };
+  }
+  const action = aiApplyResolutionLink(activity, candidateId, applicationId, jobId);
+  return run && action?.href === aiApplyRunHref(run) ? { ...action, href: detailsHref } : action;
+}
+
 const aiApplyAttentionHandoffReasons = new Set([
   "application_route_duplicate",
   "application_route_identity_review",
@@ -231,7 +308,7 @@ const reasons: Record<string, string> = {
   external_apply_handshake_sign_in_required: "LinkedIn opens the employer’s Handshake page. Handshake showed “Log in or sign up to apply”. Open the job in the candidate’s registered browser to continue there.",
   external_apply_handshake_account_page: "Brave opened Handshake’s “Log in or sign up” page. Staff must continue this application on Handshake.",
   manual_takeover: "A staff member took over this application. Continue from the application ticket.",
-  posting_scope_unverified: "The worker could not tie an Apply control to this posting. Open the linked job and check its application options.",
+  posting_scope_unverified: "The worker could not match Apply to this exact job. Check that the link includes the full job ID and opens the correct posting.",
   apply_control_missing: "The worker found no visible Apply control for this posting. Check whether the employer is still accepting applications.",
   apply_control_disabled: "The posting’s Apply control was disabled. Check the posting for the employer’s instructions.",
   apply_controls_ambiguous: "The worker found competing Apply controls and could not identify one destination for this posting. Check the linked job.",
@@ -257,7 +334,7 @@ const reasons: Record<string, string> = {
   linkedin_missing_verified_contact: "The worker needs approved contact details for this candidate.",
   invalid_approved_answer: "An approved answer does not match the input or choices on the application.",
   posting_closed: "The employer has closed applications for this posting.",
-  posting_unavailable: "The worker could not open the posting linked to this ticket.",
+  posting_unavailable: "The posting did not open. Check whether the saved link still shows this job. Retry only if the posting is accessible again.",
   wrong_linkedin_posting: "The posting in the browser differs from the one on this ticket.",
   linkedin_sign_in_required: "Open this candidate’s registered profile on the worker PC and sign in to LinkedIn.",
   chrome_connection_required: "Check the connection to the registered browser profile on the worker PC.",
@@ -270,12 +347,12 @@ const reasons: Record<string, string> = {
   resume_download_or_verification_failed: "The worker could not download or verify the approved résumé. Check this ticket’s archived PDF.",
   approved_answers_load_failed: "The worker could not load the approved answers. Check the candidate’s answer record and worker connection.",
   source_changed: "The posting, résumé or application data changed. Review the current ticket.",
-  unsupported_question_control: "The worker could not fill a question using the controls on this form.",
+  unsupported_question_control: "The worker could not verify a field or one of its choices. Check the open form for an ambiguous menu or an unsupported control before retrying.",
   unsupported_application_step: "The worker stopped at an unrecognized application step.",
   step_did_not_advance: "The worker could not confirm that the application advanced to the next step.",
   unsupported_advance_control: "The worker could not verify which button would advance the form. Check the draft on the registered PC.",
   unsupported_resume_step: "The worker could not identify a supported résumé upload field. Check the upload step in the draft.",
-  step_controls_changed: "The site changed the fields while the worker was filling the form. Inspect the current draft before retrying.",
+  step_controls_changed: "The worker could no longer confirm the same fields and values on this step. Check the current draft for changed questions, new sections or replaced values before retrying this ticket.",
   step_validation_blocked: "The site marked a field as invalid. Check the validation message on the application form.",
   approved_answers_changed: "Approved answers changed or expired during this attempt. Review the candidate’s current answers before retrying.",
   unexpected_navigation: "The browser left the expected posting or opened an unexpected page. Compare the draft with the saved job link.",
@@ -322,6 +399,7 @@ const reasons: Record<string, string> = {
   challenge_handoff_reset_retry_required: "The saved challenge handoff expired or the ticket, profile, or approved PDF changed. The worker cleared the old binding. Confirm a fresh preparation attempt.",
   ats_form_unverified: "The worker could not identify one safe application form for this ATS posting. Inspect the form and add a portal fixture before retrying.",
   unsupported_portal_step: "This ATS step is not yet supported. Inspect the posting and add a portal fixture before retrying.",
+  portal_discovery_only: "The worker inspected the job page without loading candidate answers or a résumé. Confirm the exact application link and enable a tested form for this posting before retrying.",
   portal_case_report_failed: "The worker stopped safely but could not record the portal layout. Check portal reporting before retrying.",
   ats_entry_navigation_required: "This ATS posting leads to a separate Apply page. Inspect that destination and pin the exact application URL before preparation.",
   paylocity_multistep_unverified: "The Paylocity application has scripted steps the worker cannot verify yet. Review the form and add sanitized step fixtures before enabling preparation.",
@@ -401,12 +479,17 @@ export function aiApplyReason(code: string): string {
   return reasons[code] ?? "The worker reported an issue without further details. Check the application ticket and its recorded reason.";
 }
 
-export function aiApplyActivityReason(activity: Pick<AiApplyActivity, "status" | "reason" | "nativeLinkedInAttempt" | "submissionStartedAt" | "emailVerifiedReceipt" | "handoff">, now = Date.now()) {
+export function aiApplyActivityReason(activity: Pick<AiApplyActivity, "status" | "reason" | "nativeLinkedInAttempt" | "submissionStartedAt" | "emailVerifiedReceipt" | "handoff" | "pendingQuestions">, now = Date.now()) {
   const stage = handoffStage(activity, now);
   if (stage === "expired") return "Recheck the tab, candidate, job and documents before preparing again.";
   if (stage === "proof_pending" || stage === "reconcile") return "Keep this ticket on hold. Verify the outcome before any further action.";
   if (stage === "candidate_action") return "Keep automation on hold while the candidate completes their step.";
   if (stage === "review_ready") return "Review reached. Submission remains with the AE.";
+  if (activity.status === "needs_human" && activity.pendingQuestions !== undefined) {
+    if (!activity.pendingQuestions) return "Check the assigned AE and current ticket before answering.";
+    if (!activity.pendingQuestions.length) return "No open questions were found for this attempt. Check the ticket before retrying.";
+    return "Next question · " + activity.pendingQuestions[0];
+  }
   if (activity.emailVerifiedReceipt && activity.status === "submitted") return "LinkedIn confirmed the application by email. TalentOS recorded AE Applied.";
   if (activity.nativeLinkedInAttempt && activity.status === "submission_unknown") {
     const started = Date.parse(activity.submissionStartedAt ?? "");
@@ -465,8 +548,8 @@ export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: st
       return { label: "Check worker setup", href: ticket + "#worker-setup" };
     }
     if (jobId && (/^(posting_|external_apply_|apply_controls?_)/.test(reason) ||
-        ["unsupported_platform", "unsupported_open_control", "employer_form_unverified", "browser_portal_not_qualified", "wrong_linkedin_posting"].includes(reason))) {
-      return { label: "Check the job and application URL", href: `/jobs/${encodeURIComponent(jobId)}` };
+        ["unsupported_platform", "unsupported_open_control", "employer_form_unverified", "portal_discovery_only", "browser_portal_not_qualified", "wrong_linkedin_posting"].includes(reason))) {
+      return { label: "Check application link", href: ticket };
     }
   }
   return { label: "Open this application ticket", href: ticket };

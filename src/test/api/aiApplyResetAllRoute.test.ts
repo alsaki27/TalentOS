@@ -25,6 +25,15 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
 
+it("scopes bulk resets to the same local activity date as the queue", async () => {
+  const scope = { activityDate: "2026-03-08", activityZone: "America/New_York" };
+  reset.mockResolvedValue({ resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null });
+  expect((await post(undefined, undefined, "ai_apply_history", scope)).status).toBe(200);
+  expect(reset).toHaveBeenCalledWith("staff-user", null, "ai_apply_history", expect.objectContaining(scope));
+  expect((await post(undefined, undefined, "ai_apply_history", { ...scope, activityDate: "2026-02-30" })).status).toBe(400);
+  expect(reset).toHaveBeenCalledTimes(1);
+});
+
 it("keeps combined PC, issue and method filters and rejects single-ticket bulk requests", async () => {
   const scope = { worker: "Lab 1", method: "native", blocker: "access", action: "needs_attention", candidateId };
   reset.mockResolvedValue({ resetCount: 0, skippedCount: 0, failedCount: 0, nextCursor: null });

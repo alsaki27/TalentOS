@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
+import { APPLICATION_WORKER_ROLES, DESTRUCTIVE_MANAGER_ROLES, hasRole, requireCurrentUser } from "@/lib/auth";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { isApplicationFactUuid } from "@/lib/candidateApplicationFacts";
 import { getAiApplyRun } from "@/server/repositories/aiApplyRun";
@@ -17,6 +17,10 @@ export function GET(_request: Request, { params }: { params: { runId: string } }
     const canOpenCase = context?.profile.role === "admin" || context?.profile.role === "manager";
     const ticket = canOpenCase ? await getAiApplyRun(params.runId, true) : await getAiApplyRun(params.runId);
     if (!ticket) throw new BrowserWorkerQueueError(404, "This AI activity is unavailable.");
-    return NextResponse.json(ticket, { headers: { "Cache-Control": "no-store, private" } });
+    const [visible] = ticket.current && ticket.ai_apply?.missingQuestions?.length
+      ? await (await import("@/server/services/aiApplyQueueQuestions")).withQueueQuestions([ticket],
+        hasRole(context!.profile, DESTRUCTIVE_MANAGER_ROLES) ? undefined : context!.profile.user_id)
+      : [ticket];
+    return NextResponse.json(visible, { headers: { "Cache-Control": "no-store, private" } });
   });
 }

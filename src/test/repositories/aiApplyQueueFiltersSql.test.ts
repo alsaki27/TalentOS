@@ -19,6 +19,26 @@ it.each(["preparing","recovering","waiting_facts","portal_review","human_challen
   }
 );
 
+it("uses a half-open local activity day for list and bulk selection", () => {
+  const query = new URLSearchParams({ activityDate: "2026-03-08", activityZone: "America/New_York" });
+  expect(invalidAiApplyQueueFilters(query)).toBe(false);
+  const params: unknown[] = [];
+  const sql = aiApplyQueueFilterSql(parseAiApplyQueueFilters(query), params);
+  expect(params).toEqual(["2026-03-08", "America/New_York"]);
+  expect(sql).toContain(">= ($1::date::timestamp AT TIME ZONE $2::text)");
+  expect(sql).toContain("< (($1::date + 1)::timestamp AT TIME ZONE $2::text)");
+  expect(sql).not.toContain("24 hours");
+});
+
+it("rejects malformed, repeated or conflicting calendar dates and invalid zones", () => {
+  for (const query of ["activityDate=2026-02-29", "activityDate=2026-04-31", "activityDate=not-a-date",
+    "activityDate=2026-01-01&activityDate=2026-01-02", "activityDate=2026-01-01&timeline=2d",
+    "activityDate=2026-01-01&activityZone=Bad/Zone", "activityZone=UTC&activityZone=UTC"]) {
+    expect(invalidAiApplyQueueFilters(new URLSearchParams(query))).toBe(true);
+  }
+  expect(invalidAiApplyQueueFilters(new URLSearchParams("activityDate=2028-02-29"))).toBe(false);
+});
+
 it("combines a ticket, worker, issue and run state without matching an older assignment", () => {
   const filters = parseAiApplyQueueFilters(new URLSearchParams({
     search: "A#42", worker: "Lab_1%", blocker: "resume", action: "running", timeline: "2d",

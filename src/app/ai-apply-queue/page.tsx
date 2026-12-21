@@ -6,19 +6,19 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { EasyApplyBadge } from "@/components/EasyApplyBadge";
 import { JobPlatformBadge } from "@/components/JobPlatformBadge";
-import { HandoffSummary, canShowStaffActions, isAppliedTicket, JobPostingLinks, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
+import { HandoffSummary, canShowStaffActions, isAppliedTicket, LinkedRunDialog, RunBadge, RunTime } from "./AiApplyActivity";
 import { pushQueueUrl, QueueLink, replaceQueueUrl } from "./QueueLink";
 import { watchAiApplyQueue, notifyAiApplyQueue } from "@/lib/aiApplyQueueRefresh";
 import { aiApplyBlockerOptions, aiApplyMethodOptions } from "@/lib/aiApplyQueueFilters";
 import { SUBMISSION_UUID } from "@/lib/submissionRecords";
-import { aiApplyTicketHref, handoffHold } from "@/lib/aiApplyQueueDisplay";
-import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, aiApplyRunHref, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
-import { handoffActionOptions, isHandoffAction, aiApplyActionOptions, aiApplyDestinationPlatformOptions, aiApplyPlatformOptions, aiApplyRouteStatusOptions, aiApplySourceOptions, aiApplyTimelineOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { aiApplyTicketHref } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyActivityReason, aiApplyReason, aiApplyResetUnavailable, aiApplyRowAction, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
+import { handoffActionOptions, isHandoffAction, aiApplyActionOptions, aiApplyDestinationPlatformOptions, aiApplyPlatformOptions, aiApplyRouteStatusOptions, aiApplySourceOptions, aiApplyTimelineOptions, validActivityDate, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import styles from "./queue.module.css";
 import { Workers } from "./Workers";
 
 const pageSize = 25;
-const filterFields = ["candidateId", "search", "worker", "blocker", "method", "timeline", "action", "source", "platform", "routeStatus", "destinationPlatform"] as const;
+const filterFields = ["candidateId", "search", "worker", "blocker", "method", "activityDate", "timeline", "action", "source", "platform", "routeStatus", "destinationPlatform"] as const;
 const views = [
   { tab: "all-activity", view: "ai_apply_history", label: "All activity", empty: "No AI worker activity recorded." },
   { tab: "in-progress", view: "ai_apply", label: "In progress", empty: "No tickets are waiting or running." },
@@ -55,7 +55,7 @@ function queueHref(tab: typeof views[number]["tab"], filters: string, page = 1, 
 function serializeFilters(values: ReturnType<typeof parseAiApplyQueueFilters>) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) {
-    if (value) query.set(key, value);
+    if (value && key !== "activityZone") query.set(key, value);
   }
   return query.toString();
 }
@@ -78,15 +78,50 @@ function QueueActivity() {
       <QueueLink href="/ai-apply-queue?tab=workers" aria-current="page">Workers</QueueLink>
     </nav>} />;
   }
-  return <Tickets />;
+  return <SavedTickets />;
 }
 
-function Tickets() {
+function SavedTickets() {
+  const [storageKey, setStorageKey] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    let active = true;
+    async function restore() {
+      let key = "";
+      try {
+        const response = await fetch("/api/session", { cache: "no-store", signal: controller.signal });
+        const id = response.ok && (await response.json()).user?.id;
+        if (!active || typeof id !== "string" || !id) return;
+        key = "talentos:ai-apply:activity-date:" + id;
+        const query = new URLSearchParams(window.location.search);
+        if (["activityDate", "timeline", "applicationId", "run"].some(name => query.has(name))) return;
+        const saved = localStorage.getItem(key);
+        if (saved && validActivityDate(saved)) {
+          query.set("activityDate", saved);
+          query.delete("page");
+          replaceQueueUrl("/ai-apply-queue?" + query);
+        }
+      } catch {
+        // The URL still preserves a selection across refreshes without storage.
+      } finally {
+        clearTimeout(timeout);
+        if (active) setStorageKey(key);
+      }
+    }
+    void restore();
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, []);
+  return storageKey === null ? <p className={styles.empty} role="status">Loading AI Apply Queue…</p> : <Tickets storageKey={storageKey} />;
+}
+
+function Tickets({ storageKey }: { storageKey: string }) {
   const params = useSearchParams();
   const { tab, view, label: viewLabel, empty } = views.find(item => item.tab === params.get("tab")) ?? views[0];
   const pageParam = params.get("page");
   const page = pageParam && /^[1-9]\d{0,5}$/.test(pageParam) ? Number(pageParam) : 1;
   const filters = parseAiApplyQueueFilters(new URLSearchParams(params.toString()));
+  if (filters.activityDate) filters.timeline = "";
   if (params.get("tab") === "easy-apply") filters.method = "native";
   const requestedApplicationId = params.get("applicationId") ?? "";
   const applicationId = SUBMISSION_UUID.test(requestedApplicationId) ? requestedApplicationId.toLowerCase() : "";
@@ -94,6 +129,7 @@ function Tickets() {
   if (applicationId) queryFilters.set("applicationId", applicationId);
   const filterQuery = queryFilters.toString();
   const requestScope = new URLSearchParams(filterQuery);
+  if (filters.activityDate) requestScope.set("activityZone", Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   requestScope.set("view", view);
   const scopeQuery = requestScope.toString();
   const [version, setVersion] = useState(0);
@@ -136,9 +172,20 @@ function Tickets() {
     return () => clearTimeout(searchTimer.current);
   }, [tab, filterQuery]);
 
-  function applyFilters(form: HTMLFormElement) {
+  function rememberDate(date: string) {
+    if (!storageKey) return;
+    try {
+      if (date) localStorage.setItem(storageKey, date);
+      else localStorage.removeItem(storageKey);
+    } catch { /* Storage can be disabled in private browsing. */ }
+  }
+
+  function applyFilters(form: HTMLFormElement, changed?: string) {
     clearTimeout(searchTimer.current);
     const input = readFilters(form);
+    if (changed === "timeline") input.activityDate = "";
+    if (changed === "activityDate" && input.activityDate) input.timeline = "";
+    if (changed === "activityDate" || changed === "timeline") rememberDate(input.activityDate);
     setSelectedFilters(input);
     const next = new URLSearchParams(serializeFilters(input));
     if (applicationId) next.set("applicationId", applicationId);
@@ -146,8 +193,8 @@ function Tickets() {
     if (nextQuery !== filterQuery) pushQueueUrl(queueHref(tab, nextQuery));
   }
 
-  function changeSelect(event: ChangeEvent<HTMLSelectElement>) {
-    if (event.currentTarget.form) applyFilters(event.currentTarget.form);
+  function changeSelect(event: ChangeEvent<HTMLSelectElement | HTMLInputElement>) {
+    if (event.currentTarget.form) applyFilters(event.currentTarget.form, event.currentTarget.name);
   }
 
   function changeSearch(event: ChangeEvent<HTMLInputElement>) {
@@ -205,6 +252,7 @@ function Tickets() {
   async function resetAllActivity() {
     if (resetBusy.current || resetAllUnavailable || !window.confirm(
       `Send all eligible tickets in ${viewLabel}${filterQuery ? " matching these filters" : ""} back to the worker queue? This includes every page. ` +
+      (filters.action === "prepared" ? "This will restart eligible drafts at Review. " : "Drafts awaiting manual Review will stay at Review. ") +
       "A worker configured to submit can send these applications.",
     )) return;
     resetBusy.current = true;
@@ -363,6 +411,10 @@ function Tickets() {
             <input id="ai-queue-worker" className="input" name="worker" placeholder="PC name" type="search" maxLength={120}
               value={workerInput} onChange={changeSearch} disabled={!interactive} />
           </label>
+          <label htmlFor="ai-queue-date">Activity date
+            <input id="ai-queue-date" className="input" name="activityDate" type="date" min="1000-01-01" max="9999-12-31"
+              title="Last activity in your local time" disabled={!interactive} value={selectedFilters.activityDate} onChange={changeSelect} />
+          </label>
           {([
             ["timeline", "Timeline", aiApplyTimelineOptions],
             ["action", "Action status", snapshot?.handoffViewEnabled || handoffSelected
@@ -381,7 +433,7 @@ function Tickets() {
           {applicationId && <small>Showing one linked application</small>}
           {filterQuery && <div className={styles.filterActions}>
             <QueueLink className={styles.control} href={queueHref(tab, "")}
-              onClick={discardUncommittedSearch}>Clear filters</QueueLink>
+              onClick={() => { discardUncommittedSearch(); rememberDate(""); }}>Clear filters</QueueLink>
           </div>}
         </form>
       </div>
@@ -397,7 +449,7 @@ function Tickets() {
             <th scope="col" role="columnheader">Candidate / ticket</th>
             <th scope="col" role="columnheader">Job</th>
             <th scope="col" role="columnheader">Run status</th>
-            <th scope="col" role="columnheader">Worker / last activity</th>
+            <th scope="col" role="columnheader" aria-sort="descending" title="Newest activity first">Worker / last activity <span aria-hidden="true">↓</span></th>
             <th scope="col" role="columnheader"><span className="sr-only">Actions</span></th>
           </tr></thead>
           <tbody role="rowgroup">{tickets.map(ticket => {
@@ -408,15 +460,8 @@ function Tickets() {
             const ticketHref = aiApplyTicketHref(ticket.id, activity.status, applied);
             const detailsHref = runId ? queueHref(tab, filterQuery, page, runId) : ticketHref;
             const staffActionsAllowed = canShowStaffActions(ticket);
-            const staffAction = candidateId && staffActionsAllowed ? aiApplyResolutionLink(activity, candidateId, ticket.id, ticket.jobs?.id) : null;
-            const [firstQuestion] = activity.missingQuestions ?? [];
-            const hasQuestions = staffActionsAllowed && !handoffHold(activity) && candidateId && firstQuestion && !activity.submissionStartedAt && !activity.receiptConfirmedAt &&
-              !activity.receiptReference && ["needs_human", "failed", "routing_blocked"].includes(activity.status);
-            const actionHref = hasQuestions
-              ? (activity.missingQuestions.length === 1 ? aiApplyAnswerHref(candidateId, ticket.id, firstQuestion) : detailsHref)
-              : activity.status === "receipt_sync_pending" || (runId && staffAction?.href === aiApplyRunHref(runId)) ? detailsHref : staffAction?.href;
-            const actionLabel = hasQuestions ? (activity.missingQuestions.length === 1 ? "Answer required question" : `Review ${activity.missingQuestions.length} required questions`)
-              : activity.status === "receipt_sync_pending" ? "Update AE stage from receipt" : staffAction?.label;
+            const action = candidateId && (staffActionsAllowed || activity.status === "receipt_sync_pending")
+              ? aiApplyRowAction(activity, candidateId, ticket.id, detailsHref, ticket.jobs?.id) : null;
             const resetUnavailable = aiApplyResetUnavailable(ticket);
             const jobSource = ticket.jobs?.source && aiApplySourceOptions.find(([key]) => key === ticket.jobs?.source)?.[1];
             return <tr key={ticket.id} role="row">
@@ -424,18 +469,20 @@ function Tickets() {
                 <small className={styles.line}><QueueLink className={styles.textLink} href={ticketHref}>{ticket.app_number ? `A#${ticket.app_number}` : "Application ticket"}</QueueLink></small>
               </td>
               <td role="cell" data-label="Job">
-                <strong>{ticket.jobs?.id ? <Link className={styles.textLink} href={`/jobs/${encodeURIComponent(ticket.jobs.id)}`}>{ticket.jobs.title || "View job"}</Link> : ticket.jobs?.title || "Job unavailable"}</strong>
+                <strong>{ticket.jobs?.title || "Job unavailable"}</strong>
                 <small className={styles.line}>{[ticket.jobs?.company, jobSource].filter(Boolean).join(" · ")}</small>
                 <small className={styles.line}><JobPlatformBadge job={ticket.jobs} compact /></small>
-                <EasyApplyBadge check={ticket.jobs?.easy_apply} /><JobPostingLinks job={ticket.jobs} compact />
+                <EasyApplyBadge check={ticket.jobs?.easy_apply} />
               </td>
-              <td role="cell" data-label="Run status"><RunBadge status={activity.status} reason={activity.reason} applied={applied} />
+              <td role="cell" data-label="Run status"><RunBadge status={activity.status} reason={activity.reason} pending={activity.pendingQuestions} applied={applied} answerPriority={activity.answerPriority} />
+                {activity.answerPriority && activity.status === "queued" && !applied &&
+                  <small className={styles.line}>The worker will resume this ticket automatically when its profile is free.</small>}
                 {!applied && <HandoffSummary activity={activity} compact />}
                 {activity.reason && <small className={styles.line}>
                   {applied && activity.status !== "submitted" && <>Earlier AI run · </>}{aiApplyActivityReason(activity)}
                 </small>}
-                {actionHref && actionLabel && <QueueLink className={`${styles.control} ${styles.nextLink}`} href={actionHref}>
-                  {actionLabel}<ArrowRight aria-hidden="true" /></QueueLink>}
+                {action && <QueueLink key={action.href} className={`${styles.control} ${styles.nextLink}`} href={action.href}>
+                  {action.label}<ArrowRight aria-hidden="true" /></QueueLink>}
               </td>
               <td role="cell" data-label="Worker / last activity">{activity.workerLabel || activity.workerId || "Unassigned"}
                 <small className={styles.line}><RunTime value={activity.lastActivityAt || activity.completedAt || activity.submissionStartedAt || activity.startedAt || activity.createdAt} /></small>
@@ -445,7 +492,7 @@ function Tickets() {
                   <small className={styles.line}>Next pickup <RunTime value={activity.nextPickupAt} /></small>}
               </td>
               <td role="cell"><div className={styles.rowActions}>
-                {runId && <QueueLink id={`ai-queue-run-link-${runId}`} className={`${styles.control} ${styles.detailsLink}`} href={detailsHref}>
+                {runId && <QueueLink key={runId} id={`ai-queue-run-link-${runId}`} className={`${styles.control} ${styles.detailsLink}`} href={detailsHref}>
                   <ListChecks aria-hidden="true" />AI run details</QueueLink>}
                 <button type="button" className={styles.control}
                   aria-label={`Reset ${ticket.app_number ? `A#${ticket.app_number}` : "activity"}`}

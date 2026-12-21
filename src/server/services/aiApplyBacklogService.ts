@@ -1,4 +1,4 @@
-import { labProfileEnabled } from "./labControlSql";
+import { labPreparationProfileFree, labPreparationSlot, labProfileEnabled } from "./labControlSql";
 import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
 import { isEasyApplyTagsEnabled } from "@/lib/easyApply";
@@ -17,10 +17,11 @@ const recoverable = "('candidate_profile_not_registered','linkedin_submit_worker
 export async function discoverReviewedTicket(request: Request, input: unknown): Promise<boolean> {
   const enrollment = aiApplyEnrollmentSql("a");
   if (enrollment === "FALSE") return false;
-  const body = input as { profiles?: { candidateId: string }[] };
+  const body = input as { profiles?: { candidateId: string; busy?: boolean }[] };
   if (!body?.profiles?.length) return false;
-  const candidateIds = body.profiles.map(p => p.candidateId);
   const atsOnly = isAtsPreparationOnly(input);
+  const candidateIds = body.profiles.filter(p => !atsOnly || !p.busy).map(p => p.candidateId);
+  if (!candidateIds.length) return false;
   const atsOrigins = atsOnly ? registeredAtsPreparationOrigins(input) : [];
   const linkedinEnabled = linkedInBrowserEnabled();
   const prioritizeLinkedInEasyApply = linkedinEnabled && isEasyApplyTagsEnabled();
@@ -30,9 +31,11 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       WHERE w.credential_hash=$1 AND w.revoked_at IS NULL
         AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
         AND NOT ${pcCompletingAiSubmissionSql}
+        ${atsOnly ? `AND ${labPreparationSlot("w")}` : ""}
         AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs busy
-          WHERE busy.worker_id=w.id AND (busy.status='leased' OR (busy.status='queued'
+          WHERE busy.worker_id=w.id AND (${atsOnly ? "" : "busy.status='leased' OR "}(busy.status='queued'
             AND ${labProfileEnabled("w","busy.candidate_id")} AND busy.candidate_id=ANY($2::uuid[]) AND (busy.pickup_after IS NULL OR busy.pickup_after<=now())
+            ${atsOnly ? `AND ${labPreparationProfileFree("w","busy.candidate_id")}` : ""}
             ${atsOnly ? `AND busy.queue_lane='ai_apply' AND busy.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("busy.browser_policy")}=ANY($4::text[])` : ""}
             AND (busy.browser_policy IS NULL OR
               (busy.browser_policy->>'kind'='ats_preparation' AND (${preparationCapabilitySql("busy.browser_policy")})=ANY(w.ats_preparation_origins)) OR
@@ -49,6 +52,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
           THEN (${easyApplyProjectionSql()} @> '{"platform":"linkedin","mode":"native"}'::jsonb) IS TRUE
           ELSE false END AS confirmed_linkedin_easy_apply` : ""}
       FROM worker w JOIN applications a ON a.candidate_id=ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","a.candidate_id")} AND a.candidate_id=ANY($2::uuid[])
+        ${atsOnly ? `AND ${labPreparationProfileFree("w","a.candidate_id")}` : ""}
       JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
       ${browserPolicySiteJoin("$3")}
       LEFT JOIN browser_worker_queue_handoffs h ON h.application_id=a.id

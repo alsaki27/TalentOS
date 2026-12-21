@@ -56,7 +56,15 @@ export async function getAnswerMatcherSuggestionsForBatch(
     const setting = await getAiApplyAgentSetting("ai_apply_answer_matcher");
     if (setting.mode === "off") return result;
 
-    const taskDigests = tasks.map((task) => ({ task, inputHash: answerMatcherInputHash(task.input) }));
+    // The click-to-approve endpoint binds each suggestion to the current
+    // first 20 pending questions. Hash the same page the matcher processes,
+    // otherwise the desk misses its cached result on every refresh.
+    const taskDigests = tasks.map(task => {
+      const input = { ...task.input, questions: task.input.questions.slice(0, 20).map(q => ({
+        question: q.question.slice(0, 400), ...(q.options && { options: q.options.slice(0, 20) }),
+      })) };
+      return { task: { ...task, input }, inputHash: answerMatcherInputHash(input) };
+    });
     const applicationIds = [...new Set(tasks.map((task) => task.applicationId))];
     const cached = await query<CachedRun>(
       `SELECT DISTINCT ON (r.application_id, r.summary->>'inputHash')

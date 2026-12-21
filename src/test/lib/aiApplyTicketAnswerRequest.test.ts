@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { aiApplyTicketAnswerRequest } from "@/lib/aiApplyTicketAnswerRequest";
 
 describe("AI Apply ticket answer request", () => {
+  it.each(["NA", "N/A", "Not applicable"])("keeps %s literal as text and as an option", answer => {
+    const input = { question: "Which software did you use?", valueType: "text" as const,
+      answer, applyGlobally: false };
+    expect(aiApplyTicketAnswerRequest(input, false)).toEqual(input);
+    expect(aiApplyTicketAnswerRequest({ ...input, runId: "run" }, true)).toEqual({
+      ...input, valueType: "option", runId: "run",
+    });
+  });
   it("defaults the request to candidate-scoped reuse", () => {
     expect(aiApplyTicketAnswerRequest({ question: "Preferred shift", valueType: "text", answer: "Morning", applyGlobally: false }, false))
       .toEqual({ question: "Preferred shift", valueType: "text", answer: "Morning", applyGlobally: false });

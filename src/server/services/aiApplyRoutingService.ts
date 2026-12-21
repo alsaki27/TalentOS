@@ -1,7 +1,7 @@
 import { questionPreflight, type QuestionPreflight } from "./aiApplyQuestionPreflight";
 import { visualCandidates, visualCandidateSql } from "./visualCasePreview";
 import { caseReleaseEnabled, glassdoorEvidenceSql, portalAccessEnabled, requirePortalAccess, portalPermission, permissionSourceSql } from "./portalPermission";
-import { labCapacity, labProfileEnabled } from "./labControlSql";
+import { labCapacity, labPreparationProfileFree, labPreparationSlot, labProfileEnabled } from "./labControlSql";
 import { aiLeaseCapacitySql } from "./browserWorkerQueueService";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "../storage/approvedResumePdfStorage";
 import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
@@ -20,7 +20,7 @@ import { discoveryIntake } from "./portalDiscoveryIntake";
 import { scopedBoardPath } from "./portalAccessPolicy";
 import { jobApplicationRouteObservationsEnabled, ensureJobApplicationRouteCase } from "./jobApplicationRouteService";
 import { query, queryOne, sql } from "@/server/db/neon";
-import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, isAtsPreparationOnly, registeredAtsPreparationOrigins, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
+import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, isAtsPreparationOnly, preparationScope, registeredAtsPreparationOrigins, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
 import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention, canResetAnswerHandoffSql } from "../repositories/aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "../repositories/jobEasyApplyRepository";
 import { aiApplyQueueFilterSql } from "../repositories/aiApplyQueueFiltersSql";
@@ -169,8 +169,9 @@ const bulkViews = new Set<string>(["ai_apply", "ai_apply_history", "ai_apply_att
 const activityId = `(CASE WHEN ai_issue.application_id IS NOT NULL THEN (${aiHandoffEventId}) ELSE ai_job.id END)`;
 const activityCreatedAt = "coalesce(ai_issue.created_at,ai_job.created_at)";
 const bulkResetJoins = "JOIN jobs j ON j.id=a.job_id LEFT JOIN candidates c ON c.id=a.candidate_id";
-// Bulk reset never retires a queued or leased request as a side effect.
-function bulkResetActivity(view: BulkResetView) {
+// Manual Review projects as needs_human. Require the explicit Review reached
+// filter to include these drafts in a bulk reset, even after the lease expires.
+function bulkResetActivity(view: BulkResetView, filters: AiApplyQueueFilters) {
   const predicates = {
     ai_apply: "FALSE",
     ai_apply_history: aiApplyHasAssignedActivity,
@@ -181,6 +182,7 @@ function bulkResetActivity(view: BulkResetView) {
     AND ai_issue.reason NOT IN ('manual_takeover','review_handoff_pending') AND (${aiHandoffEventId}) IS NOT NULL)` : "";
   return `(${predicates[view]}) AND ((ai_state.status IN ('needs_human','failed') AND ai_job.worker_id IS NOT NULL
     AND ai_job.status IN ('needs_human','failed','prepared')) ${routingBlock}) AND ai_attempt.request_id IS NULL
+    ${filters.action === "prepared" ? "" : `AND (ai_job.status='prepared' AND ai_job.result @> '{"manualReview":true}'::jsonb) IS NOT TRUE`}
     AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application' AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
     AND a.status IN ('ready_for_application','assigned','in_progress','stacked') AND a.source_type IS DISTINCT FROM 'custom_interview'
     AND NOT (${aiApplyManualTakeoverSql("a")}) AND ${aiApplyEnrollmentSql("a")}`;
@@ -233,7 +235,7 @@ export async function resetAllAiApplyActivities(actor: string, cursor: string | 
       to_jsonb(settings.cutoff)#>>'{}' AS cutoff
     FROM applications a ${bulkResetJoins} ${aiApplyStateJoins(await answerChecksEnabled())}
     CROSS JOIN (SELECT LEAST($3::timestamptz, statement_timestamp()) AS cutoff) settings
-    WHERE ${bulkResetActivity(view)} AND EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active)
+    WHERE ${bulkResetActivity(view, filters)} AND EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active)
       AND ($4::uuid IS NULL OR a.id > $4::uuid) AND ${activityCreatedAt} <= settings.cutoff
       AND CASE WHEN ai_issue.application_id IS NOT NULL THEN ai_issue.created_at WHEN ai_job.status = 'prepared' THEN ai_job.lease_expires_at
         ELSE COALESCE(ai_job.completed_at, ai_job.created_at) END <= settings.cutoff
@@ -300,7 +302,7 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
     AND (ai_issue.reason IS DISTINCT FROM 'review_handoff_pending' OR ${canResetAnswerHandoffSql})`;
   const resetSelection = (run: string, created: string) => `SELECT 1 FROM applications a
     ${bulkReset ? bulkResetJoins : ""} ${aiApplyStateJoins(checkAnswers)}
-    WHERE a.id=$1 AND ${reset?.dispatching ? "ai_issue.reason='staff_reset_waiting_worker'" : bulkReset ? bulkResetActivity(bulkReset.view) : singleReset}
+    WHERE a.id=$1 AND ${reset?.dispatching ? "ai_issue.reason='staff_reset_waiting_worker'" : bulkReset ? bulkResetActivity(bulkReset.view, bulkReset.filters) : singleReset}
       AND ${activityId} IS NOT DISTINCT FROM ${run}::uuid
       AND ${activityCreatedAt}=${created}::timestamptz
       ${bulkFilter}`;
@@ -830,11 +832,14 @@ export async function dispatchReviewedAiTicket(applicationId: string, atsOrigins
 // Only the winning poll creates the immutable request, with that PC as its owner.
 export async function dispatchPendingAiReset(request: Request, input: unknown): Promise<boolean> {
   if (!isAiApplyQueueEnabled() || aiApplyEnrollmentSql("a") === "FALSE") return false;
-  const profiles = (input as { profiles?: { candidateId: string }[] } | null)?.profiles;
+  const profiles = (input as { profiles?: { candidateId: string; busy?: boolean }[] } | null)?.profiles;
   if (!Array.isArray(profiles) || !profiles.length || profiles.some(profile => !uuid.test(profile.candidateId))) return false;
   const origins = registeredBrowserOrigins(input);
   const atsOrigins = registeredAtsPreparationOrigins(input);
   const atsOnly = isAtsPreparationOnly(input);
+  const available = profiles.filter(p => !atsOnly || !p.busy).map(p => p.candidateId);
+  if (!available.length) return false;
+  const scope = preparationScope(request,input);
   const pending = await queryOne<{ applicationId: string; actor: string; workerId: string; runId: string; createdAt: string }>(`
     SELECT a.id AS "applicationId", h.requested_by AS actor, w.id AS "workerId", e.id AS "runId",
       h.created_at::text AS "createdAt"
@@ -847,6 +852,7 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
       WHERE r.application_id=h.application_id AND r.requested_by=h.requested_by
         AND r.reason=h.reason AND r.created_at=h.created_at ORDER BY r.id DESC LIMIT 1) e ON true
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND ${aiApplyEnrollmentSql("a")}
+      ${scope ? "AND a.id=ANY($6::uuid[])" : ""}
       AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
       ${atsOnly ? `AND site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($5::text[])` : ""}
       AND (site.policy IS NULL OR
@@ -855,9 +861,10 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
         (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY($3::text[]) AND
           site.policy->>'origin'=ANY(w.browser_submission_origins)))
       AND NOT ${pcCompletingAiSubmissionSql}
-      AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs busy WHERE busy.worker_id=w.id AND busy.status='leased')
+      AND ${atsOnly ? `${labPreparationSlot("w")} AND ${labPreparationProfileFree("w","a.candidate_id")}`
+        : "NOT EXISTS (SELECT FROM browser_worker_queue_jobs busy WHERE busy.worker_id=w.id AND busy.status='leased')"}
     ORDER BY h.created_at,h.application_id LIMIT 1`,
-  [workerHash(request),profiles.map(profile => profile.candidateId),origins,JSON.stringify(configuredBrowserRoutePolicies()),atsOrigins]);
+  [workerHash(request),available,origins,JSON.stringify(configuredBrowserRoutePolicies()),atsOrigins,...(scope ? [scope] : [])]);
   if (!pending) return false;
   try {
     const result = await routeAiApplyTicket(pending.applicationId, pending.actor, "reset-pickup:" + pending.runId,

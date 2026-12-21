@@ -50,6 +50,35 @@ const snapshot = {
 };
 
 describe("AI Apply pending-answer outbox", () => {
+  it("matches a long worker report in bounded pages and sends only the unmatched worker index to drafting", async () => {
+    const questions = [...Array.from({ length: 42 }, (_, i) => "Framework skill " + i), question];
+    mocks.ticket.mockResolvedValue({ ...ticket, questions, questionIndices: questions.map((_, i) => i + 3) });
+    mocks.matcher.mockImplementation(async ({ questions: pending }: { questions: { question: string }[] }) => ({
+      outcome: "ok", output: { matches: pending.slice().reverse().map(entry => ({
+        question: entry.question, sameMeaning: entry.question !== question, confidence: 0.97,
+      })) },
+    }));
+    const matched = await matcher(item);
+    expect(mocks.matcher.mock.calls.map(([input]) => input.questions.length)).toEqual([20, 20, 3]);
+    expect(mocks.matcher.mock.calls[2][0].questions[2]).toEqual({ question, options: ["React", "Vue"] });
+    expect(mocks.context.mock.calls[2][2]).toEqual(questions.slice(40));
+    const payload = sanitizeTicketEventPayload(matched.payload);
+    expect(payload).toMatchObject({ questionCount: 43, matchedCount: 42, unmatchedIndexes: [45], confidence: 0.97 });
+    expect(JSON.stringify(payload)).not.toContain("Framework");
+    await drafter({ ...draftItem, payload });
+    expect(mocks.draft.mock.calls.map(([, context]) => context.questionIndex)).toEqual([45]);
+  });
+
+  it("stops at provider failure instead of handing a partial result to drafting", async () => {
+    const questions = Array.from({ length: 48 }, (_, i) => "Framework skill " + i);
+    mocks.ticket.mockResolvedValue({ ...ticket, questions, questionIndices: questions.map((_, i) => i) });
+    mocks.matcher.mockResolvedValueOnce({ outcome: "ok", output: { matches: [] } })
+      .mockResolvedValueOnce({ outcome: "route_error" });
+    await expect(matcher(item)).rejects.toThrow("provider route failed");
+    expect(mocks.matcher).toHaveBeenCalledTimes(2);
+    expect(mocks.draft).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.ticket.mockResolvedValue(ticket);
@@ -62,8 +91,19 @@ describe("AI Apply pending-answer outbox", () => {
     mocks.draft.mockResolvedValue({ outcome: "ok", output: { needsCandidate: false }, suggestionId: "draft" });
   });
 
+  it("requests only personal references on grouped tickets and excludes stray shared results", async () => {
+    mocks.ticket.mockResolvedValue({...ticket,candidateOnly:true});
+    mocks.context.mockResolvedValue({candidateId:"candidate",jobId:"job",globalAnswers:[
+      {id:"shared",question,value:"Yes",valueKind:"text",revision:1},
+    ]});
+    await matcher(item);
+    expect(mocks.context).toHaveBeenCalledWith("app",["candidateFacts"],["Other question",question]);
+    expect(mocks.matcher.mock.calls[0][0].globalAnswers).toEqual([]);
+  });
+
   it("persists only raw indices and uses the same choices when model results arrive out of order", async () => {
     const matched = await matcher(item);
+    expect(mocks.context).toHaveBeenCalledWith("app", ["candidateFacts", "globalAnswers"], ["Other question", question]);
     expect(mocks.matcher.mock.calls[0][0].questions[1]).toEqual({ question, options: ["React", "Vue"] });
     const payload = sanitizeTicketEventPayload(matched.payload);
     expect(payload).toMatchObject({ indexBasis: "worker_result", unmatchedIndexes: [7] });

@@ -17,6 +17,78 @@ const approvedName = {
 };
 
 describe("candidate-wide application facts retrieval", () => {
+  it("does not re-ask Greenhouse Phone for an existing domestic approval with the same explicit +1 profile", async () => {
+    const phone: CandidateApplicationFact = { ...approvedName, question: "Phone number", value: "2195550123",
+      jobId: null, sourceKind: "document", sourceRef: "staff-entry:reviewer:worker-request:earlier" };
+    const seen = new Map([[applicationQuestionKey("Phone"), Date.parse("2026-12-02T10:00:00Z")]]);
+    const pending = (facts: CandidateApplicationFact[], number = "+1 (219) 555-0123", requests = new Set<string>()) =>
+      pendingReportedQuestions(candidateId, { phone: number }, facts, ["Phone"], seen, new Map(), [], requests);
+    expect(await pending([phone])).toEqual(new Set());
+    expect(await pending([{ ...phone, sourceKind: "profile", sourceRef: "phone" }])).toEqual(new Set());
+    expect(await pending([])).toEqual(new Set(["Phone"]));
+    expect(await pending([phone], undefined, new Set(["earlier"]))).toEqual(new Set(["Phone"]));
+    expect(await pending([phone], "+1 (219) 555-0124")).toEqual(new Set(["Phone"]));
+    expect(await pending([phone], "+44 2195550123")).toEqual(new Set(["Phone"]));
+    expect(await pending([phone, { ...phone, id: legacyJob, question: "Phone", value: "2195550124" }])).toEqual(new Set(["Phone"]));
+  });
+
+  it("retains authority, context and conflicts when a newer report repeats a prior approval", async () => {
+    const label = "First Name";
+    const fact: CandidateApplicationFact = {
+      ...approvedName, question: label, jobId: null, section: "Contact", valueKind: "text", disposition: "known",
+      value: "Sample", reviewState: "approved", sourceKind: "candidate_attested", sourceRef: "verified",
+    };
+    const check = (update: Partial<CandidateApplicationFact>, extra: CandidateApplicationFact[] = []) => {
+      const row = { ...fact, ...update };
+      const observed = new Map([[applicationQuestionKey(row.question), Date.parse("2026-12-02T10:00:00Z")]]);
+      return pendingReportedQuestions(candidateId, { name: "Sample Applicant" }, [row, ...extra], [row.question], observed, new Map(), []);
+    };
+    expect(await check({})).toEqual(new Set());
+    expect(await check({ question:"Full name", value:"Sample Applicant", sourceKind:"profile", sourceRef:"name" })).toEqual(new Set());
+    for (const change of [
+      {jobId:legacyJob}, {reviewState:"revoked"}, {reviewState:"draft"}, {candidateId:"other"},
+      {expiresAt:"2001-01-01T00:00:00Z"}, {sourceKind:"document",sourceRef:"unverified"},
+      {disposition:"declined", value:null}, {disposition:"unknown", value:null}, {value:"NA"},
+      {question:"Full name", value:"Old Name", sourceKind:"profile", sourceRef:"name"},
+      {question:"Full name", value:"Old Name"}, {question:"How many years of experience do you have?"},
+      {question:"Which tools will you use in this role?"}, {question:"Do you require sponsorship for this employer?"},
+      {question:"I agree to the terms"}, {question:"Can you commute?"}, {question:"Which software have you used?",valueKind:"option"},
+    ] as const) {
+      expect(await check(change)).toEqual(new Set(["question" in change ? change.question : label]));
+    }
+    expect(await check({}, [{...fact,id:legacyJob,value:"Alternate"}])).toEqual(new Set([label]));
+    expect(await check({}, [{...fact,revision:2,reviewState:"revoked"}])).toEqual(new Set([label]));
+  });
+
+  it("reuses fresh exact text and boolean choices without equating NA, N/A and Not applicable", async () => {
+    const label = "Which tool did you use?";
+    const key = applicationQuestionKey(label);
+    const fresh: CandidateApplicationFact = {
+      ...approvedName, question: label, jobId: null, section: "Screening", valueKind: "text", disposition: "known",
+      value: "NA", reviewState: "approved", sourceKind: "candidate_attested", sourceRef: "verified",
+    };
+    const observed = new Map([[key, Date.parse(fresh.reviewedAt!) - 1]]);
+    const pending = (fact: Partial<CandidateApplicationFact>, choices: string[], ambiguousChoices?: string[]) =>
+      pendingReportedQuestions(candidateId, {}, [{ ...fresh, ...fact }], [label], observed,
+        new Map([[key, { question: label, choices, ambiguousChoices }]]), []);
+    for (const value of ["NA", "N/A", "Not applicable"]) {
+      const options = ["NA", "N/A", "Not applicable", "Unknown", "Not available", "Decline"];
+      expect(await pending({ value }, options)).toEqual(new Set());
+      expect(await pending({ value }, options.filter(option => option !== value))).toEqual(new Set([label]));
+      expect(await pending({ value }, options, [value])).toEqual(new Set([label]));
+    }
+    expect(await pending({ value: false, valueKind: "boolean" }, ["Yes", "No"])).toEqual(new Set());
+    expect(await pending({ value: true, valueKind: "boolean" }, ["Yes", "No"])).toEqual(new Set());
+    expect(await pending({ value: "NA" }, ["NA", " na "])).toEqual(new Set([label]));
+    for (const blocked of [
+      { disposition: "declined", value: null }, { disposition: "unknown", value: null }, { value: " " },
+      { jobId: legacyJob }, { reviewedAt: "2026-01-01T00:00:00Z" }, { reviewState: "draft" },
+      { candidateId: "another" }, { expiresAt: "2025-01-01T00:00:00Z" },
+    ] as const) {
+      expect(await pending(blocked, ["NA", "N/A", "Not applicable"])).toEqual(new Set([label]));
+    }
+  });
+
   it("keeps contradictory choices pending and accepts either verified correction without repeating the other", async () => {
     const status = "Do you hold a current, active DoD or IC security clearance? Note: Confirm.";
     const level = "If you hold an active DOD or IC security clearance, what level?";

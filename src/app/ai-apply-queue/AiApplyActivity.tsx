@@ -3,12 +3,12 @@
 import { SUBMISSION_UUID } from "@/lib/submissionRecords";
 import { StaffWorkSurface } from "@/components/StaffWorkSurface";
 
-import { ArrowRight, ArrowUpRight, BriefcaseBusiness, ClipboardList, Hand, ListChecks, UserRound } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ClipboardList, Hand, ListChecks, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { watchAiApplyQueue } from "@/lib/aiApplyQueueRefresh";
-import { handoffHold, handoffStage, aiApplyTicketHref } from "@/lib/aiApplyQueueDisplay";
+import { handoffHold, handoffStage, aiApplyStopLabel, aiApplyTicketHref } from "@/lib/aiApplyQueueDisplay";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResolutionLink, aiApplyRunHref, aiApplyState, canVerifyWorkerSubmission, isAiApplyAttentionHandoffReason, type AiApplyActivity, type AiApplyQueueTicket, type LinkedAiApplyTicket } from "@/lib/aiApplyQueueDisplay";
 import { handoffActionOptions, aiApplySourceOptions } from "@/lib/aiApplyQueueFilters";
@@ -67,11 +67,14 @@ export function HandoffSummary({ activity, compact = false }: {activity: AiApply
   </div>;
 }
 
-export function RunBadge({ status, reason, applied }: { status: string; reason?: string | null; applied?: boolean }) {
+export function RunBadge({ status, reason, applied, pending, answerPriority }: { status: string; reason?: string | null; applied?: boolean; pending?: string[] | null; answerPriority?: boolean }) {
   if (applied && status !== "submitted") return <span className="badge badge-success">Applied</span>;
   if (reason === "review_handoff_pending") return <span className="badge badge-warning">Waiting for routing</span>;
+  if (answerPriority && (status === "queued" || status === "scheduled")) return <span className="badge badge-info">
+    {status === "scheduled" ? "Priority · Waiting for working hours" : "Priority · Answers approved"}
+  </span>;
   const [label, color] = aiApplyState(reason === "manual_takeover" || reason === "staff_reset" ? reason : status);
-  return <span className={`badge ${color}`}>{label}</span>;
+  return <span className={`badge ${color}`}>{aiApplyStopLabel(status, reason, pending) ?? label}</span>;
 }
 
 export function isAppliedTicket(ticket: AiApplyQueueTicket) {
@@ -356,8 +359,9 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
   const linkedJobId = jobId || job?.id;
   const jobSource = job?.source && aiApplySourceOptions.find(([key]) => key === job.source)?.[1];
   const action = current && staffActionsAllowed && !applied ? aiApplyResolutionLink(activity, candidateId, applicationId, linkedJobId) : null;
-  const blocked = current && staffActionsAllowed && !handoffHold(activity) && handoffStage(activity) !== "expired" && !activity.submissionStartedAt && !activity.receiptConfirmedAt && !activity.receiptReference &&
+  const blocked = current && !applied && staffActionsAllowed && !handoffHold(activity) && handoffStage(activity) !== "expired" && !activity.submissionStartedAt && !activity.receiptConfirmedAt && !activity.receiptReference &&
     ["needs_human", "failed", "routing_blocked"].includes(activity.status);
+  const questions = blocked && activity.pendingQuestions !== undefined ? activity.pendingQuestions : activity.missingQuestions;
   const terminalWorkerBlock = activity.requestId && activity.completedAt && canTakeOverAiWorkerBlock(activity.status, activity.reason);
   const needsCompletedRun = activity.reason === "chrome_window_not_ready" || activity.reason === "resume_not_verified";
   const canRecover = blocked && (!needsCompletedRun || (!applied && terminalWorkerBlock));
@@ -372,12 +376,9 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
       <Link className={styles.control} href={ticketHref} onClick={onNavigate}><ClipboardList aria-hidden="true" />Application ticket</Link>
       <Link className={styles.control} href={`/candidates/${encodeURIComponent(candidateId)}`} onClick={onNavigate}>
         <UserRound aria-hidden="true" />Candidate profile</Link>
-      {linkedJobId && <Link className={styles.control} href={`/jobs/${encodeURIComponent(linkedJobId)}`} onClick={onNavigate}>
-        <BriefcaseBusiness aria-hidden="true" />Job details</Link>}
-      <JobPostingLinks job={job} />
     </nav>
     <section className={styles.outcome} aria-label="Run outcome">
-      <RunBadge status={activity.status} reason={activity.reason} applied={applied} />
+      <RunBadge status={activity.status} reason={activity.reason} pending={current ? activity.pendingQuestions : undefined} applied={applied} answerPriority={current && activity.answerPriority} />
       {current && !applied && <HandoffSummary activity={activity} />}
       {activity.reason && <div className={styles.reason}>
         {applied && activity.status !== "submitted" && <small>Earlier AI run</small>}
@@ -420,10 +421,10 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
       </button>
     </section>}
     {syncResult && <p role="status">{syncResult}</p>}
-    {!!activity.missingQuestions?.length && <section className={styles.nextAction} aria-label="Required questions">
+    {!!questions?.length && <section className={styles.nextAction} aria-label="Required questions">
       <h3>{blocked ? "Questions to answer" : "Questions reported in this attempt"}</h3>
-      {kind === "answers" && <p>Open each question and approve the candidate’s answer. Once all required answers are approved, eligible tickets return to the worker queue automatically.</p>}
-      <ul className={styles.questions}>{activity.missingQuestions.map(question => <li key={question}>
+      {kind === "answers" && <p>After the last required answer is approved, this ticket gets priority on the next available eligible worker slot. No reset is needed. Other paused tickets stay paused.</p>}
+      <ul className={styles.questions}>{questions.map(question => <li key={question}>
         {blocked ? <Link className={`${styles.control} ${styles.nextLink}`} href={aiApplyAnswerHref(candidateId, applicationId, question)} onClick={onNavigate}>
           {question}<ArrowRight aria-hidden="true" />
         </Link> : question}

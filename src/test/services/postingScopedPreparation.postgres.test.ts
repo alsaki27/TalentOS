@@ -66,7 +66,7 @@ describe.skipIf(!localPostgres)("scoped ATS dispatch and lease SQL", () => {
         checked++;
       }
     }
-    expect(checked).toBe(11);
+    expect(checked).toBe(21);
   },30000);
 
   it("leaves an incomplete Workday posting inspection-only and existing unscoped sites unchanged", async () => {

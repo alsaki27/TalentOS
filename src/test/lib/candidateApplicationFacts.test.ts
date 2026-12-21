@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   APPLICATION_PROFILE_NOTES_SECTION,
+  applicationQuestionAliases,
   applicationQuestionKey,
+  profileMatchesApplicationFact,
   parseApplicationFactDraft,
   resolveApplicationFacts,
   type CandidateApplicationFact,
@@ -35,6 +37,83 @@ function fact(overrides: Partial<CandidateApplicationFact> = {}): CandidateAppli
 }
 
 describe("Candidate application facts", () => {
+  it("accepts only a matching explicit +1 and domestic approval, preserving the approved text and expiry", () => {
+    const profile = { phone: "+1 (219) 555-0123" };
+    const phone = fact({ id: "a", question: "Phone number", value: "2195550123", valueKind: "text",
+      sourceKind: "profile", sourceRef: "phone" });
+    const expiresAt = "2026-12-01T00:00:00.000Z";
+    const duplicate = fact({ id: "b", question: "Phone", value: "+1.219.555.0123", valueKind: "text", expiresAt });
+    expect(applicationQuestionAliases("Phone")).toEqual(["phone number", "mobile phone number", "phone"]);
+    expect(profileMatchesApplicationFact(phone, profile)).toBe(true);
+    const displayed = resolveApplicationFacts([duplicate, phone], candidate, job, profile, undefined, now);
+    expect(displayed.blocked).toEqual([]);
+    expect(displayed.answers).toEqual({ "Phone number": "2195550123" });
+    expect(displayed.evidence["Phone number"]).toMatchObject({ factId: "a", sourceRef: "profile:phone", expiresAt });
+    expect(resolveApplicationFacts([phone], candidate, job, profile, ["Phone"], now).answers).toEqual({ Phone: phone.value });
+    expect(resolveApplicationFacts([duplicate], candidate, job, { phone: "2195550123" }, ["Mobile phone number"], now).answers)
+      .toEqual({ "Mobile phone number": duplicate.value });
+    for (const label of ["Work phone", "Phone extension", "Phone country code", "Reference phone", "Country"]) {
+      expect(resolveApplicationFacts([phone], candidate, job, profile, [label], now).answers).toEqual({});
+    }
+    for (const other of ["+1 (219) 555-0124", "+44 2195550123", "12195550123", "+1 219 555 0123 ext. 99",
+      "+1 (219) 555-012", "00 1 2195550123", "+1 (219 555-0123", "+1 219 555 0123\n", "+1 219 555 0123 x"]) {
+      expect(resolveApplicationFacts([phone], candidate, job, { phone: other }, ["Phone"], now).answers).toEqual({});
+      expect(resolveApplicationFacts([phone, { ...duplicate, value: other }], candidate, job, profile, undefined, now).blocked)
+        .toEqual([{ question: "Phone number", reason: "conflict" }]);
+    }
+    for (const value of ["1195550123", "2190550123"]) {
+      expect(profileMatchesApplicationFact({ ...phone, value }, { phone: "+1 " + value })).toBe(false);
+    }
+    expect(resolveApplicationFacts([phone, duplicate], candidate, job, profile, undefined, Date.parse(expiresAt)).answers).toEqual({});
+  });
+
+  it("does not let Phone aliases supply invalid numbers, infer a country, or override a missing or stale approval", () => {
+    const profile = { phone: "+1 (219) 555-0123" };
+    const phone = fact({ question: "Phone", value: "2195550123", valueKind: "text" });
+    expect(resolveApplicationFacts([], candidate, job, profile, ["Phone"], now).answers).toEqual({});
+    for (const override of [{ value: "2195550124" }, { reviewState: "draft" as const }, { reviewedAt: null },
+      { reviewState: "revoked" as const }, { expiresAt: "2025-12-01T00:00:00.000Z" },
+      { disposition: "declined" as const, value: null }, { candidateId: otherCandidate }]) {
+      expect(resolveApplicationFacts([{ ...phone, ...override }], candidate, job, profile, ["Phone number"], now).answers).toEqual({});
+    }
+    for (const value of ["N/A", "unknown", "123", "0000000000", "+1 219 555", "+1 219 555 0123 ext. 9", "+1 219 555 0123 / 11"]) {
+      expect(resolveApplicationFacts([{ ...phone, value }], candidate, job, {}, undefined, now).answers).toEqual({});
+    }
+    expect(resolveApplicationFacts([{ ...phone, value: "+442079460123" }], candidate, job,
+      { phone: "+44 20 7946 0123" }, undefined, now).answers).toEqual({ "Phone number": "+442079460123" });
+  });
+
+  it("matches only the spacing variant of the exact sponsorship question and blocks opposing answers", () => {
+    const question = "Will you now or in the future require sponsorship?";
+    const variant = "Will you now or in the future require sponsorship ?";
+    const approved = fact({ question: variant });
+    expect(applicationQuestionAliases(question)).toEqual([question.toLowerCase(), variant.toLowerCase()]);
+    expect(resolveApplicationFacts([approved], candidate, job, {}, [question], now).answers).toEqual({ [question]: "No" });
+    expect(resolveApplicationFacts([approved], candidate, job, {}, ["Will you now or in the future require sponsorship from us?"], now).answers).toEqual({});
+    expect(resolveApplicationFacts([approved, fact({ id: "duplicate", question, value: true })], candidate, job, {}, undefined, now).blocked)
+      .toEqual([{ question, reason: "conflict" }]);
+  });
+
+  it("accepts identical approved skills Yes/No responses across controls, keeping the earliest expiry", () => {
+    const question = "Do you have experience with React?";
+    const expiresAt = "2026-12-01T00:00:00.000Z";
+    const approvals = [fact({ question }), fact({ id: "menu", question, valueKind: "option", value: "No", expiresAt }),
+      fact({ id: "text", question, valueKind: "text", value: "No" })];
+    const result = resolveApplicationFacts(approvals, candidate, job, {}, undefined, now);
+    expect(result.answers).toEqual({ [question]: "No" });
+    expect(result.evidence[question]).toMatchObject({ factId: approvals[0].id, expiresAt });
+    expect(resolveApplicationFacts(approvals, candidate, job, {}, undefined, Date.parse(expiresAt)).answers).toEqual({});
+    for (const override of [{ value: "Yes" }, { value: "N/A" }, { jobId: otherJob },
+      { reviewState: "draft" as const }, { sourceKind: "document" as const, sourceRef: "other" }]) {
+      expect(resolveApplicationFacts([approvals[0], { ...approvals[1], ...override }], candidate, job, {}, undefined, now).answers).toEqual({});
+    }
+    for (const restricted of ["Will you now or in the future require sponsorship?", "Do you have experience with this employer?",
+      "Do you have experience with disabilities?", "Are you 18?", "Do you accept the privacy policy?"]) {
+      expect(resolveApplicationFacts(approvals.map(row => ({ ...row, question: restricted })), candidate, job, {}, undefined, now).answers)
+        .toEqual({});
+    }
+  });
+
   it("keeps staff notes out of the worker even when a legacy client approved a note", () => {
     const note = fact({ section: APPLICATION_PROFILE_NOTES_SECTION, valueKind: "text", value: "Private staff context" });
     expect(parseApplicationFactDraft(note)).not.toBeNull();

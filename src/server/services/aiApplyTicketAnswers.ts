@@ -1,10 +1,11 @@
 import {
   APPLICATION_PROFILE_NOTES_SECTION, applicationQuestionAliases, applicationQuestionKey,
-  isApplicationFactUuid, parseApplicationFactDraft, resolveApplicationFacts, normalizeApplicationQuestion,
+  isApplicationFactUuid, parseApplicationFactDraft, normalizeApplicationQuestion,
 } from "@/lib/candidateApplicationFacts";
 import { isGlobalApplicationAnswerQuestion, STAFF_REVIEW_PREFIX, type ReusableTicketAnswer } from "@/lib/globalApplicationAnswers";
 import { staffAnswerDefaults } from "./staffAnswerDefaults";
-import { parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
+import { priorAnswerRequestsSql, verifiedContactRecordings } from "./reportedAnswerReuse";
+import { approvedMatcherReferences } from "./aiApplyAgents/matcherReferences";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { deskDecisions, type QuestionDecision, compatibleRuns, decisionLinkCte, decisionLinks, groupScopeSql, requireDecisionLinks, type ObservedRun } from "./aiApplyQuestionGroups";
 import { answerRunUrlSql, noLaterStaffResetSql, scopedQuestionsEnabled } from "./aiApplyRecoveryEvidence";
@@ -34,6 +35,7 @@ export type AiTicketQuestionsResult = {
 // write access after a different PC takes the ticket or the posting changes.
 const currentBlock = () => `SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,
   q.result->'missingQuestionChoices' AS choice_reports, q.result->>'reason' AS reason,
+  ${priorAnswerRequestsSql("q")} AS prior_request_ids,
   CASE WHEN q.result->>'reason'='missing_required_answers' THEN q.completed_at END AS screening_reported_at${groupScopeSql()}
   FROM applications a JOIN jobs j ON j.id = a.job_id
   JOIN LATERAL (SELECT * FROM browser_worker_queue_jobs WHERE application_id = a.id
@@ -47,7 +49,7 @@ const currentBlock = () => `SELECT a.candidate_id, a.job_id, q.id, q.completed_a
 
 async function ticketQuestions(applicationId: string, assignedTo?: string) {
   const run = await queryOne<ObservedRun & {
-    candidate_id: string; job_id: string; id: string; completed_at: string | Date;
+    candidate_id: string; job_id: string; id: string; completed_at: string | Date; prior_request_ids: string[];
     questions: string[]; choice_reports: unknown; screening_reported_at: string | Date | null;
     reason: "missing_required_answers" | "missing_verified_contact";
   }>(assignedTo ? `${currentBlock()} AND a.assigned_to_user_id=$2::uuid` : currentBlock(),
@@ -61,12 +63,13 @@ async function ticketQuestions(applicationId: string, assignedTo?: string) {
 }
 
 async function deriveTicketQuestions(
-  run: ObservedRun & { candidate_id: string; completed_at: string | Date; questions: string[]; choice_reports: unknown;
+  run: ObservedRun & { id: string; prior_request_ids: string[]; candidate_id: string; completed_at: string | Date; questions: string[]; choice_reports: unknown;
     screening_reported_at: string | Date | null },
   profile: NonNullable<Awaited<ReturnType<typeof loadApplicationFactProfile>>>,
   facts: Awaited<ReturnType<typeof listCandidateApplicationFacts>>,
   globalAnswerSnapshot?: Awaited<ReturnType<typeof listGlobalApplicationAnswers>>,
   links?: Awaited<ReturnType<typeof decisionLinks>>,
+  recordings?: ReadonlySet<string>,
 ) {
   const reportedEntries: Array<{ question: string; rawIndex: number }> = [];
   const seenQuestions = new Set<string>();
@@ -85,10 +88,11 @@ async function deriveTicketQuestions(
   for (const key of choicesByKey.keys()) screeningReportedAt.set(key, new Date(run.completed_at).getTime());
   const shared = run.scope ? [] : globalAnswerSnapshot ?? await listGlobalApplicationAnswers(reported);
   const pending = await pendingReportedQuestions(run.candidate_id, profile, facts, reported, screeningReportedAt, choicesByKey,
-    shared);
+    shared, new Set([run.id, ...(run.prior_request_ids ?? [])]), recordings);
   if (run.scope) requireDecisionLinks(run,pending,reported,profile,facts,links ?? await decisionLinks([run]));
   const pendingEntries = reportedEntries.filter(entry => pending.has(entry.question));
-  const reusableAnswers = staffAnswerDefaults(run.candidate_id, profile, facts, pendingEntries, choicesByKey, shared);
+  const reusableAnswers = staffAnswerDefaults(run.candidate_id, profile, facts, pendingEntries, choicesByKey, shared,
+    screeningReportedAt);
   return { reported, choiceReports, pending: pendingEntries.map(entry => entry.question),
     reusableAnswers,
     pendingQuestionIndices: pendingEntries.map(entry => entry.rawIndex) };
@@ -107,14 +111,14 @@ export async function getAiTicketQuestions(applicationId: string, assignedTo?: s
 }
 
 /** Return current answer-needed questions for many applications with bounded batch DB reads. */
-export async function getAiTicketQuestionsForApplications(applicationIds: readonly string[], assignedTo?: string, options?: { questionsOnly?: boolean }) {
+export async function getAiTicketQuestionsForApplications(applicationIds: readonly string[], assignedTo?: string, options?: { questionsOnly?: boolean; includeResolved?: boolean }) {
   const ids = [...new Set(applicationIds.filter(id => typeof id === "string" && id.trim()))];
   if (!ids.length) return new Map<string, AiTicketQuestionsResult>();
   // Recheck ownership here in case a ticket moved between the desk list and the question read.
   const batchCurrentBlock = currentBlock().replace("WHERE a.id = $1",
     "WHERE a.id = ANY($1::uuid[])" + (assignedTo ? " AND a.assigned_to_user_id = $2::uuid" : ""));
   const runs = await query<ObservedRun & {
-    application_id: string; candidate_id: string; job_id: string; id: string; completed_at: string | Date;
+    application_id: string; candidate_id: string; job_id: string; id: string; completed_at: string | Date; prior_request_ids: string[];
     questions: string[]; choice_reports: unknown; screening_reported_at: string | Date | null;
     reason: "missing_required_answers" | "missing_verified_contact";
   }>(`${batchCurrentBlock.replace("SELECT a.candidate_id, a.job_id, q.id, q.completed_at, q.result->'missingQuestions' AS questions,",
@@ -131,14 +135,16 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
   ]);
   const links = await decisionLinks(runs);
   const matcherTasks: AnswerMatcherBatchTask[] = [];
+  const recordings = await verifiedContactRecordings([...factsByCandidate.values()].flat(),
+    runs.flatMap(run => Array.isArray(run.questions) ? run.questions : []));
   for (const run of runs) {
     const profile = profiles.get(run.candidate_id);
     const candidateFacts = factsByCandidate.get(run.candidate_id) ?? [];
     if (!profile || !Array.isArray(run.questions)) continue;
-    const questionData = await deriveTicketQuestions(run, profile, candidateFacts, globalAnswers,links);
+    const questionData = await deriveTicketQuestions(run, profile, candidateFacts, globalAnswers, links, recordings);
     if (!questionData) continue;
     const choices = questionData.choiceReports.filter(report => questionData.pending.includes(report.question));
-    if (!questionData.pending.length) continue;
+    if (!questionData.pending.length && !(options?.questionsOnly && options.includeResolved)) continue;
     results.set(run.application_id, { candidateId: run.candidate_id, questions: questionData.pending,
       questionIndices: questionData.pendingQuestionIndices, runId: run.id,
       ...(questionData.reusableAnswers.length ? { reusableAnswers: questionData.reusableAnswers } : {}),
@@ -146,26 +152,8 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
     });
 
     if (options?.questionsOnly) continue;
-    const now = Date.now();
-    // Check conflicts and unreviewed aliases across the entire candidate
-    // record before limiting the approved answer set sent to the matcher.
-    const durations = candidateFacts.filter(f => parseExperience(f.question));
-    const resolved = resolveApplicationFacts(durations, run.candidate_id, run.job_id, profile);
-    const unusable = new Set(resolved.blocked.map(f => parseExperience(f.question)?.scope));
-    const seen = new Set<string>();
-    for (const q of Object.keys(resolved.answers)) {
-      const scope = parseExperience(q)?.scope;
-      if (!scope) continue;
-      if (seen.has(scope)) unusable.add(scope);
-      seen.add(scope);
-    }
-    const approvedFacts = candidateFacts.filter(fact => fact.reviewState === "approved" && fact.disposition === "known" &&
-      fact.section !== APPLICATION_PROFILE_NOTES_SECTION && fact.value !== null &&
-      (!parseExperience(fact.question) || (!unusable.has(parseExperience(fact.question)?.scope) &&
-        resolved.evidence[fact.question]?.factId === fact.id && resolved.evidence[fact.question]?.revision === fact.revision)) &&
-      (!fact.expiresAt || Date.parse(fact.expiresAt) > now)).slice(0, 200);
-    const activeGlobals = (run.scope ? [] : globalAnswers).filter(answer => answer.state === "active" && answer.value !== null &&
-      !answer.sourceRef?.startsWith(STAFF_REVIEW_PREFIX) && isGlobalApplicationAnswerQuestion(answer.question)).slice(0, 200);
+    const { approvedFacts, activeGlobals } = approvedMatcherReferences(
+      run.candidate_id, run.job_id, profile, candidateFacts, run.scope ? [] : globalAnswers, questionData.pending);
     if (!approvedFacts.length && !activeGlobals.length) continue;
     const answerValues = new Map<string, AnswerMatcherSourceValue>();
     for (const fact of approvedFacts) answerValues.set(fact.id, { value: fact.value!, valueKind: fact.valueKind,
@@ -253,8 +241,30 @@ export async function isAiRunAnswerSetReady(applicationId: string, runId: string
   const data = await ticketQuestions(applicationId);
   if (!data || data.run.id !== runId || !data.reported.length || data.pending.length) return false;
   const keys = new Set(data.reported.map(applicationQuestionKey));
-  return data.facts.some(f => f.reviewState === 'approved' && f.reviewedAt && keys.has(applicationQuestionKey(f.question)) &&
-    Date.parse(f.reviewedAt) > new Date(data.run.completed_at).getTime());
+  const relevant = data.facts.filter(f => f.reviewState === "approved" && f.reviewedAt && keys.has(applicationQuestionKey(f.question)));
+  if (!relevant.length) return false;
+  // A prior partial approval here does not authorize a retry when the last
+  // missing answer is later saved on a different job. Use database precision
+  // and require all ties to point to this exact report.
+  const latest = await query<{ id: string; revision: number }>(`SELECT f.id, f.revision
+    FROM candidate_application_facts f JOIN browser_worker_queue_jobs q ON q.candidate_id=f.candidate_id
+    WHERE q.application_id=$1 AND q.id=$2 AND f.id=ANY($3::uuid[])
+      AND f.review_state='approved' AND f.reviewed_at>q.completed_at
+    ORDER BY f.reviewed_at DESC FETCH FIRST 1 ROW WITH TIES`, [applicationId, runId, relevant.map(f => f.id)]);
+  for (const row of latest) {
+    const fact = relevant.find(f => f.id === row.id && f.revision === row.revision);
+    if (!fact?.reviewedBy) return false;
+    if (fact.sourceKind === "document" && fact.sourceRef === `staff-entry:${fact.reviewedBy}:worker-request:${runId}`) continue;
+    if (fact.sourceKind !== "candidate_attested" || !fact.sourceRef.startsWith("candidate-reply:")) return false;
+    const threads = await query<{ question_index: number }>(`SELECT question_index FROM ai_apply_candidate_question_threads
+      WHERE application_id=$1 AND request_id=$2 AND candidate_id=$3 AND active AND 'candidate-reply:'||email_communication_id::text=$4`,
+    [applicationId, runId, data.run.candidate_id, fact.sourceRef]);
+    if (!threads.some(thread => {
+      const question = data.run.questions[thread.question_index];
+      return typeof question === "string" && applicationQuestionKey(question) === applicationQuestionKey(fact.question);
+    })) return false;
+  }
+  return latest.length > 0;
 }
 
 export async function approveAiTicketAnswer(applicationId: string, actor: string, input: unknown, matchDecision?: {
@@ -441,7 +451,7 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
   }
   await deliverAiApplyStaffNotices({candidates:[run.candidate_id], answersChanged:true});
   const { afterAiAnswerApproval } = await import('./aiApplyStaffRecovery');
-  await afterAiAnswerApproval(run.candidate_id,actor);
+  await afterAiAnswerApproval(run.candidate_id,actor,{applicationId, runId:run.id});
   return { approved: true, ...(applyGlobally ? { globalApplied: saved.globalApplied,
     ...(saved.globalConflict ? { globalConflict: true } : {}), ...(globalUnavailable ? { globalUnavailable: true } : {}) } : {}) };
 }

@@ -27,7 +27,7 @@ import { aiApplyEnrollmentSql, aiApplyQueueEnrollmentSql } from "@/server/servic
 import { parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { applicationQuestionKey } from "@/lib/candidateApplicationFacts";
 import { approveAiTicketAnswer, getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
-import { getApprovedApplicationAnswers, listCandidateApplicationFacts, listMissingApplicationQuestions } from "@/server/services/candidateApplicationFactsService";
+import { createApplicationFactDraft, getApprovedApplicationAnswers, listCandidateApplicationFacts, listMissingApplicationQuestions } from "@/server/services/candidateApplicationFactsService";
 import { completeAiApplyHandoff, recoverForPollingPc, resumeAnsweredAiRuns } from "@/server/services/aiApplyStaffRecovery";
 import { answerEvidenceSql } from '@/server/services/aiApplyRecoveryEvidence';
 import { getAiApplyRun } from "@/server/repositories/aiApplyRun";
@@ -1833,9 +1833,10 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     profiles: [{ candidateId: f.owner, profileRef: f.owner, profileVersion: "question-loop-profile" }],
     browserSubmissionOrigins: [], atsPreparationOrigins: [questionLoopOrigin], atsPreparationOnly: true,
   });
-  const reportQuestionLoop = (f: QuestionLoopFixture, claim: NonNullable<Awaited<ReturnType<typeof pollResetPool>>>) =>
+  const reportQuestionLoop = (f: QuestionLoopFixture, claim: NonNullable<Awaited<ReturnType<typeof pollResetPool>>>,
+    missingQuestions = [questionLoopQuestion]) =>
     recordBrowserQueueResult(questionLoopRequest(f, claim.leaseToken), claim.requestId, {
-      status: "needs_human", reason: "missing_required_answers", missingQuestions: [questionLoopQuestion],
+      status: "needs_human", reason: "missing_required_answers", missingQuestions,
     });
   const questionLoopPoll = (f: QuestionLoopFixture) => claimBrowserQueueJob(questionLoopRequest(f), questionLoopInput(f));
   const questionLoopState = async (tickets: string[]) => (await db.client!.query(`SELECT id,application_stage,ae_stage,applied_at,ae_applied_at,
@@ -1868,11 +1869,101 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", undefined);
     }
   }
-  const seedQuestionLoopAnswer = (f: QuestionLoopFixture, reviewedAt: string) => db.client!.query(`INSERT INTO candidate_application_facts
+  const seedQuestionLoopAnswer = (f: QuestionLoopFixture, reviewedAt: string, question = questionLoopQuestion) =>
+    db.client!.query(`INSERT INTO candidate_application_facts
     (candidate_id,section,question,question_key,value_kind,disposition,answer_value,source_kind,source_ref,
       created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
-    VALUES($1,'Screening',$2,$3,'boolean','known','true'::jsonb,'document','synthetic-question-loop',$4,'approved',$4,$5::timestamptz)`,
-  [f.owner, questionLoopQuestion, applicationQuestionKey(questionLoopQuestion), actor, reviewedAt]);
+    VALUES($1,'Screening',$2,$3,'boolean','known','true'::jsonb,'document',$6,$4,'approved',$4,$5::timestamptz)`,
+  [f.owner, question, applicationQuestionKey(question), actor, reviewedAt, `staff-entry:${actor}:worker-request:${f.run}`]);
+
+  it.each(["immediate", "deferred", "partial sibling"])("maintains ticket isolation for shared questions (%s)", async mode => {
+    await withQuestionLoopAts(async fixtures => {
+      const sibling = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/633", true);
+      fixtures.push(sibling);
+      const otherQuestion = "Can you travel for work?";
+      await reportQuestionLoop(sibling, (await questionLoopPoll(sibling))!,
+        mode === "partial sibling" ? [questionLoopQuestion, otherQuestion] : [questionLoopQuestion]);
+      if (mode === "partial sibling") {
+        await approveAiTicketAnswer(sibling.ticket, actor, { question: otherQuestion, valueType: "boolean", answer: false });
+      }
+      const target = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/634", true, sibling);
+      fixtures.push(target);
+      await reportQuestionLoop(target, (await questionLoopPoll(target))!);
+      const original = await sibling.oldRun();
+      const pollRecovery = () => recoverForPollingPc(questionLoopRequest(target), questionLoopInput(target));
+      if (mode === "deferred") {
+        await seedQuestionLoopAnswer(target, (await db.client!.query("SELECT clock_timestamp()::text AS at")).rows[0].at);
+        expect(await pollRecovery()).toBe(true);
+      } else {
+        await approveAiTicketAnswer(target.ticket, actor, { question: questionLoopQuestion, valueType: "boolean", answer: true });
+      }
+      expect((await db.client!.query(`SELECT application_id,status FROM browser_worker_queue_jobs
+        WHERE candidate_id=$1 AND id<>ALL($2::uuid[])`, [target.owner, [target.run, sibling.run]])).rows)
+        .toEqual([{ application_id: target.ticket, status: "queued" }]);
+      expect(await pollRecovery()).toBe(false);
+      const fresh = (await questionLoopPoll(target))!;
+      expect(fresh.manifest.applicationId).toBe(target.ticket);
+      await recordBrowserQueueResult(questionLoopRequest(target, fresh.leaseToken), fresh.requestId,
+        { status: "needs_human", reason: "unsupported_portal_step" });
+      expect(await pollRecovery()).toBe(false);
+      expect(await questionLoopPoll(sibling)).toBeNull();
+      expect(await sibling.oldRun()).toEqual(original);
+      expect((await db.client!.query("SELECT id,status FROM browser_worker_queue_jobs WHERE application_id=$1", [sibling.ticket])).rows)
+        .toEqual([{ id: sibling.run, status: "needs_human" }]);
+      // The answer is still available to a later explicit attempt.
+      expect(await getApprovedApplicationAnswers(sibling.owner, sibling.posting, [questionLoopQuestion]))
+        .toMatchObject({ answers: { [questionLoopQuestion]: "Yes" } });
+    });
+  });
+
+  it.each(["individual", "Review reached filter"])("preserves a sibling at manual Review through approvals, polls, and general bulk resets until an explicit %s reset", async mode => {
+    await withQuestionLoopAts(async fixtures => {
+      const target = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/636", true);
+      fixtures.push(target);
+      await reportQuestionLoop(target, (await questionLoopPoll(target))!);
+      const reviewed = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/637", true, target);
+      fixtures.push(reviewed);
+      // Terminal results are immutable. Seed a completed draft after its browser lease expired.
+      await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='prepared',attempt=1,
+        completed_at=now()-interval '4 minutes',lease_token_hash=repeat('b',64),lease_expires_at=now()-interval '1 minute',
+        result='{"status":"prepared","reason":"final_review_ready","manualReview":true}',result_hash=repeat('c',64)
+        WHERE id=$1`, [reviewed.run]);
+      const original = await reviewed.oldRun();
+      await approveAiTicketAnswer(target.ticket, actor, { question: questionLoopQuestion, valueType: "boolean", answer: true });
+      expect(await recoverForPollingPc(questionLoopRequest(target), questionLoopInput(target))).toBe(false);
+      expect((await questionLoopPoll(target))!.manifest.applicationId).toBe(target.ticket);
+      const stillReviewed = async () => {
+        expect((await read(reviewed.ticket)).details).toMatchObject({ requestId: reviewed.run, reason: "manual_final_review_ready" });
+        expect(await reviewed.oldRun()).toEqual(original);
+      };
+      await stillReviewed();
+      const filter = (action = "") => parseAiApplyQueueFilters(new URLSearchParams({ candidateId: target.owner, action }));
+      for (const view of ["ai_apply_attention", "ai_apply_history"]) {
+        expect(await resetAllAiApplyActivities(actor, null, view, filter())).toMatchObject({ resetCount: 0 });
+        await stillReviewed();
+      }
+      if (mode === "individual") {
+        await resetAiApplyActivity(reviewed.ticket, actor, await reviewed.expected());
+      } else {
+        expect(await resetAllAiApplyActivities(actor, null, "ai_apply_history", filter("prepared"))).toMatchObject({ resetCount: 1 });
+      }
+      expect((await read(reviewed.ticket)).details).toMatchObject({ reason: "staff_reset_waiting_worker" });
+    });
+  });
+
+  it.each([false, true])("does not restart held jobs on an unscoped profile approval (copied citation = %s)", async copied => {
+    await withQuestionLoopAts(async fixtures => {
+      const f = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/635", true);
+      fixtures.push(f);
+      await reportQuestionLoop(f, (await questionLoopPoll(f))!);
+      const saved = await createApplicationFactDraft(f.owner, { question: questionLoopQuestion, jobId: null,
+        sourceKind: "document", sourceRef: copied ? `staff-entry:${actor}:worker-request:${f.run}` : "synthetic-profile-approval",
+        section: "Screening", disposition: "known", valueKind: "boolean", value: true, expiresAt: null }, actor, true);
+      expect(saved?.reviewState).toBe("approved");
+      expect(await recoverForPollingPc(questionLoopRequest(f), questionLoopInput(f))).toBe(false);
+      expect(await questionLoopPoll(f)).toBeNull();
+    });
+  });
 
   it.each([
     ["older than", -1000],
@@ -1955,7 +2046,10 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       const ordinary = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/627", true, f);
       fixtures.push(ordinary);
       await approveAiTicketAnswer(f.ticket, actor, { question: questionLoopQuestion, valueType: "boolean", answer: true });
+      expect((await read(f.ticket)).details).toMatchObject({status:"queued",answerPriority:true});
+      expect((await read(ordinary.ticket)).details).toMatchObject({status:"queued",answerPriority:false});
       const fresh = (await questionLoopPoll(f))!;
+      expect((await read(f.ticket)).details).toMatchObject({status:"leased",answerPriority:false});
       expect(fresh.manifest.applicationId).toBe(f.ticket);
       expect(fresh.requestId).not.toBe(stopped.requestId);
       expect(await questionLoopPoll(f)).toBeNull();
@@ -2007,7 +2101,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       // Both held runs belong to the same registered candidate/PC, with distinct job/PDF bindings.
       const olderClaim = (await questionLoopPoll(insertedFirst))!;
       expect(olderClaim.requestId).toBe(oldestReport.run);
-      await reportQuestionLoop(insertedFirst, olderClaim);
+      const otherQuestion = "Can you work holidays?";
+      await reportQuestionLoop(insertedFirst, olderClaim, [otherQuestion]);
       await db.client!.query("UPDATE browser_worker_queue_jobs SET pickup_after=now() WHERE id=$1", [insertedFirst.run]);
       const laterClaim = (await questionLoopPoll(insertedFirst))!;
       expect(laterClaim.requestId).toBe(insertedFirst.run);
@@ -2018,6 +2113,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         .toEqual([{ inserted_first: true, reported_first: true }]);
       const reviewedAt = (await db.client!.query("SELECT (completed_at+interval '1 second')::text AS at FROM browser_worker_queue_jobs WHERE id=$1", [insertedFirst.run])).rows[0].at;
       await seedQuestionLoopAnswer(insertedFirst, reviewedAt);
+      await seedQuestionLoopAnswer(oldestReport, reviewedAt, otherQuestion);
       const originalFirst = await insertedFirst.oldRun(), originalOldest = await oldestReport.oldRun();
       const ticketIds = fixtures.map(f => f.ticket), oldIds = fixtures.map(f => f.run);
       const state = await questionLoopState(ticketIds);
@@ -2231,6 +2327,32 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       expect(await resetAllAiApplyActivities(actor, first.nextCursor, null, filters)).toEqual({ resetCount: 0, skippedCount: 1, failedCount: 0, nextCursor: null,
         skippedReasons: { staff_handoff_changed: 1 } });
       await expect(resetAllAiApplyActivities(actor, "invalid")).rejects.toMatchObject({ status: 400 });
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT", "all");
+    }
+  });
+
+  it("limits a calendar date reset to both ends of a short local day", async () => {
+    const client = db.client!;
+    const times = ["2026-03-08T04:59:59Z", "2026-03-08T05:00:00Z", "2026-03-09T03:59:59Z", "2026-03-09T04:00:00Z"];
+    const tickets = [];
+    for (const time of times) {
+      const ticket = await resetFixture("unsupported_open_control", false);
+      tickets.push(ticket);
+      await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,completed_at=$2,
+        result='{"status":"needs_human","reason":"unsupported_open_control"}',result_hash=repeat('d',64) WHERE id=$1`,
+      [ticket.run, time]);
+    }
+    const ids = tickets.map(row => row.ticket);
+    vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
+    vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", tickets.map(row => row.owner).join(","));
+    vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", ids.join(","));
+    try {
+      const filters = parseAiApplyQueueFilters(new URLSearchParams({ activityDate: "2026-03-08", activityZone: "America/New_York" }));
+      expect(await resetAllAiApplyActivities(actor, null, "ai_apply_attention", filters)).toMatchObject({ resetCount: 2, failedCount: 0 });
+      const result = await client.query(`SELECT application_id FROM browser_worker_queue_handoffs
+        WHERE application_id=ANY($1::uuid[]) AND reason='staff_reset_waiting_worker'`, [ids]);
+      expect(result.rows.map(row => row.application_id).sort()).toEqual(ids.slice(1, 3).sort());
     } finally {
       vi.stubEnv("AI_APPLY_ROLLOUT", "all");
     }

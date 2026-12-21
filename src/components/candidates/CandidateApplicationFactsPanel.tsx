@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
+import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
 import { fieldTypeLabel } from "@/lib/submissionAnswer";
 import { clearancePair, clearanceGuidance } from "@/lib/clearancePair";
 import {
@@ -62,7 +62,7 @@ function pendingAnswerKey(question: MissingQuestion): string {
   const key = applicationQuestionKey(question.question);
   // A previous observation must never replace a current ticket's action.
   if (key && question.historical) return JSON.stringify(["historical", question.jobId, key, question.choices, question.ambiguousChoices]);
-  if (!key || !Array.isArray(question.choices)) return key;
+  if (!key || (!question.runId && !Array.isArray(question.choices))) return key;
   return [question.applicationId || question.jobId, key].join("\u0000");
 }
 
@@ -393,7 +393,7 @@ function CandidateFactsContent({
                     {missingQuestions.some(item => !item.historical && item.runId && clearancePair(missingQuestions
                       .filter(q => !q.historical && q.runId === item.runId).map(q => q.question))) && <p role="status">{clearanceGuidance}</p>}
                     {historicalCount < missingQuestions.length &&
-                      <p className="muted">Answer current questions so eligible tickets can return to the worker.</p>}
+                      <p className="muted">A saved answer can help future applications. Only the ticket you answer here can resume automatically.</p>}
                     {historicalCount > 0 && <p className="muted">
                       {historicalCount} {historicalCount === 1 ? "question remains" : "questions remain"} from earlier applications.
                       {" "}Approve answers for this candidate’s future applications. Earlier tickets stay unchanged.
@@ -434,6 +434,11 @@ function CandidateFactsContent({
                             ) : existingAnswers[0]?.reviewState === "draft" ? (
                               <button type="button" className="btn-outline btn-sm" disabled={busy}
                                 onClick={() => edit(existingAnswers[0])}>Edit existing draft</button>
+                            ) : question.applicationId && question.runId && existingAnswers.length <= 1 && existingAnswers[0]?.disposition !== "declined" ? (
+                              <Link className="btn-outline btn-sm"
+                                href={aiApplyAnswerHref(candidateId, question.applicationId, question.question)}>
+                                Answer on this ticket
+                              </Link>
                             ) : (
                               <button type="button" className="btn-outline btn-sm" disabled={busy}
                                 onClick={() => existingAnswers[0] ? edit(existingAnswers[0]) : addDraft(question)}>

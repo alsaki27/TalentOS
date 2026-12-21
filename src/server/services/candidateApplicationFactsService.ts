@@ -23,6 +23,7 @@ import { submissionAnswer } from "@/lib/submissionAnswer";
 import type { ExistingAnswerPrompt, SubmissionResolution } from "@/lib/submissionRecords";
 import { dismissalColumnsReady } from "./submissionSchema";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
+import { portableQuestionLabel, priorAnswerRequestsSql, priorPersonalAnswerApplies, verifiedContactRecordings } from "./reportedAnswerReuse";
 
 const maxFacts = 500;
 const columns = `id, candidate_id AS "candidateId", job_id AS "jobId", revision, section, question,
@@ -45,6 +46,7 @@ interface MissingQuestionRun {
   requireNewApproval?: boolean;
   choiceReports?: unknown;
   currentChoiceRunId?: string;
+  priorRequestIds?: string[];
 }
 
 interface MissingApplicationQuestion {
@@ -83,10 +85,13 @@ function asFact(row: FactRow): CandidateApplicationFact {
 }
 
 function draftValues(candidateId: string, draft: ApplicationFactDraft, userId: string): unknown[] {
+  // Editing a ticket answer from the candidate profile carries over its
+  // old citation. Keep that citation without issuing another retry signal.
+  const ticketSource = /^(?:staff-entry:[a-f0-9-]{36}:worker-request:|candidate-reply:)[a-f0-9-]{36}$/i.test(draft.sourceRef);
   return [
     candidateId, null, draft.section, draft.question, applicationQuestionKey(draft.question),
     draft.valueKind, draft.disposition, draft.value === null ? null : JSON.stringify(draft.value),
-    draft.sourceKind, draft.sourceRef, draft.expiresAt, userId,
+    draft.sourceKind, ticketSource ? `${draft.sourceRef}:profile-edit` : draft.sourceRef, draft.expiresAt, userId,
   ];
 }
 
@@ -338,6 +343,7 @@ export async function listMissingApplicationQuestions(
           w.job_id AS "jobId", j.title AS "jobTitle", w.completed_at AS "detectedAt",
           w.result->'missingQuestions' AS questions,
           w.result->'missingQuestionChoices' AS "choiceReports",
+          ${priorAnswerRequestsSql("w")} AS "priorRequestIds",
           CASE WHEN to_jsonb(w)->>'queue_lane' = 'ai_apply' AND w.status = 'needs_human'
             AND a.ae_applied_at IS NULL AND COALESCE(a.application_stage,a.ae_stage) = 'ready_for_application'
             AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs newer WHERE newer.application_id = w.application_id
@@ -360,10 +366,12 @@ export async function listMissingApplicationQuestions(
     }
   }
 
+  // Compare each observation with its own menu and run history before grouping
+  // labels. A different posting's options, timestamp or correction must never
+  // decide the answer for this one. Load shared defaults only once per profile.
   const questions = new Map<string, MissingApplicationQuestion>();
-  const screeningReportedAt = new Map<string, number>();
-  const visibleChoiceRows: MissingApplicationQuestion[] = [];
-  const currentChoiceKeys = new Set<string>();
+  const globalAnswers = runs.length ? await listGlobalApplicationAnswers() : [];
+  const recordings = await verifiedContactRecordings(facts, runs.flatMap(run => Array.isArray(run.questions) ? run.questions : []));
   const seenApplications = new Set<string>();
   runs.sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime());
   for (const run of runs) {
@@ -373,46 +381,36 @@ export async function listMissingApplicationQuestions(
     const labels = run.questions.filter((raw): raw is string => typeof raw === "string" && !!raw.trim() && raw.length <= 400);
     const reports = parseReportedQuestionChoices(run.choiceReports, labels);
     if (!reports || (reports.length && !run.currentChoiceRunId)) continue;
-    const reportsByLabel = new Map(reports.map(report => [report.question, report]));
     const reportedAt = new Date(run.detectedAt);
-    if (reports.length && run.currentChoiceRunId) {
-      const choicesByKey = new Map(reports.map(report => [applicationQuestionKey(report.question), report]));
-      const choicesReportedAt = new Map([...choicesByKey.keys()].map(key => [key, reportedAt.getTime()]));
-      const pending = await pendingReportedQuestions(candidateId, profile, facts, [...reportsByLabel.keys()], choicesReportedAt, choicesByKey);
-      for (const [key, report] of choicesByKey) {
-        currentChoiceKeys.add(key);
-        if (!pending.has(report.question)) continue;
-        visibleChoiceRows.push({
-          applicationId: run.applicationId, runId: run.currentChoiceRunId, jobId: run.jobId,
-          ...(run.jobTitle ? { jobTitle: run.jobTitle } : {}),
-          detectedAt: reportedAt.toISOString(), question: report.question, choices: report.choices,
-          ...(report.ambiguousChoices ? { ambiguousChoices: report.ambiguousChoices } : {}),
-        });
-      }
+    const choicesByKey = new Map(reports.map(report => [applicationQuestionKey(report.question), report]));
+    const observed = new Map<string, number>();
+    for (const label of labels) {
+      const key = applicationQuestionKey(label);
+      if (run.requireNewApproval || choicesByKey.has(key)) observed.set(key, reportedAt.getTime());
     }
+    const requestIds = new Set(run.priorRequestIds ?? []);
+    if (run.currentChoiceRunId) requestIds.add(run.currentChoiceRunId);
+    const pending = await pendingReportedQuestions(candidateId, profile, facts, labels, observed, choicesByKey, globalAnswers, requestIds, recordings);
     for (const raw of labels) {
-      if (reportsByLabel.has(raw)) continue;
-      const question = raw.trim().replace(/\s+/g, " ");
+      if (!pending.has(raw)) continue;
+      const question = run.currentChoiceRunId ? raw : raw.trim().replace(/\s+/g, " ");
       const key = applicationQuestionKey(question);
-      // The form can reject an existing approved value (for example an option
-      // the employer does not offer). That earlier approval cannot clear the report.
-      if (run.requireNewApproval && !screeningReportedAt.has(key)) {
-        screeningReportedAt.set(key, reportedAt.getTime());
-      }
-      if (!questions.has(key)) {
-        questions.set(key, {
-          jobId: run.jobId,
-          ...(run.jobTitle ? { jobTitle: run.jobTitle } : {}),
-          detectedAt: reportedAt.toISOString(), question,
-        });
-      }
+      const report = choicesByKey.get(key);
+      if (report && report.question !== raw) continue;
+      // Keep one direct link to the latest identical personal question. A
+      // different menu or employer-specific declaration needs its own action.
+      const group = !run.currentChoiceRunId ? key : portableQuestionLabel(question)
+        ? JSON.stringify([key, report?.choices, report?.ambiguousChoices])
+        : JSON.stringify([run.applicationId, key]);
+      if (!questions.has(group)) questions.set(group, {
+        jobId: run.jobId,
+        ...(run.currentChoiceRunId ? { applicationId: run.applicationId, runId: run.currentChoiceRunId } : {}),
+        ...(run.jobTitle ? { jobTitle: run.jobTitle } : {}),
+        detectedAt: reportedAt.toISOString(), question, ...report,
+      });
     }
   }
-
-  const entries = [...questions.entries()].filter(([key]) => !currentChoiceKeys.has(key)).map(([, entry]) => entry);
-  const pending = await pendingReportedQuestions(candidateId, profile, facts, entries.map(entry => entry.question), screeningReportedAt);
-  return [...visibleChoiceRows, ...entries.filter(entry => pending.has(entry.question))]
-    .sort((a, b) => b.detectedAt.localeCompare(a.detectedAt));
+  return [...questions.values()];
 }
 
 /** Shared by Profile Overview and the ticket-scoped staff answer form. */
@@ -421,6 +419,8 @@ export async function pendingReportedQuestions(
   questions: string[], screeningReportedAt: ReadonlyMap<string, number>,
   choiceReports: ReadonlyMap<string, ReportedQuestionChoices> = new Map(),
   globalAnswerSnapshot?: readonly GlobalApplicationAnswer[],
+  requestIds: ReadonlySet<string> = new Set(),
+  reviewedContactRecordings?: ReadonlySet<string>,
 ): Promise<Set<string>> {
   const globalAnswers = globalAnswerSnapshot ?? await listGlobalApplicationAnswers();
   const resolved = mergeGlobalApplicationAnswers(
@@ -429,9 +429,11 @@ export async function pendingReportedQuestions(
   const { answers, blocked, evidence } = resolved;
   const pending = new Set(blocked.map(block => block.question));
   if (screeningReportedAt.size === 0 && choiceReports.size === 0) return pending;
+  const recordings = reviewedContactRecordings ?? await verifiedContactRecordings(facts, questions);
   const approvals = new Map(facts.filter(fact => fact.candidateId === candidateId)
     .map(fact => [`${fact.id}:${fact.revision}`, fact]));
   const globals = new Map(globalAnswers.map(answer => [`${answer.id}:${answer.revision}`, answer]));
+  const pair = clearancePair(questions);
   for (const [question, source] of Object.entries(evidence)) {
     const key = applicationQuestionKey(question);
     if (source.sourceRef === "global_application_answer") {
@@ -447,18 +449,27 @@ export async function pendingReportedQuestions(
     }
     const fact = approvals.get(`${source.factId}:${source.revision}`);
     const report = choiceReports.get(key);
-    if (report && (fact?.valueKind !== "option" || !exactReportedOption(report, answers[question]))) {
+    // An AE may approve the same answer in a text box or a Yes/No control
+    // before another portal offers it in a menu. Require a current personal
+    // proof and the exact offered label. A reusable approval can also match
+    // the narrow contact and punctuation aliases used by the worker.
+    const priorAnswer = fact && !pair?.includes(question) &&
+      priorPersonalAnswerApplies(question, answers[question], fact, profile, !!report, requestIds, recordings, facts);
+    const exactPersonalAnswer = fact?.jobId === null && !pair?.includes(question) &&
+      (fact.valueKind === "text" || fact.valueKind === "boolean") &&
+      (normalizeApplicationQuestion(fact.question) === normalizeApplicationQuestion(question) || priorAnswer);
+    if (report && (report.question !== question || (fact?.valueKind !== "option" && !exactPersonalAnswer) ||
+        !exactReportedOption(report, answers[question]))) {
       pending.add(question);
       continue;
     }
     const reportedAt = screeningReportedAt.get(key);
     if (reportedAt === undefined) continue;
     const approvedAt = fact?.reviewedAt;
-    if (!approvedAt || !(Date.parse(approvedAt) > reportedAt)) pending.add(question);
+    if (!approvedAt || (!(Date.parse(approvedAt) > reportedAt) && !priorAnswer)) pending.add(question);
   }
   // The worker reports both sides of one contradiction. A single correction
   // can resolve it, but only within this run and with two current personal proofs.
-  const pair = clearancePair(questions);
   if (pair) {
     const [status, level] = pair;
     const consistent = clearanceConsistency(answers[status], answers[level]);
@@ -481,10 +492,10 @@ export async function pendingReportedQuestions(
   return pending;
 }
 
-async function notifyApprovedFacts(candidateId: string,actor: string) {
+// Profile and submission reviews update reusable knowledge. They have no
+// current worker request to resume.
+async function notifyApprovedFacts(candidateId: string) {
   await deliverAiApplyStaffNotices({candidates:[candidateId], answersChanged:true});
-  const { afterAiAnswerApproval } = await import('./aiApplyStaffRecovery');
-  await afterAiAnswerApproval(candidateId,actor);
 }
 
 export type SubmissionApproval = "approved" | "kept" | "unavailable" | "invalid" | "conflict" | ExistingAnswerPrompt;
@@ -613,7 +624,7 @@ export async function approveSubmissionAnswer(
     changed = true;
   }
   // The decision has committed. A failed notification must not invite a duplicate review.
-  if (changed) await notifyApprovedFacts(candidateId, userId).catch(() => console.error("[Submission review] Answer notification failed."));
+  if (changed) await notifyApprovedFacts(candidateId).catch(() => console.error("[Submission review] Answer notification failed."));
   return "approved";
 }
 
@@ -640,7 +651,7 @@ export async function createApplicationFactDraft(
     tx.query("SELECT id FROM candidates WHERE id = $1 FOR UPDATE", [candidateId]),
     tx.query<FactRow[]>(statement, values),
   ]);
-  if (approve && rows[0]) await notifyApprovedFacts(candidateId,userId);
+  if (approve && rows[0]) await notifyApprovedFacts(candidateId);
   return rows[0] ? asFact(rows[0]) : null;
 }
 
@@ -712,6 +723,6 @@ export async function reviewApplicationFact(
       : [candidateId, factId, expectedRevision, userId],
   )]);
   const row = rows[0] ?? null;
-  if (row && action === "approve") await notifyApprovedFacts(candidateId,userId);
+  if (row && action === "approve") await notifyApprovedFacts(candidateId);
   return row && asFact(row);
 }

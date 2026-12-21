@@ -340,9 +340,9 @@ export default function AeAssistPage() {
         </article>;
       })}
     </section>
-    <section className={styles.section} aria-label="Answer-needed tickets">
+    <section className={styles.section} aria-label="Answer-needed tickets" id="answer-tickets">
       <div className={styles.heading}><h2>Answer needed</h2><span>{answerTickets.length} open</span></div>
-      <p className={styles.help}>The worker paused for a verified answer. Check the candidate’s information before approving. Claim any unassigned ticket first. Grouped questions apply to one candidate. Different choices need separate decisions.</p>
+      <p className={styles.help}>The worker paused for a verified answer. Check the candidate’s information before approving. Claim any unassigned ticket first. Grouped questions apply to one candidate. Different choices need separate decisions. Only managers and admins can share answers across candidates.</p>
       {desk && !desk.answerTickets.length && <p>No candidate answers are waiting.</p>}
       {answerTickets.map(ticket => <StaffWorkSurface as="article" className={styles.ticket} key={ticket.application_id}
           applicationId={ticket.application_id} runId={ticket.runId}>

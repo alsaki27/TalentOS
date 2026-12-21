@@ -22,14 +22,15 @@ export interface RecoveryInput {
 export interface RecoveryOutput { step: RecoveryStep; confidence: number }
 
 const rules = new Map<string, RecoveryStep[]>([
-  ...["ats_entry_navigation_required","posting_scope_unverified","unexpected_navigation","apply_control_missing"]
+  ...["ats_entry_navigation_required","posting_scope_unverified","posting_unavailable","unexpected_navigation","apply_control_missing"]
     .map((reason): [string,RecoveryStep[]] => [reason, ["check_destination"]]),
-  ...["unsupported_question_control","filled_value_not_verified","unsupported_advance_control"]
+  ...["unsupported_question_control","step_controls_changed","filled_value_not_verified","unsupported_advance_control"]
     .map((reason): [string,RecoveryStep[]] => [reason, ["inspect_form","inspect_adapter"]]),
   ...["ats_form_unverified","employer_form_unverified","apply_controls_ambiguous","apply_open_failed"]
     .map((reason): [string,RecoveryStep[]] => [reason, ["check_destination","inspect_form","inspect_adapter"]]),
   ...["step_validation_blocked","step_did_not_advance","unsupported_portal_step","paylocity_multistep_unverified"]
     .map((reason): [string,RecoveryStep[]] => [reason, ["check_step","inspect_adapter"]]),
+  ["portal_discovery_only", ["check_destination","inspect_adapter"]],
   ...["chrome_connection_required","chrome_window_not_ready","chrome_profile_not_active","candidate_profile_busy","network_timeout"]
     .map((reason): [string,RecoveryStep[]] => [reason, ["check_browser"]]),
   ...["resume_not_verified","resume_unavailable","unsupported_resume_step"]
