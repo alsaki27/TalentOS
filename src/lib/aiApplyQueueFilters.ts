@@ -43,13 +43,30 @@ function optionValue<T extends string>(choices: readonly (readonly [T, string])[
   return choices.find(([value]) => value === requested)?.[0] ?? "";
 }
 
+export function validActivityDate(value: string) {
+  if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
+  const day = new Date(value + "T00:00:00Z");
+  return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value;
+}
+
+function validZone(zone: string) {
+  if (zone === "UTC") return true;
+  if (zone.length > 90 || !/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+$/.test(zone)) return false;
+  try { new Intl.DateTimeFormat("en", { timeZone: zone }); return true; }
+  catch { return false; }
+}
+
 export function parseAiApplyQueueFilters(params: URLSearchParams) {
+  const date = params.get("activityDate") ?? "";
+  const zone = params.get("activityZone") ?? "";
   const candidateId = params.get("candidateId") ?? "";
   return {
     candidateId: SUBMISSION_UUID.test(candidateId) ? candidateId.toLowerCase() : "",
     worker: (params.get("worker") ?? "").trim().slice(0, 120),
     blocker: optionValue(options.blocker, params.get("blocker")),
     method: optionValue(options.method, params.get("method")),
+    activityDate: validActivityDate(date) ? date : "",
+    activityZone: validActivityDate(date) && validZone(zone) ? zone : "",
     timeline: optionValue(options.timeline, params.get("timeline")),
     action: optionValue(options.action, params.get("action")),
     source: optionValue(options.source, params.get("source")),
@@ -63,10 +80,14 @@ export function parseAiApplyQueueFilters(params: URLSearchParams) {
 // Snapshot filters predate the platform facet; keep the new field optional so
 // existing reset-all callers/cursors can omit the default empty value.
 type ParsedFilters = ReturnType<typeof parseAiApplyQueueFilters>;
-type OptionalFacets = "platform" | "routeStatus" | "destinationPlatform" | "worker" | "method" | "blocker";
+type OptionalFacets = "activityDate" | "activityZone" | "platform" | "routeStatus" | "destinationPlatform" | "worker" | "method" | "blocker";
 export type AiApplyQueueFilters = Omit<ParsedFilters, OptionalFacets> & Partial<Pick<ParsedFilters, OptionalFacets>>;
 
 export function invalidAiApplyQueueFilters(params: URLSearchParams) {
+  const date = params.get("activityDate");
+  const zone = params.get("activityZone");
+  if (params.getAll("activityDate").length > 1 || params.getAll("activityZone").length > 1 ||
+      (date && (!validActivityDate(date) || params.get("timeline"))) || (zone && (!date || !validZone(zone)))) return true;
   const candidates = params.getAll("candidateId");
   if (params.getAll("worker").length > 1 || (params.get("worker") ?? "").trim().length > 120) return true;
   if (candidates.length > 1 || candidates.some(id => id !== "" && !SUBMISSION_UUID.test(id))) return true;

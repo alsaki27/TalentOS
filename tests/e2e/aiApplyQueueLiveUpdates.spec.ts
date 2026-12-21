@@ -20,6 +20,45 @@ const original: AiApplyQueueTicket = {
 
 test.use({ serviceWorkers: "block", channel: process.env.AI_QUEUE_TEST_BROWSER_CHANNEL || undefined });
 
+test("calendar date follows all three tabs and persists until cleared", async ({ context, page, baseURL }) => {
+  const reads: URLSearchParams[] = [];
+  const { unexpectedWrites } = await mockQueue(context, page, baseURL, async (route, url) => {
+    if (url.pathname !== "/api/application-queue" || route.request().method() !== "GET") return false;
+    const options = url.searchParams.has("options");
+    if (!options) reads.push(url.searchParams);
+    await route.fulfill({ json: options ? [candidate] : list(original) });
+    return true;
+  });
+  const date = page.getByLabel("Activity date");
+  const timeline = page.getByLabel("Timeline");
+  const day = "2026-12-10";
+  const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  await timeline.selectOption("7d");
+  await date.fill(day);
+  await expect(timeline).toHaveValue("");
+  await expect.poll(() => reads.at(-1)?.get("activityZone")).toBe(zone);
+  for (const [label, view] of [["In progress", "ai_apply"], ["Needs attention", "ai_apply_attention"], ["All activity", "ai_apply_history"]]) {
+    await page.getByRole("link", { name: label, exact: true }).click();
+    await expect.poll(() => reads.at(-1)?.get("view")).toBe(view);
+    expect(reads.at(-1)?.get("activityDate")).toBe(day);
+    await expect(date).toHaveValue(day);
+  }
+  await page.reload();
+  await expect(date).toHaveValue(day);
+  await page.goto("/ai-apply-queue");
+  await expect(date).toHaveValue(day);
+  await page.getByText("Clear filters", { exact: true }).click();
+  await expect(date).toHaveValue("");
+  await page.goto("/ai-apply-queue");
+  await expect(date).toHaveValue("");
+  await date.fill(day);
+  await timeline.selectOption("24h");
+  await expect(date).toHaveValue("");
+  await expect.poll(() => reads.at(-1)?.get("timeline")).toBe("24h");
+  expect(reads.at(-1)?.has("activityDate")).toBe(false);
+  expect(unexpectedWrites).toEqual([]);
+});
+
 function gate() {
   let enter!: () => void;
   let release!: () => void;
@@ -307,7 +346,8 @@ test("all queue tabs retain candidate, date, status, source, and search filters"
   await expect.poll(() => new URL(page.url()).searchParams.get("search")).toBe("Local test employer");
 
   const tabs = page.getByRole("navigation", { name: "AI Apply Queue views" });
-  await expect(tabs.getByRole("link")).toHaveCount(3);
+  await expect(tabs.getByRole("link")).toHaveText(["All activity", "In progress", "Needs attention", "Workers"]);
+  await expect(tabs.getByRole("link", { name: /^(All activity|In progress|Needs attention)$/ })).toHaveCount(3);
   const row = page.getByRole("row", { name: /A#42/ });
   const resetAll = page.getByRole("button", { name: "Reset all", exact: true });
   for (const queue of queues) {

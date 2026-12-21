@@ -2033,6 +2033,32 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }
   });
 
+  it("limits a calendar date reset to both ends of a short local day", async () => {
+    const client = db.client!;
+    const times = ["2026-03-08T04:59:59Z", "2026-03-08T05:00:00Z", "2026-03-09T03:59:59Z", "2026-03-09T04:00:00Z"];
+    const tickets = [];
+    for (const time of times) {
+      const ticket = await resetFixture("unsupported_open_control", false);
+      tickets.push(ticket);
+      await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,completed_at=$2,
+        result='{"status":"needs_human","reason":"unsupported_open_control"}',result_hash=repeat('d',64) WHERE id=$1`,
+      [ticket.run, time]);
+    }
+    const ids = tickets.map(row => row.ticket);
+    vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
+    vi.stubEnv("AI_APPLY_PILOT_CANDIDATE_IDS", tickets.map(row => row.owner).join(","));
+    vi.stubEnv("AI_APPLY_PILOT_APPLICATION_IDS", ids.join(","));
+    try {
+      const filters = parseAiApplyQueueFilters(new URLSearchParams({ activityDate: "2026-03-08", activityZone: "America/New_York" }));
+      expect(await resetAllAiApplyActivities(actor, null, "ai_apply_attention", filters)).toMatchObject({ resetCount: 2, failedCount: 0 });
+      const result = await client.query(`SELECT application_id FROM browser_worker_queue_handoffs
+        WHERE application_id=ANY($1::uuid[]) AND reason='staff_reset_waiting_worker'`, [ids]);
+      expect(result.rows.map(row => row.application_id).sort()).toEqual(ids.slice(1, 3).sort());
+    } finally {
+      vi.stubEnv("AI_APPLY_ROLLOUT", "all");
+    }
+  });
+
   it("bulk resets only tickets matching the current source, timeline, action and search", async () => {
     const client = db.client!;
     const tickets = [];

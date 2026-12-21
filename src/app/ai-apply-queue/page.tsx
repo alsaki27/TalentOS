@@ -13,12 +13,12 @@ import { aiApplyBlockerOptions, aiApplyMethodOptions } from "@/lib/aiApplyQueueF
 import { SUBMISSION_UUID } from "@/lib/submissionRecords";
 import { aiApplyTicketHref } from "@/lib/aiApplyQueueDisplay";
 import { aiApplyActivityReason, aiApplyAnswerHref, aiApplyReason, aiApplyResetUnavailable, aiApplyResolutionLink, aiApplyRunHref, type AiApplyQueueTicket } from "@/lib/aiApplyQueueDisplay";
-import { aiApplyActionOptions, aiApplyDestinationPlatformOptions, aiApplyPlatformOptions, aiApplyRouteStatusOptions, aiApplySourceOptions, aiApplyTimelineOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { aiApplyActionOptions, aiApplyDestinationPlatformOptions, aiApplyPlatformOptions, aiApplyRouteStatusOptions, aiApplySourceOptions, aiApplyTimelineOptions, validActivityDate, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import styles from "./queue.module.css";
 import { Workers } from "./Workers";
 
 const pageSize = 25;
-const filterFields = ["candidateId", "search", "worker", "blocker", "method", "timeline", "action", "source", "platform", "routeStatus", "destinationPlatform"] as const;
+const filterFields = ["candidateId", "search", "worker", "blocker", "method", "activityDate", "timeline", "action", "source", "platform", "routeStatus", "destinationPlatform"] as const;
 const views = [
   { tab: "all-activity", view: "ai_apply_history", label: "All activity", empty: "No AI worker activity recorded." },
   { tab: "in-progress", view: "ai_apply", label: "In progress", empty: "No tickets are waiting or running." },
@@ -54,7 +54,7 @@ function queueHref(tab: typeof views[number]["tab"], filters: string, page = 1, 
 function serializeFilters(values: ReturnType<typeof parseAiApplyQueueFilters>) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) {
-    if (value) query.set(key, value);
+    if (value && key !== "activityZone") query.set(key, value);
   }
   return query.toString();
 }
@@ -77,15 +77,50 @@ function QueueActivity() {
       <QueueLink href="/ai-apply-queue?tab=workers" aria-current="page">Workers</QueueLink>
     </nav>} />;
   }
-  return <Tickets />;
+  return <SavedTickets />;
 }
 
-function Tickets() {
+function SavedTickets() {
+  const [storageKey, setStorageKey] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    let active = true;
+    async function restore() {
+      let key = "";
+      try {
+        const response = await fetch("/api/session", { cache: "no-store", signal: controller.signal });
+        const id = response.ok && (await response.json()).user?.id;
+        if (!active || typeof id !== "string" || !id) return;
+        key = "talentos:ai-apply:activity-date:" + id;
+        const query = new URLSearchParams(window.location.search);
+        if (["activityDate", "timeline", "applicationId", "run"].some(name => query.has(name))) return;
+        const saved = localStorage.getItem(key);
+        if (saved && validActivityDate(saved)) {
+          query.set("activityDate", saved);
+          query.delete("page");
+          replaceQueueUrl("/ai-apply-queue?" + query);
+        }
+      } catch {
+        // The URL still preserves a selection across refreshes without storage.
+      } finally {
+        clearTimeout(timeout);
+        if (active) setStorageKey(key);
+      }
+    }
+    void restore();
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, []);
+  return storageKey === null ? <p className={styles.empty} role="status">Loading AI Apply Queue…</p> : <Tickets storageKey={storageKey} />;
+}
+
+function Tickets({ storageKey }: { storageKey: string }) {
   const params = useSearchParams();
   const { tab, view, label: viewLabel, empty } = views.find(item => item.tab === params.get("tab")) ?? views[0];
   const pageParam = params.get("page");
   const page = pageParam && /^[1-9]\d{0,5}$/.test(pageParam) ? Number(pageParam) : 1;
   const filters = parseAiApplyQueueFilters(new URLSearchParams(params.toString()));
+  if (filters.activityDate) filters.timeline = "";
   if (params.get("tab") === "easy-apply") filters.method = "native";
   const requestedApplicationId = params.get("applicationId") ?? "";
   const applicationId = SUBMISSION_UUID.test(requestedApplicationId) ? requestedApplicationId.toLowerCase() : "";
@@ -93,6 +128,7 @@ function Tickets() {
   if (applicationId) queryFilters.set("applicationId", applicationId);
   const filterQuery = queryFilters.toString();
   const requestScope = new URLSearchParams(filterQuery);
+  if (filters.activityDate) requestScope.set("activityZone", Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   requestScope.set("view", view);
   const scopeQuery = requestScope.toString();
   const [version, setVersion] = useState(0);
@@ -134,9 +170,20 @@ function Tickets() {
     return () => clearTimeout(searchTimer.current);
   }, [tab, filterQuery]);
 
-  function applyFilters(form: HTMLFormElement) {
+  function rememberDate(date: string) {
+    if (!storageKey) return;
+    try {
+      if (date) localStorage.setItem(storageKey, date);
+      else localStorage.removeItem(storageKey);
+    } catch { /* Storage can be disabled in private browsing. */ }
+  }
+
+  function applyFilters(form: HTMLFormElement, changed?: string) {
     clearTimeout(searchTimer.current);
     const input = readFilters(form);
+    if (changed === "timeline") input.activityDate = "";
+    if (changed === "activityDate" && input.activityDate) input.timeline = "";
+    if (changed === "activityDate" || changed === "timeline") rememberDate(input.activityDate);
     setSelectedFilters(input);
     const next = new URLSearchParams(serializeFilters(input));
     if (applicationId) next.set("applicationId", applicationId);
@@ -144,8 +191,8 @@ function Tickets() {
     if (nextQuery !== filterQuery) pushQueueUrl(queueHref(tab, nextQuery));
   }
 
-  function changeSelect(event: ChangeEvent<HTMLSelectElement>) {
-    if (event.currentTarget.form) applyFilters(event.currentTarget.form);
+  function changeSelect(event: ChangeEvent<HTMLSelectElement | HTMLInputElement>) {
+    if (event.currentTarget.form) applyFilters(event.currentTarget.form, event.currentTarget.name);
   }
 
   function changeSearch(event: ChangeEvent<HTMLInputElement>) {
@@ -360,6 +407,10 @@ function Tickets() {
             <input id="ai-queue-worker" className="input" name="worker" placeholder="PC name" type="search" maxLength={120}
               value={workerInput} onChange={changeSearch} disabled={!interactive} />
           </label>
+          <label htmlFor="ai-queue-date">Activity date
+            <input id="ai-queue-date" className="input" name="activityDate" type="date" min="1000-01-01" max="9999-12-31"
+              title="Last activity in your local time" disabled={!interactive} value={selectedFilters.activityDate} onChange={changeSelect} />
+          </label>
           {([
             ["timeline", "Timeline", aiApplyTimelineOptions],
             ["action", "Action status", aiApplyActionOptions],
@@ -377,7 +428,7 @@ function Tickets() {
           {applicationId && <small>Showing one linked application</small>}
           {filterQuery && <div className={styles.filterActions}>
             <QueueLink className={styles.control} href={queueHref(tab, "")}
-              onClick={discardUncommittedSearch}>Clear filters</QueueLink>
+              onClick={() => { discardUncommittedSearch(); rememberDate(""); }}>Clear filters</QueueLink>
           </div>}
         </form>
       </div>

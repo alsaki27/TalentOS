@@ -17,8 +17,9 @@ export function POST(request: Request) {
     const parsedFilters = parseAiApplyQueueFilters(searchParams);
     // Optional facets only enter the immutable snapshot when selected. This
     // preserves old cursor shapes while keeping route-filtered resets scoped.
-    const { platform, routeStatus, destinationPlatform, worker, blocker, method, ...filters } = parsedFilters;
+    const { activityDate, activityZone, platform, routeStatus, destinationPlatform, worker, blocker, method, ...filters } = parsedFilters;
     const snapshotFilters = { ...filters,
+      ...(activityDate ? { activityDate, activityZone: activityZone || "UTC" } : {}),
       ...(worker ? { worker } : {}), ...(blocker ? { blocker } : {}), ...(method ? { method } : {}),
       ...(platform ? { platform } : {}), ...(routeStatus ? { routeStatus } : {}),
       ...(destinationPlatform ? { destinationPlatform } : {}),
