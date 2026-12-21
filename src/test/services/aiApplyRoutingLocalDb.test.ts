@@ -133,23 +133,22 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await db.client.query(await readFile("sql/neon_fixes/191_job_application_routes.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/192_application_route_queue_binding.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/200_worker_ai_apply_concurrency.sql", "utf8"));
-    await db.client.query(await readFile("sql/neon_fixes/203_ai_apply_portal_grants.sql", "utf8"));
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/204_ai_apply_route_identity.sql","utf8"));
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/205_ai_apply_manual_packets.sql","utf8"));
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/206_ai_apply_portal_inspection.sql","utf8"));
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/207_ai_apply_generic_permissions.sql","utf8"));
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/208_ai_apply_question_links.sql","utf8"));
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/209_ai_apply_resumed_evidence.sql","utf8"));
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/210_ai_apply_visual_policies.sql","utf8"));
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/211_ai_apply_visual_rounds.sql","utf8"));
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/202_ai_apply_interventions.sql","utf8"));
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/212_ai_apply_visual_reviews.sql","utf8"));
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/213_ai_apply_visual_cases.sql","utf8"));
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/214_ai_apply_visual_controls.sql","utf8"));
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/215_ai_apply_review_proof.sql","utf8"));
     await db.client.query(`CREATE TABLE application_proofs(id uuid PRIMARY KEY,application_id uuid REFERENCES applications(id),
       file_type text,file_url text,uploaded_by uuid,uploaded_at timestamptz DEFAULT now())`);
-    for (let pass=0;pass<2;pass++) await db.client.query(await readFile("sql/neon_fixes/216_ai_apply_proof_evidence.sql","utf8"));
+    // Exercise ordered installation and full replay, keeping downstream
+    // wrappers and holds intact when earlier migrations are run again.
+    for(let pass=0; pass<2; pass++){
+      for(const migration of [
+        "201_lab_worker_controls","202_ai_apply_interventions",
+        "203_ai_apply_portal_grants","204_ai_apply_route_identity",
+        "205_ai_apply_manual_packets","206_ai_apply_portal_inspection",
+        "207_ai_apply_generic_permissions","208_ai_apply_question_links",
+        "209_ai_apply_resumed_evidence","210_ai_apply_visual_policies",
+        "211_ai_apply_visual_rounds","212_ai_apply_visual_reviews",
+        "213_ai_apply_visual_cases","214_ai_apply_visual_controls",
+        "215_ai_apply_review_proof","216_ai_apply_proof_evidence",
+      ]) await db.client.query(await readFile("sql/neon_fixes/"+migration+".sql","utf8"));
+    }
     await db.client.query("INSERT INTO candidates VALUES($1,'active','applying','Synthetic')",[candidate]);
     await db.client.query("INSERT INTO profiles(user_id,display_name,role,is_active) VALUES($1,'Fixture staff','manager',true)",[actor]);
     await db.client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Test company','Role','https://www.linkedin.com/jobs/view/12345/',null,true)",[job]);
@@ -3674,6 +3673,65 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       expect(await post("outcome",{reservation,...resultInput,outcome:"paused"})).toEqual({recorded:true});
     });
   });
+
+  // Explicitly opt in with a local PostgreSQL tool directory. Back up only the
+  // randomly generated fixture schema, never an application database.
+  const rehearsalTools = process.env.AI_APPLY_REHEARSAL_PG_BIN;
+  if (rehearsalTools) it("AP14 restores an interrupted synthetic preparation to a fresh database", async()=>{
+    const source = new URL(url!);
+    if (!/^postgres(ql)?:$/.test(source.protocol) || source.hostname!=="127.0.0.1" ||
+        !source.port || source.search || source.password || source.pathname!=="/postgres" ||
+        !/^[a-z][a-z0-9_]{0,30}$/.test(source.username) || !/^routing_fixture_[a-f0-9]{32}$/.test(schema))
+      throw Error("Expected disposable loopback database with a test role");
+    const {isAbsolute}=await import("node:path");
+    if (!isAbsolute(rehearsalTools)) throw Error("Expected absolute local tools path");
+    const {execFileSync}=await import("node:child_process");
+    const target="restore_fixture_"+randomUUID().replaceAll("-","");
+    const pg=(name:"pg_dump"|"pg_restore",args:string[],input?:Buffer)=>execFileSync(
+      join(rehearsalTools,name+(process.platform==="win32"?".exe":"")),
+      ["-w","-h","127.0.0.1","-p",source.port,"-U",source.username,"--no-owner","--no-privileges",...args],
+      {input,windowsHide:true,timeout:20000,maxBuffer:16*1024*1024,env:{NODE_ENV:"test",SystemRoot:process.env.SystemRoot,PATH:process.env.PATH,
+        TEMP:process.env.TEMP,TMP:process.env.TMP,PGCONNECT_TIMEOUT:"3"}});
+    const keys=["AI_APPLY_SUBMISSION_ENABLED","AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED"];
+    const previous=keys.map(k=>process.env[k]);
+    for(const key of keys)vi.stubEnv(key,"false");
+    try {
+      await withVisualLease("934592","recover",async({ticket,requestId,post})=>{
+        const input=visualInput(28502);
+        const {reservation}=await post("reserve",input);
+        await post("authorize",{...input,reservation,action:"reopen"});
+        const client=db.client!;
+        const inspect=async(c:Client)=>(await c.query(`SELECT ai_visual_uncertain($1) AS held,
+          ai_apply_route_issue($1,$2) AS issue,
+          (SELECT count(*)::int FROM ai_apply_visual_rounds WHERE request_id=$2 AND action='reopen' AND completed_at IS NULL) AS pending,
+          (SELECT count(*)::int FROM browser_worker_submission_attempts WHERE application_id=$1) AS submissions,
+          (SELECT applied_at IS NULL AND ae_applied_at IS NULL FROM applications WHERE id=$1) AS untouched`,
+          [ticket,requestId])).rows[0];
+        const before=await inspect(client);
+        expect(before).toEqual({held:true,issue:"staff_handoff_changed",pending:1,submissions:0,untouched:true});
+        const archive=pg("pg_dump",["-Fc","-n",schema,"-d","postgres"]);
+        expect(archive.subarray(0,5).toString()).toBe("PGDMP");
+        await client.query("CREATE DATABASE "+target+" TEMPLATE template0");
+        try {
+          pg("pg_restore",["--exit-on-error","--single-transaction","-d",target],archive);
+          source.pathname="/"+target;
+          const copy=new Client({connectionString:source.href});
+          await copy.connect();
+          try {
+            await copy.query("SET search_path="+schema);
+            expect(await inspect(copy)).toEqual(before);
+            await expect(copy.query("UPDATE browser_worker_queue_jobs SET status='queued' WHERE id=$1",[requestId]))
+              .rejects.toThrow(/Unresolved visual action/);
+            expect(await inspect(copy)).toEqual(before);
+          } finally { await copy.end(); }
+        } finally {
+          archive.fill(0);
+          await client.query("DROP DATABASE "+target);
+        }
+        expect(await inspect(client)).toEqual(before);
+      });
+    } finally { keys.forEach((k,i)=>vi.stubEnv(k,previous[i])); }
+  },90000);
 
   it("visual rounds serialize reservations, reject replays and quarantine an interrupted authorized change",async()=>{
     await withVisualLease("933300","recover",async({post,request,requestId})=>{
