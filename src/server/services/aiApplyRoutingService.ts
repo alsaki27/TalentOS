@@ -14,6 +14,7 @@ import { aiApplyEnrollmentSql, aiApplyQueueEnrollmentSql } from "./aiApplyEnroll
 import { answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
 import { browserPolicySiteJoin, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { applicationRouteUrlSql, jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
+import { discoveryIntake } from "./portalDiscoveryIntake";
 import { scopedBoardPath } from "./portalAccessPolicy";
 import { jobApplicationRouteObservationsEnabled, ensureJobApplicationRouteCase } from "./jobApplicationRouteService";
 import { query, queryOne, sql } from "@/server/db/neon";
@@ -532,12 +533,14 @@ export async function explainPreparation(applicationId: string) {
   const board=denied && !hold && !paused && (!original || original.startsWith("application_route_") ||
     ["unsupported_platform","candidate_profile_not_registered","multiple_candidate_workers"].includes(original))
     ? await scopedBoardStop(applicationId) : null;
-  const gate=board ?? original;
+  const intake=denied && !hold && !paused && !board && (!original || original.startsWith("application_route_") ||
+    original==="unsupported_platform") ? await discoveryIntake(applicationId,false,false) : null;
+  const gate=intake ? "portal_discovery_needed" : board ?? original;
   const reason = gate === "submission_already_reserved" ? gate : hold ??
     (gate === "existing_worker_request" ? gate : paused ? "automation_paused" : gate) ?? (denied ? "portal_permission_required" : null) ??
     (previous ? "existing_worker_request" : !checks.reviewer ? "reviewer_unavailable" :
       !checks.policy ? "unsupported_platform" : !checks.pdf ? "approved_pdf_unavailable" : availability);
-  return { reason, owner: nextOwner(reason), source: postingHost(source), destination: postingHost(destination),
+  return { reason, owner: intake?.owner ?? nextOwner(reason), ...(intake?.id && {portalCaseId:intake.id}), source: postingHost(source), destination: postingHost(destination),
     checks: { ...checks, paused, availability: checks.workers === 1 ? availability : null } };
 }
 
@@ -570,7 +573,9 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   if (requirePortalAccess() && !access) {
     const hold = portalAccessEnabled() ? await recordIdentityHold(applicationId,manualSelection) : null;
     const board = hold ? null : await scopedBoardStop(applicationId,manualSelection,true);
-    return { status:"routing_blocked", requestId:null, reason:hold ?? board ?? "portal_permission_required" };
+    const intake=hold || board ? null : await discoveryIntake(applicationId,manualSelection,true);
+    return { status:"routing_blocked", requestId:null,
+      reason:hold ?? board ?? (intake ? "portal_discovery_needed" : "portal_permission_required") };
   }
   const connection = sql();
   const { decision, params, recordTicketEvents, isAutomaticRecovery, employerEnabled, employerSites, grantProfile,

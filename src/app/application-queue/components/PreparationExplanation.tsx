@@ -31,6 +31,7 @@ export function PreparationChecks({ data }: { data: Explanation }) {
   return <div className="queue-stage-meta">
     <strong>{reason ? messages[reason] ?? aiApplyReason(reason) : "Ready for the next eligible worker check."}</strong>
     <div>Next owner — {data.owner}</div>
+    {data.portalCaseId && <div>Portal case — <code>{data.portalCaseId}</code></div>}
     <div>Source — {data.source ?? "Unverified"}</div>
     <div>Destination — {data.destination ?? "Unverified"}</div>
     <ul>{items.map(([label,ok]) => <li key={label}>{label} — {ok ? "Yes" : "No"}</li>)}</ul>

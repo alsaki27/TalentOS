@@ -129,6 +129,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await db.client.query(await readFile("sql/neon_fixes/180_ai_apply_ticket_event_idempotency.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/181_ai_apply_answer_match_decisions.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/189_job_platform_registry.sql", "utf8"));
+    await db.client.query(await readFile("sql/neon_fixes/190_portal_coverage.sql","utf8"));
     await db.client.query(await readFile("sql/neon_fixes/191_job_application_routes.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/192_application_route_queue_binding.sql", "utf8"));
     await db.client.query(await readFile("sql/neon_fixes/200_worker_ai_apply_concurrency.sql", "utf8"));
@@ -2940,6 +2941,59 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         }
       });
     } finally {vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED",previous);}
+  });
+
+  it("groups unknown employer metadata before a worker request without opening candidate resources",async()=>{
+    const {explainPreparation}=await import("@/server/services/aiApplyRoutingService");
+    const client=db.client!;
+    const previous=process.env.AI_APPLY_PORTAL_INSPECTION_V1,books=process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED;
+    vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","true");
+    try {
+      await withGuardedRoutes(async({add})=>{
+        const origin="https://careers.example.org";
+        const a=await add("https://www.linkedin.com/jobs/view/927111/");
+        const b=await add("https://www.linkedin.com/jobs/view/927112/");
+        const c=await add("https://www.linkedin.com/jobs/view/927113/");
+        const other=await add("https://www.linkedin.com/jobs/view/927114/");
+        for(const [item,target] of [
+          [a,origin+"/tenant-a/jobs/910001"],[b,origin+"/tenant-a/jobs/910002"],
+          [c,"https://apply.indeed.com/jobs/910003"],[other,origin+"/tenant-b/jobs/910004"],
+        ] as const) {
+          await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[item.ticket]);
+          await client.query("UPDATE job_application_routes SET destination_url=$2,destination_platform_id=NULL WHERE id=$1",[item.route,target]);
+        }
+        const dispatch=(f:typeof a)=>routeAiApplyTicket(f.ticket,actor,randomUUID(),f.pc);
+        const cases=async()=>(await client.query("SELECT * FROM portal_discovery_cases WHERE origin=$1",[origin])).rows;
+        vi.stubEnv("AI_APPLY_PORTAL_INSPECTION_V1",undefined);
+        expect((await dispatch(a)).reason).toBe("portal_permission_required");
+        vi.stubEnv("AI_APPLY_PORTAL_INSPECTION_V1","true");
+        expect((await explainPreparation(a.ticket)).reason).toBe("portal_discovery_needed");
+        expect(await cases()).toHaveLength(0);
+        const clients=[new Client({connectionString:url}),new Client({connectionString:url})];
+        try {
+          for(const x of clients){await x.connect();await x.query("SET search_path="+schema+",public");}
+          const attempts=await Promise.all([a,b].map((x,i)=>connectionContext.run(clients[i],()=>dispatch(x))));
+          for(const attempt of attempts) expect(attempt).toMatchObject({reason:"portal_discovery_needed",requestId:null});
+        } finally {await Promise.all(clients.map(x=>x.end()));}
+        expect((await dispatch(a)).requestId).toBeNull();
+        const rows=await cases();
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({owner_label:"Portal Operations",first_queue_job_id:null,status:"open",case_type:"novel_route"});
+        expect(JSON.stringify([rows[0].route_prefix,rows[0].evidence])).not.toMatch(/91000|tenant-a|candidate|linkedin/i);
+        expect(await explainPreparation(a.ticket)).toMatchObject({owner:"Portal Operations",portalCaseId:rows[0].id});
+        expect((await client.query("SELECT id FROM portal_discovery_case_occurrences WHERE case_id=$1",[rows[0].id])).rows).toHaveLength(2);
+        expect((await client.query("SELECT id FROM portal_discovery_case_events WHERE case_id=$1",[rows[0].id])).rows).toHaveLength(1);
+        await dispatch(other);
+        expect(await cases()).toHaveLength(2);
+        expect((await dispatch(c)).requestId).toBeNull();
+        expect((await client.query("SELECT id FROM portal_discovery_cases WHERE origin='https://apply.indeed.com'")).rows).toHaveLength(0);
+        expect((await client.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=ANY($1::uuid[])",
+          [[a.ticket,b.ticket,c.ticket,other.ticket]])).rows).toHaveLength(0);
+      });
+    } finally {
+      vi.stubEnv("AI_APPLY_PORTAL_INSPECTION_V1",previous);
+      vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED",books);
+    }
   });
 
   it.each(["applied","review expired","uncertain"])("blocks cross-source repeat after %s without reusing a second candidate",async state=>{
