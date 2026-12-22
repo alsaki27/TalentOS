@@ -162,7 +162,10 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
         })):[];
         const unread=rows.filter(n=>!n.read_at);
         const result=searchParams.has("unread")?unread:rows;
-        json=searchParams.has("page")?{notifications:result,total:result.length,popup:unread.slice(0,4),popupCount:unread.length,solved:solved?rows.slice(0,2):[]}:
+        const open=rows.filter(n=>n.type==="warning");
+        const attentionPage=open.length>4 ? Number(searchParams.get("attentionPage")) : 0;
+        json=searchParams.has("page")?{notifications:result,total:result.length,popup:open.slice(0,4),popupCount:open.length,
+          attentionPage,olderPopup:attentionPage ? open.slice(4*attentionPage,4*(attentionPage+1)) : [],solved:solved?rows.slice(0,2):[]}:
           {queue:{overdue:1250,pendingReview:17,urgent:3},followUps:{due:0},
            candidateJobReview:{pending:4721},inbox:{pendingApprovals:228}};
       }
@@ -187,7 +190,7 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
     const closed=async(page:typeof manager,n:number)=>{
       const button=launcher(page);
       await expect(button).toBeVisible();
-      await expect(button).toHaveAccessibleName(n ? new RegExp(n+" unread AI Apply") : /No unread AI Apply/);
+      await expect(button).toHaveAccessibleName(n ? new RegExp(n+" open AI Apply") : /No open AI Apply/);
       await expect(popup(page).getByRole("article")).toHaveCount(0);
       const bounds=await button.boundingBox();
       expect(bounds!.width).toBe(56);
@@ -203,7 +206,7 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
     };
     await closed(next,0);
     await launcher(next).click();
-    await expect(popup(next).getByText("No unread AI Apply alerts",{exact:true})).toBeVisible();
+    await expect(popup(next).getByText("No open AI Apply alerts",{exact:true})).toBeVisible();
     await popup(next).getByRole("button",{name:"Close AI Apply notifications"}).click();
     for(const page of [manager,former]) {
       await closed(page,5);
@@ -211,12 +214,33 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
       await expect(popup(page).getByRole("article")).toHaveCount(4);
     }
     await expect(popup(manager).getByRole("link",{name:"Open question"})).toHaveAttribute("href",link);
-    await popup(manager).getByRole("button",{name:/Mark .*901 as read/}).click();
-    await expect(popup(manager)).toContainText("A#897");
+    await popup(manager).getByRole("link",{name:"Open question"}).click();
+    await expect(manager).toHaveURL(url=>url.searchParams.get("aiApplyTicket")===app);
+    await closed(manager,5);
+    await launcher(manager).click();
+    await expect(popup(manager).getByRole("article").first()).toContainText("A#901");
+    await expect(popup(manager).getByRole("button",{name:/Mark .*901 as read/})).toHaveCount(0);
+    await popup(manager).getByRole("article").filter({hasText:"A#900"}).getByRole("link",{name:"Open job"}).click();
+    await expect(manager).toHaveURL(url=>url.searchParams.get("applicationId")===app);
+    await closed(manager,5);
+    await manager.goto("/notifications");
+    await launcher(manager).click();
+    await expect(popup(manager).getByRole("button",{name:"Close AI Apply notifications"})).toBeFocused();
+    await expect(popup(manager).getByRole("article").nth(1)).toContainText("A#900");
+    await expect(popup(manager).getByRole("button",{name:/Mark .*900 as read/})).toHaveCount(0);
+    for (const page of [manager,former]) {
+      await expect(popup(page).getByRole("article")).toHaveCount(4);
+      await popup(page).getByRole("button",{name:"Show older alerts (1)"}).click();
+      await expect(popup(page).getByRole("article")).toHaveCount(5);
+      await expect(popup(page).getByRole("article").first()).toContainText("A#901");
+      await expect(popup(page).getByRole("article").last()).toContainText("A#897");
+    }
+    await popup(manager).getByRole("button",{name:"Hide older alerts"}).click();
+    await expect(popup(manager).getByRole("article")).toHaveCount(4);
     await expect(popup(former)).toContainText("A#901");
     assigned=2;await update();
     await expect(popup(former).getByRole("article")).toHaveCount(0);
-    await expect(popup(former).getByText("No unread AI Apply alerts",{exact:true})).toBeVisible();
+    await expect(popup(former).getByText("No open AI Apply alerts",{exact:true})).toBeVisible();
     await expect(former.getByText(/A#901/)).toHaveCount(0);
     await closed(next,5);
     offline=true;await update();
@@ -225,9 +249,8 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
     await closed(next,5);
     await launcher(next).click();
     await expect(popup(next).getByRole("article")).toHaveCount(4);
-    await expect(popup(manager).getByRole("button",{name:"Close AI Apply notifications"})).toBeFocused();
-    await manager.keyboard.press("Escape");
-    await closed(manager,4);
+    await popup(manager).getByRole("button",{name:"Show older alerts (1)"}).press("Escape");
+    await closed(manager,5);
     await launcher(manager).click();
     const bar=manager.getByRole("navigation").first();
     await expect(bar.locator(".nav-badge")).toHaveCount(3);
@@ -257,6 +280,8 @@ test("live manager and grunter popups follow reassignment, claim and shared reso
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(390);
     expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(844);
+    await popup(next).getByRole("button",{name:"Show older alerts (1)"}).click();
+    await expect(popup(next).getByRole("article").last()).toContainText("A#897");
     await popup(next).getByRole("button",{name:"Claim & answer"}).click();
     await expect(next.getByLabel("Answer",{exact:true})).toBeFocused();
     expect(claimed).toBe(true);

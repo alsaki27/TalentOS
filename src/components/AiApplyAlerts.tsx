@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight, BellRing, MailOpen, X } from "lucide-react";
 import { NoticeAction } from "./NoticeAction";
 import { SolvedBadge, solvedSubject } from "./SolvedBadge";
-import type { useNotificationFeed } from "./useNotificationFeed";
+import { AI_ALERT_PAGE_SIZE, type StaffNotice, type useNotificationFeed } from "./useNotificationFeed";
 import styles from "./AiApplyAlerts.module.css";
 
 function JobAlertIcon() {
@@ -35,9 +35,9 @@ export default function AiApplyAlerts({feed}:{feed:ReturnType<typeof useNotifica
   const [completed,setCompleted] = useState<string[]>([]);
   useEffect(() => {
     const newlySolved = feed.solved.filter(n => prior.current.has(n.id)).map(n=>n.id);
-    prior.current = new Set(feed.popup.map(n=>n.id));
+    prior.current = new Set([...feed.popup, ...feed.olderPopup].map(n => n.id));
     if (newlySolved.length) setCompleted(newlySolved);
-  },[feed.popup,feed.solved]);
+  },[feed.popup,feed.olderPopup,feed.solved]);
   useEffect(() => {
     if (!completed.length) return;
     const timer = setTimeout(()=>setCompleted([]),6000);
@@ -45,8 +45,45 @@ export default function AiApplyAlerts({feed}:{feed:ReturnType<typeof useNotifica
   },[completed]);
   const confirmed = feed.solved.filter(n=>completed.includes(n.id));
   const count = feed.popupCount;
+  const olderCount = Math.max(0, count - AI_ALERT_PAGE_SIZE);
+  const olderPages = Math.ceil(olderCount / AI_ALERT_PAGE_SIZE);
+  const olderPage = feed.attentionPage;
   const label = !feed.available ? "Checking for AI Apply alerts" :
-    count ? count+" unread AI Apply "+(count===1?"alert":"alerts") : "No unread AI Apply alerts";
+    count ? count+" open AI Apply "+(count===1?"alert":"alerts") : "No open AI Apply alerts";
+
+  function closePanel() {
+    setOpen(false);
+    feed.browseOlder(0);
+  }
+
+  function renderAlert(n: StaffNotice) {
+    return (
+      <article key={n.id} className={styles.card}>
+        <div className={styles.row}>
+          <strong>{n.title}</strong>
+          {!n.read_at && (
+            <button type="button" className={styles.icon} aria-label={`Mark ${n.title} as read`}
+              title="Mark as read for me" onClick={()=>{close.current?.focus({preventScroll:true}); void feed.mark(n.id);}}>
+              <MailOpen size={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        {n.body && <p title={n.body}>{n.body}</p>}
+        <div className={styles.row}>
+          <NoticeAction notice={n} className={styles.action} onClick={()=>{
+            closePanel();
+            if (!n.read_at) void feed.mark(n.id);
+          }}>
+            {n.claimTicket ? "Claim & answer" : n.link?.includes("aiApplyTicket=") ? "Open question" : "Open job"}
+            <ArrowUpRight size={14} aria-hidden="true" />
+          </NoticeAction>
+          <time dateTime={n.created_at}>{new Date(n.created_at).toLocaleString(undefined,{
+            month:"short",day:"numeric",hour:"numeric",minute:"2-digit",
+          })}</time>
+        </div>
+      </article>
+    );
+  }
 
   if (!open) return (
     <aside className={styles.dock} aria-label="AI Apply attention">
@@ -66,13 +103,13 @@ export default function AiApplyAlerts({feed}:{feed:ReturnType<typeof useNotifica
 
   return (
     <aside className={styles.box} aria-label="AI Apply attention"
-      onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();setOpen(false);}}}>
+      onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();closePanel();}}}>
       <header className={styles.header}>
         <BellRing size={17} aria-hidden="true" />
         <strong>AI Apply</strong>
         {count>0 && <span className={styles.status} role="status">Needs attention · {count}</span>}
         <button type="button" ref={close} className={styles.icon} aria-label="Close AI Apply notifications"
-          onClick={()=>setOpen(false)}><X size={18} aria-hidden="true" /></button>
+          onClick={closePanel}><X size={18} aria-hidden="true" /></button>
       </header>
       {confirmed.length>0 && <div className={styles.confirmation} role="status" aria-label="Resolved AI Apply alerts">
         <SolvedBadge />
@@ -80,25 +117,27 @@ export default function AiApplyAlerts({feed}:{feed:ReturnType<typeof useNotifica
       </div>}
       {feed.popup.length>0 ? (
         <div className={styles.list} aria-live="polite" aria-relevant="additions text">
-          {feed.popup.map(n => (
-            <article key={n.id} className={styles.card}>
-              <div className={styles.row}>
-                <strong>{n.title}</strong>
-                <button type="button" className={styles.icon} aria-label={`Mark ${n.title} as read`}
-                  title="Mark as read for me" onClick={()=>{close.current?.focus({preventScroll:true}); void feed.mark(n.id);}}><MailOpen size={16} aria-hidden="true" /></button>
-              </div>
-              {n.body && <p title={n.body}>{n.body}</p>}
-              <div className={styles.row}>
-                <NoticeAction notice={n} className={styles.action} onClick={()=>{setOpen(false); void feed.mark(n.id);}}>
-                  {n.claimTicket ? "Claim & answer" : n.link?.includes("aiApplyTicket=") ? "Open question" : "Open job"}
-                  <ArrowUpRight size={14} aria-hidden="true" />
-                </NoticeAction>
-                <time dateTime={n.created_at}>{new Date(n.created_at).toLocaleString(undefined,{
-                  month:"short",day:"numeric",hour:"numeric",minute:"2-digit",
-                })}</time>
-              </div>
-            </article>
-          ))}
+          {feed.popup.map(renderAlert)}
+          {olderCount>0 && (
+            <div className={styles.olderControls}>
+              <button type="button" className={styles.action} aria-expanded={olderPage>0} aria-controls="ai-apply-older-alerts"
+                onClick={()=>feed.browseOlder(olderPage ? 0 : 1)}>
+                {olderPage ? "Hide older alerts" : `Show older alerts (${olderCount})`}
+              </button>
+              {olderPage>0 && olderPages>1 && (
+                <div className={styles.olderPages} role="group" aria-label="Older alerts pages">
+                  <button type="button" className={styles.action} disabled={olderPage===1}
+                    onClick={()=>feed.browseOlder(olderPage-1)}>Previous</button>
+                  <span>Page {olderPage} of {olderPages}</span>
+                  <button type="button" className={styles.action} disabled={olderPage>=olderPages}
+                    onClick={()=>feed.browseOlder(olderPage+1)}>Next</button>
+                </div>
+              )}
+            </div>
+          )}
+          <div id="ai-apply-older-alerts" hidden={olderPage===0}>
+            {feed.olderPopup.map(renderAlert)}
+          </div>
         </div>
       ) : !confirmed.length && (
         <div className={styles.empty}>
@@ -106,7 +145,7 @@ export default function AiApplyAlerts({feed}:{feed:ReturnType<typeof useNotifica
           {!feed.available && <button type="button" className={styles.action} onClick={()=>void feed.load()}>Refresh</button>}
         </div>
       )}
-      <Link className={styles.footer} href="/notifications" onClick={()=>setOpen(false)}>View all notifications</Link>
+      <Link className={styles.footer} href="/notifications" onClick={closePanel}>View all notifications</Link>
     </aside>
   );
 }

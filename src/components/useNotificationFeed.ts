@@ -20,13 +20,25 @@ export const isSolved = (n: StaffNotice) => isAttention(n) && n.type === "succes
 export const FEED_CHANGE = "talentos-notifications-changed";
 export const refreshNotices = () => window.dispatchEvent(new Event(FEED_CHANGE));
 
-const empty = { popupCount: 0, available: false, notifications: [] as StaffNotice[], popup: [] as StaffNotice[], solved: [] as StaffNotice[], total: 0 };
+export const AI_ALERT_PAGE_SIZE = 4;
+const empty = {
+  popupCount: 0, attentionPage: 0, available: false, total: 0, notifications: [] as StaffNotice[],
+  popup: [] as StaffNotice[], olderPopup: [] as StaffNotice[], solved: [] as StaffNotice[],
+};
 
 // The two responsive bells, popup, and history share a single connection per tab.
 export function useNotificationFeed(enabled: boolean, ai: boolean) {
   const [feed, setFeed] = useState(empty);
   const [loading, setLoading] = useState(false);
   const reload = useRef<() => void>(() => {});
+  const requestedAttentionPage = useRef(0);
+
+  const browseOlder = useCallback((page: number) => {
+    if (requestedAttentionPage.current === page) return;
+    requestedAttentionPage.current = page;
+    reload.current();
+  }, []);
+
   useEffect(() => {
     if (!enabled) { setFeed(empty); return; }
     let stopped = false;
@@ -44,6 +56,7 @@ export function useNotificationFeed(enabled: boolean, ai: boolean) {
       controller = new AbortController();
       try {
         const params = new URLSearchParams({page:"1",pageSize:"10",unread:"1",popup:"1"});
+        if (ai) params.set("attentionPage", String(requestedAttentionPage.current));
         for (const id of watched) params.append("watch",id);
         const response = await fetch("/api/notifications?"+params.toString(), {
           cache: "no-store", signal: controller.signal,
@@ -51,13 +64,18 @@ export function useNotificationFeed(enabled: boolean, ai: boolean) {
         if (!response.ok) throw new Error("Notification feed unavailable");
         const data = await response.json();
         if (!stopped && !pending) {
-          const popup: StaffNotice[] = ai ? (data.popup ?? []).filter((n:StaffNotice) =>
-            isAttention(n) && !n.read_at && !isSolved(n)).slice(0,4) : [];
-          watched = popup.map(n=>n.id);
+          const openAlerts = (rows: StaffNotice[] = []) => ai
+            ? rows.filter(n => isAttention(n) && n.type === "warning").slice(0, AI_ALERT_PAGE_SIZE)
+            : [];
+          const popup = openAlerts(data.popup);
+          const olderPopup = openAlerts(data.olderPopup);
+          const attentionPage = ai ? Number(data.attentionPage) || 0 : 0;
+          requestedAttentionPage.current = attentionPage;
+          watched = [...popup, ...olderPopup].map(n => n.id);
           setFeed({notifications:data.notifications ?? [],total:data.total ?? 0,available:true,
             popupCount:ai ? Math.max(popup.length,Number(data.popupCount) || 0) : 0,
-            solved: ai ? (data.solved ?? []).filter(isSolved).slice(0,4) : [],
-            popup});
+            solved: ai ? (data.solved ?? []).filter(isSolved).slice(0, 2 * AI_ALERT_PAGE_SIZE) : [],
+            popup, olderPopup, attentionPage});
           lastRefresh = Date.now();
         }
       } catch {
@@ -113,13 +131,20 @@ export function useNotificationFeed(enabled: boolean, ai: boolean) {
       const endpoint = id ? encodeURIComponent(id)+"/read" : "mark-all-read";
       const result = await fetch("/api/notifications/"+endpoint,{method:"POST",cache:"no-store",keepalive:true});
       if (result.ok) {
-        setFeed(previous => id ? {
-          solved:previous.solved,available:previous.available,
-          popupCount:Math.max(0,previous.popupCount - Number(previous.popup.some(n=>n.id===id))),
-          notifications:previous.notifications.filter(n => n.id !== id),
-          popup:previous.popup.filter(n => n.id !== id),
-          total:Math.max(0,previous.total-1),
-        } : {...empty,available:previous.available,solved:previous.solved});
+        const readAt = new Date().toISOString();
+        const isMarked = (n: StaffNotice) => !id || n.id === id;
+        const applyRead = (n: StaffNotice) => isMarked(n) && !n.read_at ? {...n, read_at:readAt} : n;
+        setFeed(previous => {
+          const wasUnread = [...previous.notifications, ...previous.popup, ...previous.olderPopup]
+            .some(n => isMarked(n) && !n.read_at);
+          return {
+            ...previous,
+            notifications: previous.notifications.filter(n => !isMarked(n)),
+            popup: previous.popup.map(applyRead),
+            olderPopup: previous.olderPopup.map(applyRead),
+            total: id ? Math.max(0, previous.total - Number(wasUnread)) : 0,
+          };
+        });
         refreshNotices();
       }
     } catch {
@@ -128,5 +153,5 @@ export function useNotificationFeed(enabled: boolean, ai: boolean) {
       if (!id) setLoading(false);
     }
   },[]);
-  return {...feed,loading,mark,load:()=>reload.current()};
+  return {...feed,loading,mark,browseOlder,load:()=>reload.current()};
 }

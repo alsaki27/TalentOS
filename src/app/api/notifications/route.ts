@@ -9,6 +9,7 @@ import { query, queryOne } from "@/server/db/neon";
 import { AI_NOTICE_PREFIX, backupManagerId, aiNoticeVisibleSql, aiNoticeMembership, deliverAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
 
 export const dynamic = "force-dynamic";
+const attentionPageSize = 4;
 
 export async function GET(req: NextRequest) {
   const context = await getCurrentUserContext();
@@ -119,26 +120,39 @@ export async function GET(req: NextRequest) {
 
   const where = conditions.join(" AND ");
   const wantsPopup = candidates.length > 0 && unreadOnly && !type && pageNum === 1 && url.searchParams.get("popup") === "1";
-  // Count all eligible unread AI Apply requests, even if other messages fill the bell.
-  const popupCount = wantsPopup ? ", COUNT(*) FILTER (WHERE left(entity_type,length($2::text))=$2 AND type='warning')::int AS attention" : "";
+  // Older clients still read the unread-only popup. The attention feed tracks open issues.
+  const requestedAttentionPage = url.searchParams.get("attentionPage");
+  const openAttention = wantsPopup && requestedAttentionPage !== null;
+  const warning = "left(entity_type,length($2::text))=$2 AND type='warning'";
+  const popupCount = wantsPopup ? `, COUNT(*) FILTER (WHERE ${warning})::int AS attention` : "";
+  const inboxCount = openAttention ? "COUNT(*) FILTER (WHERE read_at IS NULL)" : "COUNT(*)";
   const countRow = await queryOne<{ total: number; attention?: number }>(
-    `SELECT COUNT(*)::int as total${popupCount} FROM notifications WHERE ${where}`,
+    `SELECT ${inboxCount}::int as total${popupCount} FROM notifications WHERE ${openAttention ? visible : where}`,
     [...values]
   );
+  const oldestPage = Math.max(0, Math.ceil((Number(countRow?.attention ?? 0) - attentionPageSize) / attentionPageSize));
+  const attentionPage = openAttention
+    ? Math.min(oldestPage, Math.max(0, parseInt(requestedAttentionPage, 10) || 0))
+    : 0;
 
   const offset = (pageNum - 1) * pageSize;
   // Watched IDs only affect ordering inside this user's authorized solved rows.
-  const watched = url.searchParams.getAll("watch").slice(0,4).filter(id => id.length === 36);
+  const watchedLimit = openAttention ? 2 * attentionPageSize : attentionPageSize;
+  const watched = url.searchParams.getAll("watch").slice(0,watchedLimit).filter(id => id.length === 36);
   // Rank AI alerts separately. Ten newer non-AI messages must not bury urgent work.
   // Both lists share the same checks, including the current assignment epoch.
   const ordered = "ORDER BY created_at DESC, id DESC";
   const base = `SELECT * FROM notifications WHERE ${where}`;
-  const flat = `(SELECT false AS popup_row,* FROM (${base} ${ordered} OFFSET $${paramIdx} LIMIT $${paramIdx+1}) inbox)
-    ${wantsPopup ? `UNION ALL (SELECT true AS popup_row,* FROM (${base}
-      AND left(entity_type,length($2::text))=$2 AND type='warning' ${ordered} LIMIT 4) attention)
-      UNION ALL (SELECT NULL::boolean AS popup_row,* FROM notifications WHERE ${visible}
-        AND left(entity_type,length($2::text))=$2 AND type='success' ORDER BY (id::text=ANY($${paramIdx+2}::text[])) DESC,created_at DESC,id DESC LIMIT 4)` : ""}`;
-  type Row = { popup_row:boolean | null; link:string | null; question_ticket?:string; assigned?:string | null; question_run?:string };
+  const attention = `SELECT * FROM notifications WHERE ${openAttention ? visible : where} AND ${warning}`;
+  const flat = `(SELECT 'inbox' AS notice_group,* FROM (${base} ${ordered} OFFSET $${paramIdx} LIMIT $${paramIdx+1}) inbox)
+    ${wantsPopup ? `UNION ALL (SELECT 'popup' AS notice_group,* FROM (${attention} ${ordered} LIMIT ${attentionPageSize}) newest)
+      UNION ALL (SELECT 'solved' AS notice_group,* FROM notifications WHERE ${visible}
+        AND left(entity_type,length($2::text))=$2 AND type='success'
+        ORDER BY (id::text=ANY($${paramIdx+2}::text[])) DESC,created_at DESC,id DESC LIMIT ${watchedLimit})` : ""}
+    ${attentionPage ? `UNION ALL (SELECT 'older' AS notice_group,* FROM (${attention} ${ordered}
+      OFFSET $${paramIdx+3} LIMIT ${attentionPageSize}) older)` : ""}`;
+  type NoticeGroup = "inbox" | "popup" | "older" | "solved";
+  type Row = { notice_group:NoticeGroup; link:string | null; question_ticket?:string; assigned?:string | null; question_run?:string };
   const role = context.profile.role;
   const canManage = ["admin","manager"].includes(role);
   const projected = !candidates.length || canManage ? flat : `SELECT n.*,a.id AS question_ticket,
@@ -149,9 +163,12 @@ export async function GET(req: NextRequest) {
       AND a.candidate_id::text=split_part(n.entity_type,':',2)
     LEFT JOIN LATERAL (SELECT id FROM browser_worker_queue_jobs q WHERE q.application_id=a.id AND q.queue_lane='ai_apply'
       AND n.entity_id=md5(concat_ws('|',q.id::text,q.result->>'reason'))::uuid LIMIT 1) q ON true`;
-  const rows = await query<Row>(`SELECT * FROM (${projected}) result ${ordered}`, [...values, offset, pageSize, ...(wantsPopup ? [watched] : [])]);
-  function items(popup: boolean | null) {
-    return rows.filter(n => n.popup_row === popup).map(({popup_row,question_ticket,assigned,question_run,...n}) => {
+  const queryValues = [...values, offset, pageSize];
+  if (wantsPopup) queryValues.push(watched);
+  if (attentionPage) queryValues.push(attentionPage * attentionPageSize);
+  const rows = await query<Row>(`SELECT * FROM (${projected}) result ${ordered}`, queryValues);
+  function items(group: NoticeGroup) {
+    return rows.filter(n => n.notice_group === group).map(({notice_group,question_ticket,assigned,question_run,...n}) => {
       if (!question_ticket || assigned === userId) return n;
       if (!assigned && question_run && role === "application_engineer") {
         return {...n,claimTicket:question_ticket};
@@ -161,8 +178,9 @@ export async function GET(req: NextRequest) {
     });
   }
   return NextResponse.json({
-    notifications: items(false),
-    ...(url.searchParams.get("popup") === "1" ? {popup:items(true),popupCount:countRow?.attention ?? 0,solved:items(null)} : {}),
+    notifications: items("inbox"),
+    ...(url.searchParams.get("popup") === "1" ? {popup:items("popup"),popupCount:countRow?.attention ?? 0,solved:items("solved")} : {}),
+    ...(requestedAttentionPage !== null ? {attentionPage, olderPopup:items("older")} : {}),
     total: countRow?.total ?? 0,
     page: pageNum,
     pageSize,

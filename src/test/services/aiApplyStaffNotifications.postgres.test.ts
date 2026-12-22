@@ -565,6 +565,12 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
     db.viewer=user;
     return (await getNotifications(new NextRequest("http://localhost/api/notifications?page=1&pageSize=10&unread=1&popup=1"))).json();
   };
+  const openAlerts = async (user: string, olderPage = 0) => {
+    db.viewer = user;
+    return (await getNotifications(new NextRequest(
+      `http://localhost/api/notifications?page=1&pageSize=10&unread=1&popup=1&attentionPage=${olderPage}`,
+    ))).json();
+  };
   it("offers direct answers to a manager, the exact run to an observer, and a guarded claim to an unassigned grunter",async()=>{
     await addManager();
     await db.client!.exec("ALTER TABLE applications ADD COLUMN assigned_to text");
@@ -600,6 +606,47 @@ describe.skipIf(!localPostgres)("assigned AE questions in local PostgreSQL", () 
     await db.client!.query("UPDATE notifications SET read_at=now() WHERE id=$1",[result.popup[0].id]);
     expect((await popups(teammate)).popupCount).toBe(5);
     expect((await popups(teammate)).popup.map((item:{title:string})=>item.title.split("#").at(-1))).toEqual(["2","3","4","5"]);
+  });
+
+  it("keeps an opened question in the circle until it is solved", async () => {
+    await addManager();
+    const initial = await openAlerts(manager);
+    const notice = initial.popup[0];
+    expect(notice).toMatchObject({ link: aiApplyAnswerHref(candidate, ticket, question), read_at: null });
+    const { POST: markRead } = await import("@/app/api/notifications/[id]/read/route");
+    expect((await markRead(new NextRequest("http://localhost/api/notifications/read"), { params: { id: notice.id } })).ok).toBe(true);
+    const reopened = await openAlerts(manager);
+    expect(reopened).toMatchObject({ total: 0, notifications: [], popupCount: 1, popup: [{ id: notice.id, type: "warning" }] });
+    expect(reopened.popup[0].read_at).toBeTruthy();
+    expect((await popups(manager)).popup).toEqual([]);
+    expect((await openAlerts(teammate)).popup[0].read_at).toBeNull();
+    await approve();
+    for (const person of [manager, teammate]) {
+      expect(await openAlerts(person)).toMatchObject({ popupCount: 0, popup: [], olderPopup: [], solved: [{ type: "success" }] });
+    }
+  });
+
+  it("keeps the latest four above paged older alerts and rechecks access for every page", async () => {
+    await db.client!.exec(`UPDATE browser_worker_queue_jobs SET status='parked',result='{}';
+      INSERT INTO applications(id,candidate_id,job_id,app_number,ae_stage)
+      SELECT gen_random_uuid(),candidate_id,job_id,n,'ready_for_application' FROM applications CROSS JOIN generate_series(1,10) n;
+      INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,queue_lane,status,result,created_at,completed_at)
+      SELECT gen_random_uuid(),id,candidate_id,job_id,'ai_apply','parked','{}',now()-interval '1 hour',now()-app_number*interval '1 second'
+      FROM applications WHERE app_number<=10`);
+    const numbers = (items: { title: string }[]) => items.map(item => Number(item.title.split("#").at(-1)));
+    const first = await openAlerts(teammate, 1);
+    expect(first).toMatchObject({ popupCount: 11, attentionPage: 1 });
+    expect(numbers(first.popup)).toEqual([1, 2, 3, 4]);
+    expect(numbers(first.olderPopup)).toEqual([5, 6, 7, 8]);
+    const second = await openAlerts(teammate, 2);
+    expect(numbers(second.popup)).toEqual([1, 2, 3, 4]);
+    expect(numbers(second.olderPopup)).toEqual([9, 10, 123]);
+    await db.client!.exec("UPDATE applications SET ae_applied_at=now() WHERE app_number>=9");
+    const remaining = await openAlerts(teammate, 2);
+    expect(remaining).toMatchObject({ popupCount: 8, attentionPage: 1 });
+    expect(numbers(remaining.olderPopup)).toEqual([5, 6, 7, 8]);
+    await db.client!.query("DELETE FROM candidate_application_team WHERE user_id=$1",[teammate]);
+    expect(await openAlerts(teammate, 1)).toMatchObject({ popupCount: 0, popup: [], olderPopup: [], attentionPage: 0 });
   });
 
   it("changes the private live revision on a team move, a read, an owner move, and completion",async()=>{
