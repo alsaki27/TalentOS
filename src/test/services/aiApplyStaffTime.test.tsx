@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StaffWorkSurface } from "@/components/StaffWorkSurface";
 import { readFile } from "node:fs/promises";
@@ -16,9 +15,11 @@ vi.mock("@/server/db/neon", () => ({
 
 describe("focused ticket work", () => {
   it("preserves the original card when disabled and discloses timing only on a bound run", () => {
-    const render = (runId?:string) => renderToStaticMarkup(createElement(StaffWorkSurface,{
-      applicationId:randomUUID(),runId,as:"article",className:"ticket",children:"Work",
-    }));
+    const render = (runId?: string) => renderToStaticMarkup(
+      <StaffWorkSurface applicationId={randomUUID()} runId={runId} as="article" className="ticket">
+        Work
+      </StaffWorkSurface>,
+    );
     try {
       vi.stubEnv("NEXT_PUBLIC_AI_APPLY_STAFF_TIME",undefined);
       expect(render(randomUUID())).toBe('<article class="ticket">Work</article>');
