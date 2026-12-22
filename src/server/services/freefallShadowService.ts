@@ -64,7 +64,7 @@ export function freefallShadowPolicy(raw=process.env.AI_APPLY_FREEFALL_SHADOW_PO
 
 const unavailable = () => new BrowserWorkerQueueError(409,"Freefall Shadow is unavailable for this preparation lease");
 
-function scopeParams(request:Request, requestId:string, p:Policy) {
+export function scopeParams(request:Request, requestId:string, p:Pick<Policy,"workerId"|"scope"|"expiresAt"|"validFrom"> & {handlers:string[]}) {
   return [requestId,workerHash(request),leaseHash(request),p.workerId,p.scope.kind,
     p.scope.kind==="tickets"?p.scope.applicationIds:p.scope.candidateIds,p.expiresAt,p.validFrom,p.handlers,
     JSON.stringify(configuredBrowserRoutePolicies())];
@@ -72,10 +72,10 @@ function scopeParams(request:Request, requestId:string, p:Policy) {
 
 // Retain the exact ordinary lease contract, plus a lower-only, native-portal
 // single-slot pilot. A current managed route/playbook is checked by withQueueLease.
-function eligibleSql() {
+export function eligibleSql(recovery=false) {
   return `eligible AS MATERIALIZED (
     SELECT q.*, q.browser_policy->>'portal' AS shadow_portal,
-      CASE q.browser_policy->>'portal' WHEN 'greenhouse' THEN 'greenhouse_school_v1' WHEN 'workday' THEN 'workday_menu_v1' END AS shadow_handler,
+      ${recovery ? "'form_refresh_v1'" : "CASE q.browser_policy->>'portal' WHEN 'greenhouse' THEN 'greenhouse_school_v1' WHEN 'workday' THEN 'workday_menu_v1' END"} AS shadow_handler,
       LEAST(q.lease_expires_at,$7::timestamptz) AS shadow_expiry
     FROM browser_worker_queue_jobs q JOIN browser_worker_queue_workers w ON w.id=q.worker_id ${BOUND_JOINS}
     WHERE q.id=$1 AND w.credential_hash=$2 AND q.lease_token_hash=$3 AND w.id=$4 AND w.revoked_at IS NULL
@@ -85,9 +85,9 @@ function eligibleSql() {
         ($5='eligible_candidates' AND q.candidate_id=ANY($6::uuid[]) AND ${aiApplyEnrollmentSql("q")}))
       AND w.max_ai_apply_concurrent_jobs=1 AND q.candidate_id=ANY(w.advertised_candidate_ids)
       AND ${labProfileEnabled("w","q.candidate_id")}
-      AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'portal' IN ('greenhouse','workday')
+      AND q.browser_policy->>'kind'='ats_preparation' AND q.browser_policy->>'portal' IN (${recovery ? "'greenhouse','workday','lever','ashby','paycom','paylocity','generic','public'" : "'greenhouse','workday'"})
       ${requirePortalAccess() ? "AND to_jsonb(q)->>'portal_access_id' IS NOT NULL" : ""}
-      AND CASE q.browser_policy->>'portal' WHEN 'greenhouse' THEN 'greenhouse_school_v1' WHEN 'workday' THEN 'workday_menu_v1' END=ANY($9::text[])
+      AND ${recovery ? "'form_refresh_v1'" : "CASE q.browser_policy->>'portal' WHEN 'greenhouse' THEN 'greenhouse_school_v1' WHEN 'workday' THEN 'workday_menu_v1' END"}=ANY($9::text[])
       AND ${preparationCapabilitySql("q.browser_policy")}=ANY(w.ats_preparation_origins) AND ${currentBrowserPolicySql("$10")}
       AND ${browserQueueBoundSql()} AND a.source_type IS DISTINCT FROM 'custom_interview'
       AND NOT (${aiApplyManualTakeoverSql("a")})
@@ -104,7 +104,7 @@ const grantKey=(binding:string,policy:Policy)=>binding+":"+digest(policy);
 const reservationKey=(id:string)=>"freefall-shadow:reserve:"+id;
 const outcomeKey=(id:string)=>"freefall-shadow:record:"+id;
 
-async function lockedRows<T>(request:Request, requestId:string, statement:string, values:unknown[]):Promise<T[]> {
+export async function lockedRows<T>(request:Request, requestId:string, statement:string, values:unknown[]):Promise<T[]> {
   const connection=sql();
   // Same worker-first lock order as claim. No transaction spans an observation.
   const [, , rows]=await connection.transaction<T[]>([

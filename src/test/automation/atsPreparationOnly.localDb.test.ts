@@ -15,6 +15,8 @@ import { POST as publicAvailability } from "@/app/api/browser-worker/v3/availabi
 import { POST as publicReviewLoss } from "@/app/api/browser-worker/v3/jobs/[id]/review-draft-loss/route";
 import { POST as publicFreefallShadow } from "@/app/api/browser-worker/v3/jobs/[id]/freefall-shadow/route";
 import { freefallShadowPolicy, readFreefallShadowAudit } from "@/server/services/freefallShadowService";
+import { POST as publicFreefallRecovery } from "@/app/api/browser-worker/v3/jobs/[id]/freefall-recovery/route";
+import { readFreefallRecoveryAudit } from "@/server/services/freefallRecoveryService";
 import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueFacts, recordBrowserQueueResult, withQueueLease } from "@/server/services/browserWorkerQueueService";
 import { isEmployerTermsAuthorizedForTicket } from "@/server/services/employerTermsAuthorization";
 import { dispatchPendingAiReset, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
@@ -253,6 +255,44 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
       return publicFreefallShadow(new Request("http://127.0.0.1/freefall-shadow",{method:"POST",headers:{Authorization:"Bearer "+w.key,
         "X-Browser-Worker-Lease":token,"Content-Type":"application/json"},body:JSON.stringify(body)}),{params:{id:lease.requestId}});
     }
+    it.each(["greenhouse","workday","lever"] as const)("authorizes a bounded live recovery on %s and prevents duplicate actions",async portal=>{
+      const w=await world(),t=await ticket(w);
+      await shadowScope(w,[t.app],async()=>{
+        const previous=process.env.AI_APPLY_FREEFALL_RECOVERY_POLICY;
+        const p={...shadowPolicy(w,[t.app]),mode:"recover",handlers:["form_refresh_v1"]};
+        process.env.AI_APPLY_FREEFALL_RECOVERY_POLICY=JSON.stringify(p);
+        try {
+          const origin=portal==="greenhouse"?GREENHOUSE:portal==="workday"?WORKDAY:LEVER;
+          const url=origin+(portal==="greenhouse"?"/fixture/jobs/123456":portal==="workday"?"/en-US/fixture/job/Role_JR123":"/fixture/"+randomUUID());
+          await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1",[t.job,url]);
+          expect(await routeAiApplyTicket(t.app,actor,"recovery:"+randomUUID())).toMatchObject({status:"queued"});
+          const req=post(w,input(w,{browserSubmissionOrigins:[],atsPreparationOrigins:[origin],maxConcurrentJobs:1}));
+          req.headers.set("X-TalentOS-Freefall-Recovery","1");
+          const res=await publicClaim(req);expect(res.status).toBe(200);
+          const lease=await res.json(),g=lease.freefallRecoveryGrant;
+          expect(g).toMatchObject({handler:"form_refresh_v1",mode:"recover",candidateId:w.candidate,portal,roundLimit:1});
+          const call=(body:object)=>publicFreefallRecovery(new Request("http://127.0.0.1/freefall-recovery",{
+            method:"POST",headers:{Authorization:"Bearer "+w.key,"X-Browser-Worker-Lease":lease.leaseToken,"Content-Type":"application/json"},
+            body:JSON.stringify({grantId:g.id,...body})}),{params:{id:lease.requestId}});
+          const fingerprint="c".repeat(64);
+          expect((await call({phase:"authorize",fingerprint})).status).toBe(409);
+          expect((await call({phase:"reserve",fingerprint})).status).toBe(200);
+          expect((await call({phase:"reserve",fingerprint})).status).toBe(409);
+          expect((await call({phase:"record",decision:"ready",elapsedMs:110})).status).toBe(200);
+          expect((await call({phase:"authorize",fingerprint:"d".repeat(64)})).status).toBe(409);
+          expect((await call({phase:"authorize",fingerprint})).status).toBe(200);
+          expect((await call({phase:"authorize",fingerprint})).status).toBe(409);
+          delete process.env.AI_APPLY_FREEFALL_RECOVERY_POLICY;
+          expect((await call({phase:"outcome",outcome:"verified"})).status).toBe(200);
+          expect((await call({phase:"outcome",outcome:"verified"})).status).toBe(200);
+          expect((await call({phase:"outcome",outcome:"unchanged"})).status).toBe(409);
+          const audit=await readFreefallRecoveryAudit(lease.requestId);
+          expect(audit.events.map(e=>e.event)).toEqual(["freefall_recovery_granted","freefall_recovery_reserve","freefall_recovery_record","freefall_recovery_authorize","freefall_recovery_outcome"]);
+          expect(JSON.stringify(audit)).not.toContain(fingerprint);
+          expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_submission_attempts WHERE application_id=$1",[t.app])).rows[0].n).toBe(0);
+        } finally {if(previous===undefined)delete process.env.AI_APPLY_FREEFALL_RECOVERY_POLICY;else process.env.AI_APPLY_FREEFALL_RECOVERY_POLICY=previous;}
+      },portal);
+    });
     it.each(["greenhouse","workday"] as const)("grants a real text-only shadow reservation on the exact %s preparation lease",async portal=>{
       const w=await world(),other=await world(),t=await ticket(w);
       await shadowScope(w,[t.app],async()=>{
