@@ -1,11 +1,11 @@
 import { isEasyApplyTagsEnabled, type EasyApplyCheck } from "@/lib/easyApply";
-import { jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
+import { jobApplicationRoutesEnabled, verifiedExternalRoutesOnly } from "@/server/services/jobApplicationRouteProjection";
 import { queryOne } from "@/server/db/neon";
 
 export function effectivePostingKeySql(jobAlias: string): string {
   // Preserve apply_url-first compatibility until canonical route reads are
   // explicitly enabled. At cutover, evidence follows the exact original post.
-  const url = jobApplicationRoutesEnabled()
+  const url = jobApplicationRoutesEnabled() && !verifiedExternalRoutesOnly()
     ? `coalesce(nullif(btrim(${jobAlias}.source_url), ''), nullif(btrim(${jobAlias}.apply_url), ''))`
     : `coalesce(nullif(btrim(${jobAlias}.apply_url), ''), nullif(btrim(${jobAlias}.source_url), ''))`;
   return `job_easy_apply_posting_key(${url})`;
@@ -17,7 +17,7 @@ export function easyApplyProjectionSql(jobAlias = "j"): string {
   // Older rows may have been recorded from apply_url-first identity. Keep those
   // badges readable during the off/default-off compatibility window only.
   const legacyKey = `job_easy_apply_posting_key(nullif(btrim(${jobAlias}.apply_url),''))`;
-  const keyMatch = jobApplicationRoutesEnabled()
+  const keyMatch = jobApplicationRoutesEnabled() && !verifiedExternalRoutesOnly()
     ? `eac.posting_key=${sourceKey}`
     : `(eac.posting_key=${sourceKey} OR eac.posting_key=${legacyKey})`;
   return `(SELECT jsonb_build_object('platform', split_part(eac.posting_key, ':', 1),

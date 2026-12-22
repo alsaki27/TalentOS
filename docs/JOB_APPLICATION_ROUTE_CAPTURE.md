@@ -6,6 +6,32 @@ route and playbook flags, until the checkpoints below are approved.
 Connector allowlists and old row counts do not prove which migrations are live;
 check the target database catalog directly and recalculate current counts.
 
+## Compatible verified external dispatch
+
+`JOB_APPLICATION_ROUTES_ENABLED=verified-external` dispatches existing, exact
+`external` routes only when their destination status is `verified`. It does not
+discover or approve links. Routing still checks the candidate, ticket, posting,
+reviewed PDF, destination policy, enrolled worker, supported origin and any
+portal permission. The claim pins the route ID, version, posting key and exact
+destination; every protected read rechecks that pin. Changing or revoking a
+route invalidates its existing request, even if the saved Apply URL equals the
+old destination.
+
+Tickets without a matching verified external route continue through the
+existing direct ATS or legacy LinkedIn handoff policy. They receive no new
+destination grant. A verified route to an unsupported destination is held for
+staff rather than falling back to a different route. The previous `true` value
+continues to require central routes for every ticket; `false` disables route
+dispatch and prevents pinned requests from accessing protected data. Existing
+route migrations must already be installed before enabling either mode. This
+release adds no database migration or account-creation permission.
+
+Native LinkedIn Easy Apply preparation remains independent of external
+dispatch. A signed-in registered profile and an enabled preparation policy are
+required. The worker retains a local proof of its exact prepared draft and
+stops before final submission. A missing sign-in or real verification prompt
+needs staff. This release does not add native Indeed preparation.
+
 ## 1. Preflight and backup
 
 - [ ] Confirm target database/service, role, schema, deployment revision,

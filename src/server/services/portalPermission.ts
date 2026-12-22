@@ -1,7 +1,8 @@
 import { queryOne } from "@/server/db/neon";
 import { evaluatePortalAccess, scopedBoardPath, type PortalOperation } from "./portalAccessPolicy";
-import { jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
-import { registeredPreparationSites } from "./browserWorkerEmployerPolicy";
+import { jobApplicationRoutesEnabled, jobApplicationRouteJoinSql, applicationRouteUrlSql } from "./jobApplicationRouteProjection";
+import { registeredPreparationSites, configuredAtsPreparationPolicies, browserPolicySiteJoin } from "./browserWorkerEmployerPolicy";
+import { resolveApprovedPortalProfile } from "./portalProfileResolver";
 import { isAiApplyPaused } from "./automationControls";
 
 // No configuration means the existing contract. A malformed setting cannot enable it.
@@ -21,8 +22,16 @@ export function caseReleaseEnabled() {
     process.env.AI_APPLY_CASE_RELEASE_V1==="true";
 }
 
+// A separate, explicit mixed lane never advertises global portal-access support.
+// Native and employer-account paths retain their existing permission contract.
+export function reviewedGenericPreparationEnabled() {
+  return !requirePortalAccess() && process.env.AI_APPLY_REVIEWED_GENERIC_FORMS_V1==="true" &&
+    jobApplicationRoutesEnabled() && process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED==="true" &&
+    process.env.AI_APPLY_GENERIC_FORMS_V1==="true";
+}
+
 export function genericPreparationEnabled() {
-  return portalAccessEnabled() && process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED==="true" &&
+  return (portalAccessEnabled() || reviewedGenericPreparationEnabled()) && process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED==="true" &&
     process.env.AI_APPLY_GENERIC_FORMS_V1==="true";
 }
 
@@ -76,12 +85,12 @@ export function glassdoorEvidenceSql(r:"r"|"application_route") {
 
 // No approval author, internal evidence reference, actor or credential travels to the worker.
 export async function portalPermission(applicationId:string, operation:PortalOperation, pin?:Pin) {
-  if (!portalAccessEnabled() || await isAiApplyPaused()) return null;
+  if ((!portalAccessEnabled() && !reviewedGenericPreparationEnabled()) || await isAiApplyPaused()) return null;
   const g = await queryOne<Approval>(`SELECT g.*, r.source_url, r.posting_key, r.route_kind FROM ai_apply_portal_grants g
     JOIN applications a ON a.id=g.application_id AND a.candidate_id=g.candidate_id AND a.job_id=g.job_id
     JOIN job_application_routes r ON r.id=g.route_id AND r.job_id=g.job_id AND r.route_version=g.route_version
       AND r.destination_status='verified' AND r.route_kind IN ('external','direct_site') AND r.destination_url=g.destination
-    WHERE g.application_id=$1 AND ${active} AND ${genericGate()} AND ${glassdoorEvidenceSql("r")}
+    WHERE g.application_id=$1 AND ${portalAccessEnabled() ? "TRUE" : "g.adapter='generic'"} AND ${active} AND ${genericGate()} AND ${glassdoorEvidenceSql("r")}
       AND ($2::uuid IS NULL OR ai_apply_route_issue(g.application_id,$2::uuid) IS NULL)`,[applicationId,pin?.id ?? null]);
   if (!g || (g.adapter==="generic" && !genericPreparationOrigins().includes(new URL(g.destination).origin))) return null;
   const path=scopedBoardPath(g.source_url,g.posting_key,g.route_kind,true,g.destination);
@@ -110,6 +119,25 @@ export async function portalPermission(applicationId:string, operation:PortalOpe
   return { id:g.id, context:{ ...context, grant:{ ...context.grant, evidence:"verified", reviewer:"staff" } } };
 }
 
+// Only the exact approved generic write profile enters the mixed lane. A
+// native form or a reviewed employer account route must not acquire this gate.
+export async function routingPortalPermission(applicationId:string) {
+  if (requirePortalAccess()) return {required:true, permission:await portalPermission(applicationId,"request")};
+  if (!reviewedGenericPreparationEnabled()) return {required:false, permission:null};
+  const sites=configuredAtsPreparationPolicies();
+  const url=applicationRouteUrlSql("j","application_route");
+  const row=await queryOne<{url:string}>(`SELECT ${url} AS url FROM applications a JOIN jobs j ON j.id=a.job_id
+    ${jobApplicationRouteJoinSql()} ${browserPolicySiteJoin("$2",url,false)}
+    WHERE a.id=$1 AND application_route.destination_status='verified'
+      AND application_route.route_kind IN ('external','direct_site') AND site.policy->>'portal'='generic'`,
+    [applicationId,JSON.stringify(sites)]);
+  if (!row?.url) return {required:false, permission:null};
+  const resolved=await resolveApprovedPortalProfile({jobUrl:row.url});
+  if (resolved.status!=="approved" || resolved.profile.behaviors.length!==1 ||
+      resolved.profile.behaviors[0]!=="generic_form_apply_v1") return {required:false, permission:null};
+  return {required:true, permission:await portalPermission(applicationId,"request")};
+}
+
 // All aliases are fixed by the caller. Check again in the same statement as pin or lease.
 export function permissionSourceSql(parameter: string, url: string) {
   return `EXISTS (SELECT FROM ai_apply_portal_grants g WHERE g.id=${parameter}::uuid
@@ -119,15 +147,17 @@ export function permissionSourceSql(parameter: string, url: string) {
     AND ${glassdoorEvidenceSql("application_route")} AND ai_apply_route_issue(a.id) IS NULL AND ${active} AND ${genericGate()} FOR SHARE OF g)`;
 }
 
-export function permissionClaimSql(supports:boolean,generic=false) {
+export function permissionClaimSql(supports:boolean,generic=false,reviewedGeneric=false) {
   const unpinned = "(to_jsonb(q)->>'portal_access_id' IS NULL)";
-  if (!supports) return unpinned;
-  if (!portalAccessEnabled()) return "FALSE";
-  return `(q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND EXISTS (
-    SELECT FROM ai_apply_portal_grants g WHERE g.id=q.portal_access_id AND ${active} AND ${genericGate(generic)}
+  const mixed=!supports && reviewedGeneric && reviewedGenericPreparationEnabled();
+  if (!supports && !mixed) return unpinned;
+  if (supports && !portalAccessEnabled()) return "FALSE";
+  const granted=`(q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND EXISTS (
+    SELECT FROM ai_apply_portal_grants g WHERE g.id=q.portal_access_id AND ${mixed ? "g.adapter='generic' AND" : ""} ${active} AND ${genericGate(generic || mixed)}
     AND g.application_id=q.application_id AND g.candidate_id=q.candidate_id AND g.job_id=q.job_id
     AND g.route_id=q.application_route_id AND g.route_version=q.application_route_version
     AND EXISTS (SELECT FROM job_application_routes r WHERE r.id=g.route_id AND ${glassdoorEvidenceSql("r")})
     AND ai_apply_route_issue(q.application_id,q.id) IS NULL
     AND g.destination=q.job_url AND g.adapter=q.browser_policy->>'portal' AND 'claim'=ANY(g.operations) FOR SHARE OF g))`;
+  return mixed ? `(${unpinned} OR ${granted})` : granted;
 }

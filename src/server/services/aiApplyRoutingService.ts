@@ -1,6 +1,6 @@
 import { questionPreflight, type QuestionPreflight } from "./aiApplyQuestionPreflight";
 import { visualCandidates, visualCandidateSql } from "./visualCasePreview";
-import { caseReleaseEnabled, glassdoorEvidenceSql, portalAccessEnabled, requirePortalAccess, portalPermission, permissionSourceSql } from "./portalPermission";
+import { caseReleaseEnabled, glassdoorEvidenceSql, portalAccessEnabled, requirePortalAccess, portalPermission, routingPortalPermission, permissionSourceSql, reviewedGenericPreparationEnabled } from "./portalPermission";
 import { labCapacity, labPreparationProfileFree, labPreparationSlot, labProfileEnabled } from "./labControlSql";
 import { aiLeaseCapacitySql } from "./browserWorkerQueueService";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "../storage/approvedResumePdfStorage";
@@ -15,7 +15,7 @@ import { answerChecksEnabled } from "./aiApplyAgents/answerHandoff";
 import { aiApplyEnrollmentSql, aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
 import { scopedQuestionsEnabled, answerEvidenceSql, browserGrantRetrySql, currentAiBlockSql, type AiApplyRecovery } from "./aiApplyRecoveryEvidence";
 import { browserPolicySiteJoin, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, employerJobUrlSql, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
-import { applicationRouteUrlSql, jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
+import { applicationRouteUrlSql, jobApplicationRoutesEnabled, jobApplicationRouteJoinSql, verifiedExternalRoutesOnly } from "./jobApplicationRouteProjection";
 import { discoveryIntake } from "./portalDiscoveryIntake";
 import { scopedBoardPath } from "./portalAccessPolicy";
 import { jobApplicationRouteObservationsEnabled, ensureJobApplicationRouteCase } from "./jobApplicationRouteService";
@@ -39,20 +39,20 @@ function checkTicket(id: unknown): asserts id is string {
 export async function listAiApplyCandidateWorkers(applicationId: string, manualSelection = false) {
   checkTicket(applicationId);
   const routesEnabled = jobApplicationRoutesEnabled();
-  const sites = routesEnabled ? configuredAtsPreparationPolicies() : configuredBrowserRoutePolicies();
+  const externalOnly = verifiedExternalRoutesOnly();
+  const sites = routesEnabled && !externalOnly ? configuredAtsPreparationPolicies() : configuredBrowserRoutePolicies();
   const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
-  const routeJoin = routesEnabled ? `LEFT JOIN LATERAL (SELECT r.* FROM job_application_routes r
-    WHERE r.job_id=j.id AND r.posting_key=job_application_posting_key(
-      COALESCE(NULLIF(BTRIM(j.source_url),''),NULLIF(BTRIM(j.apply_url),''))) LIMIT 1) application_route ON true` : "";
+  const routeJoin = jobApplicationRouteJoinSql();
   const routeUrl = routesEnabled ? applicationRouteUrlSql("j", "application_route") : undefined;
   return { workers: await query<{ id: string; label: string }>(
     `SELECT w.id, w.label FROM applications a JOIN browser_worker_queue_workers w
        ON w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","a.candidate_id")}
      JOIN jobs j ON j.id=a.job_id
-     ${routeJoin} ${browserEnabled ? browserPolicySiteJoin("$2", routeUrl, !routesEnabled) : ""}
-     WHERE a.id = $1 AND ${manualSelection ? "TRUE" : aiApplyEnrollmentSql("a")} ${routesEnabled ? `AND w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'
+     ${routeJoin} ${browserEnabled ? browserPolicySiteJoin("$2", routeUrl, !routesEnabled || externalOnly,
+       externalOnly ? "application_route.id IS NULL" : "TRUE") : ""}
+     WHERE a.id = $1 AND ${manualSelection ? "TRUE" : aiApplyEnrollmentSql("a")} ${routesEnabled ? `AND (${externalOnly ? "application_route.id IS NULL OR" : ""} (w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'
        AND application_route.destination_status='verified' AND application_route.route_kind IN ('board_native','direct_site','external')
-       AND ${routeUrl} IS NOT NULL` : ""} ${browserEnabled ? `AND ((${linkedInBrowserEnabled() && !routesEnabled ? `site.policy IS NULL AND ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL` : "FALSE"})
+       AND ${routeUrl} IS NOT NULL AND site.policy->>'kind'='ats_preparation'))` : ""} ${browserEnabled ? `AND ((${linkedInBrowserEnabled() && (!routesEnabled || externalOnly) ? `site.policy IS NULL AND ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL${externalOnly ? " AND application_route.id IS NULL" : ""}` : "FALSE"})
        OR (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins))
        OR (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(w.browser_submission_origins)))` : ""}
      ORDER BY w.label,w.id`, [applicationId,...(browserEnabled ? [JSON.stringify(sites)] : [])]) };
@@ -286,21 +286,25 @@ export async function resetAllAiApplyActivities(actor: string, cursor: string | 
 async function buildRoutingDecision(applicationId: string, request: {actor: string; key: string; accessId?: string} | null,
   workerId: string | null = null, pendingOnly = true, requireLinkedInSubmission = false, recovery?: AiApplyRecovery,
   reset?: ResetRouteContext, eventActorType: "ae" | "system" = "system", atsOrigins?: readonly string[], manualSelection = false) {
+  const mixedGenericProfile = reviewedGenericPreparationEnabled() && (await routingPortalPermission(applicationId)).required;
   const routesEnabled = jobApplicationRoutesEnabled();
-  const routeJoin = routesEnabled ? `LEFT JOIN LATERAL (SELECT r.* FROM job_application_routes r
-    WHERE r.job_id=j.id AND r.posting_key=job_application_posting_key(
-      COALESCE(NULLIF(BTRIM(j.source_url),''),NULLIF(BTRIM(j.apply_url),''))) LIMIT 1) application_route ON true` : "";
+  const externalOnly = verifiedExternalRoutesOnly();
+  const routeJoin = jobApplicationRouteJoinSql();
   const routeUrl = routesEnabled ? applicationRouteUrlSql("j", "application_route") : undefined;
   // Canonical route dispatch is prepare-only and requires the existing reviewed
   // ATS policy for that exact destination. Legacy dispatch keeps its old policy set.
-  const employerSites = routesEnabled ? configuredAtsPreparationPolicies() : configuredBrowserRoutePolicies();
+  const employerSites = routesEnabled && !externalOnly ? configuredAtsPreparationPolicies() : configuredBrowserRoutePolicies();
   const employerEnabled = employerSites.length > 0 || linkedInBrowserEnabled();
-  const siteJoin = employerEnabled ? browserPolicySiteJoin("$6", routeUrl, !routesEnabled) : "";
-  const url = routesEnabled
+  const siteJoin = employerEnabled ? browserPolicySiteJoin("$6", routeUrl, !routesEnabled || externalOnly,
+    externalOnly ? "application_route.id IS NULL" : "TRUE") : "";
+  const legacyUrl = employerEnabled ? `(CASE WHEN site.policy->>'kind'='linkedin_easy_apply' THEN ${BROWSER_QUEUE_JOB_URL_SQL}
+    ELSE ${employerJobUrlSql("site.policy")} END)` : BROWSER_QUEUE_JOB_URL_SQL;
+  const routedUrl = routesEnabled
     ? employerEnabled ? `(CASE WHEN application_route.destination_status='verified' AND site.policy->>'kind'='ats_preparation'
         THEN ${employerJobUrlSql("site.policy", routeUrl ?? "NULL::text")} END)` : "NULL::text"
-    : employerEnabled ? `(CASE WHEN site.policy->>'kind'='linkedin_easy_apply' THEN ${BROWSER_QUEUE_JOB_URL_SQL}
-      ELSE ${employerJobUrlSql("site.policy")} END)` : BROWSER_QUEUE_JOB_URL_SQL;
+    : legacyUrl;
+  const url = externalOnly ? `(CASE WHEN application_route.id IS NULL THEN ${legacyUrl} ELSE ${routedUrl} END)` : routedUrl;
+  const routeDestination = externalOnly ? `(CASE WHEN application_route.id IS NOT NULL THEN ${url} END)` : url;
   const params: unknown[] = [applicationId, request?.actor ?? null, request ? `ai:${manualSelection ? "manual:" : ""}${request.key}` : null, workerId, !!request && pendingOnly,
     ...(employerEnabled ? [JSON.stringify(employerSites)] : [])];
   const ticketEnrollment = manualSelection ? "TRUE" : aiApplyEnrollmentSql("a");
@@ -357,10 +361,10 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
           AND old.job_id=a.job_id AND old.job_url=${url} AND old.job_version=${snapshot.jobVersionForUrl(url)}
           AND old.browser_policy=site.policy AND site.policy->>'kind'='ats_preparation'
           AND old.expected_dialog_heading=${snapshot.dialogHeading}
-          ${routesEnabled ? `AND old.application_route_id=application_route.id
-          AND old.application_route_version=application_route.route_version
-          AND old.application_route_destination_url=${url}
-          AND old.application_route_posting_key=application_route.posting_key` : ""}
+          ${routesEnabled ? `AND old.application_route_id IS NOT DISTINCT FROM application_route.id
+          AND old.application_route_version IS NOT DISTINCT FROM application_route.route_version
+          AND old.application_route_destination_url IS NOT DISTINCT FROM ${routeDestination}
+          AND old.application_route_posting_key IS NOT DISTINCT FROM application_route.posting_key` : ""}
           AND v.id=a.tailored_resume_version_id AND old.resume_revision=${snapshot.resumeVersion}
           AND old.export_id::text=to_jsonb(v)->'release_receipt'->>'exportId'
           AND old.content_sha256=to_jsonb(v)->'release_receipt'->>'pdfHash')) OR `;
@@ -393,7 +397,9 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
     ? `(site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($${params.push(atsOrigins)}::text[]))`
     : "FALSE") : null;
   const workerAvailability = routesEnabled
-    ? "AND w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'"
+    ? externalOnly ? "AND (application_route.id IS NULL OR (w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'))" +
+      (pendingOnly && employerEnabled ? " AND (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' OR w.last_seen_at>now()-interval '5 minutes')" : "")
+      : "AND w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'"
     : pendingOnly && employerEnabled
       ? "AND (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' OR w.last_seen_at>now()-interval '5 minutes')"
       : "";
@@ -404,6 +410,8 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
       JOIN jobs j ON j.id=a.job_id ${routeJoin} ${siteJoin}
       WHERE a.id = $1 AND ${ticketEnrollment} AND ($4::uuid IS NULL OR w.id = $4)
         ${workerAvailability}
+        ${mixedGenericProfile ? `AND (site.policy->>'portal'<>'generic' OR
+          (to_jsonb(w)->'lab_controls'->>'reviewedGenericPreparationSupport'='1' AND w.portal_playbook_support IS TRUE))` : ""}
         ${employerEnabled ? `AND (site.policy IS NULL OR
           (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins)) OR
           (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(w.browser_submission_origins)))` : ""}
@@ -420,10 +428,11 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
         ${snapshot.jobVersionForUrl(url)} AS job_version, ${snapshot.resumeVersion} AS revision, x.id AS export_id,${permission ? permission + "::uuid AS portal_access_id," : ""}
         v.id AS version_id, x.content_sha256, x.file_size_bytes
         ${routesEnabled ? `,application_route.id AS application_route_id,application_route.route_version AS application_route_version,
-          ${url} AS application_route_destination_url,application_route.posting_key AS application_route_posting_key` : ""}
+          ${routeDestination} AS application_route_destination_url,application_route.posting_key AS application_route_posting_key` : ""}
       FROM applications a ${snapshot.sourceJoins} ${routeJoin}
       ${siteJoin} WHERE a.id=$1 AND ${ticketEnrollment} AND ${snapshot.ready} AND ${url} IS NOT NULL${permission ? (employerEnabled && routesEnabled ? " AND " + permissionSourceSql(permission,url) : " AND FALSE") : ""}
-        ${routesEnabled ? "AND application_route.destination_status='verified' AND application_route.route_kind IN ('board_native','direct_site','external')" : ""}
+        ${routesEnabled ? `AND (${externalOnly ? "application_route.id IS NULL OR" : ""}
+          (application_route.destination_status='verified' AND application_route.route_kind IN ('board_native','direct_site','external')))` : ""}
     ), decision AS MATERIALIZED (
       SELECT a.id, CASE${atsScope ? `
         WHEN (${atsScope}) IS NOT TRUE THEN 'staff_handoff_changed'` : ""}
@@ -466,15 +475,15 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
         WHEN c.pipeline_stage IS DISTINCT FROM 'applying' THEN 'candidate_not_applying'
         WHEN j.is_active IS DISTINCT FROM TRUE THEN 'posting_closed'
         ${portalAccessEnabled() ? "WHEN ai_apply_route_issue(a.id) IS NOT NULL THEN ai_apply_route_issue(a.id)\n        " : ""}${routesEnabled ? `WHEN application_route.route_kind='closed' THEN 'application_route_closed'
-        WHEN application_route.id IS NULL OR application_route.destination_status<>'verified' THEN 'application_route_unresolved'
-        WHEN ${employerEnabled ? "site.policy IS NULL" : "application_route.id IS NOT NULL"} THEN 'application_route_platform_not_qualified'` : ""}
+        WHEN ${externalOnly ? "application_route.id IS NOT NULL AND" : "application_route.id IS NULL OR"} application_route.destination_status<>'verified' THEN 'application_route_unresolved'
+        WHEN ${externalOnly ? "application_route.id IS NOT NULL AND" : ""} ${employerEnabled ? "site.policy IS NULL" : "application_route.id IS NOT NULL"} THEN 'application_route_platform_not_qualified'` : ""}
         WHEN coalesce(nullif(btrim(j.apply_url),''),nullif(btrim(j.source_url),'')) IS NULL THEN 'posting_url_missing'
         ${pendingOnly && !linkedInBrowserEnabled() && !employerSites.some(site => "portal" in site && site.portal === "linkedin") ? `WHEN ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL THEN 'linkedin_browser_submission_unavailable'` : ""}
         ${requireLinkedInSubmission ? "WHEN site.policy->>'kind' IS DISTINCT FROM 'linkedin_easy_apply' THEN 'linkedin_browser_submission_unavailable'" : ""}
         WHEN ${url} IS NULL THEN 'unsupported_platform'
         WHEN octet_length(BTRIM(j.company)) NOT BETWEEN 1 AND 160 OR j.company IS NULL OR j.company ~ '[[:cntrl:]]' THEN 'posting_company_unverified'
         WHEN NOT EXISTS (SELECT 1 FROM source) THEN 'approved_pdf_unavailable'
-        ${routesEnabled ? "WHEN NOT EXISTS (SELECT 1 FROM candidate_workers) THEN 'application_route_worker_unavailable'" : ""}
+        ${routesEnabled ? `WHEN ${externalOnly ? "application_route.id IS NOT NULL AND" : ""} NOT EXISTS (SELECT 1 FROM candidate_workers) THEN 'application_route_worker_unavailable'` : ""}
         ${!poolReset && employerEnabled ? `WHEN site.policy IS NOT NULL AND NOT EXISTS (SELECT 1 FROM candidate_workers)
           THEN CASE WHEN site.policy->>'kind'='linkedin_easy_apply' THEN 'linkedin_submit_worker_unavailable' ELSE 'employer_worker_unavailable' END` : ''}
         ${poolReset ? '' : `WHEN NOT EXISTS (SELECT 1 FROM candidate_workers) THEN 'candidate_profile_not_registered'
@@ -618,8 +627,9 @@ export async function explainPreparation(applicationId: string) {
   LEFT JOIN browser_worker_queue_handoffs h ON h.application_id=a.id ${routeJoin} ${siteJoin}`, params);
   if (!row) throw new BrowserWorkerQueueError(404, "Application not found");
   const { reason: original, hold, previous, source, destination, availability, ...checks } = row;
-  const permission = requirePortalAccess() ? await portalPermission(applicationId,"request") : null;
-  const denied = requirePortalAccess() && !permission;
+  const permissionGate = await routingPortalPermission(applicationId);
+  const permission = permissionGate.permission;
+  const denied = permissionGate.required && !permission;
   const board=denied && !hold && !paused && (!original || original.startsWith("application_route_") ||
     ["unsupported_platform","candidate_profile_not_registered","multiple_candidate_workers"].includes(original))
     ? await scopedBoardStop(applicationId) : null;
@@ -651,7 +661,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     throw new BrowserWorkerQueueError(400, "Manual selection is only available for an explicit staff preparation handoff");
   }
   checkTicket(applicationId);
-  if (requireLinkedInSubmission && jobApplicationRoutesEnabled()) {
+  if (requireLinkedInSubmission && jobApplicationRoutesEnabled() && !verifiedExternalRoutesOnly()) {
     throw new BrowserWorkerQueueError(409, "Canonical application routes only prepare an application; an AE must review and submit it");
   }
   if (requireLinkedInSubmission && !linkedInBrowserEnabled()) throw new BrowserWorkerQueueError(409, "LinkedIn browser submission is disabled");
@@ -661,8 +671,9 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   await refreshAutomationSnapshot();
   // Pause stops new routing; nothing is written so resuming picks the ticket up as before.
   if (await isAiApplyPaused()) return { status: "routing_blocked", requestId: null, reason: "automation_paused" };
-  const access = requirePortalAccess() ? await portalPermission(applicationId,"request") : null;
-  if (requirePortalAccess() && !access) {
+  const permissionGate = await routingPortalPermission(applicationId);
+  const access = permissionGate.permission;
+  if (permissionGate.required && !access) {
     const hold = portalAccessEnabled() ? await recordIdentityHold(applicationId,manualSelection) : null;
     const board = hold ? null : await scopedBoardStop(applicationId,manualSelection,true);
     const intake=hold || board ? null : await discoveryIntake(applicationId,manualSelection,true);

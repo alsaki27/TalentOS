@@ -14,6 +14,10 @@ vi.mock("@/server/services/automationControls", () => ({
   refreshAutomationSnapshot: async () => undefined, dbPilotCandidateIdsCached: () => null,
   dbPilotEnrollmentActiveCached: () => false,
 }));
+vi.mock("@/server/services/portalProfileResolver", async importOriginal => ({
+  ...await importOriginal<typeof import("@/server/services/portalProfileResolver")>(),
+  resolveApprovedPortalProfile: async () => ({status:"not_enrolled"}),
+}));
 let db: { query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
   exec(sql: string): Promise<unknown>; close(): Promise<void> };
 const sha = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -45,7 +49,7 @@ describe.skipIf(!localPostgres)("reviewed employer credentials on in-memory Post
         lab_controls jsonb, advertised_candidate_ids uuid[], ats_preparation_origins text[], browser_submission_origins text[]);
       CREATE TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY, application_id uuid, candidate_id uuid, job_id uuid,
         worker_id uuid, status text, queue_lane text, profile_version text, job_url text, browser_policy jsonb,
-        lease_token_hash text, lease_expires_at timestamptz);
+        lease_token_hash text, lease_expires_at timestamptz, portal_profile_id uuid);
       CREATE TABLE browser_handoff_tickets(request_id uuid, park_lease_token_hash text);`);
     // Use the real credential schema, deliberately leaving the legacy vault absent.
     await db.exec(readFileSync("sql/neon_fixes/171_ae_employer_credential_versions.sql", "utf8"));
@@ -61,6 +65,7 @@ describe.skipIf(!localPostgres)("reviewed employer credentials on in-memory Post
     vi.spyOn(reviewedLinkedInEmployers, "get").mockImplementation(url => url === jobUrl
       ? { digest, landingUrl: "https://jobs.bunge.com/job/1", accountRoute } : undefined);
     fake.queryOne.mockImplementation(async (sql: string, params: unknown[]) => {
+      if (sql.includes("to_regclass('portal_profiles')")) return {ready:true};
       if (sql.includes("FROM browser_worker_queue_jobs q")) {
         // The unrelated application/PDF joins are covered by the queue tests.
         const projection = sql.includes(reviewedAccountWorkerSql)
@@ -77,6 +82,8 @@ describe.skipIf(!localPostgres)("reviewed employer credentials on in-memory Post
     });
   }, 30000);
   beforeEach(async () => {
+    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","false");
+    vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","false");
     fake.paused = false;
     fake.changeEmailOnRead = false;
     await db.exec("TRUNCATE candidates,applications,browser_worker_queue_workers,browser_worker_queue_jobs,browser_handoff_tickets CASCADE");
@@ -85,7 +92,7 @@ describe.skipIf(!localPostgres)("reviewed employer credentials on in-memory Post
     await db.query(`INSERT INTO browser_worker_queue_workers VALUES
       ($1,$2,$3,NULL,'{}',ARRAY[$4::uuid],ARRAY[$5],ARRAY[]::text[])`, [worker, label, sha(bearer), candidate, origin]);
     await db.query(`INSERT INTO browser_worker_queue_jobs VALUES
-      ($1,$2,$3,$4,$5,'leased','ai_apply','v1',$6,$7,$8,now()+interval '5 minutes')`,
+      ($1,$2,$3,$4,$5,'leased','ai_apply','v1',$6,$7,$8,now()+interval '5 minutes',NULL)`,
     [requestId, app, candidate, job, worker, jobUrl, JSON.stringify({ kind: "ats_preparation", portal: "linkedin", origin, jobUrl }), sha(lease)]);
   });
   afterAll(async () => { vi.restoreAllMocks(); vi.unstubAllEnvs(); await db?.close(); });
@@ -101,6 +108,15 @@ describe.skipIf(!localPostgres)("reviewed employer credentials on in-memory Post
     }
     await db.query("UPDATE browser_worker_queue_jobs SET job_url=$1,browser_policy=NULL", ["https://other.example.org/job"]);
     await expect(get("https://other.example.org")).rejects.toMatchObject({ status: 403 });
+  });
+  it("keeps the reviewed tenant vault available with compatible route and playbook flags, but rejects a portal-managed lease", async () => {
+    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","verified-external");
+    vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","true");
+    expect(await get()).toEqual({credential:null,accountState:null});
+    expect(await save()).toEqual({saved:true,state:"pending",accountCreated:false});
+    expect(await get()).toMatchObject({credential:{portalOrigin,loginEmail,password,state:"pending"}});
+    await db.query("UPDATE browser_worker_queue_jobs SET portal_profile_id=$1 WHERE id=$2",[randomUUID(),requestId]);
+    await expect(get()).rejects.toMatchObject({status:403});
   });
   it("provides only the approved registration contact to an opted-in new account on this lease", async () => {
     const registration = new Request(request);

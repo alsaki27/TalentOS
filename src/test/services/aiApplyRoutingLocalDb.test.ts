@@ -1288,7 +1288,14 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }))));
   });
 
-  it.each([false,true])("routes a LinkedIn source through a verified Workday destination, guarded=%s", async guarded => {
+  it.each([
+    {guarded:false,rollout:"true"},
+    {guarded:true,rollout:"true"},
+    {guarded:false,rollout:"verified-external"},
+    {guarded:true,rollout:"verified-external"},
+    {guarded:false,rollout:"true",applyDestination:true},
+    {guarded:false,rollout:"verified-external",applyDestination:true},
+  ])("routes a LinkedIn source through a verified Workday destination, rollout=$rollout guarded=$guarded applyDestination=$applyDestination", async ({guarded,rollout,applyDestination}) => {
     const previousAccess = process.env.AI_APPLY_PORTAL_ACCESS_V1;
     vi.stubEnv("AI_APPLY_PORTAL_ACCESS_V1", guarded ? "true" : undefined);
     const client = db.client!;
@@ -1296,7 +1303,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     const previousObservations = process.env.JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED;
     const previousAtsEnabled = process.env.AI_APPLY_ATS_PREPARATION_ENABLED;
     const previousAtsSites = process.env.AI_APPLY_ATS_PREPARATION_SITES;
-    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", "true");
+    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", rollout);
     vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED", "true");
     vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
     const destinationOrigin = "https://acme.wd5.myworkdayjobs.com";
@@ -1336,6 +1343,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       expect(postingKey).toBe("linkedin:12345");
       await client.query("UPDATE jobs SET source_url=$2,listing_platform_id='linkedin',application_platform_id='workday' WHERE id=$1",
         [fixture.posting, postingUrl]);
+      if (applyDestination) await client.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [fixture.posting,destinationUrl]);
       const route = await client.query<{ id: string }>(`INSERT INTO job_application_routes(job_id,posting_key,source_url,route_kind,
         destination_url,destination_platform_id,destination_status,observation_method,evidence_source,observed_at,route_version)
         VALUES($1,$2,$3,'external',$4,'workday','verified','verified_final_main_frame_url','background_verifier',now(),7)
@@ -1423,10 +1431,12 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         expect(effect).not.toHaveBeenCalled();
       }
       await client.query(`UPDATE job_application_routes SET route_version=route_version+1,destination_status='stale' WHERE id=$1`, [route.rows[0].id]);
+      const staleRouteRead = vi.fn(async () => "must not read facts");
       await expect(withQueueLease(new Request("http://127.0.0.1/facts", { headers: {
         Authorization: `Bearer ${fixture.workerKey}`, "x-browser-worker-lease": claim!.leaseToken,
-      } }), routed.requestId, async () => "must not read facts"))
+      } }), routed.requestId, staleRouteRead, "facts"))
         .rejects.toMatchObject({ status: 409 });
+      expect(staleRouteRead).not.toHaveBeenCalled();
       expect((await client.query("SELECT job_url,application_route_id,application_route_version,application_route_destination_url,application_route_posting_key FROM browser_worker_queue_jobs WHERE id=$1",
         [routed.requestId])).rows[0]).toMatchObject({ job_url: destinationUrl, application_route_id: route.rows[0].id,
           application_route_version: "7", application_route_destination_url: destinationUrl, application_route_posting_key: postingKey });
@@ -1752,8 +1762,10 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }
   });
 
-  it("routes a pinned ATS ticket only to a preparation-capable PC and retains final review without a submission attempt", async () => {
+  it.each(["false","verified-external"])("routes a pinned ATS ticket without a route row and retains final review, rollout=%s", async rollout => {
     const origin = "https://job-boards.greenhouse.io";
+    const previousRoutes = process.env.JOB_APPLICATION_ROUTES_ENABLED;
+    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED",rollout);
     vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
     vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal:"greenhouse", origin }]));
     try {
@@ -1762,6 +1774,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       const claim = await pollResetPool(f.workerKey, f.owner, origin, "ats-profile", true);
       expect(claim).toMatchObject({requestId:f.run,jobUrl:origin+"/acme/jobs/42",
         browserPolicy:{kind:"ats_preparation",origin,portal:"greenhouse",jobUrl:origin+"/acme/jobs/42"}});
+      expect((await db.client!.query("SELECT application_route_id FROM browser_worker_queue_jobs WHERE id=$1",[f.run])).rows[0])
+        .toEqual({application_route_id:null});
       const recorded = await recordBrowserQueueResult(new Request("http://127.0.0.1/result", {headers:{
         Authorization:"Bearer "+f.workerKey,"x-browser-worker-lease":claim!.leaseToken,
       }}), f.run, {status:"prepared",reason:"final_review_ready"});
@@ -1773,6 +1787,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally {
       vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED",undefined);
       vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",undefined);
+      vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED",previousRoutes);
     }
   });
 
@@ -4873,15 +4888,45 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     }
   });
 
-  it("requires an independent generic write playbook and stops a live lease on drift",async()=>{
+  it("keeps native preparation grantless while the reviewed generic lane is enabled",async()=>{
+    const keys=["AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","AI_APPLY_GENERIC_FORMS_V1","AI_APPLY_REVIEWED_GENERIC_FORMS_V1"];
+    const previous=keys.map(k=>process.env[k]);
+    try {
+      await withGuardedRoutes(async({add,destination})=>{
+        keys.forEach(k=>vi.stubEnv(k,"true"));
+        vi.stubEnv("AI_APPLY_PORTAL_ACCESS_V1","false");
+        const item=await add("https://www.linkedin.com/jobs/view/929346/");
+        await db.client!.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[item.ticket]);
+        const token="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
+        await db.client!.query("UPDATE browser_worker_queue_workers SET credential_hash=$2 WHERE id=$1",
+          [item.pc,createHash("sha256").update(token).digest("hex")]);
+        expect(await routeAiApplyTicket(item.ticket,actor,randomUUID(),item.pc)).toMatchObject({status:"queued"});
+        const headers={Authorization:"Bearer "+token};
+        const lease=await claimBrowserQueueJob(new Request("http://127.0.0.1/claims",{headers}),{
+          profiles:[{candidateId:item.owner,profileRef:item.owner,profileVersion:"native-mixed"}],
+          atsPreparationOnly:true,atsPreparationOrigins:[new URL(destination).origin],applicationRouteSupport:1,
+          portalPlaybookSupport:1,reviewedGenericPreparationSupport:1});
+        expect(lease?.browserPolicy).toMatchObject({portal:"workday"});
+        expect(lease).not.toHaveProperty("portalAccess");
+        const read=vi.fn(async()=>true);
+        expect(await withQueueLease(new Request("http://127.0.0.1/facts",{headers:{...headers,
+          "x-browser-worker-lease":lease!.leaseToken}}),lease!.requestId,read,"facts")).toBe(true);
+        expect(read).toHaveBeenCalledTimes(1);
+      });
+    } finally {keys.forEach((k,i)=>vi.stubEnv(k,previous[i]));}
+  });
+
+  it.each(["strict","mixed"])("requires an independent generic write playbook and stops a live lease on drift (%s)",async(mode)=>{
     const client=db.client!;
-    const keys=["AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","AI_APPLY_GENERIC_FORMS_V1"];
+    const keys=["AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","AI_APPLY_GENERIC_FORMS_V1","AI_APPLY_REVIEWED_GENERIC_FORMS_V1"];
     const previous=keys.map(k=>process.env[k]);
     try {
       await withGuardedRoutes(async({add})=>{
         vi.stubEnv(keys[0],"true");
         vi.stubEnv(keys[1],undefined);
-        const origin="https://forms.example.org", destination=origin+"/acme/jobs/REQ-41";
+        vi.stubEnv(keys[2],mode==="mixed"?"true":undefined);
+        if(mode==="mixed")vi.stubEnv("AI_APPLY_PORTAL_ACCESS_V1","false");
+        const origin=`https://${mode}-forms.example.org`, destination=origin+"/acme/jobs/REQ-41";
         const item=await add("https://www.linkedin.com/jobs/view/929345/",undefined,destination,"REQ-41");
         const token="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
         vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",JSON.stringify([{portal:"generic",origin}]));
@@ -4894,11 +4939,11 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         const steps=["f".repeat(64),"a".repeat(64)];
         await client.query("INSERT INTO profiles(user_id,role,is_active) VALUES($1,'admin',true)",[author]);
         await client.query(`INSERT INTO portal_profiles(id,profile_key,origin,route_prefix,status)
-          VALUES($1,'generic_acme',$2,'/acme','pending')`,[profile,origin]);
+          VALUES($1,$3,$2,'/acme','pending')`,[profile,origin,'generic_acme_'+mode]);
         await client.query(`INSERT INTO portal_step_fingerprint_captures(id,capture_key,source,origin,route_prefix,
           worker_version,step_form_fingerprints,status,submitted_by,reviewed_by,reviewed_at)
-          VALUES($1,'generic-test','synthetic_sandbox',$2,'/acme','test',$3,'approved',$4,$5,now())`,
-          [capture,origin,steps,author,actor]);
+          VALUES($1,'generic-test-'||$6,'synthetic_sandbox',$2,'/acme','test',$3,'approved',$4,$5,now())`,
+          [capture,origin,steps,author,actor,mode]);
         await client.query(`INSERT INTO portal_playbook_versions(id,profile_id,version,status,behaviors,step_form_fingerprints,
           capture_id,change_summary,created_by,approved_by,approved_at)
           VALUES($1,$2,1,'approved',ARRAY['generic_form_inspect_v1'],$3,$4,'test',$5,$6,now())`,
@@ -4924,15 +4969,26 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         expect(await granted()).toBeNull();
         await client.query("UPDATE portal_profiles SET route_prefix='/acme' WHERE id=$1",[profile]);
         expect(await granted()).toMatchObject({context:{generic:{employerName:"Acme",playbookId:book,steps}}});
+        const auth={Authorization:"Bearer "+token};
+        const presence={profiles:[{candidateId:item.owner,profileRef:item.owner,profileVersion:"generic-test"}],
+          atsPreparationOnly:true,atsPreparationOrigins:[origin],applicationRouteSupport:1,portalPlaybookSupport:1,
+          timeZone:"UTC",acceptingClaims:true,nextOpenAt:null};
+        if(mode==="mixed") {
+          // A matching origin and playbook alone cannot route to an older worker.
+          const {explainPreparation}=await import("@/server/services/aiApplyRoutingService");
+          expect(await explainPreparation(item.ticket)).toMatchObject({reason:"application_route_worker_unavailable"});
+          await updateBrowserWorkerAvailability(new Request("http://127.0.0.1/availability",{headers:auth}),
+            {...presence,reviewedGenericPreparationSupport:1});
+        }
         const queued=await request();
         expect(queued).toMatchObject({status:"queued"});
-        const auth={Authorization:"Bearer "+token};
         const claim=(extra={})=>claimBrowserQueueJob(new Request("http://127.0.0.1/claims",{headers:auth}),{
           profiles:[{candidateId:item.owner,profileRef:item.owner,profileVersion:"generic-test"}],
           atsPreparationOnly:true,atsPreparationOrigins:[origin],applicationRouteSupport:1,
           portalAccessSupport:1,portalPlaybookSupport:1,...extra});
         expect(await claim()).toBeNull();
-        const lease=await claim({genericPreparationSupport:1});
+        const laneSupport=mode==="mixed"?{portalAccessSupport:undefined,reviewedGenericPreparationSupport:1}:{genericPreparationSupport:1};
+        const lease=await claim(laneSupport);
         expect(lease).toMatchObject({playbookRequired:true,portalProfile:{playbookId:book,stepFormFingerprints:steps},
           portalAccess:{generic:{jobId:item.job,routeId:item.route,employerName:"Acme",steps}}});
         if(process.env.AI_APPLY_WORKER_TEST_ROOT){
@@ -4945,7 +5001,10 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
             const req=new NextRequest(String(input),init as ConstructorParameters<typeof NextRequest>[1]);
             seen.push(req.nextUrl.pathname);
             if(req.nextUrl.pathname==="/api/browser-worker/v3/claims"){
-              expect(await req.json()).toMatchObject({genericPreparationSupport:1,portalPlaybookSupport:1,portalAccessSupport:1});
+              const offered=await req.json();
+              expect(offered).toMatchObject(mode==="mixed"?{reviewedGenericPreparationSupport:1,portalPlaybookSupport:1}:
+                {genericPreparationSupport:1,portalPlaybookSupport:1,portalAccessSupport:1});
+              if(mode==="mixed")expect(offered).not.toHaveProperty("portalAccessSupport");
               return Response.json(lease);
             }
             if(req.nextUrl.pathname!=="/api/browser-worker/v3/jobs/"+lease!.requestId+"/portal-access")
@@ -4956,7 +5015,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
           const worker=createDedicatedBrowserWorker("linkedin",{
             TALENTOS_DEDICATED_BASE_URL:"https://talent.skarion.com",TALENTOS_DEDICATED_WORKER_KEY:token,
             TALENTOS_ATS_PREPARATION_ORIGINS:JSON.stringify([origin]),TALENTOS_ATS_PREPARATION_ONLY:"true",
-            TALENTOS_APPLICATION_ROUTES_ENABLED:"true",TALENTOS_PORTAL_ACCESS_V1:"true",
+            TALENTOS_APPLICATION_ROUTES_ENABLED:"true",TALENTOS_PORTAL_ACCESS_V1:mode==="mixed"?"false":"true",
+            TALENTOS_REVIEWED_GENERIC_FORMS_V1:mode==="mixed"?"true":undefined,
             TALENTOS_PORTAL_PLAYBOOKS_ENABLED:"true",TALENTOS_GENERIC_FORMS_V1:"true",
           },{fetch:bridge});
           const actual=await worker.claim([{candidateId:item.owner,profileRef:item.owner,profileVersion:"generic-test"}]);
@@ -4968,6 +5028,15 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         const incoming=new Request("http://127.0.0.1/",{headers:{...auth,"x-browser-worker-lease":lease!.leaseToken}});
         const read=vi.fn(async()=>true);
         expect(await withQueueLease(incoming,lease!.requestId,read,"facts")).toBe(true);
+        if(mode==="mixed") {
+          await updateBrowserWorkerAvailability(new Request("http://127.0.0.1/availability",{headers:auth}),presence);
+          await expect(withQueueLease(incoming,lease!.requestId,read,"facts")).rejects.toThrow(/capability/);
+          await updateBrowserWorkerAvailability(new Request("http://127.0.0.1/availability",{headers:auth}),
+            {...presence,reviewedGenericPreparationSupport:1});
+          vi.stubEnv(keys[2],"false");
+          await expect(withQueueLease(incoming,lease!.requestId,read,"facts")).rejects.toThrow(/capability/);
+          vi.stubEnv(keys[2],"true");
+        }
         await client.query("UPDATE portal_step_fingerprint_captures SET status='rejected' WHERE id=$1",[capture]);
         await expect(withQueueLease(incoming,lease!.requestId,read,"resume")).rejects.toThrow(/permission/);
         await client.query("UPDATE portal_step_fingerprint_captures SET status='approved' WHERE id=$1",[capture]);

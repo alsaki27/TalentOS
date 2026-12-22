@@ -1,8 +1,21 @@
-import { CANONICAL_BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
+import { BROWSER_QUEUE_JOB_URL_SQL, CANONICAL_BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
 
 /** Read-only projection shared by queue/job APIs. Never infer a destination from the host. */
 export function jobApplicationRoutesEnabled(): boolean {
-  return process.env.JOB_APPLICATION_ROUTES_ENABLED === "true";
+  return process.env.JOB_APPLICATION_ROUTES_ENABLED === "true" || verifiedExternalRoutesOnly();
+}
+
+export function verifiedExternalRoutesOnly(): boolean {
+  return process.env.JOB_APPLICATION_ROUTES_ENABLED === "verified-external";
+}
+
+export function jobApplicationRouteJoinSql(): string {
+  if (!jobApplicationRoutesEnabled()) return "";
+  return `LEFT JOIN LATERAL (SELECT r.* FROM job_application_routes r
+    WHERE r.job_id=j.id AND r.posting_key=job_application_posting_key(
+      COALESCE(NULLIF(BTRIM(j.source_url),''),NULLIF(BTRIM(j.apply_url),'')))
+      ${verifiedExternalRoutesOnly() ? "AND r.route_kind='external' AND r.destination_status='verified'" : ""}
+    LIMIT 1) application_route ON true`;
 }
 
 function safeAlias(alias: string): string {
@@ -39,10 +52,13 @@ export function applicationRouteUrlSql(jobAlias = "j", routeAlias = "ar"): strin
   const job = safeAlias(jobAlias), route = safeAlias(routeAlias);
   if (job !== "j") throw new Error("applicationRouteUrlSql currently binds the canonical posting SQL to alias j");
   const source = `COALESCE(NULLIF(BTRIM(${job}.source_url),''),NULLIF(BTRIM(${job}.apply_url),''))`;
-  return `(CASE ${route}.route_kind
+  const effective = `(CASE ${route}.route_kind
     WHEN 'board_native' THEN ${CANONICAL_BROWSER_QUEUE_JOB_URL_SQL}
     WHEN 'direct_site' THEN ${route}.destination_url
     WHEN 'external' THEN ${route}.destination_url END)`;
+  return verifiedExternalRoutesOnly()
+    ? `(CASE WHEN ${route}.id IS NULL THEN COALESCE(${BROWSER_QUEUE_JOB_URL_SQL},
+      COALESCE(NULLIF(BTRIM(${job}.apply_url),''),BTRIM(${job}.source_url))) ELSE ${effective} END)` : effective;
 }
 
 /** SQL predicate shared by claim and every leased protected read. */
@@ -57,6 +73,7 @@ export function applicationRoutePinCurrentSql(queueAlias = "q", jobAlias = "j"):
       AND ar.posting_key=${q}.application_route_posting_key
       AND ar.posting_key=job_application_posting_key(${source})
       AND ar.destination_status='verified' AND ar.route_kind IN ('board_native','direct_site','external')
+      ${verifiedExternalRoutesOnly() ? "AND ar.route_kind='external'" : ""}
       AND ${q}.application_route_destination_url=${q}.job_url
       AND ${q}.job_url=${effective})`;
 }

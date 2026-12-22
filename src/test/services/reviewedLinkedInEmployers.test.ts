@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimBrowserQueueJob, validateBrowserQueueResult } from "@/server/services/browserWorkerQueueService";
+import { queryOne } from "@/server/db/neon";
 import { accountVaultKey, reservedAccountHost, reviewedLabWorkerSql, reviewedLinkedInEmployers } from "@/server/services/reviewedLinkedInEmployers";
 
 const fake = vi.hoisted(() => ({ transaction: vi.fn(), paused: false }));
@@ -16,6 +17,10 @@ vi.mock("@/server/services/automationControls", () => ({
 }));
 vi.mock("@/server/services/aiApplyAgents/aiApplyAgentSettings", () => ({
   getAiApplyNavigatorClaimContract: async () => ({}),
+}));
+vi.mock("@/server/services/portalProfileResolver", async importOriginal => ({
+  ...await importOriginal<typeof import("@/server/services/portalProfileResolver")>(),
+  resolveApprovedPortalProfile: async () => ({status:"not_enrolled"}),
 }));
 
 const origin = "https://www.linkedin.com";
@@ -120,6 +125,15 @@ describe("reviewed LinkedIn employer handoff", () => {
     expect(await claim()).not.toHaveProperty("employerHandoff");
     await expect(claim({}, { employerHandoff: { landingUrl } })).rejects.toMatchObject({ status: 400 });
     fake.transaction.mockReset();
+  });
+  it("preserves the exact legacy handoff when compatible routes and unrelated portal playbooks are enabled", async () => {
+    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","verified-external");
+    vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","true");
+    vi.mocked(queryOne).mockResolvedValue({ready:true});
+    grant();
+    expect(await claim()).toMatchObject({employerHandoff:{version:1,postingUrl,landingUrl,allowDraft:true}});
+    expect(fake.transaction.mock.calls.at(-1)?.[0][1]).toContain(reviewedLabWorkerSql);
+    expect(await claim({application_route_id:randomUUID()})).not.toHaveProperty("employerHandoff");
   });
   it("fails closed for pause, mixed requests, routes, alternate policy and mistyped or absent flags", async () => {
     grant();

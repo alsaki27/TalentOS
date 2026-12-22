@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { queryOne } from "@/server/db/neon";
+import { jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
+export { jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
 import {
   ensureJobApplicationRouteCase as ensureRouteCase,
   readJobApplicationRoute,
@@ -39,10 +41,6 @@ const routeCaseReasons = new Set([
   "application_route_unresolved", "application_route_platform_not_qualified", "application_route_worker_unavailable",
   "new_platform_onboarding", "legacy_external_without_destination", "idempotency_payload_conflict",
 ]);
-
-export function jobApplicationRoutesEnabled() {
-  return process.env.JOB_APPLICATION_ROUTES_ENABLED === "true";
-}
 
 export function jobApplicationRouteObservationsEnabled() {
   return process.env.JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED === "true";

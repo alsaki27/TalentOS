@@ -1,4 +1,4 @@
-import { caseReleaseEnabled, requirePortalAccess, portalPermission, permissionClaimSql } from "./portalPermission";
+import { caseReleaseEnabled, requirePortalAccess, portalPermission, permissionClaimSql, reviewedGenericPreparationEnabled } from "./portalPermission";
 import type { PortalOperation } from "./portalAccessPolicy";
 import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { materializeWorkerCredentialVersion } from "./browserWorkerCredentialVersions";
@@ -10,7 +10,7 @@ import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowSta
 import { BROWSER_QUEUE_JOB_URL_SQL, MANUAL_QUEUE_JOB_URL_SQL as JOB_URL } from "@/lib/browserWorkerQueuePosting";
 import { parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
-import { applicationRoutePinCurrentSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
+import { applicationRoutePinCurrentSql, jobApplicationRoutesEnabled, verifiedExternalRoutesOnly } from "@/server/services/jobApplicationRouteProjection";
 import { aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { aiApplyManualTakeoverSql, answerResumeJoinSql } from "../repositories/aiApplyQueueProjection";
@@ -157,7 +157,7 @@ type ClaimWithResumeNaming = JobClaim & { candidate_name?: string | null; job_ti
 function reviewedEmployerHandoff(job: ClaimWithResumeNaming) {
   const policy = job.browser_policy;
   if (job.reviewed_employer_worker !== true || job.queue_lane !== "ai_apply" || job.status !== "leased" ||
-      job.resumed_from_park || job.result != null || job.applicationRoute != null ||
+      job.resumed_from_park || job.result != null || job.applicationRoute != null || job.portal_access_id != null ||
       job.application_route_id != null || job.application_route_version != null ||
       job.application_route_destination_url != null || job.application_route_posting_key != null ||
       job.portal_profile_id != null || job.portal_profile_key != null || job.portal_playbook_required ||
@@ -232,6 +232,9 @@ const READY = `COALESCE(a.application_stage, a.ae_stage) = 'ready_for_applicatio
 const manualReady = `${READY} AND ${JOB_URL} IS NOT NULL`;
 export const BOUND_JOINS = `JOIN applications a ON a.id = q.application_id ${SOURCE_JOINS}`;
 export function browserQueueBoundSql() {
+  // A route-pinned request must keep its route proof even when the legacy
+  // apply_url happens to equal the destination. Never let that URL equality
+  // turn a revoked route into an unpinned legacy request.
   const routeBound = jobApplicationRoutesEnabled() ? `OR ${applicationRoutePinCurrentSql("q","j")}` : "";
   const answerPin = "(to_jsonb(q)->>'ai_answer_evidence')";
   const answerBound = scopedQuestionsEnabled()
@@ -240,7 +243,8 @@ export function browserQueueBoundSql() {
   return `${READY}
   AND (${answerBound})
   AND a.candidate_id = q.candidate_id AND a.job_id = q.job_id
-  AND (${pinnedJobUrlSql()} = q.job_url ${routeBound}) AND (${DIALOG_HEADING}) = q.expected_dialog_heading
+  AND (((to_jsonb(q)->>'application_route_id') IS NULL AND ${pinnedJobUrlSql()} = q.job_url) ${routeBound})
+  AND (${DIALOG_HEADING}) = q.expected_dialog_heading
   AND ((to_jsonb(q)->>'queue_lane' = 'ai_apply' AND ${aiJobVersionSql("q.job_url")} = q.job_version)
     OR ${JOB_VERSION} = q.job_version)
   AND ${RESUME_VERSION} = q.resume_revision
@@ -428,7 +432,7 @@ export function leaseHash(request: Request) {
 }
 
 function registeredProfiles(input: unknown) {
-  const { profiles } = queueObject(input, ["visualRecoverySupport", "visualRecoveryMode", "portalAccessSupport", "genericPreparationSupport", "profiles", "maxConcurrentJobs", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
+  const { profiles } = queueObject(input, ["visualRecoverySupport", "visualRecoveryMode", "portalAccessSupport", "genericPreparationSupport", "reviewedGenericPreparationSupport", "profiles", "maxConcurrentJobs", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
   if (!Array.isArray(profiles) || profiles.length === 0 || profiles.length > 100) {
     throw new BrowserWorkerQueueError(400, "Supply between 1 and 100 registered candidate profiles");
   }
@@ -519,7 +523,7 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
   await refreshAutomationSnapshot();
   const maxConcurrentJobs = requestedWorkerConcurrency(input);
   const { profiles, timeZone, acceptingClaims, nextOpenAt } = queueObject(input,
-    ["profiles", "maxConcurrentJobs", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
+    ["profiles", "maxConcurrentJobs", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport", "reviewedGenericPreparationSupport"]);
   portalPlaybookSupport(input);
   const bindings = registeredProfiles({ profiles });
   const candidateIds = bindings.map(profile => profile.candidateId).sort();
@@ -528,6 +532,7 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
   const atsOnly = isAtsPreparationOnly(input);
   const supportsPortalPlaybooks = portalPlaybookSupport(input);
   const supportsApplicationRoutes = jobApplicationRoutesEnabled() && applicationRouteSupport(input);
+  const mixedGenericSupport = reviewedGenericSupport(input,atsOnly,supportsPortalPlaybooks,supportsApplicationRoutes);
   const browserEnabled = configuredEmployerPolicies().length > 0 || linkedInBrowserEnabled();
   const atsEnabled = configuredAtsPreparationPolicies().length > 0;
   if (typeof timeZone !== "string" || !timeZone.length || timeZone.length > 100 || typeof acceptingClaims !== "boolean") {
@@ -550,6 +555,9 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
     (updateValues.push(supportsPortalPlaybooks), `,portal_playbook_support=$${updateValues.length}::boolean`) : "";
   const routeSupportClause = jobApplicationRoutesEnabled()
     ? (updateValues.push(supportsApplicationRoutes), `,application_route_support=$${updateValues.length}::boolean`) : "";
+  const mixedSupportClause = reviewedGenericPreparationEnabled()
+    ? (updateValues.push(mixedGenericSupport ? 1 : 0), `,lab_controls=jsonb_set(COALESCE(lab_controls,'{}'::jsonb),
+        '{reviewedGenericPreparationSupport}',to_jsonb($${updateValues.length}::integer))`) : "";
   const connection = sql();
   // An explicitly busy answer-only heartbeat has no pickup, discovery or
   // answer-recovery path. Do not let it reschedule the ordinary batch.
@@ -578,7 +586,7 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
       advertised_candidate_ids=$2::uuid[], schedule_time_zone=$3, next_claim_at=$4::timestamptz,
       max_ai_apply_concurrent_jobs=COALESCE($5::integer,max_ai_apply_concurrent_jobs)
       ${browserOriginsClause}${atsOriginsClause}
-      ${portalSupportClause}${routeSupportClause} WHERE credential_hash=$1 AND revoked_at IS NULL RETURNING id`, updateValues),
+      ${portalSupportClause}${routeSupportClause}${mixedSupportClause} WHERE credential_hash=$1 AND revoked_at IS NULL RETURNING id`, updateValues),
     // New enqueues lock this same worker. A second statement sees any enqueue
     // committed before the worker lock was acquired, including on concurrent handoff.
     busyHeartbeat ? (hold ?? connection.query("SELECT 1")) : connection.query(`UPDATE browser_worker_queue_jobs q SET pickup_after=COALESCE($3::timestamptz,now())
@@ -667,6 +675,13 @@ export function preparationScope(request: Request, input: unknown): string[] | n
   return ids;
 }
 
+function reviewedGenericSupport(input:unknown,atsOnly:boolean,playbooks:boolean,routes:boolean) {
+  const value=(input as {reviewedGenericPreparationSupport?:unknown} | null)?.reviewedGenericPreparationSupport;
+  if (value!==undefined && (value!==1 || !atsOnly || !playbooks || !routes))
+    throw new BrowserWorkerQueueError(400,"Reviewed generic preparation requires canonical preparation-only playbooks");
+  return value===1;
+}
+
 function portalPlaybookSupport(input: unknown): boolean {
   const value = (input as { portalPlaybookSupport?: unknown } | null)?.portalPlaybookSupport;
   if (value !== undefined && value !== 1) throw new BrowserWorkerQueueError(400, "Unsupported portal playbook protocol");
@@ -722,6 +737,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   const atsOnly = isAtsPreparationOnly(input);
   const supportsPortalPlaybooks = portalPlaybookSupport(input);
   const supportsApplicationRoutes = jobApplicationRoutesEnabled() && applicationRouteSupport(input);
+  const mixedGenericSupport = reviewedGenericSupport(input,atsOnly,supportsPortalPlaybooks,supportsApplicationRoutes);
   const access = (input as { portalAccessSupport?:unknown }).portalAccessSupport;
   if (access !== undefined && (access !== 1 || !atsOnly || !supportsApplicationRoutes)) {
     throw new BrowserWorkerQueueError(400,"Portal access requires canonical preparation-only support");
@@ -733,7 +749,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
     supportsApplicationRoutes && maxConcurrentJobs===1 && !aiPaused;
   const caseGate = `((q.idempotency_key LIKE 'ai:visual-case-v1:%') IS NOT TRUE${releasePickup ? ` OR
     (e.id IS NOT NULL AND q.profile_version=p."profileVersion" AND q.portal_playbook_required AND ${caseReleaseProof})` : ""})`;
-  const accessGate = permissionClaimSql(access === 1,generic===1);
+  const accessGate = permissionClaimSql(access === 1,generic===1,mixedGenericSupport);
   const sites = configuredBrowserRoutePolicies();
   const browserEnabled = sites.length > 0 || linkedInBrowserEnabled();
   const submitEnabled = configuredEmployerPolicies().length > 0 || linkedInBrowserEnabled();
@@ -746,7 +762,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   const aiQueue = isAiApplyQueueEnabled();
   const handoffEnabled = process.env.AI_APPLY_LINKEDIN_EMPLOYER_HANDOFF === "lab1-reviewed-v1" &&
     aiQueue && !aiPaused && atsOnly && !origins.length && atsOrigins.includes(LINKEDIN_ORIGIN) &&
-    !jobApplicationRoutesEnabled() && !portalPlaybooksEnabled();
+    (!jobApplicationRoutesEnabled() || verifiedExternalRoutesOnly());
   const employerWorker = handoffEnabled ? `, 'reviewed_employer_worker', ${reviewedLabWorkerSql}` : "";
   const routeSupportParam = jobApplicationRoutesEnabled() ? `$${10 + (browserEnabled ? 3 : 0)}` : "";
   const ticketFilter = scope ? `AND q.application_id=ANY($${10 + (browserEnabled ? 3 : 0) + (routeSupportParam ? 1 : 0)}::uuid[])` : "";
@@ -927,7 +943,8 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   if (!job) return null;
   onPhase?.("lease_response");
   const permission = job.portal_access_id ? await portalPermission(job.application_id,"claim",job) : null;
-  if ((job.portal_access_id || access === 1) && (!permission || access !== 1)) {
+  if ((job.portal_access_id || access === 1) && (!permission ||
+      (access !== 1 && !(mixedGenericSupport && reviewedGenericPreparationEnabled() && permission.context.generic)))) {
     throw new BrowserWorkerQueueError(409,"Portal permission changed before pickup");
   }
   let portalProfile: { profileId:string; profileKey:string; playbookId:string; playbookVersion:number; origin:string;
@@ -947,7 +964,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
         else if (job.browser_policy.portal === "public"
           ? !!permission || !permitsPublicPlaybook(resolution.profile,job.job_url,false)
           : !permitsPortalPreparation(job.browser_policy.portal,resolution.profile.behaviors,
-              generic===1 && permission?.context.generic?.playbookId===resolution.profile.playbookId)) {
+              (generic===1 || mixedGenericSupport && reviewedGenericPreparationEnabled()) && permission?.context.generic?.playbookId===resolution.profile.playbookId)) {
           holdReason = "portal_playbook_behavior_unsupported";
         }
         else if (resolution.profile.behaviors.includes(EMBEDDED_GREENHOUSE_BEHAVIOR) && job.browser_policy.portal !== "public")
@@ -1086,6 +1103,11 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
   if (preparationPortal === "public" && required && !embeddedMaterialRead) {
     throw new BrowserWorkerQueueError(409,"Public discovery does not grant candidate access");
   }
+  if (job.portal_access_id && preparationPortal==="generic" && !requirePortalAccess() &&
+      (!reviewedGenericPreparationEnabled() || !await queryOne<{id:string}>(`SELECT id FROM browser_worker_queue_workers
+        WHERE id=$1 AND revoked_at IS NULL AND lab_controls->>'reviewedGenericPreparationSupport'='1'`,[job.worker_id]))) {
+    throw new BrowserWorkerQueueError(409,"Reviewed generic worker capability unavailable");
+  }
   if (job.portal_access_id && (!required || !await portalPermission(job.application_id,required,job))) {
     throw new BrowserWorkerQueueError(409,"Portal permission unavailable for this operation");
   }
@@ -1169,7 +1191,7 @@ async function withCredentialLease<T>(request: Request, value: unknown, origin: 
     }
     if (!validAccountRoute(reviewed.landingUrl, route) || (origin !== undefined && route.origin !== origin) ||
         process.env.AI_APPLY_LINKEDIN_EMPLOYER_HANDOFF !== "lab1-reviewed-v1" ||
-        !isAiApplyQueueEnabled() || jobApplicationRoutesEnabled() || portalPlaybooksEnabled() ||
+        !isAiApplyQueueEnabled() || (jobApplicationRoutesEnabled() && !verifiedExternalRoutesOnly()) ||
         !reviewedEmployerHandoff(job)?.allowDraft || await isAiApplyPaused()) {
       throw new BrowserWorkerQueueError(403, "Employer account is not approved for this lease");
     }
