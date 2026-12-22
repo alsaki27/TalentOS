@@ -33,7 +33,8 @@ suite("managed portal profiles and cases (loopback PostgreSQL)",()=>{
         CREATE TABLE browser_worker_queue_jobs(id uuid PRIMARY KEY,application_id uuid NOT NULL REFERENCES applications(id),job_url text NOT NULL,
           worker_id uuid REFERENCES browser_worker_queue_workers(id),queue_lane text NOT NULL DEFAULT 'ai_apply',status text NOT NULL DEFAULT 'queued',
           attempt integer NOT NULL DEFAULT 0,profile_version text,lease_token_hash text,lease_expires_at timestamptz,result jsonb,result_hash text,
-          completed_at timestamptz,started_at timestamptz,pickup_after timestamptz,parked_resume_pending boolean NOT NULL DEFAULT false);
+          completed_at timestamptz,started_at timestamptz,pickup_after timestamptz,parked_resume_pending boolean NOT NULL DEFAULT false,
+          created_at timestamptz NOT NULL DEFAULT now());
         CREATE FUNCTION protect_browser_worker_queue_job() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN IF (to_jsonb(NEW)-ARRAY['status','attempt','profile_version','lease_token_hash','lease_expires_at','result','result_hash','completed_at','started_at','pickup_after','parked_resume_pending'])
           IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['status','attempt','profile_version','lease_token_hash','lease_expires_at','result','result_hash','completed_at','started_at','pickup_after','parked_resume_pending'])
@@ -265,6 +266,60 @@ suite("managed portal profiles and cases (loopback PostgreSQL)",()=>{
       expect((await approve()).status).toBe(200);
       expect(await resolver({jobUrl:origin+"/acme/jobs/123"})).toMatchObject({status:"approved",profile:{behaviors:actions}});
     }finally{for(const [k,v] of saved)vi.stubEnv(k,v);}
+  });
+  it.skipIf(!enabled||!loopback)("prepares a pending attended capture from the authenticated embedded observation without changing its fingerprint",async()=>{
+    const origin="https://careers.formlabs.com",prefix="/job/8456705/apply",saved=origin+prefix+"/?gh_jid=8456705";
+    const application=randomUUID(),queue=randomUUID(),worker=randomUUID(),profile=randomUUID();
+    const rawCredential="tbwq_"+"c".repeat(64),rawLease="tblq_"+"d".repeat(64);
+    const digest=(value:string)=>createHash("sha256").update(value).digest("hex");
+    await basePool!.query(`INSERT INTO ${schema}.applications(id) VALUES($1)`,[application]);
+    await basePool!.query(`INSERT INTO ${schema}.browser_worker_queue_workers(id,label,credential_hash) VALUES($1,'attended embedded fixture',$2)`,[worker,digest(rawCredential)]);
+    await basePool!.query(`INSERT INTO ${schema}.browser_worker_queue_jobs(id,application_id,job_url,worker_id,status,attempt,profile_version,lease_token_hash,lease_expires_at)
+      VALUES($1,$2,$3,$4,'leased',1,'fixture-v1',$5,now()+interval '5 minutes')`,[queue,application,saved,worker,digest(rawLease)]);
+    const request=new Request("http://localhost/api/browser-worker/v3/portal-profiles/cases",{headers:{Authorization:"Bearer "+rawCredential,"X-Browser-Worker-Lease":rawLease}});
+    const {recordPortalDiscoveryCase}=await import("@/server/services/portalCoverageService");
+    const fingerprint="e".repeat(64);
+    const evidence={adapterId:"greenhouse_embedded_apply_v1",reasonCode:"portal_novel_route",workerVersion:"1.0.0"};
+    const observed=await recordPortalDiscoveryCase(request,{queueJobId:queue,origin,routePrefix:prefix,applicationId:application,
+      type:"novel_route",observedRouteFingerprint:"f".repeat(64),observedFormFingerprint:fingerprint,evidence});
+    expect((await basePool!.query(`SELECT evidence FROM ${schema}.portal_discovery_cases WHERE id=$1`,[observed.caseId])).rows[0].evidence).toEqual(evidence);
+    const api=await import("@/app/api/admin/portal-coverage/cases/[id]/capture/route");
+    const post=(body:unknown)=>api.POST(new Request("http://localhost/api/admin/portal-coverage/cases/"+observed.caseId+"/capture",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),{params:{id:observed.caseId}});
+    expect((await post({reviewed:false})).status).toBe(400);
+    expect((await post({reviewed:true})).status).toBe(409);
+    await basePool!.query(`INSERT INTO ${schema}.portal_profiles(id,profile_key,origin,route_prefix,status)
+      VALUES($1,'formlabs_attended_fixture',$2,$3,'pending')`,[profile,origin,prefix]);
+    expect((await post({reviewed:true})).status).toBe(409);
+    await basePool!.query(`UPDATE ${schema}.browser_worker_queue_jobs SET status='needs_human',completed_at=now(),
+      result='{"status":"needs_human","reason":"portal_discovery_only","missingQuestions":[]}'::jsonb WHERE id=$1`,[queue]);
+    const prepared=await post({reviewed:true});
+    expect(prepared.status,JSON.stringify(await prepared.clone().json())).toBe(201);
+    const capture=(await prepared.json() as {capture:{id:string;status:string;duplicate:boolean}}).capture;
+    expect(capture).toMatchObject({status:"pending",duplicate:false});
+    const stored=(await basePool!.query(`SELECT source,origin,route_prefix,worker_version,step_form_fingerprints,
+      status,submitted_by,reviewed_by FROM ${schema}.portal_step_fingerprint_captures WHERE id=$1`,[capture.id])).rows[0];
+    expect(stored).toEqual({source:"attended_capture",origin,route_prefix:prefix,worker_version:"1.0.0",
+      step_form_fingerprints:[fingerprint],status:"pending",submitted_by:actorId,reviewed_by:null});
+    const replay=await post({reviewed:true});
+    expect(replay.status).toBe(200);
+    expect((await replay.json() as {capture:{id:string;duplicate:boolean}}).capture).toMatchObject({id:capture.id,duplicate:true});
+    const nextQueue=randomUUID();
+    await basePool!.query(`INSERT INTO ${schema}.browser_worker_queue_jobs(id,application_id,job_url,worker_id,status,attempt,profile_version,lease_token_hash,lease_expires_at)
+      VALUES($1,$2,$3,$4,'leased',1,'fixture-v1',$5,now()+interval '5 minutes')`,[nextQueue,application,saved,worker,digest(rawLease)]);
+    expect((await post({reviewed:true})).status).toBe(409);
+    const repeated=await recordPortalDiscoveryCase(request,{queueJobId:nextQueue,origin,routePrefix:prefix,applicationId:application,
+      type:"novel_route",observedRouteFingerprint:"f".repeat(64),observedFormFingerprint:fingerprint,evidence});
+    expect(repeated).toMatchObject({caseId:observed.caseId,duplicate:true});
+    expect((await basePool!.query(`SELECT queue_job_id FROM ${schema}.portal_discovery_case_occurrences WHERE case_id=$1`,[observed.caseId])).rows)
+      .toEqual([{queue_job_id:nextQueue}]);
+    expect((await post({reviewed:true})).status).toBe(409);
+    await basePool!.query(`UPDATE ${schema}.browser_worker_queue_jobs SET status='needs_human',completed_at=now(),
+      result='{"status":"needs_human","reason":"portal_discovery_only","missingQuestions":[]}'::jsonb WHERE id=$1`,[nextQueue]);
+    expect((await post({reviewed:true})).status).toBe(200);
+    await basePool!.query(`UPDATE ${schema}.portal_discovery_cases SET status='resolved' WHERE id=$1`,[observed.caseId]);
+    expect((await post({reviewed:true})).status).toBe(409);
+    expect((await basePool!.query(`SELECT count(*)::int AS count FROM ${schema}.portal_step_fingerprint_captures WHERE id=$1`,[capture.id])).rows[0].count).toBe(1);
   });
   it.skipIf(!enabled||!loopback)("enrolls an embedded Greenhouse posting only from its exact approved observation",async()=>{
     const origin="https://careers.formlabs.com", prefix="/job/12345/apply", saved=origin+prefix+"/?gh_jid=12345";

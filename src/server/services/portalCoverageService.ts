@@ -110,7 +110,7 @@ export async function recordPortalDiscoveryCase(request: Request, input: unknown
   if(!reasonCode)throw new BrowserWorkerQueueError(400,"Portal case reason code is required");
   const caseRow=await recordPortalCaseForQueueJob({queueJobId,type:caseType,reasonCode,
     leaseBinding:{workerCredentialHash:credential,leaseTokenHash:lease},
-    routePrefix,observedRouteFingerprint:route,observedControlFingerprint:control as string|null,observedFormFingerprint:form as string|null});
+    routePrefix,observedRouteFingerprint:route,observedControlFingerprint:control as string|null,observedFormFingerprint:form as string|null,evidence});
   if (!caseRow) throw new BrowserWorkerQueueError(409,"Portal case could not be recorded for this queue job");
   if (caseRow.idempotency_key !== idempotency) throw new BrowserWorkerQueueError(409,"Portal idempotency scope does not match the queue lease");
   return { caseId: caseRow.id, status: caseRow.status, duplicate: caseRow.duplicate };

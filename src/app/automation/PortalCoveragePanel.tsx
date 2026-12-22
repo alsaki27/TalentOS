@@ -41,6 +41,7 @@ export function PortalCoveragePanel({ canEdit, needsYouOnly=false, caseId }: { c
   const [profileKey,setProfileKey]=useState(""),[origin,setOrigin]=useState(""),[routePrefix,setRoutePrefix]=useState("/"),[owner,setOwner]=useState("Portal Operations");
   const [drafts,setDrafts]=useState<Record<string,{behaviors:string[];captureId:string;summary:string;accountPolicy?:AccountPolicy}>>({});
   const [captureExport,setCaptureExport]=useState("");
+  const [attendedCases,setAttendedCases]=useState<Record<string,boolean>>({});
   const refresh=useCallback(async()=>{const response=await fetch(caseId ? `/api/admin/portal-coverage?caseId=${encodeURIComponent(caseId)}` : "/api/admin/portal-coverage?offset=0",{cache:"no-store"});const result=await json(response);
     if(!response.ok)throw new Error(result.error||"Could not load portal coverage.");setData(result as Data);setError("");},[caseId]);
   useEffect(()=>{void refresh().catch(cause=>setError(cause instanceof Error?cause.message:"Could not load portal coverage."));},[refresh]);
@@ -128,6 +129,16 @@ export function PortalCoveragePanel({ canEdit, needsYouOnly=false, caseId }: { c
         {(item.occurrences??[]).filter(occ=>occ.queueJobId&&occ.applicationId).map(occ=><p key={`${occ.queueJobId}-${occ.applicationId}`}>
           <Link href={`/ai-apply-queue?tab=needs-attention&applicationId=${encodeURIComponent(occ.applicationId!)}`}>Open exact ticket for controlled retry</Link>
           <span className={styles.help}> · Queue {occ.queueJobId}</span></p>)}
+        {canEdit&&item.type==="novel_route"&&["open","assigned"].includes(item.status)&&item.formFingerprint&&
+          item.evidence?.adapterId===EMBEDDED_GREENHOUSE_BEHAVIOR&&data?.profiles.some(profile=>
+            profile.origin===item.origin&&profile.route_prefix===item.routePrefix&&profile.status!=="retired")&&<div className={styles.actions}>
+          <label><input type="checkbox" checked={attendedCases[item.id]??false} onChange={event=>
+            setAttendedCases(previous=>({...previous,[item.id]:event.target.checked}))}/>
+            I inspected the exact employer form recorded in this observation.</label>
+          <button disabled={busy!==null||!attendedCases[item.id]} onClick={()=>void send(`capture-${item.id}`,
+            `/api/admin/portal-coverage/cases/${item.id}/capture`,"POST",{reviewed:true})}>Prepare attended capture</button>
+          <p className={styles.help}>Uses the worker's original structural fingerprint. Review the pending capture above, then select it in this route's playbook.</p>
+        </div>}
         {canEdit&&item.evidence?.reasonCode==="visual_technical_stop"&&["open","assigned"].includes(item.status)&&
           (caseId ? <PortalRetryPreview key={item.id+item.updatedAt} caseId={item.id}/> :
             <Link href={`/automation/portal-cases/${item.id}`}>Review affected tickets</Link>)}

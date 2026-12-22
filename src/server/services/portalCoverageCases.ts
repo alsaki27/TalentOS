@@ -14,13 +14,17 @@ const reasons=new Set(["portal_profile_not_approved","portal_playbook_not_approv
 export async function recordPortalCaseForQueueJob(input:{queueJobId:string;type:"novel_route"|"profile_drift";reasonCode:string;
   profileId?:string|null;profileKey?:string|null;routePrefix?:string;
   leaseBinding?:{workerCredentialHash:string;leaseTokenHash:string};
-  observedRouteFingerprint?:string;observedControlFingerprint?:string|null;observedFormFingerprint?:string|null}){
+  observedRouteFingerprint?:string;observedControlFingerprint?:string|null;observedFormFingerprint?:string|null;
+  evidence?:Record<string,string>}){
   if(process.env.AI_APPLY_PORTAL_PLAYBOOKS_ENABLED!=="true")return null;
   if(!/^[a-f0-9-]{36}$/i.test(input.queueJobId)||!reasons.has(input.reasonCode)||
       (input.observedRouteFingerprint!==undefined&&!validHash(input.observedRouteFingerprint))||
       (input.observedControlFingerprint!=null&&!validHash(input.observedControlFingerprint))||
       (input.observedFormFingerprint!=null&&!validHash(input.observedFormFingerprint))) throw new Error("Invalid portal case evidence");
   if(input.leaseBinding&&(!validHash(input.leaseBinding.workerCredentialHash)||!validHash(input.leaseBinding.leaseTokenHash)))return null;
+  const evidence={...input.evidence,reasonCode:input.reasonCode};
+  if(Object.entries(evidence).some(([key,value])=>!["reasonCode","adapterId","routeKind","controlKind","workerVersion"].includes(key)||
+      typeof value!=="string"||!/^[a-z0-9_.:-]{1,80}$/.test(value)))throw new Error("Invalid portal case evidence");
   const row=await queryOne<{id:string;application_id:string;job_url:string;portal_profile_id:string|null;portal_profile_key:string|null;route_prefix:string|null}>(
     `SELECT q.id,q.application_id,q.job_url,q.portal_profile_id,q.portal_profile_key,p.route_prefix
        FROM browser_worker_queue_jobs q LEFT JOIN portal_profiles p ON p.id=q.portal_profile_id
@@ -58,7 +62,7 @@ export async function recordPortalCaseForQueueJob(input:{queueJobId:string;type:
     ), inserted AS (
       INSERT INTO portal_discovery_cases(idempotency_key,case_type,origin,route_prefix,profile_id,profile_key,first_application_id,first_queue_job_id,
         observed_route_fingerprint,observed_control_fingerprint,observed_form_fingerprint,evidence)
-      SELECT $1,$2,$3,$4,$5::uuid,$6,l.application_id,l.id,$8,$9,$10,jsonb_build_object('reasonCode',$11::text)
+      SELECT $1,$2,$3,$4,$5::uuid,$6,l.application_id,l.id,$8,$9,$10,$15::jsonb
         FROM lease l WHERE l.job_url=$14
       ON CONFLICT(idempotency_key) DO NOTHING RETURNING id,status,origin,route_prefix,case_type,observed_route_fingerprint,observed_control_fingerprint,observed_form_fingerprint
     ), selected AS (
@@ -66,9 +70,15 @@ export async function recordPortalCaseForQueueJob(input:{queueJobId:string;type:
       UNION ALL
       SELECT id,status,origin,route_prefix,case_type,observed_route_fingerprint,observed_control_fingerprint,observed_form_fingerprint,true AS duplicate
         FROM portal_discovery_cases WHERE idempotency_key=$1 AND NOT EXISTS(SELECT 1 FROM inserted) AND EXISTS(SELECT 1 FROM lease WHERE job_url=$14)
+    ), refreshed AS (
+      UPDATE portal_discovery_cases c SET evidence=c.evidence||$15::jsonb,updated_at=now()
+       FROM selected s WHERE c.id=s.id AND s.duplicate AND c.status IN ('open','assigned')
+         AND EXISTS(SELECT 1 FROM lease WHERE job_url=$14) RETURNING c.id
     ), occurrence AS (
       INSERT INTO portal_discovery_case_occurrences(case_id,application_id,queue_job_id)
-      SELECT selected.id,lease.application_id,lease.id FROM selected CROSS JOIN lease WHERE lease.job_url=$14 ON CONFLICT DO NOTHING RETURNING case_id
+      SELECT selected.id,lease.application_id,lease.id FROM selected CROSS JOIN lease WHERE lease.job_url=$14
+      ON CONFLICT(case_id,application_id) DO UPDATE SET queue_job_id=EXCLUDED.queue_job_id,observed_at=now()
+        WHERE portal_discovery_case_occurrences.queue_job_id IS DISTINCT FROM EXCLUDED.queue_job_id RETURNING case_id
     ), event AS (
       INSERT INTO portal_discovery_case_events(case_id,event_type,details)
       SELECT id,'created',jsonb_build_object('origin',$3,'routePrefix',$4,'type',$2,'reasonCode',$11::text) FROM selected WHERE NOT duplicate RETURNING case_id
@@ -76,5 +86,5 @@ export async function recordPortalCaseForQueueJob(input:{queueJobId:string;type:
        AND observed_route_fingerprint=$8 AND observed_control_fingerprint IS NOT DISTINCT FROM $9
        AND observed_form_fingerprint IS NOT DISTINCT FROM $10`,
     [idem,input.type,url.origin,routePrefix,profileId,profileKey,row.id,route,control,form,input.reasonCode,
-      input.leaseBinding?.workerCredentialHash??null,input.leaseBinding?.leaseTokenHash??null,row.job_url]);
+      input.leaseBinding?.workerCredentialHash??null,input.leaseBinding?.leaseTokenHash??null,row.job_url,JSON.stringify(evidence)]);
 }

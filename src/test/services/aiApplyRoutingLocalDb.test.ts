@@ -84,6 +84,12 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
   const schema="routing_fixture_"+randomUUID().replaceAll("-","");
   const read = async (ticket:string=app) => (await db.client!.query(`SELECT ${aiApplyDetails} AS details,${aiApplyOwnsTicket} AS owned,${aiApplyHistoryVisible} AS activity_visible
     FROM applications a ${aiApplyStateJoins()} ${aiApplyDetailsJoins} WHERE a.id=$1`,[ticket])).rows[0];
+  // These projection fixtures model a current worker acknowledgement. The
+  // preparation-only integration suite verifies admission through the real API.
+  const currentReviewPresence = (requestId:string) => db.client!.query(`UPDATE browser_worker_queue_workers w
+    SET lab_controls=jsonb_set(w.lab_controls,'{reviewPresence}',jsonb_build_object(
+      'sessionId',$2::uuid,'checkedAt',clock_timestamp(),'ready',jsonb_build_array(q.id)))
+    FROM browser_worker_queue_jobs q WHERE q.id=$1 AND w.id=q.worker_id`,[requestId,randomUUID()]);
   const pollRequest = () => new Request("http://127.0.0.1/claims",{headers:{Authorization:"Bearer "+key}});
   const pollBody = (profileVersion='test') => ({profiles:[{candidateId:candidate,profileRef:candidate,profileVersion}],browserSubmissionOrigins:["https://www.linkedin.com"]});
   const poll = (version='test') => claimBrowserQueueJob(pollRequest(),pollBody(version));
@@ -770,8 +776,10 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     expect((await read()).details.status).toBe("scheduled");
     await availability(null);
     expect((await read()).details.status).toBe("queued");
+    await db.client!.query("UPDATE applications SET app_number=41157 WHERE id=$1",[app]);
     const claim=await poll();
-    expect(claim).toMatchObject({requestId:queued.requestId});
+    expect(claim).toMatchObject({requestId:queued.requestId,applicationNumber:41157});
+    await db.client!.query("UPDATE applications SET app_number=NULL WHERE id=$1",[app]);
     expect(await read()).toMatchObject({owned:true,details:{status:"leased",startedAt:expect.any(String),workerLastSeenAt:expect.any(String)}});
     const workerResult = () => recordBrowserQueueResult(new Request("http://127.0.0.1/result",{
       headers:{Authorization:"Bearer "+key,"x-browser-worker-lease":claim!.leaseToken},
@@ -1928,6 +1936,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         completed_at=now()-interval '4 minutes',lease_token_hash=repeat('b',64),lease_expires_at=now()-interval '1 minute',
         result='{"status":"prepared","reason":"final_review_ready","manualReview":true}',result_hash=repeat('c',64)
         WHERE id=$1`, [reviewed.run]);
+      await currentReviewPresence(reviewed.run);
       const original = await reviewed.oldRun();
       await approveAiTicketAnswer(target.ticket, actor, { question: questionLoopQuestion, valueType: "boolean", answer: true });
       expect(await recoverForPollingPc(questionLoopRequest(target), questionLoopInput(target))).toBe(false);
@@ -3114,6 +3123,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         expect((await readHandoff(ticket)).handoff).toMatchObject({stage:"preparing",outcome:"verified",round:1});
         await recordBrowserQueueResult(request,requestId,{status:"prepared",reason:"final_review_ready",manualReview:true,
           reviewSnapshot:[{label:"Employer field",displayedValue:"private fixture answer"}]});
+        await currentReviewPresence(requestId);
         const ready=await readHandoff(ticket);
         expect(await matchesHandoff(ticket,"review_ready")).toBe(true);
         expect(ready.handoff).toMatchObject({stage:"review_ready",owner:"Fixture staff",reviewFields:1,round:1,
@@ -3125,7 +3135,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       await sql.query(`UPDATE browser_worker_queue_jobs SET status='prepared',attempt=1,completed_at=now(),
         lease_expires_at=now()-interval '1 minute',result='{"status":"prepared","reason":"final_review_ready","manualReview":true}',
         result_hash=repeat('d',64) WHERE id=$1`,[old.run]);
-      expect((await readHandoff(old.ticket)).handoff).toMatchObject({stage:"expired",reviewFields:null});
+      expect((await readHandoff(old.ticket)).handoff).toMatchObject({stage:"staff_review",reviewFields:null});
       expect(await matchesHandoff(old.ticket,"review_ready")).toBe(false);
     }finally{vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",prev);}
   });
@@ -3140,6 +3150,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='prepared',attempt=1,completed_at=now(),
           profile_version=$2,lease_expires_at=now()+interval '10 minutes',
           result='{"status":"prepared","reason":"final_review_ready","manualReview":true}',result_hash=repeat('e',64) WHERE id=$1`,[f.run,version]);
+        await currentReviewPresence(f.run);
         const projected=await readHandoff(f.ticket);
         expect(projected.handoff).toMatchObject({stage:"review_ready",profileCode:expected});
         expect(JSON.stringify(projected)).not.toContain(version);
@@ -3214,6 +3225,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         const prepare=async()=>{
           await recordBrowserQueueResult(request,requestId,{status:"prepared",reason:"final_review_ready",manualReview:true,
             reviewSnapshot:[{label:"Private",displayedValue:"Do not echo"}]});
+          await currentReviewPresence(requestId);
         };
         await run({requestId,ticket,job:a.job_id,owner:a.candidate_id,report,prepare});
       },60,allowProof);
@@ -3353,7 +3365,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='prepared',completed_at=now()-interval '2 minutes',
         lease_expires_at=now()-interval '1 minute',result='{"status":"prepared","reason":"final_review_ready","manualReview":true}',
         result_hash=repeat('e',64) WHERE id=$1`,[requestId]);
-      expect((await readHandoff(ticket)).handoff.stage).toBe("expired");
+      expect((await readHandoff(ticket)).handoff.stage).toBe("staff_review");
       expect(await reportHumanSubmission(ticket,actor,report)).toEqual({state:"proof_pending"});
       expect((await readHandoff(ticket)).handoff).toMatchObject({stage:"proof_pending",packetHeld:true});
       expect(await matchesHandoff(ticket,"proof_pending")).toBe(true);

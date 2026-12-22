@@ -7,6 +7,7 @@ import {
 } from "@/lib/candidateApplicationFacts";
 import { query } from "@/server/db/neon";
 import { travelAnswerBit, travelQuestionKey } from "@/lib/travelQuestions";
+import { completeCompensationPeriod } from "@/lib/compensationPeriod";
 
 // Resolve the exact approved recording once per desk/profile read. A citation
 // string alone is insufficient. Never return raw recording values to callers.
@@ -121,6 +122,19 @@ export function priorPersonalAnswerApplies(
   if (fact.jobId !== null || !fact.reviewedAt || !Number.isFinite(Date.parse(fact.reviewedAt)) ||
       !label.trim() || /^(?:n\/?a|not applicable|not available|unknown|decline|prefer not to answer)$/i.test(label.trim())) return false;
   const key = applicationQuestionKey(question);
+  // The exact saved range may omit its period while another current approval
+  // spells out that same range. Resolution returns the complete source intact.
+  const periodSource = !hasOptions && fact.value === label && facts.some(row =>
+    row.candidateId === fact.candidateId && row.reviewState === "approved" && row.disposition === "known" &&
+    !!row.reviewedAt && !!row.reviewedBy && (!row.expiresAt || Date.parse(row.expiresAt) > Date.now()) &&
+    applicationQuestionKey(row.question) === key &&
+    !facts.some(next => next.id === row.id && next.revision > row.revision) &&
+    completeCompensationPeriod(question, row.value, [fact]) === fact);
+  if (periodSource && (fact.sourceKind === "candidate_attested" ||
+      fact.sourceKind === "document" && fact.sourceRef.startsWith("staff-entry:"))) {
+    const request = fact.sourceRef.match(/:worker-request:([^:]+)$/)?.[1];
+    return !request || !requestIds.has(request);
+  }
   if (applicationQuestionKey(fact.question) !== key) return false;
   const profileField = Object.entries(APPLICATION_FACT_PROFILE_FIELDS).find(([, name]) => applicationQuestionKey(name) === key)?.[0] as keyof ApplicationFactProfile | undefined;
   const currentValue = profileField && profile[profileField];

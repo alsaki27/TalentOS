@@ -17,6 +17,31 @@ const approvedName = {
 } as const;
 
 describe("candidate-wide application facts retrieval", () => {
+  it("delivers the matching approved compensation period and reuses its source in the pending-answer check", async () => {
+    const question = "What is your ideal compensation? Please state whether the figure is hourly or annual.";
+    const exact: CandidateApplicationFact = { ...approvedName, jobId: null, question, section: "Screening", valueKind: "text",
+      value: "$70000 - $100000", sourceKind: "document", sourceRef: "staff-entry:reviewer:worker-request:current" };
+    const source: CandidateApplicationFact = { ...exact, id: legacyJob,
+      question: "After reading the job description for this role, what are your salary expectations?",
+      value: "$70,000 to $100,000 per year", sourceRef: "staff-entry:reviewer:worker-request:earlier" };
+    const rows = [exact, source];
+    mocks.query.mockImplementation((sql: string) => sql.includes("global_application_answers") ? [] : rows);
+    mocks.queryOne.mockResolvedValue({});
+    const answers = await getApprovedApplicationAnswers(candidateId, requestedJob, [question], "leased_ats_preparation");
+    expect(answers.answers[question]).toBe(source.value);
+    expect(answers.evidence[question]).toMatchObject({ factId: source.id, revision: source.revision,
+      sourceRef: "document:" + source.sourceRef, candidateWide: true });
+    const seen = new Map([[applicationQuestionKey(question), Date.parse("2026-12-02T10:00:00Z")]]);
+    const pending = (facts: CandidateApplicationFact[], ids = new Set(["current"])) =>
+      pendingReportedQuestions(candidateId, {}, facts, [question], seen, new Map(), [], ids);
+    expect(await pending(rows)).toEqual(new Set());
+    expect(await pending(rows, new Set(["earlier"]))).toEqual(new Set([question]));
+    for (const change of [{ value: "$70000-$110000 per year" }, { jobId: legacyJob }, { reviewState: "draft" as const },
+      { disposition: "declined" as const, value: null }, { expiresAt: "2001-01-01T00:00:00Z" },
+      { candidateId: legacyJob }]) {
+      expect(await pending([exact, { ...source, ...change }])).toEqual(new Set([question]));
+    }
+  });
   it("retains a compensation question when an older approved range lacks the period required by the employer", async () => {
     const question="What is your ideal compensation? Please state whether the figure is hourly or annual.";
     const fact: CandidateApplicationFact={...approvedName, question, jobId:null, section:"Screening", valueKind:"text",

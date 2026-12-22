@@ -137,6 +137,14 @@ The design and regression scenarios are in `openspec/changes/ai-apply-live-staff
 
 # AI Auto Apply context
 
+## Approved compensation periods (22 December 2026)
+
+The fact resolver may complete a missing period from another current approved personal compensation expectation with identical amounts and currency. It returns the complete approved source value, fact ID and revision, retains the earliest expiry, and adds candidate-wide scope only on the leased preparation read after verifying NULL job scope. Pending-answer checks reuse that same source. A conflicting, unapproved, expired or other-job source leaves the question pending. Formatting and native input constraints never choose a range endpoint or infer annual versus hourly from the amount.
+
+## Review tab ticket labels (22 December 2026)
+
+The authenticated worker claim includes an optional positive integer `applicationNumber` read from the claim's bound application. Compatible helpers show that A# in native tab-group labels, so an AE can find the same ticket from the queue. This is display metadata; request IDs, profile/PDF bindings and Review verification control the actual browser association. Older workers may omit the label. No schema or rollout permission changes are required.
+
 ## AI Apply Queue • Workers
 
 The Workers tab at /ai-apply-queue?tab=workers uses the existing admin/manager
@@ -220,7 +228,7 @@ The existing reset endpoint compares the current review timestamp and routing ev
 
 ## Filling known answers before staff review (17 December 2026)
 
-The worker can prepare a partial draft before sending unresolved required questions to TalentOS. A ticket still needs human help until those questions are resolved. The final submission remains manual.
+The worker can prepare a partial draft and retain its exact reviewed ticket PDF before sending unresolved ordinary required questions to TalentOS. Native and reviewed generic adapters verify known writes, original form and upload bindings, and attachment bytes. A blocked or unsupported control, conflicting data, changed identity, site verification or account gate keeps the upload pending. The partial draft stays in an answer-needed state until all required answers are resolved and verified. Final submission remains manual.
 
 The leased evidence includes `sameJob: true` on a current staff approval only when an earlier worker request on this same candidate, application, job, posting version and URL reported that question. An approval from another application carries no such proof. An absent proof leaves candidate-wide facts available for ordinary questions. Older workers can ignore the optional field.
 
@@ -460,6 +468,8 @@ Migration 190 adds exact-origin plus literal route-prefix profiles, ordered vers
 Rollout is default-off with two independent switches: `AI_APPLY_PORTAL_PLAYBOOKS_ENABLED` on TalentOS and `TALENTOS_PORTAL_PLAYBOOKS_ENABLED` on each installed worker. Release order is schema, server code with server flag off, worker code with worker flag off, then explicit opt-in on both systems. The worker pins the approved profile/playbook tuple before returning claim-bound facts or artifacts; later preparation calls recheck the same tuple. A server-side switch-off blocks already pinned managed work instead of silently downgrading it.
 
 Playbooks contain only a short allowlist of typed behavior IDs and use `human_only` account policy. They carry 1–20 ordered SHA-256 form fingerprints, each from a reviewed capture for the exact origin and route scope. Local capture exports contain only version, capture ID, source (`synthetic_sandbox` or `attended_capture`), exact origin/scope, worker version and ordered hashes. An administrator imports and reviews the capture before a draft may reference it. Fingerprints hash `JSON.stringify({v:1,origin,controls})`; normalized control labels/options and required/type metadata are hashed locally, while values, generated IDs, links and page text are omitted. Captures are bounded and are not executable instructions.
+
+For the named embedded Greenhouse routes, the normal worker discovery captures a compound fingerprint of the exact parent posting, board/job identity, verified provider frame route and child form structure. The discovery case retains its typed adapter and worker version. After inspecting that exact employer form, an administrator can use **Prepare attended capture** in Portal Coverage. This copies the original observed hash into a pending capture for an already enrolled exact route, with an explicit inspection attestation. It accepts no replacement hash or candidate data. The stopped discovery attempt and open case are rechecked when creating the capture. Capture review and versioned playbook approval are still separate actions. This path avoids rebuilding an embedded frame as a generic synthetic form, which would produce a different fingerprint.
 
 Unknown routes and profile drift create durable cases deduplicated by origin, route scope, case type and fingerprints. The Admin/Manager Control Center shows owner, ticket/queue IDs, sanitized evidence, status, assignment, resolution and a direct link to the exact Application Queue ticket for the existing gated retry controls. Neither capture approval nor case review changes a posting destination, candidate answer, application stage or worker route automatically. Keep the flags off until migration, worker adapter support, local fixtures and review evidence are complete.
 

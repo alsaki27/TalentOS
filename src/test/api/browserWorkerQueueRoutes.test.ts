@@ -446,13 +446,15 @@ describe("dedicated browser worker queue routes", () => {
   it.each([
     {
       label: "valid candidate and job labels",
-      labels: { candidate_name: "  শারমিন রহমান  ", job_title: "Senior Developer / Platform\n Engineering" },
+      labels: { candidate_name: "  শারমিন রহমান  ", job_title: "Senior Developer / Platform\n Engineering", application_number:41157 },
       expectedNaming: { candidateName: "শারমিন রহমান", jobTitle: "Senior Developer / Platform Engineering" },
+      expectedNumber:41157,
     },
     { label: "a missing label", labels: { candidate_name: "Example Candidate", job_title: null } },
     { label: "a control character", labels: { candidate_name: "Example Candidate", job_title: "Developer\u0007" } },
     { label: "legacy claims without labels", labels: {} },
-  ])("serializes claim expiry and handles résumé naming with $label", async ({ labels, expectedNaming }) => {
+    { label: "an invalid application number", labels: {application_number:-1} },
+  ])("serializes claim expiry and handles résumé naming with $label", async ({ labels, expectedNaming, expectedNumber }) => {
     mocks.connectionQuery.mockImplementation((statement: string) => statement);
     mocks.transaction.mockResolvedValueOnce([[{ id: workerId }], [{ authorized: true, deferred: false, job: {
       id: requestId, attempt: 1, application_id: applicationId, candidate_id: applicationId, job_id: applicationId,
@@ -475,6 +477,8 @@ describe("dedicated browser worker queue routes", () => {
     });
     if (expectedNaming) expect(envelope.resumeNaming).toEqual(expectedNaming);
     else expect(envelope).not.toHaveProperty("resumeNaming");
+    if (expectedNumber) expect(envelope.applicationNumber).toBe(expectedNumber);
+    else expect(envelope).not.toHaveProperty("applicationNumber");
   });
 
   it("rejects employer submission, evidence claims and fixture outcomes before writes", async () => {

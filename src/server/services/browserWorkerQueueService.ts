@@ -149,7 +149,7 @@ interface JobClaim extends QueueJob {
     destinationUrl: string; routeKind: "board_native" | "direct_site" | "external" } | null;
 }
 
-type ClaimWithResumeNaming = JobClaim & { candidate_name?: string | null; job_title?: string | null;
+type ClaimWithResumeNaming = JobClaim & { candidate_name?: string | null; job_title?: string | null; application_number?: number | null;
   resumed_from_park?: boolean; reviewed_employer_worker?: boolean; review_recovery_from?: string | null };
 
 // The claim remains bound to LinkedIn. This optional permission is for a
@@ -791,7 +791,8 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          ${jobApplicationRoutesEnabled() ? `OR w.application_route_support IS DISTINCT FROM ${routeSupportParam}::boolean` : ""}
          OR w.last_seen_at IS NULL OR w.last_seen_at<now()-interval '1 minute')
      )` : ""}, eligible AS MATERIALIZED (
-       SELECT q.id, p."profileVersion", c.name AS candidate_name, j.title AS job_title
+       SELECT q.id, p."profileVersion", c.name AS candidate_name, j.title AS job_title,
+         CASE WHEN a.app_number BETWEEN 1 AND 2147483647 THEN a.app_number::integer END AS application_number
        FROM browser_worker_queue_jobs q JOIN worker w ON w.id = q.worker_id
        JOIN reported_profiles p ON p."candidateId" = q.candidate_id ${BOUND_JOINS}
        WHERE q.status IN ('queued','leased') AND (q.profile_version IS NULL OR q.profile_version = p."profileVersion") AND ${browserQueueBoundSql()}
@@ -867,6 +868,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
      ) SELECT EXISTS(SELECT 1 FROM worker) AS authorized,
        EXISTS(SELECT FROM deferred) AS deferred,
        (SELECT to_jsonb(changed) || jsonb_build_object('candidate_name', e.candidate_name, 'job_title', e.job_title,
+         'application_number', e.application_number,
          'resumed_from_park', c.resumed_from_park, 'review_recovery_from', c.review_recovery_from, 'applicationRoute', ${applicationRouteJson}${employerWorker})
         FROM changed JOIN eligible e ON e.id = changed.id JOIN candidate c ON c.id=changed.id
         WHERE changed.status = 'leased') AS job`;
@@ -987,6 +989,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   }
   const candidateName = resumeNamingLabel(job.candidate_name);
   const jobTitle = resumeNamingLabel(job.job_title);
+  const applicationNumber = job.application_number;
   const navigator = await getAiApplyNavigatorClaimContract({
     portal: job.browser_policy && "portal" in job.browser_policy ? job.browser_policy.portal : undefined,
     eligible: job.queue_lane === "ai_apply" && !!job.browser_policy && "kind" in job.browser_policy && job.browser_policy.kind === "ats_preparation" &&
@@ -1038,6 +1041,8 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
       behaviors:portalProfile.behaviors,stepFormFingerprints:portalProfile.stepFingerprints,accountPolicy:portalProfile.accountPolicy },
       playbookRequired:true as const } : {}),
     ...(candidateName && jobTitle ? { resumeNaming: { candidateName, jobTitle } } : {}),
+    ...(typeof applicationNumber === "number" && Number.isSafeInteger(applicationNumber) && applicationNumber > 0 &&
+      applicationNumber <= 2_147_483_647 && { applicationNumber }),
     manifest: {
       version: 1, mode: "prepare", applicationId: job.application_id, candidateId: job.candidate_id, jobId: job.job_id,
       profileRef: job.candidate_id, profileVersion: job.profile_version, jobVersion: job.job_version,

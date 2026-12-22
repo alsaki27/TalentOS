@@ -1,4 +1,5 @@
 import { travelAnswerBit, travelQuestionAliases, travelQuestionKey, travelQuestionLabel } from "./travelQuestions";
+import { compensationExpectationQuestion, completeCompensationPeriod } from "./compensationPeriod";
 
 export const APPLICATION_FACT_KINDS = ["text", "boolean", "integer", "decimal", "date", "option"] as const;
 export const APPLICATION_FACT_DISPOSITIONS = ["known", "unknown", "declined"] as const;
@@ -48,7 +49,7 @@ export type ApplicationFactEvidence = {
   factId: string; revision: number; sourceRef: string; expiresAt?: string;
   /** Only set for an approval verified against this exact posting during ATS preparation. */
   sameJob?: true;
-  /** Exact approved U.S. any-employer declaration with a current NULL job scope. */
+  /** Current NULL-job personal declaration or supported compensation expectation. */
   candidateWide?: true;
   /** Leased ATS contact only. A reviewed document phone agrees with the current profile. */
   profilePhoneVerified?: true;
@@ -315,7 +316,26 @@ export function resolveApplicationFacts(
       ...(expiresAt ? { expiresAt } : {}),
     }]);
   }
-  return { answers: Object.fromEntries(answers), evidence: Object.fromEntries(evidence), blocked };
+  const resolved = { answers: Object.fromEntries(answers), evidence: Object.fromEntries(evidence), blocked };
+  const compensationSources = [...current.values()].filter(fact =>
+    fact.section !== APPLICATION_PROFILE_NOTES_SECTION && fact.reviewState !== "revoked" &&
+    (fact.jobId === null || fact.jobId === _jobId) && compensationExpectationQuestion(fact.question));
+  const sources = compensationSources.map(fact => ({
+    ...fact,
+    value: !applicationFactBlockReason(fact, profile, now) && fact.valueKind === "text" &&
+      (fact.sourceKind === "candidate_attested" || fact.sourceKind === "document" && fact.sourceRef.startsWith("staff-entry:"))
+      ? fact.value : null,
+  }));
+  for (const [question, answer] of Object.entries(resolved.answers)) {
+    const source = completeCompensationPeriod(question, answer, sources);
+    if (!source || typeof source.value !== "string") continue;
+    const expiry = [resolved.evidence[question].expiresAt, ...sources.map(item => item.expiresAt)].filter((value): value is string => !!value)
+      .sort((left, right) => Date.parse(left) - Date.parse(right))[0];
+    resolved.answers[question] = source.value;
+    resolved.evidence[question] = { factId: source.id, revision: source.revision,
+      sourceRef: `${source.sourceKind}:${source.sourceRef}`, ...(expiry ? { expiresAt: expiry } : {}) };
+  }
+  return resolved;
 }
 
 function applicationFactBlockReason(

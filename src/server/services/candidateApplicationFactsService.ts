@@ -18,6 +18,7 @@ import {
 import { isGlobalApplicationAnswerQuestion, STAFF_REVIEW_PREFIX } from "@/lib/globalApplicationAnswers";
 import { clearancePair, clearanceConsistency } from "@/lib/clearancePair";
 import { compensationAnswerIssue } from "@/lib/compensationAnswer";
+import { compensationExpectationQuestion } from "@/lib/compensationPeriod";
 import { travelAnswerBit, travelOptionAnswer, travelQuestionKey } from "@/lib/travelQuestions";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
@@ -297,6 +298,14 @@ export async function getApprovedApplicationAnswers(
   }
   if (purpose === "leased_ats_preparation") {
     for (const [label, evidence] of Object.entries(resolved.evidence)) {
+      const compensation = facts.find(row => row.candidateId === candidateId && row.id === evidence.factId &&
+        row.revision === evidence.revision && row.jobId === null && row.reviewState === "approved" &&
+        row.disposition === "known" && row.valueKind === "text" && row.value === resolved.answers[label] &&
+        compensationExpectationQuestion(row.question));
+      if (compensationExpectationQuestion(label) && compensation &&
+          /^(?:document:staff-entry:|candidate_attested:)\S/.test(evidence.sourceRef)) {
+        resolved.evidence[label] = { ...evidence, candidateWide: true };
+      }
       const key = travelQuestionKey(label);
       const answer = travelAnswerBit(resolved.answers[label]);
       if (!key || answer === undefined) continue;
