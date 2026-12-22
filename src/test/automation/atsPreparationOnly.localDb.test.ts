@@ -12,11 +12,13 @@ vi.mock("@/server/services/automationControls", () => ({
 }));
 import { POST as publicClaim } from "@/app/api/browser-worker/v3/claims/route";
 import { POST as publicAvailability } from "@/app/api/browser-worker/v3/availability/route";
+import { POST as publicReviewLoss } from "@/app/api/browser-worker/v3/jobs/[id]/review-draft-loss/route";
 import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueFacts, recordBrowserQueueResult, withQueueLease } from "@/server/services/browserWorkerQueueService";
 import { isEmployerTermsAuthorizedForTicket } from "@/server/services/employerTermsAuthorization";
 import { dispatchPendingAiReset, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { completeAiApplyHandoff, recoverAnswersForPollingPc } from "@/server/services/aiApplyStaffRecovery";
 import { isAiApplyPaused } from "@/server/services/automationControls";
+import { aiApplyStateJoins, aiRunReasonSql } from "@/server/repositories/aiApplyQueueProjection";
 
 type Statement = { text: string; values: unknown[] };
 type SelectionHook = (statement: string, rows: Record<string, unknown>[]) => Promise<void>;
@@ -898,6 +900,116 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         const proof = await db.client!.query(`SELECT q.export_id=old.export_id AND q.content_sha256=old.content_sha256 AS same_pdf
           FROM browser_worker_queue_jobs q JOIN browser_worker_queue_jobs old ON old.id=$1 WHERE q.id=$2`, [claim.requestId,result.requestId]);
         expect(proof.rows).toEqual([{same_pdf:true}]);
+      }));
+    });
+
+    async function manualReview(w: World, lease: NonNullable<Awaited<ReturnType<typeof claimBrowserQueueJob>>>) {
+      return recordBrowserQueueResult(new Request("http://127.0.0.1/result", {headers:{
+        Authorization:"Bearer "+w.key, "X-Browser-Worker-Lease":lease.leaseToken,
+      }}), lease.requestId, {status:"prepared", reason:"final_review_ready", manualReview:true,
+        reviewSnapshot:[{label:"Name", displayedValue:"Gate fixture"},{label:"Résumé",displayedValue:"gate.pdf"}]});
+    }
+    async function reviewLoss(w: World, lease: NonNullable<Awaited<ReturnType<typeof claimBrowserQueueJob>>>,
+      changes:Record<string,unknown>={}) {
+      const {manifest} = lease;
+      return publicReviewLoss(new Request("http://127.0.0.1/review-draft-loss", {method:"POST",headers:{
+        Authorization:"Bearer "+w.key,"Content-Type":"application/json",
+      },body:JSON.stringify({applicationId:manifest.applicationId,candidateId:manifest.candidateId,jobId:manifest.jobId,
+        profileVersion:manifest.profileVersion,resumeVersionId:manifest.artifact.resumeVersionId,exportId:manifest.artifact.exportId,
+        contentSha256:manifest.artifact.sha256,reason:"review_draft_lost",...changes})}),{params:{id:lease.requestId}});
+    }
+    it("preserves the original Review, restores its exact scope before ordinary tickets and stops repeated loss", async()=>{
+      const w=await world(),other=await world(),ats=await ticket(w), ordinary=await ticket(w);
+      await clean([ats.app,ordinary.app],()=>scope(w,async()=>{
+        await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1",[ats.job,LEVER+"/fixture/"+randomUUID()]);
+        await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1",[ordinary.job,LEVER+"/fixture/"+randomUUID()]);
+        expect(await routeAiApplyTicket(ats.app,actor,"scope:"+randomUUID())).toMatchObject({status:"queued"});
+        const lease=(await claimBrowserQueueJob(post(w),input(w)))!;
+        await manualReview(w,lease);
+        const projected=async()=> (await db.client!.query(`SELECT ai_state.status,(${aiRunReasonSql}) AS reason
+          FROM applications a ${aiApplyStateJoins()} WHERE a.id=$1`,[ats.app])).rows[0];
+        expect(await projected()).toEqual({status:"needs_human",reason:"manual_final_review_ready"});
+        expect(await routeAiApplyTicket(ordinary.app,actor,"scope:"+randomUUID())).toMatchObject({status:"queued"});
+        const before=await snapshot();
+        expect((await reviewLoss(other,lease)).status).toBe(409);
+        for(const changes of [{applicationId:ordinary.app},{candidateId:other.candidate},{jobId:ordinary.job},{profileVersion:"other"},
+          {exportId:randomUUID()},{contentSha256:"d".repeat(64)},{resumeVersionId:randomUUID()}]) {
+          expect((await reviewLoss(w,lease,changes)).status).toBe(409);
+        }
+        expect(await snapshot()).toEqual(before);
+        const loss=await reviewLoss(w,lease);
+        expect(loss.status).toBe(200);
+        const successor=await loss.json();
+        expect(successor).toMatchObject({status:"queued",duplicate:false});
+        expect(await projected()).toEqual({status:"queued",reason:null});
+        expect(successor.requestId).not.toBe(lease.requestId);
+        expect(await (await reviewLoss(w,lease)).json()).toEqual({...successor,duplicate:true});
+        expect((await reviewLoss(w,lease,{reason:"review_draft_unverified"})).status).toBe(409);
+        const pollOutside=post(w);pollOutside.headers.set(scopeHeader,"answers:"+ordinary.app);
+        expect((await publicClaim(pollOutside)).status).toBe(204);
+        const poll=()=>{const request=post(w);request.headers.set(scopeHeader,"answers:"+[ordinary.app,ats.app].join(","));return publicClaim(request);};
+        const claimed=await poll(); expect(claimed.status).toBe(200);
+        const retry=await claimed.json() as typeof lease;
+        expect(retry).toMatchObject({requestId:successor.requestId,reviewRecoveryFrom:lease.requestId,manifest:lease.manifest});
+        const stored=(await db.client!.query("SELECT result FROM browser_worker_queue_jobs WHERE id=$1",[lease.requestId])).rows[0].result;
+        expect(stored).toMatchObject({status:"prepared",manualReview:true,reviewSnapshot:[{label:"Name",displayedValue:"Gate fixture"},{label:"Résumé",displayedValue:"gate.pdf"}]});
+        await manualReview(w,retry);
+        expect(await (await reviewLoss(w,retry)).json()).toMatchObject({status:"needs_human",duplicate:false});
+        expect(await projected()).toEqual({status:"needs_human",reason:"review_draft_recovery_unavailable"});
+        expect((await poll()).status).toBe(204);
+      }));
+    });
+    it("inherits only the exact staff-selected ticket's existing pilot override",async()=>{
+      const w=await world(),ats=await ticket(w);
+      await clean([ats.app],()=>scope(w,async()=>{
+        await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1",[ats.job,LEVER+"/fixture/"+randomUUID()]);
+        const flags={AI_APPLY_ROLLOUT:"pilot",AI_APPLY_PILOT_CANDIDATE_IDS:w.candidate,AI_APPLY_PILOT_APPLICATION_IDS:randomUUID()};
+        const previous=Object.fromEntries(Object.keys(flags).map(key=>[key,process.env[key]]));
+        try{
+          for(const [key,value] of Object.entries(flags))process.env[key]=value;
+          expect(await routeAiApplyTicket(ats.app,actor,"manual:"+randomUUID(),null,false,false,undefined,undefined,"ae",undefined,{manualSelection:true}))
+            .toMatchObject({status:"queued"});
+          const lease=(await claimBrowserQueueJob(post(w),input(w)))!;
+          await manualReview(w,lease);
+          const outcome=await reviewLoss(w,lease); expect(outcome.status).toBe(200);
+          const successor=await outcome.json(); expect(successor).toMatchObject({status:"queued"});
+          expect((await db.client!.query("SELECT idempotency_key FROM browser_worker_queue_jobs WHERE id=$1",[successor.requestId])).rows[0])
+            .toEqual({idempotency_key:"ai:manual:review-recovery:"+lease.requestId});
+          const poll=post(w);poll.headers.set(scopeHeader,"answers:"+ats.app);
+          const claimed=await publicClaim(poll);expect(claimed.status).toBe(200);
+          expect(await claimed.json()).toMatchObject({requestId:successor.requestId,reviewRecoveryFrom:lease.requestId,manifest:lease.manifest});
+        }finally{for(const [key,value] of Object.entries(previous)){
+          if(value===undefined)delete process.env[key];else process.env[key]=value;
+        }}
+      }));
+    });
+    it.each(["unverified","paused","scoped_access","reapproved","applied","takeover","pdf_changed"])("keeps loss reports safe when %s",async kind=>{
+      const w=await world(),ats=await ticket(w);
+      await clean([ats.app],()=>scope(w,async()=>{
+        await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1",[ats.job,LEVER+"/fixture/"+randomUUID()]);
+        expect(await routeAiApplyTicket(ats.app,actor,"scope:"+randomUUID())).toMatchObject({status:"queued"});
+        const lease=(await claimBrowserQueueJob(post(w),input(w)))!;
+        await manualReview(w,lease);
+        if(kind==="applied")await db.client!.query("UPDATE applications SET applied_at=now() WHERE id=$1",[ats.app]);
+        if(kind==="reapproved")await db.client!.query("UPDATE applications SET ae_reviewed_at=clock_timestamp()+interval '1 second' WHERE id=$1",[ats.app]);
+        if(kind==="takeover")await db.client!.query("INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason) VALUES($1,$2,$3,'manual_takeover')",[ats.app,actor,randomUUID()]);
+        if(kind==="pdf_changed")await db.client!.query("UPDATE application_resume_exports SET content_sha256=repeat('d',64) WHERE application_id=$1",[ats.app]);
+        const before=await snapshot();
+        if(kind==="paused")vi.mocked(isAiApplyPaused).mockResolvedValueOnce(true);
+        const previousAccess=process.env.AI_APPLY_PORTAL_ACCESS_V1;
+        if(kind==="scoped_access")process.env.AI_APPLY_PORTAL_ACCESS_V1="true";
+        const response=await reviewLoss(w,lease,kind==="unverified"?{reason:"review_draft_unverified"}:{}).finally(()=>{
+          if(previousAccess===undefined)delete process.env.AI_APPLY_PORTAL_ACCESS_V1;else process.env.AI_APPLY_PORTAL_ACCESS_V1=previousAccess;
+        });
+        if(kind==="unverified"||kind==="paused"||kind==="scoped_access"){
+          expect(response.status).toBe(200);
+          expect(await response.json()).toMatchObject({status:"needs_human",duplicate:false});
+          const poll=post(w);poll.headers.set(scopeHeader,"answers:"+ats.app);
+          expect((await publicClaim(poll)).status).toBe(204);
+        }else{
+          expect(response.status).toBe(409);
+          expect(await snapshot()).toEqual(before);
+        }
       }));
     });
 

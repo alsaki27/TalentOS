@@ -170,6 +170,8 @@ export function aiApplyState(status: string): [string, string] {
 
 const stops: Record<string, [string, string?]> = {
   manual_final_review_ready: ["Ready for manual review"],
+  review_draft_unverified: ["Review draft changed", "Inspect application draft"],
+  review_draft_recovery_unavailable: ["Review draft lost", "Inspect application draft"],
   final_review_ready: ["Review reached"],
   missing_required_answers: ["Answers needed"],
   missing_verified_contact: ["Contact details needed"],
@@ -394,6 +396,8 @@ const reasons: Record<string, string> = {
   submit_unconfirmed: "Check the employer’s application record before taking another action.",
   final_review_ready: "The worker verified the draft at the final Review screen.",
   manual_final_review_ready: "The worker reached final Review. Open the candidate's browser and confirm the posting, selected résumé, and answers before you click Apply. If the browser or upload state has changed, prepare the ticket again.",
+  review_draft_unverified: "The worker could not verify the current draft against its earlier Review. Inspect the form before continuing or retrying.",
+  review_draft_recovery_unavailable: "The verified Review draft lost its form values or attachment. Automatic restoration is unavailable or has already been attempted. Inspect the draft before requesting a fresh preparation.",
   existing_chrome_required: "Open this candidate's registered Chrome profile on the worker PC. Final Review must stay in that browser for your click.",
   captcha_required: "Complete the site's challenge yourself in the candidate's registered browser, then resume this ticket. The worker does not solve CAPTCHA.",
   references_required: "This role requests references during application. Exclude this ticket from auto-apply under the current policy; do not enter reference details or submit it.",

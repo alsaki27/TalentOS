@@ -150,7 +150,7 @@ interface JobClaim extends QueueJob {
 }
 
 type ClaimWithResumeNaming = JobClaim & { candidate_name?: string | null; job_title?: string | null;
-  resumed_from_park?: boolean; reviewed_employer_worker?: boolean };
+  resumed_from_park?: boolean; reviewed_employer_worker?: boolean; review_recovery_from?: string | null };
 
 // The claim remains bound to LinkedIn. This optional permission is for a
 // single reviewed employer page, never a transferable browser policy.
@@ -617,6 +617,42 @@ export function answerResumeOnly(request: Request) {
   return request.headers.get(PREPARATION_SCOPE_HEADER)?.startsWith(ANSWER_SCOPE_PREFIX) === true;
 }
 const answerResumeJoin = answerResumeJoinSql("q");
+const REVIEW_RECOVERY_PREFIX = "ai:review-recovery:";
+const MANUAL_REVIEW_RECOVERY_PREFIX = "ai:manual:review-recovery:";
+const REVIEW_UNVERIFIED_PREFIX = "ai:review-unverified:";
+const reviewRecoveryMarker = `(q.idempotency_key LIKE '${REVIEW_RECOVERY_PREFIX}%' OR q.idempotency_key LIKE '${MANUAL_REVIEW_RECOVERY_PREFIX}%')`;
+// A scoped follow-up poll may only pick up a successor of an authentic Review
+// receipt on this same PC and exact candidate, profile, posting and document.
+const reviewRecoveryJoin = `reviewed.id=CASE
+    WHEN q.idempotency_key ~ '^ai:(manual:)?review-recovery:[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+      THEN right(q.idempotency_key,36)::uuid END
+    AND q.queue_lane='ai_apply' AND reviewed.queue_lane='ai_apply'
+    AND (q.idempotency_key NOT LIKE '${MANUAL_REVIEW_RECOVERY_PREFIX}%' OR reviewed.idempotency_key LIKE 'ai:manual:%')
+    AND reviewed.status='prepared' AND reviewed.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'::jsonb
+    AND reviewed.worker_id=q.worker_id AND reviewed.requested_by=q.requested_by
+    AND reviewed.application_id=q.application_id AND reviewed.candidate_id=q.candidate_id AND reviewed.job_id=q.job_id
+    AND reviewed.profile_version=q.profile_version AND reviewed.job_url=q.job_url AND reviewed.job_version=q.job_version
+    AND reviewed.browser_policy=q.browser_policy AND reviewed.resume_revision=q.resume_revision
+    AND reviewed.export_id=q.export_id AND reviewed.resume_version_id=q.resume_version_id
+    AND reviewed.content_sha256=q.content_sha256 AND reviewed.byte_length=q.byte_length
+    AND to_jsonb(reviewed)->>'application_route_id' IS NOT DISTINCT FROM to_jsonb(q)->>'application_route_id'
+    AND to_jsonb(reviewed)->>'application_route_version' IS NOT DISTINCT FROM to_jsonb(q)->>'application_route_version'
+    AND to_jsonb(reviewed)->>'application_route_posting_key' IS NOT DISTINCT FROM to_jsonb(q)->>'application_route_posting_key'
+    AND to_jsonb(reviewed)->>'portal_playbook_id' IS NOT DISTINCT FROM to_jsonb(q)->>'portal_playbook_id'
+    AND to_jsonb(reviewed)->>'portal_playbook_version' IS NOT DISTINCT FROM to_jsonb(q)->>'portal_playbook_version'
+    AND to_jsonb(reviewed)->>'portal_access_id' IS NULL AND to_jsonb(q)->>'portal_access_id' IS NULL
+    AND to_jsonb(reviewed)->>'ai_answer_evidence' IS NULL AND to_jsonb(q)->>'ai_answer_evidence' IS NULL`;
+const reviewStillOwned = `a.applied_at IS NULL AND a.ae_applied_at IS NULL
+    AND COALESCE(a.ae_reviewed_at,'-infinity'::timestamptz)<=reviewed.completed_at
+    AND COALESCE((to_jsonb(a)->>'updated_at')::timestamptz,'-infinity'::timestamptz)<=reviewed.completed_at
+    AND NOT (${aiApplyManualTakeoverSql("a")})
+    AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=a.id)
+    AND NOT EXISTS (SELECT FROM browser_worker_queue_handoffs h WHERE h.application_id=a.id AND h.created_at>reviewed.completed_at)
+    AND NOT EXISTS (SELECT FROM browser_worker_queue_routing_events e WHERE e.application_id=a.id AND e.created_at>reviewed.completed_at
+      AND e.reason IN ('staff_reset','manual_takeover','approved_pdf_restored_hold'))`;
+const reviewRecoveryStillOwnedSql = () => `(NOT (${reviewRecoveryMarker}) OR (${requirePortalAccess() ? "FALSE" : "TRUE"} AND EXISTS (SELECT FROM browser_worker_queue_jobs reviewed
+  WHERE ${reviewRecoveryJoin} AND ${reviewStillOwned} AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs newer
+    WHERE newer.application_id=q.application_id AND (newer.created_at,newer.id)>(q.created_at,q.id)))))`;
 // This header may only subtract from an authenticated PC's existing scope.
 // Missing preserves normal polling. Malformed or empty never means "all".
 export function preparationScope(request: Request, input: unknown): string[] | null {
@@ -759,6 +795,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
        FROM browser_worker_queue_jobs q JOIN worker w ON w.id = q.worker_id
        JOIN reported_profiles p ON p."candidateId" = q.candidate_id ${BOUND_JOINS}
        WHERE q.status IN ('queued','leased') AND (q.profile_version IS NULL OR q.profile_version = p."profileVersion") AND ${browserQueueBoundSql()}
+         ${aiQueue ? `AND ${reviewRecoveryStillOwnedSql()}` : ""}
          ${ticketFilter}
          AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiPaused ? "q.status = 'leased'" : aiApplyQueueEnrollmentSql("q")})
          ${atsOnly ? `AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($12::text[])` : ""}
@@ -767,14 +804,16 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          ${aiQueue ? "AND (q.queue_lane <> 'ai_apply' OR (q.status <> 'leased' AND COALESCE(q.pickup_after,q.created_at)>now()-interval '15 minutes'))" : ""}
      ), candidate AS (
        SELECT q.id,e."profileVersion",p."profileVersion" AS reported_version,
-         ${checkAnswers ? "q.queue_lane='ai_apply' AND q.status='queued' AND e.id IS NOT NULL AND answered.id IS NULL AND NOT q.parked_resume_pending AS ordinary," : ""}
+         ${checkAnswers ? "q.queue_lane='ai_apply' AND q.status='queued' AND e.id IS NOT NULL AND answered.id IS NULL AND reviewed.id IS NULL AND NOT q.parked_resume_pending AS ordinary," : ""}
+         ${aiQueue ? "reviewed.id AS review_recovery_from," : "NULL::uuid AS review_recovery_from,"}
          q.parked_resume_pending AS resumed_from_park FROM browser_worker_queue_jobs q
        JOIN worker w ON w.id = q.worker_id JOIN jobs j ON j.id=q.job_id LEFT JOIN reported_profiles p ON p."candidateId" = q.candidate_id
        LEFT JOIN eligible e ON e.id = q.id
        ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs answered ON ${answerCandidate} AND ${answerResumeJoin}` : ""}
+       ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs reviewed ON ${answerCandidate} AND ${reviewRecoveryJoin}` : ""}
        WHERE p.busy IS NOT TRUE AND (q.queue_lane IS DISTINCT FROM 'ai_apply' OR ${labProfileEnabled("w","q.candidate_id")})
           ${ticketFilter}
-          ${answersOnly ? (aiQueue ? "AND answered.id IS NOT NULL" : "AND FALSE") : ""}
+          ${answersOnly ? (aiQueue ? "AND (answered.id IS NOT NULL OR reviewed.id IS NOT NULL)" : "AND FALSE") : ""}
           AND ((q.queue_lane='ai_apply'
               AND ${aiLeaseCapacitySql("q.candidate_id")})
             OR (q.queue_lane IS DISTINCT FROM 'ai_apply' AND NOT EXISTS (
@@ -791,7 +830,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          ${routeClaimGate} AND ${accessGate} AND ${caseGate}
        ORDER BY (q.status = 'leased') DESC,
          (e.id IS NOT NULL) DESC,
-         ${aiQueue ? "(answered.id IS NOT NULL) DESC, answered.completed_at ASC NULLS LAST," : ""}
+         ${aiQueue ? "(answered.id IS NOT NULL) DESC, (reviewed.id IS NOT NULL) DESC, answered.completed_at ASC NULLS LAST, reviewed.completed_at ASC NULLS LAST," : ""}
          q.created_at, q.id
        FOR UPDATE OF q SKIP LOCKED LIMIT 1
      )${waitingAnswers}, deferred AS MATERIALIZED (
@@ -828,7 +867,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
      ) SELECT EXISTS(SELECT 1 FROM worker) AS authorized,
        EXISTS(SELECT FROM deferred) AS deferred,
        (SELECT to_jsonb(changed) || jsonb_build_object('candidate_name', e.candidate_name, 'job_title', e.job_title,
-         'resumed_from_park', c.resumed_from_park, 'applicationRoute', ${applicationRouteJson}${employerWorker})
+         'resumed_from_park', c.resumed_from_park, 'review_recovery_from', c.review_recovery_from, 'applicationRoute', ${applicationRouteJson}${employerWorker})
         FROM changed JOIN eligible e ON e.id = changed.id JOIN candidate c ON c.id=changed.id
         WHERE changed.status = 'leased') AS job`;
   const claimParams = [credential, JSON.stringify(profiles), sha(leaseToken), JSON.stringify(stale), sha(JSON.stringify(stale)),
@@ -984,6 +1023,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
     leaseExpiresAt: new Date(job.lease_expires_at).toISOString(), jobUrl: job.job_url,
     ...(job.applicationRoute ? { applicationRoute: job.applicationRoute } : {}),
     ...(job.resumed_from_park ? { resumedFromPark: true as const } : {}),
+    ...(job.review_recovery_from ? { reviewRecoveryFrom: job.review_recovery_from } : {}),
     expectedDialogHeading: job.expected_dialog_heading,
     ...(job.queue_lane === "ai_apply" ? { missingQuestionChoicesVersion: 1 as const } : {}),
     ...(job.browser_policy ? { browserPolicy: job.browser_policy } : {}),
@@ -1014,7 +1054,8 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
      JOIN browser_worker_queue_workers w ON w.id = q.worker_id ${BOUND_JOINS}
      WHERE q.id = $1 AND w.credential_hash = $2 AND w.revoked_at IS NULL
        AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiApplyQueueEnrollmentSql("q")})
-       AND q.status = 'leased' AND q.lease_token_hash = $3 AND q.lease_expires_at > now() AND ${browserQueueBoundSql()}`,
+       AND q.status = 'leased' AND q.lease_token_hash = $3 AND q.lease_expires_at > now() AND ${browserQueueBoundSql()}
+       ${isAiApplyQueueEnabled() ? `AND ${reviewRecoveryStillOwnedSql()}` : ""}`,
     [requestId, credential, lease],
   );
   if (!job) throw new BrowserWorkerQueueError(409, "Lease expired or the pinned application is no longer ready");
@@ -1637,7 +1678,8 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
      ${requireReady ? `AND (to_jsonb(q)->>'queue_lane' IS DISTINCT FROM 'ai_apply' OR ${aiApplyQueueEnrollmentSql("q", true)})` : ""}
      ${result.browserReview ? "AND to_jsonb(q)->>'queue_lane'='ai_apply' AND to_jsonb(q)->>'browser_policy' IS NOT NULL AND q.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation'" : ""}
      ${result.missingQuestionChoices?.length ? "AND to_jsonb(q)->>'queue_lane'='ai_apply'" : ""}
-     ${requireReady ? `AND EXISTS (SELECT 1 FROM applications a ${SOURCE_JOINS} WHERE a.id = q.application_id AND ${browserQueueBoundSql()})` : ""}
+     ${requireReady ? `AND EXISTS (SELECT 1 FROM applications a ${SOURCE_JOINS} WHERE a.id = q.application_id AND ${browserQueueBoundSql()}
+       ${isAiApplyQueueEnabled() ? `AND ${reviewRecoveryStillOwnedSql()}` : ""})` : ""}
      RETURNING q.id, q.application_id, ${recordTicketEvents ? "q.candidate_id, to_jsonb(q)->'browser_policy'->>'kind' AS policy_kind, " : ""}to_jsonb(q)->>'queue_lane' AS lane, q.status`;
   const statement = recordTicketEvents
     ? `WITH updated AS (${updateSql}), event_source AS (
@@ -1671,4 +1713,98 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
   );
   if (replay) return { requestId, status: result.status, duplicate: true };
   throw new BrowserWorkerQueueError(409, "Result conflicts with an expired, stale, or completed lease");
+}
+
+// A manual Review is a historical receipt, not continuing authorization to
+// modify the form. Preserve that immutable result and issue a separate,
+// freshly leased successor only when its exact scope is still current.
+export async function reportReviewDraftLoss(request: Request, value: unknown, input: unknown) {
+  const requestId = queueUuid(value, "request ID");
+  const credential = workerHash(request);
+  const body = queueObject(input, ["applicationId", "candidateId", "jobId", "profileVersion", "resumeVersionId", "exportId", "contentSha256", "reason"]);
+  const applicationId = queueUuid(body.applicationId, "application ID");
+  const candidateId = queueUuid(body.candidateId, "candidate ID");
+  const jobId = queueUuid(body.jobId, "job ID");
+  const resumeVersionId = queueUuid(body.resumeVersionId, "resume version ID");
+  const exportId = queueUuid(body.exportId, "export ID");
+  if (typeof body.profileVersion !== "string" || !REFERENCE.test(body.profileVersion) ||
+      typeof body.contentSha256 !== "string" || !/^[a-f0-9]{64}$/.test(body.contentSha256) ||
+      (body.reason !== "review_draft_lost" && body.reason !== "review_draft_unverified")) {
+    throw new BrowserWorkerQueueError(400, "Invalid Review draft-loss report");
+  }
+  await refreshAutomationSnapshot();
+  if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(409, "AI Apply is disabled");
+  const aiPaused = await isAiApplyPaused();
+  const routesEnabled = jobApplicationRoutesEnabled();
+  const playbooksEnabled = portalPlaybooksEnabled();
+  await assertPortalPlaybookSchemaReady();
+  const intent = body.reason === "review_draft_lost" ? REVIEW_RECOVERY_PREFIX : REVIEW_UNVERIFIED_PREFIX;
+  const successorKey = intent + requestId;
+  const lostResult = {status:"needs_human", reason:body.reason === "review_draft_lost" ? "review_draft_recovery_unavailable" : "review_draft_unverified"};
+  // The new scoped route and answer grants have their own release workflow.
+  // A legacy Review loss cannot manufacture a new grant or discard its pin.
+  const recoveryPermitted = body.reason === "review_draft_lost" && !aiPaused && !requirePortalAccess();
+  const routePins = routesEnabled ? ["application_route_id", "application_route_version", "application_route_destination_url", "application_route_posting_key"] : [];
+  const playbookPins = playbooksEnabled ? ["portal_profile_id", "portal_profile_key", "portal_playbook_id", "portal_playbook_version", "portal_playbook_required"] : [];
+  const pins = [...routePins, ...playbookPins];
+  const statement = `WITH prior AS MATERIALIZED (
+    SELECT q.* FROM browser_worker_queue_jobs q JOIN browser_worker_queue_workers w ON w.id=q.worker_id
+      WHERE q.id=$1 AND w.credential_hash=$2 AND w.revoked_at IS NULL
+        AND q.application_id=$3 AND q.candidate_id=$4 AND q.job_id=$5 AND q.profile_version=$6
+        AND q.resume_version_id=$7 AND q.export_id=$8 AND q.content_sha256=$9
+        AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation'
+        AND q.status='prepared' AND q.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'::jsonb
+      FOR SHARE OF w
+    ), existing AS MATERIALIZED (
+      SELECT s.id,s.idempotency_key,(s.status='queued' OR s.attempt>0 OR s.result->>'reason' NOT IN
+        ('review_draft_recovery_unavailable','review_draft_unverified')) AS queued
+        FROM prior q JOIN browser_worker_queue_jobs s ON s.requested_by=q.requested_by
+        AND s.application_id=q.application_id AND s.candidate_id=q.candidate_id AND s.job_id=q.job_id AND s.worker_id=q.worker_id
+        AND s.idempotency_key IN ('${REVIEW_RECOVERY_PREFIX}'||q.id::text,'${MANUAL_REVIEW_RECOVERY_PREFIX}'||q.id::text,'${REVIEW_UNVERIFIED_PREFIX}'||q.id::text)
+    ), source AS MATERIALIZED (
+      SELECT q.*, CASE WHEN $10 LIKE '${REVIEW_RECOVERY_PREFIX}%' AND q.idempotency_key LIKE 'ai:manual:%'
+        THEN '${MANUAL_REVIEW_RECOVERY_PREFIX}'||q.id::text ELSE $10 END AS successor_key,
+        ($11::boolean AND ${aiApplyQueueEnrollmentSql("q")} AND ${labProfileEnabled("w","q.candidate_id")}
+        AND q.candidate_id=ANY(w.advertised_candidate_ids)
+        AND ${preparationCapabilitySql("q.browser_policy")}=ANY(w.ats_preparation_origins)
+        AND ${currentBrowserPolicySql("$12")}
+        AND to_jsonb(q)->>'portal_access_id' IS NULL AND to_jsonb(q)->>'ai_answer_evidence' IS NULL
+        AND ${routesEnabled ? "(q.application_route_id IS NULL OR w.application_route_support IS TRUE)" : "(to_jsonb(q)->>'application_route_id') IS NULL"}
+        AND ${playbooksEnabled ? "TRUE" : "NOT COALESCE((to_jsonb(q)->>'portal_playbook_required')::boolean,false)"}
+        AND jsonb_typeof(q.result->'reviewSnapshot')='array' AND jsonb_array_length(q.result->'reviewSnapshot')>0
+        AND NOT (${reviewRecoveryMarker}) AND NOT EXISTS (
+          SELECT FROM browser_worker_queue_jobs earlier WHERE earlier.application_id=q.application_id
+            AND (earlier.idempotency_key LIKE '${REVIEW_RECOVERY_PREFIX}%' OR earlier.idempotency_key LIKE '${MANUAL_REVIEW_RECOVERY_PREFIX}%')
+            AND earlier.created_at>COALESCE((SELECT max(e.created_at) FROM browser_worker_queue_routing_events e
+              WHERE e.application_id=q.application_id AND e.reason='staff_reset' AND e.created_at<=q.completed_at),'-infinity'::timestamptz)
+        )) AS can_retry
+      FROM prior q JOIN browser_worker_queue_workers w ON w.id=q.worker_id ${BOUND_JOINS}
+      CROSS JOIN LATERAL (SELECT q.completed_at) reviewed
+      WHERE NOT EXISTS (SELECT FROM existing) AND ${browserQueueBoundSql()} AND ${reviewStillOwned}
+        AND a.source_type IS DISTINCT FROM 'custom_interview'
+        AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id
+          AND (newer.created_at,newer.id)>(q.created_at,q.id))
+    ), inserted AS (
+      INSERT INTO browser_worker_queue_jobs(application_id,candidate_id,job_id,worker_id,requested_by,idempotency_key,queue_lane,
+        job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length,browser_policy,profile_version,
+        status,completed_at,result,result_hash${pins.map(pin => `,${pin}`).join("")})
+      SELECT application_id,candidate_id,job_id,worker_id,requested_by,successor_key,'ai_apply',job_url,expected_dialog_heading,job_version,resume_revision,
+        export_id,resume_version_id,content_sha256,byte_length,browser_policy,profile_version,
+        CASE WHEN can_retry THEN 'queued' ELSE 'needs_human' END,
+        CASE WHEN NOT COALESCE(can_retry,false) THEN now() END, CASE WHEN NOT COALESCE(can_retry,false) THEN $13::jsonb END,
+        CASE WHEN NOT COALESCE(can_retry,false) THEN $14 END${pins.map(pin => `,${pin}`).join("")}
+      FROM source ON CONFLICT DO NOTHING RETURNING id,status='queued' AS queued
+    ) SELECT id AS "requestId", CASE WHEN queued THEN 'queued' ELSE 'needs_human' END AS status, false AS duplicate, true AS same_intent FROM inserted
+      UNION ALL SELECT id,CASE WHEN queued THEN 'queued' ELSE 'needs_human' END,true,
+        idempotency_key=$10 OR ($10 LIKE '${REVIEW_RECOVERY_PREFIX}%' AND idempotency_key='${MANUAL_REVIEW_RECOVERY_PREFIX}'||$1::text) FROM existing`;
+  const connection = sql();
+  const [, rows] = await connection.transaction<{requestId:string;status:"queued"|"needs_human";duplicate:boolean;same_intent:boolean}[]>([
+    connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE", [applicationId]),
+    connection.query(statement, [requestId,credential,applicationId,candidateId,jobId,body.profileVersion,resumeVersionId,exportId,
+      body.contentSha256,successorKey,recoveryPermitted,JSON.stringify(configuredBrowserRoutePolicies()),JSON.stringify(lostResult),sha(JSON.stringify(lostResult))]),
+  ]);
+  const row = rows[0];
+  if (!row || !row.same_intent) throw new BrowserWorkerQueueError(409, "Review draft report conflicts with the current ticket or worker scope");
+  if (row.status === "needs_human" && !row.duplicate) await deliverAiApplyStaffNotices({applications:[applicationId]});
+  return {requestId:row.requestId,status:row.status,duplicate:row.duplicate};
 }
