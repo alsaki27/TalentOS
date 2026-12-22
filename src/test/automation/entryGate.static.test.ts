@@ -69,10 +69,19 @@ describe("entry gate: statements that select work for a worker", () => {
     expect(claim).toMatch(/\$\{browserQueueBoundSql\(\)\}/);
     // The only place a claim can become `leased` joins the BOUND-filtered `eligible` CTE.
     expect(claim).toMatch(/FROM changed JOIN eligible e ON e\.id = changed\.id[\s\S]*?WHERE changed\.status = 'leased'/);
-    expect(slice(queue, "async function getQueueLease", "export async function withQueueLease")).toMatch(/\$\{browserQueueBoundSql\(\)\}/);
+    const lease = slice(queue, "async function getQueueLease", "export async function withQueueLease");
+    expect(lease).toMatch(/\$\{browserQueueBoundSql\(\)\}/);
     expect(slice(queue, "export async function enqueueBrowserQueueJob", "export function workerHash")).toMatch(/WHERE a\.id = \$1 AND \$\{manualReady\}/);
     // Recording a prepared / missing-answer result re-checks BOUND too.
-    expect(slice(queue, "export async function recordBrowserQueueResult")).toMatch(/AND EXISTS \(SELECT 1 FROM applications a \$\{SOURCE_JOINS\} WHERE a\.id = q\.application_id AND \$\{browserQueueBoundSql\(\)\}\)/);
+    const result = slice(queue, "export async function recordBrowserQueueResult", "export async function reportReviewDraftLoss");
+    expect(result).toMatch(/AND EXISTS \(SELECT 1 FROM applications a \$\{SOURCE_JOINS\} WHERE a\.id = q\.application_id AND \$\{browserQueueBoundSql\(\)\}\s+\$\{isAiApplyQueueEnabled\(\) \? `AND \$\{reviewRecoveryStillOwnedSql\(\)\}` : ""\}\)/);
+    // A restored Review also requires the exact original prepared run and
+    // continuing ownership at claim, protected reads, and successful result.
+    expect(claim).toContain("AND ${reviewRecoveryStillOwnedSql()}");
+    expect(lease).toContain("AND ${reviewRecoveryStillOwnedSql()}");
+    const recovery = slice(queue, "const reviewRecoveryStillOwnedSql", "export function preparationScope");
+    expect(recovery).toContain("${reviewRecoveryJoin} AND ${reviewStillOwned}");
+    expect(recovery).toContain("(newer.created_at,newer.id)>(q.created_at,q.id)");
   });
 
   it("routeAiApplyTicket: the enqueue source uses READY and the decision refuses non-ready and applied tickets", () => {
