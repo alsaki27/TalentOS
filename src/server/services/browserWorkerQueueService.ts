@@ -792,7 +792,9 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          OR w.last_seen_at IS NULL OR w.last_seen_at<now()-interval '1 minute')
      )` : ""}, eligible AS MATERIALIZED (
        SELECT q.id, p."profileVersion", c.name AS candidate_name, j.title AS job_title,
-         CASE WHEN a.app_number BETWEEN 1 AND 2147483647 THEN a.app_number::integer END AS application_number
+         CASE WHEN (to_jsonb(a)->>'app_number')::bigint BETWEEN 1 AND 2147483647
+           THEN (to_jsonb(a)->>'app_number')::integer
+         END AS application_number
        FROM browser_worker_queue_jobs q JOIN worker w ON w.id = q.worker_id
        JOIN reported_profiles p ON p."candidateId" = q.candidate_id ${BOUND_JOINS}
        WHERE q.status IN ('queued','leased') AND (q.profile_version IS NULL OR q.profile_version = p."profileVersion") AND ${browserQueueBoundSql()}
