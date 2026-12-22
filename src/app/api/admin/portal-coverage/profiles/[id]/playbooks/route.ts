@@ -4,6 +4,7 @@ import { query, queryOne } from "@/server/db/neon";
 import { PORTAL_BEHAVIOR_IDS, PortalCoverageError } from "@/server/services/portalCoverageService";
 import { assertPortalCoverageSameOrigin, readPortalCoverageJson } from "@/server/services/portalCoverageHttp";
 import { PORTAL_ACCOUNT_POLICIES, type PortalAccountPolicy } from "@/server/services/portalProfileResolver";
+import { EMBEDDED_GREENHOUSE_BEHAVIOR, embeddedGreenhousePlaybookAllowed } from "@/lib/greenhouseEmbeddedPolicy";
 
 import { genericPreparationOrigins } from "@/server/services/portalPermission";
 
@@ -36,6 +37,10 @@ export async function POST(request: Request, { params }: { params: { id: string 
     if (generic && (body.behaviors.length!==1 || accountPolicy!=="human_only" ||
         profile.route_prefix==="/" || !genericPreparationOrigins().includes(profile.origin)))
       throw new PortalCoverageError(400,"Generic preparation requires a configured tenant, human account control and a separate write playbook");
+    if(body.behaviors.includes(EMBEDDED_GREENHOUSE_BEHAVIOR) && !embeddedGreenhousePlaybookAllowed({
+      origin:profile.origin,routePrefix:profile.route_prefix,behaviors:body.behaviors,
+      stepFingerprints:body.stepFingerprints,accountPolicy}))
+      throw new PortalCoverageError(400,"Embedded Greenhouse requires the supported employer scope, generic form inspection, human-only accounts and one reviewed fingerprint");
     const capture=await queryOne<{step_form_fingerprints:string[]}>(`SELECT step_form_fingerprints FROM portal_step_fingerprint_captures
       WHERE id=$3::uuid AND ($4::boolean IS FALSE OR (submitted_by<>reviewed_by AND reviewed_at IS NOT NULL)) AND source IN ('synthetic_sandbox','attended_capture') AND status='approved' AND origin=$1 AND route_prefix=$2`,[profile.origin,profile.route_prefix,body.captureId,generic]);
     if(!capture||JSON.stringify(capture.step_form_fingerprints)!==JSON.stringify(body.stepFingerprints))throw new PortalCoverageError(409,"Bind drafts to an approved capture for this exact origin and route scope");
@@ -60,6 +65,17 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const body = await readPortalCoverageJson(request);
     if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(k => k !== "playbookId") ||
         typeof body.playbookId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.playbookId)) throw new PortalCoverageError(400,"Invalid playbook approval");
+    const embedded = await queryOne<{origin:string;route_prefix:string;behaviors:string[];step_form_fingerprints:string[];account_policy:string;reviewed_capture:boolean}>(
+      `SELECT p.origin,p.route_prefix,b.behaviors,b.step_form_fingerprints,b.account_policy,
+        EXISTS(SELECT 1 FROM portal_step_fingerprint_captures c WHERE c.id=b.capture_id
+          AND c.status='approved' AND c.source IN ('synthetic_sandbox','attended_capture')
+          AND c.origin=p.origin AND c.route_prefix=p.route_prefix AND c.step_form_fingerprints=b.step_form_fingerprints) AS reviewed_capture
+        FROM portal_playbook_versions b JOIN portal_profiles p ON p.id=b.profile_id
+        WHERE p.id=$1::uuid AND b.id=$2::uuid AND b.status='draft' AND $3=ANY(b.behaviors)`,
+      [params.id,body.playbookId,EMBEDDED_GREENHOUSE_BEHAVIOR]);
+    if (embedded && (!embedded.reviewed_capture || !embeddedGreenhousePlaybookAllowed({origin:embedded.origin,
+      routePrefix:embedded.route_prefix,behaviors:embedded.behaviors,stepFingerprints:embedded.step_form_fingerprints,accountPolicy:embedded.account_policy})))
+      throw new PortalCoverageError(409,"Embedded Greenhouse draft does not have the required reviewed scope and fingerprint");
     const approved = await queryOne(`WITH candidate AS MATERIALIZED (
         SELECT b.id,b.profile_id,b.version FROM portal_playbook_versions b JOIN portal_profiles p ON p.id=b.profile_id
          WHERE p.id=$1::uuid AND b.id=$2::uuid AND p.status<>'retired' AND b.status='draft'

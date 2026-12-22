@@ -15,7 +15,7 @@ import { POST as publicAvailability } from "@/app/api/browser-worker/v3/availabi
 import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueFacts, recordBrowserQueueResult, withQueueLease } from "@/server/services/browserWorkerQueueService";
 import { isEmployerTermsAuthorizedForTicket } from "@/server/services/employerTermsAuthorization";
 import { dispatchPendingAiReset, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
-import { completeAiApplyHandoff } from "@/server/services/aiApplyStaffRecovery";
+import { completeAiApplyHandoff, recoverAnswersForPollingPc } from "@/server/services/aiApplyStaffRecovery";
 import { isAiApplyPaused } from "@/server/services/automationControls";
 
 type Statement = { text: string; values: unknown[] };
@@ -176,7 +176,8 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         }
       }
     }
-    async function managedPortal(w: World, origin: string, routePrefix: string, status: "pending" | "approved", accountPolicy: "human_only" | "bot_account_v1" = "human_only") {
+    async function managedPortal(w: World, origin: string, routePrefix: string, status: "pending" | "approved", accountPolicy: "human_only" | "bot_account_v1" = "human_only",
+      behaviors: string[] = ["lever_apply_v1"]) {
       const profileId = randomUUID(), playbookId = randomUUID(), captureId = randomUUID();
       const profileKey = "fixture-" + randomUUID().replaceAll("-", "").slice(0, 24);
       const fingerprint = "a".repeat(64);
@@ -189,8 +190,8 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         [captureId, "synthetic-" + randomUUID(), origin, routePrefix, fingerprint, actor]);
         await db.client!.query(`INSERT INTO portal_playbook_versions(id,profile_id,version,status,behaviors,step_form_fingerprints,
           capture_id,change_summary,created_by,approved_by,approved_at,account_policy)
-          VALUES($1,$2,1,'approved',ARRAY['lever_apply_v1']::text[],ARRAY[$3]::text[],$4,'Fixture approved behavior',$5,$5,now(),$6)`,
-        [playbookId, profileId, fingerprint, captureId, actor, accountPolicy]);
+          VALUES($1,$2,1,'approved',$7::text[],ARRAY[$3]::text[],$4,'Fixture approved behavior',$5,$5,now(),$6)`,
+        [playbookId, profileId, fingerprint, captureId, actor, accountPolicy, behaviors]);
         await db.client!.query("UPDATE portal_profiles SET status='approved',active_playbook_version=1,approved_by=$2,approved_at=now() WHERE id=$1", [profileId, actor]);
       }
       return { profileId, profileKey, playbookId, fingerprint };
@@ -272,6 +273,46 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         expect(claim).toBeTruthy();
         expect(claim).toMatchObject({ portalProfile: { profileKey: enrolled.profileKey, playbookVersion: 1, accountPolicy: "bot_account_v1" }, playbookRequired: true });
       }, true));
+    });
+    const embeddedCases=["formlabs","lucid","unmanaged","unmanaged-old-worker","unmanaged-disabled","generic","pending","mismatch","bot","wrong-employer","unsupported-worker"];
+    it.each(embeddedCases)(
+      "keeps the embedded public route bound to explicit reviewed behavior: %s", async kind=>{
+      const w=await world(), t=await ticket(w);
+      const id=String(123450+embeddedCases.indexOf(kind));
+      const origin=kind==="lucid"?"https://lucidmotors.com":kind==="wrong-employer"?"https://careers.formlabs.net":"https://careers.formlabs.com";
+      const prefix=kind==="lucid"?`/careers/search/${id}`:`/job/${id}/apply`;
+      const posting=origin+prefix+(kind==="lucid"?"":"/")+`?gh_jid=${kind==="mismatch"?id+"1":id}`;
+      const embedded=["generic_form_inspect_v1","greenhouse_embedded_apply_v1"];
+      await clean([t.app],()=>scope(w,async()=>{
+        const previous=process.env.AI_APPLY_PUBLIC_HTTPS_PREPARATION;
+        process.env.AI_APPLY_PUBLIC_HTTPS_PREPARATION="true";
+        try {
+          await db.client!.query(`UPDATE browser_worker_queue_workers SET ats_preparation_origins=ARRAY['public-https']::text[] WHERE id=$1`,[w.workerId]);
+          if(!kind.startsWith("unmanaged"))await managedPortal(w,origin,prefix,kind==="pending"?"pending":"approved",kind==="bot"?"bot_account_v1":"human_only",
+            kind==="generic"?["generic_form_inspect_v1"]:embedded);
+          await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1",[t.job,posting]);
+          const routed=await routeAiApplyTicket(t.app,actor,"embedded-profile:"+randomUUID());
+          expect(routed).toMatchObject({status:"queued"});
+          const optedIn=input(w,{atsPreparationOrigins:["public-https"],...(!["unsupported-worker","unmanaged-old-worker"].includes(kind)?{portalPlaybookSupport:1}:{})});
+          const claim=await claimBrowserQueueJob(post(w,optedIn),optedIn);
+          if (["formlabs","lucid","generic"].includes(kind)||kind.startsWith("unmanaged")) {
+            expect(claim).toMatchObject({browserPolicy:{kind:"ats_preparation",portal:"public",jobUrl:posting}});
+            if(kind.startsWith("unmanaged"))expect(claim?.portalProfile).toBeUndefined();
+            else expect(claim).toMatchObject({playbookRequired:true,portalProfile:{behaviors:kind==="generic"?["generic_form_inspect_v1"]:embedded,
+              accountPolicy:"human_only",stepFormFingerprints:["a".repeat(64)]}});
+            expect(claim?.embeddedGreenhouseDiscoverySupport).toBe(["formlabs","lucid","unmanaged"].includes(kind)?true:undefined);
+            if(kind==="unmanaged-disabled")expect(claim?.portalCaseReporting).toBe(false);
+          } else {
+            expect(claim).toBeNull();
+            const result=(await db.client!.query("SELECT status,result FROM browser_worker_queue_jobs WHERE application_id=$1",[t.app])).rows[0];
+            expect(result).toMatchObject({status:"needs_human",result:{reason:kind==="pending"?"portal_profile_not_approved":kind==="bot"?"portal_playbook_account_policy_unsupported":
+              kind==="unsupported-worker"?"portal_playbook_required":"portal_playbook_behavior_unsupported"}});
+          }
+        } finally {
+          if(previous===undefined)delete process.env.AI_APPLY_PUBLIC_HTTPS_PREPARATION;
+          else process.env.AI_APPLY_PUBLIC_HTTPS_PREPARATION=previous;
+        }
+      },kind!=="unmanaged-disabled"));
     });
     describe("approval delivery and employer terms authorization in worker facts", () => {
       const FLAG = "AI_APPLY_BOT_TERMS_ACCEPTANCE_ENABLED";
@@ -677,6 +718,74 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         expect(await excluded()).toEqual(before);
       }));
     });
+    it.each(["active", "answers", "capacity", "expired", "attempted", "pdf_changed", "profile_changed", "paused", "handoff",
+      "heartbeat", "heartbeat_expired", "heartbeat_attempted", "heartbeat_pdf_changed", "heartbeat_profile_changed",
+      "heartbeat_paused", "heartbeat_handoff"])(
+      "refreshes only a current, never-leased answer restart waiting for a scoped slot (%s)", async kind => {
+        const heartbeat = kind.startsWith("heartbeat");
+        kind = kind.replace(/^heartbeat_/, "");
+        const w = await world(), held = await ticket(w), ordinary = await ticket(w);
+        await clean([held.app, ordinary.app], () => scope(w, async () => {
+          for (const item of [held, ordinary]) {
+            await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [item.job, LEVER + "/fixture/" + randomUUID()]);
+            expect(await routeAiApplyTicket(item.app, actor, "scope:" + randomUUID())).toMatchObject({ status: "queued" });
+          }
+          const request = (ids: string[], busy = false, answers = false, version = "gate-profile", availability = false) => {
+            const req = post(w, input(w, {
+              profiles: [{ candidateId: w.candidate, profileRef: w.candidate, profileVersion: version, busy }],
+              ...(availability && { timeZone: "UTC", acceptingClaims: true, nextOpenAt: null }),
+            }));
+            req.headers.set(scopeHeader, (answers ? "answers:" : "") + ids.join(","));
+            return req;
+          };
+          const initial = await publicClaim(request([held.app]));
+          expect(initial.status).toBe(200);
+          const lease = await initial.json();
+          await recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+            Authorization: "Bearer " + w.key, "X-Browser-Worker-Lease": lease.leaseToken,
+          } }), lease.requestId, { status: "needs_human", reason: "missing_required_answers", missingQuestions: ["Work onsite?"] });
+          await db.client!.query(`INSERT INTO candidate_application_facts(candidate_id,section,question,question_key,value_kind,
+            disposition,answer_value,source_kind,source_ref,review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
+            VALUES($1,'Work','Work onsite?','work onsite','boolean','known','true','document',$3,'approved',$2,$2,clock_timestamp())`,
+          [w.candidate, actor, `staff-entry:${actor}:worker-request:${lease.requestId}`]);
+          expect(await recoverAnswersForPollingPc(request([held.app]), input(w))).toBe(true);
+          if (kind === "capacity") expect((await publicClaim(request([ordinary.app]))).status).toBe(200);
+          await db.client!.query(`UPDATE browser_worker_queue_jobs SET pickup_after=now()-interval '10 minutes'
+            WHERE worker_id=$1 AND status='queued'`, [w.workerId]);
+          if (kind === "expired") await db.client!.query("UPDATE browser_worker_queue_jobs SET pickup_after=now()-interval '16 minutes' WHERE application_id=$1 AND status='queued'", [held.app]);
+          if (kind === "attempted") await db.client!.query("UPDATE browser_worker_queue_jobs SET attempt=1 WHERE application_id=$1 AND status='queued'", [held.app]);
+          if (kind === "pdf_changed") await db.client!.query("UPDATE application_resume_exports SET content_sha256=repeat('b',64) WHERE application_id=$1", [held.app]);
+          if (kind === "handoff") await db.client!.query("INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason) VALUES($1,$2,'manual_takeover')", [held.app, actor]);
+          const row = async (id: string) => (await db.client!.query(`SELECT to_jsonb(q) AS row FROM browser_worker_queue_jobs q
+            WHERE application_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1`, [id])).rows[0].row;
+          const other = await row(ordinary.app), before = await row(held.app);
+          const endpoint = heartbeat ? publicAvailability : publicClaim;
+          expect((await endpoint(request([ordinary.app], true, true, "gate-profile", heartbeat))).status).toBe(204);
+          expect(await row(held.app)).toEqual(before);
+          if (kind === "paused") vi.mocked(isAiApplyPaused).mockResolvedValueOnce(true);
+          const both = [held.app, ordinary.app];
+          const poll = () => endpoint(request(both, kind !== "capacity", heartbeat || kind === "answers",
+            kind === "profile_changed" ? "new-profile" : "gate-profile", heartbeat));
+          const response = await poll();
+          expect(response.status).toBe(204);
+          expect(response.headers.get(scopeHeader)).toBe(heartbeat || kind === "answers" ? "answers" : "active");
+          const refreshed = await row(held.app);
+          expect(await row(ordinary.app)).toEqual(other);
+          if (!["active", "answers", "capacity", "heartbeat"].includes(kind)) {
+            expect(refreshed).toEqual(before);
+            return;
+          }
+          expect(refreshed).toEqual({ ...before, pickup_after: expect.any(String) });
+          expect(Date.parse(refreshed.pickup_after)).toBeGreaterThan(Date.parse(before.pickup_after));
+          expect((await poll()).status).toBe(204);
+          expect(await row(held.app)).toEqual(refreshed);
+          if (kind === "capacity") return;
+          const ready = await publicClaim(request(both));
+          expect(ready.status).toBe(200);
+          expect(await ready.json()).toMatchObject({ requestId: before.id, attempt: 1, manifest: { applicationId: held.app } });
+        }));
+      });
+
     it.each(["queued","staff_reset"])("limits scoped %s pickup and scheduling to listed applications only",async kind=>{
       const w=await world(), older=await ticket(w), listed=await ticket(w), untouched=await ticket(w);
       await clean([older.app,listed.app,untouched.app],()=>scope(w,async()=>{

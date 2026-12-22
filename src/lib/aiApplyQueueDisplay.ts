@@ -180,6 +180,7 @@ const stops: Record<string, [string, string?]> = {
   unsupported_portal_step: ["Unsupported form step", "Check application step"],
   portal_discovery_only: ["Inspection only", "Check portal support"],
   posting_unavailable: ["Posting unavailable"],
+  posting_access_denied: ["Site access denied", "Check site access"],
   posting_scope_unverified: ["Job ID unverified"],
   application_route_unresolved: ["Application link unverified", "Check application route"],
   application_route_platform_not_qualified: ["Portal needs approval", "Check portal support"],
@@ -336,6 +337,7 @@ const reasons: Record<string, string> = {
   invalid_approved_answer: "An approved answer does not match the input or choices on the application.",
   posting_closed: "The employer has closed applications for this posting.",
   posting_unavailable: "The posting did not open. Check whether the saved link still shows this job. Retry only if the posting is accessible again.",
+  posting_access_denied: "The employer site blocked or limited access to the posting. Inspect the candidate’s registered browser and follow the employer’s access instructions before trying again.",
   wrong_linkedin_posting: "The posting in the browser differs from the one on this ticket.",
   linkedin_sign_in_required: "Open this candidate’s registered profile on the worker PC and sign in to LinkedIn.",
   chrome_connection_required: "Check the connection to the registered browser profile on the worker PC.",
@@ -545,6 +547,7 @@ export function aiApplyResolutionLink(activity: AiApplyActivity, candidateId: st
     if (["approved_pdf_unavailable", "resume_not_verified", "resume_unavailable", "resume_download_or_verification_failed"].includes(reason)) {
       return { label: "Check the ticket’s résumé", href: ticket };
     }
+    if (reason === "posting_access_denied") return { label: "Check site access", href: ticket };
     if (/^(chrome_|worker_|submission_endpoint_|submission_worker_|linkedin_submit_worker_|employer_worker_)/.test(reason) ||
         ["candidate_profile_not_registered", "multiple_candidate_workers", "lease_expired", "linkedin_sign_in_required",
           "employer_sign_in_required", "candidate_identity_not_verified", "candidate_email_not_verified", "claude_timeout", "claude_unavailable",

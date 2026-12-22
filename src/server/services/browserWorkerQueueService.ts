@@ -38,7 +38,8 @@ import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionP
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
 import { getAiApplyNavigatorClaimContract } from "./aiApplyAgents/aiApplyAgentSettings";
-import { isPinnedPortalPlaybookApproved, permitsPortalPreparation, resolveApprovedPortalProfile } from "./portalProfileResolver";
+import { permitsPublicPlaybook, isPinnedPortalPlaybookApproved, permitsPortalPreparation, resolveApprovedPortalProfile } from "./portalProfileResolver";
+import { EMBEDDED_GREENHOUSE_BEHAVIOR, embeddedGreenhousePostingAllowed } from "@/lib/greenhouseEmbeddedPolicy";
 import { recordPortalCaseForQueueJob } from "./portalCoverageCases";
 import { approvedLoginEmail } from "./candidateAccountEmail";
 
@@ -475,6 +476,41 @@ export async function checkInBrowserWorker(request: Request, input: unknown) {
   if (!worker) throw new BrowserWorkerQueueError(401, "Worker registration did not match");
 }
 
+function refreshWaitingAnswersSql(heartbeat: boolean) {
+  // The worker advertises its schedule at startup. During a long scoped
+  // batch, a later answer restart can spend its whole pickup window behind
+  // another lease. Only roll a still-live, never-started restart forward
+  // while that PC actually polls with the same profile, posting and PDF.
+  // eligible already enforces the exact scope, enrollment, portal and expiry.
+  return `, waiting_answers AS MATERIALIZED (
+       SELECT q.id FROM eligible e JOIN browser_worker_queue_jobs q ON q.id=e.id
+       JOIN worker w ON w.id=q.worker_id
+       JOIN ${heartbeat ? "profiles" : "reported_profiles"} p ON p."candidateId"=q.candidate_id
+       JOIN browser_worker_queue_jobs answered ON ${answerResumeJoin}
+       WHERE q.status='queued' AND q.attempt=0 AND q.started_at IS NULL AND NOT q.parked_resume_pending
+         AND q.lease_token_hash IS NULL AND q.lease_expires_at IS NULL AND q.result IS NULL
+         AND q.created_at>now()-interval '45 minutes'
+         AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '5 minutes'
+         AND answered.worker_id=q.worker_id AND answered.profile_version=p."profileVersion"
+         AND answered.job_url=q.job_url AND answered.job_version=q.job_version
+         AND answered.resume_version_id=q.resume_version_id AND answered.resume_revision=q.resume_revision
+         AND answered.export_id=q.export_id AND answered.content_sha256=q.content_sha256
+         AND ${labProfileEnabled("w","q.candidate_id")}
+         AND NOT EXISTS (SELECT FROM browser_worker_queue_handoffs h WHERE h.application_id=q.application_id)
+         AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=q.application_id)
+         AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id
+           AND (newer.created_at,newer.id)>(q.created_at,q.id))
+         ${heartbeat ? "AND p.busy" : "AND NOT EXISTS (SELECT FROM candidate picked WHERE picked.id=q.id)"}
+         AND (p.busy OR (SELECT count(*)>=w.max_ai_apply_concurrent_jobs OR bool_or(active.candidate_id=q.candidate_id)
+           FROM browser_worker_queue_jobs active WHERE active.worker_id=w.id AND active.queue_lane='ai_apply'
+             AND active.status='leased' AND active.lease_expires_at>now()))
+       FOR UPDATE OF q SKIP LOCKED
+     ), refreshed_answers AS (
+       UPDATE browser_worker_queue_jobs q SET pickup_after=now() FROM waiting_answers waiting
+       WHERE q.id=waiting.id AND q.status='queued' AND q.attempt=0
+     )`;
+}
+
 export async function updateBrowserWorkerAvailability(request: Request, input: unknown) {
   await assertPortalPlaybookSchemaReady();
   if (!isAiApplyQueueEnabled()) throw new BrowserWorkerQueueError(404, "AI Apply Queue is disabled");
@@ -485,7 +521,8 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
   const { profiles, timeZone, acceptingClaims, nextOpenAt } = queueObject(input,
     ["profiles", "maxConcurrentJobs", "timeZone", "acceptingClaims", "nextOpenAt", "browserSubmissionOrigins", "atsPreparationOrigins", "atsPreparationOnly", "portalPlaybookSupport", "applicationRouteSupport"]);
   portalPlaybookSupport(input);
-  const candidateIds = registeredProfiles({ profiles }).map(profile => profile.candidateId).sort();
+  const bindings = registeredProfiles({ profiles });
+  const candidateIds = bindings.map(profile => profile.candidateId).sort();
   const origins = registeredBrowserOrigins(input);
   const atsOrigins = registeredAtsPreparationOrigins(input);
   const atsOnly = isAtsPreparationOnly(input);
@@ -514,6 +551,28 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
   const routeSupportClause = jobApplicationRoutesEnabled()
     ? (updateValues.push(supportsApplicationRoutes), `,application_route_support=$${updateValues.length}::boolean`) : "";
   const connection = sql();
+  // An explicitly busy answer-only heartbeat has no pickup, discovery or
+  // answer-recovery path. Do not let it reschedule the ordinary batch.
+  const busyHeartbeat = scope && atsOnly && answerResumeOnly(request) && acceptingClaims && bindings.every(p => p.busy);
+  const hold = busyHeartbeat && atsEnabled && !await isAiApplyPaused() ? connection.query(`WITH worker AS MATERIALIZED (
+       SELECT id, ${labCapacity} AS max_ai_apply_concurrent_jobs,
+         to_jsonb(browser_worker_queue_workers)->'lab_controls' AS lab_controls,
+         COALESCE((to_jsonb(browser_worker_queue_workers)->>'application_route_support')::boolean,false) AS application_route_support
+       FROM browser_worker_queue_workers WHERE credential_hash=$1 AND revoked_at IS NULL
+     ), profiles AS (
+       SELECT * FROM jsonb_to_recordset($2::jsonb) AS p("candidateId" uuid,"profileVersion" text,busy boolean)
+     ), eligible AS MATERIALIZED (
+       SELECT q.id FROM browser_worker_queue_jobs q JOIN worker w ON w.id=q.worker_id
+       JOIN profiles p ON p."candidateId"=q.candidate_id ${BOUND_JOINS}
+       WHERE q.status='queued' AND q.queue_lane='ai_apply' AND q.application_id=ANY($3::uuid[])
+         AND (q.profile_version IS NULL OR q.profile_version=p."profileVersion") AND ${browserQueueBoundSql()}
+         AND ${aiApplyQueueEnrollmentSql("q")} AND q.browser_policy->>'kind'='ats_preparation'
+         AND ${preparationCapabilitySql("q.browser_policy")}=ANY($4::text[]) AND ${currentBrowserPolicySql("$5")}
+         ${jobApplicationRoutesEnabled() ? `AND (q.application_route_id IS NULL OR
+           (w.application_route_support IS TRUE AND ${applicationRoutePinCurrentSql("q","j")}))` : ""}
+         AND COALESCE(q.pickup_after,q.created_at)>now()-interval '15 minutes'
+     )${refreshWaitingAnswersSql(true)} SELECT 1`,
+  [credential, JSON.stringify(bindings), scope, atsOrigins, JSON.stringify(configuredBrowserRoutePolicies())]) : null;
   const [workers] = await connection.transaction([
     connection.query(`UPDATE browser_worker_queue_workers SET last_seen_at=now(),
       advertised_candidate_ids=$2::uuid[], schedule_time_zone=$3, next_claim_at=$4::timestamptz,
@@ -522,7 +581,7 @@ export async function updateBrowserWorkerAvailability(request: Request, input: u
       ${portalSupportClause}${routeSupportClause} WHERE credential_hash=$1 AND revoked_at IS NULL RETURNING id`, updateValues),
     // New enqueues lock this same worker. A second statement sees any enqueue
     // committed before the worker lock was acquired, including on concurrent handoff.
-    connection.query(`UPDATE browser_worker_queue_jobs q SET pickup_after=COALESCE($3::timestamptz,now())
+    busyHeartbeat ? (hold ?? connection.query("SELECT 1")) : connection.query(`UPDATE browser_worker_queue_jobs q SET pickup_after=COALESCE($3::timestamptz,now())
       FROM browser_worker_queue_workers w WHERE q.worker_id=w.id AND w.credential_hash=$1 AND w.revoked_at IS NULL
         AND q.candidate_id=ANY($2::uuid[]) AND q.queue_lane='ai_apply' AND q.status='queued' AND ${aiApplyQueueEnrollmentSql("q")}
         ${scope ? "AND q.application_id=ANY($5::uuid[])" : ""}
@@ -674,6 +733,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
     AND ((q.status='leased' AND q.lease_expires_at<=now())
       OR (q.status='queued' AND COALESCE(q.pickup_after,q.created_at)<=now()-interval '15 minutes'))))`
     : "e.id IS NOT NULL";
+  const waitingAnswers = scope && atsOnly && aiQueue && !aiPaused ? refreshWaitingAnswersSql(false) : "";
   const claimStatement = (checkAnswers: boolean) =>
     `WITH worker AS MATERIALIZED (
        SELECT id, ${labCapacity} AS max_ai_apply_concurrent_jobs,
@@ -734,7 +794,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
          ${aiQueue ? "(answered.id IS NOT NULL) DESC, answered.completed_at ASC NULLS LAST," : ""}
          q.created_at, q.id
        FOR UPDATE OF q SKIP LOCKED LIMIT 1
-     ), deferred AS MATERIALIZED (
+     )${waitingAnswers}, deferred AS MATERIALIZED (
        ${checkAnswers ? `SELECT 1 FROM candidate c WHERE c.ordinary AND EXISTS (
           SELECT FROM browser_worker_queue_jobs q JOIN worker w ON w.id=q.worker_id
           JOIN reported_profiles p ON p."candidateId"=q.candidate_id
@@ -841,8 +901,14 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
         hadPortalPin && resolution.status === "not_enrolled" ? "portal_playbook_version_mismatch" : undefined;
       if (resolution.status === "approved") {
         if (!supportsPortalPlaybooks) holdReason = "portal_playbook_required";
-        else if (!permitsPortalPreparation(job.browser_policy.portal,resolution.profile.behaviors,
-          generic===1 && permission?.context.generic?.playbookId===resolution.profile.playbookId)) holdReason = "portal_playbook_behavior_unsupported";
+        else if (job.browser_policy.portal === "public"
+          ? !!permission || !permitsPublicPlaybook(resolution.profile,job.job_url,false)
+          : !permitsPortalPreparation(job.browser_policy.portal,resolution.profile.behaviors,
+              generic===1 && permission?.context.generic?.playbookId===resolution.profile.playbookId)) {
+          holdReason = "portal_playbook_behavior_unsupported";
+        }
+        else if (resolution.profile.behaviors.includes(EMBEDDED_GREENHOUSE_BEHAVIOR) && job.browser_policy.portal !== "public")
+          holdReason = "portal_playbook_behavior_unsupported";
         else if (hadPortalPin && (!job.portal_playbook_required || !job.portal_profile_id || !job.portal_profile_key ||
             !job.portal_playbook_id || !job.portal_playbook_version || resolution.profile.profileId !== job.portal_profile_id ||
             resolution.profile.playbookId !== job.portal_playbook_id || resolution.profile.playbookVersion !== job.portal_playbook_version ||
@@ -899,6 +965,9 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   const visualRecovery=permission && portalProfile && job.applicationRoute && !aiPaused &&
     permission.context.grant.operations.includes("capture") && (input as {visualRecoverySupport?:unknown}).visualRecoverySupport===1
     ? await import("./visualRecoveryService").then(m=>m.issueVisualGrant(request,input,job.id,sha(leaseToken))) : undefined;
+  const embeddedGreenhouseDiscoverySupport = !permission && atsOnly && supportsPortalPlaybooks && portalPlaybooksEnabled() &&
+    job.queue_lane === "ai_apply" && preparationPortal === "public" && !job.applicationRoute && !formUrl &&
+    embeddedGreenhousePostingAllowed(job.job_url) && (!portalProfile || portalProfile.behaviors.includes(EMBEDDED_GREENHOUSE_BEHAVIOR));
   return {
     ...navigator,
     ...(visualRecovery && {visualRecovery}),
@@ -908,6 +977,9 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
     ...(formUrl && { preparationFormUrl: formUrl }),
     ...(preparationPortal === "public" &&
       !portalPlaybooksEnabled() && { portalCaseReporting: false }),
+    ...(embeddedGreenhouseDiscoverySupport && { embeddedGreenhouseDiscoverySupport: true as const }),
+    ...(preparationPortal === "public" && portalProfile && !embeddedGreenhouseDiscoverySupport &&
+      { portalCaseReporting: true }),
     requestId: job.id, attempt: job.attempt, leaseToken,
     leaseExpiresAt: new Date(job.lease_expires_at).toISOString(), jobUrl: job.job_url,
     ...(job.applicationRoute ? { applicationRoute: job.applicationRoute } : {}),
@@ -954,7 +1026,10 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
   const required = checkAccountWorker ? "account" : operation;
   const preparationPortal=job.browser_policy && "kind" in job.browser_policy &&
     job.browser_policy.kind==="ats_preparation" ? job.browser_policy.portal : undefined;
-  if (preparationPortal==="public" && required) {
+  const embeddedMaterialRead = preparationPortal === "public" && (required === "facts" || required === "resume") &&
+    job.portal_playbook_required === true && !job.portal_access_id && !job.application_route_id &&
+    embeddedGreenhousePostingAllowed(job.job_url);
+  if (preparationPortal === "public" && required && !embeddedMaterialRead) {
     throw new BrowserWorkerQueueError(409,"Public discovery does not grant candidate access");
   }
   if (job.portal_access_id && (!required || !await portalPermission(job.application_id,required,job))) {
@@ -980,7 +1055,8 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
   if (portalPlaybooksEnabled() && job.portal_playbook_required) {
     if (!job.portal_profile_id || !job.portal_profile_key || !job.portal_playbook_id || !job.portal_playbook_version ||
         !await isPinnedPortalPlaybookApproved({ profileId:job.portal_profile_id,profileKey:job.portal_profile_key,
-          playbookId:job.portal_playbook_id,playbookVersion:job.portal_playbook_version,jobUrl:job.job_url,preparationPortal,genericAuthorized:!!job.portal_access_id && !!required })) {
+          playbookId:job.portal_playbook_id,playbookVersion:job.portal_playbook_version,jobUrl:job.job_url,preparationPortal,genericAuthorized:!!job.portal_access_id && !!required,
+          embeddedMaterialRead })) {
       throw new BrowserWorkerQueueError(409,"The approved portal playbook changed before preparation completed");
     }
   } else if (portalPlaybooksEnabled() && job.queue_lane === "ai_apply" && job.browser_policy && "kind" in job.browser_policy &&

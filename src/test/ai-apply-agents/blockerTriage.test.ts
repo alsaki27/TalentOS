@@ -12,6 +12,13 @@ const input: BlockerTriageInput = {
 const triage = (lane: BlockerTriageOutput["lane"]): BlockerTriageOutput => ({ lane, aeInstruction: "Review the safe next step.", confidence: 0.93 });
 
 describe("blocker triage guards", () => {
+  it("routes denied posting access to staff even when the model suggests retrying or closing", () => {
+    for (const lane of ["retry","close_posting","close_duplicate","answer"] as const) {
+      expect(guardBlockerTriage(triage(lane), {...input,reasonCode:"posting_access_denied",
+        pageModel:{...input.pageModel,errors:["Posting closed","Access denied"]}}))
+        .toMatchObject({lane:"browser_help",confidence:1,aeInstruction:expect.stringContaining("Wait for access")});
+    }
+  });
   it("keeps an unresolved popup with the AE even when the model suggests closing the application", () => {
     expect(guardBlockerTriage(triage("close_posting"), { ...input, reasonCode: "application_popup_blocked",
       pageModel: { ...input.pageModel, errors: ["Already applied. Posting closed."] } }))
