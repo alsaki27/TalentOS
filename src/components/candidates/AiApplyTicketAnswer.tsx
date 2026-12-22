@@ -14,6 +14,7 @@ import { aiApplyAnswerMatcherRequest, type AiApplyAnswerMatchSuggestion } from "
 import { canSaveAiApplyAnswerDraft, type AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
 import { isSelectablePortalChoice, PortalAnswerChoices } from "./PortalAnswerChoices";
 import { clearanceGuidance, clearancePair } from "@/lib/clearancePair";
+import { compensationAnswerIssue, compensationPeriodRequested } from "@/lib/compensationAnswer";
 
 const kindLabels: Record<ApplicationFactValueKind, string> = {
   text: "Text", boolean: "Yes or No", integer: "Whole number", decimal: "Decimal number", date: "Date", option: "Exact option label",
@@ -296,6 +297,8 @@ function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQue
     if (typeof answer === "number" && (!Number.isFinite(answer) || (valueType === "integer" && !Number.isSafeInteger(answer)))) {
       setError("Enter a valid number for this answer type."); return;
     }
+    const compensationIssue = !observed && compensationAnswerIssue(question, answer);
+    if (compensationIssue) { setError(compensationIssue); return; }
     sending.current = true; setSaving(true); setError(""); setNotice("");
     try {
       const applyGlobally = canApplyGlobally && !decision && reuseGlobally;
@@ -411,6 +414,7 @@ function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQue
           answerField={answerField} shared={!!shared} onTypeChange={next => {
             setEditor({ question, runId, valueType: next, value: "" }); setReuseGlobally(false);
           }} />
+        {!observed && compensationPeriodRequested(question) && <p className="muted">Enter the approved amount or full range and its period, such as “$70,000 - $100,000 annual” or “$35 hourly”. Choose Text to keep a range and its period together.</p>}
         {observed && !runId && <p className="muted">Refresh the questions to locate the current AI Apply run.</p>}
         {canApplyGlobally && !decision && <div style={{ padding: 10, border: "1px solid var(--border, #d1d5db)", borderRadius: 8 }}>
           <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>

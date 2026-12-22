@@ -21,6 +21,20 @@ it("offers one exact professional approval only on a live ticket and preserves i
   expect(defaults({}, [{ ...saved, id: "other", value: "conflict" }])).toEqual([]);
 });
 
+it("prefills a previously approved equivalent travel response if a repeat still requires explicit staff review", () => {
+  const question = "Are you willing and able to meet the travel requirements for this role?";
+  const source = "Are you willing and able to meet the travel requirements of this position?";
+  const fact: CandidateApplicationFact = { ...saved, question: source, valueKind: "option", value: "Yes" };
+  const key = applicationQuestionKey(question);
+  const seen = new Map([[key, Date.parse("2026-02-01T00:00:00Z")]]);
+  const read = (rows: CandidateApplicationFact[], choices: string[]) => staffAnswerDefaults("candidate", {}, rows,
+    [{ question }], new Map([[key, { question, choices }]]), [], seen);
+  expect(read([fact], ["True","False"])).toEqual([{ question, source: "candidate", answer: "True", valueType: "option" }]);
+  expect(read([fact], ["Yes, 50%","No"])).toEqual([]);
+  expect(read([fact, { ...fact, id: "other", value: "No" }], ["Yes","No"])).toEqual([]);
+  expect(read([{ ...fact, jobId: "legacy" }], ["Yes","No"])).toEqual([]);
+});
+
 it("keeps sensitive statements, other candidates and untrusted or application-specific approvals out of prior answers", () => {
   for (const changes of [
     { candidateId: "other" }, { jobId: "other" }, { sourceRef: "uploaded", sourceKind: "document" },

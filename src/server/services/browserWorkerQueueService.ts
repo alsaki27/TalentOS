@@ -1727,12 +1727,14 @@ export async function recordBrowserQueueResult(request: Request, value: unknown,
 export async function reportReviewDraftLoss(request: Request, value: unknown, input: unknown) {
   const requestId = queueUuid(value, "request ID");
   const credential = workerHash(request);
-  const body = queueObject(input, ["applicationId", "candidateId", "jobId", "profileVersion", "resumeVersionId", "exportId", "contentSha256", "reason"]);
+  const body = queueObject(input, ["applicationId", "candidateId", "jobId", "profileVersion", "resumeVersionId", "exportId", "contentSha256", "reason", "reviewSession"]);
   const applicationId = queueUuid(body.applicationId, "application ID");
   const candidateId = queueUuid(body.candidateId, "candidate ID");
   const jobId = queueUuid(body.jobId, "job ID");
   const resumeVersionId = queueUuid(body.resumeVersionId, "resume version ID");
   const exportId = queueUuid(body.exportId, "export ID");
+  const reviewSession = body.reviewSession === undefined ? null : queueUuid(body.reviewSession, "review session");
+  if (reviewSession && body.reason !== "review_draft_unverified") throw new BrowserWorkerQueueError(400, "Invalid Review inventory reconciliation");
   if (typeof body.profileVersion !== "string" || !REFERENCE.test(body.profileVersion) ||
       typeof body.contentSha256 !== "string" || !/^[a-f0-9]{64}$/.test(body.contentSha256) ||
       (body.reason !== "review_draft_lost" && body.reason !== "review_draft_unverified")) {
@@ -1756,6 +1758,10 @@ export async function reportReviewDraftLoss(request: Request, value: unknown, in
   const statement = `WITH prior AS MATERIALIZED (
     SELECT q.* FROM browser_worker_queue_jobs q JOIN browser_worker_queue_workers w ON w.id=q.worker_id
       WHERE q.id=$1 AND w.credential_hash=$2 AND w.revoked_at IS NULL
+        AND ($15::uuid IS NULL OR (to_jsonb(w)->'lab_controls'->'reviewPresence'->>'sessionId'=$15::text
+          AND (to_jsonb(w)->'lab_controls'->'reviewPresence'->>'checkedAt')::timestamptz>clock_timestamp()-interval '90 seconds'
+          AND (to_jsonb(w)->'lab_controls'->'reviewPresence'->'missing') ? q.id::text
+          AND q.candidate_id=ANY(w.advertised_candidate_ids)))
         AND q.application_id=$3 AND q.candidate_id=$4 AND q.job_id=$5 AND q.profile_version=$6
         AND q.resume_version_id=$7 AND q.export_id=$8 AND q.content_sha256=$9
         AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation'
@@ -1807,10 +1813,65 @@ export async function reportReviewDraftLoss(request: Request, value: unknown, in
   const [, rows] = await connection.transaction<{requestId:string;status:"queued"|"needs_human";duplicate:boolean;same_intent:boolean}[]>([
     connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE", [applicationId]),
     connection.query(statement, [requestId,credential,applicationId,candidateId,jobId,body.profileVersion,resumeVersionId,exportId,
-      body.contentSha256,successorKey,recoveryPermitted,JSON.stringify(configuredBrowserRoutePolicies()),JSON.stringify(lostResult),sha(JSON.stringify(lostResult))]),
+      body.contentSha256,successorKey,recoveryPermitted,JSON.stringify(configuredBrowserRoutePolicies()),JSON.stringify(lostResult),sha(JSON.stringify(lostResult)),reviewSession]),
   ]);
   const row = rows[0];
   if (!row || !row.same_intent) throw new BrowserWorkerQueueError(409, "Review draft report conflicts with the current ticket or worker scope");
   if (row.status === "needs_human" && !row.duplicate) await deliverAiApplyStaffNotices({applications:[applicationId]});
   return {requestId:row.requestId,status:row.status,duplicate:row.duplicate};
+}
+
+// A server-side historical receipt does not prove a browser tab is still
+// available. The owning worker publishes only native grouping acknowledgments
+// and receives its own unresolved, exact-profile historical review bindings.
+// Store bounded transient presence separately from the lab's staff controls.
+export async function reconcileReviewInventory(request: Request, input: unknown) {
+  const credential = workerHash(request);
+  const body = queueObject(input, ["profiles", "sessionId", "tracked", "ready", "closed"]);
+  const profiles = registeredProfiles({ profiles:body.profiles });
+  const sessionId = queueUuid(body.sessionId, "review session");
+  const ids = (value:unknown) => {
+    if (!Array.isArray(value) || value.length>400) throw new BrowserWorkerQueueError(400,"Invalid Review inventory");
+    const result=value.map(id=>queueUuid(id,"review request ID"));
+    if (new Set(result).size!==result.length) throw new BrowserWorkerQueueError(400,"Duplicate Review request ID");
+    return result;
+  };
+  const tracked=ids(body.tracked), ready=ids(body.ready);
+  if (body.closed!==undefined && typeof body.closed!=="boolean" || body.closed===true && (tracked.length||ready.length))
+    throw new BrowserWorkerQueueError(400,"Invalid Review inventory shutdown");
+  if (ready.some(id=>!tracked.includes(id))) throw new BrowserWorkerQueueError(400,"Untracked Review acknowledgement");
+  const row=await queryOne<{untracked:unknown[]}>(`WITH supplied AS MATERIALIZED (
+    SELECT * FROM jsonb_to_recordset($2::jsonb) p("candidateId" uuid,"profileVersion" text)
+  ), eligible AS MATERIALIZED (
+    SELECT q.id,q.application_id,q.candidate_id,q.job_id,q.resume_version_id,q.export_id,q.content_sha256,q.profile_version
+    FROM browser_worker_queue_jobs q JOIN browser_worker_queue_workers w ON w.id=q.worker_id
+    JOIN supplied p ON p."candidateId"=q.candidate_id AND p."profileVersion"=q.profile_version
+    ${BOUND_JOINS}
+    CROSS JOIN LATERAL (SELECT q.completed_at) reviewed
+    WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND q.candidate_id=ANY(w.advertised_candidate_ids)
+      AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation'
+      AND q.status='prepared' AND q.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'::jsonb
+      AND ${browserQueueBoundSql()} AND ${reviewStillOwned} AND a.source_type IS DISTINCT FROM 'custom_interview'
+      AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs newer WHERE newer.application_id=q.application_id
+        AND (newer.created_at,newer.id)>(q.created_at,q.id))
+  ), missing AS MATERIALIZED (
+    SELECT * FROM eligible e WHERE NOT($6) AND NOT(e.id=ANY($4::uuid[])) ORDER BY e.id LIMIT 50
+  ), owner AS (
+    UPDATE browser_worker_queue_workers w SET lab_controls=jsonb_set(w.lab_controls,'{reviewPresence}',
+      jsonb_build_object('sessionId',$3::uuid,'checkedAt',CASE WHEN $6 THEN clock_timestamp()-interval '91 seconds' ELSE clock_timestamp() END,
+        'ready',coalesce((SELECT jsonb_agg(e.id) FROM eligible e WHERE e.id=ANY($5::uuid[])),'[]'::jsonb),
+        'missing',coalesce((SELECT jsonb_agg(e.id) FROM missing e),'[]'::jsonb)))
+    WHERE w.credential_hash=$1 AND w.revoked_at IS NULL
+      AND (w.lab_controls->'reviewPresence'->>'sessionId' IS NULL OR
+        w.lab_controls->'reviewPresence'->>'sessionId'=$3::text OR
+        (w.lab_controls->'reviewPresence'->>'checkedAt')::timestamptz<=clock_timestamp()-interval '90 seconds')
+    RETURNING w.id
+  ) SELECT coalesce((SELECT jsonb_agg(detail) FROM (
+      SELECT jsonb_build_object('requestId',e.id,'applicationId',e.application_id,'candidateId',e.candidate_id,
+        'jobId',e.job_id,'profileVersion',e.profile_version,'resumeVersionId',e.resume_version_id,'exportId',e.export_id,
+        'contentSha256',e.content_sha256) AS detail FROM missing e
+    ) records),'[]'::jsonb) AS untracked FROM owner`,
+  [credential,JSON.stringify(profiles),sessionId,tracked,ready,body.closed===true]);
+  if(!row)throw new BrowserWorkerQueueError(409,"Review inventory belongs to a different active worker session");
+  return row;
 }

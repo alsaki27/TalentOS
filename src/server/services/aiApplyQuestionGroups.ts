@@ -4,6 +4,7 @@ import { APPLICATION_PROFILE_NOTES_SECTION, applicationQuestionKey, normalizeApp
   type ApplicationFactProfile, type CandidateApplicationFact } from "@/lib/candidateApplicationFacts";
 import { query } from "@/server/db/neon";
 import { scopedQuestionsEnabled } from "./aiApplyRecoveryEvidence";
+import { travelOptionAnswer, travelQuestionKey } from "@/lib/travelQuestions";
 
 type Scope = { appNumber?:number|null; host: string; tenant: string; adapter: string; region: string; employer: string;
   company: string; title: string; location: string | null; assignee: string | null; grant: string };
@@ -30,7 +31,8 @@ export function questionGroupKey(run: ObservedRun, prompt: string) {
   const report=reports.find(r=>r.question===prompt);
   const options=report?.choices.map(normalizeApplicationQuestion).sort();
   const reusable=Boolean(scope.title?.trim() && scope.location?.trim() && scope.company?.trim() &&
-    ((report && !report.ambiguousChoices?.length && /^(?:preferred shift|shift preference|preferred work schedule|preferred work arrangement)\??$/.test(key))
+    ((report && !report.ambiguousChoices?.length && (/^(?:preferred shift|shift preference|preferred work schedule|preferred work arrangement)\??$/.test(key) ||
+      (travelQuestionKey(prompt) && travelOptionAnswer(true,report.choices) && travelOptionAnswer(false,report.choices))))
       || (!report && /^(?:full name|email address|phone number)$/.test(key))));
   const parts=[run.candidate_id,scope.host,scope.tenant,scope.adapter,scope.region,scope.employer,
     scope.company,scope.title,scope.location,scope.assignee,run.reason,key,options??null,

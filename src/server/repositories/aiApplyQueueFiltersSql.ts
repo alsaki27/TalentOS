@@ -1,6 +1,6 @@
 import { parseAiApplyTicketList, isHandoffAction, type AiApplyQueueFilters, type HandoffAction } from "@/lib/aiApplyQueueFilters";
 import { handoffStageSql } from "./aiApplyHandoffView";
-import { aiApplyLatestActivityAt, aiApplyNeedsAttention, aiApplyRoutingPending, aiRunReasonSql } from "./aiApplyQueueProjection";
+import { aiApplyLatestActivityAt, aiApplyNeedsAttention, aiApplyRoutingPending, aiCurrentRunReasonSql } from "./aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
 import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 
@@ -34,7 +34,8 @@ const actionSql: Record<Exclude<AiApplyQueueFilters["action"], "" | HandoffActio
     AND ai_job.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
     AND CASE WHEN jsonb_typeof(ai_job.result->'missingQuestions')='array'
       THEN jsonb_array_length(ai_job.result->'missingQuestions') > 0 ELSE FALSE END`,
-  prepared: `(ai_state.status='prepared' OR (ai_issue.application_id IS NULL AND (${aiRunReasonSql})='manual_final_review_ready'))`,
+  prepared: `((ai_state.status='prepared' AND NOT COALESCE(ai_job.result @> '{"manualReview":true}'::jsonb,FALSE))
+    OR (ai_issue.application_id IS NULL AND (${aiCurrentRunReasonSql})='manual_final_review_ready'))`,
   submitted: "ai_state.status='submitted'",
   submission_unknown: "ai_state.status='submission_unknown'",
   receipt_sync_pending: "ai_state.status='receipt_sync_pending'",
@@ -43,7 +44,7 @@ const actionSql: Record<Exclude<AiApplyQueueFilters["action"], "" | HandoffActio
 
 const blockerPatterns = {
   resume: "(^|_)(pdf|resume)(_|$)",
-  worker: "(^|_)(worker|workers|profile|lease)(_|$)",
+  worker: "(^|_)(worker|workers|profile|lease|review_draft)(_|$)",
   access: "(^|_)(account|signup|login|signin|sign_in|password|credential|credentials|verification|captcha|otp|mfa|auth|challenge|access_denied)(_|$)",
   route: "(^|_)(route|destination|posting|url|redirect)(_|$)",
   form: "(^|_)(form|controls|control|dropdown|prefill)(_|$)",
@@ -80,7 +81,7 @@ export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unkn
     where.push(`ai_issue.application_id IS NULL AND coalesce(nullif(ai_pc.label,''),ai_job.worker_id::text) ILIKE ${match} ESCAPE '!'`);
   }
   if (filters.blocker) {
-    where.push(`coalesce(ai_issue.reason,${aiRunReasonSql}) ~ $${params.push(blockerPatterns[filters.blocker])}::text`);
+    where.push(`coalesce(ai_issue.reason,${aiCurrentRunReasonSql}) ~ $${params.push(blockerPatterns[filters.blocker])}::text`);
   }
   if (filters.method === "native") where.push(`(${easyApplyProjectionSql()}->>'mode') = 'native'`);
   const listingPlatform = jobApplicationRoutesEnabled() ? "j.listing_platform_id" : "(to_jsonb(j)->>'listing_platform_id')";

@@ -10,6 +10,17 @@ const run:ObservedRun={id:"r",candidate_id:"c",questions:[question],reason:"miss
 const digest=questionGroupKey(run,question)!;
 
 describe("One current decision per compatible staff request",()=>{
+  it("groups a repeated unqualified travel declaration only for identical posting context and menu semantics",()=>{
+    const travel="Are you willing and able to meet the travel requirements for this role?";
+    const record={...run,questions:[travel],choice_reports:[{question:travel,choices:["Yes","No"]}]};
+    const key=questionGroupKey(record,travel);
+    expect(questionGroupKey({...record,id:"peer"},travel)).toBe(key);
+    expect(questionGroupKey({...record,id:"peer",scope:{...scope,title:"Traveling technician"}},travel)).not.toBe(key);
+    expect(questionGroupKey({...record,id:"peer",choice_reports:[{question:travel,choices:["Yes, up to 75%","No"]}]},travel)).not.toBe(key);
+    const constrained="Are you willing to travel 75%?";
+    const changed={...record,questions:[constrained],choice_reports:[{question:constrained,choices:["Yes","No"]}]};
+    expect(questionGroupKey(changed,constrained)).not.toBe(questionGroupKey({...changed,id:"peer"},constrained));
+  });
   it("accepts reordered choices for the same candidate and scope",()=>{
     expect(digest).toMatch(/^[0-9a-f]{64}$/);
     expect(questionGroupKey({...run,id:"peer",scope:{...scope,grant:"peer-grant"},

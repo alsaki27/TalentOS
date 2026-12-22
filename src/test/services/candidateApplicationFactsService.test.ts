@@ -17,6 +17,45 @@ const approvedName = {
 } as const;
 
 describe("candidate-wide application facts retrieval", () => {
+  it("retains a compensation question when an older approved range lacks the period required by the employer", async () => {
+    const question="What is your ideal compensation? Please state whether the figure is hourly or annual.";
+    const fact: CandidateApplicationFact={...approvedName, question, jobId:null, section:"Screening", valueKind:"text",
+      value:"$70000 - $100000", sourceKind:"document",sourceRef:"staff-entry:reviewer:worker-request:current",
+      reviewedAt:"2026-11-19T00:00:00.000Z"};
+    const reported=new Map([[applicationQuestionKey(question),Date.parse("2026-11-18T00:00:00.000Z")]]);
+    const pending=(value:string)=>pendingReportedQuestions(candidateId,{},[{...fact,value}],[question],reported,new Map(),[],new Set(["current"]));
+    expect(await pending(fact.value as string)).toEqual(new Set([question]));
+    expect(await pending("$70000 - $100000 annual")).toEqual(new Set());
+  });
+  it("reuses an approved compatible travel response across tickets and preserves failed, conflicting or qualified questions", async () => {
+    const question = "Are you willing and able to meet the travel requirements for this role?";
+    const source = "Are you willing and able to meet the travel requirements of this position?";
+    const fact: CandidateApplicationFact = { ...approvedName, question: source, jobId: null, section: "Screening",
+      valueKind: "boolean", value: true, sourceKind: "document", sourceRef: "staff-entry:reviewer:worker-request:prior" };
+    const seen = new Map([[applicationQuestionKey(question), Date.parse("2026-12-02T10:00:00Z")]]);
+    const pending = (rows: CandidateApplicationFact[], choices = ["True","False"], requestIds = new Set<string>()) =>
+      pendingReportedQuestions(candidateId, {}, rows, [question], seen,
+        new Map([[applicationQuestionKey(question), { question, choices }]]), [], requestIds);
+    expect(await pending([fact])).toEqual(new Set());
+    expect(await pending([fact], ["Yes","No"])).toEqual(new Set());
+    expect(await pending([fact], ["Yes, 75%","No"])).toEqual(new Set([question]));
+    expect(await pending([fact], ["Yes","True","No"])).toEqual(new Set([question]));
+    expect(await pending([fact], ["Yes","No"], new Set(["prior"]))).toEqual(new Set([question]));
+    for (const changes of [{ jobId: legacyJob }, { reviewState: "draft" as const }, { value: null, disposition: "declined" as const },
+      { expiresAt: "2001-01-01T00:00:00Z" }, { question: "Are you willing to travel?" },
+      { question: "Are you willing and able to travel 50%?" }, { sourceKind: "profile" as const, sourceRef: "name" }]) {
+      expect(await pending([{ ...fact, ...changes }])).toEqual(new Set([question]));
+    }
+    expect(await pending([fact, { ...fact, id: "other", value: false }])).toEqual(new Set([question]));
+    mocks.query.mockImplementation((sql: string) => sql.includes("global_application_answers") ? [] : [fact]);
+    mocks.queryOne.mockResolvedValue({});
+    const result = await getApprovedApplicationAnswers(candidateId, requestedJob, undefined, "leased_ats_preparation");
+    expect(result.answers[question]).toBe("Yes");
+    expect(result.evidence[question]?.candidateWide).toBe(true);
+    expect((await getApprovedApplicationAnswers(candidateId, requestedJob)).evidence[question]?.candidateWide).toBeUndefined();
+    mocks.query.mockImplementation((sql: string) => sql.includes("global_application_answers") ? [] : [{ ...fact, jobId: legacyJob }]);
+    expect((await getApprovedApplicationAnswers(candidateId, requestedJob, undefined, "leased_ats_preparation")).evidence[question]?.candidateWide).toBeUndefined();
+  });
   it("reuses an approved Word-imported phone only with independent current profile agreement", async () => {
     const phone: CandidateApplicationFact = {
       ...approvedName, question: "Phone number", jobId: null, revision: 7,

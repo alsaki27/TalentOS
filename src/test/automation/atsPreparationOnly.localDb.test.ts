@@ -13,6 +13,7 @@ vi.mock("@/server/services/automationControls", () => ({
 import { POST as publicClaim } from "@/app/api/browser-worker/v3/claims/route";
 import { POST as publicAvailability } from "@/app/api/browser-worker/v3/availability/route";
 import { POST as publicReviewLoss } from "@/app/api/browser-worker/v3/jobs/[id]/review-draft-loss/route";
+import { POST as publicReviewInventory } from "@/app/api/browser-worker/v3/review-inventory/route";
 import { POST as publicFreefallShadow } from "@/app/api/browser-worker/v3/jobs/[id]/freefall-shadow/route";
 import { freefallShadowPolicy, readFreefallShadowAudit } from "@/server/services/freefallShadowService";
 import { POST as publicFreefallRecovery } from "@/app/api/browser-worker/v3/jobs/[id]/freefall-recovery/route";
@@ -22,7 +23,7 @@ import { isEmployerTermsAuthorizedForTicket } from "@/server/services/employerTe
 import { dispatchPendingAiReset, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { completeAiApplyHandoff, recoverAnswersForPollingPc } from "@/server/services/aiApplyStaffRecovery";
 import { isAiApplyPaused } from "@/server/services/automationControls";
-import { aiApplyStateJoins, aiRunReasonSql } from "@/server/repositories/aiApplyQueueProjection";
+import { aiApplyStateJoins, aiRunReasonSql, aiCurrentRunReasonSql } from "@/server/repositories/aiApplyQueueProjection";
 
 type Statement = { text: string; values: unknown[] };
 type SelectionHook = (statement: string, rows: Record<string, unknown>[]) => Promise<void>;
@@ -131,7 +132,7 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
     for (const file of ["013_notification_dedup", "136_candidate_application_facts", "145_browser_worker_queue", "152_ai_apply_queue_routing",
       "153_browser_worker_submission_attempts", "154_browser_worker_working_hours", "155_browser_worker_employer_receipts", "165_ae_live_browser_handoff",
       "167_ats_preparation_worker_origins", "156_candidate_application_team", "159_job_easy_apply_checks", "169_global_application_answers",
-      "170_parked_browser_handoffs", "200_worker_ai_apply_concurrency"]) {
+      "170_parked_browser_handoffs", "200_worker_ai_apply_concurrency", "201_lab_worker_controls"]) {
       await db.client.query(await readFile("sql/neon_fixes/" + file + ".sql", "utf8"));
     }
     const originalAgeMigration = await readFile("sql/neon_fixes/160_easy_apply_original_posting_age.sql", "utf8");
@@ -1092,6 +1093,47 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         profileVersion:manifest.profileVersion,resumeVersionId:manifest.artifact.resumeVersionId,exportId:manifest.artifact.exportId,
         contentSha256:manifest.artifact.sha256,reason:"review_draft_lost",...changes})}),{params:{id:lease.requestId}});
     }
+    it("distinguishes live green proof from historical Review and reconciles a worker restart without creating an automatic duplicate",async()=>{
+      const w=await world(),other=await world(),ats=await ticket(w);
+      await clean([ats.app],()=>scope(w,async()=>{
+        await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1",[ats.job,LEVER+"/fixture/"+randomUUID()]);
+        expect(await routeAiApplyTicket(ats.app,actor,"scope:"+randomUUID())).toMatchObject({status:"queued"});
+        const lease=(await claimBrowserQueueJob(post(w),input(w)))!;
+        await manualReview(w,lease);
+        const sessionId=randomUUID(),restarted=randomUUID();
+        const profile={candidateId:w.candidate,profileRef:w.candidate,profileVersion:lease.manifest.profileVersion};
+        const inventory=(worker:World,session=sessionId,changes:Record<string,unknown>={})=>publicReviewInventory(
+          new Request("http://127.0.0.1/review-inventory",{method:"POST",headers:{Authorization:"Bearer "+worker.key,
+            "Content-Type":"application/json"},body:JSON.stringify({profiles:[profile],sessionId:session,tracked:[],ready:[],...changes})}));
+        const current=async()=> (await db.client!.query(`SELECT ${aiCurrentRunReasonSql} AS reason FROM applications a ${aiApplyStateJoins()} WHERE a.id=$1`,[ats.app])).rows[0].reason;
+        expect(await current()).toBe("review_draft_unverified");
+        expect(await (await inventory(other)).json()).toEqual({untracked:[]});
+        const missing=await (await inventory(w)).json();
+        expect(missing.untracked).toEqual([{requestId:lease.requestId,applicationId:ats.app,candidateId:w.candidate,jobId:ats.job,
+          profileVersion:profile.profileVersion,resumeVersionId:lease.manifest.artifact.resumeVersionId,
+          exportId:lease.manifest.artifact.exportId,contentSha256:lease.manifest.artifact.sha256}]);
+        expect((await inventory(w,restarted)).status).toBe(409);
+        expect((await reviewLoss(w,lease,{reason:"review_draft_unverified",reviewSession:restarted})).status).toBe(409);
+        expect((await inventory(w,sessionId,{ready:[lease.requestId]})).status).toBe(400);
+        expect(await (await inventory(w,sessionId,{tracked:[lease.requestId],ready:[lease.requestId]})).json()).toEqual({untracked:[]});
+        expect(await current()).toBe("manual_final_review_ready");
+        await db.client!.query("UPDATE browser_worker_queue_workers SET lab_controls=jsonb_set(lab_controls,'{reviewPresence,checkedAt}',to_jsonb(now()-interval '91 seconds')) WHERE id=$1",[w.workerId]);
+        expect(await current()).toBe("review_draft_unverified");
+        expect(await (await inventory(w,restarted,{profiles:[{...profile,profileVersion:"other"}]})).json()).toEqual({untracked:[]});
+        expect((await inventory(w,restarted)).status).toBe(200);
+        expect((await reviewLoss(w,lease,{reason:"review_draft_unverified",reviewSession:sessionId})).status).toBe(409);
+        const response=await reviewLoss(w,lease,{reason:"review_draft_unverified",reviewSession:restarted});
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({status:"needs_human",duplicate:false});
+        expect(await (await inventory(w,restarted)).json()).toEqual({untracked:[]});
+        expect(await current()).toBe("review_draft_unverified");
+        expect((await db.client!.query("SELECT status,result->>'reason' AS reason FROM browser_worker_queue_jobs WHERE id=$1",[lease.requestId])).rows[0])
+          .toEqual({status:"prepared",reason:"final_review_ready"});
+        expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_submission_attempts WHERE application_id=$1",[ats.app])).rows[0].n).toBe(0);
+        expect((await inventory(w,restarted,{closed:true})).status).toBe(200);
+        expect((await inventory(w,sessionId)).status).toBe(200);
+      }));
+    });
     it("preserves the original Review, restores its exact scope before ordinary tickets and stops repeated loss", async()=>{
       const w=await world(),other=await world(),ats=await ticket(w), ordinary=await ticket(w);
       await clean([ats.app,ordinary.app],()=>scope(w,async()=>{

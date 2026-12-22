@@ -2,10 +2,11 @@ import { isDraftEvidence } from "@/lib/ai/ai-apply-agents/answerDrafter";
 import { isDurationQuestion } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import {
   APPLICATION_FACT_PROFILE_FIELDS, applicationQuestionAliases, applicationQuestionKey, isApplicationFactUuid,
-  normalizeApplicationQuestion, sameApplicationPhone,
+  identicalTravelAnswers, normalizeApplicationQuestion, sameApplicationPhone,
   type ApplicationFactProfile, type CandidateApplicationFact,
 } from "@/lib/candidateApplicationFacts";
 import { query } from "@/server/db/neon";
+import { travelAnswerBit, travelQuestionKey } from "@/lib/travelQuestions";
 
 // Resolve the exact approved recording once per desk/profile read. A citation
 // string alone is insufficient. Never return raw recording values to callers.
@@ -106,7 +107,7 @@ const sponsorship = "will you now or in the future require sponsorship?";
 
 export function portableQuestionLabel(question: string) {
   const key = applicationQuestionKey(question);
-  return contactKeys.has(key) || key === sponsorship || reusableProfessionalAnswer(question, question);
+  return contactKeys.has(key) || key === sponsorship || !!travelQuestionKey(question) || reusableProfessionalAnswer(question, question);
 }
 
 /** A repeated missing label alone does not invalidate a current personal
@@ -126,7 +127,7 @@ export function priorPersonalAnswerApplies(
   if (currentValue?.trim() && (profileField === "phone" ? !sameApplicationPhone(currentValue, label) : currentValue.trim() !== label)) return false;
   // An equivalent submission may sort ahead of an AE answer the same posting
   // already rejected. Check all current approvals for that failed request.
-  if (recordedContacts.has(key) && requestIds.size && facts.some(row => {
+  if ((recordedContacts.has(key) || travelQuestionKey(question)) && requestIds.size && facts.some(row => {
     if (row.candidateId !== fact.candidateId || row.reviewState !== "approved" || row.sourceKind !== "document" ||
         !row.sourceRef.startsWith("staff-entry:") || applicationQuestionKey(row.question) !== key) return false;
     const request = row.sourceRef.match(/:worker-request:([^:]+)$/)?.[1];
@@ -155,6 +156,11 @@ export function priorPersonalAnswerApplies(
   } else if (fact.sourceKind !== "candidate_attested") return false;
   if (contactKeys.has(key)) return fact.valueKind === "text" || (hasOptions && fact.valueKind === "option");
   if (key === sponsorship) return hasOptions && /^(?:yes|no)$/i.test(label);
+  if (travelQuestionKey(question)) {
+    const active = facts.filter(row => row.candidateId === fact.candidateId && row.reviewState !== "revoked" &&
+      applicationQuestionKey(row.question) === key && !facts.some(next => next.id === row.id && next.revision > row.revision));
+    return travelAnswerBit(label) !== undefined && identicalTravelAnswers(active);
+  }
   return (hasOptions || fact.valueKind !== "option") &&
     normalizeApplicationQuestion(question) === normalizeApplicationQuestion(fact.question) &&
     reusableProfessionalAnswer(question, label);

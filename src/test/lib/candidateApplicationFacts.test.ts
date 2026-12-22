@@ -37,6 +37,24 @@ function fact(overrides: Partial<CandidateApplicationFact> = {}): CandidateAppli
 }
 
 describe("Candidate application facts", () => {
+  it("keeps approved binary travel aliases compatible while preserving quantified and ability distinctions", () => {
+    const question = "Are you willing and able to meet the travel requirements for this role?";
+    const source = "Are you willing and able to meet the travel requirements of this position";
+    const approved = fact({ question: source, value: true });
+    expect(applicationQuestionAliases(question)).toContain(source.toLowerCase());
+    expect(resolveApplicationFacts([approved], candidate, job, {}, [question], now).answers).toEqual({ [question]: "Yes" });
+    const duplicate = fact({ id: "menu", question, valueKind: "option", value: "True" });
+    expect(resolveApplicationFacts([approved, duplicate], candidate, job, {}, [question], now).answers).toEqual({ [question]: "Yes" });
+    for (const label of ["Are you willing to travel?", "Are you willing and able to travel?",
+      "Are you willing to meet the travel requirements for this role?", "Are you willing to travel internationally?",
+      "Are you willing and able to meet the 50% travel requirements for this role?"]) {
+      expect(resolveApplicationFacts([approved], candidate, job, {}, [label], now).answers).toEqual({});
+    }
+    for (const changed of [{ value: "No" }, { jobId: otherJob }, { reviewState: "draft" as const },
+      { expiresAt: "2001-01-01T00:00:00Z" }]) {
+      expect(resolveApplicationFacts([approved, { ...duplicate, ...changed }], candidate, job, {}, [question], now).answers).toEqual({});
+    }
+  });
   it("accepts only a matching explicit +1 and domestic approval, preserving the approved text and expiry", () => {
     const profile = { phone: "+1 (219) 555-0123" };
     const phone = fact({ id: "a", question: "Phone number", value: "2195550123", valueKind: "text",

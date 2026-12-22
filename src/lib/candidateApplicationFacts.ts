@@ -1,3 +1,5 @@
+import { travelAnswerBit, travelQuestionAliases, travelQuestionKey, travelQuestionLabel } from "./travelQuestions";
+
 export const APPLICATION_FACT_KINDS = ["text", "boolean", "integer", "decimal", "date", "option"] as const;
 export const APPLICATION_FACT_DISPOSITIONS = ["known", "unknown", "declined"] as const;
 export const APPLICATION_FACT_SOURCES = ["profile", "candidate_attested", "document"] as const;
@@ -75,16 +77,22 @@ const questionAliases = [
 ];
 
 export function applicationQuestionKey(question: string): string {
+  const travel = travelQuestionKey(question);
+  if (travel) return travel;
   const key = normalizeApplicationQuestion(question);
   return questionAliases.find(group => group.keys.includes(key))?.keys[0] ?? key;
 }
 
 export function applicationQuestionAliases(question: string): string[] {
+  const travel = travelQuestionAliases(question);
+  if (travel) return [...travel];
   const key = applicationQuestionKey(question);
   return [...(questionAliases.find(group => group.keys[0] === key)?.keys ?? [key])];
 }
 
 function applicationQuestionLabel(question: string): string {
+  const travel = travelQuestionLabel(question);
+  if (travel) return travel;
   const key = applicationQuestionKey(question);
   return questionAliases.find(group => group.keys[0] === key)?.label ?? question;
 }
@@ -213,6 +221,18 @@ function identicalSkillAnswers(known: CandidateApplicationFact[]): boolean {
     row.value !== null && formatApplicationFactValue(row.value) === display);
 }
 
+export function identicalTravelAnswers(known: CandidateApplicationFact[]): boolean {
+  if (!known.length) return false;
+  const kind = travelQuestionKey(known[0].question);
+  const answer = travelAnswerBit(known[0].value);
+  return !!kind && answer !== undefined && known.every(row =>
+    row.jobId === null && row.reviewState === "approved" && row.reviewedBy && row.reviewedAt &&
+    row.disposition === "known" &&
+    (row.sourceKind === "candidate_attested" || (row.sourceKind === "document" && row.sourceRef.startsWith("staff-entry:"))) &&
+    ["boolean", "text", "option"].includes(row.valueKind) && travelQuestionKey(row.question) === kind &&
+    travelAnswerBit(row.value) === answer);
+}
+
 /**
  * Current candidate revisions apply across applications, including legacy rows
  * with a recorded job. Only identical usable approvals can be reused together.
@@ -264,7 +284,7 @@ export function resolveApplicationFacts(
     const samePhone = phone && known.length > 1 && known.every(row =>
       row.valueKind === "text" && sameApplicationPhone(row.value, firstKnown.value));
     if (firstKnown && !samePhone && known.some(other => other.valueKind !== firstKnown.valueKind || other.value !== firstKnown.value) &&
-        !identicalSkillAnswers(known)) {
+        !identicalSkillAnswers(known) && !identicalTravelAnswers(known)) {
       blocked.push({ question, reason: "conflict" });
       continue;
     }

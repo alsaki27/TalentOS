@@ -7,6 +7,7 @@ import {
   isApplicationFactUuid,
   normalizeApplicationQuestion,
   formatApplicationFactValue,
+  identicalTravelAnswers,
   profileMatchesApplicationFact,
   resolveApplicationFacts,
   type ApplicationFactDraft,
@@ -16,6 +17,8 @@ import {
 } from "@/lib/candidateApplicationFacts";
 import { isGlobalApplicationAnswerQuestion, STAFF_REVIEW_PREFIX } from "@/lib/globalApplicationAnswers";
 import { clearancePair, clearanceConsistency } from "@/lib/clearancePair";
+import { compensationAnswerIssue } from "@/lib/compensationAnswer";
+import { travelAnswerBit, travelOptionAnswer, travelQuestionKey } from "@/lib/travelQuestions";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { answerRunUrlSql, noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
@@ -292,6 +295,18 @@ export async function getApprovedApplicationAnswers(
       resolved.evidence[question] = { ...proof, candidateWide: true };
     }
   }
+  if (purpose === "leased_ats_preparation") {
+    for (const [label, evidence] of Object.entries(resolved.evidence)) {
+      const key = travelQuestionKey(label);
+      const answer = travelAnswerBit(resolved.answers[label]);
+      if (!key || answer === undefined) continue;
+      const rows = facts.filter(fact => fact.candidateId === candidateId && fact.section !== APPLICATION_PROFILE_NOTES_SECTION &&
+        fact.reviewState !== "revoked" && travelQuestionKey(fact.question) === key);
+      if (rows.some(row => row.id === evidence.factId && row.revision === evidence.revision) && identicalTravelAnswers(rows)) {
+        resolved.evidence[label] = { ...evidence, candidateWide: true };
+      }
+    }
+  }
   return mergeGlobalApplicationAnswers(resolved, facts, globalAnswers, candidateId, requested);
 }
 
@@ -457,6 +472,10 @@ export async function pendingReportedQuestions(
   const pair = clearancePair(questions);
   for (const [question, source] of Object.entries(evidence)) {
     const key = applicationQuestionKey(question);
+    if (!choiceReports.has(key) && compensationAnswerIssue(question, answers[question])) {
+      pending.add(question);
+      continue;
+    }
     if (source.sourceRef === "global_application_answer") {
       const global = globals.get(`${source.factId}:${source.revision}`);
       const report = choiceReports.get(key);
@@ -479,8 +498,12 @@ export async function pendingReportedQuestions(
     const exactPersonalAnswer = fact?.jobId === null && !pair?.includes(question) &&
       (fact.valueKind === "text" || fact.valueKind === "boolean") &&
       (normalizeApplicationQuestion(fact.question) === normalizeApplicationQuestion(question) || priorAnswer);
+    const travel = travelQuestionKey(question);
+    const menuAnswer = report && (travel
+      ? !report.ambiguousChoices?.length && travelOptionAnswer(answers[question], report.choices)
+      : exactReportedOption(report, answers[question]));
     if (report && (report.question !== question || (fact?.valueKind !== "option" && !exactPersonalAnswer) ||
-        !exactReportedOption(report, answers[question]))) {
+        !menuAnswer)) {
       pending.add(question);
       continue;
     }

@@ -1,11 +1,12 @@
 import {
   APPLICATION_FACT_PROFILE_FIELDS, APPLICATION_PROFILE_NOTES_SECTION, applicationQuestionKey, formatApplicationFactValue,
-  normalizeApplicationQuestion, resolveApplicationFacts, type ApplicationFactProfile, type CandidateApplicationFact,
+  identicalTravelAnswers, normalizeApplicationQuestion, resolveApplicationFacts, type ApplicationFactProfile, type CandidateApplicationFact,
 } from "@/lib/candidateApplicationFacts";
 import { reusableProfessionalAnswer } from "./reportedAnswerReuse";
 import { exactReportedOption, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import { STAFF_REVIEW_PREFIX, type ReusableTicketAnswer } from "@/lib/globalApplicationAnswers";
 import type { GlobalApplicationAnswer } from "./candidateApplicationFactsService";
+import { travelOptionAnswer, travelQuestionKey } from "@/lib/travelQuestions";
 
 export function staffAnswerDefaults(
   candidateId: string, profile: ApplicationFactProfile, facts: readonly CandidateApplicationFact[],
@@ -34,6 +35,17 @@ export function staffAnswerDefaults(
       const observed = screeningReportedAt?.get(key);
       if (!proof || !observed) continue;
       const active = personal.filter(f => f.reviewState !== "revoked" && applicationQuestionKey(f.question) === key);
+      if (travelQuestionKey(question)) {
+        const saved = active.find(f => f.id === proof.factId && f.revision === proof.revision);
+        if (!saved || saved.value === null || !identicalTravelAnswers(active) ||
+            active.some(f => !f.reviewedAt || !(Date.parse(f.reviewedAt) <= observed))) continue;
+        if (report) {
+          const choice = report.question === question && !report.ambiguousChoices?.length &&
+            travelOptionAnswer(local!.answers[question], report.choices);
+          if (choice) reusableAnswers.push({ question, valueType: "option", answer: choice, source: "candidate" });
+        } else reusableAnswers.push({ question, valueType: saved.valueKind, answer: saved.value, source: "candidate" });
+        continue;
+      }
       const [fact] = active;
       if (active.length !== 1 || fact.id !== proof.factId || fact.revision !== proof.revision || fact.jobId !== null ||
           !fact.reviewedAt || !(Date.parse(fact.reviewedAt) <= observed) || fact.value === null ||

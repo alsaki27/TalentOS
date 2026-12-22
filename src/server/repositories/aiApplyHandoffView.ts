@@ -1,5 +1,5 @@
 import { queryOne } from "@/server/db/neon";
-import { aiApplyDetails, aiRunReasonSql } from "./aiApplyQueueProjection";
+import { aiApplyDetails, aiCurrentRunReasonSql, currentReviewTabSql } from "./aiApplyQueueProjection";
 
 // The existing queue owns eligibility and receipt precedence. This projection
 // adds no permission to claim, reset, upload, release or submit a ticket.
@@ -17,7 +17,7 @@ export async function handoffViewAvailable() {
 
 const sameRun=`ai_issue.application_id IS NULL AND ai_job.application_id=a.id AND
   ai_job.candidate_id=a.candidate_id AND ai_job.job_id=a.job_id`;
-const reason=`COALESCE(ai_issue.reason,(${aiRunReasonSql}))`;
+const reason=`COALESCE(ai_issue.reason,(${aiCurrentRunReasonSql}))`;
 const stage=`CASE
   WHEN ai_state.status IN ('submitted','receipt_sync_pending','submitting') THEN ai_state.status
   WHEN ai_state.status='submission_unknown' THEN 'proof_pending'
@@ -28,11 +28,12 @@ const stage=`CASE
   WHEN ai_state.status='leased' AND vr.completed_at IS NULL AND vr.conflict_at IS NULL AND vr.expires_at>now()
     THEN 'recovering'
   WHEN ai_visual_uncertain(a.id) THEN 'reconcile'
+  WHEN ${sameRun} AND ai_job.status='prepared'
+    AND ai_job.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'::jsonb
+    THEN CASE WHEN ${currentReviewTabSql} THEN 'review_ready' ELSE 'staff_review' END
   WHEN ${sameRun} AND ai_job.status IN ('leased','prepared') AND ai_job.lease_expires_at<=now() THEN 'expired'
   WHEN ai_state.status='leased' THEN 'preparing'
   WHEN ai_state.status='queued' OR ai_issue.reason='review_handoff_pending' THEN 'queued'
-  WHEN ${sameRun} AND ai_job.status='prepared' AND ai_job.lease_expires_at>now()
-    AND ai_job.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'::jsonb THEN 'review_ready'
   WHEN ai_state.status='checking_answers' THEN 'checking_answers'
   WHEN meta.reason IN ('missing_required_answers','missing_verified_contact','approved_answers_changed')
     OR meta.questions>0 THEN 'waiting_facts'
@@ -71,7 +72,7 @@ export const handoffStageSql=`(SELECT ${stage} ${context})`;
 const summary=(canOpenCase:boolean)=>`(SELECT jsonb_build_object(
     'stage',h.stage,'owner',NULLIF(owner.display_name,''),'caseId',portal.id,'canOpenCase',${canOpenCase?'portal.id IS NOT NULL':'FALSE'},
     'caseOwner',portal.owner_label,'packetHeld',packet.state IS NOT NULL,
-    'reviewUntil',CASE WHEN h.stage='review_ready' THEN ai_job.lease_expires_at END,
+    'reviewUntil',CASE WHEN h.stage='review_ready' THEN (to_jsonb(ai_pc)->'lab_controls'->'reviewPresence'->>'checkedAt')::timestamptz+interval '90 seconds' END,
     'profileCode',CASE WHEN ${sameRun} AND h.stage IN ('preparing','recovering','review_ready','human_challenge')
       THEN (SELECT right(bound.profile_version,8) FROM browser_worker_queue_jobs bound
         WHERE bound.id=ai_job.id AND bound.profile_version ~ '^(owned|existing)-chrome-[0-9]{8}t[0-9]{9}z-[a-f0-9]{8}$') END,

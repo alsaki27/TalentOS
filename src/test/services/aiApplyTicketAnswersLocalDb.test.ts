@@ -84,6 +84,26 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
     expect((await db.client!.query("SELECT job_id,reviewed_by_user_id,source_ref FROM candidate_application_facts")).rows)
       .toEqual([{job_id:null,reviewed_by_user_id:actor,source_ref:`staff-entry:${actor}:worker-request:${requestId}`}]);
   });
+  it("requires the employer's requested compensation period and stores the entire confirmed range", async () => {
+    const person=randomUUID(), app=randomUUID(), role=randomUUID(), run=randomUUID();
+    const prompt="What is your ideal compensation? Please state whether the figure is hourly or annual.";
+    const posting="https://www.linkedin.com/jobs/view/93805";
+    await db.client!.query("INSERT INTO candidates(id) VALUES($1)",[person]);
+    await db.client!.query("INSERT INTO jobs(id,is_active,apply_url) VALUES($1,true,$2)",[role,posting]);
+    await db.client!.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,assigned_to_user_id)
+      VALUES($1,$2,$3,'ready_for_application',$4)`,[app,person,role,actor]);
+    await db.client!.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,job_url,queue_lane,status,result,created_at,completed_at)
+      VALUES($1,$2,$3,$4,$5,'ai_apply','needs_human',$6,now(),now())`,[run,app,person,role,posting,
+      JSON.stringify({reason:"missing_required_answers",missingQuestions:[prompt]})]);
+    await expect(approveAiTicketAnswer(app,actor,{question:prompt,valueType:"text",answer:"$70000 - $100000"}))
+      .rejects.toMatchObject({status:400});
+    expect((await getAiTicketQuestions(app)).questions).toEqual([prompt]);
+    expect((await listCandidateApplicationFacts(person)).length).toBe(0);
+    const answer="$70000 - $100000 annual";
+    expect(await approveAiTicketAnswer(app,actor,{question:prompt,valueType:"text",answer})).toEqual({approved:true});
+    expect((await getAiTicketQuestions(app)).questions).toEqual([]);
+    expect((await getApprovedApplicationAnswers(person,randomUUID())).answers[prompt]).toBe(answer);
+  });
   it("reuses a prior verified submission phone only with its matching current profile and exact live recording", async () => {
     const person = randomUUID(), app = randomUUID(), role = randomUUID(), run = randomUUID(), previous = randomUUID();
     const receipt = randomUUID(), fact = "00000000-0000-4000-8000-000000000001";

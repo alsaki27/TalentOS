@@ -50,8 +50,8 @@ jobs:
           # The suite accepts loopback only and creates/drops unique test schemas.
           # This URL targets only the job's disposable PostgreSQL service.
           AI_APPLY_TICKET_TEST_DB: 'postgres://talentos_queue_fixture:fixture-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55581/postgres?sslmode=disable'
-      - name: Test Freefall recovery and ordinary preparation on PostgreSQL
-        run: npm test -- src/test/automation/atsPreparationOnly.localDb.test.ts
+      - name: Test Freefall recovery, review inventory and ticket answers on PostgreSQL
+        run: npm test -- src/test/automation/atsPreparationOnly.localDb.test.ts src/test/services/aiApplyTicketAnswersLocalDb.test.ts
         env:
           AI_APPLY_TICKET_TEST_DB: 'postgres://talentos_queue_fixture:fixture-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55581/postgres?sslmode=disable'
       - name: Test submission recorder extension

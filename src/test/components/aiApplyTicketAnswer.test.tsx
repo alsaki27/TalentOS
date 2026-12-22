@@ -19,6 +19,13 @@ function renderSharedAnswer(overrides: TicketOverrides = {}) {
   }));
 }
 
+it("shows compensation range and period guidance for the employer's actual prompt", () => {
+  const question = "What is your ideal compensation? Please state whether the figure is hourly or annual.";
+  const markup = renderSharedAnswer({requestedQuestion:question,initialQuestions:[question],initialMissingQuestionChoices:[],initialReusableAnswers:[]});
+  expect(markup).toContain("Choose Text to keep a range and its period together.");
+  expect(markup).toContain('aria-label="Answer"');
+});
+
 it("prefills an exact age option for review without preselecting all-candidate reuse", () => {
   const html = renderSharedAnswer();
   expect(html).toContain("Shared answer loaded. Verify it for this candidate before approving.");

@@ -33,6 +33,18 @@ export const aiRunReasonSql = `CASE WHEN ai_state.status='submitting' THEN NULL
   WHEN ai_job.status='queued' AND ai_state.status='needs_human' THEN 'worker_pickup_timed_out'
   ELSE ai_job.result->>'reason' END`;
 
+// The receipt stays historical. Current queue badges require the owning PC's
+// fresh native group acknowledgement for this exact request.
+export const currentReviewTabSql = `COALESCE(
+  ai_pc.revoked_at IS NULL AND
+  (to_jsonb(ai_pc)->'lab_controls'->'reviewPresence'->>'checkedAt')::timestamptz>now()-interval '90 seconds'
+  AND (to_jsonb(ai_pc)->'lab_controls'->'reviewPresence'->'ready') ? ai_job.id::text,FALSE)`;
+export const aiCurrentRunReasonSql = `CASE
+  WHEN ai_state.status IN ('needs_human','prepared') AND ai_attempt.status IS NULL
+    AND ai_job.status='prepared' AND ai_job.result @> '{"manualReview":true}'::jsonb AND NOT (${currentReviewTabSql})
+    THEN 'review_draft_unverified'
+  ELSE (${aiRunReasonSql}) END`;
+
 // Queue display only. Discovery can precede a routing event. Such a case
 // has no worker, requester or reset ID and must never enter dispatch SQL.
 const discoveryIssue = `LATERAL (
@@ -105,7 +117,9 @@ export const canResetAnswerHandoffSql = `(ai_issue.reason='review_handoff_pendin
   AND NOT (${aiApplyManualTakeoverSql("a")})) IS TRUE`;
 
 export const aiApplyNeedsAttention = `((ai_state.status IN ('submission_unknown','receipt_sync_pending') OR
-  (ai_state.status IN ('needs_human','routing_blocked','failed') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+  ((ai_state.status IN ('needs_human','routing_blocked','failed') OR
+    (ai_state.status='prepared' AND ai_job.result @> '{"manualReview":true}'::jsonb AND NOT (${currentReviewTabSql})))
+    AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
    AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'))
    AND ai_issue.reason IS DISTINCT FROM 'manual_takeover' AND NOT (${aiApplyRoutingPending}))`;
 
@@ -174,7 +188,7 @@ export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_wo
   'receiptVerifiedByName',CASE WHEN ${staffReceiptSql} THEN coalesce((SELECT p.display_name FROM profiles p
       WHERE p.user_id=(ai_attempt.receipt->>'verifiedBy')::uuid),ai_attempt.receipt->>'verifiedBy') END,
   'completedAt',${aiApplyCompletedAt},
-  'reason',${aiRunReasonSql},
+  'reason',${aiCurrentRunReasonSql},
   'informationReason',ai_job.result->>'informationReason',
   'missingQuestions',${visibleQuestionsSql}) END`;
 
