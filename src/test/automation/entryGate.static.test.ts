@@ -61,7 +61,7 @@ describe("entry gate: statements that select work for a worker", () => {
     // Claim and protected reads build BOUND at runtime so route pin checks read current flags.
     const boundBuilder = slice(queue, "export function browserQueueBoundSql()", "// Preserve the import");
     expect(boundBuilder).toMatch(/return `\$\{READY\}/);
-    expect(boundBuilder).toMatch(/AND \(\$\{pinnedJobUrlSql\(\)\} = q\.job_url \$\{routeBound\}\)/);
+    expect(boundBuilder).toContain("AND (((to_jsonb(q)->>'application_route_id') IS NULL AND ${pinnedJobUrlSql()} = q.job_url) ${routeBound})");
     expect(queue).toMatch(/export const BOUND = browserQueueBoundSql\(\)/);
     expect(queue).toMatch(/const manualReady = `\$\{READY\} AND/);
     const claim = slice(queue, "export async function claimBrowserQueueJob", "async function getQueueLease");

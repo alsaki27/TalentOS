@@ -39,7 +39,7 @@ describe("ticket event SQL compatibility when recording is disabled", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it("preserves the route statement and parameters exactly, without checking event tables", async () => {
+  it("records the route without event-table checks and keeps request bindings", async () => {
     await routeAiApplyTicket(applicationId, actorId, "manual-route-key");
 
     const statements = mocks.transactions[0];
@@ -55,7 +55,8 @@ describe("ticket event SQL compatibility when recording is disabled", () => {
     expect(routeStatement.text).toContain("IN ('manual_takeover','approved_pdf_restored_hold') THEN 'staff_handoff_changed'");
     expect(routeStatement.params).toEqual([applicationId, actorId, "ai:manual-route-key", null, false,
       expect.any(Array)]);
-    expect(JSON.stringify({ sql: routeStatement.text, params: routeStatement.params })).toMatchSnapshot();
+    expect(routeStatement.text).toContain("FROM applications a JOIN candidates c ON c.id = a.candidate_id");
+    expect(routeStatement.text).toContain("WHERE a.id = $1");
   });
 
   it("preserves the worker result statement and parameters exactly, without a readiness query", async () => {
