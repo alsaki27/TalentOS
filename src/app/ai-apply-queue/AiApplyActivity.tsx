@@ -19,6 +19,7 @@ import { QueueLink, replaceQueueUrl } from "./QueueLink";
 import { RecordedProof, SubmissionProofForm } from "./SubmissionProof";
 import { HumanProofPanel } from "./HumanProofPanel";
 import { EmployerAccountReview } from "./EmployerAccountReview";
+import { FreefallShadowEvidence } from "./FreefallShadowEvidence";
 import styles from "./queue.module.css";
 
 export function RunTime({ value }: { value?: string | null }) {
@@ -467,6 +468,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
       {activity.requestId && <div><dt>Request ID</dt><dd><code>{activity.requestId}</code></dd></div>}
       </dl>
     </section>
+    {activity.requestId && <FreefallShadowEvidence requestId={activity.requestId} completedAt={activity.completedAt} />}
     <PreviousRuns applicationId={applicationId} onOpenAttempt={onNavigate} runHref={runHref} />
   </StaffWorkSurface>;
 }

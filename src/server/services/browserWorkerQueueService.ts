@@ -1004,12 +1004,15 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   const visualRecovery=permission && portalProfile && job.applicationRoute && !aiPaused &&
     permission.context.grant.operations.includes("capture") && (input as {visualRecoverySupport?:unknown}).visualRecoverySupport===1
     ? await import("./visualRecoveryService").then(m=>m.issueVisualGrant(request,input,job.id,sha(leaseToken))) : undefined;
+  const freefallShadowGrant=!aiPaused && atsOnly && !job.resumed_from_park && request.headers.get("x-talentos-freefall-shadow")==="1"
+    ? await import("./freefallShadowService").then(m=>m.issueFreefallShadowGrant(request,input,job.id,leaseToken)) : null;
   const embeddedGreenhouseDiscoverySupport = !permission && atsOnly && supportsPortalPlaybooks && portalPlaybooksEnabled() &&
     job.queue_lane === "ai_apply" && preparationPortal === "public" && !job.applicationRoute && !formUrl &&
     embeddedGreenhousePostingAllowed(job.job_url) && (!portalProfile || portalProfile.behaviors.includes(EMBEDDED_GREENHOUSE_BEHAVIOR));
   return {
     ...navigator,
     ...(visualRecovery && {visualRecovery}),
+    ...(freefallShadowGrant && {freefallShadowGrant}),
     ...(permission && {portalAccess:permission.context}),
     ...(employerHandoff && { employerHandoff }),
     ...(employerAccountRoute && { employerAccountRoute }),

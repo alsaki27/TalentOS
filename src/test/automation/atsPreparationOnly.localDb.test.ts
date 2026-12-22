@@ -13,6 +13,8 @@ vi.mock("@/server/services/automationControls", () => ({
 import { POST as publicClaim } from "@/app/api/browser-worker/v3/claims/route";
 import { POST as publicAvailability } from "@/app/api/browser-worker/v3/availability/route";
 import { POST as publicReviewLoss } from "@/app/api/browser-worker/v3/jobs/[id]/review-draft-loss/route";
+import { POST as publicFreefallShadow } from "@/app/api/browser-worker/v3/jobs/[id]/freefall-shadow/route";
+import { freefallShadowPolicy, readFreefallShadowAudit } from "@/server/services/freefallShadowService";
 import { claimBrowserQueueJob, enqueueBrowserQueueJob, getBrowserQueueFacts, recordBrowserQueueResult, withQueueLease } from "@/server/services/browserWorkerQueueService";
 import { isEmployerTermsAuthorizedForTicket } from "@/server/services/employerTermsAuthorization";
 import { dispatchPendingAiReset, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
@@ -215,6 +217,138 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         await db.client!.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=ANY($1::uuid[])", [ids]);
       }
     }
+
+    const GREENHOUSE="https://boards.greenhouse.io";
+    const WORKDAY="https://example.wd5.myworkdayjobs.com";
+    const shadowPolicy=(w:World,tickets:string[],patch:Record<string,unknown>={})=>({schema:1,mode:"shadow",model:"freefall-local-text-v1",
+      workerId:w.workerId,validFrom:new Date(Date.now()-1000).toISOString(),expiresAt:new Date(Date.now()+3600000).toISOString(),
+      handlers:["greenhouse_school_v1","workday_menu_v1"],scope:{kind:"tickets",applicationIds:tickets},...patch});
+    async function shadowScope(w:World, ids:string[], run:()=>Promise<void>, portal:"greenhouse"|"workday"|"lever"="greenhouse") {
+      await clean(ids,()=>scope(w,async()=>{
+        const origin=portal==="greenhouse"?GREENHOUSE:portal==="workday"?WORKDAY:LEVER;
+        const policy=shadowPolicy(w,ids);
+        const saved=process.env.AI_APPLY_FREEFALL_SHADOW_POLICY;
+        try {
+          process.env.AI_APPLY_FREEFALL_SHADOW_POLICY=JSON.stringify(policy);
+          process.env.AI_APPLY_ATS_PREPARATION_SITES=JSON.stringify([{origin,portal}]);
+          await db.client!.query("UPDATE browser_worker_queue_workers SET ats_preparation_origins=ARRAY[$2]::text[] WHERE id=$1",[w.workerId,origin]);
+          await run();
+        } finally {
+          if(saved===undefined)delete process.env.AI_APPLY_FREEFALL_SHADOW_POLICY;else process.env.AI_APPLY_FREEFALL_SHADOW_POLICY=saved;
+        }
+      }));
+    }
+    async function shadowClaim(w:World, t:Awaited<ReturnType<typeof ticket>>, portal:"greenhouse"|"workday"|"lever"="greenhouse",maxConcurrentJobs=1,optIn=true) {
+      const url=portal==="greenhouse"?GREENHOUSE+"/fixture/jobs/"+Math.floor(Math.random()*1e8):
+        portal==="workday"?WORKDAY+"/en-US/fixture/job/Role_"+randomUUID():LEVER+"/fixture/"+randomUUID();
+      const origin=new URL(url).origin;
+      await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1",[t.job,url]);
+      expect(await routeAiApplyTicket(t.app,actor,"shadow-fixture:"+randomUUID())).toMatchObject({status:"queued"});
+      const body=input(w,{browserSubmissionOrigins:[],atsPreparationOrigins:[origin],maxConcurrentJobs});
+      const request=post(w,body); if(optIn)request.headers.set("X-TalentOS-Freefall-Shadow","1");
+      const response=await publicClaim(request);expect(response.status).toBe(200);
+      return response.json();
+    }
+    function shadowCall(w:World,lease:{requestId:string;leaseToken:string},body:unknown,token=lease.leaseToken){
+      return publicFreefallShadow(new Request("http://127.0.0.1/freefall-shadow",{method:"POST",headers:{Authorization:"Bearer "+w.key,
+        "X-Browser-Worker-Lease":token,"Content-Type":"application/json"},body:JSON.stringify(body)}),{params:{id:lease.requestId}});
+    }
+    it.each(["greenhouse","workday"] as const)("grants a real text-only shadow reservation on the exact %s preparation lease",async portal=>{
+      const w=await world(),other=await world(),t=await ticket(w);
+      await shadowScope(w,[t.app],async()=>{
+        const lease=await shadowClaim(w,t,portal);
+        const grant=lease.freefallShadowGrant;
+        expect(grant).toMatchObject({schema:1,requestId:lease.requestId,attempt:lease.attempt,applicationId:t.app,candidateId:w.candidate,
+          jobId:t.job,profileVersion:"gate-profile",workerId:w.workerId,portal,handler:portal==="greenhouse"?"greenhouse_school_v1":"workday_menu_v1",
+          model:"freefall-local-text-v1",mode:"shadow",roundLimit:1});
+        expect(Date.parse(grant.expiresAt)).toBeLessThanOrEqual(Date.parse(lease.leaseExpiresAt));
+        const reserve={grantId:grant.id,phase:"reserve"};
+        expect((await shadowCall(other,lease,reserve)).status).toBe(409);
+        expect((await shadowCall(w,lease,reserve,"tblq_"+"e".repeat(64))).status).toBe(409);
+        expect((await shadowCall(w,lease,{...reserve,selector:"never accepted"})).status).toBe(400);
+        expect((await shadowCall(w,lease,{...reserve,grantId:randomUUID()})).status).toBe(409);
+        const record={grantId:grant.id,phase:"record",observation:"menu_stale",decision:"unknown",elapsedMs:120};
+        expect((await shadowCall(w,lease,record)).status).toBe(409);
+        const reserved=await shadowCall(w,lease,reserve);expect(reserved.status).toBe(200);
+        const receipt=await reserved.json();expect(receipt).toMatchObject({reserved:true,duplicate:false});
+        expect(await (await shadowCall(w,lease,reserve)).json()).toEqual({...receipt,duplicate:true});
+        expect((await shadowCall(w,lease,{...record,elapsedMs:3001})).status).toBe(400);
+        expect((await shadowCall(w,lease,{...record,decision:"click"})).status).toBe(400);
+        expect((await shadowCall(w,lease,{...record,pageText:"never accepted"})).status).toBe(400);
+        expect(await (await shadowCall(w,lease,record)).json()).toEqual({recorded:true,duplicate:false});
+        expect(await (await shadowCall(w,lease,record)).json()).toEqual({recorded:true,duplicate:true});
+        expect((await shadowCall(w,lease,{...record,decision:"loading"})).status).toBe(409);
+        expect((await shadowCall(w,lease,reserve)).status).toBe(409);
+        const events=(await db.client!.query(`SELECT event_type,payload FROM ai_apply_ticket_events WHERE request_id=$1 AND event_type LIKE 'freefall_shadow_%' ORDER BY event_type`,[lease.requestId])).rows;
+        expect(events).toHaveLength(3);
+        expect(events.find(e=>e.event_type==="freefall_shadow_recorded")?.payload).toEqual({schema:1,model:"freefall-local-text-v1",
+          handler:grant.handler,portal,observation:"menu_stale",decision:"unknown",elapsedMs:120});
+        expect(JSON.stringify(events)).not.toContain(grant.id);
+        expect(JSON.stringify(events)).not.toContain("policyHash");
+        expect((await db.client!.query("SELECT count(*)::int AS count FROM browser_worker_submission_attempts WHERE application_id=$1",[t.app])).rows[0].count).toBe(0);
+        expect((await db.client!.query("SELECT status FROM browser_worker_queue_jobs WHERE id=$1",[lease.requestId])).rows[0].status).toBe("leased");
+        await manualReview(w,lease); // Ordinary preparation still completes independently.
+        const audit=await readFreefallShadowAudit(lease.requestId);
+        expect(audit).toMatchObject({available:true,observations:[{attempt:lease.attempt,model:"freefall-local-text-v1",portal,
+          handler:grant.handler,state:"recorded",observation:"menu_stale",decision:"unknown",elapsedMs:120}]});
+        expect(Object.keys(audit.observations[0]).sort()).toEqual(["attempt","portal","handler","model","state","grantedAt","reservedAt","recordedAt","observation","decision","elapsedMs"].sort());
+        expect(JSON.stringify(audit)).not.toContain(grant.id);
+      },portal);
+    });
+    it.each(["absent","wrong_ticket","wrong_worker","wrong_handler","expired","two_slots","no_offer","lever","events_off"])("keeps ordinary preparation available with shadow %s",async kind=>{
+      const w=await world(),t=await ticket(w);
+      await shadowScope(w,[t.app],async()=>{
+        const priorEvents=process.env.AI_APPLY_TICKET_EVENTS_ENABLED;
+        const p=shadowPolicy(w,[t.app]);
+        if(kind==="absent")delete process.env.AI_APPLY_FREEFALL_SHADOW_POLICY;
+        if(kind==="wrong_ticket")process.env.AI_APPLY_FREEFALL_SHADOW_POLICY=JSON.stringify({...p,scope:{kind:"tickets",applicationIds:[randomUUID()]}});
+        if(kind==="wrong_worker")process.env.AI_APPLY_FREEFALL_SHADOW_POLICY=JSON.stringify({...p,workerId:randomUUID()});
+        if(kind==="wrong_handler")process.env.AI_APPLY_FREEFALL_SHADOW_POLICY=JSON.stringify({...p,handlers:["workday_menu_v1"]});
+        if(kind==="expired")process.env.AI_APPLY_FREEFALL_SHADOW_POLICY=JSON.stringify({...p,expiresAt:p.validFrom});
+        if(kind==="events_off")process.env.AI_APPLY_TICKET_EVENTS_ENABLED="false";
+        try {
+          const lease=await shadowClaim(w,t,kind==="lever"?"lever":"greenhouse",kind==="two_slots"?2:1,kind!=="no_offer");
+          expect(lease.freefallShadowGrant).toBeUndefined();
+          expect((await db.client!.query("SELECT count(*)::int AS count FROM ai_apply_ticket_events WHERE request_id=$1 AND event_type LIKE 'freefall_shadow_%'",[lease.requestId])).rows[0].count).toBe(0);
+        }finally{if(priorEvents===undefined)delete process.env.AI_APPLY_TICKET_EVENTS_ENABLED;else process.env.AI_APPLY_TICKET_EVENTS_ENABLED=priorEvents;}
+      },kind==="lever"?"lever":"greenhouse");
+    });
+    it.each(["paused","policy_removed","applied","pdf_changed"])("rechecks the live shadow reservation when %s",async kind=>{
+      const w=await world(),t=await ticket(w);
+      await shadowScope(w,[t.app],async()=>{
+        const lease=await shadowClaim(w,t);
+        expect(lease.freefallShadowGrant).toBeTruthy();
+        if(kind==="paused")vi.mocked(isAiApplyPaused).mockResolvedValueOnce(true);
+        if(kind==="policy_removed")delete process.env.AI_APPLY_FREEFALL_SHADOW_POLICY;
+        if(kind==="applied")await db.client!.query("UPDATE applications SET applied_at=now() WHERE id=$1",[t.app]);
+        if(kind==="pdf_changed")await db.client!.query("UPDATE application_resume_exports SET content_sha256=repeat('d',64) WHERE application_id=$1",[t.app]);
+        expect((await shadowCall(w,lease,{grantId:lease.freefallShadowGrant.id,phase:"reserve"})).status).toBe(409);
+        expect((await db.client!.query("SELECT count(*)::int AS count FROM ai_apply_ticket_events WHERE request_id=$1 AND event_type LIKE 'freefall_shadow_%'",[lease.requestId])).rows[0].count).toBe(1);
+      });
+    });
+    it("supports a reviewed future candidate scope and preserves the coded audit after policy removal",async()=>{
+      const w=await world(),t=await ticket(w);
+      await shadowScope(w,[t.app],async()=>{
+        process.env.AI_APPLY_FREEFALL_SHADOW_POLICY=JSON.stringify(shadowPolicy(w,[t.app],{scope:{kind:"eligible_candidates",candidateIds:[w.candidate]}}));
+        const lease=await shadowClaim(w,t);
+        const grant=lease.freefallShadowGrant;expect(grant).toBeTruthy();
+        expect((await shadowCall(w,lease,{grantId:grant.id,phase:"reserve"})).status).toBe(200);
+        delete process.env.AI_APPLY_FREEFALL_SHADOW_POLICY;
+        const outcome=await shadowCall(w,lease,{grantId:grant.id,phase:"record",observation:"control_baseline",decision:"paused",elapsedMs:0});
+        expect(await outcome.json()).toEqual({recorded:true,duplicate:false});
+        expect(await readFreefallShadowAudit(lease.requestId)).toMatchObject({available:true,observations:[{state:"recorded",decision:"paused"}]});
+        expect((await shadowCall(w,lease,{grantId:grant.id,phase:"reserve"})).status).toBe(409);
+      });
+    });
+    it("parses only a bounded, explicitly authorized shadow policy",async()=>{
+      const w=await world();const ids=[randomUUID(),randomUUID(),randomUUID()];const p=shadowPolicy(w,ids);
+      expect(freefallShadowPolicy(JSON.stringify(p))).toEqual(p);
+      expect(freefallShadowPolicy(JSON.stringify({...p,mode:"recover"}))).toBeNull();
+      expect(freefallShadowPolicy(JSON.stringify({...p,scope:{kind:"tickets",applicationIds:[...ids,randomUUID()]}}))).toBeNull();
+      expect(freefallShadowPolicy(JSON.stringify({...p,expiresAt:new Date(Date.now()+2*24*3600000).toISOString()}))).toBeNull();
+      expect(freefallShadowPolicy(JSON.stringify({...p,scope:{kind:"eligible_candidates",candidateIds:[w.candidate]}}))).toBeTruthy();
+      expect(freefallShadowPolicy(JSON.stringify({...p,scope:{kind:"all"}}))).toBeNull();
+    });
     it("records the opted-in worker capability during availability and clears it when omitted", async () => {
       const w = await world();
       await scope(w, async () => {

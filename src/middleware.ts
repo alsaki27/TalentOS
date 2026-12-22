@@ -297,7 +297,7 @@ export async function middleware(req: NextRequest) {
       /^Bearer tbwq_[a-f0-9]{64}$/.test(req.headers.get("authorization")??"") &&
       /^tblq_[a-f0-9]{64}$/.test(req.headers.get("x-browser-worker-lease")??"")) return NextResponse.next();
   if (req.method==="POST" &&
-      /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/visual-recovery\/(reserve|authorize|outcome)$/.test(pathname) &&
+      /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(?:visual-recovery\/(?:reserve|authorize|outcome)|freefall-shadow)$/.test(pathname) &&
       /^Bearer tbwq_[a-f0-9]{64}$/.test(req.headers.get("authorization")??"") &&
       /^tblq_[a-f0-9]{64}$/.test(req.headers.get("x-browser-worker-lease")??"")) return NextResponse.next();
   if (reviewedAccountRequest(req, pathname)) return NextResponse.next();

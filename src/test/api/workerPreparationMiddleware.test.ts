@@ -19,6 +19,18 @@ it.each(["reserve","authorize","outcome"])("admits visual recovery %s only with 
   expect((await send("submit")).status).toBe(401);
 });
 
+it("admits only an authenticated job POST for text-only Freefall Shadow",async()=>{
+  const keys={authorization:"Bearer tbwq_"+"a".repeat(64),"x-browser-worker-lease":"tblq_"+"b".repeat(64)};
+  const send=(path:string,method="POST",headers:HeadersInit=keys)=>middleware(new NextRequest(
+    "https://talent.skarion.com/api/browser-worker/v3/jobs/"+path,{method,headers}));
+  const valid=job+"/freefall-shadow";
+  expect((await send(valid)).headers.get("x-middleware-next")).toBe("1");
+  for(const field of Object.keys(keys))expect((await send(valid,"POST",{...keys,[field]:""})).status).toBe(401);
+  expect((await send(valid,"GET")).status).toBe(401);
+  expect((await send(valid+"/authorize")).status).toBe(401);
+  expect((await send("other/freefall-shadow")).status).toBe(401);
+});
+
 it.each(machinePaths)("passes only the worker POST for %s to the lease-authenticated handler", async path => {
   const post = await check(path, "POST");
   expect(post.headers.get("x-middleware-next")).toBe("1");
