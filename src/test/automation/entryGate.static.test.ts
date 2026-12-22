@@ -81,12 +81,28 @@ describe("entry gate: statements that select work for a worker", () => {
     const inserts = route.match(/INSERT INTO browser_worker_queue_jobs/g) ?? [];
     expect(inserts).toHaveLength(1);
     expect(route).toMatch(/FROM source s CROSS JOIN candidate_workers w JOIN decision d ON d\.reason IS NULL/);
-    expect(route).toMatch(/\$\{snapshot\.ready\} AND \$\{url\} IS NOT NULL/); // source CTE = READY
-    // Decision: ticket_not_ready for stage / applied / status, in both the reset and the normal branch.
-    const refusals = route.match(/COALESCE\(a\.application_stage,a\.ae_stage,''\) <> 'ready_for_application' OR a\.applied_at IS NOT NULL\s+OR a\.ae_applied_at IS NOT NULL OR a\.status NOT IN \('ready_for_application','assigned','in_progress','stacked'\)\s+OR a\.source_type='custom_interview' THEN 'ticket_not_ready'/g) ?? [];
+    expect(route).toMatch(/await buildRoutingDecision\(/);
+    expect(route).toMatch(/const statement = .\$\{decision\(\)\}, enqueued AS/);
+    const builder = slice(routing, "async function buildRoutingDecision", "// Strip posting paths");
+    const source = slice(builder, "), source AS MATERIALIZED (", "), decision AS MATERIALIZED (");
+    expect(queue).toMatch(/export const browserQueueSnapshotSql = \{ sourceJoins: SOURCE_JOINS, ready: READY,/);
+    expect(source).toMatch(/WHERE a\.id=\$1 AND \$\{ticketEnrollment\} AND \$\{snapshot\.ready\} AND \$\{url\} IS NOT NULL/);
+    // The reset and ordinary routing decisions both refuse non-ready or applied tickets.
+    const refusals = builder.match(/COALESCE\(a\.application_stage,a\.ae_stage,''\) <> 'ready_for_application' OR a\.applied_at IS NOT NULL\s+OR a\.ae_applied_at IS NOT NULL OR a\.status NOT IN \('ready_for_application','assigned','in_progress','stacked'\)\s+OR a\.source_type='custom_interview' THEN 'ticket_not_ready'/g) ?? [];
     expect(refusals.length).toBe(2);
     // The stale-queue-job expiry for a reset only runs while the ticket is still ready and unapplied.
     expect(route).toMatch(/coalesce\(a\.application_stage,a\.ae_stage\)='ready_for_application'\s+AND a\.applied_at IS NULL AND a\.ae_applied_at IS NULL\)/);
+  });
+
+  it("a reviewed visual case enters through the same READY source and a fresh locked approval", () => {
+    const release = slice(routing, "export async function releaseVisualCase", "export async function routeAiApplyTicket");
+    expect(release).toMatch(/await buildRoutingDecision\(/);
+    expect(release).toMatch(/const enqueue=.\$\{decision\(\)\}, checked AS MATERIALIZED/);
+    expect(release).toMatch(/FROM source s JOIN decision d ON d\.id=s\.id AND d\.reason IS NULL/);
+    expect(release).toMatch(/JOIN checked r ON r\."applicationId"=s\.id AND r\."accessId"=s\.portal_access_id/);
+    expect(release).toMatch(/WHERE r\.reason IS NULL AND r\.revision=\$\{approval\} AND r\.answer_pin IS NOT NULL/);
+    expect(release).toMatch(/FROM applications WHERE id=\$1 FOR UPDATE/);
+    expect(release).toMatch(/AND s\.policy->>'kind'='ats_preparation' AND s\.url=r\."jobUrl"/);
   });
 
   it("bulk reset activity selection is limited to ready, unapplied tickets", () => {
@@ -219,7 +235,15 @@ function scopeFiles(): string[] {
 
 const WRITE = /\b(UPDATE|INSERT\s+INTO|DELETE\s+FROM|MERGE\s+INTO|TRUNCATE(?:\s+TABLE)?)\s+(?:ONLY\s+)?(?:public\.)?"?(applications|jobs|application_events|application_stage_history)"?(?![\w])/gi;
 
-type Allowed = { file: string; verb: string; table: string; count: number; why: string; gate: RegExp[] };
+type Allowed = {
+  file: string;
+  verb: string;
+  table: string;
+  count: number;
+  why: string;
+  gate: RegExp[];
+  readySource?: { start: string; end: string; predicate: RegExp };
+};
 
 /**
  * Reviewed writes. `gate` patterns must appear within the surrounding statement window, which is
@@ -230,6 +254,33 @@ const ALLOWED_WRITES: Allowed[] = [
     file: "src/server/services/aiApplyStaffRecovery.ts", verb: "UPDATE", table: "applications", count: 1,
     why: "Staff 'take over' of an AI-blocked run sets the assignee; it is restricted to `held` = currentAiBlockSql(), which only returns ready_for_application and unapplied tickets.",
     gate: [/WITH held AS \(\$\{currentAiBlockSql\(\)\}/, /owned AS \(/],
+  },
+  {
+    file: "src/server/services/aiApplyManualPacket.ts", verb: "UPDATE", table: "applications", count: 1,
+    why: "An explicit staff takeover assigns an eligible Ready ticket to its operator. Only a newly inserted manual packet under the ticket lock can supply the assignment. No application stage is written.",
+    gate: [
+      /SELECT id FROM applications WHERE id=\$1 FOR UPDATE/,
+      /WITH snapshot AS MATERIALIZED \(\$\{contextSql\}\)/,
+      /FROM snapshot s WHERE s\.permitted AND s\.editable AND s\.revision=\$4 AND s\.problem IS NULL/,
+      /FROM eligible\s+WHERE state='available' AND \$5='take_over'/,
+      /UPDATE applications a SET assigned_to_user_id=\$2,assigned_to=staff\.display_name\s+FROM started s,profiles staff WHERE a\.id=s\.application_id AND staff\.user_id=\$2 AND staff\.is_active/,
+    ],
+    readySource: {
+      start: "const contextSql = `",
+      end: "function safePosting",
+      predicate: /WHERE a\.id=\$1 AND \$\{snapshot\.ready\} AND a\.source_type IS DISTINCT FROM 'custom_interview'/,
+    },
+  },
+  {
+    file: "src/server/services/aiApplyHumanProof.ts", verb: "UPDATE", table: "applications", count: 1,
+    why: "A human report of submission assigns a previously unassigned Ready ticket when the current exact manual Review supports a newly created proof hold. No application stage is written.",
+    gate: [
+      /q\.result @> '{"status":"prepared","reason":"final_review_ready","manualReview":true}'/,
+      /a\.assigned_to_user_id=\$2 OR \(a\.assigned_to_user_id IS NULL AND \$\{receiptManager\}\)/,
+      /a\.applied_at IS NULL AND a\.ae_applied_at IS NULL AND coalesce\(a\.application_stage,a\.ae_stage\)='ready_for_application'/,
+      /statement_timestamp\(\),statement_timestamp\(\) FROM review/,
+      /UPDATE applications a SET assigned_to_user_id=\$2,assigned_to=r\.display_name\s+FROM review r,held h WHERE a\.id=h\.application_id AND r\.id=h\.review_request_id AND a\.assigned_to_user_id IS NULL/,
+    ],
   },
   {
     file: "src/server/services/browserWorkerSubmissionService.ts", verb: "UPDATE", table: "applications", count: 1,
@@ -307,7 +358,10 @@ describe("entry gate: allowlist of writes to applications / jobs in AI Apply and
     for (const entry of ALLOWED_WRITES.filter(item => item.table === "applications" || item.table === "jobs")) {
       for (const write of found.filter(item => item.file === entry.file && item.verb === entry.verb && item.table === entry.table)) {
         const around = windowAround(write.source, write.index);
-        const gated = /ready_for_application/.test(around) || /currentAiBlockSql\(\)/.test(around);
+        const source = entry.readySource;
+        const gated = source
+          ? source.predicate.test(slice(write.source, source.start, source.end))
+          : /ready_for_application/.test(around) || /currentAiBlockSql\(\)/.test(around);
         expect(gated, `${entry.file} ${entry.verb} ${entry.table}`).toBe(true);
       }
     }
