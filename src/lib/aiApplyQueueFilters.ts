@@ -27,13 +27,15 @@ export function isHandoffAction(value: string): value is HandoffAction {
 
 export const aiApplyBlockerOptions = [
   ["", "All issues"], ["resume", "Résumé or PDF"], ["worker", "Worker or profile"],
-  ["access", "Sign-in or verification"], ["route", "Job link or destination"],
+  ["access", "Account or verification"], ["route", "Job link or destination"],
+  ["form", "Form fields"], ["answers", "Worker reported missing answers"],
 ] as const;
 export const aiApplyMethodOptions = [["", "All methods"], ["native", "Easy Apply"]] as const;
 
 export const aiApplySourceOptions = [
   ["", "All posting sources"], ["linkedin", "LinkedIn"], ["indeed", "Indeed"], ["glassdoor", "Glassdoor"],
-  ["simplyhired", "SimplyHired"], ["ziprecruiter", "ZipRecruiter"], ["workday", "Workday"],
+  ["simplyhired", "SimplyHired"], ["ziprecruiter", "ZipRecruiter"], ["hiring_cafe", "HiringCafe"],
+  ["workday", "Workday"], ["greenhouse", "Greenhouse"], ["ashby", "Ashby"], ["lever", "Lever"],
   ["site", "Other website"], ["other", "No posting link"],
 ] as const;
 
@@ -48,6 +50,14 @@ export const aiApplyDestinationPlatformOptions = [["", "All destination platform
 const options = { blocker: aiApplyBlockerOptions, method: aiApplyMethodOptions, timeline: aiApplyTimelineOptions, action: [...aiApplyActionOptions, ...handoffActionOptions], source: aiApplySourceOptions, platform: aiApplyPlatformOptions,
   routeStatus: aiApplyRouteStatusOptions, destinationPlatform: aiApplyDestinationPlatformOptions } as const;
 const maximumSearchLength = 200;
+export const maximumAiApplySearchLength = 1400;
+
+export function parseAiApplyTicketList(search: string): number[] {
+  if (search.length > maximumAiApplySearchLength) return [];
+  if (!/^A\s*#\s*[1-9]\d{0,8}(?:[\s,;]+A\s*#\s*[1-9]\d{0,8})+$/i.test(search)) return [];
+  const numbers = [...search.matchAll(/A\s*#\s*(\d+)/gi)].map(match => Number(match[1]));
+  return numbers.length <= 100 ? [...new Set(numbers)] : [];
+}
 
 function optionValue<T extends string>(choices: readonly (readonly [T, string])[], requested: string | null): T | "" {
   return choices.find(([value]) => value === requested)?.[0] ?? "";
@@ -70,6 +80,7 @@ export function parseAiApplyQueueFilters(params: URLSearchParams) {
   const date = params.get("activityDate") ?? "";
   const zone = params.get("activityZone") ?? "";
   const candidateId = params.get("candidateId") ?? "";
+  const search = (params.get("search") ?? "").trim();
   return {
     candidateId: SUBMISSION_UUID.test(candidateId) ? candidateId.toLowerCase() : "",
     worker: (params.get("worker") ?? "").trim().slice(0, 120),
@@ -83,7 +94,9 @@ export function parseAiApplyQueueFilters(params: URLSearchParams) {
     platform: optionValue(options.platform, params.get("platform")),
     routeStatus: optionValue(options.routeStatus, params.get("routeStatus")),
     destinationPlatform: optionValue(options.destinationPlatform, params.get("destinationPlatform")),
-    search: (params.get("search") ?? "").trim().slice(0, maximumSearchLength),
+    // Keep invalid input intact until validation. Truncating a list can turn
+    // a malformed search into a valid reset for only part of the selection.
+    search,
   };
 }
 
@@ -101,8 +114,10 @@ export function invalidAiApplyQueueFilters(params: URLSearchParams) {
   const candidates = params.getAll("candidateId");
   if (params.getAll("worker").length > 1 || (params.get("worker") ?? "").trim().length > 120) return true;
   if (candidates.length > 1 || candidates.some(id => id !== "" && !SUBMISSION_UUID.test(id))) return true;
+  const search = (params.get("search") ?? "").trim();
   return Object.entries(options).some(([name, choices]) => {
     const values = params.getAll(name);
     return values.length > 1 || (values.length === 1 && !choices.some(([allowed]) => allowed === values[0]));
-  }) || params.getAll("search").length > 1 || (params.get("search") ?? "").trim().length > maximumSearchLength;
+  }) || params.getAll("search").length > 1 || search.length > maximumAiApplySearchLength ||
+    ((search.length > maximumSearchLength || /^A\s*#\s*\d+[\s,;]+/i.test(search)) && !parseAiApplyTicketList(search).length);
 }

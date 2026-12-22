@@ -19,7 +19,7 @@ import { discoverReviewedTicket } from "@/server/services/aiApplyBacklogService"
 import { browserQueueSnapshotSql, claimBrowserQueueJob, getBrowserQueueFacts, recordBrowserQueueResult, updateBrowserWorkerAvailability, withQueueLease } from "@/server/services/browserWorkerQueueService";
 import { dispatchReviewedAiTicket, listAiApplyCandidateWorkers, resetAiApplyActivity, resetAllAiApplyActivities, resumePdfHandoff, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { applicationUpdateStatement, APPROVED_RESUME_PDF_JOIN, updateApplication } from "@/server/repositories/applicationsRepository";
-import { aiApplyDetails, aiApplyDetailsJoins, aiApplyHistoryVisible, aiApplyOwnsTicket, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
+import { aiApplyDetails, aiApplyDetailsJoins, aiApplyHistoryVisible, aiApplyOwnsTicket, aiApplyStateJoins, manualApplyBlockedFor } from "@/server/repositories/aiApplyQueueProjection";
 import { readAiApplySiteSummary } from "@/server/services/aiApplySiteSummary";
 import { aiNoticeMembership, syncAiApplyStaffNotices } from "@/server/services/aiApplyStaffNotifications";
 import { aiApplyAnswerHref, aiApplyRunHref } from "@/lib/aiApplyQueueDisplay";
@@ -1951,6 +1951,23 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
   });
 
+  it("allows AE Applied for a verified manual review while preserving worker pickup and other submission holds", async () => {
+    await withQuestionLoopAts(async fixtures => {
+      const reviewed = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/638", true);
+      fixtures.push(reviewed);
+      const inspect = async () => (await db.client!.query(`SELECT
+        (${manualApplyBlockedFor("a", true)}) AS "aeBlocked",
+        (${manualApplyBlockedFor("a")}) AS "pickupBlocked"
+        FROM applications a WHERE id=$1`, [reviewed.ticket])).rows[0];
+      expect(await inspect()).toEqual({ aeBlocked: true, pickupBlocked: true });
+      await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='prepared',attempt=1,
+        completed_at=now(),lease_token_hash=repeat('b',64),lease_expires_at=now()+interval '5 minutes',
+        result='{"status":"prepared","reason":"final_review_ready","manualReview":true}',result_hash=repeat('c',64)
+        WHERE id=$1`, [reviewed.run]);
+      expect(await inspect()).toEqual({ aeBlocked: false, pickupBlocked: true });
+    });
+  });
+
   it.each([false, true])("does not restart held jobs on an unscoped profile approval (copied citation = %s)", async copied => {
     await withQuestionLoopAts(async fixtures => {
       const f = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/635", true);
@@ -2369,7 +2386,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     await client.query("UPDATE jobs SET source_url='https://www.indeed.com/viewjob?jk=1' WHERE id=$1", [otherSource.posting]);
     await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,
       completed_at=CASE WHEN id=$2 THEN now()-interval '8 days' ELSE clock_timestamp() END,
-      result=jsonb_build_object('status','needs_human','reason','unsupported_open_control','missingQuestions',
+      result=jsonb_build_object('status','needs_human','reason','missing_required_answers','missingQuestions',
         CASE WHEN id=$3 THEN '[]'::jsonb ELSE '["Availability"]'::jsonb END),result_hash=repeat('d',64)
       WHERE id=ANY($1::uuid[])`, [tickets.map(row => row.run), aged.run, anotherAction.run]);
     vi.stubEnv("AI_APPLY_ROLLOUT", "pilot");
@@ -2389,6 +2406,35 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally {
       vi.stubEnv("AI_APPLY_ROLLOUT", "all");
     }
+  });
+
+  it("resets only unresolved assigned requests in the exact ticket list, even with identical question labels", async () => {
+    const client = db.client!;
+    const cases = [];
+    for (let index=0; index<5; index++) cases.push(await resetFixture("missing_required_answers",false));
+    const [open,resolved,unassigned,differentReason] = cases;
+    for (const [index,row] of cases.entries()) {
+      await client.query("UPDATE applications SET app_number=$2,assigned_to_user_id=$3 WHERE id=$1",
+        [row.ticket, 840000 + index, row === unassigned ? null : actor]);
+      await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,completed_at=clock_timestamp(),
+        result=jsonb_build_object('status','needs_human','reason',$2::text,'missingQuestions','["First Name"]'::jsonb),
+        result_hash=repeat('d',64) WHERE id=$1`,
+        [row.run,row === differentReason ? "unsupported_open_control" : "missing_required_answers"]);
+    }
+    await client.query(`INSERT INTO candidate_application_facts
+      (id,candidate_id,section,question,question_key,value_kind,disposition,answer_value,source_kind,source_ref,
+        created_by_user_id,review_state,reviewed_by_user_id,reviewed_at)
+      VALUES($1,$2,'Contact','First Name','first name','text','known','"Reset"'::jsonb,'document',$3,$4,'approved',$4,clock_timestamp())`,
+      [randomUUID(),resolved.owner,"staff-entry:" + actor,actor]);
+    const filters = parseAiApplyQueueFilters(new URLSearchParams({
+      search:"A#840000, A#840001, A#840002, A#840003", action:"needs_answers",
+    }));
+    expect(await resetAllAiApplyActivities(actor,null,"ai_apply_attention",filters,actor)).toEqual({
+      resetCount:1,skippedCount:1,failedCount:0,nextCursor:null,skippedReasons:{answers_already_resolved:1},
+    });
+    const result = await client.query(`SELECT application_id FROM browser_worker_queue_handoffs
+      WHERE application_id=ANY($1::uuid[]) AND reason='staff_reset_waiting_worker'`,[cases.map(row=>row.ticket)]);
+    expect(result.rows).toEqual([{application_id:open.ticket}]);
   });
 
   it("keeps bulk resets inside the selected candidate even when both tickets have the same status and source", async () => {

@@ -152,6 +152,21 @@
 .filterForm label.searchFilter { flex-basis: 13rem; }
 .filterForm small { color: var(--ink-soft); }
 
+.filterActions, .advancedFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .75rem;
+}
+
+.advancedFilters {
+  flex-basis: 100%;
+  padding-top: .75rem;
+  border-top: 1px solid var(--border);
+}
+
+.advancedFilters[hidden] { display: none; }
+
 .filterForm :is(input, select) {
   width: 100%;
   min-width: 0;

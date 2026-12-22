@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { invalidAiApplyQueueFilters, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
-import { aiApplyQueueFilterSql } from "@/server/repositories/aiApplyQueueFiltersSql";
+import { aiApplyJobSourceSql, aiApplyQueueFilterSql } from "@/server/repositories/aiApplyQueueFiltersSql";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -19,6 +19,51 @@ it.each(["preparing","recovering","waiting_facts","portal_review","human_challen
   }
 );
 
+it("allows a bounded list of exact application tickets in the queue and reset scope", () => {
+  const query = new URLSearchParams({ search: Array.from({ length: 76 }, (_, i) => `A#${41000 + i}`).join(", ") });
+  expect(invalidAiApplyQueueFilters(query)).toBe(false);
+  const params: unknown[] = [];
+  const sql = aiApplyQueueFilterSql(parseAiApplyQueueFilters(query), params);
+  expect(sql).toContain("a.app_number = ANY($1::int[])");
+  expect(params).toEqual([Array.from({ length: 76 }, (_, i) => 41000 + i)]);
+  query.set("search", query.get("search") + ", Muneeb");
+  expect(invalidAiApplyQueueFilters(query)).toBe(true);
+});
+
+it("preserves exact list boundaries and rejects malformed or oversized mixed searches", () => {
+  const params: unknown[] = [];
+  const valid = new URLSearchParams({search:"a#41111; A # 41111\nA#41222"});
+  expect(invalidAiApplyQueueFilters(valid)).toBe(false);
+  expect(aiApplyQueueFilterSql(parseAiApplyQueueFilters(valid),params)).toContain("a.app_number = ANY");
+  expect(params).toEqual([[41111,41222]]);
+  for (const search of ["A#41011, missing", "A#41011, J#41012", "A#41011, A#0", "A#41011, ",
+    Array.from({length:101},(_,i)=>`A#${i+1}`).join(" "),"A#41011, ".repeat(70)+"malformed"]) {
+    const input = new URLSearchParams({search});
+    expect(invalidAiApplyQueueFilters(input)).toBe(true);
+    expect(parseAiApplyQueueFilters(input).search).toBe(search.trim());
+  }
+});
+
+it("checks the active reason and excludes routing, checking and submission states before inspecting missing prompts", () => {
+  const sql = aiApplyQueueFilterSql(parseAiApplyQueueFilters(new URLSearchParams({action:"needs_answers"})),[]);
+  expect(sql).toContain("ai_issue.application_id IS NULL");
+  expect(sql).toContain("ai_state.status='needs_human' AND ai_job.status='needs_human' AND ai_attempt.request_id IS NULL");
+  expect(sql).toContain("ai_job.result->>'reason' IN ('missing_required_answers','missing_verified_contact')");
+  expect(sql).toContain("jsonb_array_length(ai_job.result->'missingQuestions') > 0");
+});
+
+it("keeps source domain boundaries and never treats a disabled destination lookup as a global match", () => {
+  vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","false");
+  expect(aiApplyJobSourceSql).toContain("(^|[.])(hiringcafe[.]com|hiring[.]cafe)$");
+  for (const [source,host] of [["ashby","ashbyhq[.]com"],["lever","lever[.]co"],["greenhouse","greenhouse[.]io"]]) {
+    const filter = parseAiApplyQueueFilters(new URLSearchParams({source,destinationPlatform:"__unknown__"}));
+    const params: unknown[] = [];
+    const sql = aiApplyQueueFilterSql(filter, params);
+    expect(sql).toContain(`(^|[.])${host}$' THEN '${source}'`);
+    expect(sql).toContain("AND (FALSE)");
+    expect(params).toEqual([source]);
+  }
+});
 it("uses a half-open local activity day for list and bulk selection", () => {
   const query = new URLSearchParams({ activityDate: "2026-03-08", activityZone: "America/New_York" });
   expect(invalidAiApplyQueueFilters(query)).toBe(false);

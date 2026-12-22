@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
+import { APPLICATION_WORKER_ROLES, DESTRUCTIVE_MANAGER_ROLES, hasRole, requireCurrentUser } from "@/lib/auth";
 import { invalidAiApplyQueueFilters, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { assertQueueOperatorOrigin, queueResponse } from "@/app/api/browser-worker/v3/_http";
 import { resetAllAiApplyActivities } from "@/server/services/aiApplyRoutingService";
@@ -26,6 +26,7 @@ export function POST(request: Request) {
     };
     return NextResponse.json(await resetAllAiApplyActivities(
       context.user.id, searchParams.get("cursor"), searchParams.get("view"), snapshotFilters,
+      hasRole(context.profile, DESTRUCTIVE_MANAGER_ROLES) ? undefined : context.profile.user_id,
     ));
   });
 }

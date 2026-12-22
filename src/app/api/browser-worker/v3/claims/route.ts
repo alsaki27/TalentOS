@@ -22,6 +22,10 @@ export function POST(request: Request) {
         phase = "staff_recovery";
         return recoverAnswersForPollingPc(request,input);
       }
+      if (scoped) {
+        phase = "staff_recovery";
+        if (await recoverAnswersForPollingPc(request, input)) return true;
+      }
       phase = "reset_recovery";
       if (await dispatchPendingAiReset(request, input)) return true;
       if (scoped) return false;

@@ -326,6 +326,7 @@ const reasons: Record<string, string> = {
   portal_permission_required: "The employer posting needs an active permission for this candidate and route. Ask the portal review team.",
   pilot_not_enrolled: "This ticket is outside the current AI Apply enrollment.",
   staff_handoff_changed: "This ticket’s activity changed. Refresh the queue before resetting it.",
+  answers_already_resolved: "Pending questions could no longer be confirmed for this ticket. Refresh the queue.",
   submission_already_reserved: "An attempt already exists. Check the submission record before another action.",
   review_handoff_pending: "The reviewed ticket is awaiting routing to a candidate worker.",
   missing_required_answers: "The application has required questions that need approved answers.",

@@ -19,6 +19,16 @@ beforeEach(() => {
 describe("application queue filters", () => {
   afterEach(() => vi.unstubAllEnvs());
 
+  it("keeps 79 exact tickets intact on later AI queue pages", async () => {
+    const search = Array.from({length:79},(_,i)=>`A#${41000+i}`).join(", ");
+    const query = new URLSearchParams({view:"ai_apply_history",search,page:"4",pageSize:"25"});
+    const result = await GET(new NextRequest(`https://talentos.test/api/application-queue?${query}`));
+    expect(result.status).toBe(200);
+    expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({
+      search:"",page:4,pageSize:25,aiApplyFilters:expect.objectContaining({search}),
+    }));
+  });
+
   it("opens a specific ticket in the ordinary queue and rejects malformed ticket links", async () => {
     const ticket = "79eee42e-11be-4003-a04d-2eb08b83e7bb";
     await GET(new NextRequest(`https://talentos.test/api/application-queue?applicationId=${ticket}`));

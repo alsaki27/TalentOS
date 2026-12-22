@@ -12,11 +12,57 @@ import { listApplicationQueue } from "@/server/repositories/applicationsReposito
 import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 import { aiApplyLatestActivityAt } from "@/server/repositories/aiApplyQueueProjection";
 import { parseQueueSort } from "@/lib/applicationQueueFilters";
+import { parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+
+const pending = vi.hoisted(() => vi.fn());
+vi.mock("@/server/services/aiApplyTicketAnswers", () => ({getAiTicketQuestionsForApplications:pending}));
 
 describe("application queue query", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (query as unknown as { mockResolvedValue: (value: unknown) => void }).mockResolvedValue([]);
+  });
+
+  it("applies current assigned answer checks before paging and counting, with a bounded batch size", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true");
+    const rows = Array.from({length:151},(_,i)=>({id:"ticket-"+i,requestId:"run-"+i,candidateId:"person-"+i}));
+    try {
+      vi.mocked(query).mockResolvedValueOnce(rows);
+      pending.mockResolvedValueOnce(new Map([
+        ["ticket-0",{runId:"run-0",candidateId:"person-0",questions:[]}],
+        ["ticket-1",{runId:"stale",candidateId:"person-1",questions:["Old"]}],
+        ["ticket-2",{runId:"run-2",candidateId:"other",questions:["Other"]}],
+        ["ticket-3",{runId:"run-3",candidateId:"person-3",questions:["Open"]}],
+      ])).mockResolvedValueOnce(new Map([["ticket-150",{runId:"run-150",candidateId:"person-150",questions:["Open"]}]]));
+      vi.mocked(queryOne).mockResolvedValueOnce({ai_apply_attention:2});
+      const result = await listApplicationQueue({view:"ai_apply_attention",page:2,pageSize:1,userRole:"application_engineer",userId:"ae",
+        aiApplyFilters:parseAiApplyQueueFilters(new URLSearchParams({action:"needs_answers"}))});
+      expect(result.total).toBe(2);
+      expect(pending).toHaveBeenCalledTimes(2);
+      expect(pending.mock.calls[0][0]).toHaveLength(150);
+      expect(pending.mock.calls[1]).toEqual([["ticket-150"],"ae",{questionsOnly:true}]);
+      const [[initial],[data,values]] = vi.mocked(query).mock.calls;
+      const [counts,params] = vi.mocked(queryOne).mock.calls[0];
+      expect(initial).toContain("a.assigned_to_user_id::text=settings.viewer");
+      expect(initial).not.toContain("OFFSET");
+      for (const sql of [data,counts]) expect(sql).toContain("ai_job.id=ANY(");
+      expect(params?.at(-1)).toEqual(["run-3","run-150"]);
+      expect(values).toEqual([...(params ?? []),1,1]);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("binds portal and application route exactly once on the AI queue", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true");
+    vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","true");
+    try {
+      const facets = {platform:"linkedin",routeStatus:"verified",destinationPlatform:"workday"};
+      await listApplicationQueue({view:"ai_apply_history",...facets,
+        aiApplyFilters:parseAiApplyQueueFilters(new URLSearchParams(facets))});
+      const params = vi.mocked(queryOne).mock.calls[0][1]!;
+      for (const value of Object.values(facets)) expect(params.filter(param => param===value)).toHaveLength(1);
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("orders each AI queue by newest activity before pagination, breaking ties with the newest ticket", async () => {
