@@ -9,7 +9,7 @@ vi.mock("@/server/db/neon", () => ({
 
 import { query, queryOne } from "@/server/db/neon";
 import { listApplicationQueue } from "@/server/repositories/applicationsRepository";
-import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
+import { nativeEasyApplySql } from "@/server/repositories/jobEasyApplyRepository";
 import { aiApplyLatestActivityAt } from "@/server/repositories/aiApplyQueueProjection";
 import { parseQueueSort } from "@/lib/applicationQueueFilters";
 import { parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
@@ -209,8 +209,8 @@ describe("application queue query", () => {
     await listApplicationQueue({ page: 1, pageSize: 25 });
 
     expect(order).toEqual(["rows-start", "rows-finished", "counts-start"]);
-    expect(vi.mocked(query).mock.calls[0][2]).toEqual({ maxParallelWorkersPerGather: 0 });
-    expect(vi.mocked(queryOne).mock.calls[0][2]).toEqual({ maxParallelWorkersPerGather: 0 });
+    expect(vi.mocked(query).mock.calls[0][2]).toEqual({ maxParallelWorkersPerGather: 0, disableJit: true });
+    expect(vi.mocked(queryOne).mock.calls[0][2]).toEqual({ maxParallelWorkersPerGather: 0, disableJit: true });
   });
 
   it("loads the visible page without waiting for aggregate counts", async () => {
@@ -236,6 +236,18 @@ describe("application queue query", () => {
     expect(vi.mocked(queryOne)).toHaveBeenCalledTimes(1);
   });
 
+  it("selects the page before joining row details, so cost follows the page size", async () => {
+    await listApplicationQueue({ page: 1, pageSize: 25 });
+    const [sql] = vi.mocked(query).mock.calls[0];
+    const page = sql.slice(sql.indexOf("ARRAY("), sql.indexOf("WITH ORDINALITY AS queue_page"));
+    expect(page).toContain("LIMIT $17");
+    for (const detail of ["application_ai_artifacts", "application_resume_versions", "application_resume_exports"]) {
+      expect(page).not.toContain(detail);
+      expect(sql.slice(sql.indexOf("WITH ORDINALITY AS queue_page"))).toContain(detail);
+    }
+    expect(sql.trimEnd()).toMatch(/ORDER BY queue_page\.position$/);
+  });
+
   it("applies the verified native route filter before Easy Apply pagination and counting", async () => {
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
@@ -245,7 +257,7 @@ describe("application queue query", () => {
       const result = await listApplicationQueue({ view: "ai_apply_easy", page: 2, pageSize: 25 });
       const [rowsSql, rowParams] = vi.mocked(query).mock.calls[0];
       const [countsSql, countParams] = vi.mocked(queryOne).mock.calls[0];
-      const predicate = `(${easyApplyProjectionSql()}->>'mode') = 'native'`;
+      const predicate = nativeEasyApplySql();
       expect(rowsSql).toContain(`AND (${predicate})`);
       expect(countsSql).toContain(`FILTER (WHERE ${predicate})::int AS "ai_apply_easy"`);
       expect(rowsSql.indexOf(predicate)).toBeLessThan(rowsSql.indexOf("OFFSET"));

@@ -423,6 +423,8 @@ export function sql(): SqlClient {
 export interface QueryExecutionOptions {
   /** Run this read with a bounded PostgreSQL parallel-worker setting. */
   maxParallelWorkersPerGather?: number;
+  /** Skip JIT compilation, which can cost more than running a wide, short read. */
+  disableJit?: boolean;
 }
 
 export async function query<T = any>(
@@ -432,18 +434,21 @@ export async function query<T = any>(
 ): Promise<T[]> {
   try {
     const maxParallelWorkers = options?.maxParallelWorkersPerGather;
-    if (maxParallelWorkers === undefined) {
+    if (maxParallelWorkers === undefined && !options?.disableJit) {
       return (await getClient().query<T[]>(queryText, params ?? [])) as T[];
     }
-    if (!Number.isInteger(maxParallelWorkers) || maxParallelWorkers < 0 || maxParallelWorkers > 8) {
+    if (maxParallelWorkers !== undefined &&
+        (!Number.isInteger(maxParallelWorkers) || maxParallelWorkers < 0 || maxParallelWorkers > 8)) {
       throw new Error("maxParallelWorkersPerGather must be an integer from 0 through 8.");
     }
     const db = getClient();
-    const [, rows] = await db.transaction([
-      db.query(`SET LOCAL max_parallel_workers_per_gather = ${maxParallelWorkers}`),
+    const results = await db.transaction([
+      ...(maxParallelWorkers === undefined ? []
+        : [db.query(`SET LOCAL max_parallel_workers_per_gather = ${maxParallelWorkers}`)]),
+      ...(options?.disableJit ? [db.query("SET LOCAL jit = off")] : []),
       db.query<T[]>(queryText, params ?? []),
     ]);
-    return rows as T[];
+    return results[results.length - 1] as T[];
   } catch (e: any) {
     console.error("[DB] Query failed:", queryText.slice(0, 200));
     console.error("[DB] Error:", e instanceof Error ? e.message : String(e));

@@ -10,7 +10,7 @@ import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyLatestActivityAt, aiAppl
 import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
 import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { aiApplyJobSourceSql, aiApplyQueueFilterSql } from "./aiApplyQueueFiltersSql";
-import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
+import { easyApplyProjectionSql, nativeEasyApplySql } from "./jobEasyApplyRepository";
 import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 import { approvedPdfArchiveSql } from "./applicationResumeExportsRepository";
 import { RESUME_EVIDENCE_VARIANT } from "@/lib/ai/application-agents/workflowStages";
@@ -355,16 +355,6 @@ type ApplicationUpdateGuard = {
   stage: string | null;
   reviewStatus: string | null;
   approvedPdf?: { versionId: string; revision: string; hash: string };
-  resumePdfRefresh?: { versionId: string; revision: string };
-};
-
-type ApplicationUpdateOptions = {
-  deferAiApplyHandoff?: boolean;
-  appendCtes?: (firstParameter: number) => {
-    sql: string;
-    values: (string | number | boolean | null | Date | object)[];
-    resultSql: string;
-  };
 };
 
 export const APPROVED_RESUME_PDF_JOIN = `LEFT JOIN application_resume_exports approved_pdf
@@ -388,7 +378,6 @@ export function applicationUpdateStatement(
   input: UpdateApplicationInput,
   expected?: ApplicationUpdateGuard,
   recordTicketEvents = false,
-  options?: ApplicationUpdateOptions,
 ) {
   const updates: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
@@ -415,35 +404,23 @@ export function applicationUpdateStatement(
       AND v.release_receipt->>'pdfHash' = $${keys.length + 6}
   )` : "";
   if (pdf) values.push(pdf.versionId, pdf.revision, pdf.hash);
-  const refresh = expected?.resumePdfRefresh;
-  let refreshGuard = "";
-  if (refresh) {
-    const versionParam = values.length + 1;
-    const revisionParam = versionParam + 1;
-    values.push(refresh.versionId, refresh.revision);
-    refreshGuard = ` AND EXISTS (
-      SELECT 1 FROM application_resume_versions v WHERE v.id=$${versionParam}
-        AND v.id=applications.tailored_resume_version_id AND v.workflow_id=applications.ai_workflow_id
-        AND v.id::text || ':' || encode(sha256(convert_to(jsonb_build_array(v.content,v.formatting,v.generated_text)::text,'UTF8')),'hex')=$${revisionParam}
-    )`;
-  }
   const protectAi = isAiApplyQueueEnabled() && (updates.ae_stage === "applied" || updates.status === "applied");
-  const write = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1}${guard}${pdfGuard}${refreshGuard}${protectAi ? ` AND NOT (${manualApplyBlocked(updates.ae_stage === "applied")})` : ""}`;
+  const write = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1}${guard}${pdfGuard}${protectAi ? ` AND NOT (${manualApplyBlocked(updates.ae_stage === "applied")})` : ""}`;
   // Also covers the evidence-PDF release transaction and the manager-review path.
   const reviewActor = input.ae_reviewed_by_user_id ?? (input.review_status === "approved" ? input.reviewed_by_user_id : null);
-  const aiApplyEnabled = isAiApplyQueueEnabled();
-  if ((reviewActor && aiApplyEnabled) || options?.appendCtes) {
-    const reviewActorParam = reviewActor && aiApplyEnabled ? values.push(reviewActor) : null;
-    const eventCtes = reviewActor && aiApplyEnabled && recordTicketEvents ? emitTicketEventFromRows("event_source", {
+  if (reviewActor && isAiApplyQueueEnabled()) {
+    values.push(reviewActor);
+    const reviewActorParam = values.length;
+    const eventCtes = recordTicketEvents ? emitTicketEventFromRows("event_source", {
       stage: "ready_for_application",
       eventType: "review_ready",
       actorType: "ae",
       actorId: reviewActor,
     }, values.length + 1) : null;
     if (eventCtes) values.push(...eventCtes.values);
-    const handoff = options?.deferAiApplyHandoff || !reviewActor || !aiApplyEnabled
-      ? "handoff AS (SELECT NULL::uuid AS application_id WHERE FALSE)"
-      : `handoff AS (
+    return { statement: `WITH previous AS MATERIALIZED (
+      SELECT id,COALESCE(application_stage,ae_stage) AS stage,review_status FROM applications WHERE id=$${keys.length + 1} FOR UPDATE
+    ), changed AS (${write} AND EXISTS (SELECT 1 FROM previous) RETURNING *), handoff AS (
       INSERT INTO browser_worker_queue_handoffs(application_id, requested_by)
       SELECT changed.id, $${reviewActorParam}::uuid FROM changed JOIN previous ON previous.id=changed.id
       WHERE COALESCE(application_stage,ae_stage)='ready_for_application'
@@ -454,75 +431,13 @@ export function applicationUpdateStatement(
         AND COALESCE(source_type,'') <> 'custom_interview'
       ON CONFLICT(application_id) DO UPDATE SET requested_by=EXCLUDED.requested_by, created_at=now(),reason='review_handoff_pending'
       ${eventCtes ? "RETURNING application_id" : ""}
-    )`;
-    const eventSource = options?.deferAiApplyHandoff
-      ? `SELECT changed.id AS application_id, changed.candidate_id, NULL::text AS request_id
-        FROM changed JOIN previous ON previous.id=changed.id
-       WHERE COALESCE(changed.application_stage,changed.ae_stage)='ready_for_application'
-         AND ${aiApplyEnrollmentSql("changed")}
-         AND NOT (${aiApplyManualTakeoverSql("changed")})
-         AND (previous.stage IS DISTINCT FROM 'ready_for_application' OR previous.review_status IS DISTINCT FROM changed.review_status)
-         AND changed.applied_at IS NULL AND changed.ae_applied_at IS NULL AND changed.review_status IN ('approved','not_required')
-         AND COALESCE(changed.source_type,'') <> 'custom_interview'`
-      : `SELECT changed.id AS application_id, changed.candidate_id, NULL::text AS request_id
-        FROM changed JOIN handoff ON handoff.application_id=changed.id`;
-    const appended = options?.appendCtes?.(values.length + 1);
-    if (appended) values.push(...appended.values);
-    return { statement: `WITH previous AS MATERIALIZED (
-      SELECT id,COALESCE(application_stage,ae_stage) AS stage,review_status FROM applications WHERE id=$${keys.length + 1} FOR UPDATE
-    ), changed AS (${write} AND EXISTS (SELECT 1 FROM previous) RETURNING *), ${handoff}${eventCtes ? `, event_source AS (
-      ${eventSource}
-    )${eventCtes.sql}` : ""}${appended ? `, ${appended.sql}` : ""}
-    ${appended?.resultSql ?? "SELECT * FROM changed"}`, values };
+    )${eventCtes ? `, event_source AS (
+      SELECT changed.id AS application_id, changed.candidate_id, NULL::text AS request_id
+        FROM changed JOIN handoff ON handoff.application_id=changed.id
+    )${eventCtes.sql}` : ""}
+    SELECT * FROM changed`, values };
   }
   return { statement: write + " RETURNING *", values };
-}
-
-/** Atomically move a ticket to Ready for AE Application and queue its exact saved PDF. */
-export async function updateApplicationAndQueueResumePdfRefresh(
-  id: string,
-  input: UpdateApplicationInput,
-  expected: { stage: string | null; reviewStatus: string | null },
-  refresh: { versionId: string; revision: string; editorId: string },
-): Promise<ApplicationRow> {
-  const recordTicketEvents = await isTicketEventRecordingAvailable();
-  const { statement, values } = applicationUpdateStatement(
-    id,
-    input,
-    { ...expected, resumePdfRefresh: refresh },
-    recordTicketEvents,
-    {
-      deferAiApplyHandoff: true,
-      appendCtes: (firstParameter) => {
-        const versionParam = firstParameter;
-        const revisionParam = firstParameter + 1;
-        const editorParam = firstParameter + 2;
-        return {
-          sql: `queued AS (
-            INSERT INTO application_resume_pdf_refresh_jobs(resume_version_id,application_id,workflow_id,revision,editor_id)
-            SELECT v.id,a.id,a.ai_workflow_id,$${revisionParam},$${editorParam}
-              FROM changed a JOIN application_resume_versions v ON v.id=a.tailored_resume_version_id AND v.workflow_id=a.ai_workflow_id
-             WHERE v.id=$${versionParam}
-               AND v.id::text || ':' || encode(sha256(convert_to(jsonb_build_array(v.content,v.formatting,v.generated_text)::text,'UTF8')),'hex')=$${revisionParam}
-               AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application'
-            ON CONFLICT(resume_version_id) DO UPDATE SET application_id=EXCLUDED.application_id,workflow_id=EXCLUDED.workflow_id,
-              revision=EXCLUDED.revision,editor_id=EXCLUDED.editor_id,state='pending',attempts=0,next_attempt_at=NOW(),
-              lease_token=NULL,lease_until=NULL,last_error=NULL,updated_at=NOW()
-            RETURNING resume_version_id
-          ), marked AS (
-            UPDATE application_resume_versions v SET pdf_refresh_state='pending',pdf_refresh_error=NULL
-              FROM queued WHERE v.id=queued.resume_version_id RETURNING v.id
-          )`,
-          values: [refresh.versionId, refresh.revision, refresh.editorId],
-          resultSql: `SELECT changed.*,'pending'::text AS pdf_refresh_state,NULL::text AS pdf_refresh_error
-            FROM changed JOIN marked ON marked.id=changed.tailored_resume_version_id`,
-        };
-      },
-    },
-  );
-  const result = await queryOne<ApplicationRow & { pdf_refresh_state: string }>(statement, values);
-  if (!result) throw new ApplicationStageChangedError("The application or saved résumé changed. Reload the queue and try again.");
-  return result;
 }
 
 /** Update an application by ID, optionally requiring an unchanged handoff. */
@@ -872,8 +787,7 @@ export async function listApplicationQueue(
   const aiApplyFilter = aiEnabled && aiView && queryParams.aiApplyFilters
     ? aiApplyQueueFilterSql(queryParams.aiApplyFilters, params, undefined, handoffView) : "";
   // The selected view determines which event the Activity window measures.
-  const fromJoins = `
-    FROM applications a
+  const queueJoins = `
     LEFT JOIN candidates c ON a.candidate_id = c.id
     LEFT JOIN jobs j ON a.job_id = j.id
     CROSS JOIN (SELECT $13::timestamptz AS cutoff, $14::text AS viewer, $15::date AS today) settings
@@ -897,6 +811,7 @@ export async function listApplicationQueue(
     LEFT JOIN application_resume_qc rq ON rq.application_id = a.id
     ${aiEnabled ? aiApplyStateJoins(await answerChecksEnabled(),handoffView) : ""}
   `;
+  const fromJoins = `FROM applications a ${queueJoins}`;
   let commonWhere = `
     ${APPLICATION_QUEUE_TICKET_SOURCE_SQL}
     ${ticketFilter}
@@ -933,7 +848,7 @@ export async function listApplicationQueue(
     ai_apply_history: aiEnabled ? aiApplyHistoryVisible : "FALSE",
     ai_apply_attention: aiEnabled ? aiApplyNeedsAttention : "FALSE",
     ai_apply_easy: aiEnabled && queryParams.view === "ai_apply_easy"
-      ? `(${easyApplyCheck}->>'mode') = 'native'`
+      ? nativeEasyApplySql()
       : "FALSE",
     all: defaultActivity,
     mine: `${defaultActivity} AND COALESCE(a.assigned_to_user_id::text, a.assigned_to) = settings.viewer`,
@@ -950,7 +865,7 @@ export async function listApplicationQueue(
     : "all";
   // Resolve current answer evidence before counting or paginating this facet.
   // A historic worker report may contain questions already approved in TalentOS.
-  const queueReadOptions = { maxParallelWorkersPerGather: 0 } as const;
+  const queueReadOptions = { maxParallelWorkersPerGather: 0, disableJit: true } as const;
   if (aiEnabled && aiView && queryParams.aiApplyFilters?.action === "needs_answers") {
     const manager = queryParams.userRole === "admin" || queryParams.userRole === "manager";
     const assignedTo = manager ? undefined : queryParams.userId;
@@ -976,6 +891,44 @@ export async function listApplicationQueue(
   const offsetParam = params.length + 1;
   const pageSizeParam = params.length + 2;
 
+  const scoreJoins = `
+    LEFT JOIN LATERAL (
+      SELECT data FROM application_ai_artifacts
+      WHERE workflow_id = w.id AND automation_id = 'application_hiring_panel'
+      ORDER BY created_at DESC LIMIT 1
+    ) hp ON true
+    LEFT JOIN LATERAL (
+      SELECT data FROM application_ai_artifacts
+      WHERE workflow_id = w.id AND automation_id = 'application_final_polish'
+      ORDER BY created_at DESC LIMIT 1
+    ) fp ON true
+    CROSS JOIN LATERAL (
+      SELECT CASE WHEN (fp.data->>'finalQaScore') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN CASE WHEN (fp.data->>'finalQaScore')::numeric BETWEEN 20 AND 100 THEN (fp.data->>'finalQaScore')::numeric / 10 ELSE (fp.data->>'finalQaScore')::numeric END END AS workflow_score
+    ) final_score
+    LEFT JOIN LATERAL (
+      SELECT AVG(value)::numeric AS average_score
+      FROM (VALUES
+        (CASE WHEN (hp.data->>'atsScore') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN (hp.data->>'atsScore')::numeric END),
+        (CASE WHEN (hp.data->>'recruiterScore') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN (hp.data->>'recruiterScore')::numeric END),
+        (CASE WHEN (hp.data->>'roleFitScore') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN (hp.data->>'roleFitScore')::numeric END),
+        (CASE WHEN (hp.data->>'truthfulnessRisk') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN GREATEST(0, 10 - (hp.data->>'truthfulnessRisk')::numeric) END),
+        (final_score.workflow_score)
+      ) AS score_values(value)
+      WHERE value IS NOT NULL
+    ) score ON true
+  `;
+  // Choose the page before loading its details. Joining résumé, PDF, score and
+  // AI run details to every matching ticket made each read scale with the whole
+  // queue instead of with the visible rows.
+  const sortsByScore = !(aiEnabled && aiView) && (sort === "final_score" || sort === "average_score");
+  const pageSql = `
+      SELECT a.id
+      ${fromJoins}
+      ${fitScoreBand ? fitScoreJoin : ""}
+      ${sortsByScore ? scoreJoins : ""}
+      WHERE ${commonWhere} AND (${viewPredicates[view]})
+      ORDER BY ${aiEnabled && aiView ? `(${aiApplyLatestActivityAt}) DESC NULLS LAST, a.app_number DESC NULLS LAST, a.id ASC` : orderBy}
+      OFFSET $${offsetParam} LIMIT $${pageSizeParam}`;
   const dataSql = `
     SELECT a.id, a.candidate_id, a.app_number, a.status, a.assigned_by, a.assigned_to, a.assigned_by_user_id, a.assigned_to_user_id,
       ${aiEnabled ? currentActivitySql(handoffView,"true",queryParams.canOpenPortalCase) : "NULL::jsonb"} AS ai_apply,
@@ -1001,7 +954,7 @@ export async function listApplicationQueue(
       w.status as workflow_status,
       w.id as workflow_id,
       w.current_stage as workflow_stage,
-      CASE WHEN (fp.data->>'finalQaScore') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN CASE WHEN (fp.data->>'finalQaScore')::numeric BETWEEN 20 AND 100 THEN (fp.data->>'finalQaScore')::numeric / 10 ELSE (fp.data->>'finalQaScore')::numeric END END as workflow_score,
+      final_score.workflow_score,
       CASE WHEN (hp.data->>'atsScore') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN (hp.data->>'atsScore')::numeric END as hiring_panel_ats_score,
       CASE WHEN (hp.data->>'recruiterScore') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN (hp.data->>'recruiterScore')::numeric END as hiring_panel_recruiter_score,
       CASE WHEN (hp.data->>'roleFitScore') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN (hp.data->>'roleFitScore')::numeric END as hiring_panel_role_fit_score,
@@ -1021,35 +974,16 @@ export async function listApplicationQueue(
       NOW() AS page_fit_read_at,
       rv.updated_at AS page_fit_resume_updated_at,
       a.resume_generation_status
-    ${fromJoins}
+    FROM unnest(ARRAY(${pageSql}
+    )) WITH ORDINALITY AS queue_page(id, position)
+    JOIN applications a ON a.id = queue_page.id
+    ${queueJoins}
     ${fitScoreJoin}
     ${aiEnabled ? aiApplyDetailsJoins : ""}
-    LEFT JOIN LATERAL (
-      SELECT data FROM application_ai_artifacts
-      WHERE workflow_id = w.id AND automation_id = 'application_hiring_panel'
-      ORDER BY created_at DESC LIMIT 1
-    ) hp ON true
-    LEFT JOIN LATERAL (
-      SELECT data FROM application_ai_artifacts
-      WHERE workflow_id = w.id AND automation_id = 'application_final_polish'
-      ORDER BY created_at DESC LIMIT 1
-    ) fp ON true
-    LEFT JOIN LATERAL (
-      SELECT AVG(value)::numeric AS average_score
-      FROM (VALUES
-        (CASE WHEN (hp.data->>'atsScore') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN (hp.data->>'atsScore')::numeric END),
-        (CASE WHEN (hp.data->>'recruiterScore') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN (hp.data->>'recruiterScore')::numeric END),
-        (CASE WHEN (hp.data->>'roleFitScore') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN (hp.data->>'roleFitScore')::numeric END),
-        (CASE WHEN (hp.data->>'truthfulnessRisk') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN GREATEST(0, 10 - (hp.data->>'truthfulnessRisk')::numeric) END),
-        (CASE WHEN (fp.data->>'finalQaScore') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN CASE WHEN (fp.data->>'finalQaScore')::numeric BETWEEN 20 AND 100 THEN (fp.data->>'finalQaScore')::numeric / 10 ELSE (fp.data->>'finalQaScore')::numeric END END)
-      ) AS score_values(value)
-      WHERE value IS NOT NULL
-    ) score ON true
+    ${scoreJoins}
     LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
     ${APPROVED_RESUME_PDF_JOIN}
-    WHERE ${commonWhere} AND (${viewPredicates[view]})
-    ORDER BY ${aiEnabled && aiView ? `(${aiApplyLatestActivityAt}) DESC NULLS LAST, a.app_number DESC NULLS LAST, a.id ASC` : orderBy}
-    OFFSET $${offsetParam} LIMIT $${pageSizeParam}
+    ORDER BY queue_page.position
   `;
   const statsSql = `
     SELECT ${Object.entries(viewPredicates).map(([name, predicate]) =>
