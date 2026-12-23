@@ -1,15 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { emitTicketEvent, emitTicketEventFromRows, sanitizeTicketEventPayload, type TicketEventInput, type TicketEventTransaction } from "@/server/services/aiApplyAgents/ticketEvents";
 import { subscribedAgents } from "@/server/services/aiApplyAgents/subscriptions";
-import { applicationUpdateStatement, updateApplicationAndQueueResumePdfRefresh } from "@/server/repositories/applicationsRepository";
-
-const db = vi.hoisted(() => ({ queryOne: vi.fn() }));
-vi.mock("@/server/db/neon", () => ({
-  queryOne: db.queryOne,
-  query: vi.fn(),
-  execute: vi.fn(),
-  sql: vi.fn(),
-}));
+import { applicationUpdateStatement } from "@/server/repositories/applicationsRepository";
 
 const event: TicketEventInput = {
   applicationId: "10000000-0000-4000-8000-000000000001",
@@ -117,58 +109,19 @@ describe("AI Apply ticket timeline emitter", () => {
     }
   });
 
-  it("defers AI Apply until the exact queued PDF revision has been published", () => {
+  it.each([true, false])("references every bound parameter in a reviewed stage write (events recorded: %s)", (recordEvents) => {
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
     try {
       const actor = "10000000-0000-4000-8000-000000000003";
-      const { statement, values } = applicationUpdateStatement(event.applicationId, {
-        ae_stage: "ready_for_application",
-        application_stage: "ready_for_application",
-        ae_reviewed_by_user_id: actor,
-      }, {
-        stage: "ready_for_review",
-        reviewStatus: "not_required",
-        resumePdfRefresh: { versionId: "10000000-0000-4000-8000-000000000004", revision: "version:hash" },
-      }, true, { deferAiApplyHandoff: true });
-
-      expect(statement).toContain("handoff AS (SELECT NULL::uuid AS application_id WHERE FALSE)");
-      expect(statement).toContain("FROM changed JOIN previous ON previous.id=changed.id");
-      expect(statement).not.toContain("INSERT INTO browser_worker_queue_handoffs");
-      expect(statement).toContain("v.workflow_id=applications.ai_workflow_id");
-      expect(statement).toContain("jsonb_build_array(v.content,v.formatting,v.generated_text)");
-      expect(values).toContain("version:hash");
-      expect(values).toContain(actor);
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
-
-  it("atomically queues the exact Studio revision with the Ready stage", async () => {
-    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
-    vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");
-    vi.stubEnv("AI_APPLY_TICKET_EVENTS_ENABLED", "false");
-    const actor = "10000000-0000-4000-8000-000000000003";
-    db.queryOne.mockResolvedValueOnce({ id: event.applicationId, ae_stage: "ready_for_application", pdf_refresh_state: "pending" });
-    try {
-      const result = await updateApplicationAndQueueResumePdfRefresh(
-        event.applicationId,
-        { ae_stage: "ready_for_application", application_stage: "ready_for_application", ae_reviewed_by_user_id: actor },
-        { stage: "ready_for_review", reviewStatus: "not_required" },
-        { versionId: "10000000-0000-4000-8000-000000000004", revision: "version:hash", editorId: actor },
-      );
-      const [statement, values] = db.queryOne.mock.calls.at(-1)!;
-
-      expect(result).toMatchObject({ ae_stage: "ready_for_application", pdf_refresh_state: "pending" });
-      expect(statement).toMatch(/^\s*WITH previous AS MATERIALIZED/m);
-      expect(statement).not.toContain("WITH updated AS");
-      expect(statement).toContain("INSERT INTO application_resume_pdf_refresh_jobs");
-      expect(statement).toContain("ON CONFLICT(resume_version_id) DO UPDATE");
-      expect(statement).toContain("UPDATE application_resume_versions v SET pdf_refresh_state='pending'");
-      expect(statement).toContain("handoff AS (SELECT NULL::uuid AS application_id WHERE FALSE)");
-      expect(statement).toContain("), queued AS (");
-      expect(values).toContain("version:hash");
-      expect(values).toContain(actor);
+      const input = { ae_stage: "ready_for_application", application_stage: "ready_for_application", ae_reviewed_by_user_id: actor };
+      const guard = { stage: "ready_for_review", reviewStatus: "not_required" };
+      for (const expected of [undefined, guard, { ...guard, approvedPdf: { versionId: actor, revision: "version:hash", hash: "pdf" } }]) {
+        const { statement, values } = applicationUpdateStatement(event.applicationId, input, expected, recordEvents);
+        // PostgreSQL cannot infer a type for a parameter that is bound but unused.
+        const used = new Set([...statement.matchAll(/\$(\d+)/g)].map(match => Number(match[1])));
+        expect([...used].sort((a, b) => a - b)).toEqual(values.map((_, index) => index + 1));
+      }
     } finally {
       vi.unstubAllEnvs();
     }

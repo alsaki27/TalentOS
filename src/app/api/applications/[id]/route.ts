@@ -23,8 +23,7 @@ import { APPLICATION_STAGES } from "@/lib/applicationStages";
 import { recordExtensionActivity } from "@/server/services/extensionActivityService";
 import {
   approveEvidenceResumeForApplication, findResumeApprovalDetails, isResumeReleaseGateError, resumePdfRefreshError,
-  queueEvidenceResumeApprovalForStageChange, RESUME_RELEASE_REQUIRED_MESSAGE,
-  ResumeReleaseChangedError, ResumeReleaseError, ResumeReleaseUpdatingError,
+  RESUME_RELEASE_REQUIRED_MESSAGE, ResumeReleaseChangedError, ResumeReleaseError, ResumeReleaseUpdatingError,
 } from "@/server/services/resumeEvidenceReleaseService";
 import { buildAppliedApplicationUpdates } from "@/server/services/applicationAppliedStage";
 import { dispatchReviewedAiTicket, resumePdfHandoff } from "@/server/services/aiApplyRoutingService";
@@ -311,7 +310,6 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   try {
     let resumeRelease: Awaited<ReturnType<typeof approveEvidenceResumeForApplication>>;
-    let pendingResumePdf: Awaited<ReturnType<typeof queueEvidenceResumeApprovalForStageChange>> = null;
     if (approveAndApply && isAiApplyQueueEnabled()) await assertManualApplyAvailable(params.id);
     const entersReadyStage = updates.ae_stage === "ready_for_application" && effectiveStage !== "ready_for_application";
     // The stage write builds its enrollment predicate from the control snapshot.
@@ -319,16 +317,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (isAiApplyQueueEnabled() && (entersReadyStage || reapproveResume || updates.review_status === "approved")) {
       await refreshAutomationSnapshot();
     }
-    if (entersReadyStage && !isCustomInterviewStatusUpdate && !reapproveResume) {
-      pendingResumePdf = await queueEvidenceResumeApprovalForStageChange(
-        params.id,
-        currentUser.profile.user_id,
-        effectiveStage,
-        previousReviewStatus,
-        updates,
-      );
-    }
-    if (!pendingResumePdf && (entersReadyStage || reapproveResume)) {
+    // The database refuses Ready or Applied until this exact résumé has an
+    // approved stored PDF, so approve it before (and with) the stage write.
+    if (entersReadyStage || reapproveResume) {
       try {
         resumeRelease = await approveEvidenceResumeForApplication(
           params.id, currentUser.profile.user_id, effectiveStage, approveAndApply ? approvalRevision : undefined,
@@ -355,12 +346,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       });
     }
     const stageWriteStarted = performance.now();
-    const data = resumeRelease?.application ?? pendingResumePdf?.application ?? await updateApplication(params.id, updates, marksAeApplied && effectiveStage === "ready_for_application"
+    const data = resumeRelease?.application ?? await updateApplication(params.id, updates, marksAeApplied && effectiveStage === "ready_for_application"
       ? { stage: effectiveStage, reviewStatus: previousReviewStatus }
       : undefined);
     const stageWriteMs = Math.round(performance.now() - stageWriteStarted);
     let aiHandoff = false;
-    if (!pendingResumePdf && (updates.ae_reviewed_by_user_id || updates.review_status === "approved")) {
+    if (updates.ae_reviewed_by_user_id || updates.review_status === "approved") {
       // The review and its handoff row have committed. An idle authorized worker
       // can pick up the durable handoff if this request ends before dispatch.
       // The application write has committed and the durable handoff row is
@@ -508,7 +499,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       backgroundDispatch(Promise.all(backgroundTasks));
     }
 
-    if (!createdInterview && !resumeRelease && !aiHandoff && !pendingResumePdf) return NextResponse.json(data);
+    if (!createdInterview && !resumeRelease && !aiHandoff) return NextResponse.json(data);
     const headers = new Headers();
     if (resumeRelease) {
       const timings = { ...resumeRelease.timings, stage_write: stageWriteMs };
@@ -522,7 +513,6 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return NextResponse.json({
       ...data,
       ...(aiHandoff ? { ai_apply_handoff: true } : {}),
-      ...(pendingResumePdf ? { resume_pdf_pending: true } : {}),
       ...(createdInterview ? { interview: createdInterview } : {}),
       ...(resumeRelease ? { resume_release: { pageCount: resumeRelease.pageCount } } : {}),
     }, { headers });

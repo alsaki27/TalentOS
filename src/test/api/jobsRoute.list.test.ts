@@ -41,8 +41,9 @@ describe("GET /api/jobs — exact lookup and Easy Apply visibility", () => {
     expect(mocks.query.mock.calls[0][0]).toContain("id, job_number");
     const [rowsSql] = mocks.query.mock.calls[0] as [string, unknown[]];
     const projection = rowsSql.slice(rowsSql.indexOf("SELECT jsonb_build_object('platform'"), rowsSql.indexOf(" AS easy_apply"));
-    expect(projection).toContain("eac.job_id = j.id AND (eac.posting_key=job_easy_apply_posting_key(");
-    expect(projection).toContain("OR eac.posting_key=job_easy_apply_posting_key(nullif(btrim(j.apply_url),''))");
+    // The effective key prefers apply_url, so one key also matches older checks.
+    expect(projection).toContain("eac.job_id = j.id AND eac.posting_key=job_easy_apply_posting_key(coalesce(nullif(btrim(j.apply_url), ''),");
+    expect(projection.match(/job_easy_apply_posting_key\(/g)).toHaveLength(1);
     expect(projection).toContain("(j.is_active IS TRUE OR eac.mode <> 'native')");
     expect(projection).not.toMatch(/posted_at|original_age|interval|now\(\)/);
     const [rows, count] = listPredicates();

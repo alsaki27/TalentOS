@@ -986,9 +986,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       setItems((prev) => prev.map((item) => item.id === id ? {
         ...item,
         ae_stage: updated?.ae_stage ?? stage,
-        resume_approval_required: updated?.resume_pdf_pending ? true : false,
-        pdf_refresh_state: updated?.pdf_refresh_state ?? (updated?.resume_pdf_pending ? "pending" : item.pdf_refresh_state),
-        pdf_refresh_error: updated?.pdf_refresh_error ?? (updated?.resume_pdf_pending ? null : item.pdf_refresh_error),
+        resume_approval_required: false,
         status: updated?.status ?? item.status,
         applied_at: updated && Object.prototype.hasOwnProperty.call(updated, "applied_at") ? updated.applied_at : item.applied_at,
         completed_at: updated && Object.prototype.hasOwnProperty.call(updated, "completed_at") ? updated.completed_at : item.completed_at,
@@ -1001,9 +999,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       const pageNotice = pageCount > 1 ? ` The approved PDF has ${pageCount} pages.` : "";
       setFeedback({ kind: "success", aiTicket: updated?.ai_apply_handoff ? id : undefined, text: approvalRevision && updated?.resume_release
         ? `Saved résumé approved and application marked applied.${pageNotice}`
-        : updated?.resume_pdf_pending
-          ? `Moved to "${AE_STAGE_LABELS[stage] ?? stage}". The approved PDF is updating in the background.`
-          : `Moved to "${AE_STAGE_LABELS[stage] ?? stage}".${pageNotice}` });
+        : `Moved to "${AE_STAGE_LABELS[stage] ?? stage}".${pageNotice}` });
       void refreshQueueInPlace();
     } catch (err: any) { setFeedback({ kind: "error", text: err.message || "Network error." }); }
     finally {

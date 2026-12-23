@@ -13,19 +13,24 @@ export function effectivePostingKeySql(jobAlias: string): string {
 
 export function easyApplyProjectionSql(jobAlias = "j"): string {
   if (!isEasyApplyTagsEnabled()) return "NULL::jsonb";
-  const sourceKey = effectivePostingKeySql(jobAlias);
-  // Older rows may have been recorded from apply_url-first identity. Keep those
-  // badges readable during the off/default-off compatibility window only.
-  const legacyKey = `job_easy_apply_posting_key(nullif(btrim(${jobAlias}.apply_url),''))`;
-  const keyMatch = jobApplicationRoutesEnabled() && !verifiedExternalRoutesOnly()
-    ? `eac.posting_key=${sourceKey}`
-    : `(eac.posting_key=${sourceKey} OR eac.posting_key=${legacyKey})`;
+  // (job_id, posting_key) is the primary key, so this finds at most one check.
+  // Until source-first routes are on, the effective key already prefers
+  // apply_url, which is the identity older checks were recorded under. The key
+  // function parses the URL on every call, so evaluate it only once per check.
   return `(SELECT jsonb_build_object('platform', split_part(eac.posting_key, ':', 1),
             'mode', eac.mode, 'checkedAt', eac.checked_at)
     FROM job_easy_apply_checks eac
-    WHERE eac.job_id = ${jobAlias}.id AND ${keyMatch}
-      AND (${jobAlias}.is_active IS TRUE OR eac.mode <> 'native')
-    ORDER BY CASE WHEN eac.posting_key=${sourceKey} THEN 0 ELSE 1 END LIMIT 1)`;
+    WHERE eac.job_id = ${jobAlias}.id AND eac.posting_key=${effectivePostingKeySql(jobAlias)}
+      AND (${jobAlias}.is_active IS TRUE OR eac.mode <> 'native'))`;
+}
+
+/** Skips the costly posting-key match for jobs that cannot have a current native check. */
+export function nativeEasyApplySql(jobAlias = "j"): string {
+  if (!isEasyApplyTagsEnabled()) return "FALSE";
+  return `(${jobAlias}.is_active IS TRUE
+    AND EXISTS (SELECT 1 FROM job_easy_apply_checks native_check
+      WHERE native_check.job_id=${jobAlias}.id AND native_check.mode='native')
+    AND (${easyApplyProjectionSql(jobAlias)}->>'mode') = 'native')`;
 }
 
 function parseApplyRoute(value: unknown): { mode: EasyApplyCheck["mode"]; postingUrl: string } | null {
