@@ -23,7 +23,8 @@ import { APPLICATION_STAGES } from "@/lib/applicationStages";
 import { recordExtensionActivity } from "@/server/services/extensionActivityService";
 import {
   approveEvidenceResumeForApplication, findResumeApprovalDetails, isResumeReleaseGateError, resumePdfRefreshError,
-  RESUME_RELEASE_REQUIRED_MESSAGE, ResumeReleaseChangedError, ResumeReleaseError, ResumeReleaseUpdatingError,
+  queueEvidenceResumeApprovalForStageChange, RESUME_RELEASE_REQUIRED_MESSAGE,
+  ResumeReleaseChangedError, ResumeReleaseError, ResumeReleaseUpdatingError,
 } from "@/server/services/resumeEvidenceReleaseService";
 import { buildAppliedApplicationUpdates } from "@/server/services/applicationAppliedStage";
 import { dispatchReviewedAiTicket, resumePdfHandoff } from "@/server/services/aiApplyRoutingService";
@@ -310,6 +311,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   try {
     let resumeRelease: Awaited<ReturnType<typeof approveEvidenceResumeForApplication>>;
+    let pendingResumePdf: Awaited<ReturnType<typeof queueEvidenceResumeApprovalForStageChange>> = null;
     if (approveAndApply && isAiApplyQueueEnabled()) await assertManualApplyAvailable(params.id);
     const entersReadyStage = updates.ae_stage === "ready_for_application" && effectiveStage !== "ready_for_application";
     // The stage write builds its enrollment predicate from the control snapshot.
@@ -317,7 +319,16 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (isAiApplyQueueEnabled() && (entersReadyStage || reapproveResume || updates.review_status === "approved")) {
       await refreshAutomationSnapshot();
     }
-    if (entersReadyStage || reapproveResume) {
+    if (entersReadyStage && !isCustomInterviewStatusUpdate && !reapproveResume) {
+      pendingResumePdf = await queueEvidenceResumeApprovalForStageChange(
+        params.id,
+        currentUser.profile.user_id,
+        effectiveStage,
+        previousReviewStatus,
+        updates,
+      );
+    }
+    if (!pendingResumePdf && (entersReadyStage || reapproveResume)) {
       try {
         resumeRelease = await approveEvidenceResumeForApplication(
           params.id, currentUser.profile.user_id, effectiveStage, approveAndApply ? approvalRevision : undefined,
@@ -336,7 +347,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     }
     if (reapproveResume && !approveAndApply) {
       if (isAiApplyQueueEnabled() && resumeRelease) {
-        await resumePdfHandoff(params.id).catch(() => console.error("[AI Apply] PDF handoff pending", params.id));
+        backgroundDispatch(resumePdfHandoff(params.id).catch(() => console.error("[AI Apply] PDF handoff pending", params.id)));
       }
       return NextResponse.json({
         ...currentApplication,
@@ -344,16 +355,30 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       });
     }
     const stageWriteStarted = performance.now();
-    const data = resumeRelease?.application ?? await updateApplication(params.id, updates, marksAeApplied && effectiveStage === "ready_for_application"
+    const data = resumeRelease?.application ?? pendingResumePdf?.application ?? await updateApplication(params.id, updates, marksAeApplied && effectiveStage === "ready_for_application"
       ? { stage: effectiveStage, reviewStatus: previousReviewStatus }
       : undefined);
     const stageWriteMs = Math.round(performance.now() - stageWriteStarted);
     let aiHandoff = false;
-    if (updates.ae_reviewed_by_user_id || updates.review_status === "approved") {
+    if (!pendingResumePdf && (updates.ae_reviewed_by_user_id || updates.review_status === "approved")) {
       // The review and its handoff row have committed. An idle authorized worker
       // can pick up the durable handoff if this request ends before dispatch.
-      const routed = await dispatchReviewedAiTicket(params.id).catch(() => console.error("[AI Apply] Reviewed ticket still pending dispatch", params.id));
-      aiHandoff = !!routed && (routed.status === "queued" || routed.status === "routing_blocked");
+      // The application write has committed and the durable handoff row is
+      // available to an idle worker. Dispatch must not hold the stage response.
+      try {
+        const handoff = await queryOne<{ pending: boolean }>(
+          "SELECT EXISTS (SELECT 1 FROM browser_worker_queue_handoffs WHERE application_id=$1 AND reason='review_handoff_pending') AS pending",
+          [params.id],
+        );
+        aiHandoff = handoff?.pending === true;
+      } catch (error) {
+        console.warn("[AI Apply] Could not confirm the durable review handoff yet", params.id, error instanceof Error ? error.message : String(error));
+      }
+      backgroundDispatch(dispatchReviewedAiTicket(params.id).then((routed) => {
+        if (routed && routed.status !== "queued" && routed.status !== "routing_blocked") {
+          console.warn("[AI Apply] Reviewed ticket remains in its durable handoff state", params.id, routed.status);
+        }
+      }).catch(() => console.error("[AI Apply] Reviewed ticket still pending dispatch", params.id)));
     }
 
     // Team reports count completed workflow actions, not page views or repeated
@@ -483,7 +508,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       backgroundDispatch(Promise.all(backgroundTasks));
     }
 
-    if (!createdInterview && !resumeRelease && !aiHandoff) return NextResponse.json(data);
+    if (!createdInterview && !resumeRelease && !aiHandoff && !pendingResumePdf) return NextResponse.json(data);
     const headers = new Headers();
     if (resumeRelease) {
       const timings = { ...resumeRelease.timings, stage_write: stageWriteMs };
@@ -497,6 +522,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return NextResponse.json({
       ...data,
       ...(aiHandoff ? { ai_apply_handoff: true } : {}),
+      ...(pendingResumePdf ? { resume_pdf_pending: true } : {}),
       ...(createdInterview ? { interview: createdInterview } : {}),
       ...(resumeRelease ? { resume_release: { pageCount: resumeRelease.pageCount } } : {}),
     }, { headers });

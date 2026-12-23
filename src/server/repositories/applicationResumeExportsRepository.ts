@@ -23,6 +23,7 @@ export interface ApplicationResumeExportRow {
   storage_url: string | null;
   storage_item_id: string | null;
   file_size_bytes: number | null;
+  pdf_archive_state?: string | null;
   content_sha256?: string | null;
   status: ExportStatus;
   error: string | null;

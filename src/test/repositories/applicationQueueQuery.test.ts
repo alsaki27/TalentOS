@@ -213,6 +213,29 @@ describe("application queue query", () => {
     expect(vi.mocked(queryOne).mock.calls[0][2]).toEqual({ maxParallelWorkersPerGather: 0 });
   });
 
+  it("loads the visible page without waiting for aggregate counts", async () => {
+    const rows = [{ id: "ticket-1" }, { id: "ticket-2" }];
+    vi.mocked(query).mockResolvedValueOnce(rows as any);
+
+    const result = await listApplicationQueue({ page: 1, pageSize: 25, includeStats: false });
+
+    expect(result.items).toEqual(rows);
+    expect(result.total).toBe(2);
+    expect(vi.mocked(query)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(queryOne)).not.toHaveBeenCalled();
+  });
+
+  it("loads exact aggregate counts without hydrating queue rows", async () => {
+    vi.mocked(queryOne).mockResolvedValueOnce({ all: 18, mine: 4, ae_review: 3, ae_application: 2, workflow: 5, failed: 1 } as any);
+
+    const result = await listApplicationQueue({ page: 1, pageSize: 25, includeItems: false, includeStats: true });
+
+    expect(result.items).toEqual([]);
+    expect(result.total).toBe(18);
+    expect(vi.mocked(query)).not.toHaveBeenCalled();
+    expect(vi.mocked(queryOne)).toHaveBeenCalledTimes(1);
+  });
+
   it("applies the verified native route filter before Easy Apply pagination and counting", async () => {
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED", "true");
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED", "true");

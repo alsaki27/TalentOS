@@ -5,7 +5,7 @@ import { PATCH } from "@/app/api/applications/[id]/route";
 const mocks = vi.hoisted(() => ({
   find: vi.fn(), update: vi.fn(), execute: vi.fn(), queryOne: vi.fn(),
   refresh: vi.fn(), dispatch: vi.fn(), reopen: vi.fn(), verifyStored: vi.fn(),
-  archive: vi.fn(), render: vi.fn(), logActivity: vi.fn(), recordExtensionActivity: vi.fn(),
+  archive: vi.fn(), render: vi.fn(), queuePendingPdf: vi.fn(), logActivity: vi.fn(), recordExtensionActivity: vi.fn(),
   StageChangedError: class extends Error {},
 }));
 
@@ -32,6 +32,10 @@ vi.mock("@/server/services/extensionActivityService", () => ({ recordExtensionAc
 vi.mock("@/server/services/resumeSharePointArchiveService", () => ({ archiveResumeToSharePoint: mocks.archive }));
 vi.mock("@/server/services/approvedResumePdfDownload", () => ({ verifyStoredResumePdf: mocks.verifyStored }));
 vi.mock("@/server/services/studioResumePdf", () => ({ getStudioApprovalPdf: mocks.render, StudioResumeLayoutError: Error }));
+vi.mock("@/server/services/resumeEvidenceReleaseService", async importOriginal => ({
+  ...await importOriginal<typeof import("@/server/services/resumeEvidenceReleaseService")>(),
+  queueEvidenceResumeApprovalForStageChange: mocks.queuePendingPdf,
+}));
 
 function patch(body: Record<string, unknown>) {
   return PATCH(new NextRequest("https://talentos.test/api/applications/ticket", {
@@ -60,6 +64,7 @@ beforeEach(() => {
   mocks.update.mockImplementation(async (_, updates) => ({ ...ready, ...updates }));
   mocks.render.mockResolvedValue({ bytes: new Uint8Array([1, 2]), pdfHash: "current-pdf", contentHash: "current-content", metrics: { pageCount: 1 }, timings: {} });
   mocks.archive.mockResolvedValue({ ok: true, id: "current-export" });
+  mocks.queuePendingPdf.mockResolvedValue(null);
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -71,6 +76,7 @@ describe("reviewed AI handoff", () => {
   });
   it.each(["queued", "routing_blocked"])("loads pilot controls before Ready and links the %s ticket", async status => {
     mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });
+    mocks.queryOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ pending: true });
     mocks.dispatch.mockResolvedValue({ status });
     const response = await patch({ ae_stage: "ready_for_application" });
     expect(response.status).toBe(200);
@@ -78,6 +84,25 @@ describe("reviewed AI handoff", () => {
     expect(mocks.refresh.mock.invocationCallOrder[0]).toBeLessThan(mocks.update.mock.invocationCallOrder[0]);
     expect(mocks.update.mock.invocationCallOrder[0]).toBeLessThan(mocks.dispatch.mock.invocationCallOrder[0]);
     expect(mocks.dispatch).toHaveBeenCalledWith("ticket");
+  });
+  it("returns Ready immediately when exact-version PDF work is durably queued and defers AI Apply", async () => {
+    mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });
+    mocks.queuePendingPdf.mockResolvedValue({
+      application: { ...ready, ae_stage: "ready_for_application", application_stage: "ready_for_application", pdf_refresh_state: "pending" },
+      versionId: "version",
+    });
+
+    const response = await patch({ ae_stage: "ready_for_application" });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      ae_stage: "ready_for_application", pdf_refresh_state: "pending", resume_pdf_pending: true,
+    });
+    expect(mocks.queuePendingPdf).toHaveBeenCalledWith("ticket", "staff", "ready_for_review", "not_required",
+      expect.objectContaining({ ae_stage: "ready_for_application" }));
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.render).not.toHaveBeenCalled();
+    expect(mocks.dispatch).not.toHaveBeenCalled();
   });
   it("only checks for a PDF handoff after standalone approval succeeds", async () => {
     mocks.queryOne.mockResolvedValueOnce(source).mockResolvedValueOnce({ id: "version" });

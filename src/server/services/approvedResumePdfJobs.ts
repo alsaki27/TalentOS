@@ -7,6 +7,7 @@ import {
   approveEvidenceResumeForApplication, ResumeReleaseChangedError, ResumeReleaseReviewRequiredError, ResumeSavedRevisionChangedError,
 } from "./resumeEvidenceReleaseService";
 import { uploadVerifiedResumeArchive } from "./resumeSharePointArchiveService";
+import { resumePdfHandoff } from "./aiApplyRoutingService";
 
 type RefreshJob = {
   resume_version_id: string; application_id: string; workflow_id: string; revision: string;
@@ -67,6 +68,11 @@ export async function refreshOneApprovedResumePdf(versionId?: string) {
        FROM finished WHERE v.id=finished.resume_version_id AND finished.revision=$3`,
     [job.resume_version_id, lease, job.revision, state, error, retryAfter(job.attempts)],
   );
+  if (state === "complete") {
+    await resumePdfHandoff(job.application_id).catch(() => {
+      console.error("[AI Apply] Verified PDF handoff remains pending", job.application_id);
+    });
+  }
   return true;
 }
 

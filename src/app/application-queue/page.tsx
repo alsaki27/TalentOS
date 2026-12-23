@@ -331,6 +331,19 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
   useEffect(() => { itemsRef.current = items; }, [items]);
   const [users, setUsers] = useState<TeamUser[]>([]);
   const [me, setMe] = useState<{ profile: { user_id: string; role: string } } | null>(null);
+  const [statsLoaded, setStatsLoaded] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/users", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((data) => { if (!controller.signal.aborted && data) setUsers(data); })
+      .catch(() => {});
+    void fetch("/api/bootstrap", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((data) => { if (!controller.signal.aborted && data) setMe(data); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
   const [registeredWorkers, setRegisteredWorkers] = useState<RegisteredBrowserWorker[] | null>(null);
   const [aiApplyEnabled, setAiApplyEnabled] = useState(false);
   const [applicationRoutesEnabled, setApplicationRoutesEnabled] = useState(false);
@@ -488,19 +501,17 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
     const currentQuery = currentQueryRef.current;
     const params = new URLSearchParams(currentQuery);
     params.set("page", String(pn));
+    params.set("deferStats", "1");
     const requestId = ++loadRequestRef.current;
     if (!isBackgroundPoll) {
       foregroundLoadRef.current = requestId;
       requestedPageRef.current = pn;
       setLoading(true);
+      if (ticketId === undefined) setStatsLoaded(false);
     }
     if (clearFeedback) setFeedback(null);
     try {
-      const [queueRes, usersRes, meRes] = await Promise.all([
-        fetch(`/api/application-queue?${params}`, { cache: "no-store" }),
-        isBackgroundPoll ? null : fetch("/api/users", { cache: "no-store" }),
-        isBackgroundPoll ? null : fetch("/api/bootstrap", { cache: "no-store" }),
-      ]);
+      const queueRes = await fetch(`/api/application-queue?${params}`, { cache: "no-store" });
       if (!queueRes.ok) {
         const errorBody = await queueRes.json().catch(() => null);
         const fallback = ticketId !== undefined
@@ -508,17 +519,13 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
           : "Could not load queue.";
         throw new Error(typeof errorBody?.error === "string" ? errorBody.error : fallback);
       }
-      const [data, nextUsers, nextMe] = await Promise.all([
-        queueRes.json(),
-        usersRes?.ok ? usersRes.json() : null,
-        meRes?.ok ? meRes.json() : null,
-      ]);
+      const data = await queueRes.json();
       if (requestId !== loadRequestRef.current || currentQuery !== currentQueryRef.current) return;
       setAiApplyEnabled(data.aiApplyEnabled === true);
       setApplicationRoutesEnabled(data.applicationRoutesEnabled === true);
       const newTotal = data.total ?? 0;
       const tp = Math.max(1, Math.ceil(newTotal / pageSize));
-      if (pn > tp && pn > 1) return load(tp, clearFeedback, isBackgroundPoll);
+      if (data.totalProvisional !== true && pn > tp && pn > 1) return load(tp, clearFeedback, isBackgroundPoll);
       setItems((previous) => {
         const byId = new Map(previous.map((item) => [item.id, item]));
         return ((data.items ?? []) as QueueItem[]).map((item) => {
@@ -535,9 +542,24 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
         });
       });
       setTotal(newTotal);
-      setStats(data.stats ?? { all: 0, mine: 0, pendingAeReview: 0, pendingAeApplication: 0, aiPipeline: 0, failed: 0 });
-      if (nextUsers) setUsers(nextUsers);
-      if (nextMe) setMe(nextMe);
+      if (ticketId === undefined) {
+        const statsParams = new URLSearchParams(currentQuery);
+        statsParams.set("statsOnly", "1");
+        void fetch(`/api/application-queue?${statsParams}`, { cache: "no-store" })
+          .then(async (response) => {
+            if (!response.ok) throw new Error("Queue counts are temporarily unavailable.");
+            return response.json();
+          })
+          .then((summary) => {
+            if (requestId !== loadRequestRef.current || currentQuery !== currentQueryRef.current) return;
+            setTotal(summary.total ?? 0);
+            setStats(summary.stats ?? { all: 0, mine: 0, pendingAeReview: 0, pendingAeApplication: 0, aiPipeline: 0, failed: 0 });
+            setStatsLoaded(true);
+          })
+          .catch(() => {
+            if (requestId === loadRequestRef.current && currentQuery === currentQueryRef.current) setStatsLoaded(false);
+          });
+      }
       if (isBackgroundPoll) {
         const visibleIds = new Set<string>((data.items ?? []).map((item: QueueItem) => item.id));
         setSelected((current) => new Set([...current].filter((id) => visibleIds.has(id))));
@@ -964,7 +986,9 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       setItems((prev) => prev.map((item) => item.id === id ? {
         ...item,
         ae_stage: updated?.ae_stage ?? stage,
-        resume_approval_required: false,
+        resume_approval_required: updated?.resume_pdf_pending ? true : false,
+        pdf_refresh_state: updated?.pdf_refresh_state ?? (updated?.resume_pdf_pending ? "pending" : item.pdf_refresh_state),
+        pdf_refresh_error: updated?.pdf_refresh_error ?? (updated?.resume_pdf_pending ? null : item.pdf_refresh_error),
         status: updated?.status ?? item.status,
         applied_at: updated && Object.prototype.hasOwnProperty.call(updated, "applied_at") ? updated.applied_at : item.applied_at,
         completed_at: updated && Object.prototype.hasOwnProperty.call(updated, "completed_at") ? updated.completed_at : item.completed_at,
@@ -977,7 +1001,9 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       const pageNotice = pageCount > 1 ? ` The approved PDF has ${pageCount} pages.` : "";
       setFeedback({ kind: "success", aiTicket: updated?.ai_apply_handoff ? id : undefined, text: approvalRevision && updated?.resume_release
         ? `Saved résumé approved and application marked applied.${pageNotice}`
-        : `Moved to "${AE_STAGE_LABELS[stage] ?? stage}".${pageNotice}` });
+        : updated?.resume_pdf_pending
+          ? `Moved to "${AE_STAGE_LABELS[stage] ?? stage}". The approved PDF is updating in the background.`
+          : `Moved to "${AE_STAGE_LABELS[stage] ?? stage}".${pageNotice}` });
       void refreshQueueInPlace();
     } catch (err: any) { setFeedback({ kind: "error", text: err.message || "Network error." }); }
     finally {
@@ -1402,7 +1428,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
         {statTabs.map(t => (
           <button key={t.key} className={`stat-button ${viewFilter === t.key ? "active" : ""}`} onClick={() => setViewFilter(t.key)}>
             <span className="stat-label">{t.label}</span>
-            <span className="stat-value">{t.count}</span>
+            <span className="stat-value">{statsLoaded ? t.count : "—"}</span>
           </button>
         ))}
       </div>

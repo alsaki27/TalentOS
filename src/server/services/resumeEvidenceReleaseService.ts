@@ -6,7 +6,11 @@ import { publishStagedResumePdf, resumePdfJobsAvailable } from "@/server/reposit
 import { approvedPdfArchiveSql, type ApplicationResumeExportRow } from "@/server/repositories/applicationResumeExportsRepository";
 import { verifyStoredResumePdf } from "./approvedResumePdfDownload";
 import { currentApprovedRevisionSql } from "./approvedStudioPdfRecovery";
-import type { ApplicationRow, UpdateApplicationInput } from "@/server/repositories/applicationsRepository";
+import {
+  updateApplicationAndQueueResumePdfRefresh,
+  type ApplicationRow,
+  type UpdateApplicationInput,
+} from "@/server/repositories/applicationsRepository";
 import { removeTemporaryResumePdf, saveTemporaryResumePdf, stagedResumePdfWritesEnabled } from "@/server/storage/approvedResumePdfStorage";
 
 export class ResumeReleaseError extends Error {}
@@ -123,10 +127,17 @@ export async function approveEvidenceResumeForApplication(
   }
   if (!source) return;
   if (source.stored_pdf) {
-    try {
-      await verifyStoredResumePdf(source.stored_pdf);
-    } catch {
-      throw new ResumeReleaseError("The current approved PDF could not be verified. Restore that file or review it in Studio before continuing.");
+    // The archive worker sets this only after SharePoint confirms the exact
+    // approved PDF checksum. Avoid fetching that same verified file on every
+    // later stage move; keep read-back verification for temporary/legacy PDFs.
+    const verifiedSharePointCopy = source.stored_pdf.storage_provider === "sharepoint" &&
+      source.stored_pdf.pdf_archive_state === "complete";
+    if (!verifiedSharePointCopy) {
+      try {
+        await verifyStoredResumePdf(source.stored_pdf);
+      } catch {
+        throw new ResumeReleaseError("The current approved PDF could not be verified. Restore that file or review it in Studio before continuing.");
+      }
     }
     return;
   }
@@ -238,6 +249,79 @@ export async function approveEvidenceResumeForApplication(
       release_receipt: Math.round(performance.now() - archived),
     },
   };
+}
+
+/**
+ * Move a reviewed evidence-pipeline ticket immediately while its exact Studio
+ * PDF is prepared by the durable refresh worker. The stage write and refresh
+ * job are one statement, so a successful response can never leave the ticket
+ * advanced without a PDF job. Existing approved PDFs and installations without
+ * staged storage continue through the synchronous approval path.
+ */
+export async function queueEvidenceResumeApprovalForStageChange(
+  applicationId: string,
+  reviewerId: string,
+  expectedStage: string | null,
+  expectedReviewStatus: string | null,
+  updates: UpdateApplicationInput,
+): Promise<{ application: ApplicationRow; versionId: string } | null> {
+  if (!stagedResumePdfWritesEnabled() || !await resumePdfJobsAvailable()) return null;
+
+  const source = await queryOne<{
+    version_id: string | null;
+    content: unknown;
+    finalized: boolean;
+    edited: boolean;
+    review_required: boolean;
+    approval_status: string | null;
+    revision: string | null;
+    stored_pdf: boolean;
+  }>(
+    `SELECT v.id AS version_id, v.content, w.status='completed' AS finalized,
+            v.updated_by_user_id IS NOT NULL AS edited,
+            release_artifact.data->>'exportReady' IS DISTINCT FROM 'true' AS review_required,
+            a.review_status AS approval_status,
+            v.id::text || ':' || encode(sha256(convert_to(jsonb_build_array(v.content,v.formatting,v.generated_text)::text,'UTF8')),'hex') AS revision,
+            EXISTS (
+              SELECT 1 FROM application_resume_exports x
+               WHERE x.id::text=to_jsonb(v)->'release_receipt'->>'exportId'
+                 AND x.content_sha256=to_jsonb(v)->'release_receipt'->>'pdfHash'
+                 AND x.application_id=a.id AND x.resume_version_id=v.id
+                 AND x.export_type='pdf' AND x.status='created'
+                 AND v.status='approved' AND ${approvedPdfArchiveSql("x")}
+                 AND ${currentApprovedRevisionSql("v")}
+            ) AS stored_pdf
+       FROM applications a JOIN application_ai_workflows w ON w.id=a.ai_workflow_id
+       JOIN candidates c ON c.id=a.candidate_id
+       LEFT JOIN application_resume_versions v ON v.id=a.tailored_resume_version_id AND v.workflow_id=w.id AND v.application_id=a.id
+       LEFT JOIN LATERAL (
+         SELECT artifact.data FROM application_ai_stage_runs sr
+         JOIN application_ai_artifacts artifact ON artifact.id=sr.output_artifact_id
+         WHERE sr.workflow_id=w.id AND sr.automation_id='application_release_editor' AND sr.status='success'
+           AND sr.attempt_number>COALESCE((w.config_snapshot->'resumeReplayThrough'->>sr.sequence_number::text)::integer,0)
+         ORDER BY sr.attempt_number DESC LIMIT 1
+       ) release_artifact ON true
+      WHERE a.id=$1 AND a.applied_at IS NULL
+        AND COALESCE(a.application_stage,a.ae_stage) IS NOT DISTINCT FROM $3
+        AND w.config_snapshot->>'pipelineVariant'=$2`,
+    [applicationId, RESUME_EVIDENCE_VARIANT, expectedStage],
+  );
+  if (!source) return null;
+  if (source.approval_status === "changes_requested" || (source.review_required && !source.edited)) {
+    throw new ResumeReleaseReviewRequiredError("Open the draft and resolve the review findings before approving it");
+  }
+  if (!source.finalized || !source.version_id || !source.content || !source.revision) {
+    throw new ResumeReleaseError("The current resume draft is still being prepared");
+  }
+  if (source.stored_pdf) return null;
+
+  const application = await updateApplicationAndQueueResumePdfRefresh(
+    applicationId,
+    updates,
+    { stage: expectedStage, reviewStatus: expectedReviewStatus },
+    { versionId: source.version_id, revision: source.revision, editorId: reviewerId },
+  );
+  return { application, versionId: source.version_id };
 }
 
 export async function prepareSavedApprovalPdf(versionId: string) {

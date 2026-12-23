@@ -38,6 +38,8 @@ export async function GET(req: NextRequest) {
     ? requestedQcStatus
     : "";
   const view = url.searchParams.get("view") || "all";
+  const statsOnly = url.searchParams.get("statsOnly") === "1";
+  const deferStats = url.searchParams.get("deferStats") === "1";
   const platform = url.searchParams.get("platform") || "";
   if (platform && platform !== "__unknown__" && !isKnownJobPlatform(platform)) {
     return NextResponse.json({ error: "Invalid job platform filter." }, { status: 400 });
@@ -65,8 +67,10 @@ export async function GET(req: NextRequest) {
     if (url.searchParams.get("options") === "candidates") {
       return NextResponse.json(await listApplicationQueueCandidates());
     }
-    await refreshAutomationSnapshot();
+    if (!statsOnly) await refreshAutomationSnapshot();
     const result = await listApplicationQueue({
+      includeItems: !statsOnly,
+      includeStats: statsOnly || !deferStats,
       ...(process.env.AI_APPLY_HANDOFF_VIEW_V1==="true" && APPLICATION_WORKER_ROLES.includes(context!.profile.role)
         && {includeHandoffView:true, canOpenPortalCase:["admin","manager"].includes(context!.profile.role)}),
       ...(applicationId && { applicationId }),
@@ -106,7 +110,7 @@ export async function GET(req: NextRequest) {
       ? await (await import("@/server/services/aiApplyQueueQuestions")).withQueueQuestions(items,
         hasRole(context!.profile, DESTRUCTIVE_MANAGER_ROLES) ? undefined : context!.profile.user_id)
       : items;
-    return NextResponse.json({ items: visibleItems, total: result.total, page, pageSize, stats: result.stats, aiApplyEnabled,
+    return NextResponse.json({ items: visibleItems, total: result.total, totalProvisional: deferStats && !statsOnly, page, pageSize, stats: result.stats, aiApplyEnabled,
       ...(canRoute && result.handoffViewEnabled && {handoffViewEnabled:true}),
       easyApplyTagsEnabled: isEasyApplyTagsEnabled(),
       applicationRoutesEnabled: jobApplicationRoutesEnabled(),

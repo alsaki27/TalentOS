@@ -847,7 +847,26 @@ export async function resumePdfHandoff(applicationId: string) {
        AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs q WHERE q.application_id=a.id)
        AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=a.id)
     RETURNING h.application_id`, [applicationId]);
-  if (reopened) await dispatchReviewedAiTicket(applicationId);
+  if (reopened) {
+    await dispatchReviewedAiTicket(applicationId);
+    return;
+  }
+  const created = await queryOne<{ application_id: string }>(`
+    INSERT INTO browser_worker_queue_handoffs(application_id,requested_by)
+    SELECT a.id,COALESCE(a.ae_reviewed_by_user_id,a.reviewed_by_user_id)
+      FROM applications a ${snapshot.sourceJoins}
+     WHERE a.id=$1 AND COALESCE(a.ae_reviewed_by_user_id,a.reviewed_by_user_id) IS NOT NULL
+       AND ${snapshot.ready} AND ${aiApplyEnrollmentSql("a")}
+       AND a.source_type IS DISTINCT FROM 'custom_interview'
+       AND (a.review_status='approved' OR a.ae_reviewed_at IS NOT NULL)
+       AND to_jsonb(v)->'release_receipt'->>'exportId'=x.id::text
+       AND to_jsonb(v)->'release_receipt'->>'pdfHash'=x.content_sha256
+       AND NOT (${aiApplyManualTakeoverSql("a")})
+       AND NOT EXISTS (SELECT FROM browser_worker_queue_jobs q WHERE q.application_id=a.id)
+       AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=a.id)
+    ON CONFLICT(application_id) DO NOTHING
+    RETURNING application_id`, [applicationId]);
+  if (created) await dispatchReviewedAiTicket(applicationId);
 }
 
 export async function dispatchReviewedAiTicket(applicationId: string, atsOrigins?: readonly string[]) {
