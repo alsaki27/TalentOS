@@ -358,7 +358,14 @@ type ApplicationUpdateGuard = {
   resumePdfRefresh?: { versionId: string; revision: string };
 };
 
-type ApplicationUpdateOptions = { deferAiApplyHandoff?: boolean };
+type ApplicationUpdateOptions = {
+  deferAiApplyHandoff?: boolean;
+  appendCtes?: (firstParameter: number) => {
+    sql: string;
+    values: (string | number | boolean | null | Date | object)[];
+    resultSql: string;
+  };
+};
 
 export const APPROVED_RESUME_PDF_JOIN = `LEFT JOIN application_resume_exports approved_pdf
   ON approved_pdf.id::text = to_jsonb(rv)->'release_receipt'->>'exportId'
@@ -424,17 +431,17 @@ export function applicationUpdateStatement(
   const write = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1}${guard}${pdfGuard}${refreshGuard}${protectAi ? ` AND NOT (${manualApplyBlocked(updates.ae_stage === "applied")})` : ""}`;
   // Also covers the evidence-PDF release transaction and the manager-review path.
   const reviewActor = input.ae_reviewed_by_user_id ?? (input.review_status === "approved" ? input.reviewed_by_user_id : null);
-  if (reviewActor && isAiApplyQueueEnabled()) {
-    values.push(reviewActor);
-    const reviewActorParam = values.length;
-    const eventCtes = recordTicketEvents ? emitTicketEventFromRows("event_source", {
+  const aiApplyEnabled = isAiApplyQueueEnabled();
+  if ((reviewActor && aiApplyEnabled) || options?.appendCtes) {
+    const reviewActorParam = reviewActor && aiApplyEnabled ? values.push(reviewActor) : null;
+    const eventCtes = reviewActor && aiApplyEnabled && recordTicketEvents ? emitTicketEventFromRows("event_source", {
       stage: "ready_for_application",
       eventType: "review_ready",
       actorType: "ae",
       actorId: reviewActor,
     }, values.length + 1) : null;
     if (eventCtes) values.push(...eventCtes.values);
-    const handoff = options?.deferAiApplyHandoff
+    const handoff = options?.deferAiApplyHandoff || !reviewActor || !aiApplyEnabled
       ? "handoff AS (SELECT NULL::uuid AS application_id WHERE FALSE)"
       : `handoff AS (
       INSERT INTO browser_worker_queue_handoffs(application_id, requested_by)
@@ -459,12 +466,14 @@ export function applicationUpdateStatement(
          AND COALESCE(changed.source_type,'') <> 'custom_interview'`
       : `SELECT changed.id AS application_id, changed.candidate_id, NULL::text AS request_id
         FROM changed JOIN handoff ON handoff.application_id=changed.id`;
+    const appended = options?.appendCtes?.(values.length + 1);
+    if (appended) values.push(...appended.values);
     return { statement: `WITH previous AS MATERIALIZED (
       SELECT id,COALESCE(application_stage,ae_stage) AS stage,review_status FROM applications WHERE id=$${keys.length + 1} FOR UPDATE
     ), changed AS (${write} AND EXISTS (SELECT 1 FROM previous) RETURNING *), ${handoff}${eventCtes ? `, event_source AS (
       ${eventSource}
-    )${eventCtes.sql}` : ""}
-    SELECT * FROM changed`, values };
+    )${eventCtes.sql}` : ""}${appended ? `, ${appended.sql}` : ""}
+    ${appended?.resultSql ?? "SELECT * FROM changed"}`, values };
   }
   return { statement: write + " RETURNING *", values };
 }
@@ -477,34 +486,40 @@ export async function updateApplicationAndQueueResumePdfRefresh(
   refresh: { versionId: string; revision: string; editorId: string },
 ): Promise<ApplicationRow> {
   const recordTicketEvents = await isTicketEventRecordingAvailable();
-  const { statement: update, values } = applicationUpdateStatement(
+  const { statement, values } = applicationUpdateStatement(
     id,
     input,
     { ...expected, resumePdfRefresh: refresh },
     recordTicketEvents,
-    { deferAiApplyHandoff: true },
+    {
+      deferAiApplyHandoff: true,
+      appendCtes: (firstParameter) => {
+        const versionParam = firstParameter;
+        const revisionParam = firstParameter + 1;
+        const editorParam = firstParameter + 2;
+        return {
+          sql: `queued AS (
+            INSERT INTO application_resume_pdf_refresh_jobs(resume_version_id,application_id,workflow_id,revision,editor_id)
+            SELECT v.id,a.id,a.ai_workflow_id,$${revisionParam},$${editorParam}
+              FROM changed a JOIN application_resume_versions v ON v.id=a.tailored_resume_version_id AND v.workflow_id=a.ai_workflow_id
+             WHERE v.id=$${versionParam}
+               AND v.id::text || ':' || encode(sha256(convert_to(jsonb_build_array(v.content,v.formatting,v.generated_text)::text,'UTF8')),'hex')=$${revisionParam}
+               AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application'
+            ON CONFLICT(resume_version_id) DO UPDATE SET application_id=EXCLUDED.application_id,workflow_id=EXCLUDED.workflow_id,
+              revision=EXCLUDED.revision,editor_id=EXCLUDED.editor_id,state='pending',attempts=0,next_attempt_at=NOW(),
+              lease_token=NULL,lease_until=NULL,last_error=NULL,updated_at=NOW()
+            RETURNING resume_version_id
+          ), marked AS (
+            UPDATE application_resume_versions v SET pdf_refresh_state='pending',pdf_refresh_error=NULL
+              FROM queued WHERE v.id=queued.resume_version_id RETURNING v.id
+          )`,
+          values: [refresh.versionId, refresh.revision, refresh.editorId],
+          resultSql: `SELECT changed.*,'pending'::text AS pdf_refresh_state,NULL::text AS pdf_refresh_error
+            FROM changed JOIN marked ON marked.id=changed.tailored_resume_version_id`,
+        };
+      },
+    },
   );
-  const versionParam = values.length + 1;
-  const revisionParam = versionParam + 1;
-  const editorParam = versionParam + 2;
-  values.push(refresh.versionId, refresh.revision, refresh.editorId);
-  const statement = `WITH updated AS (${update}), queued AS (
-    INSERT INTO application_resume_pdf_refresh_jobs(resume_version_id,application_id,workflow_id,revision,editor_id)
-    SELECT v.id,a.id,a.ai_workflow_id,$${revisionParam},$${editorParam}
-      FROM updated a JOIN application_resume_versions v ON v.id=a.tailored_resume_version_id AND v.workflow_id=a.ai_workflow_id
-     WHERE v.id=$${versionParam}
-       AND v.id::text || ':' || encode(sha256(convert_to(jsonb_build_array(v.content,v.formatting,v.generated_text)::text,'UTF8')),'hex')=$${revisionParam}
-       AND COALESCE(a.application_stage,a.ae_stage)='ready_for_application'
-    ON CONFLICT(resume_version_id) DO UPDATE SET application_id=EXCLUDED.application_id,workflow_id=EXCLUDED.workflow_id,
-      revision=EXCLUDED.revision,editor_id=EXCLUDED.editor_id,state='pending',attempts=0,next_attempt_at=NOW(),
-      lease_token=NULL,lease_until=NULL,last_error=NULL,updated_at=NOW()
-    RETURNING resume_version_id
-  ), marked AS (
-    UPDATE application_resume_versions v SET pdf_refresh_state='pending',pdf_refresh_error=NULL
-      FROM queued WHERE v.id=queued.resume_version_id RETURNING v.id
-  )
-  SELECT updated.*,'pending'::text AS pdf_refresh_state,NULL::text AS pdf_refresh_error
-    FROM updated JOIN marked ON marked.id=updated.tailored_resume_version_id`;
   const result = await queryOne<ApplicationRow & { pdf_refresh_state: string }>(statement, values);
   if (!result) throw new ApplicationStageChangedError("The application or saved résumé changed. Reload the queue and try again.");
   return result;

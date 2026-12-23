@@ -160,11 +160,13 @@ describe("AI Apply ticket timeline emitter", () => {
       const [statement, values] = db.queryOne.mock.calls.at(-1)!;
 
       expect(result).toMatchObject({ ae_stage: "ready_for_application", pdf_refresh_state: "pending" });
-      expect(statement).toContain("WITH updated AS (WITH previous AS MATERIALIZED");
+      expect(statement).toMatch(/^\s*WITH previous AS MATERIALIZED/m);
+      expect(statement).not.toContain("WITH updated AS");
       expect(statement).toContain("INSERT INTO application_resume_pdf_refresh_jobs");
       expect(statement).toContain("ON CONFLICT(resume_version_id) DO UPDATE");
       expect(statement).toContain("UPDATE application_resume_versions v SET pdf_refresh_state='pending'");
       expect(statement).toContain("handoff AS (SELECT NULL::uuid AS application_id WHERE FALSE)");
+      expect(statement).toContain("), queued AS (");
       expect(values).toContain("version:hash");
       expect(values).toContain(actor);
     } finally {
