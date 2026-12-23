@@ -675,6 +675,9 @@ export async function listApplications(
   };
 }
 
+// Say which half of a slow queue load to look at. Only the view name is logged.
+const SLOW_QUEUE_READ_MS = 3_000;
+
 /**
  * List application queue items (assigned/stacked/in_progress) with filters.
  */
@@ -985,9 +988,12 @@ export async function listApplicationQueue(
     ${APPROVED_RESUME_PDF_JOIN}
     ORDER BY queue_page.position
   `;
+  // Count only what the response reports: the open view's total and the tab badges.
+  const countedViews = new Set<keyof typeof viewPredicates>(
+    [view, "all", "mine", "ae_review", "ae_application", "workflow", "failed"]);
   const statsSql = `
-    SELECT ${Object.entries(viewPredicates).map(([name, predicate]) =>
-      `COUNT(*) FILTER (WHERE ${predicate})::int AS "${name}"`
+    SELECT ${[...countedViews].map(name =>
+      `COUNT(*) FILTER (WHERE ${viewPredicates[name]})::int AS "${name}"`
     ).join(",\n      ")}
     ${fromJoins}
     ${fitScoreBand ? fitScoreJoin : ""}
@@ -1002,16 +1008,22 @@ export async function listApplicationQueue(
   // so this request can return the visible page without waiting for counts.
   const includeItems = queryParams.includeItems !== false;
   const includeStats = queryParams.includeStats !== false;
+  const startedAt = Date.now();
   const items = includeItems ? await query<ApplicationRow>(
     dataSql,
     [...params, (page - 1) * pageSize, pageSize],
     queueReadOptions,
   ) : [];
-  const counts = includeStats ? await queryOne<Record<keyof typeof viewPredicates, number>>(
+  const rowsReadAt = Date.now();
+  const counts = includeStats ? await queryOne<Partial<Record<keyof typeof viewPredicates, number>>>(
     statsSql,
     params,
     queueReadOptions,
   ) : null;
+  const finishedAt = Date.now();
+  if (finishedAt - startedAt >= SLOW_QUEUE_READ_MS) {
+    console.warn(`[application-queue] Slow read: view=${view} rows=${rowsReadAt - startedAt}ms counts=${finishedAt - rowsReadAt}ms`);
+  }
   return {
     items,
     ...(handoffView && {handoffViewEnabled:true}),

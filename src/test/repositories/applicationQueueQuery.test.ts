@@ -10,7 +10,7 @@ vi.mock("@/server/db/neon", () => ({
 import { query, queryOne } from "@/server/db/neon";
 import { listApplicationQueue } from "@/server/repositories/applicationsRepository";
 import { nativeEasyApplySql } from "@/server/repositories/jobEasyApplyRepository";
-import { aiApplyLatestActivityAt } from "@/server/repositories/aiApplyQueueProjection";
+import { aiApplyLatestActivityAt, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
 import { parseQueueSort } from "@/lib/applicationQueueFilters";
 import { parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 
@@ -49,6 +49,23 @@ describe("application queue query", () => {
       for (const sql of [data,counts]) expect(sql).toContain("ai_job.id=ANY(");
       expect(params?.at(-1)).toEqual(["run-3","run-150"]);
       expect(values).toEqual([...(params ?? []),1,1]);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("never converts whole worker job rows while scanning the queue", () => {
+    expect(aiApplyStateJoins(true, true)).not.toMatch(/to_jsonb\(q\)/);
+  });
+
+  it("counts only the open view and the badges the response reports", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true");
+    try {
+      vi.mocked(queryOne).mockResolvedValueOnce({ai_apply_history:4,all:9,mine:1,ae_review:2,ae_application:3,workflow:5,failed:6});
+      const result = await listApplicationQueue({view:"ai_apply_history",includeItems:false});
+      const counted = [...String(vi.mocked(queryOne).mock.calls[0][0]).matchAll(/::int AS "(\w+)"/g)].map(match => match[1]);
+      expect(counted).toEqual(["ai_apply_history","all","mine","ae_review","ae_application","workflow","failed"]);
+      expect(result.total).toBe(4);
+      expect(result.stats).toEqual({all:9,mine:1,pendingAeReview:2,pendingAeApplication:3,aiPipeline:5,failed:6});
     } finally { vi.unstubAllEnvs(); }
   });
 
