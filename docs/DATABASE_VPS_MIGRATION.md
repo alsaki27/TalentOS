@@ -1,3 +1,5 @@
+> **Historical record.** For how things are now, see [the current state page](CURRENT_STATE.md).
+
 # Moving TalentOS from Neon to the self-hosted Postgres
 
 TalentOS' database moved from Neon (reached over HTTP) to PostgreSQL 17.11 on a

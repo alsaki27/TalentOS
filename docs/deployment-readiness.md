@@ -1,3 +1,5 @@
+> **Historical record.** For how things are now, see [the current state page](CURRENT_STATE.md).
+
 # Deployment Readiness Guide
 
 Last updated: 2026-07-07

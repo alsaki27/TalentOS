@@ -1,3 +1,5 @@
+> **Current production state:** [docs/CURRENT_STATE.md](../CURRENT_STATE.md). Below are dated change notes and the 14 December reference. Their statements about switches, deployment, pushing and verification describe that date.
+
 ## Mixed reviewed generic preparation (22 December 2026)
 
 `AI_APPLY_REVIEWED_GENERIC_FORMS_V1=true`, together with canonical routes, managed playbooks and the existing `AI_APPLY_GENERIC_FORMS_V1=true` ceiling, enables a separate exact-grant lane for independently approved `generic_form_apply_v1` playbooks. The matching worker opts in with `TALENTOS_REVIEWED_GENERIC_FORMS_V1=true` and `TALENTOS_GENERIC_FORMS_V1=true`; it advertises `reviewedGenericPreparationSupport:1` on availability and claims without claiming global portal-access support. Availability stores this transient capability in the existing Lab controls metadata and clears it when a client omits support. No migration is introduced.

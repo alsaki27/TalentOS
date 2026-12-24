@@ -1,3 +1,5 @@
+> **Historical record.** For how things are now, see [the current state page](../CURRENT_STATE.md).
+
 # M3 work queue
 
 | ID | Task | Owner | Check | State |

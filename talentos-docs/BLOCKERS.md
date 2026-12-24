@@ -1,3 +1,5 @@
+> **Historical record.** For how things are now, see [the current state page](../docs/CURRENT_STATE.md).
+
 # AI Apply Day 1-2 blockers
 
 ## B-C0.1-01: synthetic prepared-to-AE-review browser fixture fails at resume upload

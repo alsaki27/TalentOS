@@ -1,3 +1,5 @@
+> **Historical record.** For how things are now, see [the current state page](CURRENT_STATE.md).
+
 # Cloudflare Environment Secrets Setup — TalentOS/Skarion Tracker
 
 **Created:** 2026-07-07

@@ -1,3 +1,5 @@
+> **Historical record.** For how things are now, see [the current state page](docs/CURRENT_STATE.md).
+
 # TalentOS / Skarion Handover
 
 **Date:** 2026-08-07

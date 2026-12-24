@@ -1,3 +1,5 @@
+> **Historical record.** For how things are now, see [the current state page](docs/CURRENT_STATE.md).
+
 # TalentOS Full Deployment Plan
 
 ## Step 1: Gather Credentials

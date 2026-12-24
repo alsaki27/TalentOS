@@ -1,3 +1,5 @@
+> **Historical record.** For how things are now, see [the current state page](../CURRENT_STATE.md).
+
 # Day 1-2 execution progress
 
 Updated2026-12-14, Asia/Dhaka. The owner's latest request authorizes all remaining unblocked engineering in this turn, superseding earlier one-chunk stopping instructions. Existing TalentOS design/workflows are preserved. No push, code deployment, feature activation or real application submission. The subsequent explicit main-DB request authorized only verified needed schema repair with affected-portion backup.

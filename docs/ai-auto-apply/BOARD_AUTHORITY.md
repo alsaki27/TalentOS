@@ -1,3 +1,5 @@
+> This covers the guarded path only. The ordinary path in current production config allows LinkedIn preparation (never submission). See [current state](../CURRENT_STATE.md#configured-in-wranglertoml).
+
 # Board access decisions for the guarded pilot
 
 **Reviewed 21 December 2026** · AP09 · Decision owner for any change — platform partnerships and release owner
