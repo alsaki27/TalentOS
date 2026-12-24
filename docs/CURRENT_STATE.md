@@ -1,6 +1,6 @@
 # TalentOS current state
 
-Checked 24 December 2026 against `neon-cloudflare-migration` at `3d9ac4ee`. Sources: the code, `wrangler.toml`, `sql/neon_fixes/`, GitHub Actions run history and the written records linked below. The production database and Cloudflare settings were not read.
+Checked 24 December 2026 against `neon-cloudflare-migration` at `cbe4ae1d`. Sources: the code, `wrangler.toml`, `sql/neon_fixes/`, GitHub Actions run history and the written records linked below. The production database and Cloudflare settings were not read.
 
 This page separates four things:
 
@@ -28,7 +28,11 @@ Update this page when one of these changes. Dated plans and reports elsewhere in
 - CI (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `main` and the production branch: config and type checks, typecheck, lint, tests, some PostgreSQL suites, recorder extension tests and both builds. Browser E2E tests are turned off. Database tests without a configured test database skip.
 - `.github/workflows/deploy.yml` deploys after CI succeeds on the production branch. A merge is therefore a production release. A commit that is no longer the branch head is skipped.
 - Automatic deploys run no SQL. Migrations are applied by a manual dispatch or a one-off workflow.
-- Last deploy checked: run `51446260477` for `3d9ac4ee` (23 December), including the live version check.
+- Last deploy checked: run `51648248204` for `cbe4ae1d` (24 December).
+
+## Scheduled jobs known to fail
+
+On 24 December, `Scheduled Jobs` history showed the AI digest (HTTP 502 or 500) and backup (HTTP 503) steps failing on every run sampled. **Do not rely on `/api/cron/backup` for backups.** Job categorization had been timing out; a time limit was added on 24 December and has not yet been seen to pass a scheduled run.
 
 ## Production schema record
 
