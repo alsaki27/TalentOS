@@ -514,6 +514,39 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
       const authorize = (candidate: string) => db.client!.query(`INSERT INTO candidate_employer_terms_authorizations(candidate_id,authorized,authorization_version,authorized_by)
         VALUES($1,true,'employer-terms-v1',$2) ON CONFLICT (candidate_id) DO UPDATE SET authorized=true,revoked_at=NULL`, [candidate, actor]);
 
+      it.each([["true", true], [undefined, false], ["false", false]] as const)(
+        "grants Workday account automation on the leased tenant only when the server switch is %j", async (flag, granted) => {
+          const w = await world(), t = await ticket(w);
+          const origin = "https://example.wd5.myworkdayjobs.com";
+          await clean([t.app], () => scope(w, async () => {
+            const names = ["ACCOUNT_RECOVERY_ENABLED", "AI_APPLY_WORKDAY_ACCOUNTS_ENABLED"] as const;
+            const previous = names.map(name => process.env[name]);
+            process.env.ACCOUNT_RECOVERY_ENABLED = "true";
+            if (flag === undefined) delete process.env.AI_APPLY_WORKDAY_ACCOUNTS_ENABLED;
+            else process.env.AI_APPLY_WORKDAY_ACCOUNTS_ENABLED = flag;
+            try {
+              process.env.AI_APPLY_ATS_PREPARATION_SITES = JSON.stringify([{ origin, portal: "workday" }]);
+              await db.client!.query("UPDATE browser_worker_queue_workers SET ats_preparation_origins=ARRAY[$2]::text[] WHERE id=$1", [w.workerId, origin]);
+              await db.client!.query("UPDATE candidates SET account_email='person@candidate.example.test' WHERE id=$1", [w.candidate]);
+              await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [t.job, origin + "/en-US/fixture/job/Role_" + randomUUID()]);
+              expect(await routeAiApplyTicket(t.app, actor, "workday-account:" + randomUUID())).toMatchObject({ status: "queued" });
+              const body = input(w, { browserSubmissionOrigins: [], atsPreparationOrigins: [origin] });
+              const claim = await claimBrowserQueueJob(post(w, body), body);
+              expect(claim).toBeTruthy();
+              const facts = await getBrowserQueueFacts(new Request("http://127.0.0.1/api/browser-worker/v3/jobs/" + claim!.requestId + "/facts", {
+                headers: { Authorization: "Bearer " + w.key, "X-Browser-Worker-Lease": claim!.leaseToken } }), claim!.requestId) as Record<string, unknown>;
+              expect(facts.accountEmail).toBe("person@candidate.example.test");
+              if (granted) expect(facts.workdayAccountAutomation).toBe(true);
+              else expect(facts).not.toHaveProperty("workdayAccountAutomation");
+              expect(facts).not.toHaveProperty("employerTermsAuthorized");
+            } finally {
+              names.forEach((name, index) => {
+                if (previous[index] === undefined) delete process.env[name]; else process.env[name] = previous[index];
+              });
+            }
+          }));
+        });
+
       it("delivers candidate approvals through the lease and worker parser without splitting names or inferring jurisdiction", async () => {
         const w = await world();
         const question = "Will you now or in the future require sponsorship?";
