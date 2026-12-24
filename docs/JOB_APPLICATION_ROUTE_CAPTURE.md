@@ -1,3 +1,5 @@
+> `wrangler.toml` now sets `JOB_APPLICATION_ROUTES_ENABLED=verified-external` and `AI_APPLY_PORTAL_PLAYBOOKS_ENABLED=true`. No record that migrations 189–192 were applied was found; see [current state](CURRENT_STATE.md#production-schema-record).
+
 # Job application route release checklist
 
 This checklist does not authorize production work. Keep route observation,

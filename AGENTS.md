@@ -2,6 +2,8 @@
 
 This repository is the TalentOS web/API system of record. The separate talent-os-ai repository runs the Windows/Brave browser preparation worker.
 
+Current production facts (branch, deploy, schema record, switches) are in `docs/CURRENT_STATE.md`.
+
 ## AI Auto Apply
 
 - Execute and report one focused chunk at a time; the owner explicitly requested separate chunks rather than completing all Day 1-2 work in one prompt. Verify and save the current chunk before starting the next.

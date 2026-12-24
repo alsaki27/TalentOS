@@ -67,3 +67,9 @@ apify_tokens.txt
 # Local verification output is summarized in docs/ai-apply-agents/PROGRESS.md.
 docs/ai-apply-agents/goal-runs/*.txt
 docs/ai-apply-agents/goal-runs/*-details/
+
+# graphify: caches, backups and machine-local state
+graphify-out/cache/
+graphify-out/20*/
+graphify-out/.graphify_*
+!graphify-out/.graphify_labels.json

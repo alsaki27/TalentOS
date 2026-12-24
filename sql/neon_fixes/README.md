@@ -4,7 +4,10 @@ Postgres schema patches. Ordinary pushes, CI runs, and automatic application
 deploys do not execute these files. The deployment workflow runs database SQL
 only after an explicit manual dispatch with schema fixes enabled; that mode
 applies every file in filename order (`001_`, `002_`, ...), so review the full
-pending set and take any required backup before dispatching it.
+pending set and take any required backup before dispatching it. The same workflow
+also has targeted single-migration inputs, and some migrations have their own
+one-off workflow. The record of what reached production is in
+[docs/CURRENT_STATE.md](../../docs/CURRENT_STATE.md#production-schema-record).
 
 This exists because `sql/05_neon_fixes.sql` (now `001_app_number_and_timestamps.sql`)
 was written but never actually run against Neon, and code that depended on

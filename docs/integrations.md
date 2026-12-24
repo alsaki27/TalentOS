@@ -4,7 +4,7 @@ This app now has two integration surfaces:
 
 - Talent OS can send webhook notifications into Skarion.
 - Skarion can forward those notifications into a Microsoft Teams channel.
-- Admins, managers, and candidates can authorize Gmail accounts for application-related mail.
+- Staff connect the single shared application mailbox. Candidate-owned Gmail is retired (`CANDIDATE_GMAIL_ENABLED=false`); see [shared mailbox](SHARED_GMAIL_MAILBOX.md).
 
 ## Environment Variables
 
@@ -16,7 +16,7 @@ TEAMS_TALENT_OS_WEBHOOK_URL=https://...
 
 GOOGLE_CLIENT_ID=your-google-identity-oauth-client-id
 GOOGLE_CLIENT_SECRET=your-google-identity-oauth-client-secret
-GOOGLE_OAUTH_REDIRECT_URI=https://your-domain.com/api/integrations/gmail/callback
+GOOGLE_OAUTH_REDIRECT_URI=https://your-domain.com/api/auth/google/callback
 
 GMAIL_CLIENT_ID=your-gmail-mailbox-oauth-client-id
 GMAIL_CLIENT_SECRET=your-gmail-mailbox-oauth-client-secret

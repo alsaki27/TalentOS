@@ -1,3 +1,5 @@
+> **Historical record.** For how things are now, see [the current state page](../CURRENT_STATE.md).
+
 # Remaining qualification after local Day 1-2 delivery
 
 Updated2026-12-14, Asia/Dhaka. Remaining unblocked implementation is delivered and locally verified. This is not full live/three-PC qualification. No push or code deployment.

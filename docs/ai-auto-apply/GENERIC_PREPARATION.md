@@ -1,3 +1,5 @@
+> Since 22 December `AI_APPLY_GENERIC_FORMS_V1` is `true` in `wrangler.toml` for the reviewed generic lane, which has no listed `generic` origin. See [current state](../CURRENT_STATE.md#configured-in-wranglertoml).
+
 # Reviewed generic employer forms
 
 Keep `AI_APPLY_GENERIC_FORMS_V1` off pending a separate rollout decision. The opt-in is independent of public inspection. Migration 207 adds optional pins to the existing permission journal and creates no grants. Apply it only after portal coverage, route and permission migrations. The server also needs the existing portal access, canonical route and playbook switches, an explicitly configured generic employer origin and a compatible preparation-only worker. The worker must advertise `genericPreparationSupport: 1` on claims together with canonical routes, scoped access and approved playbooks. Earlier workers skip these jobs.
