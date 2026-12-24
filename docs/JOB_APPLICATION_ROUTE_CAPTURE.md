@@ -20,8 +20,8 @@ route invalidates its existing request, even if the saved Apply URL equals the
 old destination.
 
 Tickets without a matching verified external route continue through the
-existing direct ATS or legacy LinkedIn handoff policy. They receive no new
-destination grant. A verified route to an unsupported destination is held for
+existing direct ATS, public HTTPS or legacy LinkedIn handoff policy. They
+receive no new destination grant. A verified route to an unsupported destination is held for
 staff rather than falling back to a different route. The previous `true` value
 continues to require central routes for every ticket; `false` disables route
 dispatch and prevents pinned requests from accessing protected data. Existing

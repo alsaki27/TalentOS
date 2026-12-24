@@ -36,6 +36,12 @@ function checkTicket(id: unknown): asserts id is string {
   if (typeof id !== "string" || !uuid.test(id)) throw new BrowserWorkerQueueError(400, "Invalid application ID");
 }
 
+// Verified-external dispatch keeps the posting's ordinary policies for a ticket
+// with no verified route. A route URL falls back to any posting URL there, so
+// LinkedIn also has to check that the posting really is a LinkedIn job.
+const routeless = "application_route.id IS NULL";
+const routelessLinkedIn = `${routeless} AND ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL`;
+
 export async function listAiApplyCandidateWorkers(applicationId: string, manualSelection = false) {
   checkTicket(applicationId);
   const routesEnabled = jobApplicationRoutesEnabled();
@@ -49,7 +55,7 @@ export async function listAiApplyCandidateWorkers(applicationId: string, manualS
        ON w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","a.candidate_id")}
      JOIN jobs j ON j.id=a.job_id
      ${routeJoin} ${browserEnabled ? browserPolicySiteJoin("$2", routeUrl, !routesEnabled || externalOnly,
-       externalOnly ? "application_route.id IS NULL" : "TRUE") : ""}
+       externalOnly ? routelessLinkedIn : "TRUE", externalOnly ? routeless : undefined) : ""}
      WHERE a.id = $1 AND ${manualSelection ? "TRUE" : aiApplyEnrollmentSql("a")} ${routesEnabled ? `AND (${externalOnly ? "application_route.id IS NULL OR" : ""} (w.application_route_support IS TRUE AND w.last_seen_at>now()-interval '5 minutes'
        AND application_route.destination_status='verified' AND application_route.route_kind IN ('board_native','direct_site','external')
        AND ${routeUrl} IS NOT NULL AND site.policy->>'kind'='ats_preparation'))` : ""} ${browserEnabled ? `AND ((${linkedInBrowserEnabled() && (!routesEnabled || externalOnly) ? `site.policy IS NULL AND ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL${externalOnly ? " AND application_route.id IS NULL" : ""}` : "FALSE"})
@@ -296,7 +302,7 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
   const employerSites = routesEnabled && !externalOnly ? configuredAtsPreparationPolicies() : configuredBrowserRoutePolicies();
   const employerEnabled = employerSites.length > 0 || linkedInBrowserEnabled();
   const siteJoin = employerEnabled ? browserPolicySiteJoin("$6", routeUrl, !routesEnabled || externalOnly,
-    externalOnly ? "application_route.id IS NULL" : "TRUE") : "";
+    externalOnly ? routelessLinkedIn : "TRUE", externalOnly ? routeless : undefined) : "";
   const legacyUrl = employerEnabled ? `(CASE WHEN site.policy->>'kind'='linkedin_easy_apply' THEN ${BROWSER_QUEUE_JOB_URL_SQL}
     ELSE ${employerJobUrlSql("site.policy")} END)` : BROWSER_QUEUE_JOB_URL_SQL;
   const routedUrl = routesEnabled
