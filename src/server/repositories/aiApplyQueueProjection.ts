@@ -61,10 +61,12 @@ const discoveryIssue = `LATERAL (
      ORDER BY x.observed_at DESC,d.id DESC LIMIT 1)
   )`;
 
+// This lookup runs for every ticket the queue considers. Read the policy column
+// directly: converting the whole job row also unpacks its stored worker report.
 export const aiApplyStateJoins = (checkAnswers = false, displayDiscovery = false) => `
   LEFT JOIN LATERAL (
     SELECT id,candidate_id,job_id,application_id,queue_lane,status,result,attempt,worker_id,requested_by,idempotency_key,created_at,started_at,completed_at,lease_expires_at,pickup_after,
-      to_jsonb(q)->'browser_policy' AS browser_policy
+      browser_policy
     FROM browser_worker_queue_jobs q WHERE application_id=a.id AND queue_lane='ai_apply'
     ORDER BY created_at DESC,id DESC LIMIT 1
   ) ai_job ON true
