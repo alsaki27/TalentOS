@@ -1,0 +1,10 @@
+# Vendored agent tooling, generated files and scratch work stay out of the graph.
+.agents/
+.claude/
+_bmad/
+_bmad-output/
+scratch/
+outputs/
+graphify-out/
+src/server/graphify-out/
+worker-configuration.d.ts
