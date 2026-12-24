@@ -11,7 +11,11 @@ import { recordJobAttempt, recordJobSuccess, recordJobFailure } from "@/server/s
 
 export const dynamic = "force-dynamic";
 
-const MAX_BATCHES = 10; // up to 10 * 20 = 200 jobs per cron run, bounded to stay within function timeout
+const MAX_BATCHES = 10; // up to 10 * 20 = 200 jobs per cron run
+// Each job is one sequential AI call, so the job count alone does not bound the
+// request. scheduled-jobs.yml stops waiting after 300s; stop starting jobs well
+// before that and leave the rest pending for the next run.
+const TIME_BUDGET_MS = 180_000;
 
 function isAuthorized(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -31,10 +35,12 @@ export async function GET(req: NextRequest) {
   let totalFailed = 0;
   let remainingPending = 0;
   let yieldedToResumePipeline = false;
+  let stoppedAtTimeBudget = false;
+  const deadlineAt = startedMs + TIME_BUDGET_MS;
 
   try {
     for (let i = 0; i < MAX_BATCHES; i++) {
-      const result = await processPendingCategorization({ limit: 20, triggeredBy: "cron" });
+      const result = await processPendingCategorization({ limit: 20, triggeredBy: "cron", deadlineAt });
       totalProcessed += result.processed;
       totalFailed += result.failed;
       remainingPending = result.remainingPending;
@@ -46,13 +52,25 @@ export async function GET(req: NextRequest) {
         yieldedToResumePipeline = true;
         break;
       }
+      if (result.stoppedAtDeadline || (remainingPending > 0 && Date.now() >= deadlineAt)) {
+        stoppedAtTimeBudget = true;
+        break;
+      }
       if (remainingPending === 0 || (result.processed === 0 && result.failed === 0)) break;
     }
 
     const durationMs = Date.now() - startedMs;
-    const summary = JSON.stringify({ totalProcessed, totalFailed, remainingPending, yieldedToResumePipeline });
+    const counts = { processed: totalProcessed, failed: totalFailed, remainingPending, yieldedToResumePipeline, stoppedAtTimeBudget };
+    // A provider outage must still turn the scheduled run red now that slow
+    // runs return before the caller's timeout.
+    if (totalProcessed === 0 && totalFailed > 0) {
+      const error = `categorization failed for all ${totalFailed} attempted job(s)`;
+      await recordJobFailure("categorize-jobs", error, durationMs);
+      return NextResponse.json({ error, ...counts }, { status: 502 });
+    }
+    const summary = JSON.stringify({ totalProcessed, totalFailed, remainingPending, yieldedToResumePipeline, stoppedAtTimeBudget });
     await recordJobSuccess("categorize-jobs", durationMs, summary);
-    return NextResponse.json({ processed: totalProcessed, failed: totalFailed, remainingPending, yieldedToResumePipeline });
+    return NextResponse.json(counts);
   } catch (err: any) {
     const durationMs = Date.now() - startedMs;
     await recordJobFailure("categorize-jobs", err.message ?? "categorization failed", durationMs);

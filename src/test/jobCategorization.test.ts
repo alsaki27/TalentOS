@@ -221,6 +221,20 @@ describe("processPendingCategorization — quota-aware batching", () => {
     expect(result.processed).toBe(1);
   });
 
+  it("starts no job once the caller's deadline has passed, leaving them pending", async () => {
+    mockDb(0, 3);
+    mockAiReturns(JSON.stringify({ ...combinedJobOnlyFields, ...combinedCategorizationFields }));
+
+    const result = await processPendingCategorization({ limit: 5, triggeredBy: "cron", deadlineAt: Date.now() - 1 });
+
+    expect(result.stoppedAtDeadline).toBe(true);
+    expect(result.processed).toBe(0);
+    expect(callWithUsageTracking).not.toHaveBeenCalled();
+    expect(result.remainingPending).toBe(3);
+    // The run record is still closed out.
+    expect((execute as any).mock.calls.some(([sql]: [string]) => sql.includes("UPDATE categorization_runs"))).toBe(true);
+  });
+
   it("proceeds (fails open) when the quota-pressure probe itself errors", async () => {
     mockDb(0, 1);
     (queryOne as any).mockImplementation(async (sql: string) => {

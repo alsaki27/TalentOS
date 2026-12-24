@@ -52,7 +52,7 @@ The app uses `vercel.json` for cron jobs. Cloudflare Workers free tier does NOT 
 | `GET /api/cron/digest` | `0 7 * * *` | Daily AI digest — new jobs, overdue tickets, pipeline summary |
 | `GET /api/cron/import-sources` | `0 6 * * *` | Run saved import sources |
 | `GET /api/cron/backup` | `0 5 * * *` | Daily DB backup |
-| `GET /api/cron/categorize-jobs` | `0 8 * * *` | AI job categorization |
+| `GET /api/cron/categorize-jobs` | `0 8 * * *` | AI job categorization; stops starting jobs after 180s, the rest wait for the next run (schedule: scheduled-jobs.yml) |
 | `GET /api/cron/ai-usage-rollup` | `0 4 * * *` | Aggregate AI usage events into daily rollup |
 
 All endpoints require `Authorization: Bearer {CRON_SECRET}` header.
