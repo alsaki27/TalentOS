@@ -241,8 +241,10 @@ async function resumePipelineUnderQuotaPressure(): Promise<boolean> {
 }
 
 export async function processPendingCategorization(
-  opts: { limit?: number; triggeredBy?: string } = {}
-): Promise<{ processed: number; failed: number; remainingPending: number; updatedJobs?: any[]; yieldedToResumePipeline?: boolean }> {
+  // deadlineAt (epoch ms): no new job is started once it has passed. A job
+  // already in flight is finished, so callers must leave room for one call.
+  opts: { limit?: number; triggeredBy?: string; deadlineAt?: number } = {}
+): Promise<{ processed: number; failed: number; remainingPending: number; updatedJobs?: any[]; yieldedToResumePipeline?: boolean; stoppedAtDeadline?: boolean }> {
   const limit = Math.min(opts.limit ?? 200, 200);
 
   let runRow: { id: string } | null = null;
@@ -267,6 +269,7 @@ export async function processPendingCategorization(
   let runError: string | null = null;
   let updatedJobs: any[] = [];
   let yieldedToResumePipeline = false;
+  let stoppedAtDeadline = false;
 
   if (pendingError) {
     runError = pendingError.message;
@@ -281,6 +284,10 @@ export async function processPendingCategorization(
   } else {
     const jobs = pending ?? [];
     for (let i = 0; i < jobs.length; i++) {
+      if (opts.deadlineAt !== undefined && Date.now() >= opts.deadlineAt) {
+        stoppedAtDeadline = true;
+        break;
+      }
       if (i > 0 && i % QUOTA_PRESSURE_RECHECK_EVERY === 0 && (await resumePipelineUnderQuotaPressure())) {
         yieldedToResumePipeline = true;
         console.warn(
@@ -327,5 +334,5 @@ export async function processPendingCategorization(
   );
   remainingCount = row?.count ?? 0;
 
-  return { processed, failed, remainingPending: remainingCount, updatedJobs, yieldedToResumePipeline };
+  return { processed, failed, remainingPending: remainingCount, updatedJobs, yieldedToResumePipeline, stoppedAtDeadline };
 }

@@ -164,9 +164,18 @@ jobs:
     steps:
       - name: Call AI digest
         run: |
-          HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 300 --connect-timeout 30 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ env.TALENTOS_BASE_URL }}/api/cron/digest")
+          BODY_FILE=$(mktemp)
+          HTTP_CODE=$(curl -s -o "$BODY_FILE" -w '%{http_code}' --max-time 300 --connect-timeout 30 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ env.TALENTOS_BASE_URL }}/api/cron/digest")
           if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 400 ]; then
-            echo "::error::Scheduled job failed with HTTP $HTTP_CODE"
+            # This repository is public: report where the error came from,
+            # never the response body itself.
+            if jq -e 'type == "object" and has("error")' "$BODY_FILE" >/dev/null 2>&1; then
+              SOURCE="error returned by the app; the message is in the job's database record"
+            else
+              PLATFORM_CODE=$(grep -oiE '(error code:|error) *1[0-9]{3}' "$BODY_FILE" | grep -oE '1[0-9]{3}' | head -n1)
+              SOURCE="no app error body; Cloudflare error code: ${PLATFORM_CODE:-none found}"
+            fi
+            echo "::error::Scheduled job failed with HTTP $HTTP_CODE ($SOURCE)"
             exit 1
           fi
 
@@ -233,9 +242,18 @@ jobs:
     steps:
       - name: Call Backup
         run: |
-          HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 600 --connect-timeout 30 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ env.TALENTOS_BASE_URL }}/api/cron/backup")
+          BODY_FILE=$(mktemp)
+          HTTP_CODE=$(curl -s -o "$BODY_FILE" -w '%{http_code}' --max-time 600 --connect-timeout 30 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ env.TALENTOS_BASE_URL }}/api/cron/backup")
           if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 400 ]; then
-            echo "::error::Scheduled job failed with HTTP $HTTP_CODE"
+            # This repository is public: report where the error came from,
+            # never the response body itself.
+            if jq -e 'type == "object" and has("error")' "$BODY_FILE" >/dev/null 2>&1; then
+              SOURCE="error returned by the app; the message is in the job's database record"
+            else
+              PLATFORM_CODE=$(grep -oiE '(error code:|error) *1[0-9]{3}' "$BODY_FILE" | grep -oE '1[0-9]{3}' | head -n1)
+              SOURCE="no app error body; Cloudflare error code: ${PLATFORM_CODE:-none found}"
+            fi
+            echo "::error::Scheduled job failed with HTTP $HTTP_CODE ($SOURCE)"
             exit 1
           fi
 
@@ -265,7 +283,10 @@ jobs:
     steps:
       - name: Call Job categorization
         run: |
-          HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 300 --connect-timeout 30 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ env.TALENTOS_BASE_URL }}/api/cron/categorize-jobs")
+          BODY_FILE=$(mktemp)
+          HTTP_CODE=$(curl -sS -o "$BODY_FILE" -w '%{http_code}' --max-time 300 --connect-timeout 30 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ env.TALENTOS_BASE_URL }}/api/cron/categorize-jobs")
+          # Counts only: this repository is public, so never echo the raw body.
+          jq -c '{processed, failed, remainingPending, yieldedToResumePipeline, stoppedAtTimeBudget}' "$BODY_FILE" 2>/dev/null || true
           if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 400 ]; then
             echo "::error::Scheduled job failed with HTTP $HTTP_CODE"
             exit 1
