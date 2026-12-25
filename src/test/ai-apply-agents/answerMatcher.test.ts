@@ -39,6 +39,7 @@ describe("answer matcher code guard", () => {
       { question: input.questions[0].question, factId: "fact-evening", sameMeaning: true },
       ...names.map(question => ({ question, factId: null, sameMeaning: false, confidence: 0 })),
     ] });
+    expect(guardAnswerMatches({ matches: [] }, input)).toMatchObject({ matches: [{ factId: null, sameMeaning: false }] });
   });
 
   it("can still suggest an explicitly approved answer to the same employer question", () => {

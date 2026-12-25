@@ -123,7 +123,8 @@ export function guardAnswerMatches(output: AnswerMatcherOutput, input: AnswerMat
     const key = normalizeApplicationQuestion(match.question);
     if (questions.has(key)) results.set(key, [...(results.get(key) ?? []), match]);
   }
-  if (!results.size) return { reject: "no_known_question" };
+  // An empty list is how the model often says that nothing matches.
+  if (output.matches.length && !results.size) return { reject: "no_known_question" };
   const checked: AnswerMatcherOutput["matches"] = [];
   for (const [key, question] of questions) {
     // On a long form the model sometimes rewords, repeats or drops a question.

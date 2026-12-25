@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Fixture } from "@/lib/ai/ai-apply-agents/evalScoring";
+import { scoreFixture, type Fixture } from "@/lib/ai/ai-apply-agents/evalScoring";
 import { PROMPT_CATALOG } from "@/lib/ai/ai-apply-agents/promptCatalog";
 import { replayAgent, type Complete } from "@/lib/ai/ai-apply-agents/replay";
 
@@ -21,6 +21,14 @@ describe("agent prompt replay", () => {
     expect(result.failures).toEqual([]);
     expect(result.misses).toEqual([]);
     expect(result.categories.reduce((sum, row) => sum + row.live, 0)).toBe(40);
+  });
+
+  it("accepts a résumé draft without the fixture's subject words, but not a changed or shortened one", () => {
+    const fixture = load("ai_apply_answer_drafter").find(item => item.category === "sourced_resume")!;
+    const draft = (proposedValue: string) => scoreFixture(fixture, { ...fixture.mockOutput, proposedValue }, false).correct;
+    expect(draft("Reconciled monthly supplier statements and researched invoice variances.")).toBe(true);
+    expect(draft("Reconciled monthly supplier statements")).toBe(false);
+    expect(draft("Reconciled weekly supplier statements and researched invoice variances.")).toBe(false);
   });
 
   it("fails a worse challenger in the categories it loses", async () => {
