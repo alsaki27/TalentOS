@@ -128,7 +128,8 @@ Choose only from choices. Give your confidence from 0 to 1. Return JSON only: {"
 
 /** Which prompt a second-contract worker gets, and every version the replay can compare. */
 export const STUCK_STEP_PROMPTS = {
-  live: "freefall-stuck-step-v1",
+  // Replayed on 2026-12-25: v2 77 of 80, v1 40 of 80, no category lower.
+  live: "freefall-stuck-step-v2",
   versions: { "freefall-stuck-step-v1": STUCK_STEP_SYSTEM, "freefall-stuck-step-v2": STUCK_STEP_SYSTEM_V2 } as Record<string, string>,
 };
 

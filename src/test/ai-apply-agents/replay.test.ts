@@ -20,7 +20,7 @@ describe("agent prompt replay", () => {
     const result = await replayAgent(agent, entry, fixtures, model);
     expect(result.failures).toEqual([]);
     expect(result.misses).toEqual([]);
-    expect(result.categories.reduce((sum, row) => sum + row.live, 0)).toBe(40);
+    expect(result.categories.reduce((sum, row) => sum + row.live, 0)).toBe(80);
   });
 
   it("accepts a résumé draft without the fixture's subject words, but not a changed or shortened one", () => {
@@ -42,7 +42,7 @@ describe("agent prompt replay", () => {
 
   it("counts a failed call as wrong and refuses an unknown version", async () => {
     const result = await replayAgent(agent, entry, fixtures, async () => { throw new Error("down"); });
-    expect(result.errors).toBe(40);
+    expect(result.errors).toBe(80);
     expect(result.misses[0].answer).toBeNull();
     expect(result.failures.length).toBeGreaterThan(0);
     await expect(replayAgent(agent, entry, fixtures, model, { challenger: "none" })).rejects.toThrow("no prompt version");
