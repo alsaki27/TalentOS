@@ -8,7 +8,7 @@ import { gmailFetch } from "@/lib/integrations/gmailApi";
 vi.mock("@/server/db/neon", () => ({ queryOne: vi.fn() }));
 vi.mock("@/server/repositories/gmailIntegrationRepository", () => ({ getDecryptedGmailAccount: vi.fn(), listActiveSharedGmailAccount: vi.fn() }));
 vi.mock("@/server/services/gmailSyncService", () => ({ ensureFreshAccessToken: vi.fn() }));
-vi.mock("@/lib/integrations/gmailApi", () => ({ gmailFetch: vi.fn() }));
+vi.mock("@/lib/integrations/gmailApi", () => ({ gmailFetch: vi.fn(), GmailHttpError: class extends Error {} }));
 
 const ticketId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const sourceObservationId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -194,10 +194,13 @@ describe("ticket-scoped Gmail lookup", () => {
 
   it("counts forwarded mail per address without opening a message", async () => {
     vi.mocked(listActiveSharedGmailAccount).mockResolvedValue({ id: mailboxAccountId, status: "active" } as never);
+    const usable = { id: mailboxAccountId, status: "active", access_token: "fixture" };
+    vi.mocked(getDecryptedGmailAccount).mockResolvedValue(usable as never);
     vi.mocked(ensureFreshAccessToken).mockResolvedValue("fixture");
     vi.mocked(gmailFetch).mockResolvedValueOnce(Response.json({ messages: [{ id: "a1" }, { id: "a2" }] }))
       .mockResolvedValueOnce(new Response(null, { status: 204 })).mockRejectedValueOnce(new Error("provider text"));
     expect(await countForwardedMail(["one@example.test", "two@example.test", "three@example.test", "not an address"], 30)).toEqual([2, 0, null, null]);
+    expect(ensureFreshAccessToken).toHaveBeenCalledWith(usable);
     expect(vi.mocked(gmailFetch).mock.calls.every(([path]) => path.startsWith("/messages?"))).toBe(true);
   });
 
