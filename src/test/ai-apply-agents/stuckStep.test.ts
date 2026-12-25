@@ -92,6 +92,17 @@ describe("leased stuck step service", () => {
     expect(mocks.runAgent).toHaveBeenCalledTimes(1);
     vi.unstubAllEnvs();
   });
+  it("never lets a Workday form be refilled or opened again, whatever is offered", async () => {
+    mocks.withLease.mockImplementation(async (_request: Request, _id: unknown, run: (row: unknown) => unknown) =>
+      run({ ...job, browser_policy: { kind: "ats_preparation", portal: "workday" } }));
+    const offered = { step: "advise", stop, choices: ["wait", "refill", "restart", "stop"] };
+    mocks.runAgent.mockResolvedValue({ outcome: "ok", output: { remedy: "wait" } });
+    expect(await handleStuckStep(request, job.id, offered)).toEqual({ remedy: "wait" });
+    expect(mocks.runAgent.mock.calls[0][0]).toMatchObject({ input: { portal: "workday", choices: ["wait", "stop"] } });
+    mocks.runAgent.mockClear();
+    expect(await handleStuckStep(request, job.id, ask)).toEqual({ remedy: "stop" });
+    expect(mocks.runAgent).not.toHaveBeenCalled();
+  });
   it("skips the model when this recovery has only ever failed", async () => {
     mocks.query.mockResolvedValue([{ remedy: "restart", cleared: 0, failed: 6 }]);
     expect(await handleStuckStep(request, job.id, ask)).toEqual({ remedy: "stop" });
