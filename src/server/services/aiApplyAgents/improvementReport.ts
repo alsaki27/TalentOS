@@ -6,7 +6,7 @@ import { LEARNED_VERSION } from "@/lib/ai/ai-apply-agents/stuckStep";
  * and read only: a person applies anything it proposes. A section whose table is
  * missing is reported as unavailable rather than as empty.
  */
-export interface ReportGap { groupKey: string; class: string; tickets: number; candidates: number; recoveries: string; brief: string }
+export interface ReportGap { groupKey: string; class: string; tickets: number; candidates: number; foundOn: string; recoveries: string; brief: string }
 export interface AgentFall { automationId: string; thisWeek: number; lastWeek: number; decisions: number }
 export interface ImprovementReport {
   gaps: ReportGap[] | null;
@@ -33,7 +33,7 @@ export function improvementBrief(gap: Omit<ReportGap, "brief">): string {
     "",
     `Repo and files. skarion-dev/talent-os-ai: scripts/ats-preparation.cjs line ${line} and the ${portal} control handling it calls.`,
     `Behaviour wanted. A ${control} control no longer ends with ${reason} while ${words(phase)}. ` +
-      `${gap.tickets} tickets and ${gap.candidates} candidates hit it in 7 days. Recoveries tried: ${gap.recoveries}.`,
+      `${gap.tickets} tickets and ${gap.candidates} candidates hit it in the 7 days to ${gap.foundOn}. Recoveries tried: ${gap.recoveries}.`,
     "Test. Reproduce it offline first (scripts/offline-forms; a recording may be queued in var/offline-forms/queue.json on the Lab PC), " +
       "then npm run replay:gate and the worker tests.",
     "What must not change. Only approved answers are entered and each is read back. No submit path. No handling of CAPTCHAs, " +
@@ -42,9 +42,10 @@ export function improvementBrief(gap: Omit<ReportGap, "brief">): string {
 }
 
 async function gaps(): Promise<ReportGap[]> {
-  const rows = await query<{ groupKey: string; class: string; tickets: number; candidates: number }>(
+  const rows = await query<{ groupKey: string; class: string; tickets: number; candidates: number; foundOn: string }>(
     `SELECT payload->>'groupKey' AS "groupKey", payload->>'class' AS class,
-            (payload->>'tickets')::int AS tickets, (payload->>'candidates')::int AS candidates
+            (payload->>'tickets')::int AS tickets, (payload->>'candidates')::int AS candidates,
+            to_char(created_at,'YYYY-MM-DD') AS "foundOn"
        FROM ai_apply_agent_suggestions
       WHERE automation_id='ai_apply_gap_finder' AND kind='adapter_gap' AND status='proposed'
       ORDER BY (payload->>'tickets')::int DESC, created_at LIMIT 5`);

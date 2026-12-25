@@ -6,10 +6,10 @@ import type { ImprovementReport } from "@/server/services/aiApplyAgents/improvem
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 
-function Section<T>({ title, value, empty, children }: { title: string; value: T | null; empty: boolean; children: (value: T) => ReactNode }) {
+function Section<T>({ title, value, empty, none = "Nothing this week.", children }: { title: string; value: T | null; empty: boolean; none?: string; children: (value: T) => ReactNode }) {
   return <section className={styles.section} aria-label={title}>
     <h2>{title}</h2>
-    {value === null ? <p>Not available.</p> : empty ? <p>Nothing this week.</p> : children(value)}
+    {value === null ? <p>Not available.</p> : empty ? <p>{none}</p> : children(value)}
   </section>;
 }
 
@@ -18,7 +18,8 @@ export function ReportView({ report }: { report: ImprovementReport }) {
   const copy = (key: string, brief: string) => void navigator.clipboard.writeText(brief)
     .then(() => setCopied(key), () => setCopied("failed:" + key));
   return <>
-    <Section title="Stops that block the most tickets" value={report.gaps} empty={!report.gaps?.length}>{gaps =>
+    <Section title="Stops that block the most tickets" value={report.gaps} empty={!report.gaps?.length}
+      none="No open briefs. The Gap Finder writes them once it is set to Suggest.">{gaps =>
       gaps.map(gap => <article key={gap.groupKey}>
         <p>{gap.tickets} tickets, {gap.candidates} candidates: {readable(gap.class)}.</p>
         <pre style={{ whiteSpace: "pre-wrap" }}>{gap.brief}</pre>

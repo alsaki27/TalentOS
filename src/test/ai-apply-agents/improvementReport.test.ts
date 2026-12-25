@@ -8,7 +8,7 @@ describe("improvement report", () => {
   it("builds the report and one brief from seeded rows", async () => {
     db.query.mockImplementation(async (sql: string) => {
       if (sql.includes("kind='adapter_gap'")) return [{ groupKey: "greenhouse|filled_value_not_verified|filling|text|2910",
-        class: "adapter_bug", tickets: 6, candidates: 3 }];
+        class: "adapter_bug", tickets: 6, candidates: 3, foundOn: "2026-12-25" }];
       if (sql.includes("summary->>'remedy' AS remedy")) return [{ remedy: "restart", cleared: 1, total: 4 }];
       if (sql.includes("decided_at")) return [
         { automationId: "a", recent: false, accepted: 18, decided: 20 }, { automationId: "a", recent: true, accepted: 10, decided: 20 },
