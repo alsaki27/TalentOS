@@ -9,7 +9,6 @@ describe("public postings with a reviewed form", () => {
     "https://jobs.smartrecruiters.com/oneclick-ui/company/AcmeSystems/publication/bd220b82-fa10-47ff-9f21-60dc1c1155b5",
     "https://acme.bamboohr.com/careers/469",
     "https://ats.rippling.com/acme-systems/jobs/11007917-df98-47c4-b62b-1f1f2b6441a6",
-    "https://ats.rippling.com/acme-systems/jobs/11007917-df98-47c4-b62b-1f1f2b6441a6/apply",
   ])("accepts %s", url => expect(reviewedPublicFormPosting(url)).toBe(true));
 
   it.each([
@@ -30,6 +29,7 @@ describe("public postings with a reviewed form", () => {
     "https://acme.bamboohr.com/careers/469?source=x",
     "https://acme.bamboohr.com.example.org/careers/469",
     "https://ats.rippling.com/acme-systems/jobs",
+    "https://ats.rippling.com/acme-systems/jobs/11007917-df98-47c4-b62b-1f1f2b6441a6/apply",
     "https://app.rippling.com/acme-systems/jobs/11007917-df98-47c4-b62b-1f1f2b6441a6",
     "not a url",
   ])("refuses %s", url => expect(reviewedPublicFormPosting(url)).toBe(false));
