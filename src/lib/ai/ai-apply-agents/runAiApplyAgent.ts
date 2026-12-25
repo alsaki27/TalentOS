@@ -15,6 +15,7 @@ import {
   type AiApplyAgentOutcome,
 } from "@/server/services/aiApplyAgents/aiApplySuggestions";
 import { getPromptChoice } from "@/server/services/aiApplyAgents/promptVersioning";
+import { backgroundDispatch } from "@/server/lib/waitUntil";
 
 export type AgentParseResult<O> = O | { error: string };
 export type AgentGuardResult<O> = O | { reject: string };
@@ -85,7 +86,8 @@ export async function runAiApplyAgent<I, O>(
   if (challenger && challenger !== version && prompts[challenger] && !options.actsInLease &&
       options.automationId !== "ai_apply_freefall" && result.runId && result.mode !== "off" &&
       result.outcome !== "route_error" && Math.random() < CHALLENGER_SHARE) {
-    await runChallenger({ ...options, promptVersion: challenger, system: prompts[challenger] }, result).catch(() => {});
+    // In the background: people and the outbox deadline never wait for a trial.
+    backgroundDispatch(runChallenger({ ...options, promptVersion: challenger, system: prompts[challenger] }, result).catch(() => {}));
   }
   return result;
 }
@@ -95,13 +97,14 @@ async function runChallenger<I, O>(options: RunAiApplyAgentOptions<I, O>, live: 
   const startedAt = Date.now();
   const response = await callWithUsageTracking(
     options.automationId,
-    { ...options.context, promptVersion: options.promptVersion, maxProviderAttempts: 1 },
+    // Not the live call's signal: that deadline is over once its caller has an answer.
+    { ...options.context, signal: undefined, promptVersion: options.promptVersion, maxProviderAttempts: 1 },
     async (provider) => {
       const completion = await provider.send({
         system: options.system,
         messages: [{ role: "user", content: [{ type: "text", text: options.buildUserText(options.input) }] }],
         tools: [], temperature: 0, maxTokens: options.maxTokens, timeoutMs: Math.min(options.timeoutMs, 15_000),
-        signal: options.context?.signal, responseSchema: options.responseSchema, responseMimeType: "application/json",
+        responseSchema: options.responseSchema, responseMimeType: "application/json",
       });
       assertNotTruncated(completion, options.automationId);
       return textOf(completion.content);

@@ -10,7 +10,7 @@ export interface PromptLine {
 }
 
 export const PROMPT_LINES: Record<string, PromptLine> = {
-  ai_apply_answer_matcher: { code: "answer-matcher-v4", others: [{ version: "answer-matcher-v5", replayPassed: false }] },
+  ai_apply_answer_matcher: { code: "answer-matcher-v4", others: [{ version: "answer-matcher-v6", replayPassed: false }] },
 };
 
 export const knownVersion = (id: string, version: string | null | undefined): version is string =>
