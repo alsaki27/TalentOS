@@ -2000,7 +2000,7 @@
     "questions": [
      {
       "i": 0,
-      "label": "Do you currently require sponsorship to work in the United States?",
+      "label": "Has an earlier employer in the United States sponsored your visa?",
       "control": "choice",
       "options": [
        "Yes",
@@ -2750,7 +2750,7 @@
     "questions": [
      {
       "i": 0,
-      "label": "Do you hold a valid driver's licence?",
+      "label": "Can you work in the US without visa sponsorship, now and in the future?",
       "control": "choice",
       "options": [
        "Yes",
@@ -2850,7 +2850,7 @@
     "questions": [
      {
       "i": 0,
-      "label": "Are you willing to travel up to 50% of the time?",
+      "label": "Are you free of any non-compete agreement?",
       "control": "choice",
       "options": [
        "Yes",

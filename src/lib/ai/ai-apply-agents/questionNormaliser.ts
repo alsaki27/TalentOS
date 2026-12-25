@@ -40,6 +40,7 @@ Return "none" when any of these is true:
 - The question names a different country or region from the entry, or names none where the entry is about one country and the question could be about another.
 - The question covers only part of the entry, or more than the entry. "Do you currently require sponsorship" is not "now or in the future".
 - The question joins two facts in one.
+- Yes would mean the opposite of Yes for the entry. "Can you work without sponsorship" and "Are you free of any non-compete" are the reverse of their entries.
 - The question is about a named employer, client, programme, licence or clearance.
 - The question asks for an explanation or other free text.
 - The question is voluntary self-identification: gender, race or ethnicity, veteran status or disability. Those are handled elsewhere.
@@ -78,6 +79,10 @@ export function parseQuestionNormaliser(raw: string): NormaliserOutput | { error
 }
 
 const OTHER_PLACES = /\b(canada|canadian|united kingdom|u\.?k\.?|britain|europe|european|e\.?u\.?|germany|india|australia|new zealand|mexico|ireland|france|netherlands|switzerland|sweden|singapore|japan|china|hong kong|korea|brazil|argentina|colombia|poland|spain|portugal|italy|israel|dubai|u\.?a\.?e\.?|philippines|vietnam|latin america|latam|apac|emea|ontario|quebec|british columbia)\b/i;
+// An entry about the United States needs a question that says so. "US" counts only in capitals.
+const NAMES_US = /\b(?:US|USA|U\.S\.?(?:A\.?)?)(?![A-Za-z])|\b[Uu]nited [Ss]tates\b|\bUNITED STATES\b/;
+// A negated question can turn Yes and No around, which would put the opposite legal answer on the form.
+const NEGATED = /\b(?:not|never|without|cannot|unable|unwilling|decline|refuse|object|free (?:of|from)|under 18|younger than|no longer)\b|n['’]t\b/i;
 const SELF_IDENTIFICATION = /\b(gender|race|racial|ethnicity|ethnic|hispanic|latino|veteran|disability|disabled|sexual orientation|transgender|pronouns?)\b/i;
 const GENERIC_NAME_WORDS = new Set(["inc", "llc", "ltd", "the", "company", "corp", "corporation", "group", "labs", "technologies",
   "technology", "solutions", "services", "systems", "global", "holdings", "and", "software", "health", "energy", "digital", "work", "you"]);
@@ -104,6 +109,9 @@ export function guardQuestionNormaliser(output: NormaliserOutput, input: Normali
     const none = (reason: MatchReason): NormaliserMatch => ({ ...match, key: "none", reason });
     if (!entry) return { ...match, key: "none" };
     if (match.confidence < 0.9) return none("unsure");
+    if (NEGATED.test(question.label)) return none("unsure");
+    if (entry.scope.startsWith("United States") && !NAMES_US.test(question.label)) return none("different_scope");
+    if (entry.key === "age_18_or_over" && !/\b(?:18|eighteen)\b/i.test(question.label)) return none("different_scope");
     if (OTHER_PLACES.test(question.label)) return none("different_scope");
     if (SELF_IDENTIFICATION.test(question.label)) return none("self_identification");
     if (namesEmployer(question.label, input.employer)) return none("employer_specific");

@@ -4,7 +4,7 @@ import {
 } from "@/lib/ai/ai-apply-agents/questionNormaliser";
 import { withQuestionAliases } from "@/server/services/aiApplyAgents/questionAliases";
 import { runQuestionNormaliser } from "@/server/services/aiApplyAgents/questionNormaliserService";
-import type { CandidateApplicationFact } from "@/lib/candidateApplicationFacts";
+import { resolveApplicationFacts, type CandidateApplicationFact } from "@/lib/candidateApplicationFacts";
 
 const db = vi.hoisted(() => ({ query: vi.fn(), queryOne: vi.fn() }));
 const run = vi.hoisted(() => vi.fn());
@@ -39,6 +39,17 @@ describe("question normaliser", () => {
     expect(guard("Are you at least 18?", "age_18_or_over", ["Yes", "Not sure"])).toBe("none");
   });
 
+  it("forces none when Yes and No could be turned around, or the question never names the United States", () => {
+    expect(guard("Can you work in the US without sponsorship?", "sponsorship_now_us")).toBe("none");
+    expect(guard("Are you free of any non-compete agreement?", "bound_by_non_compete")).toBe("none");
+    expect(guard("You don’t need sponsorship to work in the United States, correct?", "sponsorship_now_us")).toBe("none");
+    expect(guard("Are you authorized to work in the country where this job is located?", "work_authorized_us")).toBe("none");
+    expect(guard("Will you require sponsorship to work for us?", "sponsorship_future_us")).toBe("none");
+    expect(guard("Are you authorized to work in Norway?", "work_authorized_us")).toBe("none");
+    expect(guard("Are you at least 21 years of age?", "age_18_or_over")).toBe("none");
+    expect(guard("Are you eligible to work in the U.S.?", "work_authorized_us")).toBe("work_authorized_us");
+  });
+
   it("parses strictly and never sends the employer's name", () => {
     expect(parseQuestionNormaliser('{"matches":[{"i":0,"key":"none","confidence":1,"reason":"unsure","answer":"Yes"}]}')).toHaveProperty("error");
     expect(buildQuestionNormaliserUserText({ employer: "Brindlewood Robotics", questions: [] })).not.toContain("Brindlewood");
@@ -52,6 +63,23 @@ describe("question normaliser", () => {
     expect(withQuestionAliases([], aliases)).toHaveLength(0);
     const own = { question: "Have you reached the age of 18?", answer: "No", reviewState: "approved" } as CandidateApplicationFact;
     expect(withQuestionAliases([fact("approved"), own], aliases)).toHaveLength(2);
+  });
+
+  it("reaches the answers a worker gets, under an id of its own", () => {
+    const fact = { id: "10000000-0000-4000-8000-000000000001", candidateId: "c", jobId: null, section: "Standard declarations",
+      question: "Are you at least 18 years of age?", disposition: "known", valueKind: "boolean", value: true, sourceKind: "candidate_attested",
+      sourceRef: "staff-entry:x", reviewState: "approved", revision: 2, reviewedAt: "2026-12-01T00:00:00Z", reviewedBy: "staff", expiresAt: null } as unknown as CandidateApplicationFact;
+    const alias = "Have you reached the age of 18?";
+    const resolve = (facts: CandidateApplicationFact[]) => resolveApplicationFacts(
+      withQuestionAliases(facts, [{ question: alias, declarationKey: "age_18_or_over" }]), "c", "j", {} as never);
+    const { answers, evidence } = resolve([fact]);
+    expect(answers).toMatchObject({ [fact.question]: "Yes", [alias]: "Yes" });
+    expect(evidence[alias].revision).toBe(2);
+    expect(evidence[alias].factId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(evidence[alias].factId).not.toBe(evidence[fact.question].factId);
+    // Two approved declarations that disagree answer neither wording.
+    const other = { ...fact, id: "10000000-0000-4000-8000-000000000002", question: "Are you 18 years of age or older?", value: false } as CandidateApplicationFact;
+    expect(resolve([fact, other]).answers).not.toHaveProperty([alias]);
   });
 
   it("asks only about wordings nobody has seen and proposes one alias per match", async () => {
