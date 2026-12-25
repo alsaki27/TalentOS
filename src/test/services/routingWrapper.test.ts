@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // Hard test: callWithUsageTracking wrapper, getProviderForAutomation error paths.
 // Mocks the DB and provider construction so no real AI calls are made.
 
@@ -88,6 +89,23 @@ describe("callWithUsageTracking error paths", () => {
     expect(mockGetActiveProviderWithFallback).not.toHaveBeenCalled();
     expect(mockBuildProviderFromDbKey).toHaveBeenCalledTimes(1);
     await expect(callWithUsageTracking("chat_assistant",{aiApplyVerification:true},async()=>"no")).rejects.toThrow();
+  });
+
+  // The auditor and the normaliser went live without this, and every finding was dropped.
+  it("lets every agent that asks for a second opinion get one", async () => {
+    const { callWithUsageTracking } = await import("@/lib/ai/routing");
+    const source = readFileSync("src/lib/ai/ai-apply-agents/secondOpinion.ts", "utf8");
+    const agents = [...new Set([...source.matchAll(/case "(ai_apply_[a-z_]+)"/g)].map(match => match[1]))];
+    expect(agents).toHaveLength(9);
+    const entry = {id:"test",provider:"opencode",status:"working",is_enabled:true};
+    mockListEnabledAiKeys.mockResolvedValue([entry]);
+    mockGetAiKeyWithDecryptedKey.mockResolvedValue({...entry,decrypted_key:"fixture"});
+    mockBuildProviderFromDbKey.mockReturnValue({send:vi.fn()});
+    for (const agent of agents) {
+      mockQuery.mockImplementation(async sql => sql.includes("ai_automation_routes") ? [{ id:"q", automation_id:agent,
+        provider:"opencode", ai_key_id:null, rank:2, is_enabled:true, model_override:"qwen3.7-plus" }] : []);
+      expect(await callWithUsageTracking(agent, {aiApplyVerification:true}, async () => "ok")).toMatchObject({model:"qwen3.7-plus"});
+    }
   });
 
   it("throws when no provider can be resolved for an automation", async () => {

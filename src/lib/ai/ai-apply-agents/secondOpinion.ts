@@ -15,6 +15,8 @@ export const VERIFIER_SUFFIX = "-verify-v1";
 export type VerificationStatus = "agreed" | "disagreed" | "unavailable" | "not_independent" | "limited";
 export type Trigger = "unknown" | "uncertain" | "conflict" | "conversion" | "citation" | "review";
 
+// An agent with a case here must also be named in the check at the top of
+// getProviderForAutomation, or its second opinion always fails.
 // Called only after the ordinary parser and guard. Never give Qwen the first
 // model's proposed answer, any extra facts or a second source of authority.
 export function verificationTrigger(agent: AiApplyAgentId, input: unknown, raw: unknown, result: unknown): Trigger | null {

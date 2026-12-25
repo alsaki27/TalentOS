@@ -325,7 +325,7 @@ export async function getProviderForAutomation(
   resumeEvidenceRoute?: ResumeEvidenceRoute,
   aiApplyVerification?: boolean,
 ): Promise<AutomationRouteResult | null> {
-  if (aiApplyVerification && (resumeEvidenceRoute || !/^ai_apply_(form_navigator|answer_matcher|answer_drafter|review_checker|blocker_triage)$/.test(automationId))) {
+  if (aiApplyVerification && (resumeEvidenceRoute || !/^ai_apply_(form_navigator|answer_matcher|answer_drafter|review_checker|blocker_triage|posting_screener|answer_auditor|question_normaliser|freefall)$/.test(automationId))) {
     throw new Error("Invalid AI Apply verification route");
   }
   const scheduledKeyRecovery = scheduledPoolRecovery === true && automationId === "scheduled_candidate_logging_eligibility_check";

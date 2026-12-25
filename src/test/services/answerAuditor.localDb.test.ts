@@ -35,7 +35,7 @@ describe.skipIf(!enabled)("answer audit on PostgreSQL", () => {
       CREATE TABLE ai_automations(id text,label text);
       CREATE TABLE browser_worker_queue_jobs(id uuid,application_id uuid,job_id uuid,candidate_id uuid,job_url text,queue_lane text,status text,
         result jsonb,created_at timestamptz,completed_at timestamptz,browser_policy jsonb);
-      CREATE TABLE ai_apply_agent_runs(automation_id text,candidate_id uuid,mode text,outcome text,created_at timestamptz);
+      CREATE TABLE ai_apply_agent_runs(automation_id text,candidate_id uuid,mode text,outcome text,created_at timestamptz,summary jsonb);
       CREATE TABLE ai_apply_agent_suggestions(id uuid,automation_id text,application_id uuid,candidate_id uuid,source_request_id uuid,
         source_question_index int,kind text,status text,payload jsonb,evidence jsonb,created_at timestamptz DEFAULT now());
       CREATE TABLE candidate_application_facts(id uuid,candidate_id uuid,revision int,job_id uuid,section text,question text,value_kind text,
@@ -69,6 +69,17 @@ describe.skipIf(!enabled)("answer audit on PostgreSQL", () => {
     expect(await due("suggest")).toBe(1);
     await fact(second, 1, "No", "1 minute");
     expect(await due("shadow")).toBe(1);
+  });
+
+  it("repeats a check whose second opinion never came, an hour later", async () => {
+    await fact(first, 1, "Yes", "3 days");
+    await ran("suggest", "ok", "10 minutes");
+    await db.client.query(`UPDATE ai_apply_agent_runs SET summary='{"verification":"unavailable"}'`);
+    expect(await due("suggest")).toBe(0);
+    await db.client.query("UPDATE ai_apply_agent_runs SET created_at=now()-interval '2 hours'");
+    expect(await due("suggest")).toBe(1);
+    await db.client.query(`UPDATE ai_apply_agent_runs SET summary='{"verification":"agreed"}'`);
+    expect(await due("suggest")).toBe(0);
   });
 
   it("drops a finding from the desk once either answer changes", async () => {
