@@ -152,6 +152,17 @@ export function evaluateCandidateJob(
   const requiresSponsorshipFree = /(?:no|without) (?:visa )?sponsorship|must be authorized to work.{0,40}without sponsorship/.test(wholeJob);
   const needsSponsorship = /need|require|sponsor|h-?1b|opt|cpt/.test(authorization) && !/no sponsorship|does not require/.test(authorization);
   if (requiresSponsorshipFree && needsSponsorship) hardGates.push("Job does not offer sponsorship required by the candidate");
+  // Some postings rule out student-visa work by name. A plain "no sponsorship"
+  // line does not, because the candidate's own answer decides that.
+  const refusesStudentWork = /(?:does not|do not|cannot|can not|will not|unable to|not able to)[^.;]{0,60}sponsor[^.;]{0,80}\b(?:opt|cpt)\b/.test(wholeJob);
+  const usesStudentWork = /\b(?:opt|cpt|f-?1)\b/.test(authorization);
+  if (refusesStudentWork && usesStudentWork) hardGates.push("Posting does not accept OPT or CPT work authorization");
+  const requiresEnrollment = /\b(?:must be|currently)[^.;]{0,30}(?:enrolled in|pursuing)[^.;]{0,60}(?:degree|bachelor|master|ph\.?d|program)/.exec(wholeJob);
+  const acceptsGraduates = requiresEnrollment && /\b(?:or|and)\b[^.;]{0,40}(?:graduated|graduate[sd]? (?:of|from|within)|completed|recent)|(?:completed|graduated|recent graduate)[^.;]{0,40}\bor\b/
+    .test(wholeJob.slice(Math.max(0, requiresEnrollment.index - 60), requiresEnrollment.index + requiresEnrollment[0].length + 80));
+  if (requiresEnrollment && !acceptsGraduates && !/\b(?:expected|anticipated|in progress|pursuing|enrolled)\b/.test(resume)) {
+    hardGates.push("Posting is for current students and the resume shows no degree in progress");
+  }
   const requiredCredentials = [
     { label: "Professional Engineer (PE) license", job: /(?:professional engineer|p\.?e\.?).{0,35}(?:license|licensure|must|required)|(?:must|required).{0,35}(?:professional engineer|p\.?e\.? license)/, resume: /professional engineer|p\.?e\.? license/ },
     { label: "PMP certification", job: /(?:pmp|project management professional).{0,30}(?:must|required)|(?:must|required).{0,30}(?:pmp|project management professional)/, resume: /pmp|project management professional/ },
