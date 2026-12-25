@@ -248,7 +248,10 @@ function publicPolicySql(binding: string) {
 }
 
 export function employerJobUrlSql(policy: string, postingUrl = source) {
-  const linkedinUrl = postingUrl === source ? BROWSER_QUEUE_JOB_URL_SQL : postingUrl;
+  // A routed posting URL can be any site's, so the LinkedIn entry must not claim it
+  // and shadow the sites listed after it.
+  const linkedinUrl = postingUrl === source ? BROWSER_QUEUE_JOB_URL_SQL
+    : `(CASE WHEN left(${postingUrl},length(${policy}->>'origin')+1)=(${policy}->>'origin')||'/' THEN ${postingUrl} END)`;
   return `(CASE WHEN ${policy}->>'portal'='linkedin' THEN ${linkedinUrl}
      WHEN left(${postingUrl},length(${policy}->>'origin')+1)=(${policy}->>'origin')||'/'
      AND octet_length(${postingUrl}) BETWEEN 1 AND 2048 AND ${postingUrl} !~ '[[:space:][:cntrl:]#]' AND strpos(${postingUrl},chr(92))=0
