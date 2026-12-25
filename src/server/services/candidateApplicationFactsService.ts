@@ -32,6 +32,12 @@ import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { portableQuestionLabel, priorAnswerRequestsSql, priorPersonalAnswerApplies, verifiedContactRecordings, verifiedImportedProfilePhone } from "./reportedAnswerReuse";
 
 const maxFacts = 500;
+// A referral source is about one application, but staff can approve it for every
+// job. What a candidate can do in one role stays an answer for that job.
+// The same expression is in the worker's browser-worker-facts.ts.
+const everyJobQuestion = (question: string) =>
+  /^(?:how did you (?:first )?(?:hear|learn|find out) about .{2,80}|(?:referral|application) source)\s*[?.*:]*$/i
+    .test(question.trim());
 const columns = `id, candidate_id AS "candidateId", job_id AS "jobId", revision, section, question,
   value_kind AS "valueKind", disposition, answer_value AS value, source_kind AS "sourceKind",
   source_ref AS "sourceRef", expires_at AS "expiresAt", review_state AS "reviewState",
@@ -305,6 +311,12 @@ export async function getApprovedApplicationAnswers(
         compensationExpectationQuestion(row.question));
       if (compensationExpectationQuestion(label) && compensation &&
           /^(?:document:staff-entry:|candidate_attested:)\S/.test(evidence.sourceRef)) {
+        resolved.evidence[label] = { ...evidence, candidateWide: true };
+      }
+      // Asked about one application, but approved by staff for every job.
+      const everyJob = everyJobQuestion(label) && facts.find(row => row.candidateId === candidateId && row.id === evidence.factId &&
+        row.revision === evidence.revision && row.jobId === null && row.reviewState === "approved" && row.disposition === "known");
+      if (everyJob && /^(?:document:staff-entry:|candidate_attested:)\S/.test(evidence.sourceRef)) {
         resolved.evidence[label] = { ...evidence, candidateWide: true };
       }
       const key = travelQuestionKey(label);
