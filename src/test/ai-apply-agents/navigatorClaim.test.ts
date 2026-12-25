@@ -54,7 +54,7 @@ describe("claim-bound navigator contract", () => {
     expect(await claim()).toMatchObject({ requestId: job.id, navigatorMode: "suggest",
       navigatorBudget: { maxRounds: 2, maxMinutes: 1, minConfidence: 0.98 } });
   });
-  it("offers stuck-step recovery only to preparation workers on the native forms", async () => {
+  it("offers stuck-step recovery only to preparation workers on the native forms and Workday", async () => {
     const offered = async (mode: string, input = {}) => {
       mocks.queryOne.mockImplementation(async (statement: string) => isSettings(statement)
         ? { automation_id: "any", mode, auto_min_confidence: null, max_calls_per_hour: 60 } : { authorized: true, job });
@@ -68,7 +68,9 @@ describe("claim-bound navigator contract", () => {
     expect(await offered("suggest", { atsPreparationOnly: false })).toBeUndefined();
     mocks.paused.mockResolvedValue(true);
     expect(await getAiApplyStuckStepContract({ eligible: true, paused: true, portal: "ashby" })).toBeNull();
-    expect(await getAiApplyStuckStepContract({ eligible: true, paused: false, portal: "workday" })).toBeNull();
+    expect(await getAiApplyStuckStepContract({ eligible: true, paused: false, portal: "paycom" })).toBeNull();
+    mocks.queryOne.mockImplementation(async () => ({ automation_id: "any", mode: "suggest", auto_min_confidence: null, max_calls_per_hour: 60 }));
+    expect(await getAiApplyStuckStepContract({ eligible: true, paused: false, portal: "workday" })).toEqual({ mode: "suggest", maxRestarts: 0 });
   });
   it("attaches a disabled shadow budget only to a current supported ATS AI claim", async () => {
     expect(await claim()).toMatchObject({ requestId: job.id, navigatorMode: "shadow",

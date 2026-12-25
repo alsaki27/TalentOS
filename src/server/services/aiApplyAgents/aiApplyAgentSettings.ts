@@ -109,12 +109,13 @@ export interface AiApplyNavigatorClaimContract {
   navigatorBudget: { maxRounds: number; maxMinutes: number; minConfidence: number | null };
 }
 
-/** Stuck-step recovery on the three native forms. Null leaves ordinary preparation unchanged. */
+/** Stuck-step recovery on the three native forms and Workday's own pages. Null leaves ordinary preparation unchanged. */
 export async function getAiApplyStuckStepContract(input: { eligible: boolean; paused: boolean; portal?: string }) {
-  if (!input.eligible || input.paused || !["greenhouse", "lever", "ashby"].includes(input.portal ?? "")) return null;
+  if (!input.eligible || input.paused || !["greenhouse", "lever", "ashby", "workday"].includes(input.portal ?? "")) return null;
   try {
     const { mode } = await getAiApplyAgentSetting("ai_apply_freefall");
-    return mode === "shadow" || mode === "suggest" ? { mode, maxRestarts: 2 } as const : null;
+    return mode === "shadow" || mode === "suggest"
+      ? { mode, maxRestarts: input.portal === "workday" ? 0 as const : 2 as const } : null;
   } catch {
     return null;
   }
