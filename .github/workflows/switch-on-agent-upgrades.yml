@@ -1,0 +1,76 @@
+name: Switch on the agent upgrades
+# Totals only: this log is public, so no ticket, candidate, question, answer or link may be selected.
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: count only reads. Every other step changes one saved setting.
+        type: choice
+        default: count
+        options: [count, question normaliser, answer auditor, gap finder, matcher trial, closed posting check off]
+permissions:
+  contents: read
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+jobs:
+  switch:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Change one setting and count
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+          STEP: ${{ inputs.step }}
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          test -n "$DATABASE_URL"
+          # Each change applies only from the starting state it expects, so a choice made in the app is never overwritten.
+          suggest="UPDATE ai_apply_agent_settings SET mode='suggest', updated_by=NULL, updated_at=now() WHERE mode='shadow' AND automation_id="
+          case "$STEP" in
+            count) id=""; change="" ;;
+            "question normaliser") id=ai_apply_question_normaliser; change="$suggest'$id'" ;;
+            "answer auditor") id=ai_apply_answer_auditor; change="$suggest'$id'" ;;
+            "gap finder") id=ai_apply_gap_finder; change="$suggest'$id'" ;;
+            "matcher trial") id=ai_apply_answer_matcher
+              change="UPDATE ai_apply_agent_settings SET challenger_prompt_version='answer-matcher-v6', updated_by=NULL, updated_at=now()
+                WHERE automation_id='$id' AND challenger_prompt_version IS NULL AND COALESCE(live_prompt_version,'answer-matcher-v4')='answer-matcher-v4'" ;;
+            "closed posting check off") id=ai_apply_posting_liveness; change="UPDATE ai_automations SET is_active=false WHERE is_active AND id='$id'" ;;
+            *) echo "::error::Unknown step."; exit 1 ;;
+          esac
+          if [ -n "$change" ]; then
+            changed=$(psql "$DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 -v step="$STEP" -v id="$id" 2>/dev/null <<SQL
+          WITH changed AS ($change RETURNING 1), noted AS (
+            INSERT INTO ai_admin_audit_log (action,automation_id,metadata)
+            SELECT 'agent_setting_changed',:'id',jsonb_build_object('step',:'step','source','switch-on-agent-upgrades workflow') FROM changed)
+          SELECT count(*) FROM changed;
+          SQL
+            ) || { echo "::error::The setting could not be changed. Nothing was changed."; exit 1; }
+            [ "$changed" = 1 ] || { echo "::error::Nothing was changed: the setting is not in the expected starting state."; exit 1; }
+            echo "Changed: $STEP"
+          fi
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 2>/dev/null <<'SQL' || { echo "::error::The counts could not be read."; exit 1; }
+          BEGIN READ ONLY;
+          SET LOCAL statement_timeout='30s';
+          \echo Settings
+          SELECT automation_id,mode,live_prompt_version,challenger_prompt_version FROM ai_apply_agent_settings
+           WHERE automation_id IN ('ai_apply_question_normaliser','ai_apply_answer_auditor','ai_apply_gap_finder','ai_apply_answer_matcher') ORDER BY 1;
+          \echo Latest check of each candidate by the Answer Auditor
+          SELECT mode,count(*) AS candidates,sum(answers) AS answers,sum(flags) AS flags,count(*) FILTER (WHERE flags>0) AS candidates_with_flags
+            FROM (SELECT DISTINCT ON (candidate_id) mode,(summary->>'answers')::int AS answers,(summary->>'flags')::int AS flags
+                    FROM ai_apply_agent_runs WHERE automation_id='ai_apply_answer_auditor' AND outcome='ok'
+                   ORDER BY candidate_id,created_at DESC) latest GROUP BY 1;
+          \echo Findings
+          SELECT automation_id,COALESCE(CASE WHEN payload->>'code' ~ '^[a-z_]{1,40}$' THEN payload->>'code' END,kind) AS finding,status,count(*)
+            FROM ai_apply_agent_suggestions
+           WHERE automation_id IN ('ai_apply_question_normaliser','ai_apply_answer_auditor','ai_apply_gap_finder','ai_apply_posting_liveness')
+           GROUP BY 1,2,3 ORDER BY 1,2,3;
+          \echo Closed posting check
+          SELECT split_part(summary->>'url','/',3) AS board,summary->>'state' AS state,count(DISTINCT application_id) AS tickets
+            FROM ai_apply_agent_runs WHERE automation_id='ai_apply_posting_liveness' GROUP BY 1,2 ORDER BY 1,2;
+          \echo Matcher trial
+          SELECT prompt_version,outcome,count(*) FROM ai_apply_agent_runs
+           WHERE automation_id='ai_apply_answer_matcher' AND summary ? 'challengerOf' GROUP BY 1,2 ORDER BY 1,2;
+          ROLLBACK;
+          SQL

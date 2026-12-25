@@ -44,6 +44,8 @@ EASY_APPLY_RECHECK_ALLOWED_ORIGINS = "https://www.linkedin.com,https://www.indee
 # A Workday tenant with "postings":"all" accepts every posting on that exact host.
 AI_APPLY_TICKET_EVENTS_ENABLED = "true"
 AI_APPLY_AGENTS_ENABLED = "true"
+# Freefall repeats a recovery that keeps working, without a model call. Remove the line to go back to model-only advice.
+AI_APPLY_FREEFALL_LEARNED = "on"
 AE_LIVE_HANDOFF_ENABLED = "true"
 AI_APPLY_ATS_PREPARATION_ENABLED = "true"
 AI_APPLY_PUBLIC_HTTPS_PREPARATION = "true"
