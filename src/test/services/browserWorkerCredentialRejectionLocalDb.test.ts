@@ -100,12 +100,14 @@ describe.skipIf(!local)("C4 credential state SQL under an injected active lease 
       (candidate_id,application_id,portal_origin,login_email,encrypted_password,source,state,created_by_worker_id,worker_request_id,idempotency_key,confirmed_at)
       VALUES($1,$2,$3,'candidate@example.test','enc:newer-history','worker_signup','confirmed',$4,$5,$6,now()) RETURNING id`,
       [candidate,application,origin,worker,requestId,randomUUID()])).rows[0].id;
+    // Two different passwords: reading both to compare them must not hand either one out.
+    state.decrypt.mockImplementation(async (value: string) => `password of ${value}`);
     let rejected: unknown;
     try { await getBrowserWorkerCredential(request,requestId,origin); } catch(error) { rejected=error; }
     expect((await state.client!.query("SELECT id,encrypted_password,state FROM candidate_employer_credential_versions WHERE id=$1",[newer])).rows)
       .toEqual([{id:newer,encrypted_password:"enc:newer-history",state:"confirmed"}]);
     expect(rejected).toMatchObject({status:409});
-    expect(state.decrypt).not.toHaveBeenCalled();
+    expect((await state.client!.query("SELECT count(*)::int n FROM candidate_employer_credential_events WHERE candidate_id=$1 AND action='credential_retrieved'",[candidate])).rows[0].n).toBe(0);
     expect((await state.client!.query("SELECT count(*)::int n FROM candidate_employer_credential_versions WHERE candidate_id=$1 AND state='confirmed'",[candidate])).rows[0].n).toBe(1);
   });
   it("preserves a verified worker reset and completed recovery link when legacy vault retrieval conflicts", async () => {
@@ -119,13 +121,15 @@ describe.skipIf(!local)("C4 credential state SQL under an injected active lease 
       (candidate_id,application_id,request_id,worker_id,portal_origin,login_email,kind,state,lease_token_hash,credential_version_id,completed_at)
       VALUES($1,$2,$3,$4,$5,'candidate@example.test','password_reset','completed',repeat('a',64),$6,now()) RETURNING id`,
       [candidate,application,requestId,worker,origin,reset])).rows[0].id;
+    // Two different passwords: reading both to compare them must not hand either one out.
+    state.decrypt.mockImplementation(async (value: string) => `password of ${value}`);
     let rejected: unknown;
     try { await getBrowserWorkerCredential(request,requestId,origin); } catch(error) { rejected=error; }
     const retained=(await state.client!.query(`SELECT r.credential_version_id,v.state,v.encrypted_password
       FROM employer_account_recovery_requests r LEFT JOIN candidate_employer_credential_versions v ON v.id=r.credential_version_id WHERE r.id=$1`,[recovery])).rows[0];
     expect(retained).toEqual({credential_version_id:reset,state:"confirmed",encrypted_password:"enc:verified-reset"});
     expect(rejected).toMatchObject({status:409});
-    expect(state.decrypt).not.toHaveBeenCalled();
+    expect((await state.client!.query("SELECT count(*)::int n FROM candidate_employer_credential_events WHERE candidate_id=$1 AND action='credential_retrieved'",[candidate])).rows[0].n).toBe(0);
   });
   it("allows same-candidate/site reuse from an older ticket only with current worker retrieval evidence", async () => {
     const priorApp = randomUUID(); await state.client!.query("INSERT INTO applications VALUES($1)", [priorApp]);
