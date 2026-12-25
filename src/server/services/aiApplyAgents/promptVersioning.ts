@@ -2,7 +2,7 @@ import { execute, query, queryOne } from "@/server/db/neon";
 import { knownVersion, PROMPT_LINES } from "@/lib/ai/ai-apply-agents/promptVersions";
 
 export const SHADOW_RUNS_NEEDED = 100;
-const ROLLBACK_DECISIONS = 30, ROLLBACK_DROP = 0.10;
+const ROLLBACK_DECISIONS = 30, ROLLBACK_DROP = 0.10, KEEPS_ACCEPTED = 0.9;
 
 export interface PromptChoice { live: string | null; challenger: string | null; previous: string | null; liveSince: string | null }
 
@@ -37,7 +37,7 @@ export async function setChallenger(id: string, version: string | null, by: stri
 
 export interface PromotionGate {
   challenger: string | null; replayPassed: boolean; shadowRuns: number; decided: number;
-  liveAgreed: number; challengerAgreed: number; liveRejected: number; challengerRejected: number;
+  liveAgreed: number; challengerAgreed: number; keptAccepted: number; liveRejected: number; challengerRejected: number;
   /** Why the version cannot be promoted yet. Empty when it can. */
   missing: string[];
 }
@@ -50,6 +50,8 @@ export async function promotionGate(id: string): Promise<PromotionGate> {
   // Each shadow run is paired with the live run that saw the same input. The
   // challenger is taken to agree with a person when it gave the live answer
   // they accepted, or a different one from an answer they rejected or edited.
+  // A different answer is not known to be right, so it must also keep nearly all
+  // of the answers people accepted.
   const row = challenger ? await queryOne<Omit<PromotionGate, "challenger" | "replayPassed" | "missing">>(
     `WITH pairs AS (
        SELECT c.outcome AS challenger_outcome, l.outcome AS live_outcome, (c.summary->>'same')='true' AS same,
@@ -63,10 +65,11 @@ export async function promotionGate(id: string): Promise<PromotionGate> {
             count(*) FILTER (WHERE accepted IS NOT NULL)::int AS decided,
             count(*) FILTER (WHERE accepted)::int AS "liveAgreed",
             count(*) FILTER (WHERE (accepted AND same) OR (NOT accepted AND NOT same))::int AS "challengerAgreed",
+            count(*) FILTER (WHERE accepted AND same)::int AS "keptAccepted",
             count(*) FILTER (WHERE live_outcome='guard_rejected')::int AS "liveRejected",
             count(*) FILTER (WHERE challenger_outcome='guard_rejected')::int AS "challengerRejected"
        FROM pairs`, [id, challenger]) : null;
-  const counts = row ?? { shadowRuns: 0, decided: 0, liveAgreed: 0, challengerAgreed: 0, liveRejected: 0, challengerRejected: 0 };
+  const counts = row ?? { shadowRuns: 0, decided: 0, liveAgreed: 0, challengerAgreed: 0, keptAccepted: 0, liveRejected: 0, challengerRejected: 0 };
   const missing: string[] = [];
   if (!challenger) missing.push("No challenger is set.");
   else {
@@ -74,6 +77,7 @@ export async function promotionGate(id: string): Promise<PromotionGate> {
     if (counts.shadowRuns < SHADOW_RUNS_NEEDED) missing.push(`${counts.shadowRuns} of ${SHADOW_RUNS_NEEDED} shadow runs.`);
     if (!counts.decided) missing.push("No decision by a person to compare with yet.");
     else if (counts.challengerAgreed < counts.liveAgreed) missing.push("It agreed with people less often than the live version.");
+    else if (counts.keptAccepted < counts.liveAgreed * KEEPS_ACCEPTED) missing.push("It changed too many answers that people accepted.");
     if (counts.challengerRejected > counts.liveRejected) missing.push("The guards rejected it more often than the live version.");
   }
   return { challenger, replayPassed, ...counts, missing };
@@ -122,7 +126,7 @@ export async function autoRollBackPrompts(): Promise<{ checked: number; rolledBa
             OR (r.prompt_version=$3 AND r.created_at < $4::timestamptz AND r.created_at >= $4::timestamptz - interval '14 days'))
         GROUP BY 1`, [id, liveOf(id, choice), choice.previous, choice.liveSince]);
     const live = rows.find(r => r.version === liveOf(id, choice)), before = rows.find(r => r.version === choice.previous);
-    if (!live || !before || live.decided < ROLLBACK_DECISIONS) continue;
+    if (!live || !before || live.decided < ROLLBACK_DECISIONS || before.decided < ROLLBACK_DECISIONS) continue;
     if (before.accepted / before.decided - live.accepted / live.decided > ROLLBACK_DROP) {
       await rollBackPrompt(id, null);
       rolledBack.push(id);

@@ -7,8 +7,8 @@ vi.mock("@/server/db/neon", () => db);
 import { promotePrompt, promotionGate, setChallenger } from "@/server/services/aiApplyAgents/promptVersioning";
 
 const id = "ai_apply_answer_matcher";
-const choice = { live: null, challenger: "answer-matcher-v5", previous: null, liveSince: null };
-const counts = { shadowRuns: 120, decided: 40, liveAgreed: 30, challengerAgreed: 31, liveRejected: 2, challengerRejected: 2 };
+const choice = { live: null, challenger: "answer-matcher-v6", previous: null, liveSince: null };
+const counts = { shadowRuns: 120, decided: 40, liveAgreed: 30, challengerAgreed: 31, keptAccepted: 28, liveRejected: 2, challengerRejected: 2 };
 const rows = (c: object | null, n: object = counts) => db.queryOne.mockImplementation(async (sql: string) => sql.includes("WITH pairs") ? n : c);
 
 describe("prompt versions", () => {
@@ -24,7 +24,7 @@ describe("prompt versions", () => {
     PROMPT_LINES[id].others[0].replayPassed = true;
     try {
       expect((await promotionGate(id)).missing).toEqual([]);
-      for (const short of [{ shadowRuns: 99 }, { decided: 0, liveAgreed: 0, challengerAgreed: 0 }, { challengerAgreed: 29 }, { challengerRejected: 3 }]) {
+      for (const short of [{ shadowRuns: 99 }, { decided: 0, liveAgreed: 0, challengerAgreed: 0 }, { challengerAgreed: 29 }, { keptAccepted: 26 }, { challengerRejected: 3 }]) {
         rows(choice, { ...counts, ...short });
         await expect(promotePrompt(id, "owner")).rejects.toThrow();
       }
@@ -32,7 +32,7 @@ describe("prompt versions", () => {
       rows(choice);
       db.execute.mockResolvedValue({ rowCount: 1 });
       await promotePrompt(id, "owner");
-      expect(db.execute.mock.calls[0][1]).toEqual([id, "answer-matcher-v5", "answer-matcher-v4", "owner"]);
+      expect(db.execute.mock.calls[0][1]).toEqual([id, "answer-matcher-v6", "answer-matcher-v4", "owner"]);
     } finally { PROMPT_LINES[id].others[0].replayPassed = false; }
   });
   it("will not put the live version or an unknown one on trial", async () => {

@@ -201,9 +201,19 @@ describe("a challenger prompt", () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     const result = await runAiApplyAgent(trial);
     expect(result.output).toEqual({ answer: "Monday", confidence: 0.9 });
+    await vi.waitFor(() => expect(mocks.recordRun).toHaveBeenCalledTimes(2));
     expect(mocks.recordSuggestion).toHaveBeenCalledTimes(1);
     expect(mocks.recordRun.mock.calls[1][0]).toMatchObject({ mode: "shadow", promptVersion: "test-v2",
       summary: { challengerOf: "live-run", same: false } });
+    vi.restoreAllMocks();
+  });
+
+  it("is never waited for", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const live = mocks.call.getMockImplementation()!;
+    mocks.call.mockImplementation((id, context, send) => context.promptVersion === "test-v2" ? new Promise(() => {}) : live(id, context, send));
+    expect((await runAiApplyAgent(trial)).outcome).toBe("ok");
+    expect(mocks.call).toHaveBeenCalledTimes(2);
     vi.restoreAllMocks();
   });
 

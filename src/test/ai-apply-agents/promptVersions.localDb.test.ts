@@ -16,7 +16,7 @@ vi.mock("@/server/db/neon", () => ({
 }));
 import { autoRollBackPrompts, promotionGate } from "@/server/services/aiApplyAgents/promptVersioning";
 
-const id = "ai_apply_answer_matcher", v4 = "answer-matcher-v4", v5 = "answer-matcher-v5";
+const id = "ai_apply_answer_matcher", v4 = "answer-matcher-v4", v6 = "answer-matcher-v6";
 
 /** `accepted` of `total` suggestions from runs of one version, `daysAgo` old. */
 async function decisions(version: string, total: number, accepted: number, daysAgo: number) {
@@ -39,7 +39,7 @@ describe.skipIf(!local)("prompt versions (loopback PostgreSQL)", () => {
       CREATE TABLE ai_apply_agent_suggestions (run_id uuid, status text)`);
     await pool!.query(await fs.readFile(path.join(process.cwd(), "sql/neon_fixes/222_ai_apply_prompt_versions.sql"), "utf8"));
     await pool!.query(`INSERT INTO ai_apply_agent_settings (automation_id,live_prompt_version,previous_prompt_version,live_prompt_since)
-      VALUES ($1,$2,$3,now() - interval '4 days')`, [id, v5, v4]);
+      VALUES ($1,$2,$3,now() - interval '4 days')`, [id, v6, v4]);
   });
   afterAll(async () => { await pool?.query(`DROP SCHEMA ${schema} CASCADE`); await pool?.end(); });
 
@@ -51,15 +51,17 @@ describe.skipIf(!local)("prompt versions (loopback PostgreSQL)", () => {
       await pool!.query(`INSERT INTO ai_apply_agent_runs (automation_id,prompt_version,outcome,summary) VALUES ($1,$2,'ok',$3)`,
         [id, v4, JSON.stringify({ challengerOf: live, same })]);
     }
-    expect(await promotionGate(id)).toMatchObject({ shadowRuns: 4, decided: 3, liveAgreed: 2, challengerAgreed: 2 });
+    expect(await promotionGate(id)).toMatchObject({ shadowRuns: 4, decided: 3, liveAgreed: 2, challengerAgreed: 2, keptAccepted: 1 });
   });
 
   it("restores the previous version only after enough decisions and a drop of over ten points", async () => {
     const live = async () => (await pool!.query("SELECT live_prompt_version AS v FROM ai_apply_agent_settings")).rows[0].v;
-    await decisions(v4, 40, 32, 8); // 80% before the change
-    await decisions(v5, 29, 10, 1); // too few to judge
+    await decisions(v4, 20, 16, 8);
+    await decisions(v6, 29, 10, 1); // too few to judge
     expect((await autoRollBackPrompts()).rolledBack).toEqual([]);
-    await decisions(v5, 11, 11, 1); // 40 decisions, 52%
+    await decisions(v6, 11, 11, 1); // 40 decisions, 52%
+    expect((await autoRollBackPrompts()).rolledBack).toEqual([]); // too few before the change
+    await decisions(v4, 20, 16, 8); // 40 decisions, 80%
     expect((await autoRollBackPrompts()).rolledBack).toEqual([id]);
     expect(await live()).toBe(v4);
     expect((await autoRollBackPrompts()).rolledBack).toEqual([]);
