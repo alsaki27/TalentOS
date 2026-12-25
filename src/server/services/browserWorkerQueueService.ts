@@ -1566,7 +1566,7 @@ export async function getBoundPreparationAnswers(
        AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
        AND ${latest}`;
   const [source, approved] = await Promise.all([
-    queryOne<PreparationEvidence & { selfIdentification?: unknown; relocation?: unknown; jobLocation?: unknown }>(
+    queryOne<PreparationEvidence & { selfIdentification?: unknown; relocation?: unknown; jobLocation?: unknown; jobCompany?: unknown; baseRoles?: unknown }>(
       `SELECT q.resume_version_id AS "resumeVersionId", q.content_sha256 AS "pdfHash",
         ${sameJobRevisionsSql} AS "sameJobRevisions",
         jsonb_build_object(
@@ -1581,7 +1581,10 @@ export async function getBoundPreparationAnswers(
           'veteran', to_jsonb(c)->'eeo_veteran', 'disability', to_jsonb(c)->'eeo_disability') AS "selfIdentification",
         jsonb_build_object('open', to_jsonb(c)->'open_to_relocation', 'preferred', to_jsonb(c)->'preferred_locations',
           'location', to_jsonb(c)->'location_preference') AS relocation,
-        (SELECT posting.location FROM jobs posting WHERE posting.id=q.job_id) AS "jobLocation"` : ""}
+        (SELECT posting.location FROM jobs posting WHERE posting.id=q.job_id) AS "jobLocation",
+        (SELECT posting.company FROM jobs posting WHERE posting.id=q.job_id) AS "jobCompany",
+        (SELECT jsonb_agg(to_jsonb(base)->'content'->'experience') FROM base_resumes base
+          WHERE base.candidate_id=q.candidate_id) AS "baseRoles"` : ""}
        FROM browser_worker_queue_jobs q ${BOUND_JOINS}
        WHERE q.id=$1::uuid AND q.application_id=$2::uuid AND q.candidate_id=$3::uuid AND q.job_id=$4::uuid
          AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation'
@@ -1599,12 +1602,29 @@ export async function getBoundPreparationAnswers(
   // or carry over to a later answer check or prepared review.
   const scope = status === "leased" && resumeLinkedInCandidate === candidateId && UUID.test(candidateId)
     ? candidateId : undefined;
-  const { selfIdentification: saved, relocation, jobLocation, ...document } = source;
+  const { selfIdentification: saved, relocation, jobLocation, jobCompany, baseRoles, ...document } = source;
+  const workHistory = savedWorkHistory(jobCompany, document.resume, baseRoles);
   const packet = withPreparationEvidence(approved, { ...document, resumeLinkedInCandidate: scope }, { applicationId, candidateId, jobId },
     status === "needs_human" ? "draft" : "preparation");
   return status === "leased" && selfIdentification
     ? { ...packet, selfIdentification: savedSelfIdentification(saved), relocation: savedRelocation(relocation),
-      ...(typeof jobLocation === "string" && jobLocation.trim() && jobLocation.length <= 300 && { jobLocation: jobLocation.trim() }) } : packet;
+      ...(typeof jobLocation === "string" && jobLocation.trim() && jobLocation.length <= 300 && { jobLocation: jobLocation.trim() }), ...(workHistory && { workHistory }) } : packet;
+}
+
+// The employer of this posting beside every employer on the candidate's résumés,
+// for "Have you worked here before?" (Skarion, 25 December 2026: No when the
+// employer is not on the résumé, a person decides when it is). The tailored résumé
+// can leave a role out, so the base résumés count too. A role without a company
+// name, or no roles at all, says nothing, and the question stays with a person.
+export function savedWorkHistory(company: unknown, resume: unknown, baseRoles: unknown): { company: string; employers: string[] } | undefined {
+  const record = (value: unknown) => value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const tailored = record(resume).experience;
+  if (typeof company !== "string" || !company.trim() || company.length > 200 || !Array.isArray(tailored) || !tailored.length) return;
+  const roles = [...tailored, ...(Array.isArray(baseRoles) ? baseRoles.flat() : [])].filter(role => role != null);
+  const names = roles.map(role => record(role).company);
+  if (names.some(name => typeof name !== "string" || !name.trim() || name.length > 200)) return;
+  const employers = [...new Set(names.map(name => (name as string).trim()))];
+  return employers.length <= 60 ? { company: company.trim(), employers } : undefined;
 }
 
 // What the profile says about relocating, for office questions that take several

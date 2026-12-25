@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearAutomationControlCache } from "@/server/services/automationControls";
-import { getBoundPreparationAnswers, getBrowserQueueFacts, savedRelocation, savedSelfIdentification } from "@/server/services/browserWorkerQueueService";
+import { getBoundPreparationAnswers, getBrowserQueueFacts, savedRelocation, savedSelfIdentification, savedWorkHistory } from "@/server/services/browserWorkerQueueService";
 
 const db = vi.hoisted(() => ({ query: vi.fn(), queryOne: vi.fn() }));
 const approved = vi.hoisted(() => vi.fn());
@@ -111,6 +111,11 @@ describe("ATS worker facts on a fresh server instance", () => {
     db.queryOne.mockImplementation(async (sql: string) => sql.includes('AS "resumeVersionId"') ? { ...source, jobLocation: " Austin, TX " } : job);
     await expect(ask()).resolves.toMatchObject({ jobLocation: "Austin, TX" });
     await expect(readFacts()).resolves.not.toHaveProperty("jobLocation");
+    const roles = { ...source, jobCompany: " Example Robotics ", resume: { experience: [{ company: "Sample Labs" }] },
+      baseRoles: [[{ company: "Sample Labs" }, { company: "Fixture Inc" }], null] };
+    db.queryOne.mockImplementation(async (sql: string) => sql.includes('AS "resumeVersionId"') ? roles : job);
+    await expect(ask()).resolves.toMatchObject({ workHistory: { company: "Example Robotics", employers: ["Sample Labs", "Fixture Inc"] } });
+    await expect(readFacts()).resolves.not.toHaveProperty("workHistory");
     expect(savedSelfIdentification({ gender: " Option A ", race: "Asian (Not Hispanic or Latino)", veteran: null, disability: "" }))
       .toEqual({ gender: "Option A", race: "Asian (Not Hispanic or Latino)", hispanicLatino: "No" });
     expect(savedSelfIdentification({ race: "Asian" })).toEqual({ race: "Asian" });
@@ -118,6 +123,14 @@ describe("ATS worker facts on a fresh server instance", () => {
       await expect(getBoundPreparationAnswers(requestId, applicationId, candidateId, job.job_id, status, null, true))
         .resolves.toEqual(facts);
     }
+  });
+
+  it("sends no work history when a role has no employer name, or there is nothing to compare", () => {
+    const resume = { experience: [{ company: "Sample Labs" }] };
+    expect(savedWorkHistory("Example Robotics", resume, null)).toEqual({ company: "Example Robotics", employers: ["Sample Labs"] });
+    for (const [company, own, base] of [["", resume, null], [null, resume, null], ["Example Robotics", { experience: [] }, null],
+      ["Example Robotics", {}, null], ["Example Robotics", { experience: [{ title: "Engineer" }] }, null],
+      ["Example Robotics", resume, [[{ company: " " }]]]] as const) expect(savedWorkHistory(company, own, base)).toBeUndefined();
   });
 
   it("sends the saved relocation preference with the leased form, and never a shortened one", () => {
