@@ -3,6 +3,7 @@ import { APPLICATION_WORKER_ROLES, MASTER_DATA_MANAGER_ROLES, requireCurrentUser
 import { recordAuditEvent } from "@/server/repositories/aiAdminAuditRepository";
 import { applyAiApplyDestinationSuggestionForViewer, decideAiApplySuggestionForViewer, listAiApplySuggestionDesk } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
 import { retireFlaggedAnswer } from "@/server/services/aiApplyAgents/answerAuditRetire";
+import { releasePostingHold } from "@/server/services/aiApplyAgents/postingLiveness";
 import { acceptQuestionAlias } from "@/server/services/aiApplyAgents/questionAliases";
 import { routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { approveCandidateReplySuggestion, sendCandidateQuestionSuggestion } from "@/server/services/aiApplyAgents/candidateQuestionLoop";
@@ -100,6 +101,9 @@ export async function PATCH(request: NextRequest) {
       payload: body.decision === "edited" ? body.payload as Record<string, unknown> : undefined,
     });
     if (!changed) return NextResponse.json({ error: "Suggestion is no longer available to you." }, { status: 404 });
+    // The decision is saved. A failed release only delays the ticket's pickup.
+    if (body.decision === "rejected") await releasePostingHold(body.suggestionId)
+      .catch(() => console.error("[ae-assist] Could not restart pickup after a rejected finding."));
     await recordAuditEvent({ actorUserId: context!.profile.user_id, actorEmail: context!.profile.email,
       action: "ai_apply_suggestion_decided", metadata: { suggestionId: body.suggestionId, decision: body.decision } });
     return NextResponse.json({ status: "saved" }, { headers: { "Cache-Control": "no-store" } });

@@ -2,6 +2,7 @@ import { execute, query, queryOne } from "@/server/db/neon";
 import { classifyDestination, isDestinationResolverAggregatorSource, type DestinationAtsFamily } from "@/lib/ai/ai-apply-agents/destinationResolver";
 import { isExcludedLinkedInOrIndeedHost } from "@/lib/ai/ai-apply-agents/excludedPortals";
 import { pinnedJobUrlSql } from "../browserWorkerEmployerPolicy";
+import { currentPostingSuggestionSql } from "./postingLiveness";
 import { approvedHistorySql, currentApprovedFactSql, currentFactSql } from "./answerMemory";
 
 export interface AiApplyDeskSuggestion {
@@ -102,8 +103,16 @@ export async function listAiApplySuggestionDesk(viewerId: string, canManage: boo
        JOIN jobs j ON j.id=app.job_id
       WHERE s.status IN ('proposed','sending','accepting') AND ($2::boolean OR app.assigned_to_user_id=$1::uuid)
         AND ${currentAnswerDraft}
+        AND ${currentPostingSuggestionSql("s","j")}
         -- A confirmed wording applies to every candidate, so only managers decide it.
         AND ($2::boolean OR s.kind <> 'question_alias')
+        -- Editing or retiring either answer settles the finding.
+        AND (s.kind <> 'answer_audit_flag' OR NOT EXISTS (
+          SELECT 1 FROM (VALUES (s.payload->>'answerId',s.payload->>'revision'),(s.payload->>'againstId',s.payload->>'againstRevision')) cited(id,revision)
+           WHERE cited.id IS NOT NULL AND NOT EXISTS (
+             SELECT 1 FROM candidate_application_facts f WHERE f.id::text=cited.id AND f.revision::text=cited.revision
+               AND f.candidate_id=s.candidate_id AND f.review_state='approved'
+               AND NOT EXISTS (SELECT 1 FROM candidate_application_facts newer WHERE newer.id=f.id AND newer.revision>f.revision))))
         AND (s.kind <> 'recovery_plan' OR (
           app.applied_at IS NULL AND app.ae_applied_at IS NULL AND j.is_active IS TRUE
           AND COALESCE(app.application_stage,app.ae_stage)='ready_for_application'

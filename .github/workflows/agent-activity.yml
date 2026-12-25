@@ -1,0 +1,46 @@
+name: Count AI Apply agent activity
+# Totals only: this log is public, so no ticket, candidate, question or answer may be selected.
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: How many hours back to count
+        default: "24"
+permissions:
+  contents: read
+jobs:
+  count:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Count runs, suggestions and waiting work
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+          HOURS: ${{ inputs.hours }}
+        run: |
+          set -euo pipefail
+          [[ "$HOURS" =~ ^[1-9][0-9]{0,2}$ ]] || { echo "::error::Hours must be a number from 1 to 999."; exit 1; }
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          test -n "$DATABASE_URL"
+          if ! psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -v hours="$HOURS" 2>/dev/null <<'SQL'
+          BEGIN READ ONLY;
+          SET LOCAL statement_timeout='30s';
+          \echo Runs
+          SELECT automation_id,mode,prompt_version,COALESCE(model,'none') AS model,outcome,count(*) AS runs,
+                 round(avg(latency_ms)) AS avg_ms,max(created_at)::timestamp(0) AS last_utc
+            FROM ai_apply_agent_runs WHERE created_at>now()-make_interval(hours=>:hours)
+           GROUP BY 1,2,3,4,5 ORDER BY 1,6 DESC;
+          \echo Suggestions
+          SELECT automation_id,kind,status,count(*) FROM ai_apply_agent_suggestions
+           WHERE created_at>now()-make_interval(hours=>:hours) GROUP BY 1,2,3 ORDER BY 1,2,3;
+          \echo Work items
+          SELECT automation_id,status,COALESCE(last_error_code,'') AS last_error,count(*),
+                 min(created_at)::timestamp(0) AS oldest_utc FROM ai_apply_outbox
+           WHERE status IN ('pending','running') OR updated_at>now()-make_interval(hours=>:hours)
+           GROUP BY 1,2,3 ORDER BY 1,2,3;
+          ROLLBACK;
+          SQL
+          then
+            echo "::error::The counts could not be read."
+            exit 1
+          fi

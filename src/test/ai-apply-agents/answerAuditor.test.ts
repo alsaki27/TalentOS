@@ -42,12 +42,40 @@ describe("answer auditor", () => {
 
   it("sends no password and records each finding once against an open ticket", async () => {
     database([]);
-    run.mockResolvedValue({ mode: "suggest", outcome: "ok", runId: "run", output: { flags: [flag()] } });
+    run.mockResolvedValue({ mode: "suggest", outcome: "ok", runId: "run", output: { flags: [flag({ answerId: "a1", againstId: "a2" })] } });
     await auditCandidateAnswers(candidate);
     expect(JSON.stringify(run.mock.calls[0][0].input)).not.toContain("hunter2");
     expect(record).toHaveBeenCalledTimes(1);
     expect(record.mock.calls[0][0]).toMatchObject({ applicationId: "ticket", kind: "answer_audit_flag",
       payload: { answerId: "a", againstId: "b", revision: 1, againstRevision: 1 } });
+  });
+
+  it("sends No as an answer, keeps dates, and leaves out bare contact details and answers kept for one job", async () => {
+    db.queryOne.mockResolvedValue({});
+    db.query.mockImplementation(async (text: string) => text.includes("candidate_application_facts") ? [
+      { ...fact("n", "Are you open to relocation?", ""), value: false, valueKind: "boolean" }, fact("d", "Earliest start date", "2027-01-15"),
+      fact("e", "Email", "x@example.com"), { ...fact("j", "Why this company?", "Your bridges"), jobId: "job" }] : []);
+    run.mockResolvedValue({ mode: "shadow", outcome: "ok", runId: "run", output: { flags: [] } });
+    await auditCandidateAnswers(candidate);
+    expect(run.mock.calls[0][0].input.answers).toEqual([
+      { id: "a1", question: "Are you open to relocation?", value: "No", kind: "yes_no" },
+      { id: "a2", question: "Earliest start date", value: "2027-01-15", kind: "text" }]);
+    expect(auditResumeFacts([{ experience: [{ title: "Engineer", startDate: "2020-2024" }] }])[0].text).toContain("2020-2024");
+  });
+
+  it.each([
+    ["Do you currently require sponsorship?", "No", "Will you require sponsorship in the future?", "Yes", false],
+    ["Are you authorized to work in the US?", "Yes", "Will you require sponsorship?", "Yes", false],
+    ["Do you currently require sponsorship?", "No", "Will you now or in the future require sponsorship?", "Yes", false],
+    ["Do you currently require sponsorship?", "Yes", "Will you now or in the future require sponsorship?", "No", true],
+    ["Will you require sponsorship in the future?", "Yes", "Will you now or in the future require sponsorship?", "No", true],
+    ["Are you authorized to work in Canada?", "No", "Are you authorized to work in the US?", "Yes", false],
+    ["Are you a protected veteran?", "No", "Do you have a disability?", "Yes", false],
+    ["Will you now or in the future require sponsorship?", "No", "Do you now, or will you in future, need visa sponsorship?", "Yes", true],
+  ])("own statements: %s %s / %s %s", (one, oneValue, two, twoValue, kept) => {
+    const input = { resumeFacts: [], answers: [{ id: "a", question: one, value: oneValue, kind: "yes_no" }, { id: "b", question: two, value: twoValue, kind: "yes_no" }] };
+    expect(guardAnswerAuditor({ flags: [flag()] }, input)).toEqual({ flags: kept ? [flag()] : [] });
+    expect(guardAnswerAuditor({ flags: [flag({ answerId: "b", againstId: "a" })] }, input)).toEqual({ flags: kept ? [flag({ answerId: "b", againstId: "a" })] : [] });
   });
 
   it("writes nothing in shadow mode", async () => {

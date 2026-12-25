@@ -1,6 +1,7 @@
 import { publicPostingOrigin } from "@/lib/publicPosting";
 import { browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import styles from "./page.module.css";
+import { ScorecardPanel } from "./ScorecardPanel";
 import { GapBriefsPanel } from "./GapBriefsPanel";
 import { useState } from "react";
 import type { AutomationAgentState, AutomationOverview } from "@/lib/automationTypes";
@@ -104,6 +105,7 @@ export function AgentsTab({ agents, preparation, canEdit, edits, savingId, onEdi
         </tr>;
       })}</tbody>
     </table></div>
+    {canEdit && <ScorecardPanel />}
     {canEdit && <GapBriefsPanel />}
   </section>;
 }

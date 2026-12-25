@@ -3,11 +3,13 @@
 // only pick one of them. It never sees a question, an answer or an address, and
 // no choice here can fill a field, pass a challenge or submit an application.
 export const STUCK_PORTALS = ["greenhouse", "lever", "ashby"] as const;
-export const STUCK_REMEDIES = ["wait", "restart", "stop"] as const;
+// What a worker of the first contract may offer. Later workers send `X-TalentOS-Stuck-Steps: 2`.
+export const STUCK_REMEDIES_V1 = ["wait", "restart", "stop"] as const;
+export const STUCK_REMEDIES = ["wait", "refill", "other_input", "reattach", "reload", "restart", "stop"] as const;
 export const STUCK_REASONS = ["step_controls_changed", "filled_value_not_verified", "unsupported_question_control",
   "final_review_not_verified", "resume_not_verified", "application_popup_blocked", "ats_form_unverified",
-  "ats_submit_unverified", "step_validation_blocked", "ats_preparation_failed"] as const;
-const PHASES = ["before_fill", "filling", "attaching", "final_check"] as const;
+  "ats_submit_unverified", "step_validation_blocked", "ats_preparation_failed", "posting_unavailable"] as const;
+const PHASES = ["opening", "before_fill", "filling", "attaching", "final_check"] as const;
 export const STUCK_OUTCOMES = ["cleared", "same_stop", "other_stop", "unavailable", "not_run"] as const;
 
 export type StuckRemedy = (typeof STUCK_REMEDIES)[number];
@@ -22,7 +24,7 @@ export interface StuckStop {
   rendered: boolean;
 }
 export interface StuckReport { stop: StuckStop; remedy: StuckRemedy; source: "rule" | "agent"; outcome: (typeof STUCK_OUTCOMES)[number]; next?: string }
-export interface StuckHistory { remedy: "wait" | "restart"; cleared: number; failed: number }
+export interface StuckHistory { remedy: Exclude<StuckRemedy, "stop">; cleared: number; failed: number }
 export interface StuckInput { portal: string; stop: StuckStop; choices: StuckRemedy[]; history: StuckHistory[] }
 export interface StuckOutput { remedy: StuckRemedy; confidence: number }
 
@@ -105,10 +107,35 @@ export const STUCK_STEP_SYSTEM = [
   "Choose only from choices. Give your confidence from 0 to 1. Return JSON only.",
 ].join(" ");
 
-export const stuckStepSchema = {
-  type: "object", additionalProperties: false, required: ["remedy", "confidence"],
-  properties: { remedy: { type: "string", enum: [...STUCK_REMEDIES] }, confidence: { type: "number", minimum: 0, maximum: 1 } },
+export const STUCK_STEP_SYSTEM_V2 = `A browser worker stopped while preparing a job application. Choose the recovery most likely to get it past a temporary page problem. You see fixed codes only, never the form's text.
+
+wait: let the page finish, then continue on the same form.
+refill: clear the one field that did not keep its approved value and enter the same value again.
+other_input: operate the same control another way, by keyboard instead of pointer.
+reattach: attach the approved resume again. Offered only when no file is attached.
+reload: load the approved posting once more, before any field has been touched.
+restart: open the posting again and fill a fresh copy.
+stop: leave it to staff.
+
+Prefer the smallest recovery that fits the stop. wait when busy is true or a popup is open. refill for a value that was not verified. other_input for a menu that showed its options (rendered is true) and still did not take the choice. restart only when a smaller recovery is not offered or has failed before at this kind of stop.
+
+Choose stop when the control itself looks unsupported and other_input is not offered, because trying again meets the same control. Choose stop when history shows every offered recovery keeps failing here.
+
+control is the kind of control, position its place on the form, count the number of controls, phase how far the worker had got.
+history counts how often each recovery cleared this kind of stop on this portal in the last 30 days. board_history is the same for this employer's board alone. When board_history has three or more results for a recovery, trust it over history.
+
+Choose only from choices. Give your confidence from 0 to 1. Return JSON only: {"remedy": "...", "confidence": 0.0}`;
+
+/** Which prompt a second-contract worker gets, and every version the replay can compare. */
+export const STUCK_STEP_PROMPTS = {
+  live: "freefall-stuck-step-v1",
+  versions: { "freefall-stuck-step-v1": STUCK_STEP_SYSTEM, "freefall-stuck-step-v2": STUCK_STEP_SYSTEM_V2 } as Record<string, string>,
 };
+
+export const stuckStepSchema = (remedies: readonly StuckRemedy[]) => ({
+  type: "object", additionalProperties: false, required: ["remedy", "confidence"],
+  properties: { remedy: { type: "string", enum: [...remedies] }, confidence: { type: "number", minimum: 0, maximum: 1 } },
+});
 
 export function parseStuckOutput(raw: string): StuckOutput | { error: string } {
   try {

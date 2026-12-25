@@ -26,7 +26,7 @@ describe.skipIf(!enabled)("gap finder grouping", () => {
       CREATE TABLE jobs (id int PRIMARY KEY, apply_url text, source_url text);
       CREATE TABLE applications (id uuid PRIMARY KEY, job_id int);
       CREATE TABLE ai_apply_agent_runs (automation_id text, application_id uuid, candidate_id uuid, prompt_version text,
-        provider text, summary jsonb, created_at timestamptz DEFAULT now());
+        provider text, summary jsonb, mode text, outcome text, created_at timestamptz DEFAULT now());
       CREATE TABLE ai_apply_agent_suggestions (automation_id text, status text, payload jsonb, created_at timestamptz DEFAULT now());`);
     const stop = async (n: number, board: string, control: string, worker = "1.4.0") => {
       const id = `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -53,6 +53,20 @@ describe.skipIf(!enabled)("gap finder grouping", () => {
     expect(written).toMatchObject({ kind: "adapter_gap", payload: { tickets: 3 } });
     expect(written.applicationId).toBeUndefined();
     expect(written.candidateId).toBeUndefined();
+  });
+
+  it("counts every recovery that did not clear the stop, and leaves unrun advice out", async () => {
+    run.mockClear();
+    for (const result of ["cleared", "same_stop", "other_stop", "unavailable", "not_run"]) {
+      await pool.current.query(`INSERT INTO ai_apply_agent_runs (automation_id,provider,summary)
+        VALUES ('ai_apply_freefall','deterministic',$1)`, [{ portal: "greenhouse", reason: "unsupported_question_control",
+        phase: "filling", control: "combobox", remedy: "restart", result, busy: true }]);
+    }
+    run.mockResolvedValue({ mode: "suggest", outcome: "guard_rejected", runId: "run", output: null });
+    record.mockClear();
+    await runGapFinder();
+    expect(run.mock.calls[0][0].input).toMatchObject({ recoveries: [{ remedy: "restart", cleared: 1, failed: 3 }], busyShare: 1 });
+    expect(record).not.toHaveBeenCalled();
   });
 
   it("does not send a group whose brief is still open", async () => {

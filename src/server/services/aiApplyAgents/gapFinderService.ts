@@ -36,7 +36,7 @@ export function gapBrief(input: GapInput, kind: string): string {
 }
 
 /** Stops of the last seven days with three or more tickets and no brief already open. */
-async function openGroups(limit: number): Promise<Array<{ group: Group; input: GapInput }>> {
+async function openGroups(limit: number, mode: string): Promise<Array<{ group: Group; input: GapInput }>> {
   // Every worker version seen this week. The highest is taken as the installed one.
   const installed = newest((await query<{ worker: string }>(
     `SELECT DISTINCT summary->>'worker' AS worker FROM ai_apply_agent_runs
@@ -63,20 +63,23 @@ async function openGroups(limit: number): Promise<Array<{ group: Group; input: G
         AND NOT EXISTS (
               SELECT 1 FROM ai_apply_agent_runs done
                WHERE done.automation_id=$1 AND done.summary->>'groupKey'=concat_ws('|',s.portal,s.reason,s.phase,s.control,s.line::text)
-                 AND done.created_at >= now()-interval '20 hours')
+                 AND done.created_at >= now()-interval '20 hours'
+                 -- A Shadow run writes no brief, so it does not count once staff switch to Suggest.
+                 AND done.mode=$3)
       GROUP BY portal,reason,phase,control,line
      HAVING count(DISTINCT application_id) >= 3
       ORDER BY count(DISTINCT application_id) DESC,count(DISTINCT candidate_id) DESC
-      LIMIT $2`, [GAP_FINDER_ID, limit]);
+      LIMIT $2`, [GAP_FINDER_ID, limit, mode]);
   const out = [];
   for (const group of groups) {
     const reports = await query<{ remedy: string; cleared: number; failed: number; busy: number; total: number }>(
       `SELECT summary->>'remedy' AS remedy,
               count(*) FILTER (WHERE summary->>'result'='cleared')::int AS cleared,
-              count(*) FILTER (WHERE summary->>'result' IN ('same_stop','other_stop'))::int AS failed,
+              count(*) FILTER (WHERE summary->>'result' IN ('same_stop','other_stop','unavailable'))::int AS failed,
               count(*) FILTER (WHERE summary->>'busy'='true')::int AS busy, count(*)::int AS total
          FROM ai_apply_agent_runs
         WHERE automation_id='ai_apply_freefall' AND provider='deterministic' AND summary ? 'remedy'
+          AND summary->>'result' <> 'not_run'
           AND created_at >= now()-interval '7 days' AND summary->>'portal'=$1 AND summary->>'reason'=$2
           AND summary->>'phase'=$3 AND summary->>'control'=$4
         GROUP BY 1 ORDER BY 1`, [group.portal, group.reason, group.phase, group.control]);
@@ -95,7 +98,7 @@ async function openGroups(limit: number): Promise<Array<{ group: Group; input: G
 export async function runGapFinder() {
   const { mode, max_calls_per_hour: cap } = await getAiApplyAgentSetting(GAP_FINDER_ID);
   if (mode !== "shadow" && mode !== "suggest") return { checked: 0 };
-  const groups = await openGroups(Math.min(MAX_GROUPS, cap));
+  const groups = await openGroups(Math.min(MAX_GROUPS, cap), mode);
   for (const { group, input } of groups) {
     const groupKey = gapKey(group);
     const run = await runAiApplyAgent<GapInput, GapOutput>({
