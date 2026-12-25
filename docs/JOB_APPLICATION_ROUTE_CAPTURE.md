@@ -28,6 +28,12 @@ dispatch and prevents pinned requests from accessing protected data. Existing
 route migrations must already be installed before enabling either mode. This
 release adds no database migration or account-creation permission.
 
+Central route cases are recorded only while
+`JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED=true`. While it is off, an
+unresolved route, unsupported destination or missing route-capable PC is an
+ordinary staff handoff with a staff notice: no observation or case is written,
+and neither staff routing nor a PC's work check fails.
+
 Native LinkedIn Easy Apply preparation remains independent of external
 dispatch. A signed-in registered profile and an enabled preparation policy are
 required. The worker retains a local proof of its exact prepared draft and

@@ -5196,6 +5196,75 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
   });
 
+  // Verified-external routes with route observations off, as configured. There is
+  // no central case queue, so a held ticket must stay a normal staff handoff.
+  async function withObservationsOff(run:(fixture:Parameters<Parameters<typeof withGuardedRoutes>[0]>[0])=>Promise<void>) {
+    const names=["AI_APPLY_PORTAL_ACCESS_V1","AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","JOB_APPLICATION_ROUTES_ENABLED",
+      "JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED"];
+    const saved=names.map(name=>[name,process.env[name]] as const);
+    try {
+      await withGuardedRoutes(async fixture=>{
+        vi.stubEnv("AI_APPLY_PORTAL_ACCESS_V1",undefined);
+        vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED",undefined);
+        vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","verified-external");
+        vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED",undefined);
+        await run(fixture);
+      });
+    } finally { for(const [name,value] of saved) vi.stubEnv(name,value); }
+  }
+
+  it("holds a verified route without a route case while observations are off",async()=>{
+    const client=db.client!;
+    await withObservationsOff(async({add})=>{
+      const item=await add("https://www.linkedin.com/jobs/view/931001/");
+      await client.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1",[item.ticket,actor]);
+      await client.query("UPDATE browser_worker_queue_workers SET application_route_support=false WHERE id=$1",[item.pc]);
+      const observations=async()=>(await client.query("SELECT id FROM job_source_observations WHERE job_id=$1 ORDER BY id",[item.job])).rows;
+      const before=await observations();
+      expect(await routeAiApplyTicket(item.ticket,actor,"held:"+item.ticket,item.pc))
+        .toMatchObject({status:"routing_blocked",requestId:null,reason:"application_route_worker_unavailable"});
+      expect((await client.query("SELECT reason FROM browser_worker_queue_handoffs WHERE application_id=$1",[item.ticket]))
+        .rows).toEqual([{reason:"application_route_worker_unavailable"}]);
+      // Nothing is written to the disabled observation tables; the hold reaches staff as usual.
+      expect((await client.query("SELECT id FROM job_application_route_cases WHERE job_id=$1",[item.job])).rows).toHaveLength(0);
+      expect(await observations()).toEqual(before);
+      const {rows:[event]}=await client.query("SELECT id FROM browser_worker_queue_routing_events WHERE application_id=$1",[item.ticket]);
+      expect((await client.query("SELECT user_id FROM notifications WHERE link=$1",[aiApplyRunHref(event.id)])).rows)
+        .toContainEqual({user_id:actor});
+    });
+  });
+
+  it("keeps serving a PC whose earlier verified-route ticket is now held",async()=>{
+    const client=db.client!;
+    await withObservationsOff(async({add,destination})=>{
+      const held=await add(destination+"?held=1",undefined,destination+"?held=1");
+      const key="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
+      await client.query("UPDATE browser_worker_queue_workers SET credential_hash=$2 WHERE id=$1",
+        [held.pc,createHash("sha256").update(key).digest("hex")]);
+      const origin=new URL(destination).origin;
+      const poll=(profileVersion:string,routeSupport:boolean)=>claimQueueRoute(new Request(
+        "http://127.0.0.1/api/browser-worker/v3/claims",{method:"POST",
+          headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
+          body:JSON.stringify({profiles:[{candidateId:held.owner,profileRef:held.owner,profileVersion}],
+            atsPreparationOnly:true,atsPreparationOrigins:[origin],...(routeSupport&&{applicationRouteSupport:1})})}));
+      const first=await routeAiApplyTicket(held.ticket,actor,"held-run:"+held.ticket,held.pc);
+      expect(first.status).toBe("queued");
+      expect((await poll("before",true)).status).toBe(200);
+      await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',completed_at=clock_timestamp(),
+        lease_token_hash=NULL,lease_expires_at=NULL,result_hash=repeat('d',64),
+        result='{"status":"needs_human","reason":"chrome_profile_not_active"}' WHERE id=$1`,[first.requestId]);
+      // A second ready ticket for the same PC, with no route of its own.
+      const next=await add("https://www.linkedin.com/jobs/view/931003/",held.owner);
+      await client.query("UPDATE browser_worker_queue_workers SET revoked_at=now() WHERE id=$1",[next.pc]);
+      await client.query("DELETE FROM job_application_routes WHERE id=$1",[next.route]);
+      await client.query("UPDATE jobs SET apply_url=$2,source_url=$2 WHERE id=$1",[next.job,destination+"?next=1"]);
+      // The changed profile makes recovery retry the held ticket, now without route support.
+      const response=await poll("after",false);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({manifest:{applicationId:next.ticket}});
+    });
+  });
+
   it("groups unknown employer metadata before a worker request without opening candidate resources",async()=>{
     const {explainPreparation}=await import("@/server/services/aiApplyRoutingService");
     const client=db.client!;

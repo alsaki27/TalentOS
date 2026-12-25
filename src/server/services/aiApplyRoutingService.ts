@@ -816,15 +816,18 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     await recordIdentityHold(applicationId,manualSelection);
     return rows[0];
   }
-  if (routesEnabled && rows[0].reason && centralRouteReasons.has(rows[0].reason)) {
-    await persistCentralRouteCase(applicationId, rows[0].reason);
+  // Route cases live in the observation tables. With observations off there is no
+  // central queue, so these stops are ordinary staff handoffs and must not fail here.
+  const centralQueue = jobApplicationRouteObservationsEnabled() && centralRouteReasons.has(rows[0].reason ?? "");
+  if (routesEnabled && centralQueue) {
+    await persistCentralRouteCase(applicationId, rows[0].reason!);
   }
   // A scoped poll losing its selection is a quiet no-op, before notices as well as queue/audit writes.
   if (atsOrigins && rows[0].reason === 'staff_handoff_changed') return rows[0];
   if (rows[0].reason === 'staff_handoff_changed' && !recovery) {
     throw new BrowserWorkerQueueError(409, reset ? "This activity changed. Refresh before resetting it." : "Open the current handoff to resolve this ticket.");
   }
-  if (!recovery && !bulkReset && !centralRouteReasons.has(rows[0].reason ?? "") &&
+  if (!recovery && !bulkReset && !centralQueue &&
       (rows[0].status === "routing_blocked" || reset && (rows[0].requestId || rows[0].resetEventId))) {
     await deliverAiApplyStaffNotices({applications:[applicationId]});
   }
