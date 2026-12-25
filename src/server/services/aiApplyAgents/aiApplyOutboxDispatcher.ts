@@ -4,6 +4,7 @@ import type { AnswerMatcherInput } from "@/lib/ai/ai-apply-agents/answerMatcher"
 import { formatApplicationFactValue, normalizeApplicationQuestion, type ApplicationFactValue, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
 import { runAiApplyPostingScreener } from "./postingScreenerService";
 import { canDraftQuestion, runAnswerDrafterAgent } from "@/lib/ai/ai-apply-agents/answerDrafter";
+import { planAnswerDrafts } from "./answerDraftPlan";
 import { prepareAnswerRetrieval } from "./retrieveAnswerEvidence";
 import { redactAnswerText } from "@/lib/ai/ai-apply-agents/answerPromptData";
 import { getAiTicketQuestions } from "../aiApplyTicketAnswers";
@@ -471,7 +472,7 @@ async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise
 }
 
 async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
-  // Share one deadline across up to three drafts, retries and independent checks.
+  // Share one deadline across up to ten drafts, retries and independent checks.
   // Leave time within the outbox lease to record the last result and finish.
   const signal = item.signal ?? AbortSignal.timeout(95_000);
   const payload = objectPayload(item.payload);
@@ -498,21 +499,34 @@ async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<A
   const stillUnmatched = questions.filter(entry => !reserved.has(normalizeApplicationQuestion(entry.question)));
   if (!stillUnmatched.length) throw new IncompleteHandlerInput("No unresolved unreserved question.");
   const retrieve = await prepareAnswerRetrieval(item.candidate_id, snapshot);
+  const plan = await planAnswerDrafts(item.candidate_id);
+  // Draft first what unblocks the most tickets. The sort keeps form order among equals.
+  const waiting = (question: string) => plan.waiting.get(normalizeApplicationQuestion(question)) ?? 0;
+  const queue = [...stillUnmatched].sort((a, b) => waiting(b.question) - waiting(a.question));
   let attempts = 0;
   let drafts = 0;
-  for (const { question, rawIndex, options } of stillUnmatched) {
-    if (signal.aborted || attempts >= 3) break;
-    const evidence = retrieve(question);
-    if (!evidence.approvedFacts.length && !evidence.submissionHistory.length && !evidence.resumeSummary) continue;
-    attempts++;
-    const run = await runAnswerDrafterAgent({
-      question, options, ...evidence,
-    }, { candidateId: item.candidate_id, applicationId: item.application_id,
-      requestId: item.request_id, questionIndex: rawIndex, signal });
-    if (signal.aborted && run.outcome === "route_error") break;
-    if (run.outcome === "route_error") throw new Error("Answer drafter provider route failed.");
-    if (run.suggestionId && run.output && !run.output.needsCandidate) drafts++;
-  }
+  let routeFailed = false;
+  const draftNext = async () => {
+    for (let next; !signal.aborted && !routeFailed && attempts < plan.attempts && (next = queue.shift());) {
+      const { question, rawIndex, options } = next;
+      const evidence = retrieve(question);
+      if (!evidence.approvedFacts.length && !evidence.submissionHistory.length && !evidence.resumeSummary) continue;
+      attempts++;
+      const run = await runAnswerDrafterAgent({
+        question, options, ...evidence,
+      }, { candidateId: item.candidate_id, applicationId: item.application_id,
+        requestId: item.request_id!, questionIndex: rawIndex, signal });
+      if (run.outcome === "route_error") {
+        if (!signal.aborted) routeFailed = true;
+        return;
+      }
+      if (run.suggestionId && run.output && !run.output.needsCandidate) drafts++;
+    }
+  };
+  // Two at a time, so ten drafts fit inside the one deadline.
+  await Promise.all([draftNext(), draftNext()]);
+  // A retry is only worth repeating the calls when this attempt produced nothing.
+  if (routeFailed && !drafts) throw new Error("Answer drafter provider route failed.");
   return { eventType: "agent_answer_drafted", payload: { outcome: drafts ? "suggested" : "no_draft", draftCount: drafts } };
 }
 
