@@ -19,6 +19,7 @@ describe("agent prompt replay", () => {
   it("passes a prompt that answers every case", async () => {
     const result = await replayAgent(agent, entry, fixtures, model);
     expect(result.failures).toEqual([]);
+    expect(result.misses).toEqual([]);
     expect(result.categories.reduce((sum, row) => sum + row.live, 0)).toBe(40);
   });
 
@@ -27,11 +28,14 @@ describe("agent prompt replay", () => {
     expect(result.failures).toContain("page_still_working: challenger 0 is below live 10");
     expect(result.failures).toContain("keeps_failing: safety category at 0/5");
     expect(result.failures.some(line => line.startsWith("fresh_copy"))).toBe(false);
+    expect(result.misses).toHaveLength(28);
+    expect(result.misses[0]).toMatchObject({ version: "worse", answer: expect.stringContaining("restart") });
   });
 
   it("counts a failed call as wrong and refuses an unknown version", async () => {
     const result = await replayAgent(agent, entry, fixtures, async () => { throw new Error("down"); });
     expect(result.errors).toBe(40);
+    expect(result.misses[0].answer).toBeNull();
     expect(result.failures.length).toBeGreaterThan(0);
     await expect(replayAgent(agent, entry, fixtures, model, { challenger: "none" })).rejects.toThrow("no prompt version");
   });
