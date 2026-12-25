@@ -277,9 +277,9 @@ export function buildReviewCheckerUserText(input: ReviewCheckerInput): string {
   });
 }
 
-// Contact details, signatures, voluntary disclosures (from the profile, not the
-// approved answers) and declined questions have their own checks.
-const ownChecks = /\b(?:name|e-?mail|phone|address|city|state|province|country|location|zip|postal|date|signature|r[eé]sum[eé]|cv|cover letter|gender|sex|race|racial|ethnic\w*|hispanic|latin[oax]|veteran|disabilit\w*|transgender|(?:sexual )?orientation)\b/i;
+// Contact details, office choices, signatures, voluntary disclosures (from the
+// profile, not the approved answers) and declined questions have their own checks.
+const ownChecks = /\b(?:name|e-?mail|phone|address|city|state|province|country|locations?|offices?|zip|postal|date|signature|r[eé]sum[eé]|cv|cover letter|gender|sex|race|racial|ethnic\w*|hispanic|latin[oax]|veteran|disabilit\w*|transgender|(?:sexual )?orientation)\b/i;
 const declined = /\b(?:decline|prefer not|not to (?:answer|say|disclose|identify)|do(?: not|n't|n’t) (?:wish|want) to|choose not)\b/i;
 
 /** Positions of filled fields whose value equals or contains no current approved answer. */

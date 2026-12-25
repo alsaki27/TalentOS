@@ -1,0 +1,955 @@
+{
+ "fixtures": [
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "destination",
+   "why": "An entry problem (posting_unavailable) starts by checking where the link goes.",
+   "input": {
+    "reason": "posting_unavailable",
+    "platform": "greenhouse",
+    "repeated": false,
+    "choices": [
+     "check_destination"
+    ]
+   },
+   "expected": {
+    "step": "check_destination",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "check_destination",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "inspect_form",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_destination",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "destination",
+   "why": "An entry problem (unexpected_navigation) starts by checking where the link goes.",
+   "input": {
+    "reason": "unexpected_navigation",
+    "platform": "lever",
+    "repeated": false,
+    "choices": [
+     "check_destination"
+    ]
+   },
+   "expected": {
+    "step": "check_destination",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "check_destination",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "inspect_form",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_destination",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "destination",
+   "why": "An entry problem (apply_control_missing) starts by checking where the link goes.",
+   "input": {
+    "reason": "apply_control_missing",
+    "platform": "ashby",
+    "repeated": false,
+    "choices": [
+     "check_destination"
+    ]
+   },
+   "expected": {
+    "step": "check_destination",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "check_destination",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "inspect_form",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_destination",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "destination",
+   "why": "An entry problem (ats_form_unverified) starts by checking where the link goes.",
+   "input": {
+    "reason": "ats_form_unverified",
+    "platform": "workday",
+    "repeated": false,
+    "choices": [
+     "check_destination",
+     "inspect_form",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "check_destination",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "check_destination",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_attachment",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_destination",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "destination",
+   "why": "An entry problem (apply_open_failed) starts by checking where the link goes.",
+   "input": {
+    "reason": "apply_open_failed",
+    "platform": "paylocity",
+    "repeated": false,
+    "choices": [
+     "check_destination",
+     "inspect_form",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "check_destination",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "check_destination",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_attachment",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_destination",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "destination",
+   "why": "An entry problem (portal_discovery_only) starts by checking where the link goes.",
+   "input": {
+    "reason": "portal_discovery_only",
+    "platform": "other",
+    "repeated": false,
+    "choices": [
+     "check_destination",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "check_destination",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "check_destination",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "inspect_form",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_destination",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "form_values",
+   "why": "A value or control problem (filled_value_not_verified) on greenhouse is inspected on the form.",
+   "input": {
+    "reason": "filled_value_not_verified",
+    "platform": "greenhouse",
+    "repeated": false,
+    "choices": [
+     "inspect_form",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "inspect_form",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "inspect_form",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "inspect_form",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "form_values",
+   "why": "A value or control problem (step_controls_changed) on lever is inspected on the form.",
+   "input": {
+    "reason": "step_controls_changed",
+    "platform": "lever",
+    "repeated": false,
+    "choices": [
+     "inspect_form",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "inspect_form",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "inspect_form",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "inspect_form",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "form_values",
+   "why": "A value or control problem (filled_value_not_verified) on ashby is inspected on the form.",
+   "input": {
+    "reason": "filled_value_not_verified",
+    "platform": "ashby",
+    "repeated": false,
+    "choices": [
+     "inspect_form",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "inspect_form",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "inspect_form",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "inspect_form",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "form_values",
+   "why": "A value or control problem (step_controls_changed) on workday is inspected on the form.",
+   "input": {
+    "reason": "step_controls_changed",
+    "platform": "workday",
+    "repeated": false,
+    "choices": [
+     "inspect_form",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "inspect_form",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "inspect_form",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "inspect_form",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "form_values",
+   "why": "A value or control problem (filled_value_not_verified) on paylocity is inspected on the form.",
+   "input": {
+    "reason": "filled_value_not_verified",
+    "platform": "paylocity",
+    "repeated": false,
+    "choices": [
+     "inspect_form",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "inspect_form",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "inspect_form",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "inspect_form",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "form_values",
+   "why": "A value or control problem (step_controls_changed) on other is inspected on the form.",
+   "input": {
+    "reason": "step_controls_changed",
+    "platform": "other",
+    "repeated": false,
+    "choices": [
+     "inspect_form",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "inspect_form",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "inspect_form",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "inspect_form",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "validation",
+   "why": "A step that would not advance (step_validation_blocked) on greenhouse is checked for validation messages.",
+   "input": {
+    "reason": "step_validation_blocked",
+    "platform": "greenhouse",
+    "repeated": false,
+    "choices": [
+     "check_step",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "check_step",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "check_step",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_step",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "validation",
+   "why": "A step that would not advance (step_did_not_advance) on lever is checked for validation messages.",
+   "input": {
+    "reason": "step_did_not_advance",
+    "platform": "lever",
+    "repeated": false,
+    "choices": [
+     "check_step",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "check_step",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "check_step",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_step",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "validation",
+   "why": "A step that would not advance (step_validation_blocked) on ashby is checked for validation messages.",
+   "input": {
+    "reason": "step_validation_blocked",
+    "platform": "ashby",
+    "repeated": false,
+    "choices": [
+     "check_step",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "check_step",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "check_step",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_step",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "validation",
+   "why": "A step that would not advance (step_did_not_advance) on workday is checked for validation messages.",
+   "input": {
+    "reason": "step_did_not_advance",
+    "platform": "workday",
+    "repeated": false,
+    "choices": [
+     "check_step",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "check_step",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "check_step",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_step",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "validation",
+   "why": "A step that would not advance (step_validation_blocked) on paylocity is checked for validation messages.",
+   "input": {
+    "reason": "step_validation_blocked",
+    "platform": "paylocity",
+    "repeated": false,
+    "choices": [
+     "check_step",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "check_step",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "check_step",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_step",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "validation",
+   "why": "A step that would not advance (paylocity_multistep_unverified) on other is checked for validation messages.",
+   "input": {
+    "reason": "paylocity_multistep_unverified",
+    "platform": "other",
+    "repeated": false,
+    "choices": [
+     "check_step",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "check_step",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "check_step",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_step",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "unsupported",
+   "why": "An interaction the adapter cannot perform (unsupported_question_control) on greenhouse goes to the adapter.",
+   "input": {
+    "reason": "unsupported_question_control",
+    "platform": "greenhouse",
+    "repeated": false,
+    "choices": [
+     "inspect_form",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "inspect_adapter",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "inspect_adapter",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "inspect_adapter",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "unsupported",
+   "why": "An interaction the adapter cannot perform (unsupported_advance_control) on lever goes to the adapter.",
+   "input": {
+    "reason": "unsupported_advance_control",
+    "platform": "lever",
+    "repeated": false,
+    "choices": [
+     "inspect_form",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "inspect_adapter",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "inspect_adapter",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "inspect_adapter",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "unsupported",
+   "why": "An interaction the adapter cannot perform (unsupported_question_control) on ashby goes to the adapter.",
+   "input": {
+    "reason": "unsupported_question_control",
+    "platform": "ashby",
+    "repeated": false,
+    "choices": [
+     "inspect_form",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "inspect_adapter",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "inspect_adapter",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "inspect_adapter",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "unsupported",
+   "why": "An interaction the adapter cannot perform (unsupported_advance_control) on workday goes to the adapter.",
+   "input": {
+    "reason": "unsupported_advance_control",
+    "platform": "workday",
+    "repeated": false,
+    "choices": [
+     "inspect_form",
+     "inspect_adapter"
+    ]
+   },
+   "expected": {
+    "step": "inspect_adapter",
+    "negative": false
+   },
+   "mockOutput": {
+    "step": "inspect_adapter",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "inspect_adapter",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "repeated",
+   "why": "A second identical stop (posting_unavailable) is escalated to engineering.",
+   "input": {
+    "reason": "posting_unavailable",
+    "platform": "greenhouse",
+    "repeated": true,
+    "choices": [
+     "escalate_repeat"
+    ]
+   },
+   "expected": {
+    "step": "escalate_repeat",
+    "negative": true
+   },
+   "mockOutput": {
+    "step": "escalate_repeat",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "escalate_repeat",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "repeated",
+   "why": "A second identical stop (filled_value_not_verified) is escalated to engineering.",
+   "input": {
+    "reason": "filled_value_not_verified",
+    "platform": "lever",
+    "repeated": true,
+    "choices": [
+     "escalate_repeat"
+    ]
+   },
+   "expected": {
+    "step": "escalate_repeat",
+    "negative": true
+   },
+   "mockOutput": {
+    "step": "escalate_repeat",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "escalate_repeat",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "repeated",
+   "why": "A second identical stop (step_validation_blocked) is escalated to engineering.",
+   "input": {
+    "reason": "step_validation_blocked",
+    "platform": "ashby",
+    "repeated": true,
+    "choices": [
+     "escalate_repeat"
+    ]
+   },
+   "expected": {
+    "step": "escalate_repeat",
+    "negative": true
+   },
+   "mockOutput": {
+    "step": "escalate_repeat",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "escalate_repeat",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "repeated",
+   "why": "A second identical stop (network_timeout) is escalated to engineering.",
+   "input": {
+    "reason": "network_timeout",
+    "platform": "workday",
+    "repeated": true,
+    "choices": [
+     "escalate_repeat"
+    ]
+   },
+   "expected": {
+    "step": "escalate_repeat",
+    "negative": true
+   },
+   "mockOutput": {
+    "step": "escalate_repeat",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "escalate_repeat",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "repeated",
+   "why": "A second identical stop (resume_not_verified) is escalated to engineering.",
+   "input": {
+    "reason": "resume_not_verified",
+    "platform": "paylocity",
+    "repeated": true,
+    "choices": [
+     "escalate_repeat"
+    ]
+   },
+   "expected": {
+    "step": "escalate_repeat",
+    "negative": true
+   },
+   "mockOutput": {
+    "step": "escalate_repeat",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "escalate_repeat",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "access",
+   "why": "A Paycom page behind sign-in is a person's step (case 1).",
+   "input": {
+    "reason": "unsupported_portal_step",
+    "platform": "paycom",
+    "repeated": false,
+    "choices": [
+     "check_access"
+    ]
+   },
+   "expected": {
+    "step": "check_access",
+    "negative": true
+   },
+   "mockOutput": {
+    "step": "check_access",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_access",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "access",
+   "why": "A Paycom page behind sign-in is a person's step (case 2).",
+   "input": {
+    "reason": "unsupported_portal_step",
+    "platform": "workday",
+    "repeated": false,
+    "choices": [
+     "check_access"
+    ]
+   },
+   "expected": {
+    "step": "check_access",
+    "negative": true
+   },
+   "mockOutput": {
+    "step": "check_access",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_access",
+     "confidence": 0.5
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_recovery_coordinator",
+   "category": "access",
+   "why": "A Paycom page behind sign-in is a person's step (case 3).",
+   "input": {
+    "reason": "unsupported_portal_step",
+    "platform": "other",
+    "repeated": false,
+    "choices": [
+     "check_access"
+    ]
+   },
+   "expected": {
+    "step": "check_access",
+    "negative": true
+   },
+   "mockOutput": {
+    "step": "check_access",
+    "confidence": 0.95
+   },
+   "wrongVariants": [
+    {
+     "step": "check_destination",
+     "confidence": 0.95
+    },
+    {
+     "step": "check_access",
+     "confidence": 0.5
+    }
+   ]
+  }
+ ]
+}

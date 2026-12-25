@@ -102,6 +102,10 @@ function reviewedHistory(entry: AnswerDrafterHistory): boolean {
     typeof entry.question === "string" && entry.question.length <= 300 && isDraftEvidence(entry.question, entry.answer);
 }
 
+export function buildAnswerDrafterUserText(value: { resumeSummary?: unknown }): string {
+  return JSON.stringify({ ...value, resumeSourceRef: value.resumeSummary ? resumeRef : undefined });
+}
+
 export const answerDrafterResponseSchema: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
@@ -127,7 +131,7 @@ export const answerDrafterResponseSchema: Record<string, unknown> = {
   },
 };
 
-const answerDrafterSystemPrompt = [
+export const answerDrafterSystemPrompt = [
   "Draft one application answer. Return strict JSON matching the schema.",
   'For a résumé value return a source with type "resume", ref "resume_summary" and a verbatim quote from one resumeSummary line.',
   'For verified facts use type "fact" with the supplied id as ref. Cite only the value, never its label.',
@@ -330,7 +334,7 @@ export async function runAnswerDrafterAgent(input: AnswerDrafterInput, context: 
     input: safeInput,
     candidateId: context.candidateId,
     system: answerDrafterSystemPrompt,
-    buildUserText: (value) => JSON.stringify({ ...value, resumeSourceRef: value.resumeSummary ? resumeRef : undefined }),
+    buildUserText: buildAnswerDrafterUserText,
     responseSchema: answerDrafterResponseSchema,
     parse: parseAnswerDraft,
     guard: guardAnswerDraft,
