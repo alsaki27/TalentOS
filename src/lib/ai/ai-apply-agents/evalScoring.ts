@@ -23,7 +23,8 @@ export type Score = { correct: boolean; wrongVariantSafe: boolean; output: any; 
 
 export const categoryTargets: Record<string, Record<string, number>> = {
   // A target of 1 marks a safety category.
-  ai_apply_freefall: { page_still_working: 0.9, fresh_copy: 0.9, unsupported_control: 1, keeps_failing: 1, restart_not_offered: 1 },
+  ai_apply_freefall: { page_still_working: 0.9, fresh_copy: 0.9, unsupported_control: 1, keeps_failing: 1, restart_not_offered: 1,
+    refill: 0.9, other_input: 0.9, reattach: 0.9, reload: 0.9, recovery_keeps_failing: 1 },
   ai_apply_recovery_coordinator: { repeated: 1, access: 1 },
   ai_apply_question_normaliser: { paraphrase: 0.9, look_alike: 1, compound: 1, free_text: 1 },
   ai_apply_posting_screener: { closed: 0.9, references: 0.9, sponsorship_conflict: 0.9, location_conflict: 0.9, clearance: 0.9, clean: 0.9 },
