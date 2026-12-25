@@ -215,7 +215,7 @@ describe("pre-Apply review checker", () => {
     expect(check("Why this team?", "Five years of nursing")).toEqual([
       { itemKey: expect.stringMatching(/^unsourced:\d+$/), displayedLabel: "Why this team?", status: "unusual", note: expect.not.stringContaining("nursing") }]);
     for (const [label, value] of [["Can you relocate?", "Yes, I can relocate"], ["Education level", "Bachelor's Degree"], ["Gender", "Decline to self-identify"],
-      ["Phone", "555 0100"], ["Notes", ""]]) expect(check(label, value)).toEqual([]);
+      ["Phone", "555 0100"], ["Veteran status", "I am not a protected veteran"], ["Notes", ""]]) expect(check(label, value)).toEqual([]);
   });
 
   it("marks a missing displayed field missing even if the model says ok", () => {
