@@ -113,20 +113,29 @@ function differentDeclaration(target: string, source: string) {
 
 /** Enforces identity, ID, option, and one-to-one mapping checks after model output parsing. */
 export function guardAnswerMatches(output: AnswerMatcherOutput, input: AnswerMatcherInput): AgentGuardResult<AnswerMatcherOutput> {
-  if (!input || input.questions.length > 20 || input.facts.length > 200 || input.globalAnswers.length > 200 ||
-    output.matches.length !== input.questions.length) return { reject: "input_or_output_limit" };
+  if (!input || input.questions.length > 20 || input.facts.length > 200 || input.globalAnswers.length > 200) return { reject: "input_or_output_limit" };
   const questions = new Map(input.questions.map((item) => [normalizeApplicationQuestion(item.question), item]));
   const facts = new Map(input.facts.map((fact) => [fact.id, fact]));
   const globals = new Map(input.globalAnswers.map((answer) => [answer.id, answer]));
   if (facts.size !== input.facts.length || globals.size !== input.globalAnswers.length) return { reject: "duplicate_answer_id" };
-  const seen = new Set<string>();
-  const checked: AnswerMatcherOutput["matches"] = [];
+  const results = new Map<string, AnswerMatcherOutput["matches"]>();
   for (const match of output.matches) {
-    const questionKey = normalizeApplicationQuestion(match.question);
-    const question = questions.get(questionKey);
-    if (!question || seen.has(questionKey) || !Number.isFinite(match.confidence) || match.confidence < 0 || match.confidence > 1 ||
-      match.reason.length > 300) return { reject: "unknown_or_duplicate_question" };
-    seen.add(questionKey);
+    const key = normalizeApplicationQuestion(match.question);
+    if (questions.has(key)) results.set(key, [...(results.get(key) ?? []), match]);
+  }
+  if (!results.size) return { reject: "no_known_question" };
+  const checked: AnswerMatcherOutput["matches"] = [];
+  for (const [key, question] of questions) {
+    // On a long form the model sometimes rewords, repeats or drops a question.
+    // That question stays unmatched. The rest of the report is still good.
+    const [match, another] = results.get(key) ?? [];
+    if (!match || another) {
+      checked.push({ question: question.question, sameMeaning: false, factId: null, globalAnswerId: null,
+        confidence: 0, reason: "No single result for this question." });
+      continue;
+    }
+    if (!Number.isFinite(match.confidence) || match.confidence < 0 || match.confidence > 1 ||
+      match.reason.length > 300) return { reject: "invalid_match" };
     if (!match.sameMeaning && (match.factId !== null || match.globalAnswerId !== null)) return { reject: "negative_match_has_answer_id" };
     if (match.sameMeaning && (match.factId === null) === (match.globalAnswerId === null)) return { reject: "match_must_reference_one_answer" };
     if (match.factId !== null && !facts.has(match.factId)) return { reject: "unknown_or_incompatible_fact" };
@@ -176,7 +185,6 @@ export function guardAnswerMatches(output: AnswerMatcherOutput, input: AnswerMat
     }
     checked.push(match);
   }
-  if (seen.size !== questions.size) return { reject: "missing_question_result" };
   return { matches: checked, inputHash: answerMatcherInputHash(input) };
 }
 
