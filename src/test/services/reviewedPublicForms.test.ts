@@ -7,6 +7,10 @@ describe("public postings with a reviewed form", () => {
     "https://acme.na.teamtailor.com/jobs/8905418",
     "https://jobs.smartrecruiters.com/AcmeSystems/744000012345678-engineer",
     "https://jobs.smartrecruiters.com/oneclick-ui/company/AcmeSystems/publication/bd220b82-fa10-47ff-9f21-60dc1c1155b5",
+    "https://apply.workable.com/acme-1/j/D1AC787934/",
+    "https://apply.workable.com/acme-1/j/D1AC787934/apply/",
+    "https://acme-systems.breezy.hr/p/86758cfe94d8-design-engineer",
+    "https://acme-systems.breezy.hr/p/86758cfe94d8-design-engineer/apply",
   ])("accepts %s", url => expect(reviewedPublicFormPosting(url)).toBe(true));
 
   it.each([
@@ -21,6 +25,12 @@ describe("public postings with a reviewed form", () => {
     "https://jobs.smartrecruiters.com/AcmeSystems",
     "https://jobs.smartrecruiters.com.example.org/AcmeSystems/744000012345678",
     "https://careers.smartrecruiters.com/AcmeSystems/744000012345678",
+    "https://apply.workable.com/acme-1/",
+    "https://apply.workable.com/acme-1/j/D1AC787934/?utm=1",
+    "https://apply.workable.com.example.org/acme-1/j/D1AC787934/",
+    "https://www.breezy.hr/p/86758cfe94d8-design-engineer",
+    "https://acme-systems.breezy.hr/",
+    "http://acme-systems.breezy.hr/p/86758cfe94d8-design-engineer",
     "https://careers.example.com/jobs/8905418",
     "not a url",
   ])("refuses %s", url => expect(reviewedPublicFormPosting(url)).toBe(false));
