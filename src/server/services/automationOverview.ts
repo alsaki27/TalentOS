@@ -118,18 +118,19 @@ async function workerStates(): Promise<AutomationWorkerState[]> {
 }
 
 async function agentStates(): Promise<AutomationAgentState[]> {
+  // Freefall's stop records are plain logs, not agent runs.
   const rows = await query<{
     automation_id: string; label: string; mode: AutomationAgentState["mode"];
     max_calls_per_hour: number | string | null; runs24h: string; ok24h: string; errors24h: string; pending: string;
   }>(
     `SELECT a.id AS automation_id, a.label, s.mode, s.max_calls_per_hour,
             (SELECT count(*) FROM ai_apply_agent_runs r
-              WHERE r.automation_id = a.id AND r.created_at >= now() - interval '24 hours')::text AS runs24h,
+              WHERE r.automation_id = a.id AND r.prompt_version <> 'freefall-observe-v1' AND r.created_at >= now() - interval '24 hours')::text AS runs24h,
             (SELECT count(*) FROM ai_apply_agent_runs r
-              WHERE r.automation_id = a.id AND r.created_at >= now() - interval '24 hours'
+              WHERE r.automation_id = a.id AND r.prompt_version <> 'freefall-observe-v1' AND r.created_at >= now() - interval '24 hours'
                 AND r.outcome = 'ok')::text AS ok24h,
             (SELECT count(*) FROM ai_apply_agent_runs r
-              WHERE r.automation_id = a.id AND r.created_at >= now() - interval '24 hours'
+              WHERE r.automation_id = a.id AND r.prompt_version <> 'freefall-observe-v1' AND r.created_at >= now() - interval '24 hours'
                 AND r.outcome IN ('parse_error','guard_rejected','route_error'))::text AS errors24h,
             (SELECT count(*) FROM ai_apply_agent_suggestions g
               WHERE g.automation_id = a.id AND g.status = 'proposed')::text AS pending

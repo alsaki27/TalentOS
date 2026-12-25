@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   history: vi.fn(),
-  ticket: vi.fn(), context: vi.fn(), snapshot: vi.fn(), matcher: vi.fn(), draft: vi.fn(),
+  ticket: vi.fn(), context: vi.fn(), snapshot: vi.fn(), matcher: vi.fn(), draft: vi.fn(), plan: vi.fn(),
 }));
 
 vi.mock("@/server/db/neon", () => ({ query: mocks.history }));
 
+vi.mock("@/server/services/aiApplyAgents/answerDraftPlan", () => ({ planAnswerDrafts: mocks.plan }));
 vi.mock("@/server/services/aiApplyTicketAnswers", () => ({ getAiTicketQuestions: mocks.ticket }));
 vi.mock("@/server/services/aiApplyAgents/ticketContext", () => ({ buildTicketContext: mocks.context }));
 vi.mock("@/server/services/browserWorkerQueueService", () => ({
@@ -18,6 +19,7 @@ vi.mock("@/lib/ai/ai-apply-agents/answerDrafter", async importOriginal => ({
 }));
 
 import { AI_APPLY_OUTBOX_HANDLERS, type AiApplyOutboxItem } from "@/server/services/aiApplyAgents/aiApplyOutboxDispatcher";
+import { normalizeApplicationQuestion } from "@/lib/candidateApplicationFacts";
 import { sanitizeTicketEventPayload } from "@/server/services/aiApplyAgents/ticketEvents";
 
 const matcher = AI_APPLY_OUTBOX_HANDLERS.ai_apply_answer_matcher!;
@@ -81,6 +83,7 @@ describe("AI Apply pending-answer outbox", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    mocks.plan.mockResolvedValue({ attempts: 10, waiting: new Map() });
     mocks.ticket.mockResolvedValue(ticket);
     mocks.context.mockResolvedValue({ candidateId: "candidate", jobId: "job" });
     mocks.snapshot.mockResolvedValue(snapshot);
@@ -164,14 +167,43 @@ describe("AI Apply pending-answer outbox", () => {
     expect(mocks.draft).not.toHaveBeenCalled();
   });
 
-  it("counts up to three drafts with evidence, skipping unsupported questions earlier on the form", async () => {
-    const questions = ["Which telescope?", "Preferred spacecraft?", "Which launcher?", question,
-      "Which software do you use?", "What tools do you use?", "What technologies do you use?"];
+  // Only words the Skills fact covers, so each one has evidence.
+  const skillQuestions = ["Which", "What", "List the"].flatMap(start =>
+    ["software", "tools", "technologies", "languages", "frameworks"].map(noun => `${start} ${noun} do you use?`));
+  const longForm = (count: number) => {
+    const questions = ["Which telescope?", "What is your salary?",
+      ...skillQuestions.slice(0, count)];
     const indices = questions.map((_, i) => i);
     mocks.ticket.mockResolvedValue({ candidateId: "candidate", runId: "request", questions, questionIndices: indices });
     mocks.snapshot.mockResolvedValue({ answers: { Skills: "React" }, blocked: [], evidence: { Skills: snapshot.evidence.Skills } });
-    await drafter({ ...draftItem, payload: { ...draftItem.payload, unmatchedIndexes: indices } });
-    expect(mocks.draft.mock.calls.map(([, context]) => context.questionIndex)).toEqual([3, 4, 5]);
+    return { ...draftItem, payload: { ...draftItem.payload, unmatchedIndexes: indices } };
+  };
+  const drafted = () => mocks.draft.mock.calls.map(([, context]) => context.questionIndex).sort((a, b) => a - b);
+
+  it("drafts ten of a long report, skipping sensitive questions and those without evidence", async () => {
+    const result = await drafter(longForm(13));
+    expect(drafted()).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(result.payload).toEqual({ outcome: "suggested", draftCount: 10 });
+  });
+
+  it("drafts the questions most tickets wait on first, within what is left of the hourly limit", async () => {
+    mocks.plan.mockResolvedValue({ attempts: 2, waiting: new Map([
+      [normalizeApplicationQuestion(skillQuestions[7]), 4],
+      [normalizeApplicationQuestion(skillQuestions[9]), 2],
+    ]) });
+    await drafter(longForm(13));
+    expect(mocks.plan).toHaveBeenCalledWith("candidate");
+    expect(drafted()).toEqual([9, 11]);
+  });
+
+  it("keeps the drafts it made when the provider fails part way", async () => {
+    const event = longForm(6);
+    mocks.draft.mockResolvedValueOnce({ outcome: "ok", output: { needsCandidate: false }, suggestionId: "draft" })
+      .mockResolvedValue({ outcome: "route_error" });
+    expect((await drafter(event)).payload).toEqual({ outcome: "suggested", draftCount: 1 });
+    mocks.draft.mockReset().mockResolvedValue({ outcome: "route_error" });
+    await expect(drafter(event)).rejects.toThrow("provider route failed");
+    expect(mocks.draft).toHaveBeenCalledTimes(2);
   });
 
   it("does not count a shadow result or a request for human input as a proposed answer", async () => {
