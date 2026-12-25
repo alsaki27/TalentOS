@@ -115,6 +115,14 @@ export default {
       });
       if (!response.ok) throw new Error(`Browser handoff expiry failed with HTTP ${response.status}`);
     })());
+    // Asks job boards whether waiting tickets' postings are still listed.
+    if (isMinuteTick && env?.AI_APPLY_AGENTS_ENABLED === "true") tasks.push((async () => {
+      const response = await fetch(`${baseUrl}/api/cron/posting-liveness`, {
+        method: "POST", signal: AbortSignal.timeout(75_000),
+        headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`Posting check failed with HTTP ${response.status}`);
+    })());
     // Durable AI Apply work is processed from the outbox, awaited in this Cron
     // invocation, and isolated from other minute tasks by Promise.allSettled.
     if (isMinuteTick && env?.AI_APPLY_AGENTS_ENABLED === "true") tasks.push((async () => {

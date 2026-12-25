@@ -1,0 +1,43 @@
+name: Register Question Normaliser Agent
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+jobs:
+  register:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Register only the Question Normaliser agent and verify its route
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          test -n "$DATABASE_URL"
+          if ! psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
+            -f sql/neon_fixes/219_ai_apply_question_normaliser.sql -f - 2>/dev/null <<'SQL'
+          DO $verify$
+          BEGIN
+            IF NOT EXISTS (
+              SELECT 1 FROM ai_apply_agent_settings s JOIN ai_automations a ON a.id=s.automation_id
+              JOIN ai_agent_configs c ON c.automation_id=a.id
+              JOIN ai_automation_routes r ON r.automation_id=a.id
+              WHERE a.id='ai_apply_question_normaliser' AND a.group_label='AI Apply Agents'
+              AND r.rank=1 AND r.is_enabled AND r.provider='opencode'
+              AND r.model_override='glm-5.3-flash' AND c.is_active AND a.is_active
+            ) THEN RAISE EXCEPTION 'Agent registration does not match the approved configuration'; END IF;
+          END $verify$;
+          SELECT s.automation_id,s.mode,s.max_calls_per_hour,r.rank,r.provider,r.model_override
+          FROM ai_apply_agent_settings s JOIN ai_automation_routes r USING (automation_id)
+          WHERE s.automation_id='ai_apply_question_normaliser' ORDER BY r.rank;
+          SQL
+          then
+            echo "::error::Question Normaliser registration or verification failed. Transaction was not confirmed."
+            exit 1
+          fi

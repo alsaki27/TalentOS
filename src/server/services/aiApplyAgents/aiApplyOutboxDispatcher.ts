@@ -4,12 +4,14 @@ import type { AnswerMatcherInput } from "@/lib/ai/ai-apply-agents/answerMatcher"
 import { formatApplicationFactValue, normalizeApplicationQuestion, type ApplicationFactValue, type ApplicationFactValueKind } from "@/lib/candidateApplicationFacts";
 import { runAiApplyPostingScreener } from "./postingScreenerService";
 import { canDraftQuestion, runAnswerDrafterAgent } from "@/lib/ai/ai-apply-agents/answerDrafter";
+import { planAnswerDrafts } from "./answerDraftPlan";
 import { prepareAnswerRetrieval } from "./retrieveAnswerEvidence";
 import { redactAnswerText } from "@/lib/ai/ai-apply-agents/answerPromptData";
 import { getAiTicketQuestions } from "../aiApplyTicketAnswers";
 import { BrowserWorkerQueueError, getBoundPreparationAnswers } from "../browserWorkerQueueService";
 import type { PostingScreenFactKind } from "@/lib/ai/ai-apply-agents/postingScreener";
 import { runAiApplyBlockerTriage } from "./blockerTriageService";
+import { runQuestionNormaliser } from "./questionNormaliserService";
 import { runRecoveryCoordinator } from "./recoveryCoordinatorService";
 import { runAiApplyDestinationResolver } from "./destinationResolverService";
 import { runFactRequestWriter } from "./factRequestWriterService";
@@ -69,6 +71,7 @@ export const AI_APPLY_OUTBOX_HANDLERS: Partial<Record<AiApplyAgentId, AiApplyOut
   ai_apply_answer_drafter: handleAnswerDrafterAfterMatch,
   ai_apply_blocker_triage: handleBlockerTriageWorkerResult,
   ai_apply_recovery_coordinator: handleRecoveryWorkerResult,
+  ai_apply_question_normaliser: handleQuestionNormaliser,
   ai_apply_fact_request_writer: handleCandidateQuestionRequested,
   ai_apply_receipt_matcher: handleEmailTriaged,
   ai_apply_fact_reply_parser: handleCandidateReplyIngested,
@@ -83,6 +86,7 @@ export async function dispatchAiApplyOutbox(options: {
   const budget = clampBudget(options.budget ?? AI_APPLY_DISPATCH_BUDGET_PER_MINUTE);
   await recoverExpiredClaims();
   await skipDisabledOutboxRows();
+  await skipSupersededOutboxRows();
   await skipHourlyCappedOutboxRows();
   const items = await claimDueRows(budget);
   const result = await processClaims(items, options.handlers ?? AI_APPLY_OUTBOX_HANDLERS);
@@ -150,6 +154,7 @@ function expectedEventTypes(automationId: AiApplyAgentId): string[] {
     case "ai_apply_fact_request_writer": return ["candidate_question_requested"];
     case "ai_apply_fact_reply_parser": return ["candidate_reply_ingested"];
     case "ai_apply_review_checker":
+    case "ai_apply_question_normaliser":
     case "ai_apply_recovery_coordinator":
     case "ai_apply_answer_matcher":
     case "ai_apply_blocker_triage": return ["worker_result_stored"];
@@ -183,7 +188,9 @@ export async function claimDueRows(budget: number, target?: AnswerTarget): Promi
               coalesce(r.running_count, 0) AS running_count,
               coalesce(h.hourly_count, 0) AS hourly_count,
               s.max_calls_per_hour,
-              row_number() OVER (PARTITION BY o.automation_id ORDER BY o.created_at, o.id) AS agent_rank
+              -- Newest first: after an outage, tickets people are working on
+              -- now must not wait behind the backlog.
+              row_number() OVER (PARTITION BY o.automation_id ORDER BY o.created_at DESC, o.id) AS agent_rank
          FROM ai_apply_outbox o
          JOIN ai_apply_ticket_events e ON e.id = o.event_id
          JOIN ai_apply_agent_settings s ON s.automation_id = o.automation_id
@@ -205,7 +212,7 @@ export async function claimDueRows(budget: number, target?: AnswerTarget): Promi
         WHERE r.agent_rank <= LEAST($2 - r.running_count, r.max_calls_per_hour - r.hourly_count)
      ), globally_ranked AS MATERIALIZED (
        SELECT o.id,
-              row_number() OVER (ORDER BY o.created_at, o.id) AS dispatch_rank
+              row_number() OVER (ORDER BY o.created_at DESC, o.id) AS dispatch_rank
          FROM eligible e
          JOIN ai_apply_outbox o ON o.id = e.id
      ), due AS MATERIALIZED (
@@ -214,7 +221,7 @@ export async function claimDueRows(budget: number, target?: AnswerTarget): Promi
          JOIN ai_apply_outbox o ON o.id = g.id
          CROSS JOIN current_minute m
         WHERE g.dispatch_rank <= GREATEST(0, LEAST($1, $3 - m.claimed))
-        ORDER BY o.created_at, o.id
+        ORDER BY o.created_at DESC, o.id
         FOR UPDATE OF o SKIP LOCKED
      )
      UPDATE ai_apply_outbox o
@@ -261,6 +268,33 @@ async function recoverExpiredClaims(): Promise<void> {
   );
 }
 
+/** Agents that read only the ticket's current state. Agents whose events each
+ * carry their own question, reply or email never belong here. */
+const LATEST_EVENT_AGENTS: readonly AiApplyAgentId[] = [
+  "ai_apply_posting_screener", "ai_apply_destination_resolver", "ai_apply_answer_matcher", "ai_apply_answer_drafter",
+  "ai_apply_blocker_triage", "ai_apply_review_checker", "ai_apply_recovery_coordinator", "ai_apply_question_normaliser",
+];
+
+/** A newer event of the same kind on the same ticket replaces a waiting one. */
+async function skipSupersededOutboxRows(): Promise<void> {
+  await execute(
+    `UPDATE ai_apply_outbox o
+        SET status = 'skipped', last_error_code = 'superseded',
+            locked_until = NULL, updated_at = now()
+      FROM ai_apply_ticket_events e
+      WHERE e.id = o.event_id AND o.status = 'pending'
+        AND o.automation_id = ANY($1::text[])
+        AND ($2::text[] IS NULL OR o.automation_id = ANY($2::text[]))
+        AND EXISTS (
+          SELECT 1 FROM ai_apply_ticket_events newer
+            JOIN ai_apply_outbox replacement ON replacement.event_id = newer.id AND replacement.automation_id = o.automation_id
+           WHERE newer.application_id = e.application_id AND newer.event_type = e.event_type
+             AND (newer.created_at, newer.id) > (e.created_at, e.id))`,
+    [LATEST_EVENT_AGENTS, dispatchScope()],
+  );
+}
+
+/** Over the cap, fresh work waits for the next hour. Only older work is dropped. */
 async function skipHourlyCappedOutboxRows(): Promise<void> {
   await execute(
     `UPDATE ai_apply_outbox o
@@ -270,6 +304,7 @@ async function skipHourlyCappedOutboxRows(): Promise<void> {
       WHERE setting.automation_id = o.automation_id
         AND ($1::text[] IS NULL OR o.automation_id = ANY($1::text[]))
         AND o.status = 'pending' AND o.next_attempt_at <= now()
+        AND o.created_at < now() - interval '2 hours'
         AND (SELECT count(*) FROM ai_apply_agent_runs r
               WHERE r.automation_id = o.automation_id
                 AND r.created_at >= now() - interval '1 hour') >= setting.max_calls_per_hour`,
@@ -440,7 +475,7 @@ async function handleAnswerMatcherWorkerResult(item: AiApplyOutboxItem): Promise
 }
 
 async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
-  // Share one deadline across up to three drafts, retries and independent checks.
+  // Share one deadline across up to ten drafts, retries and independent checks.
   // Leave time within the outbox lease to record the last result and finish.
   const signal = item.signal ?? AbortSignal.timeout(95_000);
   const payload = objectPayload(item.payload);
@@ -467,27 +502,48 @@ async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<A
   const stillUnmatched = questions.filter(entry => !reserved.has(normalizeApplicationQuestion(entry.question)));
   if (!stillUnmatched.length) throw new IncompleteHandlerInput("No unresolved unreserved question.");
   const retrieve = await prepareAnswerRetrieval(item.candidate_id, snapshot);
+  const plan = await planAnswerDrafts(item.candidate_id);
+  // Draft first what unblocks the most tickets. The sort keeps form order among equals.
+  const waiting = (question: string) => plan.waiting.get(normalizeApplicationQuestion(question)) ?? 0;
+  const queue = [...stillUnmatched].sort((a, b) => waiting(b.question) - waiting(a.question));
   let attempts = 0;
   let drafts = 0;
-  for (const { question, rawIndex, options } of stillUnmatched) {
-    if (signal.aborted || attempts >= 3) break;
-    const evidence = retrieve(question);
-    if (!evidence.approvedFacts.length && !evidence.submissionHistory.length && !evidence.resumeSummary) continue;
-    attempts++;
-    const run = await runAnswerDrafterAgent({
-      question, options, ...evidence,
-    }, { candidateId: item.candidate_id, applicationId: item.application_id,
-      requestId: item.request_id, questionIndex: rawIndex, signal });
-    if (signal.aborted && run.outcome === "route_error") break;
-    if (run.outcome === "route_error") throw new Error("Answer drafter provider route failed.");
-    if (run.suggestionId && run.output && !run.output.needsCandidate) drafts++;
-  }
+  let routeFailed = false;
+  const draftNext = async () => {
+    for (let next; !signal.aborted && !routeFailed && attempts < plan.attempts && (next = queue.shift());) {
+      const { question, rawIndex, options } = next;
+      const evidence = retrieve(question);
+      if (!evidence.approvedFacts.length && !evidence.submissionHistory.length && !evidence.resumeSummary) continue;
+      attempts++;
+      const run = await runAnswerDrafterAgent({
+        question, options, ...evidence,
+      }, { candidateId: item.candidate_id, applicationId: item.application_id,
+        requestId: item.request_id!, questionIndex: rawIndex, signal });
+      if (run.outcome === "route_error") {
+        if (!signal.aborted) routeFailed = true;
+        return;
+      }
+      if (run.suggestionId && run.output && !run.output.needsCandidate) drafts++;
+    }
+  };
+  // Two at a time, so ten drafts fit inside the one deadline.
+  await Promise.all([draftNext(), draftNext()]);
+  // A retry is only worth repeating the calls when this attempt produced nothing.
+  if (routeFailed && !drafts) throw new Error("Answer drafter provider route failed.");
   return { eventType: "agent_answer_drafted", payload: { outcome: drafts ? "suggested" : "no_draft", draftCount: drafts } };
 }
 
 function numberArray(value: unknown, count: number): number[] {
   return Array.isArray(value) ? value.slice(0, count).filter((item): item is number =>
     typeof item === "number" && Number.isSafeInteger(item) && item >= 0 && item <= 1000) : [];
+}
+
+async function handleQuestionNormaliser(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  if (!item.request_id) throw new IncompleteHandlerInput("Missing bound worker result.");
+  const run = await runQuestionNormaliser({ requestId: item.request_id, applicationId: item.application_id,
+    candidateId: item.candidate_id });
+  if (run?.outcome === "route_error") throw new Error("Question normaliser route failed.");
+  return { eventType: "agent_questions_normalised", payload: { outcome: run?.outcome ?? "nothing_to_check" } };
 }
 
 async function handleRecoveryWorkerResult(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
