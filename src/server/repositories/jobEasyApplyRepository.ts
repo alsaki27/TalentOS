@@ -2,13 +2,27 @@ import { isEasyApplyTagsEnabled, type EasyApplyCheck } from "@/lib/easyApply";
 import { jobApplicationRoutesEnabled, verifiedExternalRoutesOnly } from "@/server/services/jobApplicationRouteProjection";
 import { queryOne } from "@/server/db/neon";
 
-export function effectivePostingKeySql(jobAlias: string): string {
+function effectivePostingUrlSql(jobAlias: string): string {
   // Preserve apply_url-first compatibility until canonical route reads are
   // explicitly enabled. At cutover, evidence follows the exact original post.
-  const url = jobApplicationRoutesEnabled() && !verifiedExternalRoutesOnly()
+  return jobApplicationRoutesEnabled() && !verifiedExternalRoutesOnly()
     ? `coalesce(nullif(btrim(${jobAlias}.source_url), ''), nullif(btrim(${jobAlias}.apply_url), ''))`
     : `coalesce(nullif(btrim(${jobAlias}.apply_url), ''), nullif(btrim(${jobAlias}.source_url), ''))`;
-  return `job_easy_apply_posting_key(${url})`;
+}
+
+export function effectivePostingKeySql(jobAlias: string): string {
+  return `job_easy_apply_posting_key(${effectivePostingUrlSql(jobAlias)})`;
+}
+
+// The same key for scans over many jobs. The database function runs a whole
+// statement per call, so match ordinary LinkedIn posting URLs with a single
+// expression. Everything else, such as other boards or URLs with a fragment,
+// still goes through the function.
+export function fastPostingKeySql(jobAlias: string): string {
+  const url = effectivePostingUrlSql(jobAlias);
+  return `CASE WHEN char_length(${url}) <= 2048 THEN COALESCE('linkedin:' || substring(${url} from
+    '^https://(?:[a-z]{2,3}[.])?linkedin[.]com/jobs/view/(?:[^/?#[:space:][:cntrl:]]+-)?([0-9]{1,20})/?(?:[?][^#[:space:][:cntrl:]]*)?$'),
+    job_easy_apply_posting_key(${url})) END`;
 }
 
 export function easyApplyProjectionSql(jobAlias = "j"): string {
@@ -27,10 +41,12 @@ export function easyApplyProjectionSql(jobAlias = "j"): string {
 /** Skips the costly posting-key match for jobs that cannot have a current native check. */
 export function nativeEasyApplySql(jobAlias = "j"): string {
   if (!isEasyApplyTagsEnabled()) return "FALSE";
+  // Aggregate per ticket instead of using EXISTS. PostgreSQL turns EXISTS into a
+  // join that works out the posting key of every active job, listed or not.
   return `(${jobAlias}.is_active IS TRUE
-    AND EXISTS (SELECT 1 FROM job_easy_apply_checks native_check
-      WHERE native_check.job_id=${jobAlias}.id AND native_check.mode='native')
-    AND (${easyApplyProjectionSql(jobAlias)}->>'mode') = 'native')`;
+    AND (SELECT bool_or(native_check.posting_key = ${fastPostingKeySql(jobAlias)})
+      FROM job_easy_apply_checks native_check
+      WHERE native_check.job_id=${jobAlias}.id AND native_check.mode='native') IS TRUE)`;
 }
 
 function parseApplyRoute(value: unknown): { mode: EasyApplyCheck["mode"]; postingUrl: string } | null {

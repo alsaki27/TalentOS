@@ -5082,6 +5082,261 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally {vi.stubEnv("AI_APPLY_PUBLIC_HTTPS_PREPARATION",saved);}
   });
 
+  // Public HTTPS preparation with JOB_APPLICATION_ROUTES_ENABLED. Only a ticket
+  // without a verified external route keeps the ordinary policies of its posting.
+  async function withPublicPreparation(rollout:string,run:(fixture:{
+    add:(posting:string,destination?:string)=>Promise<{ticket:string;owner:string;pc:string;key:string}>;
+  })=>Promise<void>) {
+    const client=db.client!;
+    const names=["AI_APPLY_PUBLIC_HTTPS_PREPARATION","AI_APPLY_PORTAL_ACCESS_V1","AI_APPLY_PORTAL_PLAYBOOKS_ENABLED",
+      "JOB_APPLICATION_ROUTES_ENABLED","AI_APPLY_ATS_PREPARATION_ENABLED","AI_APPLY_ATS_PREPARATION_SITES",
+      "AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED","JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED"];
+    const saved=names.map(name=>[name,process.env[name]] as const);
+    try {
+      await withGuardedRoutes(async({add})=>{
+        vi.stubEnv("AI_APPLY_PUBLIC_HTTPS_PREPARATION","true");
+        vi.stubEnv("AI_APPLY_PORTAL_ACCESS_V1",undefined);
+        vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED",undefined);
+        vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED",rollout);
+        // A held verified route opens a central route case.
+        vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED","true");
+        await run({add:async(posting,destination)=>{
+          const item=await add("https://www.linkedin.com/jobs/view/"+Math.floor(1e8+Math.random()*8e8)+"/");
+          await client.query("UPDATE ai_apply_portal_grants SET revoked_at=now() WHERE application_id=$1",[item.ticket]);
+          await client.query("DELETE FROM job_application_routes WHERE id=$1",[item.route]);
+          await client.query("UPDATE jobs SET apply_url=$2,source_url=$2 WHERE id=$1",[item.job,posting]);
+          if(destination) await client.query(`INSERT INTO job_application_routes(job_id,posting_key,source_url,route_kind,
+              destination_url,destination_platform_id,destination_status,observation_method,evidence_source,observed_at,route_version)
+            VALUES($1,job_application_posting_key($2),$2,'external',$3,NULL,'verified',
+              'verified_final_main_frame_url','background_verifier',now(),1)`,[item.job,posting,destination]);
+          const key="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
+          await client.query(`UPDATE browser_worker_queue_workers SET ats_preparation_origins=ARRAY['public-https'],
+            application_route_support=true,last_seen_at=now(),credential_hash=$2 WHERE id=$1`,
+          [item.pc,createHash("sha256").update(key).digest("hex")]);
+          return {ticket:item.ticket,owner:item.owner,pc:item.pc,key};
+        }});
+      });
+    } finally { for(const [name,value] of saved) vi.stubEnv(name,value); }
+  }
+
+  it.each([
+    {rollout:"false",linkedIn:"true"},
+    {rollout:"verified-external",linkedIn:"true"},
+    {rollout:"verified-external",linkedIn:"false"},
+  ])("prepares a public posting that has no verified route, rollout=$rollout linkedInSubmit=$linkedIn",async({rollout,linkedIn})=>{
+    const client=db.client!;
+    await withPublicPreparation(rollout,async({add})=>{
+      vi.stubEnv("AI_APPLY_LINKEDIN_BROWSER_SUBMIT_ENABLED",linkedIn);
+      const posting="https://public.example.org/acme/jobs/"+randomUUID();
+      const item=await add(posting);
+      expect((await listAiApplyCandidateWorkers(item.ticket)).workers.map(w=>w.id)).toEqual([item.pc]);
+      // The same poll discovers, routes and leases the ticket, so both must agree.
+      const response=await claimQueueRoute(new Request("http://127.0.0.1/api/browser-worker/v3/claims",{
+        method:"POST",headers:{Authorization:"Bearer "+item.key,"Content-Type":"application/json"},
+        body:JSON.stringify({profiles:[{candidateId:item.owner,profileRef:item.owner,profileVersion:"public-route"}],
+          atsPreparationOnly:true,atsPreparationOrigins:["public-https"],applicationRouteSupport:1}),
+      }));
+      expect(response.status).toBe(200);
+      const claim=await response.json();
+      expect(claim).toMatchObject({jobUrl:posting,manifest:{applicationId:item.ticket,mode:"prepare"},
+        browserPolicy:{kind:"ats_preparation",portal:"public",origin:"https://public.example.org",jobUrl:posting}});
+      expect((await client.query("SELECT application_route_id FROM browser_worker_queue_jobs WHERE id=$1",[claim.requestId]))
+        .rows[0]).toEqual({application_route_id:null});
+      // Public pickup stays discovery only and never releases candidate material.
+      const request=new Request("http://127.0.0.1/",{headers:{Authorization:"Bearer "+item.key,
+        "x-browser-worker-lease":claim.leaseToken}});
+      const read=vi.fn(async()=>null);
+      for(const operation of ["facts","resume","account"] as const)
+        await expect(withQueueLease(request,claim.requestId,read,operation)).rejects.toThrow(/Public discovery/);
+      expect(read).not.toHaveBeenCalled();
+      // The exact embedded Greenhouse employer pages also arrive through this lane.
+      const embedded=await add("https://formlabs.com/careers/job/1234567/apply?gh_jid=1234567");
+      const queued=await routeAiApplyTicket(embedded.ticket,actor,"embedded:"+embedded.ticket,embedded.pc);
+      expect(queued).toMatchObject({status:"queued",reason:null});
+      expect((await client.query("SELECT browser_policy->>'portal' AS portal FROM browser_worker_queue_jobs WHERE id=$1",
+        [queued.requestId])).rows[0]).toEqual({portal:"public"});
+    });
+  });
+
+  it("keeps every other public preparation gate with verified external routes",async()=>{
+    const client=db.client!;
+    await withPublicPreparation("verified-external",async({add})=>{
+      const refused=async(item:{ticket:string;pc:string},reason:string)=>{
+        // Each step starts from a ticket with no earlier handoff.
+        await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1",[item.ticket]);
+        const outcome=await routeAiApplyTicket(item.ticket,actor,"refused:"+randomUUID(),item.pc);
+        expect(outcome).toMatchObject({requestId:null,reason});
+        expect((await client.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1",[item.ticket])).rows)
+          .toHaveLength(0);
+      };
+      // Restricted boards never enter the public lane.
+      for(const posting of ["https://www.indeed.com/viewjob?jk=abc123","https://www.glassdoor.com/job-listing/x?jl=1",
+        "https://www.linkedin.com/company/acme/jobs"]) {
+        const board=await add(posting);
+        expect((await listAiApplyCandidateWorkers(board.ticket)).workers).toEqual([]);
+        await refused(board,"unsupported_platform");
+      }
+      // A verified route to an unregistered destination is held for staff. It gets
+      // no public lane and no fallback to the public posting it came from.
+      const routed=await add("https://jobs.lever.co/acme/"+randomUUID(),
+        "https://destination.example.org/acme/apply/"+randomUUID());
+      expect((await listAiApplyCandidateWorkers(routed.ticket)).workers).toEqual([]);
+      await refused(routed,"application_route_platform_not_qualified");
+
+      const item=await add("https://public.example.org/acme/jobs/"+randomUUID());
+      await client.query("UPDATE browser_worker_queue_workers SET ats_preparation_origins='{}' WHERE id=$1",[item.pc]);
+      await refused(item,"employer_worker_unavailable");
+      await client.query("UPDATE browser_worker_queue_workers SET ats_preparation_origins=ARRAY['public-https'] WHERE id=$1",[item.pc]);
+      await client.query("UPDATE applications SET ae_reviewed_at=NULL,review_status='pending' WHERE id=$1",[item.ticket]);
+      await refused(item,"review_incomplete");
+      await client.query("UPDATE applications SET ae_reviewed_at=now(),review_status='approved' WHERE id=$1",[item.ticket]);
+      vi.stubEnv("AI_APPLY_PUBLIC_HTTPS_PREPARATION","false");
+      await refused(item,"unsupported_platform");
+      vi.stubEnv("AI_APPLY_PUBLIC_HTTPS_PREPARATION","true");
+    });
+  });
+
+  // Verified-external routes with route observations off, as configured. There is
+  // no central case queue, so a held ticket must stay a normal staff handoff.
+  async function withObservationsOff(run:(fixture:Parameters<Parameters<typeof withGuardedRoutes>[0]>[0])=>Promise<void>) {
+    const names=["AI_APPLY_PORTAL_ACCESS_V1","AI_APPLY_PORTAL_PLAYBOOKS_ENABLED","JOB_APPLICATION_ROUTES_ENABLED",
+      "JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED"];
+    const saved=names.map(name=>[name,process.env[name]] as const);
+    try {
+      await withGuardedRoutes(async fixture=>{
+        vi.stubEnv("AI_APPLY_PORTAL_ACCESS_V1",undefined);
+        vi.stubEnv("AI_APPLY_PORTAL_PLAYBOOKS_ENABLED",undefined);
+        vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","verified-external");
+        vi.stubEnv("JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED",undefined);
+        await run(fixture);
+      });
+    } finally { for(const [name,value] of saved) vi.stubEnv(name,value); }
+  }
+
+  it("holds a verified route without a route case while observations are off",async()=>{
+    const client=db.client!;
+    await withObservationsOff(async({add})=>{
+      const item=await add("https://www.linkedin.com/jobs/view/931001/");
+      await client.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1",[item.ticket,actor]);
+      await client.query("UPDATE browser_worker_queue_workers SET application_route_support=false WHERE id=$1",[item.pc]);
+      const observations=async()=>(await client.query("SELECT id FROM job_source_observations WHERE job_id=$1 ORDER BY id",[item.job])).rows;
+      const before=await observations();
+      expect(await routeAiApplyTicket(item.ticket,actor,"held:"+item.ticket,item.pc))
+        .toMatchObject({status:"routing_blocked",requestId:null,reason:"application_route_worker_unavailable"});
+      expect((await client.query("SELECT reason FROM browser_worker_queue_handoffs WHERE application_id=$1",[item.ticket]))
+        .rows).toEqual([{reason:"application_route_worker_unavailable"}]);
+      // Nothing is written to the disabled observation tables; the hold reaches staff as usual.
+      expect((await client.query("SELECT id FROM job_application_route_cases WHERE job_id=$1",[item.job])).rows).toHaveLength(0);
+      expect(await observations()).toEqual(before);
+      const {rows:[event]}=await client.query("SELECT id FROM browser_worker_queue_routing_events WHERE application_id=$1",[item.ticket]);
+      expect((await client.query("SELECT user_id FROM notifications WHERE link=$1",[aiApplyRunHref(event.id)])).rows)
+        .toContainEqual({user_id:actor});
+    });
+  });
+
+  it("keeps serving a PC whose earlier verified-route ticket is now held",async()=>{
+    const client=db.client!;
+    await withObservationsOff(async({add,destination})=>{
+      const held=await add(destination+"?held=1",undefined,destination+"?held=1");
+      const key="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
+      await client.query("UPDATE browser_worker_queue_workers SET credential_hash=$2 WHERE id=$1",
+        [held.pc,createHash("sha256").update(key).digest("hex")]);
+      const origin=new URL(destination).origin;
+      const poll=(profileVersion:string,routeSupport:boolean)=>claimQueueRoute(new Request(
+        "http://127.0.0.1/api/browser-worker/v3/claims",{method:"POST",
+          headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
+          body:JSON.stringify({profiles:[{candidateId:held.owner,profileRef:held.owner,profileVersion}],
+            atsPreparationOnly:true,atsPreparationOrigins:[origin],...(routeSupport&&{applicationRouteSupport:1})})}));
+      const first=await routeAiApplyTicket(held.ticket,actor,"held-run:"+held.ticket,held.pc);
+      expect(first.status).toBe("queued");
+      expect((await poll("before",true)).status).toBe(200);
+      await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',completed_at=clock_timestamp(),
+        lease_token_hash=NULL,lease_expires_at=NULL,result_hash=repeat('d',64),
+        result='{"status":"needs_human","reason":"chrome_profile_not_active"}' WHERE id=$1`,[first.requestId]);
+      // A second ready ticket for the same PC, with no route of its own.
+      const next=await add("https://www.linkedin.com/jobs/view/931003/",held.owner);
+      await client.query("UPDATE browser_worker_queue_workers SET revoked_at=now() WHERE id=$1",[next.pc]);
+      await client.query("DELETE FROM job_application_routes WHERE id=$1",[next.route]);
+      await client.query("UPDATE jobs SET apply_url=$2,source_url=$2 WHERE id=$1",[next.job,destination+"?next=1"]);
+      // The changed profile makes recovery retry the held ticket, now without route support.
+      const response=await poll("after",false);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({manifest:{applicationId:next.ticket}});
+    });
+  });
+
+  // One registered lab PC polling the real claim route for a candidate's ATS preparation work.
+  async function labPoll(item:{owner:string;pc:string},destination:string) {
+    const key="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
+    await db.client!.query("UPDATE browser_worker_queue_workers SET credential_hash=$2 WHERE id=$1",
+      [item.pc,createHash("sha256").update(key).digest("hex")]);
+    return async(routeSupport=true)=>{
+      const response=await claimQueueRoute(new Request("http://127.0.0.1/api/browser-worker/v3/claims",{method:"POST",
+        headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
+        body:JSON.stringify({profiles:[{candidateId:item.owner,profileRef:item.owner,profileVersion:"lab-profile"}],
+          atsPreparationOnly:true,atsPreparationOrigins:[new URL(destination).origin],
+          ...(routeSupport&&{applicationRouteSupport:1})})}));
+      expect([200,204]).toContain(response.status);
+      return response.status===200 ? (await response.json()).manifest.applicationId as string : null;
+    };
+  }
+
+  it.each([["Indeed","https://www.indeed.com/viewjob?jk=0000000000932001"],
+    ["Glassdoor","https://www.glassdoor.com/job-listing/engineer?jl=932002"],
+    ["LinkedIn","https://www.linkedin.com/jobs/view/932003/"]])(
+    "discovers a backlog %s posting by its verified destination",async(_board,source)=>{
+    const client=db.client!;
+    await withObservationsOff(async({add,destination})=>{
+      const item=await add(source);
+      const poll=await labPoll(item,destination);
+      // A PC without route support cannot take it, and the hold stays retryable.
+      expect(await poll(false)).toBeNull();
+      expect((await client.query("SELECT reason FROM browser_worker_queue_handoffs WHERE application_id=$1",[item.ticket]))
+        .rows).toEqual([{reason:"employer_worker_unavailable"}]);
+      expect(await poll()).toBe(item.ticket);
+      expect((await client.query(`SELECT job_url,application_route_id,browser_policy->>'kind' AS kind
+        FROM browser_worker_queue_jobs WHERE application_id=$1`,[item.ticket])).rows)
+        .toEqual([{job_url:destination,application_route_id:item.route,kind:"ats_preparation"}]);
+    });
+  });
+
+  it("reports an unsupported verified destination as routing would",async()=>{
+    const client=db.client!;
+    await withObservationsOff(async({add})=>{
+      const item=await add("https://www.indeed.com/viewjob?jk=0000000000932004",undefined,
+        "https://careers.unsupported.example/jobs/932004");
+      const key="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
+      await client.query("UPDATE browser_worker_queue_workers SET credential_hash=$2 WHERE id=$1",
+        [item.pc,createHash("sha256").update(key).digest("hex")]);
+      // A full (not preparation-only) poll also assesses tickets with no usable policy.
+      expect(await discoverReviewedTicket(new Request("http://127.0.0.1/claims",{headers:{Authorization:"Bearer "+key}}),
+        {profiles:[{candidateId:item.owner}]})).toBe(false);
+      expect((await client.query("SELECT reason FROM browser_worker_queue_handoffs WHERE application_id=$1",[item.ticket]))
+        .rows).toEqual([{reason:"application_route_platform_not_qualified"}]);
+    });
+  });
+
+  it("hands a reset Indeed ticket to a PC by its verified destination",async()=>{
+    const client=db.client!;
+    await withObservationsOff(async({add,destination})=>{
+      const item=await add("https://www.indeed.com/viewjob?jk=0000000000932005");
+      const poll=await labPoll(item,destination);
+      const first=await routeAiApplyTicket(item.ticket,actor,"reset-routed:"+item.ticket,item.pc);
+      expect(first.status).toBe("queued");
+      await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,completed_at=clock_timestamp(),
+        result='{"status":"needs_human","reason":"unsupported_open_control"}',result_hash=repeat('d',64) WHERE id=$1`,[first.requestId]);
+      const {details}=await read(item.ticket);
+      expect(await resetAiApplyActivity(item.ticket,actor,
+        {runId:details.requestId??details.routingEventId??null,createdAt:details.createdAt}))
+        .toMatchObject({status:"queued",requestId:null});
+      expect(await poll(false)).toBeNull();
+      // The PC without route support must leave the reset waiting, not consume it.
+      expect((await client.query("SELECT reason FROM browser_worker_queue_handoffs WHERE application_id=$1",[item.ticket]))
+        .rows).toEqual([{reason:"staff_reset_waiting_worker"}]);
+      expect(await poll()).toBe(item.ticket);
+    });
+  });
+
   it("groups unknown employer metadata before a worker request without opening candidate resources",async()=>{
     const {explainPreparation}=await import("@/server/services/aiApplyRoutingService");
     const client=db.client!;

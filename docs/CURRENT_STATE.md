@@ -68,7 +68,7 @@ The last written record of the database switches is [14 December](../talentos-do
 |---|---|---|
 | Ticket events, agents, live AE help, ATS preparation | `AI_APPLY_TICKET_EVENTS_ENABLED`, `AI_APPLY_AGENTS_ENABLED`, `AE_LIVE_HANDOFF_ENABLED`, `AI_APPLY_ATS_PREPARATION_ENABLED` = true | Database switches apply |
 | Approved destinations | `AI_APPLY_ATS_PREPARATION_SITES` | Greenhouse, Lever, Ashby and LinkedIn origins; exact posting paths for listed Workday and EU Greenhouse jobs |
-| Public HTTPS job forms | `AI_APPLY_PUBLIC_HTTPS_PREPARATION` = true | Preparation only, with a PC that advertises it |
+| Public HTTPS job forms | `AI_APPLY_PUBLIC_HTTPS_PREPARATION` = true | Form discovery only (no facts or résumé, except approved embedded Greenhouse), with a PC that advertises it; not for tickets with a verified route |
 | Application routes | `JOB_APPLICATION_ROUTES_ENABLED` = `verified-external` | Only existing verified external routes |
 | Portal playbooks | `AI_APPLY_PORTAL_PLAYBOOKS_ENABLED` = true | Approved playbook and capture per route; the PC opts in too |
 | Reviewed generic forms | `AI_APPLY_GENERIC_FORMS_V1`, `AI_APPLY_REVIEWED_GENERIC_FORMS_V1` = true | Inert as configured: no `generic` origin is listed. Also needs an exact grant and migrations 203, 204 and 207 |
