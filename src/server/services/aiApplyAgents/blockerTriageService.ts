@@ -3,13 +3,18 @@ import {
   buildBlockerTriageSystemPrompt,
   buildBlockerTriageUserText,
   guardBlockerTriage,
+  isRetryReason,
   parseBlockerTriage,
   type BlockerTriageInput,
   type BlockerTriageOutput,
 } from "@/lib/ai/ai-apply-agents/blockerTriage";
 import { runAiApplyAgent } from "@/lib/ai/ai-apply-agents/runAiApplyAgent";
+import { freefallRecoveryFailed } from "./freefallHistory";
 
-export function runAiApplyBlockerTriage(input: BlockerTriageInput, context?: { applicationId?: string }, candidateId?: string | null) {
+export async function runAiApplyBlockerTriage(input: BlockerTriageInput, context?: { applicationId?: string }, candidateId?: string | null) {
+  // Only these reasons could end in a retry, so only these need the ticket's history.
+  if (context?.applicationId && isRetryReason(input.reasonCode))
+    input = { ...input, recoveryFailed: await freefallRecoveryFailed(context.applicationId) };
   return runAiApplyAgent<BlockerTriageInput, BlockerTriageOutput>({
     automationId: "ai_apply_blocker_triage",
     promptVersion: "blocker-triage-v2",
