@@ -271,7 +271,7 @@ async function recoverExpiredClaims(): Promise<void> {
  * carry their own question, reply or email never belong here. */
 const LATEST_EVENT_AGENTS: readonly AiApplyAgentId[] = [
   "ai_apply_posting_screener", "ai_apply_destination_resolver", "ai_apply_answer_matcher", "ai_apply_answer_drafter",
-  "ai_apply_blocker_triage", "ai_apply_review_checker", "ai_apply_recovery_coordinator",
+  "ai_apply_blocker_triage", "ai_apply_review_checker", "ai_apply_recovery_coordinator", "ai_apply_question_normaliser",
 ];
 
 /** A newer event of the same kind on the same ticket replaces a waiting one. */
