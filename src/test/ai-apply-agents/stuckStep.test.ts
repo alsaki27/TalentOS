@@ -129,12 +129,12 @@ describe("leased stuck step service", () => {
     expect(mocks.withLease).not.toHaveBeenCalled();
   });
   const v2Request = new Request("https://localhost", { headers: { "X-TalentOS-Stuck-Steps": "2" } });
-  it("gives a second-contract worker the second prompt and only the offered recoveries", async () => {
+  it("limits a second-contract worker to the offered recoveries, on the live prompt", async () => {
     mocks.runAgent.mockResolvedValue({ mode: "suggest", outcome: "ok", output: { remedy: "refill", confidence: 0.9 } });
     const body = { step: "advise", stop: { ...stop, reason: "filled_value_not_verified" }, choices: ["refill", "restart", "stop"] };
     expect(await handleStuckStep(v2Request, job.id, body)).toEqual({ remedy: "refill" });
     const options = mocks.runAgent.mock.calls[0][0];
-    expect(options.promptVersion).toBe("freefall-stuck-step-v2");
+    expect(options.promptVersion).toBe("freefall-stuck-step-v1");
     expect(options.responseSchema.properties.remedy.enum).toEqual(["refill", "restart", "stop"]);
     expect(mocks.query.mock.calls[0][1].at(-1)).toEqual(["refill", "restart"]);
   });

@@ -15,13 +15,15 @@ import { RECEIPT_MATCHER_SYSTEM, receiptMatcherResponseSchema } from "./receiptM
 import { RECOVERY_COORDINATOR_SYSTEM, recoverySchema } from "./recoveryCoordinator";
 import { buildRecoveryLinkSelectorUserText, recoveryLinkSelectorResponseSchema, recoveryLinkSelectorSystemPrompt } from "./recoveryLinkSelector";
 import { buildReviewCheckerSystemPrompt, buildReviewCheckerUserText, REVIEW_CHECKER_RESPONSE_SCHEMA } from "./reviewChecker";
-import { STUCK_STEP_SYSTEM, stuckStepSchema } from "./stuckStep";
+import { STUCK_REMEDIES, STUCK_REMEDIES_V1, STUCK_STEP_SYSTEM, STUCK_STEP_SYSTEM_V2, stuckStepSchema } from "./stuckStep";
 
 export interface CatalogEntry {
   /** The version the service records today. */
   live: string;
   versions: Record<string, string>;
   schema: Record<string, unknown>;
+  /** Only for a version whose answers have another shape. */
+  schemas?: Record<string, Record<string, unknown>>;
   maxTokens: number;
   /** Null when code settles the case and no model is asked. */
   userText(input: any): string | null;
@@ -47,5 +49,9 @@ export const PROMPT_CATALOG: Record<string, CatalogEntry> = {
     return resolution.status === "ambiguous" ? JSON.stringify(destinationResolverInputForModel(resolution)) : null;
   }),
   ai_apply_recovery_coordinator: entry("recovery-coordinator-v1", RECOVERY_COORDINATOR_SYSTEM, recoverySchema, 300),
-  ai_apply_freefall: entry("freefall-stuck-step-v1", STUCK_STEP_SYSTEM, stuckStepSchema, 300),
+  ai_apply_freefall: {
+    ...entry("freefall-stuck-step-v1", STUCK_STEP_SYSTEM, stuckStepSchema(STUCK_REMEDIES_V1), 300),
+    versions: { "freefall-stuck-step-v1": STUCK_STEP_SYSTEM, "freefall-stuck-step-v2": STUCK_STEP_SYSTEM_V2 },
+    schemas: { "freefall-stuck-step-v2": stuckStepSchema(STUCK_REMEDIES) },
+  },
 };
