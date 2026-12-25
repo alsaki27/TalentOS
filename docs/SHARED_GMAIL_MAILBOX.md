@@ -112,3 +112,13 @@ access.
 The old candidate/profile OAuth and send/draft implementations remain in
 commented or archived files for rollback, but are not reachable from the
 active UI or synchronization path.
+
+## Google's per-minute limit
+
+Google allows the mailbox 6,000 quota units a minute; reading one full message
+costs 60. Each sync run therefore reads at most 30 messages, saves its place,
+and keeps the account lease for 30 seconds (65 after a quota refusal). Push
+notifications during that time get a 503 without calling Gmail, and Pub/Sub's
+retries carry a long catch-up forward. Raising the batch size can stop the
+mailbox completely, and it also blocks the employer account email lookup, which
+shares the same allowance.

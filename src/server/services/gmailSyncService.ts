@@ -40,7 +40,14 @@ import { classifyGmailSyncFailure } from "@/server/services/gmailSyncFailure";
 
 const UNREPLIED_FOLLOWUP_HOURS = 72;
 const BACKFILL_PAGES_PER_RUN = Math.max(1, Number(process.env.GMAIL_BACKFILL_PAGES_PER_RUN || 8));
-const BACKFILL_MESSAGES_PER_RUN = Math.max(50, Number(process.env.GMAIL_BACKFILL_MESSAGES_PER_RUN || 1200));
+// Google allows one mailbox 6,000 quota units a minute, and reading one full
+// message costs 60. A run that needs more than that fails every time, so each run takes
+// one small batch, saves its place, and rests before the next one. That uses
+// about 3,600 units a minute while catching up and leaves room for the employer account email lookup, which shares the allowance.
+const SYNC_BATCH_MESSAGES = 30;
+const CATCH_UP_PAUSE_SECONDS = 30;
+const QUOTA_PAUSE_SECONDS = 65;
+const BACKFILL_MESSAGES_PER_RUN = Math.max(1, Number(process.env.GMAIL_BACKFILL_MESSAGES_PER_RUN || SYNC_BATCH_MESSAGES));
 const MESSAGE_FETCH_CONCURRENCY = Math.max(1, Number(process.env.GMAIL_MESSAGE_FETCH_CONCURRENCY || 8));
 const SYNC_TIME_BUDGET_MS = Math.max(5_000, Number(process.env.GMAIL_SYNC_TIME_BUDGET_MS || 25_000));
 const TRIAGE_MESSAGES_PER_RUN = Math.max(0, Number(process.env.GMAIL_TRIAGE_MESSAGES_PER_RUN || 40));
@@ -70,6 +77,8 @@ interface SyncOutcome {
   unmatched?: number;
   /** True when another sync request currently owns the account lease. */
   busy?: boolean;
+  /** True when this run saved its place but older mail is still waiting. */
+  moreToSync?: boolean;
   error?: string;
   retryable?: boolean;
 }
@@ -99,6 +108,8 @@ type MessageFetchResult = {
   backfillComplete: boolean;
   fromHistory: boolean;
   historyId: string | null;
+  /** History continues past this batch; historyId is the last record in it. */
+  moreHistory?: boolean;
 };
 
 async function fetchNewMessageIds(accessToken: string, account: GmailAccountRow): Promise<MessageFetchResult> {
@@ -117,6 +128,13 @@ async function fetchNewMessageIds(accessToken: string, account: GmailAccountRow)
         const page = await listHistory(accessToken, account.gmail_history_id, pageToken);
         for (const h of page.history ?? []) {
           for (const m of h.messagesAdded ?? []) ids.add(m.message.id);
+          // Records arrive oldest first and each id is a valid cursor, so a
+          // long backlog can be committed one batch at a time.
+          if (ids.size >= SYNC_BATCH_MESSAGES && h.id) {
+            const moreHistory = Boolean(page.nextPageToken) || h !== page.history![page.history!.length - 1];
+            return { ids: Array.from(ids), nextBackfillPageToken: null, backfillComplete: true, fromHistory: true,
+              historyId: moreHistory ? h.id : page.historyId || h.id, moreHistory };
+          }
         }
         latestHistoryId = page.historyId || latestHistoryId;
         pageToken = page.nextPageToken;
@@ -136,6 +154,7 @@ async function fetchNewMessageIds(accessToken: string, account: GmailAccountRow)
     accessToken,
     backfillQuery(account),
     account.gmail_backfill_page_token ?? undefined,
+    SYNC_BATCH_MESSAGES,
   );
   return {
     ids: Array.from(new Set((page.messages ?? []).map((message) => message.id))),
@@ -180,7 +199,14 @@ async function tryAccountLock(accountId: string): Promise<boolean> {
   return Boolean(row);
 }
 
-async function releaseAccountLock(accountId: string) {
+// A pause keeps the lease a little longer after the work ends. Push
+// notifications that arrive meanwhile see a busy account and do not call Gmail.
+async function releaseAccountLock(accountId: string, pauseSeconds = 0) {
+  if (pauseSeconds > 0) {
+    await execute("UPDATE integration_accounts SET sync_locked_until = NOW() + make_interval(secs => $2) WHERE id = $1",
+      [accountId, pauseSeconds]);
+    return;
+  }
   await execute("UPDATE integration_accounts SET sync_locked_until = NULL WHERE id = $1", [accountId]);
 }
 
@@ -911,7 +937,7 @@ async function backfillRecentAccountMail(account: GmailAccountRow, accessToken: 
   const state = await getAccountMailBackfill(account.id);
   if (state?.completed_at) return 0;
   const page = await listMessageIds(accessToken, "newer_than:30d in:anywhere -in:spam -in:trash",
-    state?.next_page_token || undefined, 100);
+    state?.next_page_token || undefined, SYNC_BATCH_MESSAGES);
   const messages = await mapWithConcurrency(page.messages || [], MESSAGE_FETCH_CONCURRENCY, async item => {
     try { return await getMessage(accessToken, item.id, account.email); }
     catch (error: any) { if (error?.status === 404 || error?.status === 410) return null; throw error; }
@@ -944,6 +970,7 @@ export async function runGmailSync(options: { retryErrored?: boolean; backfillAc
       continue;
     }
     const startedAt = Date.now();
+    let pauseSeconds = 0;
     try {
       const account = await getDecryptedGmailAccount(accountRow.id);
       if (!account) continue;
@@ -1029,7 +1056,8 @@ export async function runGmailSync(options: { retryErrored?: boolean; backfillAc
         // for minutes; subsequent scheduled runs continue triage safely.
         // Every stored shared-mailbox message has a candidate identity, so no
         // unassigned row can consume a triage slot.
-        if (storedId && resolvedCandidateId && triagedMessages < TRIAGE_MESSAGES_PER_RUN) {
+        if (storedId && resolvedCandidateId && triagedMessages < TRIAGE_MESSAGES_PER_RUN
+          && Date.now() - startedAt < SYNC_TIME_BUDGET_MS) {
           try {
             await triageStoredMessage(storedId, accessToken);
             outcome.triaged++;
@@ -1047,7 +1075,7 @@ export async function runGmailSync(options: { retryErrored?: boolean; backfillAc
         if (fetchResult.fromHistory) break;
         await updateGmailBackfillState(accountRow.id, fetchResult.nextBackfillPageToken, fetchResult.backfillComplete);
         if (fetchResult.backfillComplete || pages >= BACKFILL_PAGES_PER_RUN || processedMessages >= BACKFILL_MESSAGES_PER_RUN || Date.now() - startedAt >= SYNC_TIME_BUDGET_MS) break;
-        const nextPage = await listMessageIds(accessToken, backfillQuery(account), fetchResult.nextBackfillPageToken ?? undefined);
+        const nextPage = await listMessageIds(accessToken, backfillQuery(account), fetchResult.nextBackfillPageToken ?? undefined, SYNC_BATCH_MESSAGES);
         fetchResult = {
           ids: Array.from(new Set((nextPage.messages ?? []).map((message) => message.id))),
           nextBackfillPageToken: nextPage.nextPageToken ?? null,
@@ -1062,6 +1090,10 @@ export async function runGmailSync(options: { retryErrored?: boolean; backfillAc
         const profile = await getProfile(accessToken);
         if (profile.historyId) await updateGmailHistoryId(accountRow.id, profile.historyId);
       }
+      if (fetchResult.moreHistory || !fetchResult.backfillComplete) {
+        outcome.moreToSync = true;
+        pauseSeconds = CATCH_UP_PAUSE_SECONDS;
+      }
       // Continue older untriaged rows independently of mailbox replication so
       // the queue drains across scheduled runs instead of only classifying the
       // messages imported in the current page.
@@ -1069,12 +1101,15 @@ export async function runGmailSync(options: { retryErrored?: boolean; backfillAc
         ? await triageStoredBacklog(account.candidate_id, accessToken, TRIAGE_MESSAGES_PER_RUN)
         : await triageStoredBacklogAny(accessToken, TRIAGE_MESSAGES_PER_RUN);
       outcome.triaged += backlogTriaged;
-      if (options.backfillAccountMail && Date.now() - startedAt < SYNC_TIME_BUDGET_MS) {
+      if (options.backfillAccountMail && !outcome.moreToSync && Date.now() - startedAt < SYNC_TIME_BUDGET_MS) {
+        pauseSeconds = CATCH_UP_PAUSE_SECONDS;
         try { outcome.accountMail = (outcome.accountMail || 0) + await backfillRecentAccountMail(account, accessToken); }
         catch (error: any) { console.warn(`[Gmail sync] Account-mail backfill will retry: ${error?.message || error}`); }
       }
     } catch (err: any) {
       const failure = classifyGmailSyncFailure(err);
+      if (failure.quotaExceeded) pauseSeconds = QUOTA_PAUSE_SECONDS;
+      console.warn(`[Gmail sync] Run stopped (${failure.storedCode}${failure.quotaExceeded ? ", quota" : ""}): ${String(err?.message || err).slice(0, 300)}`);
       outcome.error = failure.userMessage;
       outcome.retryable = failure.kind !== "reauthorize";
       if (failure.kind === "reauthorize") {
@@ -1088,7 +1123,7 @@ export async function runGmailSync(options: { retryErrored?: boolean; backfillAc
         await recordGmailAccountSyncIssue(accountRow.id, "provider_retry_pending");
       }
     } finally {
-      await releaseAccountLock(accountRow.id);
+      await releaseAccountLock(accountRow.id, pauseSeconds);
     }
     outcomes.push(outcome);
   }

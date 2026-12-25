@@ -101,7 +101,7 @@ export async function listMessageIds(accessToken: string, query: string, pageTok
 }
 
 interface GmailHistoryResponse {
-  history?: { messagesAdded?: { message: { id: string; threadId: string } }[] }[];
+  history?: { id?: string; messagesAdded?: { message: { id: string; threadId: string } }[] }[];
   historyId: string;
   nextPageToken?: string;
 }

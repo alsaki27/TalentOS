@@ -187,6 +187,42 @@ describe("runGmailSync failure handling", () => {
     expect(updateGmailHistoryId).not.toHaveBeenCalled();
   });
 
+  it("works through a long history in batches and saves its place after each one", async () => {
+    const historyAccount = { ...accountRow, gmail_history_id: "1", gmail_backfill_complete: true };
+    vi.mocked(listActiveSharedGmailAccount).mockResolvedValue(historyAccount);
+    const history = Array.from({ length: 50 }, (_, i) => ({ id: String(i + 2),
+      messagesAdded: [{ message: { id: `message-${i + 2}`, threadId: "thread-1" } }] }));
+    let cursor = "1";
+    vi.mocked(getDecryptedGmailAccount).mockImplementation(async () => ({ ...historyAccount, gmail_history_id: cursor }));
+    vi.mocked(updateGmailHistoryId).mockImplementation(async (_id, next) => { cursor = next; });
+    vi.mocked(listHistory).mockImplementation(async (_token, start) => ({ historyId: "900",
+      history: history.filter(record => Number(record.id) > Number(start)) }));
+    vi.mocked(getMessage).mockImplementation(async (_token, id) => ({ id, threadId: "thread-1" }) as never);
+
+    const first = await runGmailSync({ backfillAccountMail: true });
+    expect(first.accounts[0]).toMatchObject({ moreToSync: true });
+    expect(getMessage).toHaveBeenCalledTimes(30);
+    expect(cursor).toBe("31");
+    expect(getAccountMailBackfill).not.toHaveBeenCalled();
+    expect(execute).toHaveBeenCalledWith(expect.stringContaining("make_interval"), [accountRow.id, 30]);
+
+    const second = await runGmailSync();
+    expect(second.accounts[0]?.moreToSync).toBeUndefined();
+    expect(cursor).toBe("900");
+    expect(new Set(vi.mocked(getMessage).mock.calls.map(call => call[1])).size).toBe(50);
+    expect(getMessage).toHaveBeenCalledTimes(50);
+  });
+
+  it("rests after Google refuses for quota so push retries cannot keep it exhausted", async () => {
+    vi.mocked(listMessageIds).mockRejectedValueOnce(new Error("Gmail API failed (403): Quota exceeded for quota metric"));
+
+    const result = await runGmailSync();
+
+    expect(result.accounts[0]?.retryable).toBe(true);
+    expect(execute).toHaveBeenCalledWith(expect.stringContaining("make_interval"), [accountRow.id, 65]);
+    expect(execute).not.toHaveBeenCalledWith(expect.stringContaining("sync_locked_until = NULL"), expect.anything());
+  });
+
   it("indexes a matched reset email in the separate account-mail category", async () => {
     vi.mocked(listMessageIds).mockResolvedValue({ messages: [{ id: "reset-1", threadId: "thread-1" }] });
     vi.mocked(getMessage).mockResolvedValue({ id: "reset-1", threadId: "thread-1", direction: "inbound",
@@ -218,7 +254,7 @@ describe("runGmailSync failure handling", () => {
 
     expect(result.accounts[0]?.accountMail).toBe(1);
     expect(listMessageIds).toHaveBeenNthCalledWith(2, expect.any(String),
-      "newer_than:30d in:anywhere -in:spam -in:trash", undefined, 100);
+      "newer_than:30d in:anywhere -in:spam -in:trash", undefined, 30);
     expect(saveAccountMailBackfill).toHaveBeenCalledWith(accountRow.id, "next-page");
   });
 });

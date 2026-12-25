@@ -17,6 +17,15 @@ describe("classifyGmailSyncFailure", () => {
   });
 
   it.each([
+    ["Gmail messages.get failed (429): rate limit", true],
+    ["Gmail API failed (403): Quota exceeded for quota metric 'Total Query Cost'", true],
+    ["Gmail API failed (403): Insufficient Permission", false],
+    ["Gmail messages.list failed (500): backend error", false],
+  ])("recognizes an exhausted Gmail allowance: %s", (message, quota) => {
+    expect(Boolean(classifyGmailSyncFailure(new Error(message)).quotaExceeded)).toBe(quota);
+  });
+
+  it.each([
     new Error("Gmail messages.list failed (429): rate limit"),
     new Error("fetch failed"),
   ])("retries provider and network errors without reconnecting", (error) => {

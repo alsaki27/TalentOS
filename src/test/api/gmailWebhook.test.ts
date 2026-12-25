@@ -15,7 +15,7 @@ it("rejects an unauthenticated push", async () => {
 });
 
 it("asks Pub/Sub to retry a push while a mailbox sync is busy or failed", async () => {
-  for (const account of [{ busy: true }, { error: "Temporary provider error", retryable: true }]) {
+  for (const account of [{ busy: true }, { error: "Temporary provider error", retryable: true }, { moreToSync: true }]) {
     mocks.sync.mockResolvedValueOnce({ accounts: [account], followUpsEnqueued: 0 });
     const response = await POST(request());
     expect(response.status).toBe(503);
