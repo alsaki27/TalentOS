@@ -9,6 +9,13 @@ const records = (value: unknown) => Array.isArray(value)
   ? value.filter((item): item is Record<string, unknown> => !!item && typeof item === "object" && !Array.isArray(item)) : [];
 
 /** What an agent suggests, in words. The raw record stays one click away. */
+const auditReasons: Record<string, string> = {
+  contradicts_answer: "These two saved answers cannot both be true.",
+  unsupported_by_resume: "This answer says something the résumé does not support.",
+  not_an_answer: "This does not look like an answer to the question.",
+  wrong_company: "This answer was written for one employer but is saved for all.",
+};
+
 export function SuggestionDetails({ suggestion: { id, kind, payload }, matches = [] }: {
   suggestion: Suggestion; matches?: AiApplyAnswerMatchSuggestion[];
 }) {
@@ -32,6 +39,11 @@ export function SuggestionDetails({ suggestion: { id, kind, payload }, matches =
     <strong>{String(payload.question)}</strong>
     <p>This question means the same as “{String(payload.declarationQuestion)}”. Use each candidate’s saved answer for it?</p>
     <p><small>Applies to every candidate and employer. Each still needs their own approved answer.</small></p>
+  </> : kind === "answer_audit_flag" ? <>
+    <p>{auditReasons[String(payload.code)] ?? "Please check this saved answer."}</p>
+    <p><strong>{String(payload.question)}</strong><br />{String(payload.value)}</p>
+    {payload.againstQuestion ? <p><strong>{String(payload.againstQuestion)}</strong><br />{String(payload.againstValue)}</p> : null}
+    <p><small>{payload.code === "contradicts_answer" ? "Neither answer is filled until one is changed or you keep both. " : ""}To change an answer, edit it on the candidate’s profile.</small></p>
   </> : kind === "posting_screen_hold" ? <>
     <strong>This posting may not fit the candidate</strong>
     {listed(payload.reasonCodes).map((code, i) => <p key={code + i}>{readable(code)}: “{listed(payload.quotes)[i]}”</p>)}

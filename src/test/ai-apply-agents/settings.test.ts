@@ -3,7 +3,7 @@ import { AI_APPLY_AGENT_IDS, isAutoAllowed, isAiApplyAgentId, isAutoModeApproved
 
 describe("AI Apply agent settings rules", () => {
   it("registers recovery with the other agents and disallows automatic execution", () => {
-    expect(AI_APPLY_AGENT_IDS).toHaveLength(15);
+    expect(AI_APPLY_AGENT_IDS).toHaveLength(16);
     expect(isAiApplyAgentId("ai_apply_recovery_coordinator")).toBe(true);
     expect(validateAgentMode("ai_apply_recovery_coordinator","auto")).toContain("not allowed");
     expect(isAiApplyAgentId("ai_apply_destination_resolver")).toBe(true);

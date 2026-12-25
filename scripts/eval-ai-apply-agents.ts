@@ -8,10 +8,11 @@ const requirements: Record<string, number> = {
   ai_apply_fact_request_writer: 20, ai_apply_fact_reply_parser: 50, ai_apply_blocker_triage: 80,
   ai_apply_form_navigator: 30, ai_apply_review_checker: 40, ai_apply_receipt_matcher: 60,
   ai_apply_lab_digest: 15, account_recovery_link_selector: 40, ai_apply_destination_resolver: 30,
-  ai_apply_freefall: 40, ai_apply_recovery_coordinator: 30, ai_apply_question_normaliser: 80,
+  ai_apply_freefall: 40, ai_apply_recovery_coordinator: 30, ai_apply_question_normaliser: 80, ai_apply_answer_auditor: 60,
 };
 const categoryMinimums: Record<string, Record<string, number>> = {
   ai_apply_freefall: { page_still_working: 10, fresh_copy: 12, unsupported_control: 8, keeps_failing: 5, restart_not_offered: 5 },
+  ai_apply_answer_auditor: { clean: 15, contradiction: 15, unsupported: 15, sensitive_no_flag: 15 },
   ai_apply_question_normaliser: { paraphrase: 30, look_alike: 30, compound: 10, free_text: 10 },
   ai_apply_recovery_coordinator: { destination: 6, form_values: 6, validation: 6, unsupported: 4, repeated: 5, access: 3 },
   ai_apply_answer_matcher: { exact: 10, paraphrase: 50, look_alike: 30, no_match: 20, personal_global: 10 },

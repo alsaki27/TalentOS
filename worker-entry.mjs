@@ -126,6 +126,15 @@ export default {
       const outcome = await response.json();
       if (outcome.claimed) console.log("[AI Apply agent outbox]", outcome);
     })());
+    // The route picks who is due; most ticks have nobody.
+    if (isMinuteTick && env?.AI_APPLY_AGENTS_ENABLED === "true" &&
+        new Date(controller.scheduledTime).getUTCMinutes() % 10 === 3) tasks.push((async () => {
+      const response = await fetch(`${baseUrl}/api/cron/answer-audit`, {
+        method: "POST", signal: AbortSignal.timeout(120_000),
+        headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`Answer audit failed with HTTP ${response.status}`);
+    })());
     if (isEasyApplyRecheckTick(cron, controller.scheduledTime) &&
         env?.EASY_APPLY_TAGS_ENABLED === "true" && env?.EASY_APPLY_RECHECKS_ENABLED === "true") {
       tasks.push((async () => {

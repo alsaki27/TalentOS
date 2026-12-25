@@ -31,10 +31,11 @@ export function NeedsYouTab({ desk, suggestions, pending, draftPrefills, onClaim
             {suggestion.automation_id === "ai_apply_answer_matcher" ? "Accept matched answer"
               : suggestion.automation_id === "ai_apply_answer_drafter" ? "Open draft in answer form"
                 : suggestion.kind === "destination_resolution" ? "Approve destination & route ticket"
-                  : suggestion.kind === "question_alias" ? "Use saved answers for this wording" : "Accept as reviewed"}
+                  : suggestion.kind === "question_alias" ? "Use saved answers for this wording"
+                    : suggestion.kind === "answer_audit_flag" ? "Retire this answer" : "Accept as reviewed"}
           </button>
           <button type="button" className={styles.secondary} disabled={pending === suggestion.id}
-            onClick={() => onDecide(suggestion, "rejected")}>Reject</button>
+            onClick={() => onDecide(suggestion, "rejected")}>{suggestion.kind === "answer_audit_flag" ? "Keep" : "Reject"}</button>
         </div>
       </article>)}
     </section>
