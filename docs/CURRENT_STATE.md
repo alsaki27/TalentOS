@@ -54,6 +54,8 @@ There is no numbered 187 file. A missing record does not prove a migration is ab
 
 ## AI Apply
 
+- Freefall learned rules: a recovery with 90% of at least 20 results on a portal, or all of at least 3 on one employer's board, is chosen without a model call (recorded as `freefall-learned-v1`). `AI_APPLY_FREEFALL_LEARNED=off` restores model-only advice. Run `scripts/replay-freefall-history.ts` against real history before relying on it.
+
 - Question Normaliser (`ai_apply_question_normaliser`, GLM 5.3 Flash with Qwen 3.7 Plus checking every match): needs `sql/neon_fixes/219_ai_apply_question_normaliser.sql` and its register workflow, neither run by the merge. It starts in Shadow. It proposes that a new wording means one of the standard declarations; a person accepts once, and revoking the `ai_apply_question_aliases` row (`revoked_at`) undoes it.
 
 TalentOS decides which tickets are eligible and hands them to the Windows worker in the separate `talent-os-ai` repository. The worker prepares the form and stops at Review. Staff submit. Worker settings and versions are not covered by this page.
