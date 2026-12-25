@@ -5149,6 +5149,19 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       for(const operation of ["facts","resume","account"] as const)
         await expect(withQueueLease(request,claim.requestId,read,operation)).rejects.toThrow(/Public discovery/);
       expect(read).not.toHaveBeenCalled();
+      // A posting with a reviewed form releases answers and the resume, never an account.
+      const reviewed=await add("https://acme"+randomUUID().slice(0,8)+".teamtailor.com/jobs/8905418-engineer");
+      const taken=await (await claimQueueRoute(new Request("http://127.0.0.1/api/browser-worker/v3/claims",{
+        method:"POST",headers:{Authorization:"Bearer "+reviewed.key,"Content-Type":"application/json"},
+        body:JSON.stringify({profiles:[{candidateId:reviewed.owner,profileRef:reviewed.owner,profileVersion:"public-route"}],
+          atsPreparationOnly:true,atsPreparationOrigins:["public-https"],applicationRouteSupport:1}),
+      }))).json();
+      expect(taken).toMatchObject({browserPolicy:{portal:"public"},manifest:{applicationId:reviewed.ticket}});
+      const lease=new Request("http://127.0.0.1/",{headers:{Authorization:"Bearer "+reviewed.key,
+        "x-browser-worker-lease":taken.leaseToken}});
+      for(const operation of ["facts","resume"] as const) await withQueueLease(lease,taken.requestId,read,operation);
+      expect(read).toHaveBeenCalledTimes(2);
+      await expect(withQueueLease(lease,taken.requestId,read,"account")).rejects.toThrow(/Public discovery/);
       // The exact embedded Greenhouse employer pages also arrive through this lane.
       const embedded=await add("https://formlabs.com/careers/job/1234567/apply?gh_jid=1234567");
       const queued=await routeAiApplyTicket(embedded.ticket,actor,"embedded:"+embedded.ticket,embedded.pc);

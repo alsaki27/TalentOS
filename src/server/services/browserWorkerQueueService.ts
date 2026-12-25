@@ -41,6 +41,7 @@ import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiAp
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
 import { getAiApplyNavigatorClaimContract, getAiApplyStuckStepContract } from "./aiApplyAgents/aiApplyAgentSettings";
 import { permitsPublicPlaybook, isPinnedPortalPlaybookApproved, permitsPortalPreparation, resolveApprovedPortalProfile } from "./portalProfileResolver";
+import { reviewedPublicFormPosting } from "@/lib/reviewedPublicForms";
 import { EMBEDDED_GREENHOUSE_BEHAVIOR, embeddedGreenhousePostingAllowed } from "@/lib/greenhouseEmbeddedPolicy";
 import { recordPortalCaseForQueueJob } from "./portalCoverageCases";
 import { approvedLoginEmail } from "./candidateAccountEmail";
@@ -1110,7 +1111,10 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
   const embeddedMaterialRead = preparationPortal === "public" && (required === "facts" || required === "resume") &&
     job.portal_playbook_required === true && !job.portal_access_id && !job.application_route_id &&
     embeddedGreenhousePostingAllowed(job.job_url);
-  if (preparationPortal === "public" && required && !embeddedMaterialRead) {
+  const reviewedPublicRead = preparationPortal === "public" && (required === "facts" || required === "resume") &&
+    job.queue_lane === "ai_apply" && !job.portal_playbook_required && !job.portal_access_id && !job.application_route_id &&
+    reviewedPublicFormPosting(job.job_url);
+  if (preparationPortal === "public" && required && !embeddedMaterialRead && !reviewedPublicRead) {
     throw new BrowserWorkerQueueError(409,"Public discovery does not grant candidate access");
   }
   if (job.portal_access_id && preparationPortal==="generic" && !requirePortalAccess() &&
