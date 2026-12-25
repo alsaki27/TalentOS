@@ -18,6 +18,20 @@ const render = (changes: Partial<BrowserActionTicket> = {}, aiEnabled = true) =>
     onQueued() {}, onReconciled() {}, onHandoffChange() {} }));
 
 describe("Application Queue browser action", () => {
+  it("says on the row why AI Apply will not pick a Ready ticket up, from fields the row already has",()=>{
+    const note="AI Apply will not pick this up: ";
+    expect(render()).not.toContain(note);
+    expect(render({ai_apply_enrolled:undefined})).not.toContain(note);
+    expect(render({ai_apply_enrolled:false})).toContain(note+"not in the AI Apply pilot.");
+    expect(render({ai_apply_enrolled:false},false)).not.toContain(note);
+    expect(render({review_status:"pending"})).toContain(note+"review is not recorded.");
+    expect(render({status:"on_hold"})).toContain(note+"ticket status is not eligible.");
+    expect(render({candidates:{id:"candidate",status:"paused",pipeline_stage:"applying"}})).toContain(note+"candidate is not active and Applying.");
+    expect(render({jobs:{title:"Developer",is_active:false}})).toContain(note+"job is closed.");
+    expect(render({ai_apply_enrolled:false,applied_at:"2026-12-20T00:00:00Z"})).not.toContain(note);
+    expect(render({ai_apply_enrolled:false,ae_stage:"ready_for_review"})).not.toContain(note);
+  });
+
   it("shows the opt-in packet only on eligible tickets and separates candidate work from proof",()=>{
     expect(render({})).not.toContain("Manual assistance");
     expect(render({ai_apply_manual_packet_enabled:true})).toContain("Manual assistance");

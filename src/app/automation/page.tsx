@@ -18,12 +18,13 @@ import { LabPcsTab } from "./LabPcsTab";
 import { NeedsYouTab } from "./NeedsYouTab";
 import { OverviewTab } from "./OverviewTab";
 import { PortalCoveragePanel } from "./PortalCoveragePanel";
+import { StoppedTicketsTab } from "./StoppedTicketsTab";
 import { VisualControlsPanel } from "./VisualControlsPanel";
 import {
   canWrite, reasonProblem, type AgentSuggestion, type AnswerTicket, type Desk, type PromptProps, type PromptState,
 } from "./shared";
 
-const TABS = ["Overview", "Needs you", "Application routes", "Portal coverage", "Controls", "Agents", "Lab PCs", "Activity"] as const;
+const TABS = ["Overview", "Needs you", "Stopped tickets", "Application routes", "Portal coverage", "Controls", "Agents", "Lab PCs", "Activity"] as const;
 type Tab = typeof TABS[number];
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
@@ -273,7 +274,7 @@ export default function AutomationPage() {
     } finally { busy.current = false; setPendingId(null); }
   }
 
-  const visibleTabs = useMemo(() => TABS.filter(name => !["Controls","Portal coverage","Application routes"].includes(name) || canEdit), [canEdit]);
+  const visibleTabs = useMemo(() => TABS.filter(name => !["Controls","Stopped tickets","Portal coverage","Application routes"].includes(name) || canEdit), [canEdit]);
 
   return <main className={styles.page}>
     <HeaderBar overview={overview} refreshedAt={refreshedAt} canEdit={canEdit} prompt={promptProps} />
@@ -290,6 +291,7 @@ export default function AutomationPage() {
       {tab === "Overview" && overview && <OverviewTab overview={overview} />}
       {tab === "Needs you" && <NeedsYouTab desk={desk} suggestions={suggestions} pending={pendingId}
         draftPrefills={draftPrefills} onClaim={claimAnswerTicket} onDecide={decideSuggestion} canEdit={canEdit} />}
+      {tab === "Stopped tickets" && canEdit && <StoppedTicketsTab />}
       {tab === "Application routes" && canEdit && <ApplicationRouteReviewPanel canApprove={role === "admin"} canResolve={canEdit} />}
       {tab === "Portal coverage" && canEdit && <PortalCoveragePanel canEdit={canEdit} />}
       {tab === "Controls" && canEdit && <VisualControlsPanel admin={role === "admin"} />}
