@@ -32,10 +32,11 @@ import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { portableQuestionLabel, priorAnswerRequestsSql, priorPersonalAnswerApplies, verifiedContactRecordings, verifiedImportedProfilePhone } from "./reportedAnswerReuse";
 
 const maxFacts = 500;
-// Questions about one application that staff can still approve for every job.
+// A referral source is about one application, but staff can approve it for every
+// job. What a candidate can do in one role stays an answer for that job.
 // The same expression is in the worker's browser-worker-facts.ts.
 const everyJobQuestion = (question: string) =>
-  /^(?:how did you (?:first )?(?:hear|learn|find out) about .{2,80}|(?:referral|application) source|(?:can you|are you able to) perform all (?:of (?:the )?|the )?essential functions of this (?:role|position|job),? with or without reasonable accommodations?)\s*[?.*:]*$/i
+  /^(?:how did you (?:first )?(?:hear|learn|find out) about .{2,80}|(?:referral|application) source)\s*[?.*:]*$/i
     .test(question.trim());
 const columns = `id, candidate_id AS "candidateId", job_id AS "jobId", revision, section, question,
   value_kind AS "valueKind", disposition, answer_value AS value, source_kind AS "sourceKind",

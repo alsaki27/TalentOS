@@ -213,7 +213,7 @@ The same header also returns two facts for reading questions, not answers to fil
 - `relocation`: `open` (the profile's yes or no, left out when nobody set it) and `preference` (preferred locations and location preference). The worker ticks every US office on a "which offices" question only when this and the approved relocation answers agree that the candidate would move anywhere in the US. To allow it for a candidate, write "Open to relocate anywhere in the US" in the location preference on their profile.
 - `jobLocation`: the ticket's own posting location. The worker uses an approved US work authorization or sponsorship answer for "the country where this job is located" only when every place named is in the US.
 
-An answer to "How did you hear about…" or "Can you perform the essential functions…" that staff approved for all jobs is marked `candidateWide` and used on every posting. An answer for that posting still decides over it.
+An answer to "How did you hear about…" that staff approved for all jobs is marked `candidateWide` and used on every posting. An answer for that posting still decides over it.
 
 When the selected résumé contains one school with a graduation date and no separate major field, the worker can use the year if the school and degree match approved answers. If the degree names the approved major and the saved date includes a valid month, the worker also receives the exact graduation date from that résumé. A year alone never supplies a month or a start date. Conflicting or blocked education answers still prevent reuse.
 
