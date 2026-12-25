@@ -55,7 +55,8 @@ const QUOTED: Partial<Record<PostingScreenReasonCode, RegExp>> = {
 };
 const optional = /\b(?:prefer(?:red|ably)?|nice to have|a plus|bonus|desired|ideally|not required|optional)\b/i;
 // "Open until the position is filled" describes a posting that is still open.
-const stillOpen = /\b(?:until|once|when|after|if|unless|before)\b[^.;]*\b(?:filled|closed|ended|expired|withdrawn)\b/i;
+// So does a closing date still to come, another opening that is open, or a job duty about closed listings.
+const stillOpen = /\b(?:until|once|when|after|if|unless|before)\b[^.;]*\b(?:filled|closed|ended|expired|withdrawn)\b|\bwill be (?:filled|closed|archived|withdrawn)\b|\b(?:is|are|remains?) (?:still |now )?open\b|\b(?:each|every)\b/i;
 const yes = (value: string) => /^\s*(?:yes|true)\b/i.test(value);
 const no = (value: string) => /^\s*(?:no|none|false|not)\b/i.test(value);
 
