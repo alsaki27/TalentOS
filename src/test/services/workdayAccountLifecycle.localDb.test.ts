@@ -66,7 +66,7 @@ const login = "person@candidate.example.test";
 
 /** A Gmail-authenticated message forwarded from the candidate's address to the shared inbox. */
 function forwardedMail(subject: string, link: string) {
-  const sender = "otp.workday.com";
+  const sender = subject === "Verify your candidate account" ? "myworkday.com" : "otp.workday.com";
   const id = randomUUID().replaceAll("-", "");
   const auth = (i: number) => ({ name: "ARC-Authentication-Results",
     value: `i=${i}; mx.google.com; dmarc=pass header.from=${sender}; dkim=pass header.i=@${sender}` });
@@ -153,7 +153,7 @@ suite("Workday account lifecycle on disposable local Postgres (synthetic)", () =
   it("verifies a new account from the forwarded inbox mail and keeps the credential readable", async () => {
     await expect(save("Synthetic!Signup-1", false)).resolves.toMatchObject({ state: "pending", accountCreated: false });
     const created = await recover("email_verification");
-    db.mail = forwardedMail("Verify your email", `${tenant}/external/activate/synthetic-token`);
+    db.mail = forwardedMail("Verify your candidate account", `${tenant}/external/activate/synthetic-token`);
     await expect(broker.reportEmployerRecoveryRequested(request("POST"), ids.request, created.recoveryId)).resolves.toEqual({ status: "ready" });
     await expect(broker.fetchEmployerRecoverySecret(request(), ids.request, created.recoveryId))
       .resolves.toMatchObject({ kind: "verification_link", value: `${tenant}/external/activate/synthetic-token` });

@@ -39,8 +39,13 @@ Forwarded sender authentication is now paired with the ticket's public portal ho
 | Exact sender domain | Permitted ticket-host root |
 | --- | --- |
 | `otp.workday.com` | `myworkdayjobs.com` |
+| `myworkday.com` | `myworkdayjobs.com` |
 | `paycomonline.com` | `paycomonline.net` |
 | `notifications.ukg.net` | `ultipro.com` |
 | `icims.com` | `icims.com` |
 
 The sender domains `alert.refer.io` and `bureauveritas.com` remain rejected for forwarded mail until they can be tied to an ATS portal host with evidence. Direct-delivery matching is unchanged. Tests cover a matching Workday message, a sender/portal mismatch, all four mapped host families, and both unmapped senders. These are synthetic parser tests; they do not prove that a particular forwarded message belongs to a particular live ticket.
+
+## Workday candidate account mail (25 December 2026)
+
+Workday sends a new candidate account's message from `<name>@myworkday.com` with the subject `Verify your candidate account` (a real example is kept in `src/test/gmailSuppression.test.ts`). Neither was accepted before, so no Workday sign-up could have been verified. Both are now on the exact lists. All Workday employers share that sender domain, so it does not identify the employer: the link in the message must still be on the ticket's exact `myworkdayjobs.com` tenant. The DKIM domain is assumed to be `myworkday.com`; confirm it on the first real message.
