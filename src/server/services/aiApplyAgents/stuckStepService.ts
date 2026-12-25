@@ -1,7 +1,8 @@
 import { query, queryOne } from "@/server/db/neon";
 import { runAiApplyAgent } from "@/lib/ai/ai-apply-agents/runAiApplyAgent";
 import {
-  guardStuckOutput, parseStuckOutput, parseStuckRequest, provenUseless, STUCK_STEP_SYSTEM, stuckStepSchema,
+  guardStuckOutput, parseStuckOutput, parseStuckRequest, provenUseless, STUCK_REMEDIES_V1, STUCK_STEP_SYSTEM, STUCK_STEP_SYSTEM_V2,
+  stuckStepSchema,
   type StuckHistory, type StuckInput, type StuckOutput, type StuckRemedy, type StuckStop,
 } from "@/lib/ai/ai-apply-agents/stuckStep";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "@/server/services/automationControls";
@@ -11,27 +12,31 @@ import { recordAiApplyAgentRun } from "./aiApplySuggestions";
 
 const automationId = "ai_apply_freefall";
 const promptVersion = "freefall-stuck-step-v1";
+const promptVersionV2 = "freefall-stuck-step-v2";
 // Stop records share the agent's run table. They are not reports and do not count against its limits.
 const observeVersion = "freefall-observe-v1";
 const MAX_ADVICE = 2, MAX_REPORTS = 6;
 
 // Recoveries the worker carried out, not the model's guesses about them.
-async function pastResults(portal: string, stop: StuckStop): Promise<StuckHistory[]> {
-  const rows = await query<{ remedy: "wait" | "restart"; cleared: number; failed: number }>(
+async function pastResults(portal: string, stop: StuckStop, choices: readonly StuckRemedy[]): Promise<StuckHistory[]> {
+  const rows = await query<StuckHistory>(
     `SELECT summary->>'remedy' AS remedy,
             count(*) FILTER (WHERE summary->>'result'='cleared')::int AS cleared,
             count(*) FILTER (WHERE summary->>'result' IN ('same_stop','other_stop'))::int AS failed
        FROM ai_apply_agent_runs
       WHERE automation_id=$1 AND provider='deterministic' AND created_at >= now()-interval '30 days'
         AND summary->>'portal'=$2 AND summary->>'reason'=$3 AND summary->>'phase'=$4 AND summary->>'control'=$5
-        AND summary->>'remedy' IN ('wait','restart')
-      GROUP BY 1 ORDER BY 1`, [automationId, portal, stop.reason, stop.phase, stop.control]);
+        AND summary->>'remedy' = ANY($6::text[])
+      GROUP BY 1 ORDER BY 1`, [automationId, portal, stop.reason, stop.phase, stop.control, choices.filter(choice => choice !== "stop")]);
   return rows.map(({ remedy, cleared, failed }) => ({ remedy, cleared, failed }));
 }
 
 export async function handleStuckStep(request: Request, requestId: unknown, raw: unknown): Promise<{ remedy: StuckRemedy } | { recorded: boolean }> {
   const body = parseStuckRequest(raw);
   if (!body) throw new BrowserWorkerQueueError(400, "Invalid stuck step");
+  // A worker of the first contract keeps the first prompt and schema.
+  const v2 = request.headers.get("x-talentos-stuck-steps") === "2";
+  const version = v2 ? promptVersionV2 : promptVersion;
   return withQueueLease(request, requestId, async job => {
     const portal = job.browser_policy && "portal" in job.browser_policy ? job.browser_policy.portal : undefined;
     const eligible = job.queue_lane === "ai_apply" && !!job.browser_policy && "kind" in job.browser_policy &&
@@ -66,18 +71,19 @@ export async function handleStuckStep(request: Request, requestId: unknown, raw:
     if (body.step === "report") {
       if (!used || used.reports >= MAX_REPORTS) return { recorded: false };
       const { stop, remedy, source, outcome, next } = body;
-      await recordAiApplyAgentRun({ automationId, ...context, mode: contract.mode, promptVersion, outcome: "ok",
-        provider: "deterministic", model: promptVersion, latencyMs: 0,
+      await recordAiApplyAgentRun({ automationId, ...context, mode: contract.mode, promptVersion: version, outcome: "ok",
+        provider: "deterministic", model: version, latencyMs: 0,
         summary: { portal, ...stop, remedy, source, result: outcome, ...(next && { next }) } });
       return { recorded: true };
     }
 
     if (contract.mode !== "suggest" || !used || used.advice >= MAX_ADVICE || used.hour >= (used.cap ?? 0)) return { remedy: "stop" as const };
-    const input: StuckInput = { portal, stop: body.stop, choices: body.choices, history: await pastResults(portal, body.stop) };
+    const input: StuckInput = { portal, stop: body.stop, choices: body.choices, history: await pastResults(portal, body.stop, body.choices) };
     if (provenUseless(input.history, input.choices)) return { remedy: "stop" as const };
     const result = await runAiApplyAgent<StuckInput, StuckOutput>({
-      automationId, promptVersion, input, candidateId: context.candidateId, context: { applicationId: context.applicationId },
-      system: STUCK_STEP_SYSTEM, buildUserText: data => JSON.stringify(data), responseSchema: stuckStepSchema,
+      automationId, promptVersion: version, input, candidateId: context.candidateId, context: { applicationId: context.applicationId },
+      system: v2 ? STUCK_STEP_SYSTEM_V2 : STUCK_STEP_SYSTEM, buildUserText: data => JSON.stringify(data),
+      responseSchema: stuckStepSchema(v2 ? body.choices : STUCK_REMEDIES_V1),
       parse: parseStuckOutput, guard: guardStuckOutput, confidence: output => output.confidence,
       summarize: output => ({ portal, reason: input.stop.reason, phase: input.stop.phase, control: input.stop.control, remedy: output.remedy }),
       // The worker acts on this inside its own lease. Staff have nothing to approve.

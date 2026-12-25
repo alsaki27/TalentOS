@@ -269,6 +269,27 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         expect((await response.json()).stopSites).toBe(expected);
       }));
     });
+    it.each([[undefined, false], ["2", true]])("lists remedies only for a worker that asked: header %s", async (header, listed) => {
+      const w = await world(), t = await ticket(w);
+      await clean([t.app], () => scope(w, async () => {
+        await db.client!.query("ALTER TABLE ai_apply_agent_settings ADD COLUMN IF NOT EXISTS max_calls_per_hour int NOT NULL DEFAULT 60");
+        await db.client!.query("INSERT INTO ai_automations(id,group_label) VALUES('ai_apply_freefall','AI Apply Agents') ON CONFLICT DO NOTHING");
+        await db.client!.query("INSERT INTO ai_apply_agent_settings(automation_id,mode) VALUES('ai_apply_freefall','suggest') ON CONFLICT (automation_id) DO UPDATE SET mode='suggest'");
+        try {
+          await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [t.job, LEVER + "/fixture/" + randomUUID()]);
+          expect(await routeAiApplyTicket(t.app, actor, "remedies:" + randomUUID())).toMatchObject({ status: "queued" });
+          const request = post(w, input(w, { browserSubmissionOrigins: [] }));
+          if (header) request.headers.set("X-TalentOS-Stuck-Steps", header);
+          const response = await publicClaim(request);
+          expect(response.status).toBe(200);
+          const { stuckSteps } = await response.json();
+          expect(stuckSteps).toMatchObject({ mode: "suggest", maxRestarts: 2 });
+          expect(Object.keys(stuckSteps).includes("remedies")).toBe(listed);
+        } finally {
+          await db.client!.query("DELETE FROM ai_automations WHERE id='ai_apply_freefall'");
+        }
+      }));
+    });
     it.each(["greenhouse","workday","lever"] as const)("authorizes a bounded live recovery on %s and prevents duplicate actions",async portal=>{
       const w=await world(),t=await ticket(w);
       await shadowScope(w,[t.app],async()=>{

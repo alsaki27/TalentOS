@@ -128,6 +128,28 @@ describe("leased stuck step service", () => {
     await expect(handleStuckStep(request, job.id, { step: "observe", stop })).rejects.toThrow("Invalid stuck step");
     expect(mocks.withLease).not.toHaveBeenCalled();
   });
+  const v2Request = new Request("https://localhost", { headers: { "X-TalentOS-Stuck-Steps": "2" } });
+  it("gives a second-contract worker the second prompt and only the offered recoveries", async () => {
+    mocks.runAgent.mockResolvedValue({ mode: "suggest", outcome: "ok", output: { remedy: "refill", confidence: 0.9 } });
+    const body = { step: "advise", stop: { ...stop, reason: "filled_value_not_verified" }, choices: ["refill", "restart", "stop"] };
+    expect(await handleStuckStep(v2Request, job.id, body)).toEqual({ remedy: "refill" });
+    const options = mocks.runAgent.mock.calls[0][0];
+    expect(options.promptVersion).toBe("freefall-stuck-step-v2");
+    expect(options.responseSchema.properties.remedy.enum).toEqual(["refill", "restart", "stop"]);
+    expect(mocks.query.mock.calls[0][1].at(-1)).toEqual(["refill", "restart"]);
+  });
+  it("leaves a first-contract worker on the first prompt and schema", async () => {
+    await handleStuckStep(request, job.id, ask);
+    const options = mocks.runAgent.mock.calls[0][0];
+    expect(options.promptVersion).toBe("freefall-stuck-step-v1");
+    expect(options.responseSchema.properties.remedy.enum).toEqual(["wait", "restart", "stop"]);
+  });
+  it("accepts a posting that did not open, and still refuses text", () => {
+    const opening = { ...stop, reason: "posting_unavailable", phase: "opening", control: "none" };
+    expect(parseStuckRequest({ step: "advise", stop: opening, choices: ["reload", "stop"] })).not.toBeNull();
+    expect(parseStuckRequest({ step: "advise", stop: { ...opening, detail: "Synthetic page text" }, choices: ["reload", "stop"] })).toBeNull();
+    expect(parseStuckRequest({ step: "advise", stop: opening, choices: ["press_submit", "stop"] })).toBeNull();
+  });
   it("rejects anything outside the contract before touching the lease", async () => {
     await expect(handleStuckStep(request, job.id, { ...ask, page: "Synthetic" })).rejects.toThrow("Invalid stuck step");
     expect(mocks.withLease).not.toHaveBeenCalled();
