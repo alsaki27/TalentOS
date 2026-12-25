@@ -517,6 +517,14 @@ This addendum supersedes the earlier one-active-job-per-PC planning limit for AI
 
 An authenticated worker may report the loss of verified values or a résumé on its exact previously prepared manual Review. The original Review receipt remains historical. TalentOS binds the report to the same current candidate, ticket, posting, browser profile and approved PDF version and checks that staff have not already taken ownership or recorded a submission. An eligible report creates one fresh preparation request on the same worker with a new lease and priority in the original preparation batch. The normal rollout, pause, schedule, portal and profile checks still apply. A lost restoration or uncertain draft creates a staff attention outcome instead. Scoped portal access and scoped answer grants require their existing release workflow. The worker rechecks the browser before restoring the draft and verifies the new Review before showing green. Staff retain control of final submission.
 
+## Staff submission seen by the worker
+
+Staff press Submit in the tab the worker filled. If that tab then shows the confirmation of the same Greenhouse, Lever or Ashby posting, the worker posts it to `/api/browser-worker/v3/jobs/[id]/review-submitted`. TalentOS checks that the address belongs to the posting in that PC's own prepared Review, then moves the ticket from Ready to Apply to Applied once, with the usual event, stage history and audit rows. It refuses a ticket that staff have taken over. A refused confirmation becomes the ordinary unverified Review. Drafts prepared before a worker restart, embedded forms and other portals still need staff to mark them applied.
+
+## Written answers
+
+`src/lib/writtenAnswer.ts` refuses filler such as "lol" and one-word answers to motivation questions, both when staff save an answer and when a worker asks for facts, so an older saved one returns as a question for staff. Answers about one employer ("why do you want to work here") are used only for the ticket they were written for.
+
 ## Freefall local text Shadow pilot
 
 The optional live text classifier uses the existing authenticated preparation lease and ticket-event ledger. It is off without an explicit expiring deployment-owned `AI_APPLY_FREEFALL_SHADOW_POLICY` secret and a compatible single-slot preparation worker offer. The initial policy selects up to three exact approved tickets on one registered worker and approved native Greenhouse/Workday handlers for at most 24 hours. A separately reviewed policy can renew the capability for up to three named candidates and current ordinarily enrolled native tickets, for at most 30 days. Policy scope cannot expand job routes or grant candidate material, account operations, browser actions or final submission. Current Ready, approved PDF, profile, route/playbook, enrollment, Pause all and worker checks apply.
