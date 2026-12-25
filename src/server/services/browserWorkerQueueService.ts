@@ -37,6 +37,7 @@ import { withPreparationEvidence, type PreparationEvidence } from "./preparation
 import { isEmployerTermsAuthorizedForTicket } from "./employerTermsAuthorization";
 import { isWorkdayAccountAutomationAllowed } from "./workdayAccounts";
 import { employerAccountSiteAllowed } from "./employerAccountSites";
+import { ultiproSignInFitsTicket } from "./ultiproAccounts";
 import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
@@ -1658,7 +1659,9 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
         portalAccessId: job.portal_access_id, playbookRequired: job.portal_playbook_required, jobUrl: job.job_url,
         policyOrigin: browser.origin, policyPortal: browser.portal, accountEmail };
       const workdayAccountAutomation = await isWorkdayAccountAutomationAllowed(accountTicket);
-      const employerAccountAutomation = await employerAccountSiteAllowed(accountTicket);
+      const accountSite = await employerAccountSiteAllowed(accountTicket);
+      const employerAccountAutomation = accountSite === "ultipro" && !await ultiproSignInFitsTicket(job.candidate_id, job.job_url)
+        ? null : accountSite;
       return withAccountEmail({ ...answers, ...(employerTermsAuthorized && { employerTermsAuthorized: true as const }),
         ...(workdayAccountAutomation && { workdayAccountAutomation: true as const }),
         ...(employerAccountAutomation && { employerAccountAutomation }) });
