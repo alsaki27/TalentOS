@@ -103,6 +103,31 @@ describe("leased stuck step service", () => {
     expect(await handleStuckStep(request, job.id, report)).toEqual({ recorded: false });
     expect(mocks.record).toHaveBeenCalledTimes(1);
   });
+  const site = { reason: "missing_required_answers", phase: "filling", control: "select", position: 4, count: 12,
+    line: 2410, worker: "0.0.1", asked: ["select:4", "radio:9"] };
+  it("stores one stop record per claim, with Freefall off and on any ATS portal", async () => {
+    mocks.contract.mockResolvedValue(null);
+    mocks.withLease.mockImplementation(async (_request: Request, _id: unknown, run: (value: unknown) => Promise<unknown>) =>
+      run({ ...job, browser_policy: { kind: "ats_preparation", portal: "workday" } }));
+    mocks.queryOne.mockResolvedValueOnce({ seen: false }).mockResolvedValueOnce({ seen: true });
+    expect(await handleStuckStep(request, job.id, { step: "observe", stop: site })).toEqual({ recorded: true });
+    expect(await handleStuckStep(request, job.id, { step: "observe", stop: site })).toEqual({ recorded: false });
+    expect(mocks.record).toHaveBeenCalledTimes(1);
+    expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({ provider: "deterministic", applicationId: "app-1",
+      summary: { portal: "workday", ...site } }));
+    expect(mocks.runAgent).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["an extra key", { ...site, question: "Synthetic question" }],
+    ["free text as a reason", { ...site, reason: "Please tell us why" }],
+    ["free text as a control", { ...site, control: "Your name" }],
+    ["free text among the asked controls", { ...site, asked: ["select:4", "Do you need sponsorship?"] }],
+    ["free text as a worker version", { ...site, worker: "Jordan Example" }],
+    ["text where a line number belongs", { ...site, line: "2410" }],
+  ])("refuses a stop record with %s", async (_name, stop) => {
+    await expect(handleStuckStep(request, job.id, { step: "observe", stop })).rejects.toThrow("Invalid stuck step");
+    expect(mocks.withLease).not.toHaveBeenCalled();
+  });
   it("rejects anything outside the contract before touching the lease", async () => {
     await expect(handleStuckStep(request, job.id, { ...ask, page: "Synthetic" })).rejects.toThrow("Invalid stuck step");
     expect(mocks.withLease).not.toHaveBeenCalled();
