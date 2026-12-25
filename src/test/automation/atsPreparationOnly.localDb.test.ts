@@ -257,6 +257,16 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
       return publicFreefallShadow(new Request("http://127.0.0.1/freefall-shadow",{method:"POST",headers:{Authorization:"Bearer "+w.key,
         "X-Browser-Worker-Lease":token,"Content-Type":"application/json"},body:JSON.stringify(body)}),{params:{id:lease.requestId}});
     }
+    it.each([[{}, undefined], [{ stopSiteSupport: 1 }, true]])("asks only a worker that says it can for stop records: %o", async (extra, expected) => {
+      const w = await world(), t = await ticket(w);
+      await clean([t.app], () => scope(w, async () => {
+        await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [t.job, LEVER + "/fixture/" + randomUUID()]);
+        expect(await routeAiApplyTicket(t.app, actor, "stops:" + randomUUID())).toMatchObject({ status: "queued" });
+        const response = await publicClaim(post(w, input(w, { browserSubmissionOrigins: [], ...extra })));
+        expect(response.status).toBe(200);
+        expect((await response.json()).stopSites).toBe(expected);
+      }));
+    });
     it.each(["greenhouse","workday","lever"] as const)("authorizes a bounded live recovery on %s and prevents duplicate actions",async portal=>{
       const w=await world(),t=await ticket(w);
       await shadowScope(w,[t.app],async()=>{

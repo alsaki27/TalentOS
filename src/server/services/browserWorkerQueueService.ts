@@ -1041,6 +1041,8 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   return {
     ...navigator,
     ...(stuckSteps && { stuckSteps }),
+    // Only a worker that says it can send stop records is asked to.
+    ...((input as {stopSiteSupport?:unknown}).stopSiteSupport===1 && atsOnly && job.queue_lane==="ai_apply" && preparationPortal && { stopSites: true }),
     ...(visualRecovery && {visualRecovery}),
     ...(freefallShadowGrant && {freefallShadowGrant}),
     ...(freefallRecoveryGrant && {freefallRecoveryGrant}),
