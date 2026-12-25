@@ -28,7 +28,12 @@ export async function GET(req: NextRequest) {
     // Scheduled recovery must include accounts that previously failed during
     // enrichment or a transient provider/database error. OAuth tokens are
     // reused; this only re-enters the sync state machine.
-    const result = await runGmailSync({ retryErrored: true, backfillAccountMail: true });
+    // ?start=now drops the unread backlog and syncs only mail that arrives from
+    // now on. Only the manual "gmail-sync-from-now" job uses it.
+    const startFromNow = req.nextUrl.searchParams.get("start") === "now";
+    const result = await runGmailSync(startFromNow
+      ? { retryErrored: true, startFromNow }
+      : { retryErrored: true, backfillAccountMail: true });
     const durationMs = Date.now() - startedAt;
     await recordJobSuccess(
       "gmail-sync",

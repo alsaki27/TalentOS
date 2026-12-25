@@ -68,6 +68,7 @@ on:
           - gmail-sync
           - email-reminders
           - gmail-watch
+          - gmail-sync-from-now
           - active-candidate-job-match
           - retriage-email-backlog
       apply:
@@ -509,6 +510,25 @@ jobs:
             echo "::error::Gmail sync failed with HTTP $HTTP_CODE"
             exit 1
           fi
+
+  # Manual only: skips the mailbox's unread backlog and syncs new mail from now on.
+  # The answer names the skipped period. Another sync may hold the mailbox, so retry.
+  gmail-sync-from-now:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.job == 'gmail-sync-from-now'
+    runs-on: ubuntu-latest
+    name: Move the Gmail sync point to now
+    timeout-minutes: 5
+    steps:
+      - name: Move the sync point
+        run: |
+          for attempt in $(seq 1 15); do
+            BODY=$(curl -s --max-time 60 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ env.TALENTOS_BASE_URL }}/api/cron/gmail-sync?start=now")
+            echo "$BODY"
+            if echo "$BODY" | grep -q '"skipped":{'; then exit 0; fi
+            sleep 7
+          done
+          echo "::error::The sync point was not moved"
+          exit 1
 
   email-reminders:
     if: >

@@ -213,6 +213,22 @@ describe("runGmailSync failure handling", () => {
     expect(getMessage).toHaveBeenCalledTimes(50);
   });
 
+  it("moves the sync point to now without reading the backlog, and reports the gap", async () => {
+    const historyAccount = { ...accountRow, gmail_history_id: "1", gmail_backfill_complete: true };
+    vi.mocked(listActiveSharedGmailAccount).mockResolvedValue(historyAccount);
+    vi.mocked(getDecryptedGmailAccount).mockResolvedValue(historyAccount);
+    vi.mocked(queryOne).mockResolvedValue({ id: accountRow.id, last_synced_at: "2026-12-12T22:46:00Z" } as never);
+
+    const result = await runGmailSync({ startFromNow: true });
+
+    expect(updateGmailHistoryId).toHaveBeenCalledWith(accountRow.id, "history-2");
+    expect(listHistory).not.toHaveBeenCalled();
+    expect(getMessage).not.toHaveBeenCalled();
+    expect(result.accounts).toHaveLength(1);
+    expect(result.accounts[0]?.skipped?.from).toBe("2026-12-12T22:46:00.000Z");
+    expect(execute).toHaveBeenCalledWith(expect.stringContaining("sync_locked_until = NULL"), [accountRow.id]);
+  });
+
   it("rests after Google refuses for quota so push retries cannot keep it exhausted", async () => {
     vi.mocked(listMessageIds).mockRejectedValueOnce(new Error("Gmail API failed (403): Quota exceeded for quota metric"));
 

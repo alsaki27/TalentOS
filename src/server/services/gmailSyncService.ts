@@ -79,6 +79,8 @@ interface SyncOutcome {
   busy?: boolean;
   /** True when this run saved its place but older mail is still waiting. */
   moreToSync?: boolean;
+  /** Set when the sync point was moved to now: mail between these times was not read. */
+  skipped?: { from: string | null; to: string };
   error?: string;
   retryable?: boolean;
 }
@@ -948,7 +950,7 @@ async function backfillRecentAccountMail(account: GmailAccountRow, accessToken: 
   return indexed;
 }
 
-export async function runGmailSync(options: { retryErrored?: boolean; backfillAccountMail?: boolean } = {}): Promise<{ accounts: SyncOutcome[]; followUpsEnqueued: number }> {
+export async function runGmailSync(options: { retryErrored?: boolean; backfillAccountMail?: boolean; startFromNow?: boolean } = {}): Promise<{ accounts: SyncOutcome[]; followUpsEnqueued: number }> {
   // SHARED MAILBOX MODE (single Gmail inbox redesign, Sept 2026): the sync
   // loop now targets the one shared, forwarded-to mailbox instead of one
   // mailbox per candidate. listActiveCandidateGmailAccounts() above is left
@@ -976,6 +978,20 @@ export async function runGmailSync(options: { retryErrored?: boolean; backfillAc
       if (!account) continue;
 
       const accessToken = await ensureFreshAccessToken(account);
+      if (options.startFromNow) {
+        // Requested by a person who does not want the older mail. Nothing in
+        // Gmail changes; the gap is reported so it can be read later.
+        const profile = await getProfile(accessToken);
+        if (!profile.historyId) throw new Error("Gmail profile returned no history cursor");
+        const previous = await queryOne<{ last_synced_at: string | Date | null }>(
+          "SELECT last_synced_at FROM integration_accounts WHERE id = $1", [accountRow.id]);
+        await updateGmailHistoryId(accountRow.id, profile.historyId);
+        const from = previous?.last_synced_at ? new Date(previous.last_synced_at).toISOString() : null;
+        outcome.skipped = { from, to: new Date().toISOString() };
+        console.warn(`[Gmail sync] Sync point moved to now; mail since ${from ?? "the start"} was skipped (cursor ${account.gmail_history_id ?? "none"} to ${profile.historyId})`);
+        outcomes.push(outcome);
+        continue;
+      }
       let fetchResult = await fetchNewMessageIds(accessToken, account);
       let pages = 0;
       let processedMessages = 0;
