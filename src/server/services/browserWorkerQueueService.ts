@@ -1424,9 +1424,16 @@ export async function getBrowserWorkerCredential(request: Request, requestId: un
     const versionedRecord = aeRecord ?? workerRecord;
     if (versionedRecord?.state === "confirmed" && legacyRecord &&
         (legacyRecord.login_email !== versionedRecord.login_email ||
-         legacyRecord.encrypted_password !== versionedRecord.encrypted_password ||
-         legacyRecord.state !== versionedRecord.state)) {
+         legacyRecord.state !== versionedRecord.state ||
+         legacyRecord.encrypted_password !== versionedRecord.encrypted_password &&
+           await decryptSecret(legacyRecord.encrypted_password) !== await decryptSecret(versionedRecord.encrypted_password))) {
       throw new BrowserWorkerQueueError(409,"Stored credential conflicts with the confirmed legacy mirror; retry this ticket");
+    }
+    if (versionedRecord?.state === "confirmed" && legacyRecord && legacyRecord.encrypted_password !== versionedRecord.encrypted_password) {
+      // Confirming a sign-in encrypts the same password again, so the two texts differ. Keep the version's copy in both.
+      await query(`UPDATE candidate_employer_credentials SET encrypted_password=$3,updated_at=now()
+        WHERE candidate_id=$1::uuid AND portal_origin=$2 AND encrypted_password=$4`,
+        [job.candidate_id,portalOrigin,versionedRecord.encrypted_password,legacyRecord.encrypted_password]);
     }
     const record = aeRecord ?? workerRecord ?? (legacyRecord ? await materializeWorkerCredentialVersion(job, portalOrigin, legacyRecord) : null);
     if (legacyRecord && !record) throw new BrowserWorkerQueueError(409,"Legacy credential was superseded by newer verified history; retry this ticket");

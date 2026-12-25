@@ -32,8 +32,9 @@ vi.mock("@/server/db/neon", () => ({
 }));
 vi.mock("@/server/security/secretCrypto", () => ({
   isEncryptionAvailable: () => true,
-  encryptSecret: async (value: string) => `enc:${Buffer.from(value).toString("base64url")}`,
-  decryptSecret: async (value: string) => Buffer.from(value.slice(4), "base64url").toString("utf8"),
+  // Like the real cipher, the same password never encrypts to the same text twice.
+  encryptSecret: async (value: string) => `enc:${Buffer.from(value).toString("base64url")}.${Math.random().toString(36).slice(2)}`,
+  decryptSecret: async (value: string) => Buffer.from(value.slice(4).split(".")[0], "base64url").toString("utf8"),
 }));
 vi.mock("@/server/services/automationControls", () => ({
   isAutomationEffective: async () => db.controlOn,
@@ -160,6 +161,22 @@ suite("Workday account lifecycle on disposable local Postgres (synthetic)", () =
     await broker.reportEmployerRecoveryOutcome(request("POST"), ids.request, created.recoveryId, { outcome: "verified" });
     const stored = await read();
     expect(stored.credential).toMatchObject({ password: "Synthetic!Signup-1", state: "confirmed", accountCreated: true });
+  });
+
+  it("hands back a password that a sign-in confirmed, though the mirror encrypted it separately", async () => {
+    const copies = async () => (await db.client.query(`SELECT v.encrypted_password AS version,c.encrypted_password AS mirror
+      FROM candidate_employer_credential_versions v JOIN candidate_employer_credentials c USING(candidate_id,portal_origin)
+      WHERE v.state='confirmed'`)).rows[0];
+    await expect(save("Synthetic!Signup-1", true)).resolves.toMatchObject({ state: "confirmed" });
+    let stored = await copies();
+    expect(stored.mirror).not.toBe(stored.version);
+    await expect(read()).resolves.toMatchObject({ credential: { password: "Synthetic!Signup-1", state: "confirmed" } });
+    stored = await copies();
+    expect(stored.mirror).toBe(stored.version);
+
+    await db.client.query("UPDATE candidate_employer_credentials SET encrypted_password=$1", [`enc:${Buffer.from("Synthetic!Other-9").toString("base64url")}`]);
+    await expect(read()).rejects.toMatchObject({ status: 409 });
+    await db.client.query("UPDATE candidate_employer_credentials SET encrypted_password=$1", [stored.version]);
   });
 
   it("resets a rejected password and serves the new one on the next sign-in", async () => {
