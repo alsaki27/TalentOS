@@ -5,7 +5,7 @@ import {
   parseAnswerAuditor, type AuditInput, type AuditOutput,
 } from "@/lib/ai/ai-apply-agents/answerAuditor";
 import { redactAnswerText } from "@/lib/ai/ai-apply-agents/answerPromptData";
-import { APPLICATION_PROFILE_NOTES_SECTION, type CandidateApplicationFact } from "@/lib/candidateApplicationFacts";
+import { APPLICATION_PROFILE_NOTES_SECTION, formatApplicationFactValue, type CandidateApplicationFact } from "@/lib/candidateApplicationFacts";
 import { listCandidateApplicationFacts } from "@/server/services/candidateApplicationFactsService";
 import { aiApplyEnrollmentSql, hasAiApplyEnrollment } from "@/server/services/aiApplyEnrollment";
 import { refreshAutomationSnapshot } from "@/server/services/automationControls";
@@ -22,6 +22,12 @@ const record = (value: unknown): Record<string, any> => value && typeof value ==
 const list = (value: unknown): any[] => Array.isArray(value) ? value : [];
 const words = (...parts: unknown[]) => parts.filter(part => typeof part === "string" && part.trim()).join(", ");
 
+// The shared redaction takes a date or a span of years for a phone number, and
+// a removed date looks like a contradiction or a non-answer.
+const DATES = /(\b\d{4}-\d{2}(?:-\d{2})?\b|\b(?:19|20)\d{2}\s*[-–]\s*(?:19|20)\d{2}\b)/;
+const auditText = (value: string) => value.split(DATES).map((part, i) => i % 2 ? part : redactAnswerText(part)).join("");
+const KINDS: Record<string, string> = { boolean: "yes_no", option: "choice", integer: "number", decimal: "number" };
+
 /** Short numbered lines from approved résumés, without contact details. */
 export function auditResumeFacts(contents: unknown[]): AuditInput["resumeFacts"] {
   const lines = new Set<string>();
@@ -35,25 +41,29 @@ export function auditResumeFacts(contents: unknown[]): AuditInput["resumeFacts"]
     lines.add(words(...list(resume.certifications).map(row => typeof row === "string" ? row : record(row).name)));
   }
   let length = 0;
-  return [...lines].filter(Boolean).map(line => redactAnswerText(line).slice(0, 600))
+  return [...lines].filter(Boolean).map(line => auditText(line).slice(0, 600))
     .filter(line => (length += line.length) <= 9000).map((text, i) => ({ id: `r${i + 1}`, text }));
 }
 
 function auditable(fact: CandidateApplicationFact): boolean {
-  return fact.reviewState === "approved" && fact.disposition === "known" && !!fact.value &&
-    fact.section !== APPLICATION_PROFILE_NOTES_SECTION;
+  return fact.reviewState === "approved" && fact.disposition === "known" && fact.value !== null && fact.value !== "" &&
+    // An answer kept for one job may differ from another job's.
+    fact.jobId === null && fact.section !== APPLICATION_PROFILE_NOTES_SECTION;
 }
 
 export async function auditCandidateAnswers(candidateId: string) {
   const facts = (await listCandidateApplicationFacts(candidateId)).filter(auditable)
     // Passwords, codes and account numbers never go to a model.
-    .filter(fact => !isSensitiveCandidateQuestion(fact.question)).slice(0, 150);
+    .filter(fact => !isSensitiveCandidateQuestion(fact.question))
+    // A bare email, link or phone number would arrive as a placeholder and be flagged as one.
+    .filter(fact => auditText(String(fact.value)).replace(/\[redacted [a-z]+\]/gi, "").trim()).slice(0, 150);
   if (!facts.length) return null;
   const resumes = await query<{ content: unknown }>(
     "SELECT content FROM base_resumes WHERE candidate_id=$1::uuid AND status='approved' ORDER BY created_at DESC LIMIT 3", [candidateId]);
-  const input: AuditInput = { resumeFacts: auditResumeFacts(resumes.map(row => row.content)), answers: facts.map(fact =>
-    ({ id: fact.id, question: redactAnswerText(fact.question).slice(0, 300), value: redactAnswerText(String(fact.value)).slice(0, 500),
-      kind: fact.valueKind })) };
+  const input: AuditInput = { resumeFacts: auditResumeFacts(resumes.map(row => row.content)), answers: facts.map((fact, i) =>
+    // Short ids, because one miscopied uuid would reject the whole reply.
+    ({ id: `a${i + 1}`, question: auditText(fact.question).slice(0, 300), value: auditText(formatApplicationFactValue(fact.value!)).slice(0, 500),
+      kind: KINDS[fact.valueKind ?? ""] ?? fact.valueKind ?? "text" })) };
   // Staff need a ticket to see a flag: the newest one still open.
   const [ticket] = await query<{ id: string }>(
     `SELECT id FROM applications WHERE candidate_id=$1::uuid AND applied_at IS NULL AND ae_applied_at IS NULL
@@ -71,17 +81,17 @@ export async function auditCandidateAnswers(candidateId: string) {
   const raised = new Set((await query<{ key: string }>(
     "SELECT payload->>'flagKey' AS key FROM ai_apply_agent_suggestions WHERE automation_id=$1 AND candidate_id=$2::uuid",
     [ANSWER_AUDITOR_ID, candidateId])).map(row => row.key));
-  const byId = new Map(facts.map(fact => [fact.id, fact]));
+  const byId = new Map(facts.map((fact, i) => [`a${i + 1}`, fact]));
   for (const flag of run.output.flags) {
     const answer = byId.get(flag.answerId)!;
     const against = flag.code === "contradicts_answer" ? byId.get(flag.againstId!) : undefined;
-    const flagKey = `${auditFlagKey(flag)}@${[answer, against].filter(Boolean).map(fact => `${fact!.id}.${fact!.revision}`).sort().join(",")}`;
+    const flagKey = `${flag.code}@${[answer, against].filter(Boolean).map(fact => `${fact!.id}.${fact!.revision}`).sort().join(",")}`;
     if (raised.has(flagKey)) continue;
     await recordAiApplyAgentSuggestion({ runId: run.runId, automationId: ANSWER_AUDITOR_ID, applicationId: ticket.id, candidateId,
       kind: "answer_audit_flag", payload: { flagKey, code: flag.code,
-        answerId: answer.id, revision: answer.revision, question: answer.question, value: answer.value,
+        answerId: answer.id, revision: answer.revision, question: answer.question, value: formatApplicationFactValue(answer.value!),
         ...(against && { againstId: against.id, againstRevision: against.revision, againstQuestion: against.question,
-          againstValue: against.value }) },
+          againstValue: formatApplicationFactValue(against.value!) }) },
       evidence: { confidence: flag.confidence } });
   }
   return run;
@@ -100,12 +110,14 @@ export async function runAnswerAuditSweep() {
      SELECT e.candidate_id AS "candidateId" FROM enrolled e
        JOIN LATERAL (SELECT max(reviewed_at) AS approved_at FROM candidate_application_facts f
                       WHERE f.candidate_id=e.candidate_id AND f.review_state='approved') f ON f.approved_at IS NOT NULL
-       LEFT JOIN LATERAL (SELECT max(created_at) AS checked_at FROM ai_apply_agent_runs r
+       -- A failed call is tried again an hour later. A check in Shadow showed staff nothing, so Suggest starts over.
+       LEFT JOIN LATERAL (SELECT max(created_at) FILTER (WHERE r.outcome NOT IN ('route_error','parse_error') AND r.mode=$4) AS checked_at,
+                                 max(created_at) AS tried_at FROM ai_apply_agent_runs r
                       WHERE r.automation_id=$1 AND r.candidate_id=e.candidate_id) r ON true
-      WHERE r.checked_at IS NULL OR (f.approved_at > r.checked_at AND r.checked_at < now()-interval '1 day')
+      WHERE (r.tried_at IS NULL OR r.tried_at < now()-interval '1 hour' OR r.checked_at=r.tried_at) AND (r.checked_at IS NULL OR (f.approved_at > r.checked_at AND r.checked_at < now()-interval '1 day'))
       ORDER BY r.checked_at NULLS FIRST
       LIMIT GREATEST(0, LEAST($2::int, $3::int - (SELECT calls FROM spent)))`,
-    [ANSWER_AUDITOR_ID, BATCH, cap]);
+    [ANSWER_AUDITOR_ID, BATCH, cap, mode]);
   for (const row of due) await auditCandidateAnswers(row.candidateId);
   return { checked: due.length };
 }

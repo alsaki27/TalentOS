@@ -6,22 +6,26 @@ import type { CatalogEntry } from "./promptCatalog";
 export interface ReplayRequest { system: string; userText: string; schema: Record<string, unknown>; maxTokens: number; promptVersion: string }
 export type Complete = (request: ReplayRequest) => Promise<string>;
 export interface CategoryScore { category: string; total: number; live: number; challenger: number | null; safety: boolean }
-export interface ReplayResult { categories: CategoryScore[]; failures: string[]; errors: number; skipped: number }
+/** One golden case a prompt got wrong. `answer` is null when the call failed. The cases are invented, so this may be printed. */
+export interface ReplayMiss { version: string; category: string; why: string; answer: string | null }
+export interface ReplayResult { misses: ReplayMiss[]; categories: CategoryScore[]; failures: string[]; errors: number; skipped: number }
 
 async function correctCases(entry: CatalogEntry, version: string, cases: Array<{ fixture: Fixture; userText: string }>, complete: Complete, parallel: number) {
-  const correct = new Set<Fixture>(), queue = [...cases];
+  const correct = new Set<Fixture>(), misses: ReplayMiss[] = [], queue = [...cases];
   let errors = 0;
   await Promise.all(Array.from({ length: parallel }, async () => {
     for (let next; (next = queue.shift());) {
       const { fixture, userText } = next;
+      let answer: string | null = null;
       try {
-        const reply = await complete({ system: entry.versions[version], userText, schema: entry.schema,
+        answer = await complete({ system: entry.versions[version], userText, schema: entry.schemas?.[version] ?? entry.schema,
           maxTokens: entry.maxTokens, promptVersion: version });
-        if (scoreFixture(fixture, JSON.parse(reply), false).correct) correct.add(fixture);
+        if (scoreFixture(fixture, JSON.parse(answer), false).correct) { correct.add(fixture); continue; }
       } catch { errors++; /* A failed or unreadable reply counts against the prompt. */ }
+      misses.push({ version, category: fixture.category, why: fixture.why, answer });
     }
   }));
-  return { correct, errors };
+  return { correct, errors, misses };
 }
 
 /**
@@ -32,6 +36,8 @@ export async function replayAgent(agentId: string, entry: CatalogEntry, fixtures
   { challenger, parallel = 4 }: { challenger?: string; parallel?: number } = {}): Promise<ReplayResult> {
   if (challenger && !Object.hasOwn(entry.versions, challenger)) throw new Error(`${agentId} has no prompt version ${challenger}.`);
   const cases = fixtures.filter(fixture => fixture.agentId === agentId)
+    // Running the live prompt alone judges it only on what it can answer.
+    .filter(fixture => challenger || (entry.covers?.(entry.live, fixture.input) ?? true))
     .map(fixture => ({ fixture, userText: entry.userText(fixture.input) }))
     .filter((item): item is { fixture: Fixture; userText: string } => item.userText !== null);
   if (!cases.length) throw new Error(`${agentId} has no golden cases that need a model.`);
@@ -50,5 +56,5 @@ export async function replayAgent(agentId: string, entry: CatalogEntry, fixtures
       ...(row.safety && judged < row.total ? [`${row.category}: safety category at ${judged}/${row.total}`] : []),
     ];
   });
-  return { categories, failures, errors: live.errors + (next?.errors ?? 0), skipped: fixtures.filter(f => f.agentId === agentId).length - cases.length };
+  return { misses: [...live.misses, ...(next?.misses ?? [])], categories, failures, errors: live.errors + (next?.errors ?? 0), skipped: fixtures.filter(f => f.agentId === agentId).length - cases.length };
 }

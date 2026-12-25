@@ -1,3 +1,4 @@
+import { contradictedAnswerIds, openContradictions, type OpenContradiction } from "./aiApplyAgents/answerAuditHolds";
 import { listQuestionAliases, withQuestionAliases, type QuestionAlias } from "./aiApplyAgents/questionAliases";
 import {
   APPLICATION_PROFILE_NOTES_SECTION, applicationQuestionAliases, applicationQuestionKey,
@@ -74,6 +75,7 @@ async function deriveTicketQuestions(
   links?: Awaited<ReturnType<typeof decisionLinks>>,
   recordings?: ReadonlySet<string>,
   aliasSnapshot?: readonly QuestionAlias[],
+  contradictionSnapshot?: readonly OpenContradiction[],
 ) {
   const reportedEntries: Array<{ question: string; rawIndex: number }> = [];
   const seenQuestions = new Set<string>();
@@ -92,7 +94,9 @@ async function deriveTicketQuestions(
   for (const key of choicesByKey.keys()) screeningReportedAt.set(key, new Date(run.completed_at).getTime());
   const shared = run.scope ? [] : globalAnswerSnapshot ?? await listGlobalApplicationAnswers(reported);
   // A confirmed wording the candidate's own declaration answers is no longer asked.
-  const answered = withQuestionAliases(facts, aliasSnapshot ?? await listQuestionAliases());
+  // Two answers held as contradicting are asked again until one is changed or both are kept.
+  const held = contradictedAnswerIds(contradictionSnapshot ?? await openContradictions([run.candidate_id]), facts);
+  const answered = withQuestionAliases(facts.filter(fact => !held.has(fact.id)), aliasSnapshot ?? await listQuestionAliases());
   const pending = await pendingReportedQuestions(run.candidate_id, profile, answered, reported, screeningReportedAt, choicesByKey,
     shared, new Set([run.id, ...(run.prior_request_ids ?? [])]), recordings);
   if (run.scope) requireDecisionLinks(run,pending,reported,profile,facts,links ?? await decisionLinks([run]));
@@ -140,7 +144,7 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
     listGlobalApplicationAnswers(runs.flatMap(run => Array.isArray(run.questions) ? run.questions : [])),
   ]);
   const links = await decisionLinks(runs);
-  const aliases = await listQuestionAliases();
+  const [aliases, contradictions] = await Promise.all([listQuestionAliases(), openContradictions(candidateIds)]);
   const matcherTasks: AnswerMatcherBatchTask[] = [];
   const recordings = await verifiedContactRecordings([...factsByCandidate.values()].flat(),
     runs.flatMap(run => Array.isArray(run.questions) ? run.questions : []));
@@ -148,7 +152,7 @@ export async function getAiTicketQuestionsForApplications(applicationIds: readon
     const profile = profiles.get(run.candidate_id);
     const candidateFacts = factsByCandidate.get(run.candidate_id) ?? [];
     if (!profile || !Array.isArray(run.questions)) continue;
-    const questionData = await deriveTicketQuestions(run, profile, candidateFacts, globalAnswers, links, recordings, aliases);
+    const questionData = await deriveTicketQuestions(run, profile, candidateFacts, globalAnswers, links, recordings, aliases, contradictions);
     if (!questionData) continue;
     const choices = questionData.choiceReports.filter(report => questionData.pending.includes(report.question));
     if (!questionData.pending.length && !(options?.questionsOnly && options.includeResolved)) continue;

@@ -406,6 +406,29 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
     await db.client!.query("UPDATE ai_apply_question_aliases SET revoked_at=now()");
     expect(await asked()).toEqual([wording]);
   });
+  it("asks again while two saved answers are held as contradicting, and a new answer ends the hold", async () => {
+    const ticket = randomUUID(), run = randomUUID(), one = randomUUID(), two = randomUUID();
+    const wording = "Are you willing to move for work?", other = "Would you move for a job?";
+    vi.stubEnv("AI_APPLY_AGENTS_ENABLED", "true");
+    await db.client!.query("INSERT INTO applications(id,candidate_id,job_id,applied_at,ae_applied_at,application_stage,ae_stage,assigned_to_user_id) VALUES ($1,$2,$3,null,null,'ready_for_application',null,$4)", [ticket,candidate,job,actor]);
+    await db.client!.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,job_url,queue_lane,status,result,created_at,completed_at)
+      VALUES($1,$2,$3,$4,'https://www.linkedin.com/jobs/view/12345','ai_apply','needs_human',$5,now()-interval '1 hour',now()-interval '1 hour')`,
+      [run,ticket,candidate,job,JSON.stringify({reason:"missing_required_answers",missingQuestions:[wording]})]);
+    for (const [id, question, value] of [[one,wording,"true"],[two,other,"false"]]) await db.client!.query(`INSERT INTO candidate_application_facts(
+      id,candidate_id,section,question,question_key,value_kind,disposition,answer_value,source_kind,source_ref,review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
+      VALUES ($1,$2,'Screening',$3,lower($3),'boolean','known',$4::jsonb,'document','staff-entry:x','approved',$5,$5,now())`, [id,candidate,question,value,actor]);
+    const read = async () => ({ asked: (await getAiTicketQuestions(ticket)).questions, sent: (await getApprovedApplicationAnswers(candidate,job)).answers });
+    expect(await read()).toMatchObject({ asked: [], sent: { [wording]: "Yes", [other]: "No" } });
+    await db.client!.query(`INSERT INTO ai_apply_agent_suggestions(id,automation_id,application_id,candidate_id,kind,status,payload)
+      VALUES ($1,'ai_apply_answer_auditor',$2,$3,'answer_audit_flag','proposed',$4)`, [randomUUID(),ticket,candidate,
+      JSON.stringify({ code: "contradicts_answer", answerId: one, revision: 1, againstId: two, againstRevision: 1 })]);
+    const held = await read();
+    expect(held.asked).toEqual([wording]);
+    expect(held.sent).not.toHaveProperty([wording]);
+    expect(held.sent).not.toHaveProperty([other]);
+    await approveAiTicketAnswer(ticket, actor, { question: wording, valueType: "boolean", answer: false });
+    expect(await read()).toMatchObject({ asked: [], sent: { [wording]: "No", [other]: "No" } });
+  });
   it("keeps the candidate answer when global storage has not been migrated", async () => {
     await db.client!.query("DROP TABLE global_application_answer_events,global_application_answers CASCADE");
     const fallbackQuestion = "How is the interview scheduled?", fallbackApplication = randomUUID(), fallbackRun = randomUUID();
