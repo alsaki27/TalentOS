@@ -65,7 +65,9 @@ export async function checkPosting(posting: BoardPosting,
 }
 
 function readBoard(url: string): Promise<Response> {
-  return fetch(url, { headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(8_000) });
+  // "manual", because Cloudflare rejects redirect "error" at this app's compatibility
+  // date before it sends anything. A redirect is not ok, so it reads as "unknown".
+  return fetch(url, { headers: { Accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(8_000) });
 }
 
 const jobUrlSql = (job: string) => `COALESCE(NULLIF(BTRIM(${job}.apply_url),''),BTRIM(${job}.source_url))`;

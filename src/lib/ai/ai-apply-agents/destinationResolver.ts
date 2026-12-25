@@ -309,12 +309,16 @@ function isLocalOrPrivateHost(host: string): boolean {
 }
 
 async function fetchPinnedPublic(url: string, init: RequestInit): Promise<Response> {
+  // Cloudflare refuses a Worker's request to any private, loopback or internal
+  // address, so the pin below is not needed there, and undici cannot load there.
+  // The caller has already matched this host, on every hop, to an approved site.
+  if (typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers") return fetch(url, init);
   const hostname = new URL(url).hostname;
   const addresses = await lookup(hostname, { all: true, verbatim: true });
   if (!addresses.length || addresses.some(item => isPrivateAddress(item.address))) throw new Error("Aggregator DNS resolved to a non-public address.");
-  // undici cannot load on Cloudflare. A top-level import took down every route
-  // that reaches this file, the agent dispatcher included. Load it only here,
-  // where a failure is one abstention: this never falls back to an unpinned fetch.
+  // A top-level import took down every route on Cloudflare that reaches this
+  // file, the agent dispatcher included. Outside Cloudflare a failure here is
+  // one abstention: this never falls back to an unpinned fetch.
   const undici = await import("undici");
   const dispatcher: Agent = new undici.Agent({ connect: { lookup: (_host: string, options: any, callback: (...args: any[]) => void) => {
     if (options?.all) callback(null, addresses);
