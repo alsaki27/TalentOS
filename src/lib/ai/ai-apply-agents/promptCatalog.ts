@@ -15,7 +15,7 @@ import { RECEIPT_MATCHER_SYSTEM, receiptMatcherResponseSchema } from "./receiptM
 import { RECOVERY_COORDINATOR_SYSTEM, recoverySchema } from "./recoveryCoordinator";
 import { buildRecoveryLinkSelectorUserText, recoveryLinkSelectorResponseSchema, recoveryLinkSelectorSystemPrompt } from "./recoveryLinkSelector";
 import { buildReviewCheckerSystemPrompt, buildReviewCheckerUserText, REVIEW_CHECKER_RESPONSE_SCHEMA } from "./reviewChecker";
-import { STUCK_REMEDIES, STUCK_REMEDIES_V1, STUCK_STEP_SYSTEM, STUCK_STEP_SYSTEM_V2, stuckStepSchema } from "./stuckStep";
+import { STUCK_REMEDIES, STUCK_REMEDIES_V1, STUCK_STEP_PROMPTS, stuckStepSchema } from "./stuckStep";
 
 export interface CatalogEntry {
   /** The version the service records today. */
@@ -50,8 +50,7 @@ export const PROMPT_CATALOG: Record<string, CatalogEntry> = {
   }),
   ai_apply_recovery_coordinator: entry("recovery-coordinator-v1", RECOVERY_COORDINATOR_SYSTEM, recoverySchema, 300),
   ai_apply_freefall: {
-    ...entry("freefall-stuck-step-v1", STUCK_STEP_SYSTEM, stuckStepSchema(STUCK_REMEDIES_V1), 300),
-    versions: { "freefall-stuck-step-v1": STUCK_STEP_SYSTEM, "freefall-stuck-step-v2": STUCK_STEP_SYSTEM_V2 },
+    ...STUCK_STEP_PROMPTS, schema: stuckStepSchema(STUCK_REMEDIES_V1), maxTokens: 300, userText: input => JSON.stringify(input),
     schemas: { "freefall-stuck-step-v2": stuckStepSchema(STUCK_REMEDIES) },
   },
 };

@@ -126,6 +126,12 @@ history counts how often each recovery cleared this kind of stop on this portal 
 
 Choose only from choices. Give your confidence from 0 to 1. Return JSON only: {"remedy": "...", "confidence": 0.0}`;
 
+/** Which prompt a second-contract worker gets, and every version the replay can compare. */
+export const STUCK_STEP_PROMPTS = {
+  live: "freefall-stuck-step-v1",
+  versions: { "freefall-stuck-step-v1": STUCK_STEP_SYSTEM, "freefall-stuck-step-v2": STUCK_STEP_SYSTEM_V2 } as Record<string, string>,
+};
+
 export const stuckStepSchema = (remedies: readonly StuckRemedy[]) => ({
   type: "object", additionalProperties: false, required: ["remedy", "confidence"],
   properties: { remedy: { type: "string", enum: [...remedies] }, confidence: { type: "number", minimum: 0, maximum: 1 } },

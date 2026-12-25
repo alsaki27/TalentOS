@@ -1,9 +1,8 @@
 import { query, queryOne } from "@/server/db/neon";
-import { PROMPT_CATALOG } from "@/lib/ai/ai-apply-agents/promptCatalog";
 import { runAiApplyAgent } from "@/lib/ai/ai-apply-agents/runAiApplyAgent";
 import {
   guardStuckOutput, parseStuckOutput, parseStuckRequest, provenUseless, STUCK_REMEDIES_V1,
-  stuckStepSchema,
+  STUCK_STEP_PROMPTS, stuckStepSchema,
   type StuckHistory, type StuckInput, type StuckOutput, type StuckRemedy, type StuckStop,
 } from "@/lib/ai/ai-apply-agents/stuckStep";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "@/server/services/automationControls";
@@ -37,8 +36,9 @@ export async function handleStuckStep(request: Request, requestId: unknown, raw:
   // A worker of the first contract keeps the first prompt and schema. A later one gets whichever
   // prompt the replay has passed.
   const v2 = request.headers.get("x-talentos-stuck-steps") === "2";
-  const catalog = PROMPT_CATALOG[automationId];
-  const version = v2 ? catalog.live : promptVersion;
+  // Not from promptCatalog.ts: that file loads every other agent, and one that cannot load
+  // on Cloudflare would take the worker's recovery down with it.
+  const version = v2 ? STUCK_STEP_PROMPTS.live : promptVersion;
   return withQueueLease(request, requestId, async job => {
     const portal = job.browser_policy && "portal" in job.browser_policy ? job.browser_policy.portal : undefined;
     const eligible = job.queue_lane === "ai_apply" && !!job.browser_policy && "kind" in job.browser_policy &&
@@ -84,7 +84,7 @@ export async function handleStuckStep(request: Request, requestId: unknown, raw:
     if (provenUseless(input.history, input.choices)) return { remedy: "stop" as const };
     const result = await runAiApplyAgent<StuckInput, StuckOutput>({
       automationId, promptVersion: version, input, candidateId: context.candidateId, context: { applicationId: context.applicationId },
-      system: catalog.versions[version], buildUserText: data => JSON.stringify(data),
+      system: STUCK_STEP_PROMPTS.versions[version], buildUserText: data => JSON.stringify(data),
       responseSchema: stuckStepSchema(v2 ? body.choices : STUCK_REMEDIES_V1),
       parse: parseStuckOutput, guard: guardStuckOutput, confidence: output => output.confidence,
       summarize: output => ({ portal, reason: input.stop.reason, phase: input.stop.phase, control: input.stop.control, remedy: output.remedy }),
