@@ -20,6 +20,24 @@ describe("undici on Cloudflare", () => {
     fetched.mockRestore();
   });
 
+  // Cloudflare itself refuses a Worker's request to a private address.
+  it("reads approved sites with the platform's own fetch on Cloudflare, one checked hop at a time", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Cloudflare-Workers" });
+    const fetched = vi.spyOn(globalThis, "fetch").mockImplementation(async url => String(url).endsWith("/example")
+      ? new Response(null, { status: 302, headers: { location: "https://not-approved.example/job" } })
+      : new Response('<a href="https://jobs.lever.co/acme/1">Apply now</a>', { headers: { "content-type": "text/html" } }));
+    const { fetchDestinationSnapshot } = await import("@/lib/ai/ai-apply-agents/destinationResolver");
+    expect(await fetchDestinationSnapshot("https://hiring.cafe/viewjob/1", []))
+      .toMatchObject({ status: "resolved", selected: { url: "https://jobs.lever.co/acme/1" } });
+    expect(await fetchDestinationSnapshot("https://hiring.cafe/viewjob/example", []))
+      .toMatchObject({ status: "unresolved", diagnostic: "unrecognized_redirect_host" });
+    expect(await fetchDestinationSnapshot("https://not-approved.example/job", [])).toMatchObject({ diagnostic: "unsupported_source" });
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(fetched.mock.calls.every(([, init]) => init?.redirect === "manual")).toBe(true);
+    fetched.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it("is never imported at the top of a source file", () => {
     const root = path.join(process.cwd(), "src");
     const offenders = readdirSync(root, { recursive: true, encoding: "utf8" })

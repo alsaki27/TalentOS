@@ -24,6 +24,21 @@ describe("closed posting check", () => {
   const greenhouse = boardPosting("https://job-boards.greenhouse.io/acme/jobs/4012345")!;
   const ashby = boardPosting(`https://jobs.ashbyhq.com/acme/${ID}`)!;
 
+  // Cloudflare refuses redirect "error" at this app's compatibility date, so every check failed on the live site.
+  it("asks the board in a way Cloudflare accepts, and never follows a redirect", async () => {
+    const board = vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.redirect === "error") throw new TypeError("Invalid redirect value");
+      return new Response(JSON.stringify({ id: 4012345 }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", board);
+    try {
+      expect(await checkPosting(greenhouse)).toBe("listed");
+      board.mockImplementation(async () => new Response(null, { status: 302, headers: { location: "https://example.com/" } }));
+      expect(await checkPosting(greenhouse)).toBe("unknown");
+      expect(board).toHaveBeenCalledTimes(2);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("tells a listed posting from a removed one", async () => {
     expect(await checkPosting(greenhouse, reply(200, { id: 4012345 }))).toBe("listed");
     expect(await checkPosting(greenhouse, reply(404))).toBe("closed");
