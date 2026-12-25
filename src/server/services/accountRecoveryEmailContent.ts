@@ -75,6 +75,26 @@ export function describeEmailLinks(html: string, text: string): string[] {
   return [...new Set(shapes)].slice(0, 12);
 }
 
+// Ordinary words of account emails. Anything else, such as a name, an employer or a code, is masked.
+const plainWords = new Set(("a account activate activation address after all an and apply application are at be been below button by can candidate "
+  + "career careers click code complete completed confirm confirmation continue copy create created days did do does email enter expire expired expires "
+  + "following for from has have hello hi hour hours if ignore in into is it link login mail message minute minutes new no not of on one one-time only "
+  + "open or otp page password passcode paste please process received registration request requested reset security sent set sign sign-in signing site "
+  + "so submit team thank thanks that the this time to type url use used valid verification verify was we web website will with within workday you "
+  + "your").split(" "));
+
+/** The wording of an email with every other word masked: digits as 9, letters as x. Holds no name, code or token. */
+export function describeEmailWording(html: string, text: string): string {
+  const body = html.trim() ? html.replace(/<(style|script|head)\b[\s\S]*?<\/\1\s*>/gi, " ").replace(/<[^>]*>/g, " ") : text;
+  return decodeHtml(body.slice(0, 200_000)).split(/\s+/).filter(Boolean).slice(0, 160).map(raw => {
+    const [, before, word, after] = /^([^\p{L}\p{N}]*)([\s\S]*?)([^\p{L}\p{N}]*)$/u.exec(raw)!;
+    const edge = (value: string) => value.replace(/[^.,:;!?()"'-]/g, "").slice(0, 3);
+    if (!word) return edge(before + after);
+    return edge(before) + (plainWords.has(word.toLowerCase()) ? word
+      : word.slice(0, 40).replace(/\p{N}/gu, "9").replace(/\p{L}/gu, "x")) + edge(after);
+  }).filter(Boolean).join(" ").slice(0, 1_500);
+}
+
 /** Deterministic extraction. Raw links remain in-process until encrypted by the caller. */
 export function extractRecoveryLinkCandidates(input: {
   portalOrigin: string; html: string; text: string; receivedAt: string; now?: number;

@@ -5,7 +5,7 @@ import { encryptSecret, decryptSecret, isEncryptionAvailable } from "@/server/se
 import { listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
 import { localFakeGmailRequested, localFakeSharedMailboxAccount } from "@/server/services/localFakeGmailMailbox";
 import { locateEmployerAccountRecoveryEmail, readVerifiedEmployerAccountRecoveryMessage } from "@/server/services/employerAccountRecoveryEmailLocator";
-import { describeEmailLinks, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
+import { describeEmailLinks, describeEmailWording, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
 import { readEmployerEmailVerificationCode } from "@/server/services/emailCodeReader";
 import { findApprovedLoginEmail } from "@/server/services/candidateAccountEmail";
 import { transitionAccountOrchestrator, type AccountOrchestratorState } from "@/server/services/accountOrchestrator";
@@ -263,6 +263,11 @@ async function blockRecoveryForHuman(row: RecoveryRequest, reason: "ambiguous_li
   ]);
 }
 
+function describeContent(content: { text: string; html: string; parts?: string[] }) {
+  return { parts: content.parts ?? [], links: describeEmailLinks(content.html, content.text),
+    wording: describeEmailWording(content.html, content.text) };
+}
+
 // Why the server is still waiting for a usable email: fixed codes, domains and link
 // shapes only. Never an address, a code, a token or message text.
 function logRecoveryWait(step: string, detail: Record<string, unknown>, trace: Record<string, unknown>[]) {
@@ -288,7 +293,7 @@ export async function diagnoseRecentRecoveries(): Promise<{ checked: number }> {
     if (content.status !== "verified") { logRecoveryWait("diagnose:read_email", { kind: row.kind, state: row.state, result: content.status }, trace); continue; }
     logRecoveryWait("diagnose:read_link", { kind: row.kind, state: row.state,
       code: readEmployerEmailVerificationCode(content.text, content.html).status,
-      links: describeEmailLinks(content.html, content.text) }, trace);
+      ...describeContent(content) }, trace);
   }
   return { checked: rows.length };
 }
@@ -319,7 +324,7 @@ export async function reportEmployerRecoveryRequested(request: Request, requestI
       const links = extractRecoveryLinkCandidates({ portalOrigin: row.portal_origin, text: content.text, html: content.html,
         receivedAt: located.evidence.receivedAt }).filter(link => !isWorkdayTenantOrigin(row.portal_origin) ||
           isAllowedRecoveryLink(link.url, row.portal_origin));
-      if (!links.length) return waiting("read_link", { links: describeEmailLinks(content.html, content.text) });
+      if (!links.length) return waiting("read_link", { ...describeContent(content) });
       const selected = await chooseRecoveryLink(row, links, "password_reset");
       if (!selected) {
         await blockRecoveryForHuman(row,"ambiguous_link");
@@ -342,7 +347,7 @@ export async function reportEmployerRecoveryRequested(request: Request, requestI
         const links = extractRecoveryLinkCandidates({ portalOrigin: row.portal_origin, text: content.text, html: content.html,
           receivedAt: located.evidence.receivedAt, subjectKind: "email_verification" })
           .filter(link => isAllowedRecoveryLink(link.url, row.portal_origin));
-        if (!links.length) return waiting("read_link", { links: describeEmailLinks(content.html, content.text) });
+        if (!links.length) return waiting("read_link", { ...describeContent(content) });
         const selected = await chooseRecoveryLink(row, links, "email_verification");
         if (!selected) {
           await blockRecoveryForHuman(row,"ambiguous_link");
