@@ -5,6 +5,7 @@ import type { FormNavigatorInput, FormNavigatorOutput } from "./formNavigator";
 import type { ReviewCheckerOutput } from "./reviewChecker";
 import type { BlockerTriageOutput } from "./blockerTriage";
 import type { NormaliserOutput } from "./questionNormaliser";
+import { auditFlagKey, type AuditOutput } from "./answerAuditor";
 import type { StuckOutput } from "./stuckStep";
 import type { PostingScreenerOutput } from "./postingScreener";
 import { normalizeApplicationQuestion } from "@/lib/candidateApplicationFacts";
@@ -43,6 +44,7 @@ export function verificationTrigger(agent: AiApplyAgentId, input: unknown, raw: 
     }
     case "ai_apply_posting_screener":
       return (result as PostingScreenerOutput).verdict === "hold" ? "conflict" : null;
+    case "ai_apply_answer_auditor": return "conflict";
     case "ai_apply_question_normaliser":
       return (result as NormaliserOutput).matches.some(match => match.key !== "none") ? "conflict" : null;
     case "ai_apply_freefall": {
@@ -111,6 +113,13 @@ export function reconcileOpinions<O>(agent: AiApplyAgentId, first: O, other: O |
       const a = first as PostingScreenerOutput, b = other as PostingScreenerOutput | null;
       const reasons = a.reasons.filter(reason => b?.reasons.some(item => item.code === reason.code));
       return finish(reasons.length ? { ...a, reasons } : null, reasons.length > 0 && reasons.length === a.reasons.length);
+    }
+    case "ai_apply_answer_auditor": {
+      // Keep a flag only when both models raise it.
+      const a = first as AuditOutput, b = other as AuditOutput | null;
+      const theirs = new Set(b?.flags.map(auditFlagKey));
+      const flags = a.flags.filter(flag => theirs.has(auditFlagKey(flag)));
+      return finish({ flags }, !!b && flags.length === a.flags.length && flags.length === b.flags.length);
     }
     case "ai_apply_question_normaliser": {
       // Keep a key only when both models give it.

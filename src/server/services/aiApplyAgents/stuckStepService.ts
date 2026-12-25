@@ -18,19 +18,21 @@ const observeVersion = "freefall-observe-v1";
 const MAX_ADVICE = 2, MAX_REPORTS = 6;
 
 // Every result of a carried-out recovery for this kind of stop, for the learned rule.
-async function remedyResults(portal: string, stop: StuckStop, board: string | null) {
-  const rows = await query<RemedyResults & { boardCleared: number; boardDecided: number }>(
+async function remedyResults(portal: string, stop: StuckStop, board: string | null, applicationId: string) {
+  const rows = await query<RemedyResults & { boardCleared: number; boardDecided: number; failedHere: number }>(
     `SELECT summary->>'remedy' AS remedy,
             count(*) FILTER (WHERE summary->>'result'='cleared')::int AS cleared,
             count(*)::int AS decided,
             count(*) FILTER (WHERE summary->>'result'='cleared' AND summary->>'board'=$6)::int AS "boardCleared",
-            count(*) FILTER (WHERE summary->>'board'=$6)::int AS "boardDecided"
+            count(*) FILTER (WHERE summary->>'board'=$6)::int AS "boardDecided",
+            count(*) FILTER (WHERE summary->>'result'<>'cleared' AND application_id=$7::uuid AND created_at >= now()-interval '1 hour')::int AS "failedHere"
        FROM ai_apply_agent_runs
       WHERE automation_id=$1 AND provider='deterministic' AND created_at >= now()-interval '30 days'
         AND summary->>'result' IN ('cleared','same_stop','other_stop','unavailable')
         AND summary->>'portal'=$2 AND summary->>'reason'=$3 AND summary->>'phase'=$4 AND summary->>'control'=$5
-      GROUP BY 1 ORDER BY 1`, [automationId, portal, stop.reason, stop.phase, stop.control, board]);
+      GROUP BY 1 ORDER BY 1`, [automationId, portal, stop.reason, stop.phase, stop.control, board, applicationId]);
   return {
+    failedHere: rows.filter(row => row.failedHere > 0).map(row => row.remedy),
     portal: rows.map(({ remedy, cleared, decided }) => ({ remedy, cleared, decided })),
     board: rows.map(row => ({ remedy: row.remedy, cleared: row.boardCleared, decided: row.boardDecided })).filter(row => row.decided > 0),
   };
@@ -108,10 +110,11 @@ export async function handleStuckStep(request: Request, requestId: unknown, raw:
     const input: StuckInput = { portal, stop: body.stop, choices: body.choices, history,
       ...(boardHistory.length && { board_history: boardHistory }) };
     if (provenUseless(input.history, input.choices)) return { remedy: "stop" as const };
-    if (process.env.AI_APPLY_FREEFALL_LEARNED !== "off") {
-      const results = await remedyResults(portal, body.stop, board);
-      const remedy = learnedRemedy(results.portal, results.board, v2 ? body.choices : body.choices.filter(choice =>
-        (STUCK_REMEDIES_V1 as readonly string[]).includes(choice)));
+    if (process.env.AI_APPLY_FREEFALL_LEARNED === "on") {
+      const results = await remedyResults(portal, body.stop, board, context.applicationId);
+      // A recovery that just failed on this ticket is left to the model, however well it does elsewhere.
+      const remedy = learnedRemedy(results.portal, results.board, body.choices.filter(choice => !results.failedHere.includes(choice) &&
+        (v2 || (STUCK_REMEDIES_V1 as readonly string[]).includes(choice))));
       if (remedy) {
         await recordAiApplyAgentRun({ automationId, ...context, mode: contract.mode, promptVersion: LEARNED_VERSION, outcome: "ok",
           provider: "learned", model: LEARNED_VERSION, latencyMs: 0,

@@ -76,12 +76,18 @@ describe("leased stuck step service", () => {
       input: { portal: "greenhouse", stop, choices: ["restart", "stop"], history: [{ remedy: "restart", cleared: 3, failed: 1 }] } });
     expect(options.buildUserText(options.input)).not.toContain("candidate-1");
   });
-  it("answers from a proven rule without the model, until it is switched off", async () => {
-    mocks.query.mockResolvedValue([{ remedy: "restart", cleared: 20, failed: 0, decided: 20, boardCleared: 0, boardDecided: 0 }]);
+  it("answers from a proven rule without the model, only once it is switched on", async () => {
+    const proven = { remedy: "restart", cleared: 20, failed: 0, decided: 20, boardCleared: 0, boardDecided: 0, failedHere: 0 };
+    mocks.query.mockResolvedValue([proven]);
+    await handleStuckStep(request, job.id, ask);
+    expect(mocks.runAgent).toHaveBeenCalledTimes(1);
+    mocks.runAgent.mockClear();
+    vi.stubEnv("AI_APPLY_FREEFALL_LEARNED", "on");
     expect(await handleStuckStep(request, job.id, ask)).toEqual({ remedy: "restart" });
     expect(mocks.runAgent).not.toHaveBeenCalled();
     expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({ model: "freefall-learned-v1", provider: "learned" }));
-    vi.stubEnv("AI_APPLY_FREEFALL_LEARNED", "off");
+    // It just failed on this ticket.
+    mocks.query.mockResolvedValue([{ ...proven, failedHere: 1 }]);
     await handleStuckStep(request, job.id, ask);
     expect(mocks.runAgent).toHaveBeenCalledTimes(1);
     vi.unstubAllEnvs();

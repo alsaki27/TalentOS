@@ -7,6 +7,8 @@ export interface BlockerTriageInput {
   stepIndex: number | null;
   pageModel: { headings: string[]; labels: string[]; buttons: string[]; errors: string[] };
   reasonMessage: string;
+  /** Set by code from Freefall's records. Never part of the model's input. */
+  recoveryFailed?: boolean;
 }
 
 export interface BlockerTriageOutput {
@@ -23,6 +25,7 @@ const CAPTCHA_OR_LOGIN_REASONS = new Set([
 const SAFE_RETRY_REASONS = new Set([
   "lease_expired", "worker_lease_expired", "network_error", "network_timeout", "worker_network_error",
 ]);
+export const isRetryReason = (reason: string) => SAFE_RETRY_REASONS.has(reason);
 const ANSWER_REASONS = new Set(["missing_required_answers", "missing_verified_contact", "candidate_fact_missing"]);
 
 // A challenge can appear on the same page as a required field. Page text
@@ -108,6 +111,8 @@ export function guardBlockerTriage(output: BlockerTriageOutput, input: BlockerTr
   if (output.lane === "close_duplicate" && !/already applied/i.test(errorText)) {
     return { reject: "close_duplicate_unverified" };
   }
+  // A reset would meet the same place a third time.
+  if (output.lane === "retry" && input.recoveryFailed) return { reject: "retry_after_failed_recovery" };
   if (output.lane === "retry" && !SAFE_RETRY_REASONS.has(input.reasonCode)) {
     return { reject: "retry_reason_not_allowlisted" };
   }

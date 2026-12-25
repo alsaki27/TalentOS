@@ -24,6 +24,7 @@ describe("learned Freefall rule", () => {
   it("keys a board by host and employer, not by posting", () => {
     expect(boardKey("https://boards.greenhouse.io/halvard/jobs/1")).toBe(boardKey("https://boards.greenhouse.io/halvard/jobs/2"));
     expect(boardKey("https://boards.greenhouse.io/embed/job_app?for=halvard")).not.toBe(boardKey("https://boards.greenhouse.io/embed/job_app?for=meridian"));
+    expect(boardKey("https://boards.greenhouse.io/embed/job_app?token=1")).toBeNull();
     expect(boardKey("not a url")).toBeNull();
   });
 
