@@ -259,8 +259,8 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         "X-Browser-Worker-Lease":token,"Content-Type":"application/json"},body:JSON.stringify(body)}),{params:{id:lease.requestId}});
     }
     it("holds a ticket whose posting left the board and releases it when an AE says it is still open", async () => {
-      const w = await world(), t = await ticket(w);
-      await clean([t.app], () => scope(w, async () => {
+      const w = await world(), t = await ticket(w), next = await ticket(w, { applicationStage: "review", aeStage: "review" });
+      await clean([t.app, next.app], () => scope(w, async () => {
         vi.stubEnv("AI_APPLY_AGENTS_ENABLED", "true");
         await db.client!.query("INSERT INTO ai_automations(id,group_label) VALUES($1,'AI Apply Agents') ON CONFLICT DO NOTHING", [POSTING_LIVENESS_ID]);
         try {
@@ -272,6 +272,14 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
           expect((await claim()).status).toBe(204);
           const held = async () => (await db.client!.query("SELECT status,result FROM browser_worker_queue_jobs WHERE application_id=$1", [t.app])).rows;
           expect(await held()).toEqual([{ status: "queued", result: null }]);
+          // The held row does not keep the PC from finding the candidate's next ticket.
+          await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [next.job, LEVER + "/fixture/" + randomUUID()]);
+          await db.client!.query("UPDATE applications SET application_stage='ready_for_application',ae_stage='ready_for_application' WHERE id=$1", [next.app]);
+          const other = await claim();
+          expect(other.status).toBe(200);
+          expect((await other.json()).requestId).toBe((await db.client!.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1", [next.app])).rows[0].id);
+          await db.client!.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [next.app]);
+          await db.client!.query("UPDATE applications SET applied_at=now() WHERE id=$1", [next.app]);
           // The same link is not checked or raised again within the day.
           expect(await runPostingLivenessSweep(10, async () => new Response("{}", { status: 404 }))).toMatchObject({ checked: 0 });
           const { rows: [finding] } = await db.client!.query("UPDATE ai_apply_agent_suggestions SET status='rejected' WHERE application_id=$1 RETURNING id", [t.app]);

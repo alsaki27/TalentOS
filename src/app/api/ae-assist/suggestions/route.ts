@@ -83,7 +83,9 @@ export async function PATCH(request: NextRequest) {
       payload: body.decision === "edited" ? body.payload as Record<string, unknown> : undefined,
     });
     if (!changed) return NextResponse.json({ error: "Suggestion is no longer available to you." }, { status: 404 });
-    if (body.decision === "rejected") await releasePostingHold(body.suggestionId);
+    // The decision is saved. A failed release only delays the ticket's pickup.
+    if (body.decision === "rejected") await releasePostingHold(body.suggestionId)
+      .catch(() => console.error("[ae-assist] Could not restart pickup after a rejected finding."));
     await recordAuditEvent({ actorUserId: context!.profile.user_id, actorEmail: context!.profile.email,
       action: "ai_apply_suggestion_decided", metadata: { suggestionId: body.suggestionId, decision: body.decision } });
     return NextResponse.json({ status: "saved" }, { headers: { "Cache-Control": "no-store" } });
