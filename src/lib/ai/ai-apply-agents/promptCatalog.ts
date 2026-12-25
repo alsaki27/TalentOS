@@ -3,7 +3,7 @@
 // cases. To try a change, add it under `versions` with a new name; `live` moves
 // only when it has passed.
 import { ANSWER_DRAFTER_PROMPT_VERSION, answerDrafterResponseSchema, answerDrafterSystemPrompt, buildAnswerDrafterUserText } from "./answerDrafter";
-import { ANSWER_MATCHER_SYSTEM, ANSWER_MATCHER_SYSTEM_V5, answerMatcherResponseSchema, buildAnswerMatcherUserText } from "./answerMatcher";
+import { ANSWER_MATCHER_SYSTEM, ANSWER_MATCHER_SYSTEM_V6, answerMatcherResponseSchema, buildAnswerMatcherUserText } from "./answerMatcher";
 import { BLOCKER_TRIAGE_RESPONSE_SCHEMA, buildBlockerTriageSystemPrompt, buildBlockerTriageUserText } from "./blockerTriage";
 import { DESTINATION_RESOLVER_SYSTEM, destinationResolverInputForModel, destinationResolverResponseSchema, resolveDestinationSnapshot } from "./destinationResolver";
 import { buildFactReplySystemPrompt, buildFactReplyUserText, FACT_REPLY_RESPONSE_SCHEMA } from "./factReplyParser";
@@ -34,7 +34,7 @@ const entry = (live: string, system: string, schema: unknown, maxTokens: number,
 export const PROMPT_CATALOG: Record<string, CatalogEntry> = {
   ai_apply_posting_screener: entry("screener-v2", buildPostingScreenerSystemPrompt(), postingScreenerResponseSchema, 1200, buildPostingScreenerUserText),
   ai_apply_answer_matcher: {
-    live: "answer-matcher-v4", versions: { "answer-matcher-v4": ANSWER_MATCHER_SYSTEM, "answer-matcher-v5": ANSWER_MATCHER_SYSTEM_V5 },
+    live: "answer-matcher-v4", versions: { "answer-matcher-v4": ANSWER_MATCHER_SYSTEM, "answer-matcher-v6": ANSWER_MATCHER_SYSTEM_V6 },
     schema: answerMatcherResponseSchema as unknown as Record<string, unknown>, maxTokens: 4800, userText: buildAnswerMatcherUserText,
   },
   ai_apply_answer_drafter: entry(ANSWER_DRAFTER_PROMPT_VERSION, answerDrafterSystemPrompt, answerDrafterResponseSchema, 1400, buildAnswerDrafterUserText),
