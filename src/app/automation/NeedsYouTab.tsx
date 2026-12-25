@@ -4,9 +4,8 @@ import { AiApplyTicketAnswer } from "@/components/candidates/AiApplyTicketAnswer
 import { PreviousPortalQuestions } from "@/components/candidates/PreviousPortalQuestions";
 import type { AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
 import { formatTime, readable, type AgentSuggestion, type AnswerTicket, type Desk } from "./shared";
+import { SuggestionDetails } from "@/components/candidates/SuggestionDetails";
 import { PortalCoveragePanel } from "./PortalCoveragePanel";
-
-const listed = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
 export function NeedsYouTab({ desk, suggestions, pending, draftPrefills, onClaim, onDecide, canEdit=false }: {
   desk: Desk | null;
@@ -26,16 +25,7 @@ export function NeedsYouTab({ desk, suggestions, pending, draftPrefills, onClaim
         <strong>{suggestion.candidate_name}</strong>
         <p>{suggestion.app_number ? `A#${suggestion.app_number} · ` : ""}{suggestion.job_title} · {suggestion.company_name}</p>
         <p className={styles.help}>{suggestion.agent_label} · {readable(suggestion.kind)} · {formatTime(suggestion.created_at)}</p>
-        {suggestion.kind === "recovery_plan" ? <div>
-          <strong>{String(suggestion.payload.owner)} · {readable(String(suggestion.payload.reason))}</strong>
-          <p>{String(suggestion.payload.instruction)}</p>
-          <p className={styles.help}>Marking this reviewed leaves the ticket and application unchanged.</p>
-        </div> : suggestion.kind === "posting_screen_hold" ? <div>
-          <strong>This posting may not fit the candidate</strong>
-          {listed(suggestion.payload.reasonCodes).map((code, i) =>
-            <p key={code + i}>{readable(code)}: “{listed(suggestion.payload.quotes)[i]}”</p>)}
-          <p className={styles.help}>Check the posting before anyone applies. Marking this reviewed leaves the ticket unchanged.</p>
-        </div> : <pre className={styles.pre}>{JSON.stringify(suggestion.payload, null, 2)}</pre>}
+        <SuggestionDetails suggestion={suggestion} matches={desk?.answerTickets.find(item => item.application_id === suggestion.application_id)?.answerMatches} />
         <div className={styles.actions}>
           <button type="button" disabled={pending === suggestion.id} onClick={() => onDecide(suggestion, "accepted")}>
             {suggestion.automation_id === "ai_apply_answer_matcher" ? "Accept matched answer"
