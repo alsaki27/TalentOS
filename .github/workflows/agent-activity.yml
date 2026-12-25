@@ -30,6 +30,17 @@ jobs:
                  round(avg(latency_ms)) AS avg_ms,max(created_at)::timestamp(0) AS last_utc
             FROM ai_apply_agent_runs WHERE created_at>now()-make_interval(hours=>:hours)
            GROUP BY 1,2,3,4,5 ORDER BY 1,6 DESC;
+          \echo What the matcher and drafter decided
+          SELECT automation_id,outcome,
+                 CASE WHEN summary->>'reason' ~ '^[a-z0-9_]{1,60}$' THEN summary->>'reason'
+                      WHEN summary ? 'reason' THEN 'other' ELSE '' END AS reason,
+                 COALESCE(summary->>'verification','unchecked') AS checked,
+                 COALESCE(summary->>'needsCandidate','') AS needs_candidate,
+                 count(*) AS runs,sum((summary->>'matchedCount')::int) AS matched,sum((summary->>'unmatchedCount')::int) AS unmatched
+            FROM ai_apply_agent_runs
+           WHERE created_at>now()-make_interval(hours=>:hours) AND summary->>'independentCheck' IS NULL
+             AND automation_id IN ('ai_apply_answer_matcher','ai_apply_answer_drafter')
+           GROUP BY 1,2,3,4,5 ORDER BY 1,6 DESC;
           \echo Suggestions
           SELECT automation_id,kind,status,count(*) FROM ai_apply_agent_suggestions
            WHERE created_at>now()-make_interval(hours=>:hours) GROUP BY 1,2,3 ORDER BY 1,2,3;
