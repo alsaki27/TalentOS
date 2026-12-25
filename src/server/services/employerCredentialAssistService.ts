@@ -27,7 +27,7 @@ function ticketlessEnabled(): boolean { return process.env.EXTENSION_TICKETLESS_
 /** Exact HTTPS ATS origins the owner already approved (preparation sites + recovery origins), never LinkedIn/Indeed. */
 function ticketlessOriginAllowed(origin: string): boolean {
   if (isExcludedRecoveryPortal(origin)) return false;
-  const configured = registeredPreparationSites().filter(site => !site.jobUrls && atsPortals.has(site.portal)).map(site => site.origin);
+  const configured = registeredPreparationSites().filter(site => !site.jobUrls && !site.allPostings && atsPortals.has(site.portal)).map(site => site.origin);
   const recovery = (process.env.ACCOUNT_RECOVERY_ORIGINS ?? "").split(",").map(value => value.trim()).filter(Boolean);
   return [...configured,...recovery].includes(origin);
 }

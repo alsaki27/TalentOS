@@ -72,24 +72,39 @@ describe("preparation-only ATS policy", () => {
     enable([{origin:lever,portal:"lever",postingPaths:[path]}]);
     expect(configuredAtsPreparationPolicies()).toEqual([]);
   });
-  it("validates the deployed native posting list without broadening either host family", () => {
+  it("validates the deployed posting list and tenant-wide Workday entries", () => {
     const raw = readFileSync("wrangler.toml","utf8").match(/^AI_APPLY_ATS_PREPARATION_SITES = '([^']+)'/m)?.[1];
     const sites: Array<{origin:string;portal:string;postingPaths?:string[]}> = JSON.parse(raw!);
     enable(sites);
     expect(configuredAtsPreparationPolicies()).toHaveLength(sites.length);
-    for (const [portal,count] of [["greenhouse",2],["workday",19]] as const) {
-      const entries = sites.filter(s => s.portal===portal && (portal==="workday" || s.origin===greenhouseEu));
-      expect(entries.flatMap(s => s.postingPaths ?? [])).toHaveLength(count);
-      for (const {origin,postingPaths} of entries) {
-        expect(!!postingPaths?.length).toBe(true);
-        for (const path of postingPaths!) {
-          const jobUrl=origin+path;
-          const policy={kind:"ats_preparation",origin,portal,jobUrl};
-          expect(currentBrowserPolicy(policy,jobUrl)).toEqual(policy);
-          expect(currentBrowserPolicy({...policy,jobUrl:jobUrl+"0"},jobUrl+"0")).toBeNull();
-        }
+    const listed = sites.filter(s => s.portal==="greenhouse" && s.origin===greenhouseEu);
+    expect(listed.flatMap(s => s.postingPaths ?? [])).toHaveLength(2);
+    for (const {origin,portal,postingPaths} of listed) {
+      for (const path of postingPaths!) {
+        const jobUrl=origin+path;
+        const policy={kind:"ats_preparation",origin,portal,jobUrl};
+        expect(currentBrowserPolicy(policy,jobUrl)).toEqual(policy);
+        expect(currentBrowserPolicy({...policy,jobUrl:jobUrl+"0"},jobUrl+"0")).toBeNull();
       }
     }
+    const tenants = sites.filter(s => s.portal==="workday");
+    expect(tenants).toHaveLength(18);
+    for (const {origin,portal} of tenants) {
+      const jobUrl=origin+"/site/job/City/Designer_R1";
+      const policy={kind:"ats_preparation",origin,portal,jobUrl};
+      expect(currentBrowserPolicy(policy,jobUrl)).toEqual(policy);
+    }
+    const unlisted="https://unlisted.wd5.myworkdayjobs.com/site/job/City/Designer_R1";
+    expect(currentBrowserPolicy({kind:"ats_preparation",origin:new URL(unlisted).origin,portal:"workday",jobUrl:unlisted},unlisted)).toBeNull();
+  });
+  it("accepts every-posting scope only as an exact Workday opt-in", () => {
+    for (const site of [{origin:workday,portal:"workday",postings:"some"},{origin:workday,portal:"workday",postings:"all",postingPaths:["/site/job/City/Designer_R1"]},
+      {origin:greenhouse,portal:"greenhouse",postings:"all"},{origin:lever,portal:"lever",postings:"all"}]) {
+      enable([site]);
+      expect(configuredAtsPreparationPolicies()).toEqual([]);
+    }
+    enable([{origin:workday,portal:"workday",postings:"all"}]);
+    expect(configuredAtsPreparationPolicies()).toEqual([{kind:"ats_preparation",origin:workday,portal:"workday",allPostings:true}]);
   });
   it("pins unfamiliar forms to a configured destination without relabeling a known portal", () => {
     const origin = "https://careers.example.org";
