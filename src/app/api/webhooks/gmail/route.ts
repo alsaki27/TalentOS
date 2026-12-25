@@ -10,8 +10,9 @@ export async function POST(req: NextRequest) {
   // history cursor. Polling continues as a fallback if Pub/Sub is unavailable.
   const result = await runGmailSync();
   // Pub/Sub must retry a notification that arrived during another sync or
-  // encountered a transient fetch/persistence error.
-  if (result.accounts.some(account => account.busy || account.retryable))
+  // encountered a transient fetch/persistence error, or while older mail is
+  // still waiting: those retries are what drive a long catch-up forward.
+  if (result.accounts.some(account => account.busy || account.retryable || account.moreToSync))
     return NextResponse.json({ ok: false, retry: true }, { status: 503, headers: { "Retry-After": "2" } });
   return NextResponse.json({ ok: true, accounts: result.accounts.length });
 }

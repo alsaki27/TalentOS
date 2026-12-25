@@ -2,6 +2,8 @@ export type GmailSyncFailure = {
   kind: "reauthorize" | "refresh_access_token" | "retry_sync";
   storedCode: string;
   userMessage: string;
+  /** Google refused the call because this mailbox used up its per-minute allowance. */
+  quotaExceeded?: boolean;
 };
 
 function getErrorMessage(error: unknown): string {
@@ -33,9 +35,15 @@ export function classifyGmailSyncFailure(error: unknown): GmailSyncFailure {
     };
   }
 
+  // Gmail reports an exhausted allowance as 429, or as 403 with a quota or
+  // rate-limit reason. A plain 403 (missing permission) is not a quota stop.
+  const quotaExceeded = /\(\s*429\s*\)/.test(message)
+    || (/\(\s*403\s*\)/.test(message) && /quota|rate.?limit/i.test(message));
+
   return {
     kind: "retry_sync",
     storedCode: "provider_retry_pending",
     userMessage: "Gmail sync failed temporarily. It will retry automatically.",
+    ...(quotaExceeded ? { quotaExceeded } : {}),
   };
 }
