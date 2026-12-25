@@ -88,7 +88,7 @@ describe("preparation-only ATS policy", () => {
       }
     }
     const tenants = sites.filter(s => s.portal==="workday");
-    expect(tenants).toHaveLength(29);
+    expect(tenants).toHaveLength(30);
     for (const {origin,portal} of tenants) {
       const jobUrl=origin+"/site/job/City/Designer_R1";
       const policy={kind:"ats_preparation",origin,portal,jobUrl};

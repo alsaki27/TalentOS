@@ -24,6 +24,7 @@ import { isEmployerTermsAuthorizedForTicket } from "@/server/services/employerTe
 import { dispatchPendingAiReset, routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { completeAiApplyHandoff, recoverAnswersForPollingPc } from "@/server/services/aiApplyStaffRecovery";
 import { isAiApplyPaused } from "@/server/services/automationControls";
+import { POSTING_LIVENESS_ID, releasePostingHold, runPostingLivenessSweep } from "@/server/services/aiApplyAgents/postingLiveness";
 import { aiApplyStateJoins, aiRunReasonSql, aiCurrentRunReasonSql } from "@/server/repositories/aiApplyQueueProjection";
 
 type Statement = { text: string; values: unknown[] };
@@ -257,6 +258,42 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
       return publicFreefallShadow(new Request("http://127.0.0.1/freefall-shadow",{method:"POST",headers:{Authorization:"Bearer "+w.key,
         "X-Browser-Worker-Lease":token,"Content-Type":"application/json"},body:JSON.stringify(body)}),{params:{id:lease.requestId}});
     }
+    it("holds a ticket whose posting left the board and releases it when an AE says it is still open", async () => {
+      const w = await world(), t = await ticket(w), next = await ticket(w, { applicationStage: "review", aeStage: "review" });
+      await clean([t.app, next.app], () => scope(w, async () => {
+        vi.stubEnv("AI_APPLY_AGENTS_ENABLED", "true");
+        await db.client!.query("INSERT INTO ai_automations(id,group_label) VALUES($1,'AI Apply Agents') ON CONFLICT DO NOTHING", [POSTING_LIVENESS_ID]);
+        try {
+          await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [t.job, LEVER + "/fixture/" + randomUUID()]);
+          expect(await routeAiApplyTicket(t.app, actor, "posting:" + randomUUID())).toMatchObject({ status: "queued" });
+          await db.client!.query("ALTER TABLE applications ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now()");
+          // Tickets left by earlier tests can be swept too, so look for this one.
+          await runPostingLivenessSweep(10, async () => new Response("{}", { status: 404 }));
+          expect((await db.client!.query("SELECT kind,status FROM ai_apply_agent_suggestions WHERE application_id=$1", [t.app])).rows).toEqual([{ kind: "posting_closed", status: "proposed" }]);
+          const claim = () => publicClaim(post(w, input(w, { browserSubmissionOrigins: [] })));
+          expect((await claim()).status).toBe(204);
+          const held = async () => (await db.client!.query("SELECT status,result FROM browser_worker_queue_jobs WHERE application_id=$1", [t.app])).rows;
+          expect(await held()).toEqual([{ status: "queued", result: null }]);
+          // The held row does not keep the PC from finding the candidate's next ticket.
+          await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [next.job, LEVER + "/fixture/" + randomUUID()]);
+          await db.client!.query("UPDATE applications SET application_stage='ready_for_application',ae_stage='ready_for_application' WHERE id=$1", [next.app]);
+          const other = await claim();
+          expect(other.status).toBe(200);
+          expect((await other.json()).requestId).toBe((await db.client!.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1", [next.app])).rows[0].id);
+          await db.client!.query("DELETE FROM browser_worker_queue_jobs WHERE application_id=$1", [next.app]);
+          await db.client!.query("UPDATE applications SET applied_at=now() WHERE id=$1", [next.app]);
+          // The same link is not checked or raised again within the day.
+          expect(await runPostingLivenessSweep(10, async () => new Response("{}", { status: 404 }))).toMatchObject({ checked: 0 });
+          const { rows: [finding] } = await db.client!.query("UPDATE ai_apply_agent_suggestions SET status='rejected' WHERE application_id=$1 RETURNING id", [t.app]);
+          await db.client!.query("UPDATE browser_worker_queue_jobs SET pickup_after=now()-interval '1 hour' WHERE application_id=$1", [t.app]);
+          await releasePostingHold(finding.id);
+          expect((await claim()).status).toBe(200);
+        } finally {
+          await db.client!.query("DELETE FROM ai_automations WHERE id=$1", [POSTING_LIVENESS_ID]);
+          vi.stubEnv("AI_APPLY_AGENTS_ENABLED", "false");
+        }
+      }));
+    });
     it.each([[undefined, undefined], ["1", true]])("asks only a worker that says it can for stop records: header %s", async (header, expected) => {
       const w = await world(), t = await ticket(w);
       await clean([t.app], () => scope(w, async () => {

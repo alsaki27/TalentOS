@@ -4,6 +4,7 @@ import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
 import { isEasyApplyTagsEnabled } from "@/lib/easyApply";
 import { queryOne } from "@/server/db/neon";
 import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
+import { postingNotHeldSql } from "./aiApplyAgents/postingLiveness";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { dispatchReviewedAiTicket, pickupRoute } from "./aiApplyRoutingService";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
@@ -23,6 +24,8 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
   const candidateIds = body.profiles.filter(p => !atsOnly || !p.busy).map(p => p.candidateId);
   if (!candidateIds.length) return false;
   const atsOrigins = atsOnly ? registeredAtsPreparationOrigins(input) : [];
+  // A row held for a closed posting cannot be claimed, so it must not keep the PC from finding other work.
+  const agentsOn = process.env.AI_APPLY_AGENTS_ENABLED === "true";
   const linkedinEnabled = linkedInBrowserEnabled();
   const prioritizeLinkedInEasyApply = linkedinEnabled && isEasyApplyTagsEnabled();
   const route = pickupRoute("$3");
@@ -43,7 +46,8 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
             AND (busy.browser_policy IS NULL OR
               (busy.browser_policy->>'kind'='ats_preparation' AND (${preparationCapabilitySql("busy.browser_policy")})=ANY(w.ats_preparation_origins)) OR
               (busy.browser_policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND
-                (busy.browser_policy->>'origin')=ANY(w.browser_submission_origins))))))
+                (busy.browser_policy->>'origin')=ANY(w.browser_submission_origins)))
+            ${agentsOn ? `AND EXISTS (SELECT 1 FROM jobs busy_posting WHERE busy_posting.id=busy.job_id AND ${postingNotHeldSql("busy","busy_posting")})` : ""})))
       FOR NO KEY UPDATE OF w SKIP LOCKED
     ), reviewed AS MATERIALIZED (
       SELECT a.id,a.ae_reviewed_at,reviewer.user_id,coalesce(reviewer.user_id,w.registered_by) AS diagnostic_actor,h.reason AS previous_reason,

@@ -12,6 +12,7 @@ import { parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/li
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { applicationRoutePinCurrentSql, jobApplicationRoutesEnabled, verifiedExternalRoutesOnly } from "@/server/services/jobApplicationRouteProjection";
 import { aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
+import { postingNotHeldSql } from "./aiApplyAgents/postingLiveness";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { aiApplyManualTakeoverSql, answerResumeJoinSql } from "../repositories/aiApplyQueueProjection";
 import { answerEvidenceSql, scopedQuestionsEnabled, possibleAnsweredStopSql } from "./aiApplyRecoveryEvidence";
@@ -40,6 +41,7 @@ import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiAp
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
 import { getAiApplyNavigatorClaimContract, getAiApplyStuckStepContract } from "./aiApplyAgents/aiApplyAgentSettings";
 import { permitsPublicPlaybook, isPinnedPortalPlaybookApproved, permitsPortalPreparation, resolveApprovedPortalProfile } from "./portalProfileResolver";
+import { reviewedPublicFormPosting } from "@/lib/reviewedPublicForms";
 import { EMBEDDED_GREENHOUSE_BEHAVIOR, embeddedGreenhousePostingAllowed } from "@/lib/greenhouseEmbeddedPolicy";
 import { recordPortalCaseForQueueJob } from "./portalCoverageCases";
 import { approvedLoginEmail } from "./candidateAccountEmail";
@@ -848,6 +850,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
             ${aiQueue ? "AND (q.pickup_after IS NULL OR q.pickup_after<=now())" : ""} ${aiQueue ? `AND NOT ${pcCompletingAiSubmissionSql}` : ""}))
          ${atsOnly ? `AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($12::text[])` : ""}
          ${routeClaimGate} AND ${accessGate} AND ${caseGate}
+         ${aiQueue && process.env.AI_APPLY_AGENTS_ENABLED === "true" ? `AND ${postingNotHeldSql("q","j")}` : ""}
        ORDER BY (q.status = 'leased') DESC,
          (e.id IS NOT NULL) DESC,
          ${aiQueue ? "(answered.id IS NOT NULL) DESC, (reviewed.id IS NOT NULL) DESC, answered.completed_at ASC NULLS LAST, reviewed.completed_at ASC NULLS LAST," : ""}
@@ -1108,7 +1111,10 @@ async function getQueueLease(requestId: string, credential: string, lease: strin
   const embeddedMaterialRead = preparationPortal === "public" && (required === "facts" || required === "resume") &&
     job.portal_playbook_required === true && !job.portal_access_id && !job.application_route_id &&
     embeddedGreenhousePostingAllowed(job.job_url);
-  if (preparationPortal === "public" && required && !embeddedMaterialRead) {
+  const reviewedPublicRead = preparationPortal === "public" && (required === "facts" || required === "resume") &&
+    job.queue_lane === "ai_apply" && !job.portal_playbook_required && !job.portal_access_id && !job.application_route_id &&
+    reviewedPublicFormPosting(job.job_url);
+  if (preparationPortal === "public" && required && !embeddedMaterialRead && !reviewedPublicRead) {
     throw new BrowserWorkerQueueError(409,"Public discovery does not grant candidate access");
   }
   if (job.portal_access_id && preparationPortal==="generic" && !requirePortalAccess() &&

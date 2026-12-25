@@ -480,6 +480,8 @@ A registered linkedin preparation site accepts canonical LinkedIn job IDs throug
 
 ## Public HTTPS preparation (December 15, 2026)
 
+Exact Teamtailor and SmartRecruiters posting addresses are the exception (25 December 2026). Both sides check the same address shapes, TalentOS in `src/lib/reviewedPublicForms.ts` and the worker in `scripts/reviewed-public-forms.cjs`. For an AI Apply claim on such an address, without a playbook, route or portal grant, TalentOS releases the approved answers and the resume. It never releases an employer account. Every other public posting stays read-only.
+
 With AI_APPLY_PUBLIC_HTTPS_PREPARATION enabled and existing preparation controls effective, a preparation-only PC can advertise the literal public-https capability alongside its exact entries in TALENTOS_ATS_PREPARATION_ORIGINS. Existing explicit sites keep their policies. LinkedIn stays on its jobs-only route. A new public job link must match the ticket and origin throughout preparation. The worker checks DNS before opening, verifies visible employer text and checks form structure and destination. This does not establish employer ownership. Redirects to external application sites require updating the saved posting link. No submission or account recovery is granted by the public route. Omit the capability for a site-restricted launcher.
 
 Since 21 December a public lease is discovery only: it cannot read facts, account details or the résumé. The one exception is the approved embedded Greenhouse playbook on its exact employer pages. With `JOB_APPLICATION_ROUTES_ENABLED=verified-external`, the public lane applies only to a ticket with no verified external route, using the saved posting. A verified route never gains it (fixed 24 December; before that no ticket did in this mode).
@@ -547,3 +549,11 @@ The AE desk asks twelve standard declarations once per candidate (`src/lib/stand
 ## Stop records
 
 A worker that sends the header `X-TalentOS-Stop-Sites: 1` on its claim request gets `stopSites: true` for ATS preparation leases. It then posts `step: "observe"` to the stuck-step route once, at the final stop, with codes and numbers only. TalentOS keeps one row per claim in `ai_apply_agent_runs` (`ai_apply_freefall`, `freefall-observe-v1`, provider `deterministic`), whether or not Freefall is on. These rows do not count against Freefall's limits.
+
+## Closed-posting check
+
+Every minute, `/api/cron/posting-liveness` asks Greenhouse, Lever or Ashby about up to ten waiting tickets whose link was not checked in the last day. A posting the board no longer lists raises a "Posting closed" suggestion and holds the ticket's queued AI Apply work until an AE chooses "Still open" or the board lists it again. It uses no model, sends only the board name and posting ID, and does nothing until `sql/neon_fixes/218_ai_apply_posting_liveness.sql` is applied. Setting that automation inactive stops it.
+
+## Question Normaliser
+
+After a run stops for missing answers, up to ten wordings that have no exact declaration or earlier proposal are compared with the declaration catalogue. The models see the question, control type and options, never a candidate, answer or employer name. Code forces "none" for another country, the employer's name, self-identification, confidence below 0.9, negated wordings, a United States entry when the question does not name the United States, and options that are not one yes and one no. Both models must give the same key. Only a manager or admin sees and accepts a proposal, because it applies to every candidate. An accepted wording is then answered by plain lookup from each candidate's own approved declaration; a candidate's own answer to that wording always wins.
