@@ -27,6 +27,13 @@ export interface ReceiptMatcherOutput {
   evidence: Array<{ quote: string; field: ReceiptEvidenceField }>;
 }
 
+export const RECEIPT_MATCHER_SYSTEM = [
+      "Match a redacted application confirmation email to one supplied open AI Apply application, or return null.",
+      "Use only application IDs and evidence quotes copied exactly from the subject or body.",
+      "A valid match needs company plus job title, or company plus portal domain. If two applications share a company, use the role or portal to distinguish them.",
+      "Never infer application status, never claim the candidate submitted if the evidence is ambiguous, and return no URL or personal contact details.",
+    ].join(" ");
+
 export const receiptMatcherResponseSchema = {
   type: "object", additionalProperties: false,
   required: ["applicationId", "confidence", "evidence"],
@@ -141,12 +148,7 @@ export async function runReceiptMatcher(
     promptVersion: "receipt-matcher-v1",
     input,
     candidateId: context.candidateId,
-    system: [
-      "Match a redacted application confirmation email to one supplied open AI Apply application, or return null.",
-      "Use only application IDs and evidence quotes copied exactly from the subject or body.",
-      "A valid match needs company plus job title, or company plus portal domain. If two applications share a company, use the role or portal to distinguish them.",
-      "Never infer application status, never claim the candidate submitted if the evidence is ambiguous, and return no URL or personal contact details.",
-    ].join(" "),
+    system: RECEIPT_MATCHER_SYSTEM,
     buildUserText: (value) => JSON.stringify(value),
     responseSchema: receiptMatcherResponseSchema,
     parse: parseReceiptMatch,

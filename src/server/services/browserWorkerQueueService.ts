@@ -1557,7 +1557,7 @@ export async function getBoundPreparationAnswers(
        AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
        AND ${latest}`;
   const [source, approved] = await Promise.all([
-    queryOne<PreparationEvidence & { selfIdentification?: unknown }>(
+    queryOne<PreparationEvidence & { selfIdentification?: unknown; relocation?: unknown; jobLocation?: unknown }>(
       `SELECT q.resume_version_id AS "resumeVersionId", q.content_sha256 AS "pdfHash",
         ${sameJobRevisionsSql} AS "sameJobRevisions",
         jsonb_build_object(
@@ -1569,7 +1569,10 @@ export async function getBoundPreparationAnswers(
           'work_mode_preference', to_jsonb(c)->'work_mode_preference', 'verified_skills', to_jsonb(c)->'verified_skills'
         ) AS profile, to_jsonb(v)->'content' AS resume${status === "leased" && selfIdentification ? `,
         jsonb_build_object('gender', to_jsonb(c)->'eeo_gender', 'race', to_jsonb(c)->'eeo_race',
-          'veteran', to_jsonb(c)->'eeo_veteran', 'disability', to_jsonb(c)->'eeo_disability') AS "selfIdentification"` : ""}
+          'veteran', to_jsonb(c)->'eeo_veteran', 'disability', to_jsonb(c)->'eeo_disability') AS "selfIdentification",
+        jsonb_build_object('open', to_jsonb(c)->'open_to_relocation', 'preferred', to_jsonb(c)->'preferred_locations',
+          'location', to_jsonb(c)->'location_preference') AS relocation,
+        (SELECT posting.location FROM jobs posting WHERE posting.id=q.job_id) AS "jobLocation"` : ""}
        FROM browser_worker_queue_jobs q ${BOUND_JOINS}
        WHERE q.id=$1::uuid AND q.application_id=$2::uuid AND q.candidate_id=$3::uuid AND q.job_id=$4::uuid
          AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation'
@@ -1587,11 +1590,23 @@ export async function getBoundPreparationAnswers(
   // or carry over to a later answer check or prepared review.
   const scope = status === "leased" && resumeLinkedInCandidate === candidateId && UUID.test(candidateId)
     ? candidateId : undefined;
-  const { selfIdentification: saved, ...document } = source;
+  const { selfIdentification: saved, relocation, jobLocation, ...document } = source;
   const packet = withPreparationEvidence(approved, { ...document, resumeLinkedInCandidate: scope }, { applicationId, candidateId, jobId },
     status === "needs_human" ? "draft" : "preparation");
   return status === "leased" && selfIdentification
-    ? { ...packet, selfIdentification: savedSelfIdentification(saved) } : packet;
+    ? { ...packet, selfIdentification: savedSelfIdentification(saved), relocation: savedRelocation(relocation),
+      ...(typeof jobLocation === "string" && jobLocation.trim() && jobLocation.length <= 300 && { jobLocation: jobLocation.trim() }) } : packet;
+}
+
+// What the profile says about relocating, for office questions that take several
+// answers. The worker ticks every US office only when everything saved agrees, so
+// text too long to send whole counts as "not open" instead of being cut short.
+export function savedRelocation(raw: unknown): { open?: boolean; preference: string } {
+  const row = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+  const preference = [row.preferred, row.location].flat()
+    .filter((value): value is string => typeof value === "string").map(value => value.trim()).filter(Boolean).join("; ");
+  if (preference.length > 600) return { open: false, preference: "" };
+  return { ...(typeof row.open === "boolean" && { open: row.open }), preference };
 }
 
 // The candidate's own voluntary answers from their profile, for the leased form

@@ -258,6 +258,21 @@ describe("candidate-wide application facts retrieval", () => {
     expect(statement).toContain("WHERE candidate_id = $1");
   });
 
+  it("marks a referral source approved for all jobs, and not one approved for another job", async () => {
+    const serve = (row: object) => mocks.query.mockImplementation((sql: string) => sql.includes("global_application_answers") ? [] : [row]);
+    const read = () => getApprovedApplicationAnswers(candidateId, requestedJob, undefined, "leased_ats_preparation");
+    for (const [question, value] of [["How did you hear about us?", "LinkedIn"], ["Referral source", "Indeed"]]) {
+      const record = { ...approvedName, jobId: null, section: "Screening", question, sourceKind: "document",
+        sourceRef: "staff-entry:reviewer:worker-request:prior", valueKind: "text", value };
+      serve(record);
+      expect((await read()).evidence[question]?.candidateWide).toBe(true);
+      for (const changes of [{ jobId: legacyJob }, { jobId: requestedJob }, { sourceRef: "tailored.summary" }]) {
+        serve({ ...record, ...changes });
+        expect((await read()).evidence[question]?.candidateWide).toBeUndefined();
+      }
+    }
+  });
+
   it("proves only the current, exact candidate-wide authorization declaration to leased ATS preparation", async () => {
     const question = "Are you legally authorized to work in the United States?";
     const value = "I am authorized to work in the United States for any employer";
