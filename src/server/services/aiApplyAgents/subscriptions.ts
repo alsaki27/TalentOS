@@ -12,7 +12,7 @@ export const AI_APPLY_EVENT_SUBSCRIPTIONS: Readonly<Record<string, readonly AiAp
 
 const answerAgents: readonly AiApplyAgentId[] = [
   "ai_apply_answer_matcher", "ai_apply_answer_drafter", "ai_apply_review_checker", "ai_apply_blocker_triage",
-  "ai_apply_posting_screener", "ai_apply_question_normaliser",
+  "ai_apply_posting_screener", "ai_apply_question_normaliser", "ai_apply_destination_resolver",
 ];
 
 // The navigator is synchronous and does not subscribe to the outbox.
