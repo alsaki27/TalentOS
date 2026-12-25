@@ -1,0 +1,47 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`improvement report > builds the report and one brief from seeded rows 1`] = `
+{
+  "aliases": 2,
+  "blocked": {
+    "noLink": 4,
+    "noResume": 1,
+    "notEnrolled": 7,
+  },
+  "fallen": [
+    {
+      "automationId": "a",
+      "decisions": 20,
+      "lastWeek": 0.9,
+      "thisWeek": 0.5,
+    },
+  ],
+  "gaps": [
+    {
+      "brief": "adapter bug: filled_value_not_verified on greenhouse
+
+Repo and files. skarion-dev/talent-os-ai: scripts/ats-preparation.cjs line 2910 and the greenhouse control handling it calls.
+Behaviour wanted. A text control no longer ends with filled_value_not_verified while filling. 6 tickets and 3 candidates hit it in the 7 days to 2026-12-25. Recoveries tried: restart cleared 1 of 4.
+Test. Reproduce it offline first (scripts/offline-forms; a recording may be queued in var/offline-forms/queue.json on the Lab PC), then npm run replay:gate and the worker tests.
+What must not change. Only approved answers are entered and each is read back. No submit path. No handling of CAPTCHAs, sign-in or account pages. Only fixed codes and positions leave the worker.",
+      "candidates": 3,
+      "class": "adapter_bug",
+      "foundOn": "2026-12-25",
+      "groupKey": "greenhouse|filled_value_not_verified|filling|text|2910",
+      "recoveries": "restart cleared 1 of 4",
+      "tickets": 6,
+    },
+  ],
+  "learned": {
+    "gained": [
+      "lever, step_controls_changed, text, restart",
+    ],
+    "lost": [
+      "old rule",
+    ],
+  },
+  "thresholds": [
+    "Freefall choices with confidence between 0.6 and 0.7 cleared 2 of 25 stops in 30 days. Consider raising the 0.6 floor.",
+  ],
+}
+`;

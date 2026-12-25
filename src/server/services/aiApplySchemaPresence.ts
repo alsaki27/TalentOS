@@ -87,6 +87,8 @@ export const AI_APPLY_MIGRATIONS: ReadonlyArray<readonly [file: string, objects:
   ["219_ai_apply_question_normaliser", ["t:ai_apply_question_aliases"]],
   ["220_ai_apply_answer_auditor", []],
   ["221_ai_apply_gap_finder", []],
+  ["222_ai_apply_prompt_versions", ["c:ai_apply_agent_settings.live_prompt_version", "c:ai_apply_agent_settings.challenger_prompt_version",
+    "c:ai_apply_agent_settings.previous_prompt_version", "c:ai_apply_agent_settings.live_prompt_since"]],
 ];
 
 interface Probe { i: number; kind: string; name: string; tbl: string | null; contains: string | null }

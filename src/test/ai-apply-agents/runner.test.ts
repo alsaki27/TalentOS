@@ -5,7 +5,10 @@ const mocks = vi.hoisted(() => ({
   call: vi.fn(),
   recordRun: vi.fn(),
   recordSuggestion: vi.fn(),
+  choice: vi.fn(),
 }));
+
+vi.mock("@/server/services/aiApplyAgents/promptVersioning", () => ({ getPromptChoice: mocks.choice }));
 
 vi.mock("@/server/services/aiApplyAgents/aiApplyAgentSettings", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/services/aiApplyAgents/aiApplyAgentSettings")>();
@@ -176,5 +179,64 @@ describe("runAiApplyAgent", () => {
       answer: "123 Main Street",
       count: 2,
     })).toEqual({ label: "contact [redacted-email] at [redacted-number]", count: 2 });
+  });
+});
+
+describe("a challenger prompt", () => {
+  const trial = { ...opts, versions: { "test-v2": "Return better JSON." } };
+  const send = (text: string) => mocks.call.mockImplementation(async (_id, context) => ({
+    result: context.promptVersion === "test-v2" ? '{"answer":"other","confidence":0.9}' : text,
+    providerName: "p", model: "m", inputTokens: 1, outputTokens: 1,
+  }));
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getSetting.mockResolvedValue({ mode: "suggest", auto_min_confidence: null });
+    mocks.recordRun.mockResolvedValueOnce("live-run").mockResolvedValue("shadow-run");
+    mocks.recordSuggestion.mockResolvedValue("suggestion-1");
+    mocks.choice.mockResolvedValue({ live: null, challenger: "test-v2", previous: null });
+    send('{"answer":"Monday","confidence":0.9}');
+  });
+
+  it("never writes a suggestion and never changes the output", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const result = await runAiApplyAgent(trial);
+    expect(result.output).toEqual({ answer: "Monday", confidence: 0.9 });
+    await vi.waitFor(() => expect(mocks.recordRun).toHaveBeenCalledTimes(2));
+    expect(mocks.recordSuggestion).toHaveBeenCalledTimes(1);
+    expect(mocks.recordRun.mock.calls[1][0]).toMatchObject({ mode: "shadow", promptVersion: "test-v2",
+      summary: { challengerOf: "live-run", same: false } });
+    vi.restoreAllMocks();
+  });
+
+  it("is never waited for", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const live = mocks.call.getMockImplementation()!;
+    mocks.call.mockImplementation((id, context, send) => context.promptVersion === "test-v2" ? new Promise(() => {}) : live(id, context, send));
+    expect((await runAiApplyAgent(trial)).outcome).toBe("ok");
+    expect(mocks.call).toHaveBeenCalledTimes(2);
+    vi.restoreAllMocks();
+  });
+
+  it("is skipped for three runs in four, and leaves the live result when it fails", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    await runAiApplyAgent(trial);
+    expect(mocks.recordRun).toHaveBeenCalledTimes(1);
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    mocks.call.mockImplementation(async (_id, context) => {
+      if (context.promptVersion === "test-v2") throw new Error("down");
+      return { result: '{"answer":"Monday","confidence":0.9}', providerName: "p", model: "m" };
+    });
+    expect((await runAiApplyAgent(trial)).outcome).toBe("ok");
+    vi.restoreAllMocks();
+  });
+
+  it("uses the version the settings name, and the code's when they name an unknown one", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    mocks.choice.mockResolvedValue({ live: "test-v2", challenger: null, previous: null });
+    await runAiApplyAgent(trial);
+    mocks.choice.mockResolvedValue({ live: "test-v9", challenger: null, previous: null });
+    await runAiApplyAgent(trial);
+    expect(mocks.recordRun.mock.calls.map(c => c[0].promptVersion)).toEqual(["test-v2", "test-v1"]);
+    vi.restoreAllMocks();
   });
 });

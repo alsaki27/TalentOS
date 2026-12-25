@@ -1,0 +1,36 @@
+name: Add Prompt Version Settings
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Add the four empty prompt version columns
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          test -n "$DATABASE_URL"
+          if ! psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction <<'SQL' 2>/dev/null
+          SET LOCAL lock_timeout = '5s';
+          \i sql/neon_fixes/222_ai_apply_prompt_versions.sql
+          DO $verify$ BEGIN
+            IF EXISTS (SELECT 1 FROM ai_apply_agent_settings
+              WHERE live_prompt_version IS NOT NULL OR challenger_prompt_version IS NOT NULL OR previous_prompt_version IS NOT NULL)
+            THEN RAISE EXCEPTION 'A prompt version is already chosen'; END IF;
+          END $verify$;
+          SELECT count(*) AS agents_on_the_code_version FROM ai_apply_agent_settings;
+          SQL
+          then
+            echo "::error::Prompt version settings were not added. Nothing was changed."
+            exit 1
+          fi
