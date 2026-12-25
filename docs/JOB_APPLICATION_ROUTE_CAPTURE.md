@@ -20,13 +20,26 @@ route invalidates its existing request, even if the saved Apply URL equals the
 old destination.
 
 Tickets without a matching verified external route continue through the
-existing direct ATS or legacy LinkedIn handoff policy. They receive no new
-destination grant. A verified route to an unsupported destination is held for
+existing direct ATS, public HTTPS or legacy LinkedIn handoff policy. They
+receive no new destination grant. A verified route to an unsupported destination is held for
 staff rather than falling back to a different route. The previous `true` value
 continues to require central routes for every ticket; `false` disables route
 dispatch and prevents pinned requests from accessing protected data. Existing
 route migrations must already be installed before enabling either mode. This
 release adds no database migration or account-creation permission.
+
+Central route cases are recorded only while
+`JOB_APPLICATION_ROUTE_OBSERVATIONS_ENABLED=true`. While it is off, an
+unresolved route, unsupported destination or missing route-capable PC is an
+ordinary staff handoff with a staff notice: no observation or case is written,
+and neither staff routing nor a PC's work check fails.
+
+Backlog discovery and staff-reset pickup judge a ticket with a matching verified
+external route by its destination, as routing does, so a board source such as
+Indeed or Glassdoor can be picked up for a supported employer destination by a
+PC that reports route support. An unsupported destination is reported as
+`application_route_platform_not_qualified`. Tickets already held as
+`unsupported_platform` stay held until staff reset them.
 
 Native LinkedIn Easy Apply preparation remains independent of external
 dispatch. A signed-in registered profile and an enabled preparation policy are
