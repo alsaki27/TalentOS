@@ -54,6 +54,7 @@ There is no numbered 187 file. A missing record does not prove a migration is ab
 
 ## AI Apply
 
+- Freefall learned rules: a recovery with 90% of at least 20 results on a portal, or all of at least 3 on one employer's board, is chosen without a model call (recorded as `freefall-learned-v1`). Off until `AI_APPLY_FREEFALL_LEARNED=on` is set; removing it restores model-only advice. Turn it on only after `scripts/replay-freefall-history.ts` on real history shows the rule clears at least as often as the model (about two weeks of recorded recoveries).
 - Gap Finder (`ai_apply_gap_finder`): needs `sql/neon_fixes/221_ai_apply_gap_finder.sql` and its register workflow. It starts in Shadow. Once a day it sorts stops that hit three or more tickets in a week into a kind of fix; in Suggest, admins and managers see the briefs under Automation → Agents.
 - Answer Auditor (`ai_apply_answer_auditor`): needs `sql/neon_fixes/220_ai_apply_answer_auditor.sql` and its register workflow, neither run by the merge. It starts in Shadow. In Suggest it flags saved answers for staff to keep or retire, and both sides of an open contradiction are withheld from forms.
 - Question Normaliser (`ai_apply_question_normaliser`, GLM 5.3 Flash with Qwen 3.7 Plus checking every match): needs `sql/neon_fixes/219_ai_apply_question_normaliser.sql` and its register workflow, neither run by the merge. It starts in Shadow. It proposes that a new wording means one of the standard declarations; a person accepts once, and revoking the `ai_apply_question_aliases` row (`revoked_at`) undoes it.

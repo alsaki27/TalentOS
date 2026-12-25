@@ -25,7 +25,7 @@ export interface StuckStop {
 }
 export interface StuckReport { stop: StuckStop; remedy: StuckRemedy; source: "rule" | "agent"; outcome: (typeof STUCK_OUTCOMES)[number]; next?: string }
 export interface StuckHistory { remedy: Exclude<StuckRemedy, "stop">; cleared: number; failed: number }
-export interface StuckInput { portal: string; stop: StuckStop; choices: StuckRemedy[]; history: StuckHistory[] }
+export interface StuckInput { portal: string; stop: StuckStop; choices: StuckRemedy[]; history: StuckHistory[]; board_history?: StuckHistory[] }
 export interface StuckOutput { remedy: StuckRemedy; confidence: number }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -151,4 +151,24 @@ export function parseStuckOutput(raw: string): StuckOutput | { error: string } {
 export function guardStuckOutput(output: StuckOutput, input: StuckInput): StuckOutput | { reject: string } {
   if (!input.choices.includes(output.remedy)) return { reject: "remedy_not_offered" };
   return output.confidence >= 0.6 ? output : { reject: "insufficient_confidence" };
+}
+
+export const LEARNED_VERSION = "freefall-learned-v1";
+/** One recovery's past results for one kind of stop. */
+export interface RemedyResults { remedy: string; cleared: number; decided: number }
+
+/**
+ * A recovery that keeps working needs no model: all of three or more results on
+ * this employer's board, or nine in ten of twenty or more on the portal. The
+ * board is the closer evidence, so a recovery that mostly fails there is never
+ * chosen from portal-wide results.
+ */
+export function learnedRemedy(portal: RemedyResults[], board: RemedyResults[], choices: readonly StuckRemedy[]): StuckRemedy | null {
+  const offered = choices.filter(choice => choice !== "stop");
+  const best = (rows: RemedyResults[], passes: (row: RemedyResults) => boolean) => offered
+    .flatMap(remedy => rows.filter(row => row.remedy === remedy && passes(row)).map(row => ({ remedy, row })))
+    .sort((a, b) => b.row.cleared / b.row.decided - a.row.cleared / a.row.decided || b.row.decided - a.row.decided)[0]?.remedy;
+  const failingHere = (remedy: string) => board.some(row => row.remedy === remedy && row.decided >= 3 && row.cleared * 2 < row.decided);
+  return best(board, row => row.decided >= 3 && row.cleared === row.decided) ??
+    best(portal, row => row.decided >= 20 && row.cleared * 10 >= row.decided * 9 && !failingHere(row.remedy)) ?? null;
 }
