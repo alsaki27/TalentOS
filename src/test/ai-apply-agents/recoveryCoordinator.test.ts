@@ -64,7 +64,7 @@ describe("recovery plans",()=>{
   it("treats a failed Freefall recovery of the same stop as a repeat",async()=>{
     mocks.query.mockResolvedValueOnce({jobUrl:url,repeated:false}).mockResolvedValueOnce({failed:true});
     await runRecoveryCoordinator(source);
-    expect(mocks.query.mock.calls[1][1]).toEqual([source.applicationId,source.reason]);
+    expect(mocks.query.mock.calls[1][1]).toEqual([source.applicationId,source.reason,14]);
     expect(mocks.suggest).toHaveBeenCalledWith(expect.objectContaining({payload:expect.objectContaining({step:"escalate_repeat"})}));
   });
   it("sends only a bounded technical record through the shared AI route",async()=>{

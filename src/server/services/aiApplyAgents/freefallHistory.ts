@@ -1,12 +1,13 @@
 import { queryOne } from "@/server/db/neon";
 
-/** True when, in the last 14 days, a Freefall recovery ran on this ticket and the form stopped in the same place again.
- * With a reason, only a failed recovery of that stop counts. */
-export async function freefallRecoveryFailed(applicationId: string, reason: string | null = null): Promise<boolean> {
+/** True when the latest Freefall recovery on this ticket within `days` ended on the same stop. A later one that got
+ * past it clears the mark. With a reason, only recoveries of that stop count. */
+export async function freefallRecoveryFailed(applicationId: string, { reason = null, days }: { reason?: string | null; days: number }): Promise<boolean> {
   const row = await queryOne<{ failed: boolean }>(
-    `SELECT EXISTS(SELECT 1 FROM ai_apply_agent_runs
-       WHERE application_id=$1::uuid AND automation_id='ai_apply_freefall' AND provider='deterministic'
-         AND summary->>'result'='same_stop' AND ($2::text IS NULL OR summary->>'reason'=$2)
-         AND created_at>=now()-interval '14 days') AS failed`, [applicationId, reason]);
+    `SELECT summary->>'result'='same_stop' AS failed FROM ai_apply_agent_runs
+      WHERE application_id=$1::uuid AND automation_id='ai_apply_freefall' AND provider='deterministic'
+        AND summary->>'result' IN ('same_stop','other_stop','cleared') AND ($2::text IS NULL OR summary->>'reason'=$2)
+        AND created_at>=now()-make_interval(days=>$3::int)
+      ORDER BY created_at DESC,id DESC LIMIT 1`, [applicationId, reason, days]);
   return row?.failed === true;
 }

@@ -53,7 +53,7 @@ export async function runRecoveryCoordinator(source: RecoverySource) {
   if (!bound) return null;
   // A failed Freefall recovery counts as a repeat: only engineering can move it on.
   const input = recoveryInput(source.reason, bound.jobUrl,
-    bound.repeated || await freefallRecoveryFailed(source.applicationId, source.reason));
+    bound.repeated || await freefallRecoveryFailed(source.applicationId, { reason: source.reason, days: 14 }));
   if (!input) return null;
   const { applicationId, candidateId, requestId } = source;
   const summary = (output: RecoveryOutput) => ({
