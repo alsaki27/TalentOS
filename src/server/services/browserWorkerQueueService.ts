@@ -80,7 +80,7 @@ export function assertBrowserWorkerQueueEnabled() {
   }
 }
 
-function queueObject(input: unknown, keys: string[]) {
+export function queueObject(input: unknown, keys: string[]) {
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       Object.keys(input).some(key => !keys.includes(key))) {
     throw new BrowserWorkerQueueError(400, "Invalid request fields");
@@ -88,7 +88,7 @@ function queueObject(input: unknown, keys: string[]) {
   return input as Record<string, unknown>;
 }
 
-function queueUuid(value: unknown, field: string) {
+export function queueUuid(value: unknown, field: string) {
   if (typeof value !== "string" || !UUID.test(value)) throw new BrowserWorkerQueueError(400, `Invalid ${field}`);
   return value.toLowerCase();
 }

@@ -103,7 +103,7 @@ function isBrowserWorkerMachinePath(pathname: string, method: string) {
     /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9-]+\/(artifact|facts|result)$/.test(pathname) ||
     /^\/api\/browser-worker\/v3\/handoffs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pathname) && (method === "GET" || method === "POST") ||
     (method === "POST" &&
-      /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(browser-attempt|browser-receipt|submission-observation|handoff|review-draft-loss)$/.test(pathname));
+      /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(browser-attempt|browser-receipt|submission-observation|handoff|review-draft-loss|review-submitted)$/.test(pathname));
 }
 
 // Account operations have no staff cookie. Only these three method/path

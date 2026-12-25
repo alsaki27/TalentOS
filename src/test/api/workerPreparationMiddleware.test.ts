@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { middleware } from "@/middleware";
 
 const job = "10000000-0000-4000-8000-000000000001";
-const machinePaths = ["portal-profiles/inspect", "portal-profiles/cases", "review-inventory", `jobs/${job}/navigator`, `jobs/${job}/review-draft-loss`];
+const machinePaths = ["portal-profiles/inspect", "portal-profiles/cases", "review-inventory", `jobs/${job}/navigator`, `jobs/${job}/review-draft-loss`, `jobs/${job}/review-submitted`];
 const check = (path: string, method: string) => middleware(
   new NextRequest("https://talent.skarion.com/api/browser-worker/v3/" + path, { method }),
 );

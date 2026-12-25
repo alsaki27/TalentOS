@@ -13,6 +13,7 @@ vi.mock("@/server/services/automationControls", () => ({
 import { POST as publicClaim } from "@/app/api/browser-worker/v3/claims/route";
 import { POST as publicAvailability } from "@/app/api/browser-worker/v3/availability/route";
 import { POST as publicReviewLoss } from "@/app/api/browser-worker/v3/jobs/[id]/review-draft-loss/route";
+import { POST as publicReviewSubmitted } from "@/app/api/browser-worker/v3/jobs/[id]/review-submitted/route";
 import { POST as publicReviewInventory } from "@/app/api/browser-worker/v3/review-inventory/route";
 import { POST as publicFreefallShadow } from "@/app/api/browser-worker/v3/jobs/[id]/freefall-shadow/route";
 import { freefallShadowPolicy, readFreefallShadowAudit } from "@/server/services/freefallShadowService";
@@ -1126,6 +1127,57 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         profileVersion:manifest.profileVersion,resumeVersionId:manifest.artifact.resumeVersionId,exportId:manifest.artifact.exportId,
         contentSha256:manifest.artifact.sha256,reason:"review_draft_lost",...changes})}),{params:{id:lease.requestId}});
     }
+    it("moves only the reviewed ticket to Applied once after its own confirmation page",async()=>{
+      await db.client!.query(`ALTER TABLE applications ${["completed_at timestamptz","ae_stage_updated_at timestamptz","ae_stage_updated_by_user_id uuid",
+        "ae_stage_updated_by_name text","application_stage_changed_at timestamptz","application_stage_changed_by_user_id uuid",
+        "application_stage_changed_by_name text","ae_applied_by_user_id uuid","ae_applied_by_name text","follow_up_at timestamptz",
+        "next_action text","follow_up_source text","follow_up_created_at timestamptz","follow_up_completed_at timestamptz"]
+        .map(column=>"ADD COLUMN IF NOT EXISTS "+column).join(",")};
+        CREATE TABLE IF NOT EXISTS application_events(application_id uuid,from_status text,to_status text,note text);
+        CREATE TABLE IF NOT EXISTS application_stage_history(application_id uuid,from_stage text,to_stage text,changed_at timestamptz,
+          changed_by_name text,reason text,source text);
+        CREATE TABLE IF NOT EXISTS audit_logs(action text,entity_type text,entity_id text,metadata jsonb)`);
+      const w=await world(),other=await world(),ats=await ticket(w),held=await ticket(w);
+      await clean([ats.app,held.app],()=>scope(w,async()=>{
+        const prepare=async(t:typeof ats)=>{
+          const posting=LEVER+"/fixture/"+randomUUID();
+          await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1",[t.job,posting]);
+          expect(await routeAiApplyTicket(t.app,actor,"scope:"+randomUUID())).toMatchObject({status:"queued"});
+          return {posting,lease:(await claimBrowserQueueJob(post(w),input(w)))!};
+        };
+        const submitted=(worker:World,lease:NonNullable<Awaited<ReturnType<typeof claimBrowserQueueJob>>>,confirmationUrl:string,
+          changes:Record<string,unknown>={})=>publicReviewSubmitted(new Request("http://127.0.0.1/review-submitted",{method:"POST",headers:{
+          Authorization:"Bearer "+worker.key,"Content-Type":"application/json",
+        },body:JSON.stringify({applicationId:lease.manifest.applicationId,candidateId:lease.manifest.candidateId,jobId:lease.manifest.jobId,
+          profileVersion:lease.manifest.profileVersion,resumeVersionId:lease.manifest.artifact.resumeVersionId,
+          exportId:lease.manifest.artifact.exportId,contentSha256:lease.manifest.artifact.sha256,confirmationUrl,...changes})}),{params:{id:lease.requestId}});
+        const {posting,lease}=await prepare(ats);
+        expect((await submitted(w,lease,posting+"/thanks")).status).toBe(409);
+        await manualReview(w,lease);
+        const before=await snapshot();
+        expect((await submitted(other,lease,posting+"/thanks")).status).toBe(409);
+        expect((await submitted(w,lease,posting+"/thanks",{applicationId:held.app})).status).toBe(409);
+        for(const url of [posting,posting+"/apply",LEVER+"/fixture/"+randomUUID()+"/thanks","https://evil.example/thanks"])
+          expect((await submitted(w,lease,url)).status).toBe(400);
+        expect(await snapshot()).toEqual(before);
+        // A tab reported as lost first can still turn out to have been submitted.
+        expect((await reviewLoss(w,lease,{reason:"review_draft_unverified"})).status).toBe(200);
+        const first=await submitted(w,lease,posting+"/thanks");
+        expect(first.status).toBe(200);
+        expect(await first.json()).toEqual({requestId:lease.requestId,status:"applied",duplicate:false});
+        expect(await (await submitted(w,lease,posting+"/thanks")).json()).toMatchObject({status:"applied",duplicate:true});
+        const row=(await db.client!.query("SELECT status,application_stage,ae_stage,applied_at IS NOT NULL AS applied,ae_applied_by_name FROM applications WHERE id=$1",[ats.app])).rows[0];
+        expect(row).toEqual({status:"applied",application_stage:"applied",ae_stage:"applied",applied:true,ae_applied_by_name:"AI Apply worker"});
+        for(const [table,column] of [["application_events","application_id"],["application_stage_history","application_id"],["audit_logs","entity_id"]])
+          expect((await db.client!.query(`SELECT count(*)::int AS n FROM ${table} WHERE ${column}::text=$1`,[ats.app])).rows[0].n).toBe(1);
+
+        const second=await prepare(held);
+        await manualReview(w,second.lease);
+        await db.client!.query("INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason) VALUES($1,$2,'staff-owned','manual_takeover')",[held.app,actor]);
+        expect((await submitted(w,second.lease,second.posting+"/thanks")).status).toBe(409);
+        expect((await db.client!.query("SELECT applied_at FROM applications WHERE id=$1",[held.app])).rows[0].applied_at).toBeNull();
+      }));
+    });
     it("distinguishes live green proof from historical Review and reconciles a worker restart without creating an automatic duplicate",async()=>{
       const w=await world(),other=await world(),ats=await ticket(w);
       await clean([ats.app],()=>scope(w,async()=>{
