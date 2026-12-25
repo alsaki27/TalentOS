@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { diagnoseRecentRecoveries, expireEmployerAccountRecovery } from "@/server/services/accountRecoveryBroker";
+import { diagnoseAccountReadiness, diagnoseRecentRecoveries, expireEmployerAccountRecovery } from "@/server/services/accountRecoveryBroker";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +9,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
+    if (new URL(request.url).searchParams.get("diagnose") === "readiness") return NextResponse.json(await diagnoseAccountReadiness());
     // Manual check: what stopped recent sign-up emails. Details go to the server log only.
     if (new URL(request.url).searchParams.get("diagnose") === "recent") return NextResponse.json(await diagnoseRecentRecoveries());
     const result = await expireEmployerAccountRecovery();

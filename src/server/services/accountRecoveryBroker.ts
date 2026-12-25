@@ -4,7 +4,7 @@ import { query, queryOne, sql } from "@/server/db/neon";
 import { encryptSecret, decryptSecret, isEncryptionAvailable } from "@/server/security/secretCrypto";
 import { listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
 import { localFakeGmailRequested, localFakeSharedMailboxAccount } from "@/server/services/localFakeGmailMailbox";
-import { locateEmployerAccountRecoveryEmail, readVerifiedEmployerAccountRecoveryMessage } from "@/server/services/employerAccountRecoveryEmailLocator";
+import { countForwardedMail, locateEmployerAccountRecoveryEmail, readVerifiedEmployerAccountRecoveryMessage } from "@/server/services/employerAccountRecoveryEmailLocator";
 import { describeEmailLinks, describeEmailWording, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
 import { readEmployerEmailVerificationCode } from "@/server/services/emailCodeReader";
 import { findApprovedLoginEmail } from "@/server/services/candidateAccountEmail";
@@ -272,6 +272,27 @@ function describeContent(content: { text: string; html: string; parts?: string[]
 // shapes only. Never an address, a code, a token or message text.
 function logRecoveryWait(step: string, detail: Record<string, unknown>, trace: Record<string, unknown>[]) {
   console.warn(`[account-recovery] ${JSON.stringify({ step, ...detail, trace: trace.slice(0, 8) })}`);
+}
+
+/**
+ * Whether each active candidate's mail reaches the shared mailbox, and which employer sign-ins are
+ * stored. Read-only; the log gets first names, counts, employer hosts and states, never an address or password.
+ */
+export async function diagnoseAccountReadiness(): Promise<{ candidates: number; accounts: number }> {
+  const candidates = await query<{ id: string; first: string; email: string }>(
+    `SELECT id::text,split_part(btrim(coalesce(name,'')),' ',1) AS first,
+            lower(btrim(coalesce(nullif(btrim(account_email),''),email))) AS email
+       FROM candidates WHERE status='active' AND coalesce(nullif(btrim(account_email),''),email) IS NOT NULL ORDER BY name LIMIT 60`);
+  const [month, days] = [await countForwardedMail(candidates.map(c => c.email), 30), await countForwardedMail(candidates.map(c => c.email), 2)];
+  candidates.forEach((candidate, index) => console.warn(`[account-readiness] ${JSON.stringify({ candidate: candidate.first,
+    id: candidate.id.slice(0, 8), mailLast30Days: month[index], mailLast2Days: days[index] })}`));
+  const accounts = await query<Record<string, unknown>>(
+    `SELECT split_part(btrim(coalesce(c.name,'')),' ',1) AS candidate,left(c.id::text,8) AS id,replace(v.portal_origin,'https://','') AS employer,
+            v.source,v.state,v.created_at,v.confirmed_at,v.invalidated_at
+       FROM candidate_employer_credential_versions v JOIN candidates c ON c.id=v.candidate_id
+      WHERE c.status='active' ORDER BY v.created_at DESC LIMIT 60`);
+  for (const account of accounts) console.warn(`[account-readiness] ${JSON.stringify(account)}`);
+  return { candidates: candidates.length, accounts: accounts.length };
 }
 
 /**
