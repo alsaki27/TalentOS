@@ -2,6 +2,7 @@ import { PUBLIC_PREPARATION, publicPostingOrigin, publicHostPattern, reservedHos
 import { restrictedBoardPattern } from "./portalAccessPolicy";
 import { isAutomationEffectiveCached } from "./automationControls";
 import { validatePortalTenantScope } from "./portalRouteScope";
+import { employerAccountSiteMatchesHost } from "./employerAccountSites";
 import { BROWSER_QUEUE_JOB_URL_SQL, MANUAL_QUEUE_JOB_URL_SQL, browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 
 export interface EmployerBrowserPolicy {
@@ -22,7 +23,7 @@ interface LinkedInPolicy {
   receiptUrl: string;
   submitLabel: "Submit application";
 }
-const atsPortals = ["greenhouse","lever","ashby","workday","paycom","paylocity","generic","linkedin","public"] as const;
+const atsPortals = ["greenhouse","lever","ashby","workday","paycom","paylocity","icims","ultipro","adp","generic","linkedin","public"] as const;
 export type AtsPortal = typeof atsPortals[number];
 export const isAtsPortal = (value: unknown): value is AtsPortal => atsPortals.includes(value as AtsPortal);
 export interface AtsPreparationPolicy {
@@ -74,13 +75,14 @@ function atsPortalMatchesOrigin(portal: AtsPortal, hostname: string): boolean {
   switch (portal) {
     case "public": return false; // Dynamic claims only, never an explicit site.
     case "linkedin": return hostname === "www.linkedin.com";
-    case "generic": return !/(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|myworkdaysite\.com|paycomonline\.net|paylocity\.com)$/.test(hostname);
+    case "generic": return !/(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|myworkdaysite\.com|paycomonline\.net|paylocity\.com|icims\.com|ultipro\.com|adp\.com)$/.test(hostname);
     case "greenhouse": return ["boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io", "job-boards.eu.greenhouse.io"].includes(hostname);
     case "lever": return ["jobs.lever.co", "jobs.eu.lever.co"].includes(hostname);
     case "ashby": return hostname === "jobs.ashbyhq.com";
     case "workday": return /^(?:[a-z0-9-]+\.)+(?:wd[0-9]+\.)?(?:myworkdayjobs|myworkdaysite)\.com$/.test(hostname);
     case "paycom": return hostname === "www.paycomonline.net";
     case "paylocity": return hostname === "recruiting.paylocity.com";
+    case "icims": case "ultipro": case "adp": return employerAccountSiteMatchesHost(portal, hostname);
   }
 }
 
