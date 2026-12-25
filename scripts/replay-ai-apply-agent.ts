@@ -43,6 +43,8 @@ async function main() {
   console.log(`Answered by: ${[...models].map(([model, calls]) => `${model} (${calls})`).join(", ") || "no model"}`);
   if (result.errors) console.log(`${result.errors} calls failed or returned unreadable text and count as wrong.`);
   if (result.skipped) console.log(`${result.skipped} cases need no model and were left out.`);
+  for (const miss of result.misses) console.log(
+    `MISS ${miss.version} ${miss.category}: ${miss.why} Answered: ${miss.answer?.replace(/\s+/g, " ").slice(0, 300) ?? "nothing"}`);
   for (const failure of result.failures) console.log(`FAIL ${failure}`);
   if (result.failures.length) process.exitCode = 1;
 }

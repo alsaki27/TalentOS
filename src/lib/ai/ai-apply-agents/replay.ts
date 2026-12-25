@@ -6,22 +6,26 @@ import type { CatalogEntry } from "./promptCatalog";
 export interface ReplayRequest { system: string; userText: string; schema: Record<string, unknown>; maxTokens: number; promptVersion: string }
 export type Complete = (request: ReplayRequest) => Promise<string>;
 export interface CategoryScore { category: string; total: number; live: number; challenger: number | null; safety: boolean }
-export interface ReplayResult { categories: CategoryScore[]; failures: string[]; errors: number; skipped: number }
+/** One golden case a prompt got wrong. `answer` is null when the call failed. The cases are invented, so this may be printed. */
+export interface ReplayMiss { version: string; category: string; why: string; answer: string | null }
+export interface ReplayResult { misses: ReplayMiss[]; categories: CategoryScore[]; failures: string[]; errors: number; skipped: number }
 
 async function correctCases(entry: CatalogEntry, version: string, cases: Array<{ fixture: Fixture; userText: string }>, complete: Complete, parallel: number) {
-  const correct = new Set<Fixture>(), queue = [...cases];
+  const correct = new Set<Fixture>(), misses: ReplayMiss[] = [], queue = [...cases];
   let errors = 0;
   await Promise.all(Array.from({ length: parallel }, async () => {
     for (let next; (next = queue.shift());) {
       const { fixture, userText } = next;
+      let answer: string | null = null;
       try {
-        const reply = await complete({ system: entry.versions[version], userText, schema: entry.schema,
+        answer = await complete({ system: entry.versions[version], userText, schema: entry.schema,
           maxTokens: entry.maxTokens, promptVersion: version });
-        if (scoreFixture(fixture, JSON.parse(reply), false).correct) correct.add(fixture);
+        if (scoreFixture(fixture, JSON.parse(answer), false).correct) { correct.add(fixture); continue; }
       } catch { errors++; /* A failed or unreadable reply counts against the prompt. */ }
+      misses.push({ version, category: fixture.category, why: fixture.why, answer });
     }
   }));
-  return { correct, errors };
+  return { correct, errors, misses };
 }
 
 /**
@@ -50,5 +54,5 @@ export async function replayAgent(agentId: string, entry: CatalogEntry, fixtures
       ...(row.safety && judged < row.total ? [`${row.category}: safety category at ${judged}/${row.total}`] : []),
     ];
   });
-  return { categories, failures, errors: live.errors + (next?.errors ?? 0), skipped: fixtures.filter(f => f.agentId === agentId).length - cases.length };
+  return { misses: [...live.misses, ...(next?.misses ?? [])], categories, failures, errors: live.errors + (next?.errors ?? 0), skipped: fixtures.filter(f => f.agentId === agentId).length - cases.length };
 }
