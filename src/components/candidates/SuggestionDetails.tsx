@@ -28,6 +28,10 @@ export function SuggestionDetails({ suggestion: { id, kind, payload }, matches =
     <strong>{String(payload.owner)} · {readable(String(payload.reason))}</strong>
     <p>{String(payload.instruction)}</p>
     <p><small>Marking this reviewed leaves the ticket and application unchanged.</small></p>
+  </> : kind === "question_alias" ? <>
+    <strong>{String(payload.question)}</strong>
+    <p>This question means the same as “{String(payload.declarationQuestion)}”. Use each candidate’s saved answer for it?</p>
+    <p><small>Applies to every candidate and employer. Each still needs their own approved answer.</small></p>
   </> : kind === "posting_screen_hold" ? <>
     <strong>This posting may not fit the candidate</strong>
     {listed(payload.reasonCodes).map((code, i) => <p key={code + i}>{readable(code)}: “{listed(payload.quotes)[i]}”</p>)}

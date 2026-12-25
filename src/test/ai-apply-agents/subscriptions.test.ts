@@ -5,6 +5,7 @@ describe("AI Apply event subscriptions", () => {
   it("dispatches matching from worker results, then drafting from unmatched matches", () => {
     expect(subscribedAgents("worker_result_stored")).toEqual([
       "ai_apply_answer_matcher", "ai_apply_blocker_triage", "ai_apply_review_checker", "ai_apply_recovery_coordinator",
+      "ai_apply_question_normaliser",
     ]);
     expect(subscribedAgents("agent_answer_matched")).toEqual(["ai_apply_answer_drafter"]);
   });

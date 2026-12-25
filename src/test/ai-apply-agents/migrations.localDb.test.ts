@@ -15,14 +15,15 @@ const migrationFiles = ["173_ai_apply_agents_catalog.sql", "174_ai_apply_agent_r
   "179_ai_apply_candidate_question_threads.sql", "180_ai_apply_ticket_event_idempotency.sql",
   "181_ai_apply_answer_match_decisions.sql", "182_automation_controls.sql",
   "183_ai_apply_candidate_question_loop.sql","188_ai_apply_recovery_coordinator.sql",
-  "193_recovery_verification_link.sql","217_ai_apply_freefall_agent.sql"];
+  "193_recovery_verification_link.sql","217_ai_apply_freefall_agent.sql",
+  "219_ai_apply_question_normaliser.sql"];
 
 suite("AI Apply catalog migrations (loopback PostgreSQL)", () => {
   it.skipIf(!enabled)("refuses any non-loopback database URL before connecting", () => {
     expect(hostAllowed).toBe(true);
   });
 
-  it.skipIf(!enabled || !hostAllowed)("applies migrations 173–217 twice and preserves owner configuration", async () => {
+  it.skipIf(!enabled || !hostAllowed)("applies migrations 173–219 twice and preserves owner configuration", async () => {
     const schema = `ai_apply_test_${randomUUID().replace(/-/g, "")}`;
     const client = await pool!.connect();
     try {

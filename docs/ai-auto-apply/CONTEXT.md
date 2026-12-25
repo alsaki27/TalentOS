@@ -543,3 +543,7 @@ The worker offers `X-TalentOS-Freefall-Shadow: 1` on an ordinary claim. An eligi
 Managers and admins can read the coded per-run audit with `GET /api/ai-apply-queue/runs/[runId]/freefall-shadow`. The summary includes the attempt, model, native handler, observation and decision codes, elapsed time and journal timestamps. It omits grant identifiers, policy configuration and candidate data.
 
 The AE desk asks twelve standard declarations once per candidate (`src/lib/standardDeclarations.ts`). The entered answer is saved as an approved candidate-wide fact. Nothing is suggested or prefilled.
+
+## Question Normaliser
+
+After a run stops for missing answers, up to ten wordings that have no exact declaration or earlier proposal are compared with the declaration catalogue. The models see the question, control type and options, never a candidate, answer or employer name. Code forces "none" for another country, the employer's name, self-identification, confidence below 0.9 and options that are not one yes and one no. Both models must give the same key. An accepted wording is then answered by plain lookup from each candidate's own approved declaration; a candidate's own answer to that wording always wins.

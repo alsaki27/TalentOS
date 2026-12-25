@@ -10,6 +10,7 @@ import { getAiTicketQuestions } from "../aiApplyTicketAnswers";
 import { BrowserWorkerQueueError, getBoundPreparationAnswers } from "../browserWorkerQueueService";
 import type { PostingScreenFactKind } from "@/lib/ai/ai-apply-agents/postingScreener";
 import { runAiApplyBlockerTriage } from "./blockerTriageService";
+import { runQuestionNormaliser } from "./questionNormaliserService";
 import { runRecoveryCoordinator } from "./recoveryCoordinatorService";
 import { runAiApplyDestinationResolver } from "./destinationResolverService";
 import { runFactRequestWriter } from "./factRequestWriterService";
@@ -69,6 +70,7 @@ export const AI_APPLY_OUTBOX_HANDLERS: Partial<Record<AiApplyAgentId, AiApplyOut
   ai_apply_answer_drafter: handleAnswerDrafterAfterMatch,
   ai_apply_blocker_triage: handleBlockerTriageWorkerResult,
   ai_apply_recovery_coordinator: handleRecoveryWorkerResult,
+  ai_apply_question_normaliser: handleQuestionNormaliser,
   ai_apply_fact_request_writer: handleCandidateQuestionRequested,
   ai_apply_receipt_matcher: handleEmailTriaged,
   ai_apply_fact_reply_parser: handleCandidateReplyIngested,
@@ -150,6 +152,7 @@ function expectedEventTypes(automationId: AiApplyAgentId): string[] {
     case "ai_apply_fact_request_writer": return ["candidate_question_requested"];
     case "ai_apply_fact_reply_parser": return ["candidate_reply_ingested"];
     case "ai_apply_review_checker":
+    case "ai_apply_question_normaliser":
     case "ai_apply_recovery_coordinator":
     case "ai_apply_answer_matcher":
     case "ai_apply_blocker_triage": return ["worker_result_stored"];
@@ -488,6 +491,14 @@ async function handleAnswerDrafterAfterMatch(item: AiApplyOutboxItem): Promise<A
 function numberArray(value: unknown, count: number): number[] {
   return Array.isArray(value) ? value.slice(0, count).filter((item): item is number =>
     typeof item === "number" && Number.isSafeInteger(item) && item >= 0 && item <= 1000) : [];
+}
+
+async function handleQuestionNormaliser(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {
+  if (!item.request_id) throw new IncompleteHandlerInput("Missing bound worker result.");
+  const run = await runQuestionNormaliser({ requestId: item.request_id, applicationId: item.application_id,
+    candidateId: item.candidate_id });
+  if (run?.outcome === "route_error") throw new Error("Question normaliser route failed.");
+  return { eventType: "agent_questions_normalised", payload: { outcome: run?.outcome ?? "nothing_to_check" } };
 }
 
 async function handleRecoveryWorkerResult(item: AiApplyOutboxItem): Promise<AiApplyOutboxCompletion> {

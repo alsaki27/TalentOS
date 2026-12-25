@@ -1,3 +1,4 @@
+import { listQuestionAliases, withQuestionAliases } from "./aiApplyAgents/questionAliases";
 import { parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import {
   APPLICATION_FACT_PROFILE_FIELDS,
@@ -255,11 +256,12 @@ export async function getApprovedApplicationAnswers(
   questions?: readonly string[],
   purpose?: "leased_ats_preparation",
 ): Promise<ApprovedApplicationAnswers> {
-  const [profile, facts, globalAnswers] = await Promise.all([
+  const [profile, saved, globalAnswers] = await Promise.all([
     loadApplicationFactProfile(candidateId),
     listCandidateApplicationFacts(candidateId),
     listGlobalApplicationAnswers(),
   ]);
+  const facts = withQuestionAliases(saved, await listQuestionAliases());
   if (!profile) throw new Error("Candidate no longer exists.");
   const requested = questions ?? [...new Set([
     ...facts.filter(fact => fact.section !== APPLICATION_PROFILE_NOTES_SECTION).map(fact => fact.question),
