@@ -150,7 +150,7 @@ describe("leased stuck step service", () => {
     const body = { step: "advise", stop: { ...stop, reason: "filled_value_not_verified" }, choices: ["refill", "restart", "stop"] };
     expect(await handleStuckStep(v2Request, job.id, body)).toEqual({ remedy: "refill" });
     const options = mocks.runAgent.mock.calls[0][0];
-    expect(options.promptVersion).toBe("freefall-stuck-step-v1");
+    expect(options.promptVersion).toBe("freefall-stuck-step-v2");
     expect(options.responseSchema.properties.remedy.enum).toEqual(["refill", "restart", "stop"]);
     expect(mocks.query.mock.calls[0][1].at(-2)).toEqual(["refill", "restart"]);
   });

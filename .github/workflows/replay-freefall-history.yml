@@ -1,0 +1,30 @@
+name: Replay Freefall history
+# Reads only. The log is public: the script prints totals and shares, nothing about a ticket or candidate.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: neon-cloudflare-migration
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Ask the learned rule about past recoveries
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -o pipefail
+          test -n "$DATABASE_URL"
+          # The database layer logs its host name, so only the totals line is printed.
+          if ! npx tsx scripts/replay-freefall-history.ts 2>/dev/null | grep '^{'; then
+            echo "::error::The replay failed, or the learned rule would have cleared less often than the model."
+            exit 1
+          fi

@@ -151,6 +151,18 @@ describe("Candidate application facts", () => {
     expect(parseApplicationFactDraft({ ...draft, valueKind: "date", value: "2026-02-30" })).toBeNull();
   });
 
+  it("reads two spellings of the United States as one country and keeps every other difference", () => {
+    const first = fact({ question: "Country", valueKind: "text", value: "United States" });
+    const second = fact({ id: "second", question: "Country", valueKind: "option", value: "United States of America" });
+    const read = (...rows: CandidateApplicationFact[]) => resolveApplicationFacts(rows, candidate, job, {}, [rows[0].question], now);
+    expect(read(first, second)).toMatchObject({ answers: { Country: "United States" }, blocked: [] });
+    expect(read(first, { ...second, value: "Canada" }).blocked).toEqual([{ question: "Country", reason: "conflict" }]);
+    // One record that still waits for review keeps the answer back.
+    expect(read(first, { ...second, reviewState: "draft", reviewedBy: null, reviewedAt: null }).answers).toEqual({});
+    const other = "Country of citizenship";
+    expect(read({ ...first, question: other }, { ...second, question: other }).blocked).toEqual([{ question: other, reason: "conflict" }]);
+  });
+
   it("reuses identical approved answers from legacy jobs while isolating the candidate", () => {
     const row = fact({ jobId: job });
     const question = "CAN YOU COMMUTE TO THIS JOB'S LOCATION?";
