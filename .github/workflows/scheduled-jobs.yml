@@ -70,6 +70,7 @@ on:
           - gmail-watch
           - gmail-sync-from-now
           - account-email-check
+          - account-readiness-check
           - active-candidate-job-match
           - retriage-email-backlog
       apply:
@@ -514,6 +515,16 @@ jobs:
 
   # Manual only: rechecks why recent employer account emails were not used. Reads
   # only, and the reasons go to the Cloudflare log, not here.
+  account-readiness-check:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.job == 'account-readiness-check'
+    runs-on: ubuntu-latest
+    name: Check candidates' mail forwarding and stored employer sign-ins
+    timeout-minutes: 5
+    steps:
+      - name: Check
+        run: |
+          curl -sf --max-time 240 -X POST -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ env.TALENTOS_BASE_URL }}/api/cron/account-recovery?diagnose=readiness"
+
   account-email-check:
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.job == 'account-email-check'
     runs-on: ubuntu-latest

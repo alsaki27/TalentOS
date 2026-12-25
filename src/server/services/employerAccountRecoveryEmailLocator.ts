@@ -210,6 +210,28 @@ function traceMismatch(message: MetadataMessage, failed: string): Record<string,
         .map(name => [name, values(headers, name).length])) }) };
 }
 
+/** Gmail answers 204 with no body when nothing matches a list request that names its fields. */
+async function readGmailList(response: Response): Promise<{ messages?: { id?: unknown }[]; nextPageToken?: unknown }> {
+  return response.status === 204 ? { messages: [] } : response.json();
+}
+
+/** How many recent messages delivered to each address reached the shared mailbox. Counts only; opens no message. */
+export async function countForwardedMail(addresses: string[], days: number): Promise<(number | null)[]> {
+  const account = await listActiveSharedGmailAccount();
+  if (!account || account.status !== "active") return addresses.map(() => null);
+  const token = await ensureFreshAccessToken(account);
+  const counts: (number | null)[] = [];
+  for (const raw of addresses) {
+    const address = email(raw);
+    if (!address) { counts.push(null); continue; }
+    try {
+      const params = new URLSearchParams({ q: `deliveredto:${address} newer_than:${days}d`, maxResults: "100", fields: "messages/id" });
+      counts.push((await readGmailList(await gmailFetch(`/messages?${params}`, token, { signal: AbortSignal.timeout(8_000) }))).messages?.length ?? 0);
+    } catch { counts.push(null); }
+  }
+  return counts;
+}
+
 type DbScope = { candidate_id: string; job_url: string; portal_origin: string; portal_key: string;
   login_email: string; event_type: string; occurred_at: string; identity_matched: boolean };
 
@@ -258,8 +280,8 @@ export async function locateEmployerAccountRecoveryEmail(target: RecoveryEmailTa
     const senderFilter = `{${[scope.portalDomain, ...recoverySenderDomains].map(domain => `from:${domain}`).join(" ")}}`;
     const q = `to:${recipient} ${senderFilter} after:${Math.floor((requested - 60_000) / 1000) - 1} before:${Math.ceil((requested + windowMs) / 1000) + 1}`;
     const recoveryFetch = fakeMode ? localFakeGmailFetch : (path: string, accessToken: string, init?: RequestInit) => gmailFetch(path,accessToken,init);
-    const list = await (await recoveryFetch(`/messages?${new URLSearchParams({ q, maxResults: String(maxMessages), fields: "messages/id,nextPageToken" })}`, token,
-      { signal: AbortSignal.timeout(8_000) })).json() as { messages?: { id?: unknown }[]; nextPageToken?: unknown };
+    const list = await readGmailList(await recoveryFetch(`/messages?${new URLSearchParams({ q, maxResults: String(maxMessages), fields: "messages/id,nextPageToken" })}`, token,
+      { signal: AbortSignal.timeout(8_000) }) as Response);
     trace?.({ listed: Array.isArray(list.messages) ? list.messages.length : 0 });
     if (list.nextPageToken || !Array.isArray(list.messages) || list.messages.length > maxMessages) return { status: "unverified" };
     const matches: RecoveryEmailEvidence[] = [];

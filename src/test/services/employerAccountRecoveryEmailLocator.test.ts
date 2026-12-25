@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { checkRecoveryEmail, forwardedSenderMatchesPortal, matchRecoveryEmail, locateEmployerAccountRecoveryEmail, type MetadataMessage, type RecoveryEmailScope } from "@/server/services/employerAccountRecoveryEmailLocator";
+import { checkRecoveryEmail, countForwardedMail, forwardedSenderMatchesPortal, matchRecoveryEmail, locateEmployerAccountRecoveryEmail, type MetadataMessage, type RecoveryEmailScope } from "@/server/services/employerAccountRecoveryEmailLocator";
 import { queryOne } from "@/server/db/neon";
 import { getDecryptedGmailAccount, listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
 import { ensureFreshAccessToken } from "@/server/services/gmailSyncService";
@@ -184,6 +184,21 @@ describe("ticket-scoped Gmail lookup", () => {
     expect(gmailFetch).toHaveBeenCalledTimes(1);
     expect(new URL(String(vi.mocked(gmailFetch).mock.calls[0][0]), "https://gmail.test").searchParams.get("q"))
       .toContain("to:one@acme.myworkdayjobs.com");
+
+    // Gmail's real answer when nothing matches has no body at all. It means no mail, not a failed check.
+    vi.mocked(gmailFetch).mockResolvedValue(new Response(null, { status: 204 }));
+    const trace: unknown[] = [];
+    expect(await locateEmployerAccountRecoveryEmail({ ticketId, sourceObservationId, mailboxAccountId }, entry => trace.push(entry))).toEqual({ status: "unverified" });
+    expect(trace).toEqual([{ listed: 0 }]);
+  });
+
+  it("counts forwarded mail per address without opening a message", async () => {
+    vi.mocked(listActiveSharedGmailAccount).mockResolvedValue({ id: mailboxAccountId, status: "active" } as never);
+    vi.mocked(ensureFreshAccessToken).mockResolvedValue("fixture");
+    vi.mocked(gmailFetch).mockResolvedValueOnce(Response.json({ messages: [{ id: "a1" }, { id: "a2" }] }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 })).mockRejectedValueOnce(new Error("provider text"));
+    expect(await countForwardedMail(["one@example.test", "two@example.test", "three@example.test", "not an address"], 30)).toEqual([2, 0, null, null]);
+    expect(vi.mocked(gmailFetch).mock.calls.every(([path]) => path.startsWith("/messages?"))).toBe(true);
   });
 
   it("uses Gmail metadata only and abstains on ambiguous results", async () => {
