@@ -85,6 +85,7 @@ export async function dispatchAiApplyOutbox(options: {
   const budget = clampBudget(options.budget ?? AI_APPLY_DISPATCH_BUDGET_PER_MINUTE);
   await recoverExpiredClaims();
   await skipDisabledOutboxRows();
+  await skipSupersededOutboxRows();
   await skipHourlyCappedOutboxRows();
   const items = await claimDueRows(budget);
   const result = await processClaims(items, options.handlers ?? AI_APPLY_OUTBOX_HANDLERS);
@@ -186,7 +187,9 @@ export async function claimDueRows(budget: number, target?: AnswerTarget): Promi
               coalesce(r.running_count, 0) AS running_count,
               coalesce(h.hourly_count, 0) AS hourly_count,
               s.max_calls_per_hour,
-              row_number() OVER (PARTITION BY o.automation_id ORDER BY o.created_at, o.id) AS agent_rank
+              -- Newest first: after an outage, tickets people are working on
+              -- now must not wait behind the backlog.
+              row_number() OVER (PARTITION BY o.automation_id ORDER BY o.created_at DESC, o.id) AS agent_rank
          FROM ai_apply_outbox o
          JOIN ai_apply_ticket_events e ON e.id = o.event_id
          JOIN ai_apply_agent_settings s ON s.automation_id = o.automation_id
@@ -208,7 +211,7 @@ export async function claimDueRows(budget: number, target?: AnswerTarget): Promi
         WHERE r.agent_rank <= LEAST($2 - r.running_count, r.max_calls_per_hour - r.hourly_count)
      ), globally_ranked AS MATERIALIZED (
        SELECT o.id,
-              row_number() OVER (ORDER BY o.created_at, o.id) AS dispatch_rank
+              row_number() OVER (ORDER BY o.created_at DESC, o.id) AS dispatch_rank
          FROM eligible e
          JOIN ai_apply_outbox o ON o.id = e.id
      ), due AS MATERIALIZED (
@@ -217,7 +220,7 @@ export async function claimDueRows(budget: number, target?: AnswerTarget): Promi
          JOIN ai_apply_outbox o ON o.id = g.id
          CROSS JOIN current_minute m
         WHERE g.dispatch_rank <= GREATEST(0, LEAST($1, $3 - m.claimed))
-        ORDER BY o.created_at, o.id
+        ORDER BY o.created_at DESC, o.id
         FOR UPDATE OF o SKIP LOCKED
      )
      UPDATE ai_apply_outbox o
@@ -264,6 +267,33 @@ async function recoverExpiredClaims(): Promise<void> {
   );
 }
 
+/** Agents that read only the ticket's current state. Agents whose events each
+ * carry their own question, reply or email never belong here. */
+const LATEST_EVENT_AGENTS: readonly AiApplyAgentId[] = [
+  "ai_apply_posting_screener", "ai_apply_destination_resolver", "ai_apply_answer_matcher", "ai_apply_answer_drafter",
+  "ai_apply_blocker_triage", "ai_apply_review_checker", "ai_apply_recovery_coordinator",
+];
+
+/** A newer event of the same kind on the same ticket replaces a waiting one. */
+async function skipSupersededOutboxRows(): Promise<void> {
+  await execute(
+    `UPDATE ai_apply_outbox o
+        SET status = 'skipped', last_error_code = 'superseded',
+            locked_until = NULL, updated_at = now()
+      FROM ai_apply_ticket_events e
+      WHERE e.id = o.event_id AND o.status = 'pending'
+        AND o.automation_id = ANY($1::text[])
+        AND ($2::text[] IS NULL OR o.automation_id = ANY($2::text[]))
+        AND EXISTS (
+          SELECT 1 FROM ai_apply_ticket_events newer
+            JOIN ai_apply_outbox replacement ON replacement.event_id = newer.id AND replacement.automation_id = o.automation_id
+           WHERE newer.application_id = e.application_id AND newer.event_type = e.event_type
+             AND (newer.created_at, newer.id) > (e.created_at, e.id))`,
+    [LATEST_EVENT_AGENTS, dispatchScope()],
+  );
+}
+
+/** Over the cap, fresh work waits for the next hour. Only older work is dropped. */
 async function skipHourlyCappedOutboxRows(): Promise<void> {
   await execute(
     `UPDATE ai_apply_outbox o
@@ -273,6 +303,7 @@ async function skipHourlyCappedOutboxRows(): Promise<void> {
       WHERE setting.automation_id = o.automation_id
         AND ($1::text[] IS NULL OR o.automation_id = ANY($1::text[]))
         AND o.status = 'pending' AND o.next_attempt_at <= now()
+        AND o.created_at < now() - interval '2 hours'
         AND (SELECT count(*) FROM ai_apply_agent_runs r
               WHERE r.automation_id = o.automation_id
                 AND r.created_at >= now() - interval '1 hour') >= setting.max_calls_per_hour`,
