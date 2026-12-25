@@ -20,8 +20,10 @@ describe("prompt versions", () => {
   });
   it("refuses promotion while any gate is missing", async () => {
     rows(choice);
+    const trial = PROMPT_LINES[id].others[0], passed = trial.replayPassed;
+    trial.replayPassed = false;
     expect((await promotionGate(id)).missing).toEqual(["The replay has not passed for this version."]);
-    PROMPT_LINES[id].others[0].replayPassed = true;
+    trial.replayPassed = true;
     try {
       expect((await promotionGate(id)).missing).toEqual([]);
       for (const short of [{ shadowRuns: 99 }, { decided: 0, liveAgreed: 0, challengerAgreed: 0 }, { challengerAgreed: 29 }, { keptAccepted: 26 }, { challengerRejected: 3 }]) {
@@ -33,7 +35,7 @@ describe("prompt versions", () => {
       db.execute.mockResolvedValue({ rowCount: 1 });
       await promotePrompt(id, "owner");
       expect(db.execute.mock.calls[0][1]).toEqual([id, "answer-matcher-v6", "answer-matcher-v4", "owner"]);
-    } finally { PROMPT_LINES[id].others[0].replayPassed = false; }
+    } finally { trial.replayPassed = passed; }
   });
   it("will not put the live version or an unknown one on trial", async () => {
     rows({ ...choice, challenger: null });
