@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { assertStaffOperatorOrigin } from "@/app/api/browser-worker/v2/_http";
 import { APPLICATION_WORKER_ROLES, DESTRUCTIVE_MANAGER_ROLES, hasRole, requireCurrentUser } from "@/lib/auth";
 import { applicationQuestionKey, isApplicationFactUuid, parseApplicationFactDraft, type CandidateApplicationFact } from "@/lib/candidateApplicationFacts";
-import { declarationKeys, STANDARD_DECLARATIONS, type DeclarationsForCandidate } from "@/lib/standardDeclarations";
-import { createApplicationFactDraft, listCandidateApplicationFactsForCandidates } from "@/server/services/candidateApplicationFactsService";
+import { declarationKeys, sponsorshipContradiction, STANDARD_DECLARATIONS, type DeclarationsForCandidate } from "@/lib/standardDeclarations";
+import { createApplicationFactDraft, listCandidateApplicationFactsForCandidates, reviewApplicationFact } from "@/server/services/candidateApplicationFactsService";
 import { query } from "@/server/db/neon";
 
 export const runtime = "nodejs";
@@ -13,6 +13,9 @@ const headers = { "Cache-Control": "private, no-store" };
 const fail = (message: string, status: number) => NextResponse.json({ error: message }, { status, headers });
 // A start date goes stale, so the candidate is asked again after this long.
 const START_DATE_DAYS = 60;
+// An approved answer past its expiry reaches no form, so it counts as missing.
+const expired = (fact: CandidateApplicationFact) =>
+  fact.reviewState === "approved" && !!fact.expiresAt && Date.parse(fact.expiresAt) <= Date.now();
 
 // Candidates with open tickets that this person may work on. No profile field
 // that could look like a suggested answer is read.
@@ -48,7 +51,7 @@ export async function GET() {
     const result: DeclarationsForCandidate[] = candidates.flatMap(candidate => {
       const needed = STANDARD_DECLARATIONS.flatMap(declaration => {
         const keys = declarationKeys(declaration);
-        const saved = factsOf(candidate.candidateId).filter(fact => fact.reviewState !== "revoked" && keys.has(applicationQuestionKey(fact.question)));
+        const saved = factsOf(candidate.candidateId).filter(fact => fact.reviewState !== "revoked" && !expired(fact) && keys.has(applicationQuestionKey(fact.question)));
         if (saved.some(fact => fact.reviewState === "approved")) return [];
         const tickets = new Set(waiting.filter(row => row.candidateId === candidate.candidateId &&
           keys.has(applicationQuestionKey(row.question))).map(row => row.applicationId));
@@ -87,8 +90,13 @@ export async function POST(request: Request) {
     if (!mine.length) return fail("This candidate has no open ticket assigned to you.", 403);
     const keys = declarationKeys(declaration);
     const facts = (await listCandidateApplicationFactsForCandidates([candidateId])).get(candidateId) ?? [];
-    if (facts.some(fact => fact.reviewState !== "revoked" && keys.has(applicationQuestionKey(fact.question))))
+    const saved = facts.filter(fact => fact.reviewState !== "revoked" && keys.has(applicationQuestionKey(fact.question)));
+    if (saved.some(fact => !expired(fact)))
       return fail("This candidate already has an answer for this question. Review it on their profile.", 409);
+    if (sponsorshipContradiction(declaration.key, body?.value, facts.filter(fact => fact.reviewState === "approved")))
+      return fail("This contradicts the candidate's saved sponsorship answers. Check with the candidate.", 409);
+    // An expired answer would block the new one, so it is retired first.
+    for (const old of saved) await reviewApplicationFact(candidateId, old.id, old.revision, "revoke", userId);
     const fact = await createApplicationFactDraft(candidateId, draft, userId, true);
     if (!fact) return fail("This candidate already has an answer for this question, or the answer bank is full.", 409);
     return NextResponse.json({ saved: true }, { status: 201, headers });

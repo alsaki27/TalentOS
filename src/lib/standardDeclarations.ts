@@ -45,5 +45,19 @@ export const STANDARD_DECLARATIONS: readonly StandardDeclaration[] = [
 export const declarationKeys = (declaration: StandardDeclaration) =>
   new Set([declaration.question, ...declaration.wordings].map(applicationQuestionKey));
 
+const NOW_OR_FUTURE = "sponsorship_now_or_future_us", PARTS = ["sponsorship_now_us", "sponsorship_future_us"];
+
+/** "Now or in the future" is Yes exactly when "now" or "in the future" is Yes. Never correct an answer, only refuse a contradiction. */
+export function sponsorshipContradiction(key: string, value: unknown, approved: readonly { question: string; value: unknown }[]): boolean {
+  if (key !== NOW_OR_FUTURE && !PARTS.includes(key)) return false;
+  const answer = (wanted: string) => {
+    if (wanted === key) return value;
+    const keys = declarationKeys(STANDARD_DECLARATIONS.find(item => item.key === wanted)!);
+    return approved.find(fact => keys.has(applicationQuestionKey(fact.question)))?.value;
+  };
+  const either = answer(NOW_OR_FUTURE), parts = PARTS.map(answer);
+  return either === false && parts.includes(true) || either === true && parts.every(part => part === false);
+}
+
 export type DeclarationNeeded = { key: string; question: string; type: StandardDeclaration["type"]; waitingTickets: number; hasDraft: boolean };
 export type DeclarationsForCandidate = { candidateId: string; candidateName: string; openTickets: number; needed: DeclarationNeeded[] };

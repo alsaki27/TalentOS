@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ user: vi.fn(), query: vi.fn(), facts: vi.fn(), create: vi.fn(), origin: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: vi.fn(), query: vi.fn(), facts: vi.fn(), create: vi.fn(), review: vi.fn(), origin: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
   APPLICATION_WORKER_ROLES: [], DESTRUCTIVE_MANAGER_ROLES: ["admin"], requireCurrentUser: mocks.user,
   hasRole: (profile: { role: string }, roles: string[]) => roles.includes(profile.role),
@@ -8,7 +8,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/server/db/neon", () => ({ query: mocks.query }));
 vi.mock("@/app/api/browser-worker/v2/_http", () => ({ assertStaffOperatorOrigin: mocks.origin }));
 vi.mock("@/server/services/candidateApplicationFactsService", () => ({
-  listCandidateApplicationFactsForCandidates: mocks.facts, createApplicationFactDraft: mocks.create,
+  listCandidateApplicationFactsForCandidates: mocks.facts, createApplicationFactDraft: mocks.create, reviewApplicationFact: mocks.review,
 }));
 
 import { GET, POST } from "@/app/api/ae-assist/declarations/route";
@@ -72,5 +72,32 @@ describe("standard declarations route", () => {
     for (const item of STANDARD_DECLARATIONS) expect(parseApplicationFactDraft({ section: "Standard declarations", question: item.question,
       valueKind: item.type === "date" ? "date" : "boolean", disposition: "known", value: item.type === "date" ? "2031-01-15" : true,
       sourceKind: "candidate_attested", sourceRef: "staff-entry:u1", expiresAt: null }), item.key).not.toBeNull();
+  });
+
+  it("asks again once an answer has expired, and retires the old one first", async () => {
+    const old = { ...fact("Earliest start date"), id: "f0", revision: 2, expiresAt: "2020-01-01T00:00:00.000Z" };
+    mocks.query.mockResolvedValueOnce(open).mockResolvedValueOnce([]).mockResolvedValue(open);
+    mocks.facts.mockResolvedValue(new Map([[candidateId, [old]]]));
+    const { candidates } = await (await GET()).json();
+    expect(candidates[0].needed.find((entry: any) => entry.key === "earliest_start_date").hasDraft).toBe(false);
+    expect((await post({ candidateId, key: "earliest_start_date", value: "2031-01-15" })).status).toBe(201);
+    expect(mocks.review).toHaveBeenCalledWith(candidateId, "f0", 2, "revoke", "u1");
+    expect(mocks.review.mock.invocationCallOrder[0]).toBeLessThan(mocks.create.mock.invocationCallOrder[0]);
+  });
+
+  it("refuses sponsorship answers that contradict each other", async () => {
+    mocks.query.mockResolvedValue(open);
+    const saved = (question: string, value: boolean) => ({ ...fact(question), value });
+    const now = "Do you currently require visa sponsorship to work in the United States?";
+    const future = "Will you require visa sponsorship in the future to work in the United States?";
+    const either = "Will you now or in the future require sponsorship to work in the United States?";
+    const status = async (facts: unknown[], key: string, value: boolean) => {
+      mocks.facts.mockResolvedValue(new Map([[candidateId, facts]]));
+      return (await post({ candidateId, key, value })).status;
+    };
+    expect(await status([saved(either, false)], "sponsorship_future_us", true)).toBe(409);
+    expect(await status([saved(now, false), saved(future, false)], "sponsorship_now_or_future_us", true)).toBe(409);
+    expect(await status([saved(now, false)], "sponsorship_now_or_future_us", true)).toBe(201);
+    expect(await status([saved(either, false)], "sponsorship_now_us", false)).toBe(201);
   });
 });
