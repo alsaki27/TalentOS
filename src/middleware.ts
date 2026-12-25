@@ -117,6 +117,21 @@ function reviewedAccountRequest(req: NextRequest, path: string) {
     /^tblq_[a-f0-9]{64}$/.test(req.headers.get("x-browser-worker-lease") ?? "");
 }
 
+// The ordinary (not reviewed) account calls a worker makes while it signs up,
+// signs in or recovers an account on the leased ticket's own site. They have no
+// staff cookie either. Both tokens must be present here, and each handler then
+// checks the registered worker, the live lease, the site and the owner's switches.
+function workerAccountRequest(req: NextRequest, path: string) {
+  const match = /^\/api\/browser-worker\/v3\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(credential|credential-outcome|account-context|account-recovery(?:\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(?:requested|link|password|outcome))?)$/.exec(path);
+  if (!match || req.headers.has("x-talentos-account-route")) return false;
+  const action = match[1];
+  const methods = action === "credential" ? ["GET", "POST"]
+    : action === "account-context" || action.endsWith("/link") ? ["GET"] : ["POST"];
+  return methods.includes(req.method) &&
+    /^Bearer tbwq_[a-f0-9]{64}$/.test(req.headers.get("authorization") ?? "") &&
+    /^tblq_[a-f0-9]{64}$/.test(req.headers.get("x-browser-worker-lease") ?? "");
+}
+
 // CRM calls these machine-to-machine endpoints with CRM_INTEGRATION_SECRET.
 // Let only those exact paths through the session gate after validating that
 // credential here; each route handler repeats the check as defense in depth.
@@ -302,6 +317,7 @@ export async function middleware(req: NextRequest) {
       /^Bearer tbwq_[a-f0-9]{64}$/.test(req.headers.get("authorization")??"") &&
       /^tblq_[a-f0-9]{64}$/.test(req.headers.get("x-browser-worker-lease")??"")) return NextResponse.next();
   if (reviewedAccountRequest(req, pathname)) return NextResponse.next();
+  if (workerAccountRequest(req, pathname)) return NextResponse.next();
   if (isCrmIntegrationAuthorized(req, pathname)) return NextResponse.next();
   if (isCronAuthorized(req, pathname)) return NextResponse.next();
   if (isCrawlerAuthorized(req, pathname)) return NextResponse.next();
