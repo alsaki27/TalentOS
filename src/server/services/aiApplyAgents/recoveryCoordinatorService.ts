@@ -4,6 +4,7 @@ import {
   guardRecovery, isRecoveryReason, parseRecovery, recoveryInput, recoveryPayload, recoverySchema,
   type RecoveryInput, type RecoveryOutput, RECOVERY_COORDINATOR_SYSTEM
 } from "@/lib/ai/ai-apply-agents/recoveryCoordinator";
+import { freefallRecoveryFailed } from "./freefallHistory";
 import { getAiApplyAgentSetting } from "./aiApplyAgentSettings";
 import { recordAiApplyAgentRun, recordAiApplyAgentSuggestion } from "./aiApplySuggestions";
 
@@ -50,7 +51,9 @@ export async function runRecoveryCoordinator(source: RecoverySource) {
   if (mode !== "shadow" && mode !== "suggest") return null;
   const bound = await currentRecoverySource(source);
   if (!bound) return null;
-  const input = recoveryInput(source.reason, bound.jobUrl, bound.repeated);
+  // A failed Freefall recovery counts as a repeat: only engineering can move it on.
+  const input = recoveryInput(source.reason, bound.jobUrl,
+    bound.repeated || await freefallRecoveryFailed(source.applicationId, { reason: source.reason, days: 14 }));
   if (!input) return null;
   const { applicationId, candidateId, requestId } = source;
   const summary = (output: RecoveryOutput) => ({
