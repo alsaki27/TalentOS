@@ -8,7 +8,7 @@ vi.mock("@/server/db/neon", () => ({
   queryOne: async (sql: string, params: unknown[]) => (await db.client!.query(sql, params)).rows[0] ?? null,
 }));
 
-import { easyApplyProjectionSql, recordCapturedApplyRoute } from "@/server/repositories/jobEasyApplyRepository";
+import { easyApplyProjectionSql, fastPostingKeySql, nativeEasyApplySql, recordCapturedApplyRoute } from "@/server/repositories/jobEasyApplyRepository";
 
 const url = process.env.AI_APPLY_TICKET_TEST_DB;
 describe.skipIf(!url)("verified job application routes in PostgreSQL", () => {
@@ -58,6 +58,35 @@ describe.skipIf(!url)("verified job application routes in PostgreSQL", () => {
     const result = await db.client!.query("SELECT job_easy_apply_posting_key(url) AS key FROM unnest($1::text[]) AS captured(url)", [cases]);
     expect(result.rows.map(row => row.key)).toEqual(["linkedin:123456", "linkedin:123456", "indeed:abcdef0123456789",
       "indeed:abcdef0123456789", "glassdoor:12345678", null, null, null, null, null]);
+  });
+
+  it("gives queue scans the same posting key as the database function", async () => {
+    const base = "https://www.linkedin.com/jobs/view/";
+    const urls = [linkedIn, linkedInAlias, indeed, `${base}123#saved`, `${base}123?`, `${base}a/123`, `${base}-123`,
+      `${base}123456789012345678901`, `${base}a-123456789012345678901`, `${base}12 3`, `${base}123?x y`, `${base}123?x\ty`,
+      `${base}a\nb-123`, `${base}123?${"a".repeat(2100)}`, "https://WWW.LinkedIn.com/jobs/view/123",
+      "https://www.linkedin.com:443/jobs/view/123", "http://www.linkedin.com/jobs/view/123",
+      "https://abcd.linkedin.com/jobs/view/123", "https://linkedin.com.example.org/jobs/view/123", "", null];
+    const { rows } = await db.client!.query(`SELECT j.apply_url AS url, ${fastPostingKeySql("j")} AS fast,
+      job_easy_apply_posting_key(nullif(btrim(j.apply_url), '')) AS expected
+      FROM (SELECT url AS apply_url, NULL::text AS source_url FROM unnest($1::text[]) AS listed(url)) j`, [urls]);
+    expect(rows).toHaveLength(urls.length);
+    expect(rows.filter(row => row.expected)).not.toHaveLength(0);
+    for (const row of rows) expect(row.fast, String(row.url)).toBe(row.expected);
+  });
+
+  it("lists a job as Easy Apply only for an active job's current native check", async () => {
+    const id = randomUUID();
+    const listed = async () => (await db.client!.query(
+      `SELECT ${nativeEasyApplySql()} AS native, (${easyApplyProjectionSql()}->>'mode') = 'native' AS projected FROM jobs j WHERE id = $1`, [id])).rows[0];
+    await db.client!.query("INSERT INTO jobs VALUES ($1, current_date, $2, NULL)", [id, otherLinkedIn]);
+    expect((await listed()).native).toBe(false);
+    await recordCapturedApplyRoute(id, actor, { mode: "native", postingUrl: otherLinkedIn }, [otherLinkedIn]);
+    expect(await listed()).toEqual({ native: true, projected: true });
+    await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [id, linkedIn]);
+    expect((await listed()).native).toBe(false);
+    await db.client!.query("UPDATE jobs SET apply_url=$2, is_active=false WHERE id=$1", [id, otherLinkedIn]);
+    expect((await listed()).native).toBe(false);
   });
 
   it("stores only staff observations bound to an exact submitted posting and hides other routes", async () => {
