@@ -11,6 +11,7 @@ vi.mock("@/server/services/aiApplyAgents/aiApplySuggestions", () => ({
 }));
 vi.mock("@/lib/ai/ai-apply-agents/runAiApplyAgent", () => ({ runAiApplyAgent: mocks.runAgent }));
 
+import { resolveDestinationSnapshot } from "@/lib/ai/ai-apply-agents/destinationResolver";
 import { runAiApplyDestinationResolver } from "@/server/services/aiApplyAgents/destinationResolverService";
 
 describe("destination resolver diagnostics", () => {
@@ -42,6 +43,49 @@ describe("destination resolver diagnostics", () => {
     const result = await runAiApplyDestinationResolver({sourceUrl:"https://job-boards.greenhouse.io/vendor/jobs/321",
       approvedEmployerDomains:[],redirectChain:[],pageHtml:""},{applicationId:"app",candidateId:"candidate"});
     expect(result.selected).toBeNull();
+    expect(mocks.recordSuggestion).not.toHaveBeenCalled();
+  });
+
+  const listing = (job: Record<string, unknown>) => async () => new Response(
+    `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { job } } })}</script>`,
+    { status: 200, headers: { "content-type": "text/html" } });
+  const greenhouseJob = { source: "grnhse", board_token: "acme", original_source_id: "5459611008", is_expired: false,
+    apply_host: "job-boards.greenhouse.io", apply_url: "/applyclick/0/abc" };
+  const resolve = (job: Record<string, unknown>) => runAiApplyDestinationResolver({
+    sourceUrl: "https://hiring.cafe/viewjob/abc", approvedEmployerDomains: [], redirectChain: [], pageHtml: "",
+  }, { applicationId: "app", candidateId: "candidate" }, { fetchImpl: listing(job) });
+
+  it("does not trust page data after a redirect to another listing", () => {
+    const pageHtml = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { job: greenhouseJob } } })}</script>`;
+    const from = (redirectChain: string[]) => resolveDestinationSnapshot({ sourceUrl: "https://hiring.cafe/viewjob/abc", approvedEmployerDomains: [], redirectChain, pageHtml });
+    expect(from(["https://hiring.cafe/viewjob/other"]).selected).toBeNull();
+    expect(from(["https://www.hiring.cafe/viewjob/abc"]).method).toBe("page_data");
+  });
+
+  it("builds the employer link from Hiring Cafe page data", async () => {
+    mocks.getSetting.mockResolvedValue({ mode: "suggest" });
+    const result = await resolve(greenhouseJob);
+    expect(result.selected).toMatchObject({ method: "page_data",
+      resolvedUrl: "https://job-boards.greenhouse.io/acme/jobs/5459611008" });
+    expect(mocks.recordSuggestion).toHaveBeenCalledWith(expect.objectContaining({
+      evidence: { candidateCount: 1, method: "page_data" } }));
+  });
+
+  it("reads the job number from the composite id", async () => {
+    mocks.getSetting.mockResolvedValue({ mode: "suggest" });
+    const result = await resolve({ ...greenhouseJob, original_source_id: "", id: "grnhse___acme___5459611008" });
+    expect(result.selected?.resolvedUrl).toBe("https://job-boards.greenhouse.io/acme/jobs/5459611008");
+  });
+
+  it.each([
+    ["expired", { is_expired: true }],
+    ["on the employer's own site", { apply_host: "careers.acme.example" }],
+    ["on LinkedIn", { source: "linkedin", apply_host: "www.linkedin.com" }],
+    ["on Indeed", { source: "indeed", apply_host: "www.indeed.com" }],
+    ["missing a job number", { original_source_id: "careers" }],
+  ])("proposes nothing for a listing that is %s", async (_name, change) => {
+    mocks.getSetting.mockResolvedValue({ mode: "suggest" });
+    expect((await resolve({ ...greenhouseJob, ...change })).selected).toBeNull();
     expect(mocks.recordSuggestion).not.toHaveBeenCalled();
   });
 });

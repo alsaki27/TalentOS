@@ -6,22 +6,27 @@ import type { AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
 import { formatTime, readable, type AgentSuggestion, type AnswerTicket, type Desk } from "./shared";
 import { SuggestionDetails } from "@/components/candidates/SuggestionDetails";
 import { PortalCoveragePanel } from "./PortalCoveragePanel";
+import { DestinationBatchCard } from "@/components/candidates/DestinationBatchCard";
 
-export function NeedsYouTab({ desk, suggestions, pending, draftPrefills, onClaim, onDecide, canEdit=false }: {
+export function NeedsYouTab({ desk, suggestions, pending, draftPrefills, onClaim, onDecide, onConfirmLinks, canEdit=false }: {
   desk: Desk | null;
   suggestions: AgentSuggestion[];
   pending: string | null;
   draftPrefills: Record<string, AiApplyAnswerDraftPrefill>;
   onClaim: (ticket: AnswerTicket) => void;
   onDecide: (suggestion: AgentSuggestion, decision: "accepted" | "rejected") => void;
+  onConfirmLinks: (chosen: AgentSuggestion[]) => void;
   canEdit?: boolean;
 }) {
+  const batch = suggestions.filter(item => item.batch_ready);
   return <div>
     {canEdit&&<PortalCoveragePanel canEdit needsYouOnly />}
     <section className={styles.section} aria-label="Agent suggestions">
       <div className={styles.heading}><h2>Agent suggestions</h2><span>{suggestions.length} waiting</span></div>
       {!suggestions.length && <p>No agent suggestions are waiting.</p>}
-      {suggestions.map(suggestion => <article className={styles.ticket} key={suggestion.id}>
+      {batch.length > 0 && <DestinationBatchCard className={styles.ticket} suggestions={batch} busy={pending !== null}
+        onConfirm={onConfirmLinks} onReject={item => onDecide(item, "rejected")} />}
+      {suggestions.filter(item => !item.batch_ready).map(suggestion => <article className={styles.ticket} key={suggestion.id}>
         <strong>{suggestion.candidate_name}</strong>
         <p>{suggestion.app_number ? `A#${suggestion.app_number} · ` : ""}{suggestion.job_title} · {suggestion.company_name}</p>
         <p className={styles.help}>{suggestion.agent_label} · {readable(suggestion.kind)} · {formatTime(suggestion.created_at)}</p>

@@ -25,6 +25,8 @@ jobs:
           if ! psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -v hours="$HOURS" 2>/dev/null <<'SQL'
           BEGIN READ ONLY;
           SET LOCAL statement_timeout='30s';
+          \echo Settings
+          SELECT automation_id,mode,max_calls_per_hour FROM ai_apply_agent_settings ORDER BY 1;
           \echo Runs
           SELECT automation_id,mode,prompt_version,COALESCE(model,'none') AS model,outcome,count(*) AS runs,
                  round(avg(latency_ms)) AS avg_ms,max(created_at)::timestamp(0) AS last_utc
