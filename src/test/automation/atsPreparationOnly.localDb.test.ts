@@ -267,7 +267,9 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
           await db.client!.query("UPDATE jobs SET apply_url=$2 WHERE id=$1", [t.job, LEVER + "/fixture/" + randomUUID()]);
           expect(await routeAiApplyTicket(t.app, actor, "posting:" + randomUUID())).toMatchObject({ status: "queued" });
           await db.client!.query("ALTER TABLE applications ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now()");
-          expect(await runPostingLivenessSweep(10, async () => new Response("{}", { status: 404 }))).toMatchObject({ closed: 1 });
+          // Tickets left by earlier tests can be swept too, so look for this one.
+          await runPostingLivenessSweep(10, async () => new Response("{}", { status: 404 }));
+          expect((await db.client!.query("SELECT kind,status FROM ai_apply_agent_suggestions WHERE application_id=$1", [t.app])).rows).toEqual([{ kind: "posting_closed", status: "proposed" }]);
           const claim = () => publicClaim(post(w, input(w, { browserSubmissionOrigins: [] })));
           expect((await claim()).status).toBe(204);
           const held = async () => (await db.client!.query("SELECT status,result FROM browser_worker_queue_jobs WHERE application_id=$1", [t.app])).rows;
