@@ -1,4 +1,4 @@
-import { contradictedAnswerIds } from "./aiApplyAgents/answerAuditHolds";
+import { contradictedAnswerIds, openContradictions } from "./aiApplyAgents/answerAuditHolds";
 import { listQuestionAliases, withQuestionAliases } from "./aiApplyAgents/questionAliases";
 import { parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import {
@@ -262,7 +262,7 @@ export async function getApprovedApplicationAnswers(
     listCandidateApplicationFacts(candidateId),
     listGlobalApplicationAnswers(),
   ]);
-  const held = await contradictedAnswerIds(candidateId, saved);
+  const held = contradictedAnswerIds(await openContradictions([candidateId]), saved);
   const facts = withQuestionAliases(saved.filter(fact => !held.has(fact.id)), await listQuestionAliases());
   if (!profile) throw new Error("Candidate no longer exists.");
   const requested = questions ?? [...new Set([

@@ -12,6 +12,7 @@ import { parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/li
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { applicationRoutePinCurrentSql, jobApplicationRoutesEnabled, verifiedExternalRoutesOnly } from "@/server/services/jobApplicationRouteProjection";
 import { aiApplyQueueEnrollmentSql } from "./aiApplyEnrollment";
+import { postingNotHeldSql } from "./aiApplyAgents/postingLiveness";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { aiApplyManualTakeoverSql, answerResumeJoinSql } from "../repositories/aiApplyQueueProjection";
 import { answerEvidenceSql, scopedQuestionsEnabled, possibleAnsweredStopSql } from "./aiApplyRecoveryEvidence";
@@ -38,6 +39,7 @@ import { isWorkdayAccountAutomationAllowed } from "./workdayAccounts";
 import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
+import { STUCK_REMEDIES } from "@/lib/ai/ai-apply-agents/stuckStep";
 import { getAiApplyNavigatorClaimContract, getAiApplyStuckStepContract } from "./aiApplyAgents/aiApplyAgentSettings";
 import { permitsPublicPlaybook, isPinnedPortalPlaybookApproved, permitsPortalPreparation, resolveApprovedPortalProfile } from "./portalProfileResolver";
 import { EMBEDDED_GREENHOUSE_BEHAVIOR, embeddedGreenhousePostingAllowed } from "@/lib/greenhouseEmbeddedPolicy";
@@ -848,6 +850,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
             ${aiQueue ? "AND (q.pickup_after IS NULL OR q.pickup_after<=now())" : ""} ${aiQueue ? `AND NOT ${pcCompletingAiSubmissionSql}` : ""}))
          ${atsOnly ? `AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("q.browser_policy")}=ANY($12::text[])` : ""}
          ${routeClaimGate} AND ${accessGate} AND ${caseGate}
+         ${aiQueue && process.env.AI_APPLY_AGENTS_ENABLED === "true" ? `AND ${postingNotHeldSql("q","j")}` : ""}
        ORDER BY (q.status = 'leased') DESC,
          (e.id IS NOT NULL) DESC,
          ${aiQueue ? "(answered.id IS NOT NULL) DESC, (reviewed.id IS NOT NULL) DESC, answered.completed_at ASC NULLS LAST, reviewed.completed_at ASC NULLS LAST," : ""}
@@ -1040,7 +1043,10 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
     embeddedGreenhousePostingAllowed(job.job_url) && (!portalProfile || portalProfile.behaviors.includes(EMBEDDED_GREENHOUSE_BEHAVIOR));
   return {
     ...navigator,
-    ...(stuckSteps && { stuckSteps }),
+    // An older worker turns Freefall off when this object has a key it does not know.
+    ...(stuckSteps && { stuckSteps: request.headers.get("x-talentos-stuck-steps")==="2" ? {...stuckSteps, remedies:[...STUCK_REMEDIES]} : stuckSteps }),
+    // Only a worker that says it can send stop records is asked to.
+    ...(request.headers.get("x-talentos-stop-sites")==="1" && atsOnly && job.queue_lane==="ai_apply" && preparationPortal && { stopSites: true }),
     ...(visualRecovery && {visualRecovery}),
     ...(freefallShadowGrant && {freefallShadowGrant}),
     ...(freefallRecoveryGrant && {freefallRecoveryGrant}),

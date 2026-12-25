@@ -1,6 +1,8 @@
 // The Answer Auditor checks one candidate's saved answers before they are reused.
 // It only points at answers a person should look at; it never writes one.
 
+import { OTHER_PLACES } from "./questionNormaliser";
+
 export const AUDIT_CODES = ["contradicts_answer", "unsupported_by_resume", "not_an_answer", "wrong_company"] as const;
 export type AuditCode = (typeof AUDIT_CODES)[number];
 export interface AuditAnswer { id: string; question: string; value: string; kind: string }
@@ -35,6 +37,29 @@ const LEGAL_OR_SELF_ID = /\b(gender|race|racial|ethnicity|ethnic|hispanic|latino
 
 export function isOwnStatementQuestion(question: string): boolean {
   return LEGAL_OR_SELF_ID.test(question);
+}
+
+const TOPICS = [/\bsponsor/i, /\b(?:authori[sz]|eligible to work|right to work|work permit)/i, /\b(?:u\.?s\.? person|export control|itar)\b/i,
+  /\b(?:citizen|nationality|green card|permanent resident)/i, /\bvisa\b/i, /\bgender\b/i, /\b(?:rac(?:e|ial)|ethnic|hispanic|latino)/i,
+  /\bveteran\b/i, /\bdisab/i, /\b(?:convict|criminal|felony|misdemeanou?r)/i, /\btransgender\b/i, /\bsexual orientation\b/i, /\bpronoun/i];
+const NOW = /\b(?:now|currently|current|today|at this time|at present|presently)\b/i;
+const LATER = /\b(?:future|later|ever)\b/i;
+
+/** Whether two of the candidate's own statements are about the same fact. "Not now, but later" and "authorised, needs sponsorship" are not contradictions. */
+function sameStatement(a: AuditAnswer, b: AuditAnswer): boolean {
+  const topic = (question: string) => TOPICS.findIndex(pattern => pattern.test(question));
+  if (topic(a.question) !== topic(b.question)) return false;
+  const place = (question: string) => question.match(OTHER_PLACES)?.[0].toLowerCase().replaceAll(".", "") ?? "";
+  if (place(a.question) !== place(b.question)) return false;
+  const span = (question: string) => [NOW.test(question), LATER.test(question)] as const;
+  for (const [one, other] of [[a, b], [b, a]]) {
+    const [now, later] = span(one.question), [otherNow, otherLater] = span(other.question);
+    // "Now" alone against a question that reaches into the future: only Yes now and No to "now or later" clash.
+    if (now && !later && otherLater && !(otherNow && /^yes\b/i.test(one.value) && /^no\b/i.test(other.value))) return false;
+    // "Later" alone against "now or later": only Yes later and No to both clash.
+    if (!now && later && otherNow && otherLater && !(/^yes\b/i.test(one.value) && /^no\b/i.test(other.value))) return false;
+  }
+  return true;
 }
 
 export function buildAnswerAuditorUserText(input: AuditInput): string {
@@ -79,6 +104,8 @@ export function guardAnswerAuditor(output: AuditOutput, input: AuditInput): Audi
     if (flag.confidence < 0.8) return false;
     if (flag.code === "contradicts_answer") {
       if (flag.againstId === null || flag.againstId === flag.answerId) return false;
+      const answer = answers.get(flag.answerId)!, against = answers.get(flag.againstId)!;
+      if ((isOwnStatementQuestion(answer.question) || isOwnStatementQuestion(against.question)) && !sameStatement(answer, against)) return false;
     } else if (isOwnStatementQuestion(answers.get(flag.answerId)!.question)) return false;
     const key = auditFlagKey(flag);
     return !seen.has(key) && !!seen.add(key);
