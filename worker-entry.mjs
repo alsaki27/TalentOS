@@ -143,6 +143,15 @@ export default {
       });
       if (!response.ok) throw new Error(`Answer audit failed with HTTP ${response.status}`);
     })());
+    // Once a day, at 06:17 Asia/Dhaka.
+    if (isMinuteTick && env?.AI_APPLY_AGENTS_ENABLED === "true" &&
+        new Date(controller.scheduledTime).getUTCHours() === 0 && new Date(controller.scheduledTime).getUTCMinutes() === 17) tasks.push((async () => {
+      const response = await fetch(`${baseUrl}/api/cron/gap-finder`, {
+        method: "POST", signal: AbortSignal.timeout(120_000),
+        headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`Gap finder failed with HTTP ${response.status}`);
+    })());
     if (isEasyApplyRecheckTick(cron, controller.scheduledTime) &&
         env?.EASY_APPLY_TAGS_ENABLED === "true" && env?.EASY_APPLY_RECHECKS_ENABLED === "true") {
       tasks.push((async () => {

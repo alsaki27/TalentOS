@@ -86,6 +86,7 @@ export const AI_APPLY_MIGRATIONS: ReadonlyArray<readonly [file: string, objects:
   ["217_ai_apply_freefall_agent", []],
   ["219_ai_apply_question_normaliser", ["t:ai_apply_question_aliases"]],
   ["220_ai_apply_answer_auditor", []],
+  ["221_ai_apply_gap_finder", []],
 ];
 
 interface Probe { i: number; kind: string; name: string; tbl: string | null; contains: string | null }
