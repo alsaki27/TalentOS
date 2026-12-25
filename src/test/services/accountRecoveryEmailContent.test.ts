@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeEmailLinks, extractEmailVerificationCodeCandidates, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
+import { describeEmailLinks, describeEmailWording, extractEmailVerificationCodeCandidates, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
 
 describe("account recovery message extraction", () => {
   it("keeps only unique HTTPS portal reset links and excludes unrelated actions", () => {
@@ -74,5 +74,12 @@ describe("account recovery message extraction", () => {
       '<a href="https://acme.wd1.myworkdayjobs.com/en-US/External/activate/a1B2c3D4e5?redirect=%2Fsecret">Verify</a>',
       "http://click.example.test/u/person@example.test/abc123");
     expect(shapes).toEqual(["https://acme.wd1.myworkdayjobs.com/en-US/External/activate/*?*", "http://click.example.test/u/*/*"]);
+  });
+
+  it("describes an email's wording without names, codes, addresses or tokens", () => {
+    const wording = describeEmailWording("<style>p{color:red}</style><p>Hi Synthetic&nbsp;Person,</p><p>Your one-time passcode is <b>482913</b>.</p>" +
+      "<p>AB12-cd34 person@example.test https://acme.example.test/t/Zz9</p>", "");
+    expect(wording).toContain("Your one-time passcode is 999999");
+    expect(wording).not.toMatch(/synthetic|person|482913|AB12|cd34|example|acme|Zz9|color/i);
   });
 });

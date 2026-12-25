@@ -14,7 +14,7 @@ export type RecoveryEmailEvidence = {
 };
 export type RecoveryEmailResult = { status: "verified"; evidence: RecoveryEmailEvidence }
   | { status: "unverified" | "unavailable" };
-export type RecoveryMessageContent = { status: "verified"; text: string; html: string }
+export type RecoveryMessageContent = { status: "verified"; text: string; html: string; parts?: string[] }
   | { status: "unavailable" | "unverified" };
 export type RecoveryEmailScope = {
   ticketId: string; sourceObservationId: string; mailboxAccountId: string;
@@ -304,9 +304,12 @@ export async function readVerifiedEmployerAccountRecoveryMessage(
       { signal: AbortSignal.timeout(8_000) })).json() as { id?: unknown; payload?: unknown };
     if (message.id !== evidence.gmailMessageId || !message.payload || typeof message.payload !== "object") return { status: "unverified" };
     const chunks: { mimeType: string; data: string }[] = [];
+    const parts: string[] = [];
     const visit = (part: unknown, depth: number): void => {
       if (depth > 12 || chunks.length >= 50 || !part || typeof part !== "object") return;
-      const item = part as { mimeType?: unknown; body?: { data?: unknown }; parts?: unknown };
+      const item = part as { mimeType?: unknown; body?: { data?: unknown; size?: unknown; attachmentId?: unknown }; parts?: unknown };
+      if (typeof item.mimeType === "string" && parts.length < 12) parts.push(`${item.mimeType.toLowerCase().slice(0, 40)}:${Number(item.body?.size) || 0}` +
+        (typeof item.body?.data === "string" ? "" : item.body?.attachmentId ? ":attached" : ":none"));
       if (typeof item.mimeType === "string" && typeof item.body?.data === "string" && item.body.data.length <= 2_000_000) {
         chunks.push({ mimeType: item.mimeType.toLowerCase(), data: item.body.data });
       }
@@ -320,7 +323,7 @@ export async function readVerifiedEmployerAccountRecoveryMessage(
       if (chunk.mimeType === "text/plain") text = `${text}\n${decoded}`.slice(0, 1_000_000);
       if (chunk.mimeType === "text/html") html = `${html}\n${decoded}`.slice(0, 1_000_000);
     }
-    return text || html ? { status: "verified", text, html } : { status: "unverified" };
+    return text || html ? { status: "verified", text, html, parts } : { status: "unverified" };
   } catch {
     // Never propagate Gmail responses, URLs, or body text into logs/errors.
     return { status: "unavailable" };
