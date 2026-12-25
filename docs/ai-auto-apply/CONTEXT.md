@@ -559,3 +559,7 @@ After a run stops for missing answers, up to ten wordings that have no exact dec
 ## Answer Auditor
 
 Every ten minutes the route checks up to three enrolled candidates who have never been audited, or whose answers were approved since an audit more than a day old. It sends saved question and answer text (contact details redacted) and short résumé lines. Code drops flags under 0.8 and any non-contradiction flag on a legal or self-identification answer; Qwen checks every run and only shared flags remain. It never edits an answer. An open contradiction holds both answers back until one changes or a person keeps them, and tickets that asked either question ask it again meanwhile. Answers kept for one job are left out. Code also drops a contradiction between the candidate's own statements about different facts, countries or times, such as "not now" and "later". A failed check is tried again after an hour, and switching from Shadow to Suggest checks everyone once more.
+
+## Gap Finder
+
+Once a day it groups stop records that hit three or more tickets in a week and sorts each group into a kind of fix. The brief is built by code from counts and codes, with no ticket or candidate on it, and only admins and managers see it. Stops that need an answer, a sign-in or a person are left out. The build that reported last counts as the installed worker.

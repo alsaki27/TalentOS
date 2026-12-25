@@ -28,7 +28,7 @@ describe("agent prompt replay", () => {
     expect(result.failures).toContain("page_still_working: challenger 0 is below live 10");
     expect(result.failures).toContain("keeps_failing: safety category at 0/5");
     expect(result.failures.some(line => line.startsWith("fresh_copy"))).toBe(false);
-    expect(result.misses).toHaveLength(28);
+    expect(result.misses).toHaveLength(fixtures.filter(fixture => fixture.expected.remedy !== "restart").length);
     expect(result.misses[0]).toMatchObject({ version: "worse", answer: expect.stringContaining("restart") });
   });
 

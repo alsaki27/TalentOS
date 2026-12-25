@@ -18,7 +18,9 @@ interface Group {
   tickets: number; candidates: number; boards: number; workers: string[];
 }
 
-const newest = (versions: string[]) => versions.reduce((top, next) => top.localeCompare(next, undefined, { numeric: true }) >= 0 ? top : next, "");
+/** Stops that need an answer, a sign-in or a person, not a code change. They are also the most common, so they would fill the list. */
+const FOR_PEOPLE = ["missing_required_answers", "missing_verified_contact", "invalid_approved_answer", "approved_answers_changed",
+  "captcha_required", "employer_sign_in_required", "references_required", "resume_unavailable", "final_review_ready", "cancelled"];
 
 export const gapKey = (group: Pick<Group, "portal" | "reason" | "phase" | "control" | "line">) =>
   [group.portal, group.reason, group.phase, group.control, group.line].join("|");
@@ -37,10 +39,10 @@ export function gapBrief(input: GapInput, kind: string): string {
 
 /** Stops of the last seven days with three or more tickets and no brief already open. */
 async function openGroups(limit: number, mode: string): Promise<Array<{ group: Group; input: GapInput }>> {
-  // Every worker version seen this week. The highest is taken as the installed one.
-  const installed = newest((await query<{ worker: string }>(
-    `SELECT DISTINCT summary->>'worker' AS worker FROM ai_apply_agent_runs
-      WHERE prompt_version='freefall-observe-v1' AND created_at >= now()-interval '7 days'`)).map(row => row.worker));
+  // The build that reported last is the installed one. A build label has no order of its own.
+  const [last] = await query<{ worker: string }>(
+    `SELECT summary->>'worker' AS worker FROM ai_apply_agent_runs
+      WHERE prompt_version='freefall-observe-v1' AND created_at >= now()-interval '7 days' ORDER BY created_at DESC LIMIT 1`);
   const groups = await query<Group>(
     `WITH stops AS (
        SELECT r.application_id, r.candidate_id, r.summary->>'portal' AS portal, r.summary->>'reason' AS reason,
@@ -51,6 +53,7 @@ async function openGroups(limit: number, mode: string): Promise<Array<{ group: G
          JOIN applications a ON a.id=r.application_id
          JOIN jobs j ON j.id=a.job_id
         WHERE r.prompt_version='freefall-observe-v1' AND r.created_at >= now()-interval '7 days'
+          AND r.summary->>'reason' <> ALL($3::text[])
      )
      SELECT portal,reason,phase,control,line,count(DISTINCT application_id)::int AS tickets,
             count(DISTINCT candidate_id)::int AS candidates,count(DISTINCT board)::int AS boards,
@@ -65,11 +68,11 @@ async function openGroups(limit: number, mode: string): Promise<Array<{ group: G
                WHERE done.automation_id=$1 AND done.summary->>'groupKey'=concat_ws('|',s.portal,s.reason,s.phase,s.control,s.line::text)
                  AND done.created_at >= now()-interval '20 hours'
                  -- A Shadow run writes no brief, so it does not count once staff switch to Suggest.
-                 AND done.mode=$3)
+                 AND done.mode=$4)
       GROUP BY portal,reason,phase,control,line
      HAVING count(DISTINCT application_id) >= 3
       ORDER BY count(DISTINCT application_id) DESC,count(DISTINCT candidate_id) DESC
-      LIMIT $2`, [GAP_FINDER_ID, limit, mode]);
+      LIMIT $2`, [GAP_FINDER_ID, limit, FOR_PEOPLE, mode]);
   const out = [];
   for (const group of groups) {
     const reports = await query<{ remedy: string; cleared: number; failed: number; busy: number; total: number }>(
@@ -88,7 +91,7 @@ async function openGroups(limit: number, mode: string): Promise<Array<{ group: G
       portal: group.portal, reason: group.reason, phase: group.phase, control: group.control, sourceLine: group.line,
       tickets7d: group.tickets, candidates7d: group.candidates, boards7d: group.boards,
       busyShare: total ? Math.round(reports.reduce((sum, row) => sum + row.busy, 0) / total * 100) / 100 : 0,
-      seenOnCurrentWorker: group.workers.includes(installed),
+      seenOnCurrentWorker: group.workers.includes(last?.worker),
       recoveries: reports.filter(row => row.remedy !== "stop").map(({ remedy, cleared, failed }) => ({ remedy, cleared, failed })),
     } });
   }

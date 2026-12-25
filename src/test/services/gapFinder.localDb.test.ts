@@ -28,16 +28,19 @@ describe.skipIf(!enabled)("gap finder grouping", () => {
       CREATE TABLE ai_apply_agent_runs (automation_id text, application_id uuid, candidate_id uuid, prompt_version text,
         provider text, summary jsonb, mode text, outcome text, created_at timestamptz DEFAULT now());
       CREATE TABLE ai_apply_agent_suggestions (automation_id text, status text, payload jsonb, created_at timestamptz DEFAULT now());`);
-    const stop = async (n: number, board: string, control: string, worker = "1.4.0") => {
+    const stop = async (n: number, board: string, control: string, worker = "0.0.1+b", reason = "unsupported_question_control") => {
       const id = `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
       await db.query("INSERT INTO jobs VALUES ($1,$2,NULL)", [n, `https://boards.example.com/${board}/jobs/${n}`]);
       await db.query("INSERT INTO applications VALUES ($1,$2)", [id, n]);
-      await db.query(`INSERT INTO ai_apply_agent_runs (automation_id,application_id,candidate_id,prompt_version,provider,summary)
-        VALUES ('ai_apply_freefall',$1,$1,'freefall-observe-v1','deterministic',$2)`, [id, { portal: "greenhouse",
-        reason: "unsupported_question_control", phase: "filling", control, line: 512, worker }]);
+      await db.query(`INSERT INTO ai_apply_agent_runs (automation_id,application_id,candidate_id,prompt_version,provider,summary,created_at)
+        VALUES ('ai_apply_freefall',$1,$1,'freefall-observe-v1','deterministic',$2,now()-make_interval(mins=>$3))`, [id, { portal: "greenhouse",
+        reason, phase: "filling", control, line: 512, worker }, 100 - n]);
     };
     await stop(1, "halvard", "combobox"); await stop(2, "meridian", "combobox"); await stop(3, "halvard", "combobox");
     await stop(4, "halvard", "radio"); await stop(5, "halvard", "radio");
+    // An older build whose label sorts higher, and a stop that only an answer can fix.
+    for (const n of [1, 2, 3]) await stop(10 + n, `old${n}`, "checkbox", "0.0.1+f");
+    for (const n of [1, 2, 3]) await stop(20 + n, `ask${n}`, "text", "0.0.1+b", "missing_required_answers");
   });
   afterAll(async () => {
     await pool.current.query(`DROP SCHEMA ${schema} CASCADE`);
@@ -46,8 +49,10 @@ describe.skipIf(!enabled)("gap finder grouping", () => {
 
   it("sends only groups of three tickets, counts boards, and keeps the brief off every ticket", async () => {
     run.mockResolvedValue({ mode: "suggest", outcome: "ok", runId: "run", output: { class: "control_handler", confidence: 0.9 } });
-    expect(await runGapFinder()).toEqual({ checked: 1 });
-    expect(run.mock.calls[0][0].input).toMatchObject({ control: "combobox", sourceLine: 512, tickets7d: 3, boards7d: 2,
+    expect(await runGapFinder()).toEqual({ checked: 2 });
+    expect(run.mock.calls.map(([call]) => call.input.reason)).toEqual(["unsupported_question_control", "unsupported_question_control"]);
+    expect(run.mock.calls.find(([call]) => call.input.control === "checkbox")![0].input.seenOnCurrentWorker).toBe(false);
+    expect(run.mock.calls.find(([call]) => call.input.control === "combobox")![0].input).toMatchObject({ control: "combobox", sourceLine: 512, tickets7d: 3, boards7d: 2,
       seenOnCurrentWorker: true });
     const written = record.mock.calls[0][0];
     expect(written).toMatchObject({ kind: "adapter_gap", payload: { tickets: 3 } });
@@ -65,14 +70,16 @@ describe.skipIf(!enabled)("gap finder grouping", () => {
     run.mockResolvedValue({ mode: "suggest", outcome: "guard_rejected", runId: "run", output: null });
     record.mockClear();
     await runGapFinder();
-    expect(run.mock.calls[0][0].input).toMatchObject({ recoveries: [{ remedy: "restart", cleared: 1, failed: 3 }], busyShare: 1 });
+    expect(run.mock.calls.find(([call]) => call.input.control === "combobox")![0].input).toMatchObject({ recoveries: [{ remedy: "restart", cleared: 1, failed: 3 }], busyShare: 1 });
     expect(record).not.toHaveBeenCalled();
   });
 
   it("does not send a group whose brief is still open", async () => {
     await pool.current.query(`INSERT INTO ai_apply_agent_suggestions (automation_id,status,payload)
       VALUES ('ai_apply_gap_finder','proposed',$1)`, [{ groupKey: "greenhouse|unsupported_question_control|filling|combobox|512" }]);
-    expect(await runGapFinder()).toEqual({ checked: 0 });
+    run.mockClear();
+    await runGapFinder();
+    expect(run.mock.calls.map(([call]) => call.input.control)).toEqual(["checkbox"]);
   });
 
   it("writes the brief from counts and codes", () => {
