@@ -8,6 +8,7 @@ import {
   parseApplicationFactDraft,
   profileMatchesApplicationFact,
 } from "@/lib/candidateApplicationFacts";
+import { writtenAnswerIssue } from "@/lib/writtenAnswer";
 import {
   createApplicationFactDraft,
   listCandidateApplicationFacts,
@@ -84,6 +85,8 @@ export async function POST(request: Request, { params }: RouteParams) {
   }
   const draft = parseApplicationFactDraft(staffDraftInput(body, context.profile.user_id));
   if (!draft) return error("Provide a valid question and typed answer.", 400);
+  const issue = writtenAnswerIssue(draft.question, draft.value);
+  if (issue) return error(issue, 400);
   try {
     const profile = await loadApplicationFactProfile(params.id);
     if (!profile) return error("Candidate not found.", 404);
@@ -118,6 +121,8 @@ export async function PATCH(request: Request, { params }: RouteParams) {
     if (operation === "revise") {
       const draft = parseApplicationFactDraft(staffDraftInput(body?.draft, actor));
       if (!draft) return error("Provide a valid answer revision.", 400);
+      const issue = writtenAnswerIssue(draft.question, draft.value);
+      if (issue) return error(issue, 400);
       const profile = await loadApplicationFactProfile(params.id);
       if (!profile) return error("Candidate not found.", 404);
       if (!profileMatchesApplicationFact(draft, profile)) return error("The source profile value changed. Reload before saving.", 409);

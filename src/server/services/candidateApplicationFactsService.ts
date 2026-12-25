@@ -18,6 +18,7 @@ import {
 import { isGlobalApplicationAnswerQuestion, STAFF_REVIEW_PREFIX } from "@/lib/globalApplicationAnswers";
 import { clearancePair, clearanceConsistency } from "@/lib/clearancePair";
 import { compensationAnswerIssue } from "@/lib/compensationAnswer";
+import { writtenAnswerIssue } from "@/lib/writtenAnswer";
 import { compensationExpectationQuestion } from "@/lib/compensationPeriod";
 import { travelAnswerBit, travelOptionAnswer, travelQuestionKey } from "@/lib/travelQuestions";
 import { exactReportedOption, parseReportedQuestionChoices, type ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
@@ -316,7 +317,15 @@ export async function getApprovedApplicationAnswers(
       }
     }
   }
-  return mergeGlobalApplicationAnswers(resolved, facts, globalAnswers, candidateId, requested);
+  const merged = mergeGlobalApplicationAnswers(resolved, facts, globalAnswers, candidateId, requested);
+  // An approved joke is still a joke. Ask staff again instead of sending it.
+  for (const [question, answer] of Object.entries(merged.answers)) {
+    if (!writtenAnswerIssue(question, answer)) continue;
+    delete merged.answers[question];
+    delete merged.evidence[question];
+    merged.blocked.push({ question, reason: "unreviewed" });
+  }
+  return merged;
 }
 
 export async function getCurrentApprovedAnswerMatcherSource(
@@ -481,7 +490,7 @@ export async function pendingReportedQuestions(
   const pair = clearancePair(questions);
   for (const [question, source] of Object.entries(evidence)) {
     const key = applicationQuestionKey(question);
-    if (!choiceReports.has(key) && compensationAnswerIssue(question, answers[question])) {
+    if (!choiceReports.has(key) && (compensationAnswerIssue(question, answers[question]) || writtenAnswerIssue(question, answers[question]))) {
       pending.add(question);
       continue;
     }
@@ -595,7 +604,7 @@ export async function approveSubmissionAnswer(
     [candidateId, recordId]);
   if (!record) return "unavailable";
   const { draft } = submissionAnswer(record);
-  if (!draft || draft.value === null) return "invalid";
+  if (!draft || draft.value === null || writtenAnswerIssue(draft.question, draft.value)) return "invalid";
 
   const aliases = applicationQuestionAliases(draft.question);
   const value = JSON.stringify(draft.value);
@@ -743,7 +752,7 @@ export async function reviewApplicationFact(
         [candidateId, factId, expectedRevision],
       ),
     ]);
-    if (!profile || !current || current.section === APPLICATION_PROFILE_NOTES_SECTION || !profileMatchesApplicationFact(current, profile)) return null;
+    if (!profile || !current || current.section === APPLICATION_PROFILE_NOTES_SECTION || writtenAnswerIssue(current.question, current.value) || !profileMatchesApplicationFact(current, profile)) return null;
     questionAliases = applicationQuestionAliases(current.question);
   }
   const [, rows] = await sql().transaction<FactRow[]>(tx => [

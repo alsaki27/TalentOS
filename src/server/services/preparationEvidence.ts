@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { degreeLevel, degreeSupportsOption, splitDegree } from "@/lib/ai/ai-apply-agents/degreeEvidence";
 import { applicationQuestionKey, normalizeApplicationQuestion, type ApprovedApplicationAnswers } from "@/lib/candidateApplicationFacts";
+import { employerSpecificQuestion } from "@/lib/writtenAnswer";
 import { isPresentEndDate, savedCurrentFlag } from "@/lib/falood/currentEmployment";
 
 export interface PreparationEvidence {
@@ -319,6 +320,7 @@ export function withPreparationEvidence(
 ): PreparationSnapshot {
   const answers = { ...approved.answers };
   const evidence = { ...approved.evidence };
+  const otherEmployer: ApprovedApplicationAnswers["blocked"] = [];
   const reserved = new Map<string, Array<string | undefined>>();
   function reserve(label: string, value?: string) {
     const field = fields.get(fieldKey(label));
@@ -335,6 +337,11 @@ export function withPreparationEvidence(
       if (proof?.sourceRef.startsWith("document:staff-entry:") &&
           source.sameJobRevisions?.[proof.factId] === proof.revision) {
         evidence[label] = { ...proof, sameJob: true };
+      } else if (purpose === "preparation" && employerSpecificQuestion(label)) {
+        // Written for another company under the same words.
+        delete answers[label];
+        delete evidence[label];
+        otherEmployer.push({ question: label, reason: "unreviewed" });
       }
     }
   }
@@ -351,7 +358,7 @@ export function withPreparationEvidence(
   const useResumeLinkedIn = !!linkedIn &&
     !approved.blocked.some(item => item.reason === "declined" && linkedInLabel(item.question)) &&
     !Object.keys(answers).some(label => linkedInLabel(label) && evidence[label]?.sameJob);
-  let blocked = approved.blocked;
+  let blocked = otherEmployer.length ? [...approved.blocked, ...otherEmployer] : approved.blocked;
   if (useResumeLinkedIn) {
     for (const label of Object.keys(answers).filter(linkedInLabel)) {
       delete answers[label];

@@ -14,6 +14,7 @@ import { aiApplyAnswerMatcherRequest, type AiApplyAnswerMatchSuggestion } from "
 import { canSaveAiApplyAnswerDraft, type AiApplyAnswerDraftPrefill } from "@/lib/aiApplyAnswerDraft";
 import { isSelectablePortalChoice, PortalAnswerChoices } from "./PortalAnswerChoices";
 import { clearanceGuidance, clearancePair } from "@/lib/clearancePair";
+import { writtenAnswerIssue } from "@/lib/writtenAnswer";
 import { compensationAnswerIssue, compensationPeriodRequested } from "@/lib/compensationAnswer";
 
 const kindLabels: Record<ApplicationFactValueKind, string> = {
@@ -299,6 +300,8 @@ function TicketAnswerPanel({ candidateId, applicationId, appNumber, requestedQue
     }
     const compensationIssue = !observed && compensationAnswerIssue(question, answer);
     if (compensationIssue) { setError(compensationIssue); return; }
+    const writtenIssue = !observed && writtenAnswerIssue(question, answer);
+    if (writtenIssue) { setError(writtenIssue); return; }
     sending.current = true; setSaving(true); setError(""); setNotice("");
     try {
       const applyGlobally = canApplyGlobally && !decision && reuseGlobally;

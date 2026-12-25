@@ -1,3 +1,4 @@
+import { employerSpecificQuestion } from "@/lib/writtenAnswer";
 import { isDraftEvidence } from "@/lib/ai/ai-apply-agents/answerDrafter";
 import { isDurationQuestion } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import {
@@ -119,7 +120,7 @@ export function priorPersonalAnswerApplies(
   hasOptions: boolean, requestIds: ReadonlySet<string>,
   recordings: ReadonlySet<string>, facts: readonly CandidateApplicationFact[],
 ): boolean {
-  if (fact.jobId !== null || !fact.reviewedAt || !Number.isFinite(Date.parse(fact.reviewedAt)) ||
+  if (fact.jobId !== null || !fact.reviewedAt || employerSpecificQuestion(question) || !Number.isFinite(Date.parse(fact.reviewedAt)) ||
       !label.trim() || /^(?:n\/?a|not applicable|not available|unknown|decline|prefer not to answer)$/i.test(label.trim())) return false;
   const key = applicationQuestionKey(question);
   // The exact saved range may omit its period while another current approval

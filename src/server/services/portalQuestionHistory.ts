@@ -1,3 +1,4 @@
+import { writtenAnswerIssue } from "@/lib/writtenAnswer";
 import { query, sql } from "@/server/db/neon";
 import { candidateTeamEligibleSql } from "./candidateApplicationTeam";
 import { answerRunUrlSql, noLaterStaffResetSql } from "./aiApplyRecoveryEvidence";
@@ -151,6 +152,8 @@ export async function approvePreviousPortalQuestion(viewer: Viewer, input: unkno
   const draft = parseApplicationFactDraft({section:"Screening",question,disposition:"known",valueKind:valueType,value:exact ?? answer,
     sourceKind:"document",sourceRef:`staff-entry:${viewer.actor}:portal-question:${id}`});
   if (!draft) throw new BrowserWorkerQueueError(400,"The answer does not match its type.");
+  const issue = !current.choices && writtenAnswerIssue(question,draft.value);
+  if (issue) throw new BrowserWorkerQueueError(400,issue);
   const key = applicationQuestionKey(question);
   const [,saved] = await sql().transaction<{id:string}[]>(tx => [
     tx.query("SELECT id FROM candidates WHERE id=$1 FOR UPDATE",[candidateId]),
