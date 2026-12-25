@@ -122,3 +122,7 @@ notifications during that time get a 503 without calling Gmail, and Pub/Sub's
 retries carry a long catch-up forward. Raising the batch size can stop the
 mailbox completely, and it also blocks the employer account email lookup, which
 shares the same allowance.
+
+To drop a long backlog, run the "Scheduled Jobs" workflow by hand with the job
+`gmail-sync-from-now`. It moves the sync point to now and prints the skipped
+period. The skipped mail stays in Gmail.
