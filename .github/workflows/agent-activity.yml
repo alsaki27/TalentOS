@@ -41,6 +41,27 @@ jobs:
            WHERE created_at>now()-make_interval(hours=>:hours) AND summary->>'independentCheck' IS NULL
              AND automation_id IN ('ai_apply_answer_matcher','ai_apply_answer_drafter')
            GROUP BY 1,2,3,4,5 ORDER BY 1,6 DESC;
+          \echo Kinds of question the drafter was handed (never the wording)
+          WITH handed AS (
+            SELECT lower(q.result->'missingQuestions'->>i.idx::int) AS asked
+              FROM ai_apply_outbox o
+              JOIN ai_apply_ticket_events e ON e.id=o.event_id
+              JOIN browser_worker_queue_jobs q ON q.id::text=e.request_id
+             CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(e.payload->'unmatchedIndexes')='array'
+                                                               THEN e.payload->'unmatchedIndexes' ELSE '[]'::jsonb END) i(idx)
+             WHERE o.automation_id='ai_apply_answer_drafter' AND o.status='done' AND i.idx ~ '^[0-9]{1,2}$'
+               AND o.updated_at>now()-make_interval(hours=>:hours)
+          )
+          SELECT CASE WHEN asked ~ '(salary|compensation|pay|sponsor|visa|authori|clearance|gender|race|ethnic|veteran|disab|citizen|relocat|start date|notice|convict|criminal)' THEN 'personal or legal'
+                      WHEN asked ~ '(why|interest|motivat|excite|cover letter)' THEN 'motivation'
+                      WHEN asked ~ '(how many|years|months)' THEN 'length of experience'
+                      WHEN asked ~ '(describe|tell us|explain|example|project)' THEN 'describe work'
+                      WHEN asked ~ '(school|university|degree|gpa|graduat|major|discipline)' THEN 'education'
+                      WHEN asked ~ '(certif|licen[cs]e)' THEN 'certification'
+                      WHEN asked ~ '(experience|proficien|familiar|skill|software|tool)' THEN 'skill or experience'
+                      WHEN asked ~ '(worked (for|at)|employed|employer|company|title)' THEN 'employment'
+                      ELSE 'other' END AS kind,count(*) AS questions
+            FROM handed WHERE asked IS NOT NULL GROUP BY 1 ORDER BY 2 DESC,1;
           \echo Suggestions
           SELECT automation_id,kind,status,count(*) FROM ai_apply_agent_suggestions
            WHERE created_at>now()-make_interval(hours=>:hours) GROUP BY 1,2,3 ORDER BY 1,2,3;
