@@ -2,7 +2,7 @@ import { queryOne } from "@/server/db/neon";
 import { runAiApplyAgent } from "@/lib/ai/ai-apply-agents/runAiApplyAgent";
 import {
   guardRecovery, isRecoveryReason, parseRecovery, recoveryInput, recoveryPayload, recoverySchema,
-  type RecoveryInput, type RecoveryOutput,
+  type RecoveryInput, type RecoveryOutput, RECOVERY_COORDINATOR_SYSTEM
 } from "@/lib/ai/ai-apply-agents/recoveryCoordinator";
 import { getAiApplyAgentSetting } from "./aiApplyAgentSettings";
 import { recordAiApplyAgentRun, recordAiApplyAgentSuggestion } from "./aiApplySuggestions";
@@ -70,7 +70,7 @@ export async function runRecoveryCoordinator(source: RecoverySource) {
   }
   return runAiApplyAgent<RecoveryInput,RecoveryOutput>({
     automationId, promptVersion, input, candidateId, context:{applicationId}, autoAllowed:false,
-    system:"Choose one diagnostic step from choices for a stopped job application. Prefer checking the destination for posting or entry problems, inspect_form for values or controls, check_step for validation, and inspect_adapter for unsupported interactions. Express uncertainty with low confidence. Do not provide applicant data or actions. Return JSON only.",
+    system:RECOVERY_COORDINATOR_SYSTEM,
     buildUserText: data => JSON.stringify(data), responseSchema:recoverySchema,
     parse:parseRecovery, guard:guardRecovery, summarize:summary, confidence:output=>output.confidence,
     suggestionKind:"recovery_plan", suggestionSource:{requestId},
