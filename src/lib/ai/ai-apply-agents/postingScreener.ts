@@ -46,14 +46,16 @@ const FACT_FOR: Partial<Record<PostingScreenReasonCode, PostingScreenFactKind[]>
 
 // What the quoted sentence itself has to say before a hold can stand.
 const QUOTED: Partial<Record<PostingScreenReasonCode, RegExp>> = {
-  posting_closed: /\b(?:no longer (?:accepting|available|open)|(?:position|role|posting|job) (?:has been|is|was) (?:filled|closed)|applications? (?:are|is|have) (?:now )?closed)\b/i,
-  references_required: /\breferences?\b/i,
-  sponsorship_conflict: /\b(?:sponsor|sponsorship|visa|citizens?|citizenship|green card|permanent residents?|opt|cpt|h-?1b)\b/i,
-  clearance_required: /\bclearance\b/i,
+  posting_closed: /\b(?:no longer (?:accepting|available|open)|(?:stopped|ceased) (?:accepting|taking|receiving) (?:applications|candidates)|(?:position|role|posting|job|requisition|opening|vacancy|listing|recruitment window|application window) (?:(?:has been|have been|has|is|was) )?(?:now )?(?:filled|closed|archived|withdrawn|expired|ended)|applications? (?:are|is|have) (?:now )?closed|applications? for [^.;]{0,60}?\b(?:ended|closed))\b/i,
+  references_required: /\breferences?\b|\bcontact (?:details|information) for [^.;]{0,40}?\b(?:supervisors?|managers?)\b/i,
+  sponsorship_conflict: /\b(?:sponsor|sponsorship|visa|citizens?|citizenship|green card|permanent (?:residents?|work authori[sz]ation)|opt|cpt|h-?1b)\b/i,
+  clearance_required: /\b(?:clearance|public trust)\b/i,
   student_only: /\b(?:currently|must be|actively)\b.*\b(?:enrolled|pursuing|student|studying)\b/i,
   license_required: /\b(?:licen[sc]ed?|licensure|certifi(?:ed|cation))\b/i,
 };
 const optional = /\b(?:prefer(?:red|ably)?|nice to have|a plus|bonus|desired|ideally|not required|optional)\b/i;
+// "Open until the position is filled" describes a posting that is still open.
+const stillOpen = /\b(?:until|once|when|after|if|unless|before)\b[^.;]*\b(?:filled|closed|ended|expired|withdrawn)\b/i;
 const yes = (value: string) => /^\s*(?:yes|true)\b/i.test(value);
 const no = (value: string) => /^\s*(?:no|none|false|not)\b/i.test(value);
 
@@ -64,7 +66,8 @@ function supported(reason: PostingScreenReason, input: PostingScreenerInput): bo
   if (optional.test(reason.quote)) return false;
   const fact = input.approvedFacts.find(item => item.id === reason.factId && FACT_FOR[reason.code]?.includes(item.kind));
   switch (reason.code) {
-    case "posting_closed": case "references_required": return true;
+    case "posting_closed": return !stillOpen.test(reason.quote);
+    case "references_required": return true;
     // Someone who answered that they need no sponsorship is never held for it.
     case "sponsorship_conflict": return !!fact && yes(fact.value);
     case "clearance_required": case "license_required": return !!fact && no(fact.value);

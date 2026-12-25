@@ -176,6 +176,15 @@ export function destinationResolverInputForModel(resolution: DestinationResoluti
   return resolution.candidates.map(({ candidateId, host, atsFamily, label }) => ({ candidateId, host, atsFamily, label }));
 }
 
+export const DESTINATION_RESOLVER_SYSTEM = "Select the one link that most clearly opens the actual employer's job application. You may use only candidateIndex from the supplied list. Never choose a job board, aggregator, LinkedIn, or Indeed. If uncertain, return a low confidence choice; a human must approve every destination proposal.";
+
+export const destinationResolverResponseSchema = {
+  type: "object", additionalProperties: false,
+  required: ["candidateIndex", "confidence", "reason"],
+  properties: { candidateIndex: { type: "integer", minimum: 0, maximum: 11 },
+    confidence: { type: "number", minimum: 0, maximum: 1 }, reason: { type: "string", enum: ["apply_link", "employer_redirect"] } },
+};
+
 export function parseDestinationResolverOutput(raw: string): AgentParseResult<DestinationResolverOutput> {
   try {
     const value: unknown = JSON.parse(raw);
