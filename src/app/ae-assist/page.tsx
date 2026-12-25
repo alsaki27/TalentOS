@@ -8,6 +8,9 @@ import styles from "./page.module.css";
 import type { QuestionDecision } from "@/server/services/aiApplyQuestionGroups";
 import { AiApplyTicketAnswer, visibleDecisionTickets } from "@/components/candidates/AiApplyTicketAnswer";
 import { PreviousPortalQuestions } from "@/components/candidates/PreviousPortalQuestions";
+import { VoluntaryAnswersNeeded } from "@/components/candidates/VoluntaryAnswersNeeded";
+import { SuggestionDetails } from "@/components/candidates/SuggestionDetails";
+import { withoutRepeatedQuestions } from "@/lib/repeatedQuestions";
 import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
 import type { AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
 import type { ReusableTicketAnswer } from "@/lib/globalApplicationAnswers";
@@ -275,7 +278,9 @@ export default function AeAssistPage() {
     } finally { busy.current = false; setPending(null); }
   }
 
-  const answerTickets=visibleDecisionTickets(desk?.answerTickets??[]);
+  const answerTickets=withoutRepeatedQuestions(visibleDecisionTickets(desk?.answerTickets??[]),
+    // An opened draft belongs to its own ticket, so keep that form on screen.
+    ticket => ticket.application_id in draftPrefills);
   return <main className={styles.page}>
     <header className={styles.header}>
       <div><p className={styles.eyebrow}>AI Apply Queue</p><h1>AE assist desk</h1>
@@ -297,7 +302,7 @@ export default function AeAssistPage() {
         <p className={styles.help}>{suggestion.agent_label} · {readable(suggestion.kind)} · {time(suggestion.created_at)}</p>
         {editingSuggestion === suggestion.id
           ? <textarea aria-label="Edit suggestion JSON" value={suggestionDraft} onChange={event => setSuggestionDraft(event.target.value)} rows={8} style={{ width: "100%", fontFamily: "monospace" }} />
-          : <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 240, overflow: "auto" }}>{JSON.stringify(suggestion.payload, null, 2)}</pre>}
+          : <SuggestionDetails suggestion={suggestion} matches={desk?.answerTickets.find(item => item.application_id === suggestion.application_id)?.answerMatches} />}
         <div className={styles.actions}>
           {editingSuggestion === suggestion.id
             ? <><button disabled={pending === suggestion.id} onClick={() => void decideSuggestion(suggestion, "edited")}>Save edited review</button>
@@ -340,15 +345,18 @@ export default function AeAssistPage() {
         </article>;
       })}
     </section>
+    <VoluntaryAnswersNeeded styles={styles} />
     <section className={styles.section} aria-label="Answer-needed tickets" id="answer-tickets">
       <div className={styles.heading}><h2>Answer needed</h2><span>{answerTickets.length} open</span></div>
-      <p className={styles.help}>The worker paused for a verified answer. Check the candidate’s information before approving. Claim any unassigned ticket first. Grouped questions apply to one candidate. Different choices need separate decisions. Only managers and admins can share answers across candidates.</p>
+      <p className={styles.help}>The worker paused for a verified answer. Check the candidate’s information before approving. Claim any unassigned ticket first. Grouped questions apply to one candidate. A question that several tickets of one candidate share is shown once. Different choices need separate decisions. Only managers and admins can share answers across candidates.</p>
       {desk && !desk.answerTickets.length && <p>No candidate answers are waiting.</p>}
       {answerTickets.map(ticket => <StaffWorkSurface as="article" className={styles.ticket} key={ticket.application_id}
           applicationId={ticket.application_id} runId={ticket.runId}>
         <strong>{ticket.candidate_name}</strong>
         <p>{ticket.app_number ? `A#${ticket.app_number} · ` : ""}{ticket.job_title} · {ticket.company_name}</p>
         <JobPlatformBadge job={ticket} compact />
+        {!!ticket.alsoAnswers?.length && <p className={styles.help}>Answers here also clear the same questions on {ticket.alsoAnswers
+          .map(number => number === null ? "an unnumbered ticket" : `A#${number}`).join(", ")}.</p>}
         {ticket.assigned_to_user_id === null && !desk?.canManageAssignments
           ? <div className={styles.actions}><button disabled={pending === ticket.application_id}
               onClick={() => void claimAnswerTicket(ticket)}>{pending === ticket.application_id ? "Claiming…" : "Claim to answer"}</button></div>
