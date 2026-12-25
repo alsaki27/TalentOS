@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { degreeSupportsOption } from "@/lib/ai/ai-apply-agents/degreeEvidence";
+import { degreeLevel, degreeSupportsOption, splitDegree } from "@/lib/ai/ai-apply-agents/degreeEvidence";
 import { applicationQuestionKey, normalizeApplicationQuestion, type ApprovedApplicationAnswers } from "@/lib/candidateApplicationFacts";
 import { isPresentEndDate, savedCurrentFlag } from "@/lib/falood/currentEmployment";
 
@@ -99,7 +99,31 @@ function uniqueList(items: string[]): string {
   return [...unique.values()].join(", ");
 }
 
+// An imported résumé can keep "&amp;" from the page it was read from.
+function educationText(raw: unknown) {
+  return text(typeof raw === "string" ? raw.replace(/&amp;/gi, "&").replace(/&(?:#0?39|apos);/gi, "'") : raw);
+}
+
+// "Electrical Engineering" agrees with "Electrical & Computer Engineering".
+// "Computer Engineering" does not agree with "Computer Science".
+function sameField(a: string, b: string) {
+  const words = (value: string) => new Set(normalizeApplicationQuestion(value).match(/[\p{L}\p{N}]+/gu)?.filter(word => word !== "and"));
+  const [short, long] = [words(a), words(b)].sort((x, y) => x.size - y.size);
+  return short.size >= 2 && [...short].every(word => long.has(word));
+}
+
+// A form has room for one school. Use the résumé's single highest degree, and
+// only when every entry is recognized and one entry stands alone at the top.
+function mainEducation(entries: Record<string, unknown>[]) {
+  if (entries.length < 2) return entries[0];
+  const levels = entries.map(entry => degreeLevel(educationText(entry.degree) ?? ""));
+  if (levels.some(level => level === undefined)) return;
+  const top = Math.max(...levels as number[]);
+  return levels.filter(level => level === top).length === 1 ? entries[levels.indexOf(top)] : undefined;
+}
+
 function consistent(label: string, saved: string, value: string) {
+  if (label === "Discipline" && sameField(saved, value)) return true;
   if (label !== "Degree") return normalizeApplicationQuestion(saved) === normalizeApplicationQuestion(value);
   return degreeSupportsOption(saved, value) || degreeSupportsOption(value, saved);
 }
@@ -122,6 +146,17 @@ function selectedDocument(raw: unknown): Record<string, unknown> {
       ({ ...entry, school: entry.institution, graduationDate: entry.graduationYear })),
     certifications: [],
   };
+}
+
+// Résumés often show the member address without its scheme.
+function withScheme(link: unknown) {
+  return typeof link === "string" && /^(?:www\.)?linkedin\.com\//i.test(link) ? "https://" + link : link;
+}
+
+// A prompt for the candidate's own LinkedIn link, not any mention of LinkedIn.
+function linkedInLabel(label: string) {
+  return /^(?:.*\byour )?(?:(?:link|url) to (?:your )?)?linked[ _-]?in(?: profile)?(?: url| link)?$/.test(
+    normalizeApplicationQuestion(label).replace(/\s*(?:\((?:optional|if (?:available|applicable))\)|[?*:.])+\s*$/u, ""));
 }
 
 // Validate the entire literal profile URL. Never follow it or copy a project link.
@@ -305,7 +340,28 @@ export function withPreparationEvidence(
   }
   for (const item of approved.blocked) reserve(item.question);
 
-  let remaining = 500 - Object.keys(answers).length - approved.blocked.length;
+  const profile = record(source.profile);
+  const resume = selectedDocument(source.resume);
+  const header = record(resume.header);
+  // The selected résumé is what the employer receives, so its LinkedIn link
+  // wins over an older saved copy or the overview. A refusal to share a link
+  // or an answer staff gave for this exact posting still decides.
+  const linkedIn = purpose === "preparation" && source.resumeLinkedInCandidate === identity.candidateId
+    ? publicLink("linkedin", withScheme(header.linkedin)) : undefined;
+  const useResumeLinkedIn = !!linkedIn &&
+    !approved.blocked.some(item => item.reason === "declined" && linkedInLabel(item.question)) &&
+    !Object.keys(answers).some(label => linkedInLabel(label) && evidence[label]?.sameJob);
+  let blocked = approved.blocked;
+  if (useResumeLinkedIn) {
+    for (const label of Object.keys(answers).filter(linkedInLabel)) {
+      delete answers[label];
+      delete evidence[label];
+    }
+    blocked = blocked.filter(item => !linkedInLabel(item.question));
+    reserved.delete("LinkedIn URL");
+  }
+
+  let remaining = 500 - Object.keys(answers).length - blocked.length;
   function add(label: string, value: string | undefined, sourceRef: string) {
     if (remaining <= 0 || !value || value.length > 1500 || reserved.has(label)) return;
     answers[label] = value;
@@ -324,36 +380,25 @@ export function withPreparationEvidence(
     }
   }
 
-  const profile = record(source.profile);
-  const resume = selectedDocument(source.resume);
-  const header = record(resume.header);
   for (const [field, label] of Object.entries({ linkedin: "LinkedIn URL", github: "GitHub URL", portfolio: "Portfolio URL" })) {
     if (profile[field + "_url"] === header[field]) {
       add(label, publicLink(field, header[field]), "document:tailored.header." + field + "+profile:overview." + field + "_url");
     }
   }
-  // Only a missing overview link may fall back. Treat even unrecognized
-  // LinkedIn question variants as reserved instead of bypassing a decision.
-  if (purpose === "preparation" && source.resumeLinkedInCandidate === identity.candidateId &&
-    (profile.linkedin_url === null || (typeof profile.linkedin_url === "string" && !profile.linkedin_url.trim())) &&
-    ![...Object.keys(approved.answers), ...approved.blocked.map(item => item.question)]
-      .some(label => /linked[\s_-]*in/.test(normalizeApplicationQuestion(label)))) {
-    add("LinkedIn URL", publicLink("linkedin", header.linkedin), "document:tailored.header.linkedin");
-  }
+  if (useResumeLinkedIn && !answers["LinkedIn URL"]) add("LinkedIn URL", linkedIn, "document:tailored.header.linkedin");
   const local = residence(profile, resume, reserved);
   if (local) {
     add("Location", local.location, local.ref);
     if (local.region) add("State/Province", local.state, local.ref + ".region");
     if (local.country) add("Country", local.country, local.ref + ".country");
   }
-  const schools = list(resume.education);
-  if (schools.length === 1) {
-    const entry = record(schools[0]);
+  const entry = mainEducation(list(resume.education).map(record));
+  if (entry) {
     const subjects = [entry.field, entry.fieldOfStudy, entry.major, entry.discipline];
-    const disciplines = new Set(names(subjects));
+    const disciplines = new Set(names(subjects.map(educationText)));
     const graduation = period(entry.graduationDate);
     const education = {
-      School: text(entry.school), Degree: text(entry.degree),
+      School: educationText(entry.school), Degree: educationText(entry.degree),
       "Graduation date": text(entry.graduationDate), "Graduation year": graduation?.year, GPA: text(entry.gpa),
     };
     // A separately approved major can coexist with a résumé that has no
@@ -362,13 +407,15 @@ export function withPreparationEvidence(
     const major = reserved.get("Discipline");
     if (subjects.every(value => value == null || (typeof value === "string" && !value.trim())) &&
         major?.length === 1 && text(major[0]) && reserved.has("School") && reserved.has("Degree")) {
-      const qualified = /^(Bachelor of Science) in (.+)$/i.exec(education.Degree ?? "");
-      if (!qualified || consistent("Discipline", major[0]!, qualified[2])) {
-        const allowed = qualified && graduation?.month ? ["Graduation year", "Graduation date"] : ["Graduation year"];
-        group({ ...education, Degree: qualified?.[1] ?? education.Degree }, allowed);
+      const { degree, subject } = splitDegree(education.Degree ?? "");
+      if (!subject || consistent("Discipline", major[0]!, subject)) {
+        const allowed = subject && graduation?.month ? ["Graduation year", "Graduation date"] : ["Graduation year"];
+        group({ ...education, Degree: degree || undefined }, allowed);
       }
     } else {
-      group({ ...education, Discipline: disciplines.size === 1 ? [...disciplines][0] : undefined });
+      // Many résumés name the major only inside the degree.
+      group({ ...education, Discipline: disciplines.size === 1 ? [...disciplines][0] :
+        disciplines.size ? undefined : splitDegree(education.Degree ?? "").subject });
     }
   }
   const roles = list(resume.experience).map(record);
@@ -403,7 +450,7 @@ export function withPreparationEvidence(
     work_mode_preference: "Work mode preference",
   })) add(label, text(profile[field]), "profile:overview." + field);
   add("Target industries", uniqueList(names(list(profile.target_industries))), "profile:overview.target_industries");
-  const snapshot: PreparationSnapshot = { answers, evidence, blocked: approved.blocked };
+  const snapshot: PreparationSnapshot = { answers, evidence, blocked };
   if (purpose === "draft" && !approved.blocked.some(item => /\b(?:skills?|technologies|experience|employer|job title)\b/i.test(item.question))) {
     const lines = workExcerpts(resume, [...profileSkills, ...resumeSkills]);
     if (lines.length) snapshot.workExcerpts = { candidateId: identity.candidateId, lines };

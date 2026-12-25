@@ -1535,6 +1535,7 @@ export async function getBoundPreparationAnswers(
   requestId: string, applicationId: string, candidateId: string, jobId: string,
   status: "leased" | "needs_human" | "prepared",
   resumeLinkedInCandidate?: string | null,
+  selfIdentification = false,
 ) {
   const latest = `q.id = (SELECT latest.id FROM browser_worker_queue_jobs latest
           WHERE latest.application_id = q.application_id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)`;
@@ -1547,7 +1548,7 @@ export async function getBoundPreparationAnswers(
        AND q.result->>'reason' IN ('missing_required_answers','missing_verified_contact')
        AND ${latest}`;
   const [source, approved] = await Promise.all([
-    queryOne<PreparationEvidence>(
+    queryOne<PreparationEvidence & { selfIdentification?: unknown }>(
       `SELECT q.resume_version_id AS "resumeVersionId", q.content_sha256 AS "pdfHash",
         ${sameJobRevisionsSql} AS "sameJobRevisions",
         jsonb_build_object(
@@ -1557,7 +1558,9 @@ export async function getBoundPreparationAnswers(
           'target_roles', to_jsonb(c)->'target_roles', 'target_industries', to_jsonb(c)->'target_industries',
           'preferred_locations', to_jsonb(c)->'preferred_locations', 'location_preference', to_jsonb(c)->'location_preference',
           'work_mode_preference', to_jsonb(c)->'work_mode_preference', 'verified_skills', to_jsonb(c)->'verified_skills'
-        ) AS profile, to_jsonb(v)->'content' AS resume
+        ) AS profile, to_jsonb(v)->'content' AS resume${status === "leased" && selfIdentification ? `,
+        jsonb_build_object('gender', to_jsonb(c)->'eeo_gender', 'race', to_jsonb(c)->'eeo_race',
+          'veteran', to_jsonb(c)->'eeo_veteran', 'disability', to_jsonb(c)->'eeo_disability') AS "selfIdentification"` : ""}
        FROM browser_worker_queue_jobs q ${BOUND_JOINS}
        WHERE q.id=$1::uuid AND q.application_id=$2::uuid AND q.candidate_id=$3::uuid AND q.job_id=$4::uuid
          AND q.queue_lane='ai_apply' AND q.browser_policy->>'kind'='ats_preparation'
@@ -1575,12 +1578,30 @@ export async function getBoundPreparationAnswers(
   // or carry over to a later answer check or prepared review.
   const scope = status === "leased" && resumeLinkedInCandidate === candidateId && UUID.test(candidateId)
     ? candidateId : undefined;
-  return withPreparationEvidence(approved, { ...source, resumeLinkedInCandidate: scope }, { applicationId, candidateId, jobId },
+  const { selfIdentification: saved, ...document } = source;
+  const packet = withPreparationEvidence(approved, { ...document, resumeLinkedInCandidate: scope }, { applicationId, candidateId, jobId },
     status === "needs_human" ? "draft" : "preparation");
+  return status === "leased" && selfIdentification
+    ? { ...packet, selfIdentification: savedSelfIdentification(saved) } : packet;
 }
 
-export function getPreparationAnswers(job: JobClaim, resumeLinkedInCandidate?: string | null) {
-  return getBoundPreparationAnswers(job.id, job.application_id, job.candidate_id, job.job_id, "leased", resumeLinkedInCandidate);
+// The candidate's own voluntary answers from their profile, for the leased form
+// only. An empty object tells the worker that nothing is saved. Answer agents
+// and saved reviews never receive them.
+export function savedSelfIdentification(raw: unknown): Record<string, string> {
+  const row = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+  const saved = Object.fromEntries(["gender", "race", "veteran", "disability"].flatMap(field => {
+    const value = row[field];
+    return typeof value === "string" && value.trim() && value.length <= 160 ? [[field, value.trim()]] : [];
+  }));
+  // The federal race choices also say whether someone is Hispanic or Latino.
+  if (/\(not hispanic or latino\)$/i.test(saved.race ?? "")) saved.hispanicLatino = "No";
+  else if (/^hispanic or latino$/i.test(saved.race ?? "")) saved.hispanicLatino = "Yes";
+  return saved;
+}
+
+export function getPreparationAnswers(job: JobClaim, resumeLinkedInCandidate?: string | null, selfIdentification = false) {
+  return getBoundPreparationAnswers(job.id, job.application_id, job.candidate_id, job.job_id, "leased", resumeLinkedInCandidate, selfIdentification);
 }
 
 export function getBrowserQueueFacts(request: Request, value: unknown) {
@@ -1597,7 +1618,8 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
     }
     if (browser && "kind" in browser && browser.kind === "ats_preparation" && browser.portal !== "linkedin") {
       const answers = await getPreparationAnswers(job, request.method === "GET"
-        ? request.headers.get("X-TalentOS-Resume-LinkedIn-Candidate") : null);
+        ? request.headers.get("X-TalentOS-Resume-LinkedIn-Candidate") : null,
+        request.method === "GET" && request.headers.get("X-TalentOS-Self-Identification") === "v1");
       // Older workers ignore unknown response keys. The field is present only when it is true.
       const employerTermsAuthorized = await isEmployerTermsAuthorizedForTicket({ candidateId: job.candidate_id, jobUrl: job.job_url,
         policyOrigin: browser.origin, policyPortal: browser.portal, routeDestinationUrl: job.application_route_destination_url });
