@@ -248,6 +248,10 @@ export async function runAnswerMatcher(input: AnswerMatcherInput, context: CallC
     input: bounded,
     candidateId: context.candidateId,
     system: ANSWER_MATCHER_SYSTEM,
+    versions: { "answer-matcher-v5": ANSWER_MATCHER_SYSTEM_V5 },
+    // Confidence and wording of the reason may differ between two same answers.
+    decisionKey: (output) => output.matches.filter(match => match.sameMeaning)
+      .map(match => `${match.question}|${match.factId ?? ""}|${match.globalAnswerId ?? ""}`).sort(),
     buildUserText: buildAnswerMatcherUserText,
     responseSchema: answerMatcherResponseSchema,
     parse: parseAnswerMatcherOutput,

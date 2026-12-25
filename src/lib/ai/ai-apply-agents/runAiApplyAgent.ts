@@ -14,6 +14,7 @@ import {
   recordAiApplyAgentSuggestion,
   type AiApplyAgentOutcome,
 } from "@/server/services/aiApplyAgents/aiApplySuggestions";
+import { getPromptChoice } from "@/server/services/aiApplyAgents/promptVersioning";
 
 export type AgentParseResult<O> = O | { error: string };
 export type AgentGuardResult<O> = O | { reject: string };
@@ -21,6 +22,8 @@ export type AgentGuardResult<O> = O | { reject: string };
 export interface RunAiApplyAgentOptions<I, O> {
   automationId: AiApplyAgentId;
   promptVersion: string;
+  /** Other prompts by version, for agents whose live version can be changed in settings. */
+  versions?: Record<string, string>;
   input: I;
   candidateId?: string | null;
   system: string;
@@ -29,6 +32,8 @@ export interface RunAiApplyAgentOptions<I, O> {
   parse(raw: string): AgentParseResult<O>;
   guard(output: O, input: I): AgentGuardResult<O>;
   summarize(output: O): Record<string, unknown>;
+  /** What two runs must share to count as the same answer. Defaults to the suggestion payload. */
+  decisionKey?(output: O): unknown;
   confidence?(output: O): number | null;
   suggestionKind?: string;
   suggestionPayload?(output: O): Record<string, unknown>;
@@ -62,8 +67,61 @@ export interface RunAiApplyAgentResult<O> {
   verification?: VerificationRecord;
 }
 
+/** One run in this many is also sent to the challenger prompt. */
+const CHALLENGER_SHARE = 0.25;
+
 /** Shared, fail-closed runner for all AI Apply agents. Shadow mode never writes a suggestion or invokes applyAuto. */
 export async function runAiApplyAgent<I, O>(
+  options: RunAiApplyAgentOptions<I, O>,
+): Promise<RunAiApplyAgentResult<O>> {
+  if (!options.versions || options.context?.benchmarkMode) return runLive(options);
+  const choice = await getPromptChoice(options.automationId);
+  const prompts: Record<string, string> = { ...options.versions, [options.promptVersion]: options.system };
+  const version = choice?.live && prompts[choice.live] ? choice.live : options.promptVersion;
+  const chosen = { ...options, promptVersion: version, system: prompts[version] };
+  const result = await runLive(chosen);
+  const challenger = choice?.challenger;
+  // Freefall answers inside a worker's lease, and so do other actsInLease agents.
+  if (challenger && challenger !== version && prompts[challenger] && !options.actsInLease &&
+      options.automationId !== "ai_apply_freefall" && result.runId && result.mode !== "off" &&
+      result.outcome !== "route_error" && Math.random() < CHALLENGER_SHARE) {
+    await runChallenger({ ...options, promptVersion: challenger, system: prompts[challenger] }, result).catch(() => {});
+  }
+  return result;
+}
+
+/** Records what the challenger would have said, and uses it for nothing else. */
+async function runChallenger<I, O>(options: RunAiApplyAgentOptions<I, O>, live: RunAiApplyAgentResult<O>): Promise<void> {
+  const startedAt = Date.now();
+  const response = await callWithUsageTracking(
+    options.automationId,
+    { ...options.context, promptVersion: options.promptVersion, maxProviderAttempts: 1 },
+    async (provider) => {
+      const completion = await provider.send({
+        system: options.system,
+        messages: [{ role: "user", content: [{ type: "text", text: options.buildUserText(options.input) }] }],
+        tools: [], temperature: 0, maxTokens: options.maxTokens, timeoutMs: Math.min(options.timeoutMs, 15_000),
+        signal: options.context?.signal, responseSchema: options.responseSchema, responseMimeType: "application/json",
+      });
+      assertNotTruncated(completion, options.automationId);
+      return textOf(completion.content);
+    },
+  );
+  const parsed = options.parse(response.result);
+  const guarded = isParseError(parsed) ? null : options.guard(parsed, options.input);
+  const output = guarded !== null && !isGuardRejection(guarded) ? guarded : null;
+  const decision = (value: O) => JSON.stringify(options.decisionKey?.(value) ?? options.suggestionPayload?.(value) ?? options.summarize(value));
+  await recordAiApplyAgentRun({
+    automationId: options.automationId, applicationId: options.context?.applicationId ?? null,
+    candidateId: options.candidateId ?? null, mode: "shadow", promptVersion: options.promptVersion,
+    outcome: output ? "ok" : guarded === null ? "parse_error" : "guard_rejected",
+    summary: { challengerOf: live.runId, same: output !== null && live.output !== null && decision(output) === decision(live.output) },
+    provider: response.providerName, model: response.model,
+    inputTokens: response.inputTokens, outputTokens: response.outputTokens, latencyMs: Date.now() - startedAt,
+  });
+}
+
+async function runLive<I, O>(
   options: RunAiApplyAgentOptions<I, O>,
 ): Promise<RunAiApplyAgentResult<O>> {
   const setting = await getAiApplyAgentSetting(options.automationId);

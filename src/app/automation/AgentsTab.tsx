@@ -3,6 +3,7 @@ import { browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
 import styles from "./page.module.css";
 import { GapBriefsPanel } from "./GapBriefsPanel";
 import { ScorecardPanel } from "./ScorecardPanel";
+import { PromptVersionsPanel } from "./PromptVersionsPanel";
 import { useState } from "react";
 import type { AutomationAgentState, AutomationOverview } from "@/lib/automationTypes";
 
@@ -107,5 +108,6 @@ export function AgentsTab({ agents, preparation, canEdit, edits, savingId, onEdi
     </table></div>
     {canEdit && <GapBriefsPanel />}
     {canEdit && <ScorecardPanel />}
+    {canEdit && <PromptVersionsPanel />}
   </section>;
 }
