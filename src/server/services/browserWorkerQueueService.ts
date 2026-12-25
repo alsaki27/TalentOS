@@ -36,6 +36,7 @@ import { getApprovedApplicationAnswers } from "./candidateApplicationFactsServic
 import { withPreparationEvidence, type PreparationEvidence } from "./preparationEvidence";
 import { isEmployerTermsAuthorizedForTicket } from "./employerTermsAuthorization";
 import { isWorkdayAccountAutomationAllowed } from "./workdayAccounts";
+import { employerAccountSiteAllowed } from "./employerAccountSites";
 import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
@@ -1653,11 +1654,14 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
       // Older workers ignore unknown response keys. The field is present only when it is true.
       const employerTermsAuthorized = await isEmployerTermsAuthorizedForTicket({ candidateId: job.candidate_id, jobUrl: job.job_url,
         policyOrigin: browser.origin, policyPortal: browser.portal, routeDestinationUrl: job.application_route_destination_url });
-      const workdayAccountAutomation = await isWorkdayAccountAutomationAllowed({ queueLane: job.queue_lane,
+      const accountTicket = { queueLane: job.queue_lane,
         portalAccessId: job.portal_access_id, playbookRequired: job.portal_playbook_required, jobUrl: job.job_url,
-        policyOrigin: browser.origin, policyPortal: browser.portal, accountEmail });
+        policyOrigin: browser.origin, policyPortal: browser.portal, accountEmail };
+      const workdayAccountAutomation = await isWorkdayAccountAutomationAllowed(accountTicket);
+      const employerAccountAutomation = await employerAccountSiteAllowed(accountTicket);
       return withAccountEmail({ ...answers, ...(employerTermsAuthorized && { employerTermsAuthorized: true as const }),
-        ...(workdayAccountAutomation && { workdayAccountAutomation: true as const }) });
+        ...(workdayAccountAutomation && { workdayAccountAutomation: true as const }),
+        ...(employerAccountAutomation && { employerAccountAutomation }) });
     }
     if (!config || job.browser_policy) return withAccountEmail(await getApprovedApplicationAnswers(job.candidate_id, job.job_id));
     const readDigest = () => queryOne<{ digest: string }>(
