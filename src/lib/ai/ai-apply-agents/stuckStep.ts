@@ -41,11 +41,40 @@ function parseStop(value: unknown): StuckStop | null {
   return value as unknown as StuckStop;
 }
 
-export type StuckRequest = { step: "advise"; stop: StuckStop; choices: StuckRemedy[] } | ({ step: "report" } & StuckReport);
+/** Where a claim finally stopped, for any reason and whether or not Freefall ran. Codes and numbers only. */
+export interface StopSite {
+  reason: string;
+  phase: (typeof PHASES)[number];
+  control: string;
+  position: number;
+  count: number;
+  line: number;
+  worker: string;
+  asked: string[];
+}
+
+function parseStopSite(value: unknown): StopSite | null {
+  if (!isRecord(value) || !exact(value, ["reason", "phase", "control", "position", "count", "line", "worker", "asked"]) ||
+      typeof value.reason !== "string" || !/^[a-z][a-z_]{0,63}$/.test(value.reason) || !oneOf(PHASES, value.phase) ||
+      typeof value.control !== "string" || !/^[a-z][a-z_-]{0,31}$/.test(value.control) ||
+      !place(value.position) || !place(value.count) ||
+      !Number.isSafeInteger(value.line) || (value.line as number) < 0 || (value.line as number) > 100000 ||
+      typeof value.worker !== "string" || !/^[0-9][0-9A-Za-z.+-]{0,39}$/.test(value.worker) ||
+      !Array.isArray(value.asked) || value.asked.length > 50 ||
+      !value.asked.every(item => typeof item === "string" && /^[a-z][a-z_-]{0,31}:[0-9]{1,3}$/.test(item))) return null;
+  return value as unknown as StopSite;
+}
+
+export type StuckRequest = { step: "advise"; stop: StuckStop; choices: StuckRemedy[] } | ({ step: "report" } & StuckReport) |
+  { step: "observe"; stop: StopSite };
 
 /** Null for anything outside the exact worker contract. */
 export function parseStuckRequest(raw: unknown): StuckRequest | null {
   if (!isRecord(raw)) return null;
+  if (raw.step === "observe") {
+    const site = exact(raw, ["step", "stop"]) ? parseStopSite(raw.stop) : null;
+    return site && { step: "observe", stop: site };
+  }
   const stop = parseStop(raw.stop);
   if (!stop) return null;
   if (raw.step === "advise") {

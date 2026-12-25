@@ -11,6 +11,8 @@ import { recordAiApplyAgentRun } from "./aiApplySuggestions";
 
 const automationId = "ai_apply_freefall";
 const promptVersion = "freefall-stuck-step-v1";
+// Stop records share the agent's run table. They are not reports and do not count against its limits.
+const observeVersion = "freefall-observe-v1";
 const MAX_ADVICE = 2, MAX_REPORTS = 6;
 
 // Recoveries the worker carried out, not the model's guesses about them.
@@ -34,6 +36,19 @@ export async function handleStuckStep(request: Request, requestId: unknown, raw:
     const portal = job.browser_policy && "portal" in job.browser_policy ? job.browser_policy.portal : undefined;
     const eligible = job.queue_lane === "ai_apply" && !!job.browser_policy && "kind" in job.browser_policy &&
       job.browser_policy.kind === "ats_preparation";
+    if (body.step === "observe") {
+      if (!portal || !eligible) return { recorded: false };
+      // One record per claim, at the final stop. A second one is ignored.
+      const seen = await queryOne<{ seen: boolean }>(
+        `SELECT EXISTS(SELECT 1 FROM ai_apply_agent_runs r JOIN browser_worker_queue_jobs q ON q.id=$2::uuid
+          WHERE r.automation_id=$1 AND r.prompt_version=$3 AND r.application_id=q.application_id
+            AND r.created_at >= q.started_at) AS seen`, [automationId, job.id, observeVersion]);
+      if (seen?.seen) return { recorded: false };
+      await recordAiApplyAgentRun({ automationId, candidateId: job.candidate_id, applicationId: job.application_id,
+        mode: "shadow", promptVersion: observeVersion, outcome: "ok", provider: "deterministic", model: observeVersion,
+        latencyMs: 0, summary: { portal, ...body.stop } });
+      return { recorded: true };
+    }
     await refreshAutomationSnapshot(true);
     const contract = await getAiApplyStuckStepContract({ portal, eligible, paused: await isAiApplyPaused() });
     if (!portal || !contract) return body.step === "advise" ? { remedy: "stop" as const } : { recorded: false };
@@ -44,8 +59,8 @@ export async function handleStuckStep(request: Request, requestId: unknown, raw:
          FROM (SELECT r.created_at, r.provider IS NOT DISTINCT FROM 'deterministic' AS rule,
                       r.application_id=q.application_id AND r.created_at >= q.started_at AS mine
                  FROM ai_apply_agent_runs r CROSS JOIN browser_worker_queue_jobs q
-                WHERE q.id=$2::uuid AND r.automation_id=$1
-                  AND r.created_at >= LEAST(q.started_at, now()-interval '1 hour')) runs`, [automationId, job.id]);
+                WHERE q.id=$2::uuid AND r.automation_id=$1 AND r.prompt_version<>$3
+                  AND r.created_at >= LEAST(q.started_at, now()-interval '1 hour')) runs`, [automationId, job.id, observeVersion]);
     const context = { candidateId: job.candidate_id, applicationId: job.application_id };
 
     if (body.step === "report") {
