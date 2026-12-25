@@ -233,7 +233,7 @@ async function loadJob(jobId: string | null): Promise<NonNullable<TicketContext[
   return { title: cleanText(row.title, 240), company: row.company ? cleanText(row.company, 240) : null,
     location: row.location ? cleanText(row.location, 240) : null,
     applyUrl: safeHttpsUrl(row.applyUrl), companyWebsite: safeHttpsUrl(row.companyWebsite),
-    postingExcerpt: cleanText(row.postingExcerpt ?? "", 4000), postingHtml: typeof row.postingHtml === "string" ? row.postingHtml : "" };
+    postingExcerpt: cleanText(row.postingExcerpt ?? "", 16000), postingHtml: typeof row.postingHtml === "string" ? row.postingHtml : "" };
 }
 
 async function loadPortalKnowledge(applyUrl: string | null): Promise<TicketContext["portalKnowledge"]> {

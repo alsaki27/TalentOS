@@ -198,6 +198,26 @@ describe("pre-Apply review checker", () => {
     expect(result.checks.find((check) => check.itemKey === "company")?.status).toBe("ok");
   });
 
+  it("does not call a job title, company or PDF missing when the worker bound them and the form has no such field", () => {
+    const form = { ...input, reviewPage: { fields: [input.reviewPage.fields[3]] } };
+    const seen = { ...output(), checks: output().checks.map(check => check.itemKey.startsWith("fact:") ? check : { ...check, displayedLabel: null }) };
+    expect(guardReviewChecker(seen, form)).toMatchObject({ overall: "check_first" });
+    expect(guardReviewChecker(seen, { ...form, approvedPacket: { ...form.approvedPacket, boundByWorker: true } })).toMatchObject({ overall: "ready" });
+    expect(guardReviewChecker(seen, { ...form, approvedPacket: { ...form.approvedPacket, boundByWorker: true, pinnedPdfHashVerified: false } }))
+      .toMatchObject({ overall: "check_first" });
+  });
+
+  it("flags a filled field that came from no approved answer", () => {
+    const check = (label: string, displayedValue: string) => (guardReviewChecker(output(), { ...input,
+      reviewPage: { fields: [...input.reviewPage.fields, { label, displayedValue }] },
+      approvedPacket: { ...input.approvedPacket, approvedValues: ["Authorized to work", "Yes", "Austin", "Bachelor"] } }) as ReviewCheckerOutput)
+      .checks.filter(item => item.itemKey.startsWith("unsourced:"));
+    expect(check("Why this team?", "Five years of nursing")).toEqual([
+      { itemKey: expect.stringMatching(/^unsourced:\d+$/), displayedLabel: "Why this team?", status: "unusual", note: expect.not.stringContaining("nursing") }]);
+    for (const [label, value] of [["Can you relocate?", "Yes, I can relocate"], ["Education level", "Bachelor's Degree"], ["Gender", "Decline to self-identify"],
+      ["Phone", "555 0100"], ["Notes", ""]]) expect(check(label, value)).toEqual([]);
+  });
+
   it("marks a missing displayed field missing even if the model says ok", () => {
     const missing = { ...input, reviewPage: { fields: input.reviewPage.fields.filter((field) => field.label !== "Resume") } };
     const proposal = output();

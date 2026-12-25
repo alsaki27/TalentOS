@@ -18,7 +18,7 @@ export function runAiApplyPostingScreener(
 ) {
   return runAiApplyAgent<PostingScreenerInput, PostingScreenerOutput>({
     automationId: "ai_apply_posting_screener",
-    promptVersion: "screener-v1",
+    promptVersion: "screener-v2",
     input,
     candidateId,
     system: buildPostingScreenerSystemPrompt(),
@@ -29,7 +29,8 @@ export function runAiApplyPostingScreener(
     summarize: (result) => ({ verdict: result.verdict, reasonCodes: result.reasons.map((reason) => reason.code), unverifiedHold: result.unverifiedHold ?? false }),
     confidence: (result) => result.confidence,
     suggestionKind: "posting_screen_hold",
-    suggestionPayload: (result) => ({ verdict: result.verdict, reasons: result.reasons }),
+    // Suggestions keep flat lists only, so each reason and its quote share a position.
+    suggestionPayload: (result) => ({ reasonCodes: result.reasons.map(reason => reason.code), quotes: result.reasons.map(reason => reason.quote) }),
     evidence: (result) => ({ reasonCodes: result.reasons.map((reason) => reason.code) }),
     maxTokens: 1200,
     timeoutMs: 30000,

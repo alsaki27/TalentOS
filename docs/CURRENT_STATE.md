@@ -73,7 +73,7 @@ The last written record of the database switches is [14 December](../talentos-do
 | Portal playbooks | `AI_APPLY_PORTAL_PLAYBOOKS_ENABLED` = true | Approved playbook and capture per route; the PC opts in too |
 | Reviewed generic forms | `AI_APPLY_GENERIC_FORMS_V1`, `AI_APPLY_REVIEWED_GENERIC_FORMS_V1` = true | Inert as configured: no `generic` origin is listed. Also needs an exact grant and migrations 203, 204 and 207 |
 | LinkedIn employer link | `AI_APPLY_LINKEDIN_EMPLOYER_HANDOFF` = `lab1-reviewed-v1` | A fixed set of reviewed tickets on one lab PC |
-| Field matching | build values `TALENTOS_MATCHING_POLICY` = `suggest-3x5`, `TALENTOS_OUTBOX_POLICY` = `answers` | At most 3 rounds in 5 minutes. Queued work goes only to the four answer and review agents |
+| Field matching | build values `TALENTOS_MATCHING_POLICY` = `suggest-3x5`, `TALENTOS_OUTBOX_POLICY` = `answers` | At most 3 rounds in 5 minutes. Queued work goes only to the four answer and review agents and the Posting Screener |
 | Pilot list | `AI_APPLY_PILOT_SOURCE` = `database` | Needs `AI_APPLY_ROLLOUT=pilot` |
 | Alert backup owner | `AI_APPLY_FALLBACK_MANAGER_ID` | Used when a ticket has no eligible team or owner |
 

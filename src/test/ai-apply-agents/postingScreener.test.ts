@@ -6,6 +6,7 @@ import {
   type PostingScreenerInput,
   type PostingScreenerOutput,
 } from "@/lib/ai/ai-apply-agents/postingScreener";
+import { reconcileOpinions, verificationTrigger } from "@/lib/ai/ai-apply-agents/secondOpinion";
 
 const input: PostingScreenerInput = {
   postingText: "This role is based in Houston. Applicants must be authorized to work in the United States.",
@@ -52,6 +53,36 @@ describe("posting screener guards", () => {
     expect(parsePostingScreen("not json")).toEqual({ error: "invalid_json" });
     expect(parsePostingScreen(JSON.stringify({ ...output(), verdict: "reject" }))).toEqual({ error: "invalid_output" });
     expect(parsePostingScreen(JSON.stringify(output({ reasons: [{ code: "other", quote: "q".repeat(1001) }] })))).toEqual({ error: "invalid_reason" });
+  });
+
+  it("holds only when the quote and an approved answer really conflict", () => {
+    const facts = [["sponsor-yes", "sponsorship", "Yes"], ["sponsor-no", "sponsorship", "No"], ["cleared", "clearance", "Yes"],
+      ["uncleared", "clearance", "None"], ["unlicensed", "license", "No"], ["graduated", "education", "May 2024"]] as const;
+    const verdict = (code: string, quote: string, factId?: string) => (guardPostingScreen(
+      output({ reasons: [{ code: code as any, quote, ...(factId && { factId }) }] }),
+      { ...input, postingText: quote, approvedFacts: facts.map(([id, kind, value]) => ({ id, kind, question: kind, value })) }) as PostingScreenerOutput).verdict;
+    const refuses = "We are unable to sponsor visas for this role.";
+    expect(verdict("sponsorship_conflict", refuses, "sponsor-yes")).toBe("hold");
+    expect(verdict("sponsorship_conflict", refuses, "sponsor-no")).toBe("pass");
+    expect(verdict("sponsorship_conflict", refuses)).toBe("pass");
+    expect(verdict("sponsorship_conflict", refuses, "uncleared")).toBe("pass");
+    expect(verdict("sponsorship_conflict", "We value teamwork.", "sponsor-yes")).toBe("pass");
+    expect(verdict("clearance_required", "An active Secret clearance is required.", "uncleared")).toBe("hold");
+    expect(verdict("clearance_required", "An active Secret clearance is required.", "cleared")).toBe("pass");
+    expect(verdict("clearance_required", "A Secret clearance is a plus.", "uncleared")).toBe("pass");
+    expect(verdict("license_required", "A PE license is required.", "unlicensed")).toBe("hold");
+    expect(verdict("student_only", "Applicants must be currently enrolled in a degree program.", "graduated")).toBe("hold");
+    expect(verdict("posting_closed", "This position has been filled.")).toBe("hold");
+    expect(verdict("other", "This position has been filled.")).toBe("pass");
+  });
+
+  it("keeps a hold only for reasons both models found", () => {
+    const hold = output({ reasons: [{ code: "location_conflict", quote: "a" }, { code: "posting_closed", quote: "b" }] });
+    expect(verificationTrigger("ai_apply_posting_screener", input, hold, hold)).toBe("conflict");
+    expect(verificationTrigger("ai_apply_posting_screener", input, hold, { ...hold, verdict: "pass", reasons: [] })).toBeNull();
+    expect(reconcileOpinions("ai_apply_posting_screener", hold, output({ reasons: [{ code: "posting_closed", quote: "b" }] })).output)
+      .toMatchObject({ reasons: [{ code: "posting_closed" }] });
+    expect(reconcileOpinions("ai_apply_posting_screener", hold, null).output).toBeNull();
   });
 
   it("only sends the stored posting and capped permitted facts to the model", () => {

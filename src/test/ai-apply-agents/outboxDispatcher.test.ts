@@ -34,11 +34,13 @@ describe("AI Apply outbox dispatcher", () => {
       "ai_apply_answer_matcher", "ai_apply_blocker_triage", "ai_apply_review_checker",
     ]);
     expect(subscribedAgents("agent_answer_matched")).toEqual(["ai_apply_answer_drafter"]);
-    for (const topic of ["ticket_routed", "candidate_question_requested", "candidate_reply_ingested", "email_triaged"]) {
+    expect(subscribedAgents("ticket_routed")).toEqual(["ai_apply_posting_screener"]);
+    for (const topic of ["candidate_question_requested", "candidate_reply_ingested", "email_triaged"]) {
       expect(subscribedAgents(topic)).toEqual([]);
     }
     await dispatchAiApplyOutbox();
-    const scope = ["ai_apply_answer_matcher", "ai_apply_answer_drafter", "ai_apply_review_checker", "ai_apply_blocker_triage"];
+    const scope = ["ai_apply_answer_matcher", "ai_apply_answer_drafter", "ai_apply_review_checker", "ai_apply_blocker_triage",
+      "ai_apply_posting_screener"];
     for (const [sql, params] of [...mocks.query.mock.calls, ...mocks.execute.mock.calls]) {
       expect(sql).toMatch(/automation_id\s*=\s*ANY\(\$\d+::text\[\]\)/);
       expect(params.at(-1)).toEqual(scope);

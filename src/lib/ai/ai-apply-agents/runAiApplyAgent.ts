@@ -42,6 +42,8 @@ export interface RunAiApplyAgentOptions<I, O> {
   maxTokens: number;
   timeoutMs: number;
   autoAllowed?: boolean;
+  /** The leased worker uses the output at once, so there is no suggestion for staff to decide. */
+  actsInLease?: boolean;
   verificationLease?: { id: string; rounds: number; minutes: number };
   /** Existing, narrowly-scoped business action. Never point this at a submit path. */
   applyAuto?(output: O, context: { runId: string; confidence: number | null }): Promise<void>;
@@ -166,9 +168,11 @@ export async function runAiApplyAgent<I, O>(
 
   // An abstention belongs in the audit trail. An empty draft cannot be opened
   // or approved and would mask the ordinary unanswered question in the desk.
-  const abstained = options.automationId === "ai_apply_answer_drafter" &&
-    (output as { needsCandidate?: boolean } | null)?.needsCandidate === true;
-  if (outcome !== "ok" || !output || setting.mode === "shadow" || abstained) {
+  // Likewise, a posting that passed the screen leaves staff nothing to decide.
+  const abstained = (options.automationId === "ai_apply_answer_drafter" &&
+    (output as { needsCandidate?: boolean } | null)?.needsCandidate === true) ||
+    (options.automationId === "ai_apply_posting_screener" && (output as { verdict?: string } | null)?.verdict === "pass");
+  if (outcome !== "ok" || !output || setting.mode === "shadow" || abstained || options.actsInLease) {
     return { mode: setting.mode, output, outcome, runId, ...(verification && { verification }), ...(rejection ? { rejected: rejection } : {}) };
   }
 

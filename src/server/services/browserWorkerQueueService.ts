@@ -38,7 +38,7 @@ import { isWorkdayAccountAutomationAllowed } from "./workdayAccounts";
 import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
-import { getAiApplyNavigatorClaimContract } from "./aiApplyAgents/aiApplyAgentSettings";
+import { getAiApplyNavigatorClaimContract, getAiApplyStuckStepContract } from "./aiApplyAgents/aiApplyAgentSettings";
 import { permitsPublicPlaybook, isPinnedPortalPlaybookApproved, permitsPortalPreparation, resolveApprovedPortalProfile } from "./portalProfileResolver";
 import { EMBEDDED_GREENHOUSE_BEHAVIOR, embeddedGreenhousePostingAllowed } from "@/lib/greenhouseEmbeddedPolicy";
 import { recordPortalCaseForQueueJob } from "./portalCoverageCases";
@@ -1018,6 +1018,10 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   });
   const preparationPortal = job.browser_policy && "kind" in job.browser_policy &&
     job.browser_policy.kind === "ats_preparation" ? job.browser_policy.portal : undefined;
+  const stuckSteps = atsOnly && !portalProfile && !permission && !job.resumed_from_park && !job.review_recovery_from ? await getAiApplyStuckStepContract({
+    portal: preparationPortal, paused: aiPaused,
+    eligible: job.queue_lane === "ai_apply" && !!currentBrowserPolicy(job.browser_policy, job.job_url),
+  }) : null;
   const formUrl = atsOnly && preparationPortal && !portalProfile && !job.applicationRoute &&
     job.queue_lane === "ai_apply" && verifiedFormRoute(job.job_url, preparationPortal, atsOrigins);
   const employerHandoff = handoffEnabled && !portalProfile && !formUrl ? reviewedEmployerHandoff(job) : undefined;
@@ -1036,6 +1040,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
     embeddedGreenhousePostingAllowed(job.job_url) && (!portalProfile || portalProfile.behaviors.includes(EMBEDDED_GREENHOUSE_BEHAVIOR));
   return {
     ...navigator,
+    ...(stuckSteps && { stuckSteps }),
     ...(visualRecovery && {visualRecovery}),
     ...(freefallShadowGrant && {freefallShadowGrant}),
     ...(freefallRecoveryGrant && {freefallRecoveryGrant}),

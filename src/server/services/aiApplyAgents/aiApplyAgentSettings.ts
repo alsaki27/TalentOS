@@ -15,6 +15,7 @@ export const AI_APPLY_AGENT_IDS = [
   "ai_apply_lab_digest",
   "account_recovery_link_selector",
   "ai_apply_destination_resolver",
+  "ai_apply_freefall",
 ] as const;
 
 export type AiApplyAgentId = (typeof AI_APPLY_AGENT_IDS)[number];
@@ -103,6 +104,17 @@ export async function setAiApplyAgentSetting(
 export interface AiApplyNavigatorClaimContract {
   navigatorMode: "off" | "shadow" | "suggest";
   navigatorBudget: { maxRounds: number; maxMinutes: number; minConfidence: number | null };
+}
+
+/** Stuck-step recovery on the three native forms. Null leaves ordinary preparation unchanged. */
+export async function getAiApplyStuckStepContract(input: { eligible: boolean; paused: boolean; portal?: string }) {
+  if (!input.eligible || input.paused || !["greenhouse", "lever", "ashby"].includes(input.portal ?? "")) return null;
+  try {
+    const { mode } = await getAiApplyAgentSetting("ai_apply_freefall");
+    return mode === "shadow" || mode === "suggest" ? { mode, maxRestarts: 2 } as const : null;
+  } catch {
+    return null;
+  }
 }
 
 /** No implicit budget. Only explicit, bounded label matching can use suggest mode. */

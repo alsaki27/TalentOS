@@ -13,6 +13,7 @@ vi.mock("@/server/services/automationControls", () => ({
   refreshAutomationSnapshot: vi.fn(), isAiApplyPaused: mocks.paused, isAutomationEffectiveCached: () => true,
 }));
 import { claimBrowserQueueJob } from "@/server/services/browserWorkerQueueService";
+import { getAiApplyStuckStepContract } from "@/server/services/aiApplyAgents/aiApplyAgentSettings";
 
 const candidateId = "10000000-0000-4000-8000-000000000001";
 const jobUrl = "https://jobs.ashbyhq.com/sample/example-role";
@@ -52,6 +53,22 @@ describe("claim-bound navigator contract", () => {
       : { authorized: true, job });
     expect(await claim()).toMatchObject({ requestId: job.id, navigatorMode: "suggest",
       navigatorBudget: { maxRounds: 2, maxMinutes: 1, minConfidence: 0.98 } });
+  });
+  it("offers stuck-step recovery only to preparation workers on the native forms", async () => {
+    const offered = async (mode: string, input = {}) => {
+      mocks.queryOne.mockImplementation(async (statement: string) => isSettings(statement)
+        ? { automation_id: "any", mode, auto_min_confidence: null, max_calls_per_hour: 60 } : { authorized: true, job });
+      return (await claimBrowserQueueJob(new Request("https://talentos.test", { headers: { Authorization: `Bearer tbwq_${"a".repeat(64)}` } }),
+        { atsPreparationOnly: true, atsPreparationOrigins: [policy.origin],
+          profiles: [{ candidateId, profileRef: candidateId, profileVersion: "profile-v1" }], ...input }) as { stuckSteps?: unknown }).stuckSteps;
+    };
+    expect(await offered("suggest")).toEqual({ mode: "suggest", maxRestarts: 2 });
+    expect(await offered("shadow")).toEqual({ mode: "shadow", maxRestarts: 2 });
+    expect(await offered("off")).toBeUndefined();
+    expect(await offered("suggest", { atsPreparationOnly: false })).toBeUndefined();
+    mocks.paused.mockResolvedValue(true);
+    expect(await getAiApplyStuckStepContract({ eligible: true, paused: true, portal: "ashby" })).toBeNull();
+    expect(await getAiApplyStuckStepContract({ eligible: true, paused: false, portal: "workday" })).toBeNull();
   });
   it("attaches a disabled shadow budget only to a current supported ATS AI claim", async () => {
     expect(await claim()).toMatchObject({ requestId: job.id, navigatorMode: "shadow",
