@@ -122,6 +122,10 @@ These have no `wrangler.toml` switch of their own and run when the queue does: l
 
 No written record was found in this repository of a ticket prepared to Review on a real employer portal, or of a completed account action there. Tests use synthetic fixtures. The 14 December browser qualification completed no jobs.
 
+## Agent golden cases and prompt replay
+
+`npx tsx scripts/eval-ai-apply-agents.ts` checks every guard against the golden cases and runs in CI. To try a new prompt, add it under `versions` in `src/lib/ai/ai-apply-agents/promptCatalog.ts` and run the manual workflow "Replay an AI Apply agent" with the agent id and that version. It fails if the new prompt is lower than the live one in any category or misses a safety case. It sends only the invented fixtures and records nothing.
+
 ## Where to read next
 
 - [Environment template](../.env.example) for local settings

@@ -74,6 +74,20 @@ describe.skipIf(!localPostgres)("scoped ATS dispatch and lease SQL", () => {
     }
   },30000);
 
+  it("does not let the LinkedIn entry claim a routed posting URL of a later site", async () => {
+    const linkedIn = "https://www.linkedin.com", host = "https://acme.wd1.myworkdayjobs.com";
+    const sites = [{kind:"ats_preparation",origin:linkedIn,portal:"linkedin"},{kind:"ats_preparation",origin:host,portal:"workday"}];
+    const routed = async (jobUrl: string) => (await db.query<{policy: Policy}>(
+      `SELECT site.policy FROM (SELECT $1::text AS routed_url) j ${browserPolicySiteJoin("$2","j.routed_url",false)}`,
+      [jobUrl,JSON.stringify(sites)])).rows[0]?.policy;
+    vi.stubEnv("AI_APPLY_PUBLIC_HTTPS_PREPARATION","false");
+    try {
+      for (const [origin,portal,path] of [[host,"workday","/site/job/City/Designer_R1"],[linkedIn,"linkedin","/jobs/view/123"]]) {
+        expect(await routed(origin+path)).toEqual({kind:"ats_preparation",origin,portal,jobUrl:origin+path});
+      }
+    } finally { vi.stubEnv("AI_APPLY_PUBLIC_HTTPS_PREPARATION","true"); }
+  });
+
   it("leaves an incomplete Workday posting inspection-only and existing unscoped sites unchanged", async () => {
     const incomplete="https://acme.wd1.myworkdayjobs.com/site/job/City/Designer_";
     expect((await route(incomplete)).capability).toBe("public-https");
