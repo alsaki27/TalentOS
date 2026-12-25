@@ -1,7 +1,7 @@
 import { query, queryOne } from "@/server/db/neon";
 import { runAiApplyAgent } from "@/lib/ai/ai-apply-agents/runAiApplyAgent";
 import {
-  guardStuckOutput, parseStuckOutput, parseStuckRequest, provenUseless, STUCK_REMEDIES_V1,
+  guardStuckOutput, parseStuckOutput, parseStuckRequest, provenUseless, STUCK_REMEDIES_V1, WORKDAY_REMEDIES,
   STUCK_STEP_PROMPTS, stuckStepSchema, learnedRemedy, LEARNED_VERSION, type RemedyResults,
   type StuckHistory, type StuckInput, type StuckOutput, type StuckRemedy, type StuckStop,
 } from "@/lib/ai/ai-apply-agents/stuckStep";
@@ -104,16 +104,20 @@ export async function handleStuckStep(request: Request, requestId: unknown, raw:
     }
 
     if (contract.mode !== "suggest" || !used || used.advice >= MAX_ADVICE || used.hour >= (used.cap ?? 0)) return { remedy: "stop" as const };
-    const history = await pastResults(portal, body.stop, body.choices);
+    // Whatever a worker offers, a Workday form is never refilled or opened again.
+    const choices = portal === "workday"
+      ? body.choices.filter(choice => (WORKDAY_REMEDIES as readonly string[]).includes(choice)) : body.choices;
+    if (choices.length < 2) return { remedy: "stop" as const };
+    const history = await pastResults(portal, body.stop, choices);
     // Only a later worker's prompt reads how this employer's own board behaved.
-    const boardHistory = v2 && board ? await pastResults(portal, body.stop, body.choices, board) : [];
-    const input: StuckInput = { portal, stop: body.stop, choices: body.choices, history,
+    const boardHistory = v2 && board ? await pastResults(portal, body.stop, choices, board) : [];
+    const input: StuckInput = { portal, stop: body.stop, choices, history,
       ...(boardHistory.length && { board_history: boardHistory }) };
     if (provenUseless(input.history, input.choices)) return { remedy: "stop" as const };
     if (process.env.AI_APPLY_FREEFALL_LEARNED === "on") {
       const results = await remedyResults(portal, body.stop, board, context.applicationId);
       // A recovery that just failed on this ticket is left to the model, however well it does elsewhere.
-      const remedy = learnedRemedy(results.portal, results.board, body.choices.filter(choice => !results.failedHere.includes(choice) &&
+      const remedy = learnedRemedy(results.portal, results.board, choices.filter(choice => !results.failedHere.includes(choice) &&
         (v2 || (STUCK_REMEDIES_V1 as readonly string[]).includes(choice))));
       if (remedy) {
         await recordAiApplyAgentRun({ automationId, ...context, mode: contract.mode, promptVersion: LEARNED_VERSION, outcome: "ok",
@@ -125,7 +129,7 @@ export async function handleStuckStep(request: Request, requestId: unknown, raw:
     const result = await runAiApplyAgent<StuckInput, StuckOutput>({
       automationId, promptVersion: version, input, candidateId: context.candidateId, context: { applicationId: context.applicationId },
       system: STUCK_STEP_PROMPTS.versions[version], buildUserText: data => JSON.stringify(data),
-      responseSchema: stuckStepSchema(v2 ? body.choices : STUCK_REMEDIES_V1),
+      responseSchema: stuckStepSchema(v2 ? choices : STUCK_REMEDIES_V1),
       parse: parseStuckOutput, guard: guardStuckOutput, confidence: output => output.confidence,
       summarize: output => ({ portal, reason: input.stop.reason, phase: input.stop.phase, control: input.stop.control, remedy: output.remedy }),
       // The worker acts on this inside its own lease. Staff have nothing to approve.

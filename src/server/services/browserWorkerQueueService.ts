@@ -39,7 +39,7 @@ import { isWorkdayAccountAutomationAllowed } from "./workdayAccounts";
 import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
-import { STUCK_REMEDIES } from "@/lib/ai/ai-apply-agents/stuckStep";
+import { STUCK_REMEDIES, WORKDAY_REMEDIES } from "@/lib/ai/ai-apply-agents/stuckStep";
 import { getAiApplyNavigatorClaimContract, getAiApplyStuckStepContract } from "./aiApplyAgents/aiApplyAgentSettings";
 import { permitsPublicPlaybook, isPinnedPortalPlaybookApproved, permitsPortalPreparation, resolveApprovedPortalProfile } from "./portalProfileResolver";
 import { reviewedPublicFormPosting } from "@/lib/reviewedPublicForms";
@@ -1045,7 +1045,8 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
   return {
     ...navigator,
     // An older worker turns Freefall off when this object has a key it does not know.
-    ...(stuckSteps && { stuckSteps: request.headers.get("x-talentos-stuck-steps")==="2" ? {...stuckSteps, remedies:[...STUCK_REMEDIES]} : stuckSteps }),
+    // Only a worker of the second contract knows Workday, which has no restart.
+    ...(stuckSteps && (preparationPortal!=="workday" || request.headers.get("x-talentos-stuck-steps")==="2") && { stuckSteps: request.headers.get("x-talentos-stuck-steps")==="2" ? {...stuckSteps, remedies:[...(preparationPortal==="workday"?WORKDAY_REMEDIES:STUCK_REMEDIES)]} : stuckSteps }),
     // Only a worker that says it can send stop records is asked to.
     ...(request.headers.get("x-talentos-stop-sites")==="1" && atsOnly && job.queue_lane==="ai_apply" && preparationPortal && { stopSites: true }),
     ...(visualRecovery && {visualRecovery}),

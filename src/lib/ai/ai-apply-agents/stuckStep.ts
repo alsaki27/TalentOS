@@ -2,7 +2,9 @@
 // codes and offers the recoveries that are safe at that moment. The model may
 // only pick one of them. It never sees a question, an answer or an address, and
 // no choice here can fill a field, pass a challenge or submit an application.
-export const STUCK_PORTALS = ["greenhouse", "lever", "ashby"] as const;
+export const STUCK_PORTALS = ["greenhouse", "lever", "ashby", "workday"] as const;
+// Workday saves a draft on the candidate's account, so its form is never opened again.
+export const WORKDAY_REMEDIES = ["wait", "other_input", "stop"] as const;
 // What a worker of the first contract may offer. Later workers send `X-TalentOS-Stuck-Steps: 2`.
 export const STUCK_REMEDIES_V1 = ["wait", "restart", "stop"] as const;
 export const STUCK_REMEDIES = ["wait", "refill", "other_input", "reattach", "reload", "restart", "stop"] as const;
