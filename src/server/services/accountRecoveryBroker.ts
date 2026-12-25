@@ -1,11 +1,11 @@
 import { allowsLabSignup, type LabJob } from "@/server/services/labSignup";
 import { createHash, randomUUID } from "node:crypto";
-import { queryOne, sql } from "@/server/db/neon";
+import { query, queryOne, sql } from "@/server/db/neon";
 import { encryptSecret, decryptSecret, isEncryptionAvailable } from "@/server/security/secretCrypto";
 import { listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
 import { localFakeGmailRequested, localFakeSharedMailboxAccount } from "@/server/services/localFakeGmailMailbox";
 import { locateEmployerAccountRecoveryEmail, readVerifiedEmployerAccountRecoveryMessage } from "@/server/services/employerAccountRecoveryEmailLocator";
-import { extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
+import { describeEmailLinks, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
 import { readEmployerEmailVerificationCode } from "@/server/services/emailCodeReader";
 import { findApprovedLoginEmail } from "@/server/services/candidateAccountEmail";
 import { transitionAccountOrchestrator, type AccountOrchestratorState } from "@/server/services/accountOrchestrator";
@@ -263,6 +263,36 @@ async function blockRecoveryForHuman(row: RecoveryRequest, reason: "ambiguous_li
   ]);
 }
 
+// Why the server is still waiting for a usable email: fixed codes, domains and link
+// shapes only. Never an address, a code, a token or message text.
+function logRecoveryWait(step: string, detail: Record<string, unknown>, trace: Record<string, unknown>[]) {
+  console.warn(`[account-recovery] ${JSON.stringify({ step, ...detail, trace: trace.slice(0, 8) })}`);
+}
+
+/**
+ * Repeat the email check for recent unfinished requests and log what stopped each one.
+ * Read-only: it stores nothing, returns nothing from the mail, and uses up no attempt.
+ */
+export async function diagnoseRecentRecoveries(): Promise<{ checked: number }> {
+  const mailbox = await activeRecoveryMailbox();
+  if (!mailbox || mailbox.status !== "active") return { checked: 0 };
+  const rows = await query<RecoveryRequest>(`SELECT * FROM employer_account_recovery_requests
+    WHERE requested_at > now()-interval '24 hours' AND source_observation_id IS NOT NULL
+      AND state NOT IN ('secret_consumed','completed') ORDER BY requested_at DESC LIMIT 5`);
+  for (const row of rows) {
+    const trace: Record<string, unknown>[] = [];
+    const target = { ticketId: row.application_id, sourceObservationId: row.source_observation_id!, mailboxAccountId: mailbox.id };
+    const located = await locateEmployerAccountRecoveryEmail(target, entry => trace.push(entry));
+    if (located.status !== "verified") { logRecoveryWait("diagnose:find_email", { kind: row.kind, state: row.state, result: located.status }, trace); continue; }
+    const content = await readVerifiedEmployerAccountRecoveryMessage(target, located.evidence);
+    if (content.status !== "verified") { logRecoveryWait("diagnose:read_email", { kind: row.kind, state: row.state, result: content.status }, trace); continue; }
+    logRecoveryWait("diagnose:read_link", { kind: row.kind, state: row.state,
+      code: readEmployerEmailVerificationCode(content.text, content.html).status,
+      links: describeEmailLinks(content.html, content.text) }, trace);
+  }
+  return { checked: rows.length };
+}
+
 /** Worker reports that it pressed the portal's reset/resend control; the server finds and filters mail. */
 export async function reportEmployerRecoveryRequested(request: Request, requestId: unknown, rawRecoveryId: unknown) {
   const recoveryId = parseRecoveryId(rawRecoveryId);
@@ -274,17 +304,22 @@ export async function reportEmployerRecoveryRequested(request: Request, requestI
     if (!mailbox || mailbox.status !== "active") throw new BrowserWorkerQueueError(503,"Shared recovery mailbox is unavailable");
     const sourceObservationId = row.source_observation_id ?? await createSourceObservation(row);
     const target = { ticketId: row.application_id, sourceObservationId, mailboxAccountId: mailbox.id };
-    const located = await locateEmployerAccountRecoveryEmail(target);
-    if (located.status !== "verified") return { status: "waiting" as const };
+    const trace: Record<string, unknown>[] = [];
+    const waiting = (step: string, detail: Record<string, unknown> = {}) => {
+      logRecoveryWait(step, detail, trace);
+      return { status: "waiting" as const };
+    };
+    const located = await locateEmployerAccountRecoveryEmail(target, entry => trace.push(entry));
+    if (located.status !== "verified") return waiting("find_email", { result: located.status });
     const content = await readVerifiedEmployerAccountRecoveryMessage(target,located.evidence);
-    if (content.status !== "verified") return { status: "waiting" as const };
+    if (content.status !== "verified") return waiting("read_email", { result: content.status });
     let payloadKind: RecoverySecretKind;
     let secret: string;
     if (row.kind === "password_reset") {
       const links = extractRecoveryLinkCandidates({ portalOrigin: row.portal_origin, text: content.text, html: content.html,
         receivedAt: located.evidence.receivedAt }).filter(link => !isWorkdayTenantOrigin(row.portal_origin) ||
           isAllowedRecoveryLink(link.url, row.portal_origin));
-      if (!links.length) return { status: "waiting" as const };
+      if (!links.length) return waiting("read_link", { links: describeEmailLinks(content.html, content.text) });
       const selected = await chooseRecoveryLink(row, links, "password_reset");
       if (!selected) {
         await blockRecoveryForHuman(row,"ambiguous_link");
@@ -303,11 +338,11 @@ export async function reportEmployerRecoveryRequested(request: Request, requestI
         secret = code.code;
       } else {
         // No code in the email: fall back to a verification link (same portal/host rules as reset links).
-        if (!verificationLinksEnabled()) return { status: "waiting" as const };
+        if (!verificationLinksEnabled()) return waiting("links_disabled");
         const links = extractRecoveryLinkCandidates({ portalOrigin: row.portal_origin, text: content.text, html: content.html,
           receivedAt: located.evidence.receivedAt, subjectKind: "email_verification" })
           .filter(link => isAllowedRecoveryLink(link.url, row.portal_origin));
-        if (!links.length) return { status: "waiting" as const };
+        if (!links.length) return waiting("read_link", { links: describeEmailLinks(content.html, content.text) });
         const selected = await chooseRecoveryLink(row, links, "email_verification");
         if (!selected) {
           await blockRecoveryForHuman(row,"ambiguous_link");

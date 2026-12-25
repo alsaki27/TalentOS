@@ -8,6 +8,10 @@ on:
       challenger:
         description: Prompt version to compare with the live one (optional)
         required: false
+      second_opinion:
+        description: Test the model that checks this agent instead
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -31,4 +35,5 @@ jobs:
           AI_KEYS_ENCRYPTION_SECRET: ${{ secrets.AI_KEYS_ENCRYPTION_SECRET }}
           AGENT: ${{ inputs.agent }}
           CHALLENGER: ${{ inputs.challenger }}
-        run: npx tsx scripts/replay-ai-apply-agent.ts "$AGENT" "$CHALLENGER"
+          CHECKER: ${{ inputs.second_opinion && 'second-opinion' || '' }}
+        run: npx tsx scripts/replay-ai-apply-agent.ts "$AGENT" "$CHALLENGER" "$CHECKER"

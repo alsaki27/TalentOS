@@ -7,11 +7,13 @@ const smartRecruiters = /^\/[a-z0-9][a-z0-9._-]{0,99}\/[1-9]\d{0,24}(?:-[^/]*)?\
 const smartForm = /^\/oneclick-ui\/company\/[a-z0-9][a-z0-9._-]{0,99}\/publication\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const bambooHr = /^https:\/\/(?!www\.|app\.|api\.|help\.|partners\.)[a-z0-9][a-z0-9-]{0,62}\.bamboohr\.com\/careers\/[1-9]\d{0,17}$/i;
 const rippling = /^https:\/\/ats\.rippling\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?[a-z0-9][a-z0-9._-]{0,99}\/jobs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+// Actalent's form is on apply.actalentservices.com. A ticket always names the posting.
+const actalent = /^https:\/\/careers\.actalentservices\.com\/us\/en\/job\/[a-z0-9][a-z0-9-]{5,39}(?:\/[^/?#]*)?\/?$/i;
 
 export function reviewedPublicFormPosting(raw: string) {
   let url: URL;
   try { url = new URL(raw); } catch { return false; }
   if (url.href !== raw || url.username || url.password || url.hash) return false;
   if (url.origin === "https://jobs.smartrecruiters.com") return smartRecruiters.test(url.pathname) || smartForm.test(url.pathname);
-  return teamtailor.test(raw) || bambooHr.test(raw) || rippling.test(raw);
+  return [teamtailor, bambooHr, rippling, actalent].some(site => site.test(raw));
 }

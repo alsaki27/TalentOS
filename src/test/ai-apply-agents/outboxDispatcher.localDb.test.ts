@@ -13,6 +13,7 @@ vi.mock("@/server/db/neon", () => ({
 }));
 
 import { claimDueRows, dispatchAiApplyOutbox } from "@/server/services/aiApplyAgents/aiApplyOutboxDispatcher";
+import { TicketDeletedError } from "@/server/services/aiApplyAgents/ticketContext";
 
 const connectionString = process.env.AI_APPLY_TICKET_TEST_DB;
 const enabled = Boolean(connectionString);
@@ -57,6 +58,25 @@ describe("AI Apply outbox claim limits (loopback PostgreSQL)", () => {
     expect(claimed).toHaveLength(3);
     expect(claimed.filter((row) => row.automation_id === "ai_apply_answer_matcher")).toHaveLength(2);
     expect(claimed.filter((row) => row.automation_id === "ai_apply_blocker_triage")).toHaveLength(1);
+  }));
+
+  it.skipIf(!enabled || !hostAllowed)("drops queued work of a deleted ticket and retries any other failure", () => withOutbox(async client => {
+    const queue = async (agent: string) => (await client.query(`WITH event AS (
+      INSERT INTO ai_apply_ticket_events(application_id,candidate_id,stage,event_type,actor_type)
+      VALUES ($1,$2,'worker','worker_result_stored','worker') RETURNING id
+    ) INSERT INTO ai_apply_outbox(event_id,automation_id) SELECT id,$3 FROM event RETURNING id`, [randomUUID(), randomUUID(), agent])).rows[0].id;
+    const [gone, broken] = [await queue("ai_apply_answer_matcher"), await queue("ai_apply_blocker_triage")];
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const result = await dispatchAiApplyOutbox({ handlers: {
+      ai_apply_answer_matcher: async () => { throw new TicketDeletedError("Application not found"); },
+      ai_apply_blocker_triage: async () => { throw new TypeError("Private ticket text"); },
+    } });
+    expect(result).toMatchObject({ skipped: 1, retried: 1, failed: 0 });
+    expect(JSON.stringify(log.mock.calls)).not.toContain("Private ticket text");
+    log.mockRestore();
+    const state = async (id: string) => (await client.query("SELECT status,last_error_code FROM ai_apply_outbox WHERE id=$1", [id])).rows[0];
+    expect(await state(gone)).toEqual({ status: "skipped", last_error_code: "ticket_deleted" });
+    expect(await state(broken)).toEqual({ status: "pending", last_error_code: "agent_handler_failed" });
   }));
 
   it.skipIf(!enabled || !hostAllowed)("works on each ticket's newest event first and keeps fresh work when an agent is over its cap", () => withOutbox(async client => {

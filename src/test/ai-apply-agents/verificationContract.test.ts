@@ -35,4 +35,17 @@ describe("independent reference contract",()=>{
   it.each(["F5","NONE","Grade point average"])("rejects invented review fields or a missing OK field",field=>{
     expect(checker.expand(JSON.stringify({checks:[...checks.slice(0,3),{...checks[3],field}]}))).toBe("");
   });
+  it("reads the auditor's second opinion without letting one odd entry cost the rest",()=>{
+    const input={answers:[{id:"a1"},{id:"a2"}],resumeFacts:[{id:"r1"}]};
+    const audit=verificationContract("ai_apply_answer_auditor",JSON.stringify(input))!;
+    const flag={answerId:"a1",code:"contradicts_answer",againstId:"a2",confidence:.9};
+    const read=(value:unknown)=>JSON.parse(audit.expand(typeof value==="string"?value:JSON.stringify(value))).flags;
+    expect(read({flags:[flag]})).toEqual([flag]);
+    expect(read("```json\n"+JSON.stringify({flags:[{...flag,reason:"Extra words"}]})+"\n```")).toEqual([flag]);
+    expect(read([flag])).toEqual([flag]);
+    expect(read({flags:[{answerId:"a2",code:"not_an_answer",confidence:1},{...flag,answerId:"a9"},{...flag,code:"other"},
+      {...flag,againstId:"r1"},{...flag,confidence:7},"text",null]})).toEqual([{answerId:"a2",code:"not_an_answer",againstId:null,confidence:1}]);
+    // Nothing readable stays unreadable, never an empty list that looks like a clean check.
+    for (const reply of ["No problems found.",'{"answer":"none"}']) expect(audit.expand(reply)).toBe(reply);
+  });
 });

@@ -4,7 +4,7 @@ import { textOf } from "@/lib/ai/provider";
 import { recordAiApplyAgentRun, type AiApplyAgentOutcome } from "@/server/services/aiApplyAgents/aiApplySuggestions";
 import type { RunAiApplyAgentOptions } from "./runAiApplyAgent";
 import { verificationContract } from "./verificationContract";
-import { reconcileOpinions, VERIFIER_MODEL, VERIFIER_SUFFIX, type VerificationStatus, type Trigger } from "./secondOpinion";
+import { reconcileOpinions, VERIFIER_INSTRUCTION, VERIFIER_MODEL, VERIFIER_SUFFIX, type VerificationStatus, type Trigger } from "./secondOpinion";
 
 export interface VerificationRecord { status: VerificationStatus; trigger: Trigger; runId?: string }
 
@@ -70,7 +70,7 @@ export async function verifyIndependently<I,O>(options: RunAiApplyAgentOptions<I
     const response = await callWithUsageTracking(id, { applicationId: app ?? undefined, userId: options.context?.userId,
       promptVersion: version, maxProviderAttempts: 1, aiApplyVerification: true, signal }, async provider => {
       const completion = await provider.send({
-        system: contract?.system ?? options.system + " Independently verify the evidence. Abstain on missing or conflicting support. Return only the required JSON.",
+        system: contract?.system ?? options.system + VERIFIER_INSTRUCTION,
         messages:[{ role:"user", content:[{ type:"text",text: contract?.text ?? json }] }],
         tools:[], temperature:0, maxTokens:Math.max(2400, options.maxTokens), timeoutMs, signal,
         responseSchema:contract?.schema ?? options.responseSchema,responseMimeType:"application/json",
