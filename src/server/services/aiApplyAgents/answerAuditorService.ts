@@ -110,8 +110,10 @@ export async function runAnswerAuditSweep() {
      SELECT e.candidate_id AS "candidateId" FROM enrolled e
        JOIN LATERAL (SELECT max(reviewed_at) AS approved_at FROM candidate_application_facts f
                       WHERE f.candidate_id=e.candidate_id AND f.review_state='approved') f ON f.approved_at IS NOT NULL
-       -- A failed call is tried again an hour later. A check in Shadow showed staff nothing, so Suggest starts over.
-       LEFT JOIN LATERAL (SELECT max(created_at) FILTER (WHERE r.outcome NOT IN ('route_error','parse_error') AND r.mode=$4) AS checked_at,
+       -- A failed call is tried again an hour later, and so is a check without its second opinion, which keeps no flag.
+       -- A check in Shadow showed staff nothing, so Suggest starts over.
+       LEFT JOIN LATERAL (SELECT max(created_at) FILTER (WHERE r.outcome NOT IN ('route_error','parse_error') AND r.mode=$4
+                                   AND COALESCE(r.summary->>'verification','') NOT IN ('unavailable','limited')) AS checked_at,
                                  max(created_at) AS tried_at FROM ai_apply_agent_runs r
                       WHERE r.automation_id=$1 AND r.candidate_id=e.candidate_id) r ON true
       WHERE (r.tried_at IS NULL OR r.tried_at < now()-interval '1 hour' OR r.checked_at=r.tried_at) AND (r.checked_at IS NULL OR (f.approved_at > r.checked_at AND r.checked_at < now()-interval '1 day'))

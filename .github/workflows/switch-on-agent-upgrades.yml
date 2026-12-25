@@ -69,6 +69,14 @@ jobs:
           \echo Closed posting check
           SELECT split_part(summary->>'url','/',3) AS board,summary->>'state' AS state,count(DISTINCT application_id) AS tickets
             FROM ai_apply_agent_runs WHERE automation_id='ai_apply_posting_liveness' GROUP BY 1,2 ORDER BY 1,2;
+          \echo How employer link lookups ended
+          SELECT outcome,COALESCE(summary->>'method','') AS method,
+                 CASE WHEN summary->>'diagnostic' ~ '^[a-z_]{1,40}$' THEN summary->>'diagnostic' ELSE '' END AS diagnostic,count(*)
+            FROM ai_apply_agent_runs WHERE automation_id='ai_apply_destination_resolver' AND created_at>now()-interval '7 days'
+           GROUP BY 1,2,3 ORDER BY 4 DESC;
+          \echo Second opinions
+          SELECT automation_id,mode,summary->>'verification' AS second_opinion,count(*) FROM ai_apply_agent_runs
+           WHERE summary ? 'verification' AND created_at>now()-interval '24 hours' GROUP BY 1,2,3 ORDER BY 1,2,3;
           \echo Matcher trial
           SELECT prompt_version,outcome,count(*) FROM ai_apply_agent_runs
            WHERE automation_id='ai_apply_answer_matcher' AND summary ? 'challengerOf' GROUP BY 1,2 ORDER BY 1,2;
