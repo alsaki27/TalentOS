@@ -14,8 +14,8 @@ describe("independent reference contract",()=>{
     const parsed=parseAnswerMatcherOutput(match.expand(JSON.stringify({matches:[b,a]})));
     if("error" in parsed) throw new Error(parsed.error);
     expect(guardAnswerMatches(parsed,answer)).toMatchObject({matches:[
-      {question:answer.questions[1].question,factId:"degree-id"},
-      {question:answer.questions[0].question,factId:"duration-id",convertedValue:30,convertedUnit:"months"}]});
+      {question:answer.questions[0].question,factId:"duration-id",convertedValue:30,convertedUnit:"months"},
+      {question:answer.questions[1].question,factId:"degree-id"}]});
   });
   it.each([a,{...b,ref:"F3"},{...b,ref:"G1"},{...b,target:"Q3"},{...b,confidence:1.5},{...b,sameMeaning:false},{...b,ref:null}])(
     "discards an invalid or contradictory map",invalid=>expect(match.expand(JSON.stringify({matches:[a,invalid]}))).toBe(""));

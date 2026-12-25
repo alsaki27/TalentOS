@@ -29,6 +29,19 @@ describe("answer matcher code guard", () => {
     ] });
   });
 
+  it("keeps the good results when the model rewords, repeats or drops a question", () => {
+    const names = ["Preferred shift?", "Tools used?", "Notice given?"];
+    const mixed = { ...input, questions: [...input.questions, ...names.map(question => ({ question }))] };
+    const good = output({}).matches[0], open = { ...good, sameMeaning: false, factId: null };
+    const result = guardAnswerMatches({ matches: [good, { ...good, question: "Which shift?" },
+      { ...open, question: names[1] }, { ...good, question: names[1] }] }, mixed);
+    expect(result).toMatchObject({ matches: [
+      { question: input.questions[0].question, factId: "fact-evening", sameMeaning: true },
+      ...names.map(question => ({ question, factId: null, sameMeaning: false, confidence: 0 })),
+    ] });
+    expect(guardAnswerMatches({ matches: [] }, input)).toMatchObject({ matches: [{ factId: null, sameMeaning: false }] });
+  });
+
   it("can still suggest an explicitly approved answer to the same employer question", () => {
     const question = "Have you previously worked for Verisign?";
     const same = { ...input, questions: [{ question }], facts: [{ ...input.facts[0], question }] };

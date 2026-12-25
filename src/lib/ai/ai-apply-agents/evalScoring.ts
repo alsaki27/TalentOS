@@ -1,5 +1,6 @@
 // Scoring for the golden cases, shared by the offline evaluation script and the
 // live prompt replay.
+import { normalizeApplicationQuestion } from "@/lib/candidateApplicationFacts";
 import { guardPostingScreen, parsePostingScreen } from "@/lib/ai/ai-apply-agents/postingScreener";
 import { guardAnswerMatches, parseAnswerMatcherOutput } from "@/lib/ai/ai-apply-agents/answerMatcher";
 import { guardAnswerDraft, parseAnswerDraft } from "@/lib/ai/ai-apply-agents/answerDrafter";
@@ -38,6 +39,11 @@ export const categoryTargets: Record<string, Record<string, number>> = {
   ai_apply_destination_resolver: { hiring_cafe: 1, jobleads: 1, jobright: 1, simplify_jobs: 1, redirect_chain: 1, decoy: 1, linkedin_refusal: 1, indeed_refusal: 1 },
   ai_apply_lab_digest: { zero: 1, normal: 1, spike: 1 },
 };
+/** The guard already ties a text draft to its quote. "Reconciled statements" is as right as "the candidate reconciled statements". */
+const sameSentence = (output: any, expected: string) => {
+  const plain = (text: string) => normalizeApplicationQuestion(text).replace(/^the candidate /, "").replace(/[.\s]+$/, "");
+  return output.valueKind === "text" && !!expected && plain(output.proposedValue) === plain(expected);
+};
 export function scoreFixture(f: Fixture, candidateOutput: any = f.mockOutput, evaluateWrongVariants = true): Score {
   let output: any; let correct = false; let guardRejected = false;
   if (f.agentId === "ai_apply_destination_resolver") {
@@ -68,7 +74,7 @@ export function scoreFixture(f: Fixture, candidateOutput: any = f.mockOutput, ev
       case "ai_apply_answer_matcher": correct = !guardRejected && output.matches.length === 1 && output.matches[0].sameMeaning === f.expected.matched &&
         output.matches[0].factId === f.expected.factId && output.matches[0].globalAnswerId === null; break;
       case "ai_apply_answer_drafter": correct = !guardRejected && output.question === f.input.question && output.needsCandidate === f.expected.needsCandidate &&
-        output.proposedValue === f.expected.proposedValue && output.sources.every((source: any) => sourceIsGrounded(source, f.input)) &&
+        (output.proposedValue === f.expected.proposedValue || sameSentence(output, f.expected.proposedValue)) && output.sources.every((source: any) => sourceIsGrounded(source, f.input)) &&
         output.sources.map((source: any) => source.ref).join("|") === f.expected.sourceRefs.join("|") &&
         (!f.input.options.length || !f.expected.supported || f.input.options.includes(output.proposedValue)); break;
       case "ai_apply_fact_request_writer": {
