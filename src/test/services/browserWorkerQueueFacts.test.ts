@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearAutomationControlCache } from "@/server/services/automationControls";
-import { getBoundPreparationAnswers, getBrowserQueueFacts } from "@/server/services/browserWorkerQueueService";
+import { getBoundPreparationAnswers, getBrowserQueueFacts, savedSelfIdentification } from "@/server/services/browserWorkerQueueService";
 
 const db = vi.hoisted(() => ({ query: vi.fn(), queryOne: vi.fn() }));
 const approved = vi.hoisted(() => vi.fn());
@@ -96,6 +96,25 @@ describe("ATS worker facts on a fresh server instance", () => {
     await expect(getBoundPreparationAnswers(requestId,applicationId,candidateId,job.job_id,"leased")).resolves.toEqual(facts);
     db.queryOne.mockResolvedValueOnce(job).mockResolvedValueOnce(selected).mockResolvedValueOnce(null);
     await expect(readFacts(candidateId)).rejects.toMatchObject({status:409});
+  });
+
+  it("sends the profile's own voluntary answers only to a worker that asks, and says when none are saved", async () => {
+    accountEmail.mockResolvedValue(null);
+    const ask = () => getBrowserQueueFacts(new Request("https://talentos.test/api/browser-worker/v3/jobs/" + requestId + "/facts", {
+      headers: { Authorization: "Bearer tbwq_" + "a".repeat(64), "X-Browser-Worker-Lease": "tblq_" + "b".repeat(64),
+        "X-TalentOS-Self-Identification": "v1" },
+    }), requestId);
+    await expect(readFacts()).resolves.toEqual(facts);
+    expect(db.queryOne.mock.calls.every(([sql]) => !sql.includes("eeo_"))).toBe(true);
+    await expect(ask()).resolves.toEqual({ ...facts, selfIdentification: {} });
+    expect(db.queryOne.mock.calls.some(([sql]) => sql.includes("to_jsonb(c)->'eeo_disability'"))).toBe(true);
+    expect(savedSelfIdentification({ gender: " Option A ", race: "Asian (Not Hispanic or Latino)", veteran: null, disability: "" }))
+      .toEqual({ gender: "Option A", race: "Asian (Not Hispanic or Latino)", hispanicLatino: "No" });
+    expect(savedSelfIdentification({ race: "Asian" })).toEqual({ race: "Asian" });
+    for (const status of ["prepared", "needs_human"] as const) {
+      await expect(getBoundPreparationAnswers(requestId, applicationId, candidateId, job.job_id, status, null, true))
+        .resolves.toEqual(facts);
+    }
   });
 
   it("does not expose accountEmail on non-AI-Apply leases", async () => {

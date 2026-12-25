@@ -70,7 +70,7 @@ describe("candidate-bound preparation evidence", () => {
     expect(read({ profile, resume: { header: { linkedin: "https://www.linkedin.com/in/other" } } })).toEqual(empty);
   });
 
-  it("uses an opted-in public LinkedIn profile from the active document only when the overview link is blank",()=>{
+  it("uses the public LinkedIn profile of the selected résumé for the leased candidate",()=>{
     const linkedin="https://www.linkedin.com/in/public-fixture/";
     const scoped={resumeLinkedInCandidate:identity.candidateId,profile:{linkedin_url:null},
       resume:{header:{linkedin,github:"https://github.com/fixture",portfolio:"https://example.org"}}};
@@ -85,25 +85,33 @@ describe("candidate-bound preparation evidence", () => {
     expect(read({...scoped,profile:{linkedin_url:linkedin}}).evidence["LinkedIn URL"].sourceRef)
       .toBe("document:tailored.header.linkedin+profile:overview.linkedin_url");
     for (const linkedin_url of ["https://linkedin.com/in/other","unknown",0,false,{}]) {
-      expect(read({...scoped,profile:{linkedin_url}})).toEqual(empty);
+      expect(read({...scoped,profile:{linkedin_url}})).toEqual(packet);
     }
+    expect(read({...scoped,resume:{header:{linkedin:"linkedin.com/in/public-fixture"}}}).answers)
+      .toEqual({"LinkedIn URL":"https://linkedin.com/in/public-fixture"});
     expect(read({...scoped,pdfHash:"f".repeat(64)}).evidence["LinkedIn URL"].factId)
       .not.toBe(packet.evidence["LinkedIn URL"].factId);
     expect(scoped.profile.linkedin_url).toBeNull();
     expect(empty).toEqual({answers:{},blocked:[],evidence:{}});
   });
 
-  it("never circumvents LinkedIn answers, blocks, or URL restrictions for the selected candidate",()=>{
+  it("prefers the résumé's LinkedIn link over older saved copies but keeps a refusal or an answer for this posting",()=>{
     const url="https://linkedin.com/in/test-profile";
     const scoped={resumeLinkedInCandidate:identity.candidateId,profile:{linkedin_url:""},resume:{header:{linkedin:url}}};
-    for (const question of ["LinkedIn URL","LinkedIn profile","Please share your LinkedIn link (optional)","URL to your LinkedIn profile"]) {
+    for (const question of ["LinkedIn URL","LinkedIn Profile","Please share your LinkedIn link (optional)","URL to your LinkedIn profile"]) {
       const bank=approved(question,"https://linkedin.com/in/other");
-      expect(read(scoped,bank)).toEqual(bank);
-      for (const reason of ["unknown","conflict","declined","expired","unreviewed"] as const) {
-        const blocked={...empty,blocked:[{question,reason}]};
-        expect(read(scoped,blocked)).toEqual(blocked);
-      }
+      expect(read(scoped,bank)).toEqual(read(scoped));
+      expect(bank.answers[question]).toBe("https://linkedin.com/in/other");
+      const [proof]=Object.values(bank.evidence);
+      const staff={...bank,evidence:{[question]:{...proof,sourceRef:"document:staff-entry:1:worker-request:2"}}};
+      expect(read({...scoped,sameJobRevisions:{[proof.factId]:proof.revision}},staff).answers).toEqual(bank.answers);
+      for (const reason of ["unknown","conflict","expired","unreviewed"] as const)
+        expect(read(scoped,{...empty,blocked:[{question,reason}]})).toEqual(read(scoped));
+      const declined={...empty,blocked:[{question,reason:"declined" as const}]};
+      expect(read(scoped,declined)).toEqual(declined);
     }
+    const referral=approved("Did you find this job on LinkedIn?","Yes");
+    expect(read(scoped,referral).answers).toEqual({...referral.answers,"LinkedIn URL":url});
     for (const linkedin of ["http://linkedin.com/in/public","https://linkedin.com/company/fixture",
       "https://sub.linkedin.com/in/public","https://linkedin.com.example.org/in/public","https://linkedin.com:443/in/public",
       "https://user@linkedin.com/in/profile","https://linkedin.com/in/user/private","https://linkedin.com/in/",
@@ -379,7 +387,7 @@ describe("candidate-bound preparation evidence", () => {
 
   it("requires unambiguous education, employer, and field of study evidence", () => {
     const multiple = read({ resume: {
-      education: [school, { ...school, degree: "MSc" }],
+      education: [school, { ...school, school: "Another College" }],
       experience: [current, { company: "Other", endDate: "Present" }],
     } });
     for (const field of ["Degree", "School", "Current employer", "Current job title"]) {
