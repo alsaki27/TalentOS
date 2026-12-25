@@ -537,4 +537,4 @@ Managers and admins can read the coded per-run audit with `GET /api/ai-apply-que
 
 ## Stop records
 
-A worker that sends `stopSiteSupport: 1` on its claim gets `stopSites: true` for ATS preparation leases. It then posts `step: "observe"` to the stuck-step route once, at the final stop, with codes and numbers only. TalentOS keeps one row per claim in `ai_apply_agent_runs` (`ai_apply_freefall`, `freefall-observe-v1`, provider `deterministic`), whether or not Freefall is on. These rows do not count against Freefall's limits.
+A worker that sends the header `X-TalentOS-Stop-Sites: 1` on its claim request gets `stopSites: true` for ATS preparation leases. It then posts `step: "observe"` to the stuck-step route once, at the final stop, with codes and numbers only. TalentOS keeps one row per claim in `ai_apply_agent_runs` (`ai_apply_freefall`, `freefall-observe-v1`, provider `deterministic`), whether or not Freefall is on. These rows do not count against Freefall's limits.
