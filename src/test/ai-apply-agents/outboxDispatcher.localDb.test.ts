@@ -90,11 +90,18 @@ describe("AI Apply outbox claim limits (loopback PostgreSQL)", () => {
 
     await client.query("INSERT INTO ai_apply_agent_runs(automation_id) SELECT $1 FROM generate_series(1,60)", [matcher]);
     const fresh = await queue(randomUUID(), "5 minutes");
+    // Nothing asks for an employer link again, so an old lookup waits for the next hour.
+    const resolver = "ai_apply_destination_resolver";
+    await client.query("INSERT INTO ai_automations(id) VALUES ($1)", [resolver]);
+    await client.query("INSERT INTO ai_apply_agent_settings(automation_id,mode) VALUES ($1,'suggest')", [resolver]);
+    await client.query("INSERT INTO ai_apply_agent_runs(automation_id) SELECT $1 FROM generate_series(1,60)", [resolver]);
+    const lookup = await queue(randomUUID(), "10 days", resolver, "ticket_routed");
     seen.length = 0;
     await dispatchAiApplyOutbox({ handlers: { ai_apply_answer_matcher: handler } });
     expect(seen).toEqual([]);
     expect(await state(oldest)).toEqual({ status: "skipped", last_error_code: "agent_hourly_cap" });
     expect((await state(fresh)).status).toBe("pending");
+    expect((await state(lookup)).status).toBe("pending");
   }));
 });
 

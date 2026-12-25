@@ -294,7 +294,8 @@ async function skipSupersededOutboxRows(): Promise<void> {
   );
 }
 
-/** Over the cap, fresh work waits for the next hour. Only older work is dropped. */
+/** Over the cap, fresh work waits for the next hour. Only older work is dropped.
+ * An employer link lookup is asked for once per ticket and does not go stale, so it always waits. */
 async function skipHourlyCappedOutboxRows(): Promise<void> {
   await execute(
     `UPDATE ai_apply_outbox o
@@ -303,6 +304,7 @@ async function skipHourlyCappedOutboxRows(): Promise<void> {
       FROM ai_apply_agent_settings setting
       WHERE setting.automation_id = o.automation_id
         AND ($1::text[] IS NULL OR o.automation_id = ANY($1::text[]))
+        AND o.automation_id <> 'ai_apply_destination_resolver'
         AND o.status = 'pending' AND o.next_attempt_at <= now()
         AND o.created_at < now() - interval '2 hours'
         AND (SELECT count(*) FROM ai_apply_agent_runs r
