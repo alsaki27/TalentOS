@@ -1,7 +1,7 @@
 import { parseAiApplyTicketList, isHandoffAction, type AiApplyQueueFilters, type HandoffAction } from "@/lib/aiApplyQueueFilters";
 import { handoffStageSql } from "./aiApplyHandoffView";
 import { aiApplyLatestActivityAt, aiApplyNeedsAttention, aiApplyRoutingPending, aiCurrentRunReasonSql } from "./aiApplyQueueProjection";
-import { easyApplyProjectionSql } from "./jobEasyApplyRepository";
+import { nativeEasyApplySql } from "./jobEasyApplyRepository";
 import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 
 // Classify the original posting first, falling back to the apply link when a
@@ -83,7 +83,7 @@ export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unkn
   if (filters.blocker) {
     where.push(`coalesce(ai_issue.reason,${aiCurrentRunReasonSql}) ~ $${params.push(blockerPatterns[filters.blocker])}::text`);
   }
-  if (filters.method === "native") where.push(`(${easyApplyProjectionSql()}->>'mode') = 'native'`);
+  if (filters.method === "native") where.push(nativeEasyApplySql());
   const listingPlatform = jobApplicationRoutesEnabled() ? "j.listing_platform_id" : "(to_jsonb(j)->>'listing_platform_id')";
   const applicationPlatform = jobApplicationRoutesEnabled() ? "j.application_platform_id" : "(to_jsonb(j)->>'application_platform_id')";
   if (filters.candidateId) where.push(`a.candidate_id = $${params.push(filters.candidateId)}::uuid`);
