@@ -495,7 +495,7 @@ For each new lab, register a dedicated worker with a unique key. Bind each candi
 
 The worker uses the selected ticket version and its approved export and checksum. A verified temporary PDF can be read before SharePoint finishes. An archive update cannot promote an older document. Staff approval can reopen a missing-PDF handoff only before the first job or submission. Legacy P29 files still require verified original bytes or the existing authorized recovery process.
 
-All activity includes handoffs before worker assignment. In progress includes fresh routing waits. A routing wait lasting two minutes appears in Needs attention. Visible lists refresh three seconds after an In progress read and five seconds after other reads. Saving a stage signals other tabs in the same browser. Easy Apply is a filter. A single-ticket link disables bulk reset.
+Open includes handoffs before worker assignment and leaves out applied tickets. Applied tickets show only on the Applied tab, when the Applied by AI status is chosen, or through a direct ticket link. Each tab shows its total under the current filters. In progress includes fresh routing waits. A routing wait lasting two minutes appears in Needs attention. Visible lists refresh three seconds after an In progress read and five seconds after other reads. Saving a stage signals other tabs in the same browser. Easy Apply is a filter. A single-ticket link disables bulk reset.
 
 ### Approved PDF storage and priority after answers
 

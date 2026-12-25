@@ -9,7 +9,7 @@ import { hasAiApplyEnrollment, isAiApplyEnrolled } from "@/server/services/aiApp
 import { refreshAutomationSnapshot } from "@/server/services/automationControls";
 import { APPLICATION_WORKER_ROLES, DESTRUCTIVE_MANAGER_ROLES, hasRole, requireCurrentUser } from "@/lib/auth";
 import { QUEUE_ACTIVITY_WINDOWS, parseQueueSort } from "@/lib/applicationQueueFilters";
-import { invalidAiApplyQueueFilters, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { invalidAiApplyQueueFilters, isAiApplyQueueView, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { isKnownJobPlatform } from "@/lib/jobPlatformClassifier";
 import { SUBMISSION_UUID } from "@/lib/submissionRecords";
 import { listApplicationQueue, listApplicationQueueCandidates } from "@/server/repositories/applicationsRepository";
@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
   if (destinationPlatform && destinationPlatform !== "__unknown__" && !isKnownJobPlatform(destinationPlatform)) {
     return NextResponse.json({ error: "Invalid destination platform filter." }, { status: 400 });
   }
-  const aiView = ["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy"].includes(view);
+  const aiView = isAiApplyQueueView(view);
   if (aiView && invalidAiApplyQueueFilters(url.searchParams)) {
     return NextResponse.json({ error: "Invalid AI Apply Queue filters." }, { status: 400 });
   }
@@ -111,6 +111,7 @@ export async function GET(req: NextRequest) {
         hasRole(context!.profile, DESTRUCTIVE_MANAGER_ROLES) ? undefined : context!.profile.user_id)
       : items;
     return NextResponse.json({ items: visibleItems, total: result.total, totalProvisional: deferStats && !statsOnly, page, pageSize, stats: result.stats, aiApplyEnabled,
+      ...(result.aiApplyCounts && {aiApplyCounts:result.aiApplyCounts}),
       ...(canRoute && result.handoffViewEnabled && {handoffViewEnabled:true}),
       easyApplyTagsEnabled: isEasyApplyTagsEnabled(),
       applicationRoutesEnabled: jobApplicationRoutesEnabled(),

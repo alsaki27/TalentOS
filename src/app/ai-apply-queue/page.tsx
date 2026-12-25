@@ -20,9 +20,10 @@ import { Workers } from "./Workers";
 const pageSize = 25;
 const filterFields = ["candidateId", "search", "worker", "blocker", "method", "activityDate", "timeline", "action", "source", "platform", "routeStatus", "destinationPlatform"] as const;
 const views = [
-  { tab: "all-activity", view: "ai_apply_history", label: "All activity", empty: "No AI worker activity recorded." },
-  { tab: "in-progress", view: "ai_apply", label: "In progress", empty: "No tickets are waiting or running." },
-  { tab: "needs-attention", view: "ai_apply_attention", label: "Needs attention", empty: "No tickets need staff action." },
+  { tab: "all-activity", view: "ai_apply_open", count: "open", label: "Open", empty: "No open tickets." },
+  { tab: "in-progress", view: "ai_apply", count: "inProgress", label: "In progress", empty: "No tickets are waiting or running." },
+  { tab: "needs-attention", view: "ai_apply_attention", count: "needsAttention", label: "Needs attention", empty: "No tickets need staff action." },
+  { tab: "applied", view: "ai_apply_applied", count: "applied", label: "Applied", empty: "No applied tickets yet." },
 ] as const;
 
 const resetBlockedMessages = {
@@ -32,10 +33,12 @@ const resetBlockedMessages = {
 
 interface QueueSnapshot {
   requestKey: string;
+  filterQuery: string;
   label: string;
   page: number;
   tickets: AiApplyQueueTicket[];
   total: number;
+  counts: Record<typeof views[number]["count"], number> | null;
   enabled: boolean;
   easyApplyTagsEnabled: boolean;
   applicationRoutesEnabled: boolean;
@@ -118,7 +121,6 @@ function SavedTickets() {
 
 function Tickets({ storageKey }: { storageKey: string }) {
   const params = useSearchParams();
-  const { tab, view, label: viewLabel, empty } = views.find(item => item.tab === params.get("tab")) ?? views[0];
   const pageParam = params.get("page");
   const page = pageParam && /^[1-9]\d{0,5}$/.test(pageParam) ? Number(pageParam) : 1;
   const filters = parseAiApplyQueueFilters(new URLSearchParams(params.toString()));
@@ -126,8 +128,15 @@ function Tickets({ storageKey }: { storageKey: string }) {
   const ticketCount = parseAiApplyTicketList(filters.search).length;
   if (filters.activityDate) filters.timeline = "";
   if (params.get("tab") === "easy-apply") filters.method = "native";
+  const requestedView = views.find(item => item.tab === params.get("tab")) ?? views[0];
+  // Choosing the Applied by AI status is a request to see applied tickets.
+  const activeView = requestedView.view === "ai_apply_open" && filters.action === "submitted"
+    ? views.find(item => item.view === "ai_apply_applied")! : requestedView;
+  const { tab, label: viewLabel, empty } = activeView;
   const requestedApplicationId = params.get("applicationId") ?? "";
   const applicationId = SUBMISSION_UUID.test(requestedApplicationId) ? requestedApplicationId.toLowerCase() : "";
+  // A direct link names its ticket, so show it even after it is applied.
+  const view = applicationId && activeView.view === "ai_apply_open" ? "ai_apply_history" : activeView.view;
   const queryFilters = new URLSearchParams(serializeFilters(filters));
   if (applicationId) queryFilters.set("applicationId", applicationId);
   const filterQuery = queryFilters.toString();
@@ -156,6 +165,8 @@ function Tickets({ storageKey }: { storageKey: string }) {
   const sameScope = snapshot?.requestKey.split("#")[0] === requestKey.split("#")[0];
   const tickets = sameScope ? snapshot?.tickets ?? [] : [];
   const total = sameScope ? snapshot?.total ?? 0 : 0;
+  // Tab totals depend on the filters, not on the open tab, so keep them while switching.
+  const counts = snapshot && snapshot.filterQuery === filterQuery ? snapshot.counts : null;
   const displayedPage = snapshot?.page ?? page;
   const enabled = snapshot?.enabled;
   const error = failure?.requestKey === requestKey ? failure.message : "";
@@ -165,7 +176,7 @@ function Tickets({ storageKey }: { storageKey: string }) {
   const resetBlocked = snapshot?.resetBlocked ? resetBlockedMessages[snapshot.resetBlocked] : null;
   const actionsUnavailable = invalidFilters || !hasCurrentData || !!error || !!resetBlocked || pendingFilters || resetting !== null;
   const handoffSelected = isHandoffAction(filters.action);
-  const resetAllUnavailable = handoffSelected || !!requestedApplicationId || view === "ai_apply" || enabled !== true || actionsUnavailable || total === 0;
+  const resetAllUnavailable = handoffSelected || !!requestedApplicationId || view === "ai_apply" || view === "ai_apply_applied" || enabled !== true || actionsUnavailable || total === 0;
 
   useEffect(() => {
     const committed = parseAiApplyQueueFilters(new URLSearchParams(filterQuery));
@@ -274,6 +285,8 @@ function Tickets({ storageKey }: { storageKey: string }) {
     try {
       do {
         const params = new URLSearchParams(scopeQuery);
+        // Reset All never touches applied tickets, so Open uses the history scope.
+        if (view === "ai_apply_open") params.set("view", "ai_apply_history");
         if (cursor) params.set("cursor", cursor);
         const response = await fetch(`/api/ai-apply-queue/reset-all?${params}`, { method: "POST" });
         const result: { resetCount: number; skippedCount: number; failedCount: number; nextCursor: string | null;
@@ -347,11 +360,12 @@ function Tickets({ storageKey }: { storageKey: string }) {
           return;
         }
         setFailure(null);
-        setSnapshot({ requestKey, label: viewLabel, page, enabled: aiApplyEnabled, easyApplyTagsEnabled,
+        setSnapshot({ requestKey, filterQuery, label: viewLabel, page, enabled: aiApplyEnabled, easyApplyTagsEnabled,
           handoffViewEnabled: body.handoffViewEnabled === true,
           applicationRoutesEnabled: body.applicationRoutesEnabled === true,
           resetBlocked: body.aiApplyResetBlockedReason ?? null,
-          tickets: aiApplyEnabled ? body.items : [], total: aiApplyEnabled ? body.total : 0, updatedAt: new Date().toISOString() });
+          tickets: aiApplyEnabled ? body.items : [], total: aiApplyEnabled ? body.total : 0,
+          counts: aiApplyEnabled ? body.aiApplyCounts ?? null : null, updatedAt: new Date().toISOString() });
       } catch (cause) {
         if (!controller.signal.aborted) setFailure({ requestKey, message: cause instanceof Error ? cause.message : "Could not load the AI queue." });
       }
@@ -360,6 +374,8 @@ function Tickets({ storageKey }: { storageKey: string }) {
     return () => { controller.abort(); stop(); };
   }, [view, viewLabel, tab, scopeQuery, filterQuery, page, requestKey, applicationId, invalidFilters]);
 
+  const openQuery = new URLSearchParams(filterQuery);
+  if (filters.action === "submitted") openQuery.delete("action");
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const advancedFilters = [
     ["timeline", "Timeline", aiApplyTimelineOptions],
@@ -406,13 +422,13 @@ function Tickets({ storageKey }: { storageKey: string }) {
         <div className={styles.viewBar}>
           <nav className={styles.tabs} aria-label="AI Apply Queue views">
             {views.map(item =>
-              <QueueLink key={item.tab} href={queueHref(item.tab, filterQuery)} onClick={discardUncommittedSearch}
-                aria-current={tab === item.tab ? "page" : undefined}>{item.label}</QueueLink>)}
+              <QueueLink key={item.tab} href={queueHref(item.tab, item.tab === "all-activity" ? openQuery.toString() : filterQuery)} onClick={discardUncommittedSearch}
+                aria-current={tab === item.tab ? "page" : undefined}>{item.label}{counts && <>{" "}<span className={styles.count}>{counts[item.count].toLocaleString()}</span></>}</QueueLink>)}
             <QueueLink href={`/ai-apply-queue?tab=workers&${filterQuery}`} onClick={discardUncommittedSearch}>Workers</QueueLink>
           </nav>
           <Link className={styles.textLink} href="/ae-assist">AE assist desk</Link>
           <button type="button" className={styles.control} disabled={resetAllUnavailable}
-            title={resetBlocked ?? (handoffSelected ? "Handoff filters are for individual review only" : view === "ai_apply" ? "Wait for runs to stop before resetting them" : `Reset matching eligible tickets across all pages of ${viewLabel}`)}
+            title={resetBlocked ?? (handoffSelected ? "Handoff filters are for individual review only" : view === "ai_apply" ? "Wait for runs to stop before resetting them" : view === "ai_apply_applied" ? "Applied tickets cannot be reset" : `Reset matching eligible tickets across all pages of ${viewLabel}`)}
             onClick={() => void resetAllActivity()}><RotateCcw aria-hidden="true" />{resetting === "all" ? "Resetting…" : "Reset all"}</button>
         </div>
         {resetBlocked && <small className={styles.updated}>{resetBlocked}</small>}
@@ -462,7 +478,10 @@ function Tickets({ storageKey }: { storageKey: string }) {
       {snapshot && tickets.length === 0 && hasCurrentData && !error &&
         <p className={styles.empty} role="status">{handoffSelected && !snapshot.handoffViewEnabled
           ? "This handoff filter is unavailable. Clear filters to see other activity."
-          : filterQuery ? "No tickets match these filters." : empty}</p>}
+          : view === "ai_apply_open" && counts?.applied
+            ? <>No open tickets. <QueueLink className={styles.textLink} href={queueHref("applied", filterQuery)}>
+              Show {counts.applied.toLocaleString()} applied</QueueLink></>
+            : filterQuery ? "No tickets match these filters." : empty}</p>}
       {tickets.length > 0 &&
         <div className={styles.scroll}><table className={styles.table} role="table">
           <caption className="sr-only">{snapshot?.label} tickets</caption>

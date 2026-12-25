@@ -92,6 +92,9 @@ export const aiApplyHasAssignedActivity = "(ai_state.status <> 'routing_blocked'
 // A review can be waiting for a PC or blocked before a run ID exists.
 // Keep this display scope separate from both manual ownership and bulk resets.
 export const aiApplyHistoryVisible = "ai_state.status IS NOT NULL";
+// Same rule as isAppliedTicket, which gives a row its Applied badge.
+export const aiApplyApplied = `(ai_state.status='submitted' OR a.applied_at IS NOT NULL OR a.ae_applied_at IS NOT NULL
+  OR COALESCE(a.application_stage,a.ae_stage)='applied') IS TRUE`;
 export const aiApplyRoutingPending = `(ai_issue.reason='review_handoff_pending'
   AND ai_issue.created_at > now()-interval '2 minutes'
   AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'

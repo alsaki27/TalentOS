@@ -1,6 +1,12 @@
 import { SUBMISSION_UUID } from "./submissionRecords";
 import { JOB_PLATFORM_REGISTRY } from "./jobPlatformClassifier";
 
+// Open leaves out applied tickets. History holds both and serves direct links.
+export const aiApplyQueueViews = ["ai_apply", "ai_apply_history", "ai_apply_open", "ai_apply_applied", "ai_apply_attention", "ai_apply_easy"] as const;
+export function isAiApplyQueueView(view: string) {
+  return aiApplyQueueViews.some(item => item === view);
+}
+
 export const aiApplyTimelineOptions = [
   ["", "Any time"], ["24h", "Last 1 day"], ["2d", "Last 2 days"], ["3d", "Last 3 days"],
   ["4d", "Last 4 days"], ["5d", "Last 5 days"], ["6d", "Last 6 days"], ["7d", "Last 7 days"],

@@ -10,7 +10,7 @@ vi.mock("@/server/db/neon", () => ({
 import { query, queryOne } from "@/server/db/neon";
 import { listApplicationQueue } from "@/server/repositories/applicationsRepository";
 import { nativeEasyApplySql } from "@/server/repositories/jobEasyApplyRepository";
-import { aiApplyLatestActivityAt, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
+import { aiApplyApplied, aiApplyLatestActivityAt, aiApplyStateJoins } from "@/server/repositories/aiApplyQueueProjection";
 import { parseQueueSort } from "@/lib/applicationQueueFilters";
 import { parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 
@@ -63,9 +63,25 @@ describe("application queue query", () => {
       vi.mocked(queryOne).mockResolvedValueOnce({ai_apply_history:4,all:9,mine:1,ae_review:2,ae_application:3,workflow:5,failed:6});
       const result = await listApplicationQueue({view:"ai_apply_history",includeItems:false});
       const counted = [...String(vi.mocked(queryOne).mock.calls[0][0]).matchAll(/::int AS "(\w+)"/g)].map(match => match[1]);
-      expect(counted).toEqual(["ai_apply_history","all","mine","ae_review","ae_application","workflow","failed"]);
+      expect(counted).toEqual(["ai_apply_history","all","mine","ae_review","ae_application","workflow","failed",
+        "ai_apply_open","ai_apply","ai_apply_attention","ai_apply_applied"]);
       expect(result.total).toBe(4);
       expect(result.stats).toEqual({all:9,mine:1,pendingAeReview:2,pendingAeApplication:3,aiPipeline:5,failed:6});
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("keeps applied tickets out of the open AI view and reports every tab total", async () => {
+    vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
+    vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true");
+    try {
+      vi.mocked(queryOne).mockResolvedValueOnce({ai_apply_open:253,ai_apply:7,ai_apply_attention:40,ai_apply_applied:911});
+      const result = await listApplicationQueue({view:"ai_apply_open"});
+      expect(result.total).toBe(253);
+      expect(result.aiApplyCounts).toEqual({open:253,inProgress:7,needsAttention:40,applied:911});
+      expect(String(vi.mocked(query).mock.calls[0][0])).toContain(`AND NOT ${aiApplyApplied}`);
+      await listApplicationQueue({view:"ai_apply_applied"});
+      expect(String(vi.mocked(query).mock.calls[1][0])).toContain(`IS NOT NULL AND ${aiApplyApplied}`);
+      expect((await listApplicationQueue({view:"all"})).aiApplyCounts).toBeUndefined();
     } finally { vi.unstubAllEnvs(); }
   });
 

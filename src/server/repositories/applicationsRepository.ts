@@ -6,9 +6,10 @@ import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
 import { currentApprovedRevisionSql, recoverableStudioPdfSql } from "@/server/services/approvedStudioPdfRecovery";
 import { currentActivitySql, handoffViewAvailable } from "./aiApplyHandoffView";
-import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyLatestActivityAt, aiApplyOwnsTicket, aiApplyInProgress, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
+import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyLatestActivityAt, aiApplyOwnsTicket, aiApplyInProgress, aiApplyApplied, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
 import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
 import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { isAiApplyQueueView } from "@/lib/aiApplyQueueFilters";
 import { aiApplyJobSourceSql, aiApplyQueueFilterSql } from "./aiApplyQueueFiltersSql";
 import { easyApplyProjectionSql, nativeEasyApplySql } from "./jobEasyApplyRepository";
 import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
@@ -232,6 +233,8 @@ export interface ApplicationQueueStats {
 
 export interface ApplicationQueueResult extends PaginatedApplicationsResult {
   handoffViewEnabled?: boolean;
+  /** Tab totals for the AI Apply Queue, under the same filters as the rows. */
+  aiApplyCounts?: { open: number; inProgress: number; needsAttention: number; applied: number };
   stats: ApplicationQueueStats;
 }
 
@@ -748,7 +751,7 @@ export async function listApplicationQueue(
   const lifecycleStage = APPLICATION_QUEUE_LIFECYCLE_SQL;
   const aiEnabled = isAiApplyQueueEnabled();
   const handoffView = queryParams.includeItems !== false && aiEnabled && queryParams.includeHandoffView === true && await handoffViewAvailable();
-  const aiView = ["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy"].includes(queryParams.view ?? "");
+  const aiView = isAiApplyQueueView(queryParams.view ?? "");
   const easyApplyCheck = easyApplyProjectionSql();
   const excludeStatuses = queryParams.excludeStatuses ?? (
     aiView || lifecycleStageFilter || aeStageFilter === "applied" ? [] : APPLICATION_QUEUE_EXCLUDED_STAGES
@@ -849,6 +852,8 @@ export async function listApplicationQueue(
   const viewPredicates = {
     ai_apply: aiEnabled ? aiApplyInProgress : "FALSE",
     ai_apply_history: aiEnabled ? aiApplyHistoryVisible : "FALSE",
+    ai_apply_open: aiEnabled ? `${aiApplyHistoryVisible} AND NOT ${aiApplyApplied}` : "FALSE",
+    ai_apply_applied: aiEnabled ? `${aiApplyHistoryVisible} AND ${aiApplyApplied}` : "FALSE",
     ai_apply_attention: aiEnabled ? aiApplyNeedsAttention : "FALSE",
     ai_apply_easy: aiEnabled && queryParams.view === "ai_apply_easy"
       ? nativeEasyApplySql()
@@ -990,7 +995,8 @@ export async function listApplicationQueue(
   `;
   // Count only what the response reports: the open view's total and the tab badges.
   const countedViews = new Set<keyof typeof viewPredicates>(
-    [view, "all", "mine", "ae_review", "ae_application", "workflow", "failed"]);
+    [view, "all", "mine", "ae_review", "ae_application", "workflow", "failed",
+      ...(aiEnabled && aiView ? ["ai_apply_open", "ai_apply", "ai_apply_attention", "ai_apply_applied"] as const : [])]);
   const statsSql = `
     SELECT ${[...countedViews].map(name =>
       `COUNT(*) FILTER (WHERE ${viewPredicates[name]})::int AS "${name}"`
@@ -1027,6 +1033,12 @@ export async function listApplicationQueue(
   return {
     items,
     ...(handoffView && {handoffViewEnabled:true}),
+    ...(aiEnabled && aiView && counts && { aiApplyCounts: {
+      open: counts.ai_apply_open ?? 0,
+      inProgress: counts.ai_apply ?? 0,
+      needsAttention: counts.ai_apply_attention ?? 0,
+      applied: counts.ai_apply_applied ?? 0,
+    } }),
     // A rows-first response has only a provisional total. The route marks it
     // explicitly so pagination does not redirect before exact stats arrive.
     total: counts?.[view] ?? (includeItems ? items.length : 0),

@@ -126,6 +126,13 @@
   color: var(--ink);
 }
 
+.count {
+  margin-left: .4rem;
+  color: var(--ink-soft);
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .filterForm {
   min-width: 0;
   display: flex;
