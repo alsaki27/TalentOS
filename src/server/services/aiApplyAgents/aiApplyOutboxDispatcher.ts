@@ -20,7 +20,7 @@ import { runFactReplyParser } from "./factReplyParserService";
 import { runAiApplyReviewChecker } from "./reviewCheckerService";
 import { reviewLabelKey } from "@/lib/ai/ai-apply-agents/reviewChecker";
 import type { DestinationFetch } from "@/lib/ai/ai-apply-agents/destinationResolver";
-import { buildTicketContext, getCurrentWorkerResultQuestionDetails, getCurrentWorkerResultQuestionEntries } from "./ticketContext";
+import { TicketDeletedError, buildTicketContext, getCurrentWorkerResultQuestionDetails, getCurrentWorkerResultQuestionEntries } from "./ticketContext";
 import { emitTicketEvent } from "./ticketEvents";
 import { dispatchScope } from "./subscriptions";
 import { isAiApplyAgentId, type AiApplyAgentId } from "./aiApplyAgentSettings";
@@ -121,6 +121,13 @@ async function processClaims(items: AiApplyOutboxItem[], handlers: typeof AI_APP
         result.skipped++;
         return;
       }
+      if (error instanceof TicketDeletedError) {
+        await finishOutbox(item.id, "skipped", "ticket_deleted");
+        result.skipped++;
+        return;
+      }
+      // The kind of failure only: a message could quote a ticket's own text.
+      console.error("[AI Apply] Agent work failed.", item.automation_id, error instanceof Error ? error.name : "unknown");
       const state = await recordHandlerFailure(item.id, item.attempts);
       if (state === "failed") result.failed++;
       else result.retried++;

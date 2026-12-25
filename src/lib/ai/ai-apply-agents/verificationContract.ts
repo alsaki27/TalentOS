@@ -1,3 +1,5 @@
+import { AUDIT_CODES, type AuditCode } from "./answerAuditor";
+
 // Qwen's structured response uses short, request-local labels. Build this
 // contract solely from the same redacted JSON shown to the primary model.
 // Expand references before running the original parser and evidence guard.
@@ -5,7 +7,10 @@ type RecordValue = Record<string, unknown>;
 const record = (x: unknown): x is RecordValue => !!x && typeof x === "object" && !Array.isArray(x);
 type Reference = { id:string; question:string; valueKind:string };
 type Matching = { questions:{question:string}[]; facts:Reference[]; globalAnswers:Reference[] };
+type Audit = { answers:{id:string}[]; resumeFacts:{id:string}[] };
 type Review = { fields:{label:string;valueId:string|null}[]; items:{itemKey:string;question?:string;valueId:string|null}[] };
+
+const unfenced = (raw:string)=>raw.trim().replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"");
 
 function rows(name: string, count: number, columns: RecordValue) {
   return { type:"object", additionalProperties:false, required:[name],
@@ -82,6 +87,30 @@ export function verificationContract(agent:string, json:string) {
           result.push({itemKey:keys.get(target),displayedLabel:labels.get(field)??null,status,note:""});
         }
         return JSON.stringify({checks:result,overall:result.every(c=>c.status==="ok")?"ready":"check_first"});
+      }
+    };
+  }
+  if(agent==="ai_apply_answer_auditor"){
+    const input = JSON.parse(json) as Audit;
+    return {
+      text:json,
+      // The agent's own instructions, schema and guard still apply.
+      system:null, schema:null,
+      expand(raw:string){
+        let parsed:unknown;
+        try { parsed=JSON.parse(unfenced(raw)); } catch { return raw; }
+        const items=Array.isArray(parsed)?parsed:record(parsed)?parsed.flags:null;
+        if(!Array.isArray(items))return raw;
+        // This reply can only confirm a flag the first model raised, so one
+        // unusable entry confirms nothing and need not cost the other entries.
+        const answers=new Set(input.answers.map(item=>item.id)), resume=new Set(input.resumeFacts.map(item=>item.id));
+        const flags=items.filter(record).flatMap(({answerId,code,againstId,confidence})=>{
+          const against=againstId===undefined||againstId===""||againstId==="null"?null:againstId;
+          return typeof answerId==="string"&&answers.has(answerId)&&AUDIT_CODES.includes(code as AuditCode)&&
+            (against===null||typeof against==="string"&&(code==="unsupported_by_resume"?resume:answers).has(against))&&
+            typeof confidence==="number"&&confidence>=0&&confidence<=1?[{answerId,code,againstId:against,confidence}]:[];
+        });
+        return JSON.stringify({flags:flags.slice(0,20)});
       }
     };
   }
