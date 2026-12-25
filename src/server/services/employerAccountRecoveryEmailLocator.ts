@@ -1,4 +1,4 @@
-import { gmailFetch } from "@/lib/integrations/gmailApi";
+import { GmailHttpError, gmailFetch } from "@/lib/integrations/gmailApi";
 import { portalKey } from "@/lib/employerAccountObservation";
 import { queryOne } from "@/server/db/neon";
 import { getDecryptedGmailAccount, listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
@@ -217,7 +217,9 @@ async function readGmailList(response: Response): Promise<{ messages?: { id?: un
 
 /** How many recent messages delivered to each address reached the shared mailbox. Counts only; opens no message. */
 export async function countForwardedMail(addresses: string[], days: number): Promise<(number | null)[]> {
-  const account = await listActiveSharedGmailAccount();
+  const shared = await listActiveSharedGmailAccount();
+  // The listed record holds no usable token; only the decrypted one does.
+  const account = shared && await getDecryptedGmailAccount(shared.id);
   if (!account || account.status !== "active") return addresses.map(() => null);
   const token = await ensureFreshAccessToken(account);
   const counts: (number | null)[] = [];
@@ -227,7 +229,10 @@ export async function countForwardedMail(addresses: string[], days: number): Pro
     try {
       const params = new URLSearchParams({ q: `deliveredto:${address} newer_than:${days}d`, maxResults: "100", fields: "messages/id" });
       counts.push((await readGmailList(await gmailFetch(`/messages?${params}`, token, { signal: AbortSignal.timeout(8_000) }))).messages?.length ?? 0);
-    } catch { counts.push(null); }
+    } catch (error) {
+      console.warn(`[account-readiness] Mail count failed (${error instanceof GmailHttpError ? error.status : "other"}).`);
+      counts.push(null);
+    }
   }
   return counts;
 }
