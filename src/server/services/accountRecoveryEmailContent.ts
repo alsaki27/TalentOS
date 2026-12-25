@@ -61,10 +61,19 @@ function candidateUrl(raw: string, root: string, subjectKind: RecoveryLinkSubjec
   } catch { return null; }
 }
 
+/** Readable text of an HTML email. Workday writes its account link here, not in an anchor.
+ * Real links are left out, because their address is read from href and their label may show a different one. */
+function visibleHtmlText(html: string): string {
+  return html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(style|script|head)\b[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/<a\b[^>]{0,4096}\bhref\s*=[^>]{0,4096}>[\s\S]{0,8192}?<\/a\s*>/gi, " ")
+    .replace(/<wbr\b[^>]{0,64}>/gi, "").replace(/<[^>]*>/g, " ")
+    .replace(/&(?:nbsp|lt|gt|quot|#160|#xa0|#34|#x22|#60|#x3c|#62|#x3e);/gi, " ");
+}
+
 /** Which https links a message held, as host and path shape only. Tokens and other values become "*". */
 export function describeEmailLinks(html: string, text: string): string[] {
   const raw = [...html.slice(0, 1_000_000).matchAll(/\bhref\s*=\s*(?:"([^"]{1,4096})"|'([^']{1,4096})'|([^\s>]{1,4096}))/gi)].map(match => match[1] ?? match[2] ?? match[3]);
-  for (const match of text.slice(0, 1_000_000).matchAll(/https?:\/\/[^\s<>"']{1,4096}/gi)) raw.push(match[0]);
+  for (const match of `${text.slice(0, 1_000_000)}\n${visibleHtmlText(html.slice(0, 1_000_000))}`.matchAll(/https?:\/\/[^\s<>"']{1,4096}/gi)) raw.push(match[0]);
   const shapes = raw.map(value => {
     try {
       const url = new URL(decodeHtml(value.trim()));
@@ -114,7 +123,7 @@ export function extractRecoveryLinkCandidates(input: {
     const value = href?.[1] ?? href?.[2] ?? href?.[3];
     if (value) raw.push({ url: value, label: safeText(match[2]) });
   }
-  for (const match of input.text.matchAll(/https:\/\/[^\s<>"']{1,4096}/gi)) raw.push({ url: match[0], label: "" });
+  for (const match of `${input.text}\n${visibleHtmlText(input.html)}`.matchAll(/https:\/\/[^\s<>"']{1,4096}/gi)) raw.push({ url: match[0], label: "" });
   const unique = new Map<string, string>();
   for (const item of raw) {
     const href = candidateUrl(item.url, root, input.subjectKind ?? "password_reset");

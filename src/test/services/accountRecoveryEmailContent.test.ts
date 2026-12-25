@@ -82,4 +82,27 @@ describe("account recovery message extraction", () => {
     expect(wording).toContain("Your one-time passcode is 999999");
     expect(wording).not.toMatch(/synthetic|person|482913|AB12|cd34|example|acme|Zz9|color/i);
   });
+
+  // Shape of Workday's real message: HTML only, with the address as plain text and no anchor.
+  const workdayMessage = (address: string) => "<html><head><style>a{color:blue}</style></head><body><div>Click this link to confirm your email address " +
+    `and complete setup for your candidate account<br><br>${address}<br><br>The link will expire after 24 hours.</div></body></html>`;
+  const workday = { portalOrigin: "https://acme.wd1.myworkdayjobs.com", receivedAt: "2026-12-12T12:00:00.000Z",
+    now: Date.parse("2026-12-12T12:01:00.000Z"), text: "", subjectKind: "email_verification" as const };
+
+  it("reads a verification address written as plain text in an HTML email", () => {
+    const url = "https://acme.wd1.myworkdayjobs.com/External/activate/fixtureToken1/?redirect=%2FExternal&x=1";
+    for (const address of [url.replace("&", "&amp;"), `${url.replace("&", "&amp;")}&nbsp;`, `&lt;${url.replace("&", "&amp;")}&gt;`,
+      url.replace("&", "&amp;").replace("activate/", "activate/<wbr>")]) {
+      expect(extractRecoveryLinkCandidates({ ...workday, html: workdayMessage(address) }).map(link => link.url)).toEqual([url]);
+    }
+    expect(describeEmailLinks(workdayMessage(url), "")).toEqual(["https://acme.wd1.myworkdayjobs.com/External/activate/*/?*"]);
+  });
+
+  it("still refuses plain-text addresses on other hosts, over http, in hidden markup or shown as another link's label", () => {
+    for (const address of ["https://acme.wd1.myworkdayjobs.com.evil.test/activate/a", "http://acme.wd1.myworkdayjobs.com/activate/a",
+      "<!-- https://acme.wd1.myworkdayjobs.com/activate/a -->",
+      '<a href="https://evil.test/a">https://acme.wd1.myworkdayjobs.com/activate/a</a>']) {
+      expect(extractRecoveryLinkCandidates({ ...workday, html: workdayMessage(address) })).toHaveLength(0);
+    }
+  });
 });

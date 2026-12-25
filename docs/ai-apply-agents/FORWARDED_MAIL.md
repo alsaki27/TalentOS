@@ -49,3 +49,5 @@ The sender domains `alert.refer.io` and `bureauveritas.com` remain rejected for 
 ## Workday candidate account mail (25 December 2026)
 
 Workday sends a new candidate account's message from `<name>@myworkday.com` with the subject `Verify your candidate account` (a real example is kept in `src/test/gmailSuppression.test.ts`). Neither was accepted before, so no Workday sign-up could have been verified. Both are now on the exact lists. All Workday employers share that sender domain, so it does not identify the employer: the link in the message must still be on the ticket's exact `myworkdayjobs.com` tenant. The DKIM domain is assumed to be `myworkday.com`; confirm it on the first real message.
+
+The first real sign-up (25 December 2026) was sent from `otp.workday.com` instead, and passed every check. That message is HTML only and writes the activation address as plain text, with no `<a href>`, so the reader also takes addresses from the visible text of an HTML part. The host rules are the same as for any other link.
