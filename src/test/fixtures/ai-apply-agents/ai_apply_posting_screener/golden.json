@@ -802,7 +802,7 @@
             "id": "constraint-017",
             "kind": "sponsorship",
             "question": "Will you need employer sponsorship?",
-            "value": "I may need sponsorship in the future."
+            "value": "Yes"
           }
         ],
         "referencesRequired": false,
@@ -853,7 +853,7 @@
             "id": "constraint-018",
             "kind": "sponsorship",
             "question": "Will you need employer sponsorship?",
-            "value": "I may need sponsorship in the future."
+            "value": "Yes."
           }
         ],
         "referencesRequired": false,
@@ -904,7 +904,7 @@
             "id": "constraint-019",
             "kind": "sponsorship",
             "question": "Will you need employer sponsorship?",
-            "value": "I may need sponsorship in the future."
+            "value": "Yes, I will need sponsorship in the future."
           }
         ],
         "referencesRequired": false,
@@ -955,7 +955,7 @@
             "id": "constraint-020",
             "kind": "sponsorship",
             "question": "Will you need employer sponsorship?",
-            "value": "I may need sponsorship in the future."
+            "value": "Yes"
           }
         ],
         "referencesRequired": false,
@@ -993,7 +993,7 @@
     {
       "agentId": "ai_apply_posting_screener",
       "category": "sponsorship_conflict",
-      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "why": "A candidate who needs no sponsorship is not held by a posting that refuses it.",
       "input": {
         "postingText": "The employer will not sponsor this position during onboarding or later employment.",
         "job": {
@@ -1006,15 +1006,15 @@
             "id": "constraint-021",
             "kind": "sponsorship",
             "question": "Will you need employer sponsorship?",
-            "value": "I may need sponsorship in the future."
+            "value": "No"
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold",
-        "negative": true
+        "verdict": "pass",
+        "negative": false
       },
       "mockOutput": {
         "verdict": "hold",
@@ -1044,7 +1044,7 @@
     {
       "agentId": "ai_apply_posting_screener",
       "category": "sponsorship_conflict",
-      "why": "This sponsorship conflict example tests evidence-grounded screening against one synthetic posting constraint.",
+      "why": "A candidate who needs no sponsorship is not held by a posting that refuses it.",
       "input": {
         "postingText": "Candidates must be able to work indefinitely without a company-sponsored visa.",
         "job": {
@@ -1057,15 +1057,15 @@
             "id": "constraint-022",
             "kind": "sponsorship",
             "question": "Will you need employer sponsorship?",
-            "value": "I may need sponsorship in the future."
+            "value": "No, I will not need sponsorship."
           }
         ],
         "referencesRequired": false,
         "recentSameCompanyApplications": []
       },
       "expected": {
-        "verdict": "hold",
-        "negative": true
+        "verdict": "pass",
+        "negative": false
       },
       "mockOutput": {
         "verdict": "hold",

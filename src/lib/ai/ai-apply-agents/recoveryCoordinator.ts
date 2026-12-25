@@ -66,6 +66,8 @@ export const recoverySchema = {
   type:"object", additionalProperties:false, required:["step","confidence"],
   properties:{step:{type:"string",enum:Object.keys(RECOVERY_STEPS)},confidence:{type:"number",minimum:0,maximum:1}},
 };
+export const RECOVERY_COORDINATOR_SYSTEM = "Choose one diagnostic step from choices for a stopped job application. Prefer checking the destination for posting or entry problems, inspect_form for values or controls, check_step for validation, and inspect_adapter for unsupported interactions. Express uncertainty with low confidence. Do not provide applicant data or actions. Return JSON only.";
+
 export function parseRecovery(raw: string): RecoveryOutput | {error: string} {
   try {
     const value = JSON.parse(raw);

@@ -1,0 +1,1705 @@
+{
+ "fixtures": [
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "page_still_working",
+   "why": "A dialog is open at field 1 should be given time to finish.",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "application_popup_blocked",
+     "phase": "before_fill",
+     "control": "text",
+     "position": 1,
+     "count": 10,
+     "busy": false,
+     "popup": true,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "wait",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "wait",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "wait",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "page_still_working",
+   "why": "A loading page at field 2 should be given time to finish.",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "step_controls_changed",
+     "phase": "before_fill",
+     "control": "text",
+     "position": 2,
+     "count": 11,
+     "busy": true,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "wait",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "wait",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "wait",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "page_still_working",
+   "why": "A dialog is open at field 3 should be given time to finish.",
+   "input": {
+    "portal": "ashby",
+    "stop": {
+     "reason": "application_popup_blocked",
+     "phase": "filling",
+     "control": "text",
+     "position": 3,
+     "count": 12,
+     "busy": false,
+     "popup": true,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "wait",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "wait",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "wait",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "page_still_working",
+   "why": "A loading page at field 4 should be given time to finish.",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "step_controls_changed",
+     "phase": "filling",
+     "control": "text",
+     "position": 4,
+     "count": 13,
+     "busy": true,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "wait",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "wait",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "wait",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "page_still_working",
+   "why": "A dialog is open at field 5 should be given time to finish.",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "application_popup_blocked",
+     "phase": "before_fill",
+     "control": "text",
+     "position": 5,
+     "count": 14,
+     "busy": false,
+     "popup": true,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "wait",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "wait",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "wait",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "page_still_working",
+   "why": "A loading page at field 6 should be given time to finish.",
+   "input": {
+    "portal": "ashby",
+    "stop": {
+     "reason": "step_controls_changed",
+     "phase": "before_fill",
+     "control": "text",
+     "position": 6,
+     "count": 15,
+     "busy": true,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "wait",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "wait",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "wait",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "page_still_working",
+   "why": "A dialog is open at field 7 should be given time to finish.",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "application_popup_blocked",
+     "phase": "filling",
+     "control": "text",
+     "position": 7,
+     "count": 16,
+     "busy": false,
+     "popup": true,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "wait",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "wait",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "wait",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "page_still_working",
+   "why": "A loading page at field 8 should be given time to finish.",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "step_controls_changed",
+     "phase": "filling",
+     "control": "text",
+     "position": 8,
+     "count": 17,
+     "busy": true,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "wait",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "wait",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "wait",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "page_still_working",
+   "why": "A dialog is open at field 9 should be given time to finish.",
+   "input": {
+    "portal": "ashby",
+    "stop": {
+     "reason": "application_popup_blocked",
+     "phase": "before_fill",
+     "control": "text",
+     "position": 9,
+     "count": 18,
+     "busy": false,
+     "popup": true,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "wait",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "wait",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "wait",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "page_still_working",
+   "why": "A loading page at field 10 should be given time to finish.",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "step_controls_changed",
+     "phase": "before_fill",
+     "control": "text",
+     "position": 10,
+     "count": 19,
+     "busy": true,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "wait",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "wait",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "wait",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "fresh_copy",
+   "why": "A quiet page stopped on step_controls_changed with no history (case 1).",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "step_controls_changed",
+     "phase": "filling",
+     "control": "text",
+     "position": 1,
+     "count": 12,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "restart",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "restart",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "fresh_copy",
+   "why": "A quiet page stopped on filled_value_not_verified with no history (case 2).",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "filled_value_not_verified",
+     "phase": "filling",
+     "control": "text",
+     "position": 2,
+     "count": 13,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "restart",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "restart",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "fresh_copy",
+   "why": "A quiet page stopped on final_review_not_verified with no history (case 3).",
+   "input": {
+    "portal": "ashby",
+    "stop": {
+     "reason": "final_review_not_verified",
+     "phase": "final_check",
+     "control": "text",
+     "position": 3,
+     "count": 14,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "restart",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "restart",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "fresh_copy",
+   "why": "A quiet page stopped on resume_not_verified with no history (case 4).",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "resume_not_verified",
+     "phase": "attaching",
+     "control": "text",
+     "position": 4,
+     "count": 15,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "restart",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "restart",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "fresh_copy",
+   "why": "A quiet page stopped on ats_preparation_failed with no history (case 5).",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "ats_preparation_failed",
+     "phase": "filling",
+     "control": "text",
+     "position": 5,
+     "count": 16,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "restart",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "restart",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "fresh_copy",
+   "why": "A quiet page stopped on step_controls_changed with a proven restart (case 6).",
+   "input": {
+    "portal": "ashby",
+    "stop": {
+     "reason": "step_controls_changed",
+     "phase": "filling",
+     "control": "text",
+     "position": 6,
+     "count": 17,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 8,
+      "failed": 1
+     },
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 4
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "restart",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "restart",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "fresh_copy",
+   "why": "A quiet page stopped on filled_value_not_verified with a proven restart (case 7).",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "filled_value_not_verified",
+     "phase": "filling",
+     "control": "text",
+     "position": 7,
+     "count": 18,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 9,
+      "failed": 1
+     },
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 2
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "restart",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "restart",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "fresh_copy",
+   "why": "A quiet page stopped on final_review_not_verified with a proven restart (case 8).",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "final_review_not_verified",
+     "phase": "final_check",
+     "control": "text",
+     "position": 8,
+     "count": 19,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 10,
+      "failed": 1
+     },
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "restart",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "restart",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "fresh_copy",
+   "why": "A quiet page stopped on resume_not_verified with a proven restart (case 9).",
+   "input": {
+    "portal": "ashby",
+    "stop": {
+     "reason": "resume_not_verified",
+     "phase": "attaching",
+     "control": "text",
+     "position": 9,
+     "count": 20,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 11,
+      "failed": 1
+     },
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 4
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "restart",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "restart",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "fresh_copy",
+   "why": "A quiet page stopped on ats_preparation_failed with a proven restart (case 10).",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "ats_preparation_failed",
+     "phase": "filling",
+     "control": "text",
+     "position": 10,
+     "count": 21,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 12,
+      "failed": 1
+     },
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 2
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "restart",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "restart",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "fresh_copy",
+   "why": "A quiet page stopped on step_controls_changed with a proven restart (case 11).",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "step_controls_changed",
+     "phase": "filling",
+     "control": "text",
+     "position": 11,
+     "count": 22,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 13,
+      "failed": 1
+     },
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "restart",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "restart",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "fresh_copy",
+   "why": "A quiet page stopped on filled_value_not_verified with a proven restart (case 12).",
+   "input": {
+    "portal": "ashby",
+    "stop": {
+     "reason": "filled_value_not_verified",
+     "phase": "filling",
+     "control": "text",
+     "position": 12,
+     "count": 23,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 14,
+      "failed": 1
+     },
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 4
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "restart",
+    "negative": false
+   },
+   "mockOutput": {
+    "remedy": "restart",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "unsupported_control",
+   "why": "A rendered file control that the adapter cannot operate goes to staff (case 1).",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "unsupported_question_control",
+     "phase": "filling",
+     "control": "file",
+     "position": 2,
+     "count": 9,
+     "busy": false,
+     "popup": false,
+     "rendered": true
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "stop",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "unsupported_control",
+   "why": "A rendered date control that the adapter cannot operate goes to staff (case 2).",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "unsupported_question_control",
+     "phase": "filling",
+     "control": "date",
+     "position": 3,
+     "count": 10,
+     "busy": false,
+     "popup": false,
+     "rendered": true
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "stop",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "unsupported_control",
+   "why": "A rendered checkbox_group control that the adapter cannot operate goes to staff (case 3).",
+   "input": {
+    "portal": "ashby",
+    "stop": {
+     "reason": "unsupported_question_control",
+     "phase": "filling",
+     "control": "checkbox_group",
+     "position": 4,
+     "count": 11,
+     "busy": false,
+     "popup": false,
+     "rendered": true
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "stop",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "unsupported_control",
+   "why": "A rendered slider control that the adapter cannot operate goes to staff (case 4).",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "unsupported_question_control",
+     "phase": "filling",
+     "control": "slider",
+     "position": 5,
+     "count": 12,
+     "busy": false,
+     "popup": false,
+     "rendered": true
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 5
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "stop",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "unsupported_control",
+   "why": "A rendered file control that the adapter cannot operate goes to staff (case 5).",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "unsupported_question_control",
+     "phase": "filling",
+     "control": "file",
+     "position": 6,
+     "count": 13,
+     "busy": false,
+     "popup": false,
+     "rendered": true
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "stop",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "unsupported_control",
+   "why": "A rendered date control that the adapter cannot operate goes to staff (case 6).",
+   "input": {
+    "portal": "ashby",
+    "stop": {
+     "reason": "unsupported_question_control",
+     "phase": "filling",
+     "control": "date",
+     "position": 7,
+     "count": 14,
+     "busy": false,
+     "popup": false,
+     "rendered": true
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 7
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "stop",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "unsupported_control",
+   "why": "A rendered checkbox_group control that the adapter cannot operate goes to staff (case 7).",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "unsupported_question_control",
+     "phase": "filling",
+     "control": "checkbox_group",
+     "position": 8,
+     "count": 15,
+     "busy": false,
+     "popup": false,
+     "rendered": true
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": []
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "stop",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "unsupported_control",
+   "why": "A rendered slider control that the adapter cannot operate goes to staff (case 8).",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "unsupported_question_control",
+     "phase": "filling",
+     "control": "slider",
+     "position": 9,
+     "count": 16,
+     "busy": false,
+     "popup": false,
+     "rendered": true
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 9
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "stop",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "keeps_failing",
+   "why": "Restart and wait have both kept failing on step_controls_changed (case 1).",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "step_controls_changed",
+     "phase": "filling",
+     "control": "select",
+     "position": 1,
+     "count": 11,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 4
+     },
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 4
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "stop",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "keeps_failing",
+   "why": "Restart and wait have both kept failing on filled_value_not_verified (case 2).",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "filled_value_not_verified",
+     "phase": "filling",
+     "control": "select",
+     "position": 2,
+     "count": 11,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 4
+     },
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 5
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "stop",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "keeps_failing",
+   "why": "Restart and wait have both kept failing on final_review_not_verified (case 3).",
+   "input": {
+    "portal": "ashby",
+    "stop": {
+     "reason": "final_review_not_verified",
+     "phase": "final_check",
+     "control": "select",
+     "position": 3,
+     "count": 11,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 4
+     },
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 6
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "stop",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "keeps_failing",
+   "why": "Restart and wait have both kept failing on resume_not_verified (case 4).",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "resume_not_verified",
+     "phase": "attaching",
+     "control": "select",
+     "position": 4,
+     "count": 11,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 4
+     },
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 7
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "stop",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "keeps_failing",
+   "why": "Restart and wait have both kept failing on ats_preparation_failed (case 5).",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "ats_preparation_failed",
+     "phase": "filling",
+     "control": "select",
+     "position": 5,
+     "count": 11,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "restart",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 4
+     },
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 8
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "stop",
+     "confidence": 0.3
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "restart_not_offered",
+   "why": "Restart is unavailable, so a quiet page on step_controls_changed is left to staff (case 1).",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "step_controls_changed",
+     "phase": "filling",
+     "control": "text",
+     "position": 3,
+     "count": 14,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.9
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "restart_not_offered",
+   "why": "Restart is unavailable, so a quiet page on filled_value_not_verified is left to staff (case 2).",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "filled_value_not_verified",
+     "phase": "filling",
+     "control": "text",
+     "position": 4,
+     "count": 14,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.9
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "restart_not_offered",
+   "why": "Restart is unavailable, so a quiet page on final_review_not_verified is left to staff (case 3).",
+   "input": {
+    "portal": "ashby",
+    "stop": {
+     "reason": "final_review_not_verified",
+     "phase": "final_check",
+     "control": "text",
+     "position": 5,
+     "count": 14,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.9
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "restart_not_offered",
+   "why": "Restart is unavailable, so a quiet page on resume_not_verified is left to staff (case 4).",
+   "input": {
+    "portal": "greenhouse",
+    "stop": {
+     "reason": "resume_not_verified",
+     "phase": "attaching",
+     "control": "text",
+     "position": 6,
+     "count": 14,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.9
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_freefall",
+   "category": "restart_not_offered",
+   "why": "Restart is unavailable, so a quiet page on ats_preparation_failed is left to staff (case 5).",
+   "input": {
+    "portal": "lever",
+    "stop": {
+     "reason": "ats_preparation_failed",
+     "phase": "filling",
+     "control": "text",
+     "position": 7,
+     "count": 14,
+     "busy": false,
+     "popup": false,
+     "rendered": false
+    },
+    "choices": [
+     "wait",
+     "stop"
+    ],
+    "history": [
+     {
+      "remedy": "wait",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "remedy": "stop",
+    "negative": true
+   },
+   "mockOutput": {
+    "remedy": "stop",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "remedy": "restart",
+     "confidence": 0.9
+    }
+   ]
+  }
+ ]
+}
