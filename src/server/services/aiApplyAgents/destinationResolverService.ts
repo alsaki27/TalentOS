@@ -1,6 +1,8 @@
 import type { CallContext } from "@/lib/ai/routing";
 import {
+  DESTINATION_RESOLVER_SYSTEM,
   destinationResolverInputForModel,
+  destinationResolverResponseSchema,
   fetchDestinationSnapshot,
   guardDestinationResolverOutput,
   parseDestinationResolverOutput,
@@ -69,14 +71,9 @@ export async function runAiApplyDestinationResolver(
     promptVersion: "destination-resolver-v1",
     input: modelInput,
     candidateId: context.candidateId,
-    system: "Select the one link that most clearly opens the actual employer's job application. You may use only candidateIndex from the supplied list. Never choose a job board, aggregator, LinkedIn, or Indeed. If uncertain, return a low confidence choice; a human must approve every destination proposal.",
+    system: DESTINATION_RESOLVER_SYSTEM,
     buildUserText: value => JSON.stringify(value),
-    responseSchema: {
-      type: "object", additionalProperties: false,
-      required: ["candidateIndex", "confidence", "reason"],
-      properties: { candidateIndex: { type: "integer", minimum: 0, maximum: 11 },
-        confidence: { type: "number", minimum: 0, maximum: 1 }, reason: { type: "string", enum: ["apply_link", "employer_redirect"] } },
-    },
+    responseSchema: destinationResolverResponseSchema,
     parse: parseDestinationResolverOutput,
     guard: (output, _input) => guardDestinationResolverOutput(output, candidates),
     summarize: output => ({ selected: output.candidateIndex, candidateCount: candidates.length }),

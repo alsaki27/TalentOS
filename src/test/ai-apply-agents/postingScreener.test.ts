@@ -76,6 +76,19 @@ describe("posting screener guards", () => {
     expect(verdict("other", "This position has been filled.")).toBe("pass");
   });
 
+  it("reads real closed wording and leaves open postings alone", () => {
+    const verdict = (quote: string) => (guardPostingScreen(output({ reasons: [{ code: "posting_closed", quote }] }),
+      { ...input, postingText: quote }) as PostingScreenerOutput).verdict;
+    for (const closed of ["This requisition closed on November 3.", "The posting is closed.", "We have stopped accepting applications.",
+      "This vacancy has been withdrawn.", "This listing expired on December 1.", "Applications for the fall cohort ended October 21."])
+      expect(verdict(closed), closed).toBe("hold");
+    for (const open of ["This role accepts applications through November 30.", "Applications are reviewed until the position is filled.",
+      "Apply before the posting is closed.", "The posting closes on December 30.", "We closed our funding round.",
+      "Applications for this role will be closed on March 3.", "The previous opening was filled; this one is open.",
+      "Applications for the 2025 cohort have closed, but 2026 applications are now open.", "Track every job closed in the CRM."])
+      expect(verdict(open), open).toBe("pass");
+  });
+
   it("keeps a hold only for reasons both models found", () => {
     const hold = output({ reasons: [{ code: "location_conflict", quote: "a" }, { code: "posting_closed", quote: "b" }] });
     expect(verificationTrigger("ai_apply_posting_screener", input, hold, hold)).toBe("conflict");

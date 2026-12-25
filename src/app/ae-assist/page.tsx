@@ -9,6 +9,7 @@ import type { QuestionDecision } from "@/server/services/aiApplyQuestionGroups";
 import { AiApplyTicketAnswer, visibleDecisionTickets } from "@/components/candidates/AiApplyTicketAnswer";
 import { PreviousPortalQuestions } from "@/components/candidates/PreviousPortalQuestions";
 import { VoluntaryAnswersNeeded } from "@/components/candidates/VoluntaryAnswersNeeded";
+import { DeclarationsNeeded } from "@/components/candidates/DeclarationsNeeded";
 import { SuggestionDetails } from "@/components/candidates/SuggestionDetails";
 import { withoutRepeatedQuestions } from "@/lib/repeatedQuestions";
 import type { ReportedQuestionChoices } from "@/lib/applicationQuestionChoices";
@@ -346,6 +347,7 @@ export default function AeAssistPage() {
       })}
     </section>
     <VoluntaryAnswersNeeded styles={styles} />
+    <DeclarationsNeeded styles={styles} />
     <section className={styles.section} aria-label="Answer-needed tickets" id="answer-tickets">
       <div className={styles.heading}><h2>Answer needed</h2><span>{answerTickets.length} open</span></div>
       <p className={styles.help}>The worker paused for a verified answer. Check the candidate’s information before approving. Claim any unassigned ticket first. Grouped questions apply to one candidate. A question that several tickets of one candidate share is shown once. Different choices need separate decisions. Only managers and admins can share answers across candidates.</p>

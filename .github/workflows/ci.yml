@@ -35,6 +35,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - name: Score the AI Apply golden cases
+        run: npx tsx scripts/eval-ai-apply-agents.ts
       - name: Test candidate account email facts on PostgreSQL
         run: npm test -- src/test/services/candidateAccountEmail.localDb.test.ts
         env:

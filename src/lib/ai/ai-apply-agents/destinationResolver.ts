@@ -2,7 +2,7 @@ import type { AgentGuardResult, AgentParseResult } from "./runAiApplyAgent";
 import { isExcludedLinkedInOrIndeedHost } from "./excludedPortals";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { Agent } from "undici";
+import type { Agent } from "undici";
 import ipaddr from "ipaddr.js";
 
 export type DestinationAtsFamily = "greenhouse" | "lever" | "ashby" | "workday" | "paycom" | "paylocity" | "employer";
@@ -176,6 +176,15 @@ export function destinationResolverInputForModel(resolution: DestinationResoluti
   return resolution.candidates.map(({ candidateId, host, atsFamily, label }) => ({ candidateId, host, atsFamily, label }));
 }
 
+export const DESTINATION_RESOLVER_SYSTEM = "Select the one link that most clearly opens the actual employer's job application. You may use only candidateIndex from the supplied list. Never choose a job board, aggregator, LinkedIn, or Indeed. If uncertain, return a low confidence choice; a human must approve every destination proposal.";
+
+export const destinationResolverResponseSchema = {
+  type: "object", additionalProperties: false,
+  required: ["candidateIndex", "confidence", "reason"],
+  properties: { candidateIndex: { type: "integer", minimum: 0, maximum: 11 },
+    confidence: { type: "number", minimum: 0, maximum: 1 }, reason: { type: "string", enum: ["apply_link", "employer_redirect"] } },
+};
+
 export function parseDestinationResolverOutput(raw: string): AgentParseResult<DestinationResolverOutput> {
   try {
     const value: unknown = JSON.parse(raw);
@@ -263,7 +272,11 @@ async function fetchPinnedPublic(url: string, init: RequestInit): Promise<Respon
   const hostname = new URL(url).hostname;
   const addresses = await lookup(hostname, { all: true, verbatim: true });
   if (!addresses.length || addresses.some(item => isPrivateAddress(item.address))) throw new Error("Aggregator DNS resolved to a non-public address.");
-  const dispatcher = new Agent({ connect: { lookup: (_host: string, options: any, callback: (...args: any[]) => void) => {
+  // undici cannot load on Cloudflare. A top-level import took down every route
+  // that reaches this file, the agent dispatcher included. Load it only here,
+  // where a failure is one abstention: this never falls back to an unpinned fetch.
+  const undici = await import("undici");
+  const dispatcher: Agent = new undici.Agent({ connect: { lookup: (_host: string, options: any, callback: (...args: any[]) => void) => {
     if (options?.all) callback(null, addresses);
     else {
       const selected = addresses.find(item => options?.family === 0 || !options?.family || item.family === options.family);
