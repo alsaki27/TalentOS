@@ -4,6 +4,8 @@ import type { AnswerDrafterOutput } from "./answerDrafter";
 import type { FormNavigatorInput, FormNavigatorOutput } from "./formNavigator";
 import type { ReviewCheckerOutput } from "./reviewChecker";
 import type { BlockerTriageOutput } from "./blockerTriage";
+import type { StuckOutput } from "./stuckStep";
+import type { PostingScreenerOutput } from "./postingScreener";
 import { normalizeApplicationQuestion } from "@/lib/candidateApplicationFacts";
 
 export const VERIFIER_MODEL = "qwen3.7-plus";
@@ -37,6 +39,12 @@ export function verificationTrigger(agent: AiApplyAgentId, input: unknown, raw: 
       const triage = result as BlockerTriageOutput;
       if ((raw as BlockerTriageOutput).lane !== triage.lane) return "conflict";
       return triage.confidence < 0.95 ? "uncertain" : null;
+    }
+    case "ai_apply_posting_screener":
+      return (result as PostingScreenerOutput).verdict === "hold" ? "conflict" : null;
+    case "ai_apply_freefall": {
+      const plan = result as StuckOutput;
+      return plan.remedy !== "stop" && plan.confidence < 0.85 ? "uncertain" : null;
     }
     case "ai_apply_review_checker":
       return (result as ReviewCheckerOutput).overall === "check_first" ? "review" : null;
@@ -94,6 +102,16 @@ export function reconcileOpinions<O>(agent: AiApplyAgentId, first: O, other: O |
       const agree = a.lane === b?.lane;
       // Don't lose a required human handoff if a provider is unavailable.
       return finish(agree || a.lane === "browser_help" || a.lane === "answer" ? a : null, agree);
+    }
+    case "ai_apply_posting_screener": {
+      // Keep only the reasons both models found. Losing one never adds another.
+      const a = first as PostingScreenerOutput, b = other as PostingScreenerOutput | null;
+      const reasons = a.reasons.filter(reason => b?.reasons.some(item => item.code === reason.code));
+      return finish(reasons.length ? { ...a, reasons } : null, reasons.length > 0 && reasons.length === a.reasons.length);
+    }
+    case "ai_apply_freefall": {
+      const a = first as StuckOutput, b = other as StuckOutput | null;
+      return finish(a.remedy === b?.remedy ? a : null, a.remedy === b?.remedy);
     }
     default: return finish(null, false);
   }

@@ -315,8 +315,9 @@ async function handleTicketRouted(item: AiApplyOutboxItem): Promise<AiApplyOutbo
   const approvedFacts = (context.candidateFacts ?? []).flatMap((fact) => {
     if (!isFactValue(fact.value)) return [];
     const question = fact.question.toLowerCase();
-    const kind: PostingScreenFactKind | null = /sponsor|visa/.test(question) ? "sponsorship" : /work authorization|authorized to work/.test(question) ? "work_authorization" :
-      /location|commute/.test(question) ? "location" : /relocat/.test(question) ? "relocation" : /clearance/.test(question) ? "clearance" : null;
+    const kind: PostingScreenFactKind | null = /sponsor|visa/.test(question) ? "sponsorship" : /work authorization|authori[sz]ed to work/.test(question) ? "work_authorization" :
+      /location|commute/.test(question) ? "location" : /relocat/.test(question) ? "relocation" : /clearance/.test(question) ? "clearance" :
+      /\blicen[sc]e|certification/.test(question) ? "license" : /graduat|currently (?:a student|enrolled)|student status/.test(question) ? "education" : null;
     return kind ? [{ id: fact.id, kind, question: fact.question, value: formatApplicationFactValue(fact.value) }] : [];
   });
   const run = await runAiApplyPostingScreener({
@@ -692,13 +693,13 @@ async function handleManualFinalReview(item: AiApplyOutboxItem): Promise<AiApply
       !/^[a-f0-9]{64}$/.test(stored.pdfHash)) {
     throw new IncompleteHandlerInput("Manual Review packet or approved PDF pin is malformed.");
   }
-  const approvedFacts = stored.atsPreparation
-    ? await boundReviewFacts(item.request_id, item.application_id, item.candidate_id, stored.jobId, fields)
-    : await legacyReviewFacts(item.candidate_id, stored.jobId);
+  const bound = stored.atsPreparation
+    ? await boundReviewFacts(item.request_id, item.application_id, item.candidate_id, stored.jobId, fields) : null;
+  const approvedFacts = bound?.facts ?? await legacyReviewFacts(item.candidate_id, stored.jobId);
   const run = await runAiApplyReviewChecker({
     reviewPage: { fields },
     approvedPacket: { jobTitle: stored.jobTitle, company: stored.company, pinnedPdfFilename: stored.pdfFilename,
-      pinnedPdfHashVerified: true, approvedFacts },
+      pinnedPdfHashVerified: true, ...(bound && { boundByWorker: true, approvedValues: bound.values }), approvedFacts },
   }, { applicationId: item.application_id, candidateId: item.candidate_id });
   if (run.outcome === "route_error") throw new Error("Review checker provider route failed.");
   return { eventType: "agent_review_checked", payload: { outcome: run.outcome,
@@ -726,7 +727,7 @@ async function boundReviewFacts(requestId: string, applicationId: string, candid
   });
   if (facts.length > 70 || facts.some(f => f.value.length > 1200))
     throw new IncompleteHandlerInput("The manual Review packet exceeds the review limits.");
-  return facts;
+  return { facts, values: Object.values(snapshot.answers).filter((value): value is string => typeof value === "string") };
 }
 
 async function legacyReviewFacts(candidateId: string, jobId: string) {

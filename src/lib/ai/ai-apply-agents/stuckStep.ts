@@ -1,0 +1,97 @@
+// Freefall's stuck-step agent. The worker describes a technical stop in fixed
+// codes and offers the recoveries that are safe at that moment. The model may
+// only pick one of them. It never sees a question, an answer or an address, and
+// no choice here can fill a field, pass a challenge or submit an application.
+export const STUCK_PORTALS = ["greenhouse", "lever", "ashby"] as const;
+export const STUCK_REMEDIES = ["wait", "restart", "stop"] as const;
+export const STUCK_REASONS = ["step_controls_changed", "filled_value_not_verified", "unsupported_question_control",
+  "final_review_not_verified", "resume_not_verified", "application_popup_blocked", "ats_form_unverified",
+  "ats_submit_unverified", "step_validation_blocked", "ats_preparation_failed"] as const;
+const PHASES = ["before_fill", "filling", "attaching", "final_check"] as const;
+export const STUCK_OUTCOMES = ["cleared", "same_stop", "other_stop", "unavailable", "not_run"] as const;
+
+export type StuckRemedy = (typeof STUCK_REMEDIES)[number];
+export interface StuckStop {
+  reason: (typeof STUCK_REASONS)[number];
+  phase: (typeof PHASES)[number];
+  control: string;
+  position: number;
+  count: number;
+  busy: boolean;
+  popup: boolean;
+  rendered: boolean;
+}
+export interface StuckReport { stop: StuckStop; remedy: StuckRemedy; source: "rule" | "agent"; outcome: (typeof STUCK_OUTCOMES)[number]; next?: string }
+export interface StuckHistory { remedy: "wait" | "restart"; cleared: number; failed: number }
+export interface StuckInput { portal: string; stop: StuckStop; choices: StuckRemedy[]; history: StuckHistory[] }
+export interface StuckOutput { remedy: StuckRemedy; confidence: number }
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T => typeof value === "string" && (list as readonly string[]).includes(value);
+const exact = (value: Record<string, unknown>, keys: string[]) =>
+  Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+const place = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= 200;
+
+function parseStop(value: unknown): StuckStop | null {
+  if (!isRecord(value) || !exact(value, ["reason", "phase", "control", "position", "count", "busy", "popup", "rendered"]) ||
+      !oneOf(STUCK_REASONS, value.reason) || !oneOf(PHASES, value.phase) ||
+      typeof value.control !== "string" || !/^[a-z][a-z_-]{0,31}$/.test(value.control) ||
+      !place(value.position) || !place(value.count) ||
+      ![value.busy, value.popup, value.rendered].every(flag => typeof flag === "boolean")) return null;
+  return value as unknown as StuckStop;
+}
+
+export type StuckRequest = { step: "advise"; stop: StuckStop; choices: StuckRemedy[] } | ({ step: "report" } & StuckReport);
+
+/** Null for anything outside the exact worker contract. */
+export function parseStuckRequest(raw: unknown): StuckRequest | null {
+  if (!isRecord(raw)) return null;
+  const stop = parseStop(raw.stop);
+  if (!stop) return null;
+  if (raw.step === "advise") {
+    const { choices } = raw;
+    if (!exact(raw, ["step", "stop", "choices"]) || !Array.isArray(choices) || choices.length < 2 ||
+        !choices.every(item => oneOf(STUCK_REMEDIES, item)) || new Set(choices).size !== choices.length || !choices.includes("stop")) return null;
+    return { step: "advise", stop, choices: choices as StuckRemedy[] };
+  }
+  const { next, ...rest } = raw;
+  if (raw.step !== "report" || !exact(rest, ["step", "stop", "remedy", "source", "outcome"]) ||
+      !oneOf(STUCK_REMEDIES, raw.remedy) || !oneOf(["rule", "agent"], raw.source) || !oneOf(STUCK_OUTCOMES, raw.outcome) ||
+      (next !== undefined && !oneOf(STUCK_REASONS, next))) return null;
+  return { step: "report", stop, remedy: raw.remedy, source: raw.source, outcome: raw.outcome, ...(next !== undefined && { next: next as string }) };
+}
+
+/** Earlier results settle a clear case without a model: this recovery keeps failing here. */
+export function provenUseless(history: StuckHistory[], choices: StuckRemedy[]) {
+  const open = choices.filter(choice => choice !== "stop");
+  return open.length > 0 && open.every(choice => history.some(row => row.remedy === choice && row.cleared === 0 && row.failed >= 5));
+}
+
+export const STUCK_STEP_SYSTEM = [
+  "A browser worker stopped while filling a job application form. Choose the recovery most likely to get it past a temporary page problem.",
+  "wait: let the page finish and continue on the same form. restart: open the posting again and fill a fresh copy. stop: leave it to staff.",
+  "Choose stop when the control itself looks unsupported, because trying again meets the same control.",
+  "control is the kind of control, position its place on the form, rendered whether a list was showing options, busy whether the page said it was loading, popup whether a dialog was open.",
+  "history counts how often each recovery worked before on the same kind of stop. Prefer what worked. Do not repeat what keeps failing.",
+  "Choose only from choices. Give your confidence from 0 to 1. Return JSON only.",
+].join(" ");
+
+export const stuckStepSchema = {
+  type: "object", additionalProperties: false, required: ["remedy", "confidence"],
+  properties: { remedy: { type: "string", enum: [...STUCK_REMEDIES] }, confidence: { type: "number", minimum: 0, maximum: 1 } },
+};
+
+export function parseStuckOutput(raw: string): StuckOutput | { error: string } {
+  try {
+    const value = JSON.parse(raw);
+    if (isRecord(value) && exact(value, ["remedy", "confidence"]) && oneOf(STUCK_REMEDIES, value.remedy) &&
+        typeof value.confidence === "number" && value.confidence >= 0 && value.confidence <= 1)
+      return { remedy: value.remedy, confidence: value.confidence };
+  } catch { /* A malformed reply leaves the stop with staff. */ }
+  return { error: "invalid_stuck_step" };
+}
+
+export function guardStuckOutput(output: StuckOutput, input: StuckInput): StuckOutput | { reject: string } {
+  if (!input.choices.includes(output.remedy)) return { reject: "remedy_not_offered" };
+  return output.confidence >= 0.6 ? output : { reject: "insufficient_confidence" };
+}

@@ -15,6 +15,10 @@ export interface ReviewCheckerInput {
     company: string;
     pinnedPdfFilename: string;
     pinnedPdfHashVerified: boolean;
+    /** The worker bound the posting and PDF itself. A form that does not repeat them is normal. */
+    boundByWorker?: boolean;
+    /** Every current approved answer value, to spot a filled field that came from none of them. */
+    approvedValues?: string[];
     approvedFacts: Array<{ factId: string; question: string; value: string }>;
   };
 }
@@ -198,6 +202,9 @@ export function guardReviewChecker(
     } else if (ambiguous) {
       status = "unusual";
       note = "The label does not identify a unique field and approved item. Check the Review page.";
+    } else if (matchingFields.length === 0 && packetLabels.has(itemKey) && input.approvedPacket.boundByWorker) {
+      status = "ok";
+      note = "The form does not repeat this. The worker checked it against the approved ticket.";
     } else if (matchingFields.length === 0) {
       status = "missing";
       note = "The expected item is missing or ambiguous on the Review page.";
@@ -218,6 +225,13 @@ export function guardReviewChecker(
       status,
       note,
     });
+  }
+
+  const claimed = new Set(bindings.flat());
+  for (const [i, field] of unsourcedFields(input).entries()) {
+    if (claimed.has(safeFields[field]) || checks.length >= 80) continue;
+    checks.push({ itemKey: `unsourced:${i + 1}`, displayedLabel: safeFields[field].label, status: "unusual",
+      note: "This value matches no approved answer. Check where it came from." });
   }
 
   const overall = checks.every((check) => check.status === "ok") ? "ready" : "check_first";
@@ -260,6 +274,26 @@ export function buildReviewCheckerUserText(input: ReviewCheckerInput): string {
         itemKey: "fact:" + fact.factId, question: labelFor(fact.question), valueId: alias(fact.value),
       })),
     ],
+  });
+}
+
+// Contact details, signatures, voluntary disclosures (from the profile, not the
+// approved answers) and declined questions have their own checks.
+const ownChecks = /\b(?:name|e-?mail|phone|address|city|state|province|country|location|zip|postal|date|signature|r[eé]sum[eé]|cv|cover letter|gender|sex|race|racial|ethnic\w*|hispanic|latin[oax]|veteran|disabilit\w*|transgender|(?:sexual )?orientation)\b/i;
+const declined = /\b(?:decline|prefer not|not to (?:answer|say|disclose|identify)|do(?: not|n't|n’t) (?:wish|want) to|choose not)\b/i;
+
+/** Positions of filled fields whose value equals or contains no current approved answer. */
+function unsourcedFields({ reviewPage, approvedPacket }: ReviewCheckerInput): number[] {
+  if (!approvedPacket.approvedValues) return [];
+  const known = approvedPacket.approvedValues.map(normalizeValue).filter(Boolean);
+  return reviewPage.fields.flatMap((field, i) => {
+    const value = normalizeValue(field.displayedValue);
+    if (!value || ownChecks.test(field.label) || declined.test(value)) return [];
+    // A chosen option can word an approved answer more fully: "Yes, I am authorized".
+    const sourced = known.some(answer => answer === value || value.split(/[|,;]\s*/).includes(answer) || answer.split(/[|,;]\s*/).includes(value) ||
+      (answer.length >= 4 && value.includes(answer)) || (value.length >= 4 && answer.includes(value)) ||
+      (/^(?:yes|no)$/.test(answer) && new RegExp("^" + answer + "\\b").test(value)));
+    return sourced ? [] : [i];
   });
 }
 

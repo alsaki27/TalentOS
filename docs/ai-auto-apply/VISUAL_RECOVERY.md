@@ -55,3 +55,15 @@ Open **Automation → Controls → Visual recovery**. Refresh before making a de
 The hourly meter includes every reservation across the portal. Per-policy totals cover its lifetime, including interrupted rounds. Only independent positive reviews count as verified. A zero model charge in this synthetic environment says nothing about staff or PC cost. The server keeps no screenshots. A failed masking check is not separately counted as a privacy incident.
 
 If status is unavailable, **Stop all recovery** can still be requested. Confirm that a response was recorded and check outstanding holds before declaring a rollback complete. An unconfirmed response never proves that a stop succeeded. If the server is unreachable, stop the affected local worker, preserve the profiles and reconcile outstanding actions before restarting.
+
+## Stuck steps on Greenhouse, Lever and Ashby
+
+The **AI Apply - Freefall** agent (`ai_apply_freefall`) covers any technical stop on the three native forms: a page that redrew itself, a choice that did not stay, a list that never opened, a dialog in the way, a failed upload or a final check that could not finish. It is separate from the scoped visual recovery above and needs no grant. The agent's mode is the switch, and Pause all stops it.
+
+A claim carries `stuckSteps` while the mode is Shadow or Suggest. The worker settles clear cases by fixed rules: wait and continue on the same form, or open the approved posting again and fill a fresh copy. For the rest it posts to `/api/browser-worker/v3/jobs/:id/stuck-step` and offers the recoveries that are safe at that moment. GLM 5.3 Flash picks one, and Qwen must agree when GLM is unsure. The request holds a reason, a phase, a control type, a position and three flags. It cannot hold a question, an answer or an address.
+
+Every recovery is recorded in `ai_apply_agent_runs` with provider `deterministic`: what stopped, what was tried and whether it worked. The next decision on the same kind of stop reads the last 30 days of those results. A recovery that failed five times and never worked is not tried again. The ticket journey shows each record.
+
+Freefall never answers a question, passes a challenge, signs in or submits. Missing answers, values an employer filled in, an unexpected address and account pages go to staff as before. Limits per ticket are two reopened forms, two questions to the model and six records.
+
+Migration 217 registers the agent in Suggest. Run **Register Freefall Agent** in GitHub Actions after the release that contains it. Until then the agent reads as Off. Shadow records the plan and changes nothing.

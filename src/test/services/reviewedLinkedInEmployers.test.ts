@@ -17,6 +17,7 @@ vi.mock("@/server/services/automationControls", () => ({
 }));
 vi.mock("@/server/services/aiApplyAgents/aiApplyAgentSettings", () => ({
   getAiApplyNavigatorClaimContract: async () => ({}),
+  getAiApplyStuckStepContract: async () => null,
 }));
 vi.mock("@/server/services/portalProfileResolver", async importOriginal => ({
   ...await importOriginal<typeof import("@/server/services/portalProfileResolver")>(),

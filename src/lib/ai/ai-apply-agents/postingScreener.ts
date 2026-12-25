@@ -4,10 +4,12 @@ export type PostingScreenReasonCode =
   | "sponsorship_conflict"
   | "location_conflict"
   | "clearance_required"
+  | "student_only"
+  | "license_required"
   | "duplicate_recent_application"
   | "other";
 
-export type PostingScreenFactKind = "work_authorization" | "sponsorship" | "location" | "relocation" | "clearance";
+export type PostingScreenFactKind = "work_authorization" | "sponsorship" | "location" | "relocation" | "clearance" | "license" | "education";
 
 export interface PostingScreenerInput {
   /** Pinned database/deep-fetch snapshot. This agent never fetches the web. */
@@ -34,9 +36,43 @@ export interface PostingScreenerOutput {
 
 const REASON_CODES = new Set<PostingScreenReasonCode>([
   "posting_closed", "references_required", "sponsorship_conflict", "location_conflict",
-  "clearance_required", "duplicate_recent_application", "other",
+  "clearance_required", "student_only", "license_required", "duplicate_recent_application", "other",
 ]);
-const FACT_KINDS = new Set<PostingScreenFactKind>(["work_authorization", "sponsorship", "location", "relocation", "clearance"]);
+const FACT_KINDS = new Set<PostingScreenFactKind>(["work_authorization", "sponsorship", "location", "relocation", "clearance", "license", "education"]);
+const FACT_FOR: Partial<Record<PostingScreenReasonCode, PostingScreenFactKind[]>> = {
+  sponsorship_conflict: ["sponsorship"], location_conflict: ["location", "relocation"], clearance_required: ["clearance"],
+  license_required: ["license"], student_only: ["education"],
+};
+
+// What the quoted sentence itself has to say before a hold can stand.
+const QUOTED: Partial<Record<PostingScreenReasonCode, RegExp>> = {
+  posting_closed: /\b(?:no longer (?:accepting|available|open)|(?:position|role|posting|job) (?:has been|is|was) (?:filled|closed)|applications? (?:are|is|have) (?:now )?closed)\b/i,
+  references_required: /\breferences?\b/i,
+  sponsorship_conflict: /\b(?:sponsor|sponsorship|visa|citizens?|citizenship|green card|permanent residents?|opt|cpt|h-?1b)\b/i,
+  clearance_required: /\bclearance\b/i,
+  student_only: /\b(?:currently|must be|actively)\b.*\b(?:enrolled|pursuing|student|studying)\b/i,
+  license_required: /\b(?:licen[sc]ed?|licensure|certifi(?:ed|cation))\b/i,
+};
+const optional = /\b(?:prefer(?:red|ably)?|nice to have|a plus|bonus|desired|ideally|not required|optional)\b/i;
+const yes = (value: string) => /^\s*(?:yes|true)\b/i.test(value);
+const no = (value: string) => /^\s*(?:no|none|false|not)\b/i.test(value);
+
+/** A model reason only counts when the quote says it and an approved answer conflicts with it. */
+function supported(reason: PostingScreenReason, input: PostingScreenerInput): boolean {
+  const pattern = QUOTED[reason.code];
+  if (pattern && !pattern.test(reason.quote)) return false;
+  if (optional.test(reason.quote)) return false;
+  const fact = input.approvedFacts.find(item => item.id === reason.factId && FACT_FOR[reason.code]?.includes(item.kind));
+  switch (reason.code) {
+    case "posting_closed": case "references_required": return true;
+    // Someone who answered that they need no sponsorship is never held for it.
+    case "sponsorship_conflict": return !!fact && yes(fact.value);
+    case "clearance_required": case "license_required": return !!fact && no(fact.value);
+    case "location_conflict": case "student_only": return !!fact;
+    // The input holds no other applications, and "other" names no conflict.
+    default: return false;
+  }
+}
 
 export const postingScreenerResponseSchema = {
   type: "object",
@@ -104,6 +140,7 @@ export function guardPostingScreen(output: PostingScreenerOutput, input: Posting
       hadInvalidQuote = true;
       continue;
     }
+    if (!supported({ ...reason, quote }, input)) continue;
     checked.push({ ...reason, quote });
   }
 
@@ -118,7 +155,9 @@ export function buildPostingScreenerSystemPrompt(): string {
   return [
     "Review the supplied pinned job posting against the supplied approved candidate constraints.",
     "Use only the provided posting text and facts. Do not browse, infer missing facts, or invent evidence.",
-    "A hold must include a short exact quote from the posting. Include factId only when that ID was supplied.",
+    "A hold must include a short exact quote from the posting and the factId of the approved answer it conflicts with.",
+    "Codes: sponsorship_conflict (the posting refuses sponsorship and the candidate needs it), location_conflict, clearance_required, license_required, student_only (only current students may apply), posting_closed, references_required.",
+    "Hold only for a firm requirement. Preferred, desired and nice-to-have items never hold. A posting that offers sponsorship is not a conflict.",
     "If evidence is uncertain, return pass with no reasons. This screen never submits or skips any existing check.",
     "Return only the required JSON object.",
   ].join(" ");
