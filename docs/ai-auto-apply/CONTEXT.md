@@ -569,3 +569,7 @@ Once a day it groups stop records that hit three or more tickets in a week and s
 ## Prompt versions (S2)
 
 An agent with more than one prompt is listed in `promptVersions.ts`. Today that is the Answer Matcher (v4 live, v5 available). The settings row may name a live version, a challenger and the previous version; empty means the code's version. A challenger sees one run in four, is recorded as a Shadow run and changes nothing. Freefall is never shadowed. Only an admin can set a challenger, promote or roll back (Automation, Agents, Prompt versions). Promotion also needs `replayPassed` set by a pull request, 100 shadow runs, agreement with people at least equal to the live version and no more guard rejections. A daily check restores the previous version after a drop of more than ten points. Needs SQL 222.
+
+## What to improve next (S3)
+
+`/automation/improvements` (linked from the Agents tab, managers and admins) is built by `improvementReport.ts` with no model: the five open gaps that block the most tickets with a Copy brief button, agents accepted less often than the week before, approved wordings, learned Freefall rules that appeared or stopped, ready tickets missing a link, résumé or enrolment, and a suggestion to raise Freefall's confidence floor when low-confidence choices rarely clear.

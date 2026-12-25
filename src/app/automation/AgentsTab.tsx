@@ -1,5 +1,6 @@
 import { publicPostingOrigin } from "@/lib/publicPosting";
 import { browserQueueJobUrl } from "@/lib/browserWorkerQueuePosting";
+import Link from "next/link";
 import styles from "./page.module.css";
 import { GapBriefsPanel } from "./GapBriefsPanel";
 import { ScorecardPanel } from "./ScorecardPanel";
@@ -109,5 +110,6 @@ export function AgentsTab({ agents, preparation, canEdit, edits, savingId, onEdi
     {canEdit && <GapBriefsPanel />}
     {canEdit && <ScorecardPanel />}
     {canEdit && <PromptVersionsPanel />}
+    {canEdit && <p><Link href="/automation/improvements">What to improve next</Link></p>}
   </section>;
 }
