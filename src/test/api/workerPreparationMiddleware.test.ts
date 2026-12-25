@@ -72,3 +72,25 @@ it("routes reviewed account requests only to the matching worker and lease handl
     ["account-recovery","POST"],["account-context","GET"]])
     expect((await call(action,method)).status).toBe(401);
 });
+
+it("routes every account call a sign-up makes, only with both worker tokens", async () => {
+  const keys = { authorization: "Bearer tbwq_" + "a".repeat(64), "x-browser-worker-lease": "tblq_" + "b".repeat(64) };
+  const recovery = "account-recovery/20000000-0000-4000-8000-000000000002";
+  const calls = [["credential","GET"],["credential","POST"],["credential-outcome","POST"],["account-context","GET"],
+    ["account-recovery","POST"],[recovery+"/requested","POST"],[recovery+"/link","GET"],
+    [recovery+"/password","POST"],[recovery+"/outcome","POST"]];
+  const call = (action: string, method: string, patch: Record<string,string> = {}, id = job) =>
+    middleware(new NextRequest("https://talent.skarion.com/api/browser-worker/v3/jobs/" + id + "/" + action +
+      (action === "credential" ? "?portalOrigin=https%3A%2F%2Fexample.wd1.myworkdayjobs.com" : ""),
+      { method, headers: { ...keys, ...patch } }));
+  for (const [action, method] of calls) {
+    expect((await call(action, method)).headers.get("x-middleware-next"), action).toBe("1");
+    for (const header of Object.keys(keys)) expect((await call(action, method, { [header]: "" })).status).toBe(401);
+    expect((await call(action, method, {}, "wrong")).status).toBe(401);
+    expect((await call(action + "/extra", method)).status).toBe(401);
+    expect((await call(action, "DELETE")).status).toBe(401);
+  }
+  for (const [action, method] of [["credential-outcome","GET"],["account-context","POST"],["account-recovery","GET"],
+    [recovery+"/link","POST"],[recovery+"/other","POST"],["account-recovery/wrong/link","GET"]])
+    expect((await call(action, method)).status).toBe(401);
+});
