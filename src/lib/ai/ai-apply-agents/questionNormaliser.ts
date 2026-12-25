@@ -78,7 +78,7 @@ export function parseQuestionNormaliser(raw: string): NormaliserOutput | { error
   return { error: "invalid_question_matches" };
 }
 
-const OTHER_PLACES = /\b(canada|canadian|united kingdom|u\.?k\.?|britain|europe|european|e\.?u\.?|germany|india|australia|new zealand|mexico|ireland|france|netherlands|switzerland|sweden|singapore|japan|china|hong kong|korea|brazil|argentina|colombia|poland|spain|portugal|italy|israel|dubai|u\.?a\.?e\.?|philippines|vietnam|latin america|latam|apac|emea|ontario|quebec|british columbia)\b/i;
+export const OTHER_PLACES = /\b(canada|canadian|united kingdom|u\.?k\.?|britain|europe|european|e\.?u\.?|germany|india|australia|new zealand|mexico|ireland|france|netherlands|switzerland|sweden|singapore|japan|china|hong kong|korea|brazil|argentina|colombia|poland|spain|portugal|italy|israel|dubai|u\.?a\.?e\.?|philippines|vietnam|latin america|latam|apac|emea|ontario|quebec|british columbia)\b/i;
 // An entry about the United States needs a question that says so. "US" counts only in capitals.
 const NAMES_US = /\b(?:US|USA|U\.S\.?(?:A\.?)?)(?![A-Za-z])|\b[Uu]nited [Ss]tates\b|\bUNITED STATES\b/;
 // A negated question can turn Yes and No around, which would put the opposite legal answer on the form.

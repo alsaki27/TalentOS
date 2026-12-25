@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
+import { APPLICATION_WORKER_ROLES, MASTER_DATA_MANAGER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { recordAuditEvent } from "@/server/repositories/aiAdminAuditRepository";
 import { applyAiApplyDestinationSuggestionForViewer, decideAiApplySuggestionForViewer, listAiApplySuggestionDesk } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
+import { retireFlaggedAnswer } from "@/server/services/aiApplyAgents/answerAuditRetire";
 import { releasePostingHold } from "@/server/services/aiApplyAgents/postingLiveness";
 import { acceptQuestionAlias } from "@/server/services/aiApplyAgents/questionAliases";
 import { routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
@@ -84,6 +85,15 @@ export async function PATCH(request: NextRequest) {
       await recordAuditEvent({ actorUserId: context!.profile.user_id, actorEmail: context!.profile.email,
         action: "ai_apply_question_alias_accepted", metadata: { suggestionId: body.suggestionId } });
       return NextResponse.json({ status: "saved" }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (body.decision === "accepted" && body.kind === "answer_audit_flag") {
+      if (!MASTER_DATA_MANAGER_ROLES.includes(context!.profile.role))
+        return NextResponse.json({ error: "A manager retires saved answers. Edit it on the candidate’s profile, or keep it." }, { status: 403 });
+      if (!await retireFlaggedAnswer(body.suggestionId, context!.profile.user_id))
+        return NextResponse.json({ error: "That answer has changed since it was flagged." }, { status: 409 });
+      await recordAuditEvent({ actorUserId: context!.profile.user_id, actorEmail: context!.profile.email,
+        action: "ai_apply_flagged_answer_retired", metadata: { suggestionId: body.suggestionId } });
+      return NextResponse.json({ status: "accepted" }, { headers: { "Cache-Control": "no-store" } });
     }
     const changed = await decideAiApplySuggestionForViewer({ suggestionId: body.suggestionId,
       viewerId: context!.profile.user_id, canManage,

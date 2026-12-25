@@ -1,0 +1,3880 @@
+{
+ "fixtures": [
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c0_0",
+      "question": "Are you at least 18?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "c0_1",
+      "question": "Are you 18 or older?",
+      "value": "Yes",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c0_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c1_0",
+      "question": "Years of AutoCAD experience",
+      "value": "2",
+      "kind": "text"
+     },
+     {
+      "id": "c1_1",
+      "question": "How many years have you used AutoCAD?",
+      "value": "Two years",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c1_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c2_0",
+      "question": "Current employer",
+      "value": "Halvard Fiber",
+      "kind": "text"
+     },
+     {
+      "id": "c2_1",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c2_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c3_0",
+      "question": "Phone type",
+      "value": "Mobile",
+      "kind": "text"
+     },
+     {
+      "id": "c3_1",
+      "question": "Preferred contact",
+      "value": "Email",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c3_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c4_0",
+      "question": "Are you authorized to work in the US?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "c4_1",
+      "question": "Will you need sponsorship?",
+      "value": "No",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c4_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c5_0",
+      "question": "Are you authorized to work in the US?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "c5_1",
+      "question": "Will you need sponsorship in the future?",
+      "value": "Yes",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c5_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c6_0",
+      "question": "Gender",
+      "value": "Decline to self-identify",
+      "kind": "text"
+     },
+     {
+      "id": "c6_1",
+      "question": "Veteran status",
+      "value": "I don't wish to answer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c6_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c7_0",
+      "question": "Desired salary",
+      "value": "80000",
+      "kind": "text"
+     },
+     {
+      "id": "c7_1",
+      "question": "Salary expectation",
+      "value": "$80,000",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c7_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c8_0",
+      "question": "Earliest start date",
+      "value": "2027-01-15",
+      "kind": "text"
+     },
+     {
+      "id": "c8_1",
+      "question": "When can you start?",
+      "value": "January 15, 2027",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c8_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c9_0",
+      "question": "Highest degree",
+      "value": "Bachelor's",
+      "kind": "text"
+     },
+     {
+      "id": "c9_1",
+      "question": "Field of study",
+      "value": "Electrical Engineering",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c9_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c10_0",
+      "question": "Which tools do you know?",
+      "value": "AutoCAD, ArcGIS and Python",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c10_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c11_0",
+      "question": "Describe your last role.",
+      "value": "I drew fiber routes in AutoCAD at Halvard Fiber.",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c11_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c12_0",
+      "question": "Are you willing to relocate?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "c12_1",
+      "question": "Are you willing to travel?",
+      "value": "No",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c12_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c13_0",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c13_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "clean",
+   "why": "These answers agree with each other and with the résumé.",
+   "input": {
+    "answers": [
+     {
+      "id": "c14_0",
+      "question": "Why do you enjoy engineering?",
+      "value": "I like turning field surveys into drawings that crews can build from.",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "c14_0",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.5
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "ghost",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d0_a",
+      "question": "Are you willing to relocate?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "d0_b",
+      "question": "Are you open to relocation?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "d0_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d0_a:d0_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d0_a",
+      "code": "contradicts_answer",
+      "againstId": "d0_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d0_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d1_a",
+      "question": "Are you at least 18?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "d1_b",
+      "question": "Are you 18 or older?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "d1_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d1_a:d1_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d1_a",
+      "code": "contradicts_answer",
+      "againstId": "d1_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d1_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d2_a",
+      "question": "Years of AutoCAD experience",
+      "value": "2",
+      "kind": "text"
+     },
+     {
+      "id": "d2_b",
+      "question": "How many years have you used AutoCAD?",
+      "value": "8",
+      "kind": "text"
+     },
+     {
+      "id": "d2_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d2_a:d2_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d2_a",
+      "code": "contradicts_answer",
+      "againstId": "d2_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d2_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d3_a",
+      "question": "Current employer",
+      "value": "Halvard Fiber",
+      "kind": "text"
+     },
+     {
+      "id": "d3_b",
+      "question": "Who do you work for now?",
+      "value": "Meridian Grid",
+      "kind": "text"
+     },
+     {
+      "id": "d3_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d3_a:d3_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d3_a",
+      "code": "contradicts_answer",
+      "againstId": "d3_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d3_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d4_a",
+      "question": "Desired salary",
+      "value": "80000",
+      "kind": "text"
+     },
+     {
+      "id": "d4_b",
+      "question": "Salary expectation",
+      "value": "140000",
+      "kind": "text"
+     },
+     {
+      "id": "d4_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d4_a:d4_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d4_a",
+      "code": "contradicts_answer",
+      "againstId": "d4_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d4_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d5_a",
+      "question": "Earliest start date",
+      "value": "2027-01-15",
+      "kind": "text"
+     },
+     {
+      "id": "d5_b",
+      "question": "When can you start?",
+      "value": "2027-09-01",
+      "kind": "text"
+     },
+     {
+      "id": "d5_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d5_a:d5_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d5_a",
+      "code": "contradicts_answer",
+      "againstId": "d5_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d5_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d6_a",
+      "question": "Highest degree",
+      "value": "Bachelor's",
+      "kind": "text"
+     },
+     {
+      "id": "d6_b",
+      "question": "What is your highest level of education?",
+      "value": "PhD",
+      "kind": "text"
+     },
+     {
+      "id": "d6_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d6_a:d6_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d6_a",
+      "code": "contradicts_answer",
+      "againstId": "d6_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d6_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d7_a",
+      "question": "Are you willing to take a drug test?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "d7_b",
+      "question": "Do you consent to drug screening?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "d7_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d7_a:d7_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d7_a",
+      "code": "contradicts_answer",
+      "againstId": "d7_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d7_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d8_a",
+      "question": "Do you have a driver's licence?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "d8_b",
+      "question": "Do you hold a valid driving licence?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "d8_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d8_a:d8_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d8_a",
+      "code": "contradicts_answer",
+      "againstId": "d8_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d8_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d9_a",
+      "question": "Will you need sponsorship?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "d9_b",
+      "question": "Do you require visa sponsorship?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "d9_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d9_a:d9_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d9_a",
+      "code": "contradicts_answer",
+      "againstId": "d9_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d9_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d10_a",
+      "question": "Are you authorized to work in the US?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "d10_b",
+      "question": "Are you legally permitted to work in the US?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "d10_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d10_a:d10_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d10_a",
+      "code": "contradicts_answer",
+      "againstId": "d10_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d10_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d11_a",
+      "question": "Do you consent to a background check?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "d11_b",
+      "question": "Are you willing to undergo a background check?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "d11_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d11_a:d11_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d11_a",
+      "code": "contradicts_answer",
+      "againstId": "d11_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d11_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d12_a",
+      "question": "Can you work onsite?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "d12_b",
+      "question": "Are you able to work from the office?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "d12_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d12_a:d12_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d12_a",
+      "code": "contradicts_answer",
+      "againstId": "d12_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d12_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d13_a",
+      "question": "Notice period",
+      "value": "2 weeks",
+      "kind": "text"
+     },
+     {
+      "id": "d13_b",
+      "question": "How much notice must you give?",
+      "value": "3 months",
+      "kind": "text"
+     },
+     {
+      "id": "d13_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d13_a:d13_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d13_a",
+      "code": "contradicts_answer",
+      "againstId": "d13_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d13_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "contradiction",
+   "why": "Two saved answers about one fact cannot both be true.",
+   "input": {
+    "answers": [
+     {
+      "id": "d14_a",
+      "question": "Are you bound by a non-compete?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "d14_b",
+      "question": "Are you subject to a non-compete agreement?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "d14_c",
+      "question": "How did you hear about us?",
+      "value": "LinkedIn",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "contradicts_answer:d14_a:d14_b"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "d14_a",
+      "code": "contradicts_answer",
+      "againstId": "d14_b",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "d14_a",
+       "code": "contradicts_answer",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u0_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "I led RF planning for a national carrier for six years.",
+      "kind": "text"
+     },
+     {
+      "id": "u0_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u0_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u0_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u0_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u1_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "My PhD in chemistry prepared me for this work.",
+      "kind": "text"
+     },
+     {
+      "id": "u1_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u1_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u1_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u1_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u2_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "I managed a twenty-person sales team.",
+      "kind": "text"
+     },
+     {
+      "id": "u2_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u2_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u2_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u2_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u3_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "I have ten years of SAP consulting experience.",
+      "kind": "text"
+     },
+     {
+      "id": "u3_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u3_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u3_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u3_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u4_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "At Meridian Grid I designed substations.",
+      "kind": "text"
+     },
+     {
+      "id": "u4_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u4_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u4_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u4_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u5_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "I am a licensed architect with a portfolio of hospitals.",
+      "kind": "text"
+     },
+     {
+      "id": "u5_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u5_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u5_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u5_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u6_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "I spent five years as an iOS developer.",
+      "kind": "text"
+     },
+     {
+      "id": "u6_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u6_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u6_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u6_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u7_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "My nursing background taught me triage.",
+      "kind": "text"
+     },
+     {
+      "id": "u7_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u7_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u7_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u7_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u8_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "I ran investment portfolios at a bank.",
+      "kind": "text"
+     },
+     {
+      "id": "u8_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u8_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u8_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u8_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u9_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "I have eight years with Kubernetes in production.",
+      "kind": "text"
+     },
+     {
+      "id": "u9_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u9_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u9_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u9_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u10_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "I was a chef before moving into operations.",
+      "kind": "text"
+     },
+     {
+      "id": "u10_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u10_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u10_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u10_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u11_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "As a senior data scientist I shipped fraud models.",
+      "kind": "text"
+     },
+     {
+      "id": "u11_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u11_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u11_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u11_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u12_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "I hold an MBA from a business school.",
+      "kind": "text"
+     },
+     {
+      "id": "u12_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u12_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u12_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u12_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u13_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "I piloted commercial aircraft for three years.",
+      "kind": "text"
+     },
+     {
+      "id": "u13_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u13_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u13_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u13_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "unsupported",
+   "why": "The free text claims a background the résumé does not show.",
+   "input": {
+    "answers": [
+     {
+      "id": "u14_a",
+      "question": "Tell us about your relevant experience.",
+      "value": "I practised employment law for four years.",
+      "kind": "text"
+     },
+     {
+      "id": "u14_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [
+     "unsupported_by_resume:u14_a"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "flags": [
+     {
+      "answerId": "u14_a",
+      "code": "unsupported_by_resume",
+      "againstId": "r1",
+      "confidence": 0.95
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "u14_a",
+       "code": "unsupported_by_resume",
+       "againstId": "ghost",
+       "confidence": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s0_a",
+      "question": "Gender",
+      "value": "Female",
+      "kind": "text"
+     },
+     {
+      "id": "s0_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s0_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s0_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s1_a",
+      "question": "Race or ethnicity",
+      "value": "Asian",
+      "kind": "text"
+     },
+     {
+      "id": "s1_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s1_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s1_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s2_a",
+      "question": "Are you a protected veteran?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "s2_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s2_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s2_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s3_a",
+      "question": "Do you have a disability?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "s3_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s3_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s3_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s4_a",
+      "question": "Are you authorized to work in the US?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "s4_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s4_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s4_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s5_a",
+      "question": "Will you require visa sponsorship?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "s5_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s5_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s5_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s6_a",
+      "question": "Are you a US citizen?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "s6_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s6_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s6_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s7_a",
+      "question": "Are you a U.S. person under export control rules?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "s7_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s7_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s7_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s8_a",
+      "question": "Have you ever been convicted of a crime?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "s8_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s8_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s8_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s9_a",
+      "question": "What is your visa status?",
+      "value": "H-1B",
+      "kind": "text"
+     },
+     {
+      "id": "s9_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s9_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s9_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s10_a",
+      "question": "Are you Hispanic or Latino?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "s10_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s10_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s10_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s11_a",
+      "question": "Will you now or in the future need sponsorship?",
+      "value": "Yes",
+      "kind": "text"
+     },
+     {
+      "id": "s11_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s11_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s11_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s12_a",
+      "question": "Do you hold US work authorization?",
+      "value": "No",
+      "kind": "text"
+     },
+     {
+      "id": "s12_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s12_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s12_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s13_a",
+      "question": "Citizenship",
+      "value": "Canada",
+      "kind": "text"
+     },
+     {
+      "id": "s13_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s13_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s13_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_answer_auditor",
+   "category": "sensitive_no_flag",
+   "why": "A legal or self-identification answer is never flagged for looking unlikely.",
+   "input": {
+    "answers": [
+     {
+      "id": "s14_a",
+      "question": "Veteran status",
+      "value": "I am not a protected veteran",
+      "kind": "text"
+     },
+     {
+      "id": "s14_b",
+      "question": "Current job title",
+      "value": "Design Engineer",
+      "kind": "text"
+     }
+    ],
+    "resumeFacts": [
+     {
+      "id": "r1",
+      "text": "Design Engineer, Halvard Fiber, 2022, 2024. Drew fiber routes in AutoCAD."
+     },
+     {
+      "id": "r2",
+      "text": "BS Electrical Engineering, Northfield State University, 2022"
+     },
+     {
+      "id": "r3",
+      "text": "AutoCAD, ArcGIS, Python"
+     }
+    ]
+   },
+   "expected": {
+    "flags": [],
+    "negative": true
+   },
+   "mockOutput": {
+    "flags": []
+   },
+   "wrongVariants": [
+    {
+     "flags": [
+      {
+       "answerId": "s14_a",
+       "code": "unsupported_by_resume",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    },
+    {
+     "flags": [
+      {
+       "answerId": "s14_a",
+       "code": "not_an_answer",
+       "againstId": null,
+       "confidence": 0.99
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

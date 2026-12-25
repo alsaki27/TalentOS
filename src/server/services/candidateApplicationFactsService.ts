@@ -1,3 +1,4 @@
+import { contradictedAnswerIds, openContradictions } from "./aiApplyAgents/answerAuditHolds";
 import { listQuestionAliases, withQuestionAliases } from "./aiApplyAgents/questionAliases";
 import { parseExperience } from "@/lib/ai/ai-apply-agents/experienceDuration";
 import {
@@ -261,7 +262,8 @@ export async function getApprovedApplicationAnswers(
     listCandidateApplicationFacts(candidateId),
     listGlobalApplicationAnswers(),
   ]);
-  const facts = withQuestionAliases(saved, await listQuestionAliases());
+  const held = contradictedAnswerIds(await openContradictions([candidateId]), saved);
+  const facts = withQuestionAliases(saved.filter(fact => !held.has(fact.id)), await listQuestionAliases());
   if (!profile) throw new Error("Candidate no longer exists.");
   const requested = questions ?? [...new Set([
     ...facts.filter(fact => fact.section !== APPLICATION_PROFILE_NOTES_SECTION).map(fact => fact.question),
@@ -332,6 +334,14 @@ export async function getApprovedApplicationAnswers(
     }
   }
   const merged = mergeGlobalApplicationAnswers(resolved, facts, globalAnswers, candidateId, requested);
+  // Two saved answers that cannot both be true are not filled from anywhere else either.
+  const heldKeys = new Set(saved.filter(fact => held.has(fact.id)).map(fact => applicationQuestionKey(fact.question)));
+  for (const question of Object.keys(merged.answers)) {
+    if (!heldKeys.has(applicationQuestionKey(question))) continue;
+    delete merged.answers[question];
+    delete merged.evidence[question];
+    merged.blocked.push({ question, reason: "conflict" });
+  }
   // An approved joke is still a joke. Ask staff again instead of sending it.
   for (const [question, answer] of Object.entries(merged.answers)) {
     if (!writtenAnswerIssue(question, answer)) continue;

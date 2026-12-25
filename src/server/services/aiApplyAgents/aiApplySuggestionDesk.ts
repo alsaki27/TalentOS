@@ -106,6 +106,13 @@ export async function listAiApplySuggestionDesk(viewerId: string, canManage: boo
         AND ${currentPostingSuggestionSql("s","j")}
         -- A confirmed wording applies to every candidate, so only managers decide it.
         AND ($2::boolean OR s.kind <> 'question_alias')
+        -- Editing or retiring either answer settles the finding.
+        AND (s.kind <> 'answer_audit_flag' OR NOT EXISTS (
+          SELECT 1 FROM (VALUES (s.payload->>'answerId',s.payload->>'revision'),(s.payload->>'againstId',s.payload->>'againstRevision')) cited(id,revision)
+           WHERE cited.id IS NOT NULL AND NOT EXISTS (
+             SELECT 1 FROM candidate_application_facts f WHERE f.id::text=cited.id AND f.revision::text=cited.revision
+               AND f.candidate_id=s.candidate_id AND f.review_state='approved'
+               AND NOT EXISTS (SELECT 1 FROM candidate_application_facts newer WHERE newer.id=f.id AND newer.revision>f.revision))))
         AND (s.kind <> 'recovery_plan' OR (
           app.applied_at IS NULL AND app.ae_applied_at IS NULL AND j.is_active IS TRUE
           AND COALESCE(app.application_stage,app.ae_stage)='ready_for_application'
@@ -137,7 +144,7 @@ export async function decideAiApplySuggestionForViewer(input: {
         AND (s.kind <> 'answer_draft' OR $5::jsonb IS NULL OR (
           $5::jsonb->'sources'=s.payload->'sources' AND $5::jsonb->'question'=s.payload->'question'))
         AND NOT (s.automation_id='ai_apply_destination_resolver' AND s.kind='destination_resolution' AND $3='accepted')
-        AND NOT (s.kind IN ('candidate_fact_request','candidate_email_answer','question_alias') AND $3 IN ('accepted','edited'))
+        AND NOT (s.kind IN ('candidate_fact_request','candidate_email_answer','question_alias','answer_audit_flag') AND $3 IN ('accepted','edited'))
         AND ($4::boolean OR s.kind <> 'question_alias')
         AND ($4::boolean OR app.assigned_to_user_id=$2::uuid)`,
     [input.suggestionId, input.viewerId, input.decision, input.canManage,

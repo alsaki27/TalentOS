@@ -54,6 +54,7 @@ There is no numbered 187 file. A missing record does not prove a migration is ab
 
 ## AI Apply
 
+- Answer Auditor (`ai_apply_answer_auditor`): needs `sql/neon_fixes/220_ai_apply_answer_auditor.sql` and its register workflow, neither run by the merge. It starts in Shadow. In Suggest it flags saved answers for staff to keep or retire, and both sides of an open contradiction are withheld from forms.
 - Question Normaliser (`ai_apply_question_normaliser`, GLM 5.3 Flash with Qwen 3.7 Plus checking every match): needs `sql/neon_fixes/219_ai_apply_question_normaliser.sql` and its register workflow, neither run by the merge. It starts in Shadow. It proposes that a new wording means one of the standard declarations; a person accepts once, and revoking the `ai_apply_question_aliases` row (`revoked_at`) undoes it.
 
 TalentOS decides which tickets are eligible and hands them to the Windows worker in the separate `talent-os-ai` repository. The worker prepares the form and stops at Review. Staff submit. Worker settings and versions are not covered by this page.
