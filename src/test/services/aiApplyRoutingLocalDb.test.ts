@@ -5265,6 +5265,78 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
   });
 
+  // One registered lab PC polling the real claim route for a candidate's ATS preparation work.
+  async function labPoll(item:{owner:string;pc:string},destination:string) {
+    const key="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
+    await db.client!.query("UPDATE browser_worker_queue_workers SET credential_hash=$2 WHERE id=$1",
+      [item.pc,createHash("sha256").update(key).digest("hex")]);
+    return async(routeSupport=true)=>{
+      const response=await claimQueueRoute(new Request("http://127.0.0.1/api/browser-worker/v3/claims",{method:"POST",
+        headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
+        body:JSON.stringify({profiles:[{candidateId:item.owner,profileRef:item.owner,profileVersion:"lab-profile"}],
+          atsPreparationOnly:true,atsPreparationOrigins:[new URL(destination).origin],
+          ...(routeSupport&&{applicationRouteSupport:1})})}));
+      expect([200,204]).toContain(response.status);
+      return response.status===200 ? (await response.json()).manifest.applicationId as string : null;
+    };
+  }
+
+  it.each([["Indeed","https://www.indeed.com/viewjob?jk=0000000000932001"],
+    ["Glassdoor","https://www.glassdoor.com/job-listing/engineer?jl=932002"],
+    ["LinkedIn","https://www.linkedin.com/jobs/view/932003/"]])(
+    "discovers a backlog %s posting by its verified destination",async(_board,source)=>{
+    const client=db.client!;
+    await withObservationsOff(async({add,destination})=>{
+      const item=await add(source);
+      const poll=await labPoll(item,destination);
+      // A PC without route support cannot take it, and the hold stays retryable.
+      expect(await poll(false)).toBeNull();
+      expect((await client.query("SELECT reason FROM browser_worker_queue_handoffs WHERE application_id=$1",[item.ticket]))
+        .rows).toEqual([{reason:"employer_worker_unavailable"}]);
+      expect(await poll()).toBe(item.ticket);
+      expect((await client.query(`SELECT job_url,application_route_id,browser_policy->>'kind' AS kind
+        FROM browser_worker_queue_jobs WHERE application_id=$1`,[item.ticket])).rows)
+        .toEqual([{job_url:destination,application_route_id:item.route,kind:"ats_preparation"}]);
+    });
+  });
+
+  it("reports an unsupported verified destination as routing would",async()=>{
+    const client=db.client!;
+    await withObservationsOff(async({add})=>{
+      const item=await add("https://www.indeed.com/viewjob?jk=0000000000932004",undefined,
+        "https://careers.unsupported.example/jobs/932004");
+      const key="tbwq_"+createHash("sha256").update(randomUUID()).digest("hex");
+      await client.query("UPDATE browser_worker_queue_workers SET credential_hash=$2 WHERE id=$1",
+        [item.pc,createHash("sha256").update(key).digest("hex")]);
+      // A full (not preparation-only) poll also assesses tickets with no usable policy.
+      expect(await discoverReviewedTicket(new Request("http://127.0.0.1/claims",{headers:{Authorization:"Bearer "+key}}),
+        {profiles:[{candidateId:item.owner}]})).toBe(false);
+      expect((await client.query("SELECT reason FROM browser_worker_queue_handoffs WHERE application_id=$1",[item.ticket]))
+        .rows).toEqual([{reason:"application_route_platform_not_qualified"}]);
+    });
+  });
+
+  it("hands a reset Indeed ticket to a PC by its verified destination",async()=>{
+    const client=db.client!;
+    await withObservationsOff(async({add,destination})=>{
+      const item=await add("https://www.indeed.com/viewjob?jk=0000000000932005");
+      const poll=await labPoll(item,destination);
+      const first=await routeAiApplyTicket(item.ticket,actor,"reset-routed:"+item.ticket,item.pc);
+      expect(first.status).toBe("queued");
+      await client.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,completed_at=clock_timestamp(),
+        result='{"status":"needs_human","reason":"unsupported_open_control"}',result_hash=repeat('d',64) WHERE id=$1`,[first.requestId]);
+      const {details}=await read(item.ticket);
+      expect(await resetAiApplyActivity(item.ticket,actor,
+        {runId:details.requestId??details.routingEventId??null,createdAt:details.createdAt}))
+        .toMatchObject({status:"queued",requestId:null});
+      expect(await poll(false)).toBeNull();
+      // The PC without route support must leave the reset waiting, not consume it.
+      expect((await client.query("SELECT reason FROM browser_worker_queue_handoffs WHERE application_id=$1",[item.ticket]))
+        .rows).toEqual([{reason:"staff_reset_waiting_worker"}]);
+      expect(await poll()).toBe(item.ticket);
+    });
+  });
+
   it("groups unknown employer metadata before a worker request without opening candidate resources",async()=>{
     const {explainPreparation}=await import("@/server/services/aiApplyRoutingService");
     const client=db.client!;

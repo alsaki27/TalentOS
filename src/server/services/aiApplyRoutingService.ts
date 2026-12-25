@@ -42,6 +42,15 @@ function checkTicket(id: unknown): asserts id is string {
 const routeless = "application_route.id IS NULL";
 const routelessLinkedIn = `${routeless} AND ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL`;
 
+// Backlog discovery and staff-reset pickup choose a ticket before routing it, so
+// they must judge what routing would queue: with verified-external routes that is
+// the verified destination, not the saved board posting. Other modes are unchanged.
+export function pickupRoute(binding: string) {
+  if (!verifiedExternalRoutesOnly()) return { external: false, join: browserPolicySiteJoin(binding) };
+  return { external: true, join: `${jobApplicationRouteJoinSql()} ${browserPolicySiteJoin(binding,
+    applicationRouteUrlSql("j", "application_route"), true, routelessLinkedIn, routeless)}` };
+}
+
 export async function listAiApplyCandidateWorkers(applicationId: string, manualSelection = false) {
   checkTicket(applicationId);
   const routesEnabled = jobApplicationRoutesEnabled();
@@ -899,6 +908,7 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
   const available = profiles.filter(p => !atsOnly || !p.busy).map(p => p.candidateId);
   if (!available.length) return false;
   const scope = preparationScope(request,input);
+  const route = pickupRoute("$4");
   const pending = await queryOne<{ applicationId: string; actor: string; workerId: string; runId: string; createdAt: string }>(`
     SELECT a.id AS "applicationId", h.requested_by AS actor, w.id AS "workerId", e.id AS "runId",
       h.created_at::text AS "createdAt"
@@ -906,7 +916,7 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
     JOIN applications a ON a.candidate_id=ANY($2::uuid[]) AND a.candidate_id=ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","a.candidate_id")}
     JOIN browser_worker_queue_handoffs h ON h.application_id=a.id AND h.reason='staff_reset_waiting_worker'
     JOIN jobs j ON j.id=a.job_id
-    ${browserPolicySiteJoin("$4")}
+    ${route.join}
     JOIN LATERAL (SELECT r.id FROM browser_worker_queue_routing_events r
       WHERE r.application_id=h.application_id AND r.requested_by=h.requested_by
         AND r.reason=h.reason AND r.created_at=h.created_at ORDER BY r.id DESC LIMIT 1) e ON true
@@ -914,6 +924,7 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
       ${scope ? "AND a.id=ANY($6::uuid[])" : ""}
       AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
       ${atsOnly ? `AND site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($5::text[])` : ""}
+      ${route.external ? "AND (application_route.id IS NULL OR w.application_route_support IS TRUE)" : ""}
       AND (site.policy IS NULL OR
         (site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($5::text[]) AND
           ${preparationCapabilitySql("site.policy")}=ANY(w.ats_preparation_origins)) OR

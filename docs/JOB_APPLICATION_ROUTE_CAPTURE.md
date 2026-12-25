@@ -34,6 +34,13 @@ unresolved route, unsupported destination or missing route-capable PC is an
 ordinary staff handoff with a staff notice: no observation or case is written,
 and neither staff routing nor a PC's work check fails.
 
+Backlog discovery and staff-reset pickup judge a ticket with a matching verified
+external route by its destination, as routing does, so a board source such as
+Indeed or Glassdoor can be picked up for a supported employer destination by a
+PC that reports route support. An unsupported destination is reported as
+`application_route_platform_not_qualified`. Tickets already held as
+`unsupported_platform` stay held until staff reset them.
+
 Native LinkedIn Easy Apply preparation remains independent of external
 dispatch. A signed-in registered profile and an enabled preparation policy are
 required. The worker retains a local proof of its exact prepared draft and
