@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { forwardedSenderMatchesPortal, matchRecoveryEmail, locateEmployerAccountRecoveryEmail, type MetadataMessage, type RecoveryEmailScope } from "@/server/services/employerAccountRecoveryEmailLocator";
+import { checkRecoveryEmail, forwardedSenderMatchesPortal, matchRecoveryEmail, locateEmployerAccountRecoveryEmail, type MetadataMessage, type RecoveryEmailScope } from "@/server/services/employerAccountRecoveryEmailLocator";
 import { queryOne } from "@/server/db/neon";
 import { getDecryptedGmailAccount, listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
 import { ensureFreshAccessToken } from "@/server/services/gmailSyncService";
@@ -38,6 +38,17 @@ function setHeader(m: MetadataMessage, name: string, value: string) {
 }
 
 describe("recovery email metadata matching", () => {
+  it.each([
+    ["Subject", "Your weekly jobs", "subject"], ["To", "two@jobs.example.test", "recipient"],
+    ["DKIM-Signature", "v=1; d=other.example.test; s=mail; b=AbcDef12more; h=From:To:Subject:Date", "authentication:dkim"],
+    ["Authentication-Results", "mx.google.com; dmarc=fail header.from=jobs.example.test", "authentication:dmarc"],
+    ["Received", "from elsewhere", "authentication:received"],
+  ])("names the rule a message fails: %s", (header, value, failed) => {
+    const changed = message();
+    setHeader(changed, header, value);
+    expect(checkRecoveryEmail(scope, changed, mail)).toEqual({ failed });
+  });
+
   it("returns only ticket-bound, safe metadata for one authenticated direct message", () => {
     const result = matchRecoveryEmail(scope, message(), mail);
     expect(result).toEqual({ gmailMessageId: "a1b2c3", mailboxAccountId, ticketId, sourceObservationId,

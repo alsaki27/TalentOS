@@ -61,6 +61,20 @@ function candidateUrl(raw: string, root: string, subjectKind: RecoveryLinkSubjec
   } catch { return null; }
 }
 
+/** Which https links a message held, as host and path shape only. Tokens and other values become "*". */
+export function describeEmailLinks(html: string, text: string): string[] {
+  const raw = [...html.slice(0, 1_000_000).matchAll(/\bhref\s*=\s*(?:"([^"]{1,4096})"|'([^']{1,4096})'|([^\s>]{1,4096}))/gi)].map(match => match[1] ?? match[2] ?? match[3]);
+  for (const match of text.slice(0, 1_000_000).matchAll(/https?:\/\/[^\s<>"']{1,4096}/gi)) raw.push(match[0]);
+  const shapes = raw.map(value => {
+    try {
+      const url = new URL(decodeHtml(value.trim()));
+      const path = url.pathname.split("/").map(part => /^[a-z_-]{0,24}$/i.test(part) ? part : "*").join("/");
+      return `${url.protocol}//${url.hostname}${path}${url.search ? "?*" : ""}`.slice(0, 200);
+    } catch { return "unreadable"; }
+  });
+  return [...new Set(shapes)].slice(0, 12);
+}
+
 /** Deterministic extraction. Raw links remain in-process until encrypted by the caller. */
 export function extractRecoveryLinkCandidates(input: {
   portalOrigin: string; html: string; text: string; receivedAt: string; now?: number;

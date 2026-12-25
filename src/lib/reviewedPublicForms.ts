@@ -1,10 +1,12 @@
-// Public postings are inspected without candidate material. These families
+// Public postings are inspected without candidate material. These sites
 // have their own tested form code in the browser worker, so a claim for one of
 // their exact posting addresses may also read answers and the resume. The worker
 // checks the same addresses in scripts/reviewed-public-forms.cjs.
 const teamtailor = /^https:\/\/(?!www\.|app\.|career\.)[a-z0-9-]+(?:\.na)?\.teamtailor\.com\/jobs\/[1-9]\d{0,17}(?:-[a-z0-9-]{1,200})?$/i;
 const smartRecruiters = /^\/[a-z0-9][a-z0-9._-]{0,99}\/[1-9]\d{0,24}(?:-[^/]*)?\/?$/i;
 const smartForm = /^\/oneclick-ui\/company\/[a-z0-9][a-z0-9._-]{0,99}\/publication\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+// Actalent's form is on apply.actalentservices.com. A ticket always names the posting.
+const actalent = /^https:\/\/careers\.actalentservices\.com\/us\/en\/job\/[a-z0-9][a-z0-9-]{5,39}(?:\/[^/?#]*)?\/?$/i;
 const workable = /^https:\/\/apply\.workable\.com\/[a-z0-9][a-z0-9-]{0,99}\/j\/[a-z0-9]{6,20}(?:\/apply)?\/?$/i;
 const breezy = /^https:\/\/(?!www\.|app\.|api\.)[a-z0-9-]{1,63}\.breezy\.hr\/p\/[a-f0-9]{12}(?:-[a-z0-9-]{1,200})?(?:\/apply)?$/i;
 
@@ -13,5 +15,5 @@ export function reviewedPublicFormPosting(raw: string) {
   try { url = new URL(raw); } catch { return false; }
   if (url.href !== raw || url.username || url.password || url.hash) return false;
   if (url.origin === "https://jobs.smartrecruiters.com") return smartRecruiters.test(url.pathname) || smartForm.test(url.pathname);
-  return [teamtailor, workable, breezy].some(posting => posting.test(raw));
+  return [teamtailor, actalent, workable, breezy].some(posting => posting.test(raw));
 }

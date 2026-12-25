@@ -85,11 +85,12 @@ function subjectKind(raw: string): RecoveryEmailScope["kind"] | null {
   return null;
 }
 
-function authenticated(headers: Header[], senderDomain: string): boolean {
+/** The first authentication rule a message fails, as a fixed code, or null when it passes them all. */
+function authenticationFailure(headers: Header[], senderDomain: string): string | null {
   const authHeaders = values(headers, "authentication-results");
-  if (authHeaders.length !== 1) return false;
+  if (authHeaders.length !== 1) return "auth_results_count";
   const auth = authHeaders[0].replace(/\r?\n[ \t]+/g, " ");
-  if (!/^mx\.google\.com\s*;/i.test(auth)) return false;
+  if (!/^mx\.google\.com\s*;/i.test(auth)) return "auth_results_host";
   const alignedDomains = recoverySenderAuthDomains[senderDomain] ?? [senderDomain];
   const domainPattern = alignedDomains.map(domain => domain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
   const dmarcAligned = new RegExp(`\\bdmarc=pass\\b[^;]*\\bheader\\.from=(?:${domainPattern})(?:\\s|;|$)`, "i").test(auth);
@@ -104,34 +105,35 @@ function authenticated(headers: Header[], senderDomain: string): boolean {
       new RegExp(`(?:^|\\s)header\\.i=[^\\s]*@(?:${domainPattern})(?:\\s|$)`, "i").test(v) &&
       v.includes(`header.s=${tags.get("s")}`) && v.includes(`header.b=${prefix}`));
   });
-  if (!dmarcAligned || !alignedSignature) return false;
+  if (!dmarcAligned) return "dmarc";
+  if (!alignedSignature) return "dkim";
 
   const forwarded = values(headers, "x-forwarded-to").length > 0 || values(headers, "resent-to").length > 0;
   const received = values(headers, "received");
-  if (!forwarded) return received.length === 1 && /\bby\s+mx\.google\.com\s+with\s+E?SMTPS?\b/i.test(received[0]);
+  if (!forwarded) return received.length === 1 && /\bby\s+mx\.google\.com\s+with\s+E?SMTPS?\b/i.test(received[0]) ? null : "received";
 
-  if (!/\barc=pass\b/i.test(auth)) return false;
+  if (!/\barc=pass\b/i.test(auth)) return "arc_result";
   const aar = values(headers, "arc-authentication-results");
   const seals = values(headers, "arc-seal");
   const messageSignatures = values(headers, "arc-message-signature");
-  if (!aar.length || aar.length > 10 || seals.length !== aar.length || messageSignatures.length !== aar.length) return false;
+  if (!aar.length || aar.length > 10 || seals.length !== aar.length || messageSignatures.length !== aar.length) return "arc_count";
   const parseIndex = (v: string) => Number((/\bi\s*=\s*(\d+)/i.exec(v) ?? [])[1]);
   const indices = [...aar, ...seals, ...messageSignatures].map(parseIndex);
   if (indices.some(i => !Number.isInteger(i) || i < 1 || i > aar.length) ||
-      new Set(indices).size !== aar.length || new Set(aar.map(parseIndex)).size !== aar.length) return false;
+      new Set(indices).size !== aar.length || new Set(aar.map(parseIndex)).size !== aar.length) return "arc_index";
   const byIndex = (list: string[]) => new Map(list.map(v => [parseIndex(v), v]));
   const sealByIndex = byIndex(seals);
   const signatureByIndex = byIndex(messageSignatures);
   for (let i = 1; i <= aar.length; i++) {
     const seal = sealByIndex.get(i) ?? "";
     const signature = signatureByIndex.get(i) ?? "";
-    if (!/\bd=google\.com\b/i.test(seal) || !/\bd=google\.com\b/i.test(signature)) return false;
+    if (!/\bd=google\.com\b/i.test(seal) || !/\bd=google\.com\b/i.test(signature)) return "arc_signer";
     const cv = /\bcv=([a-z]+)/i.exec(seal)?.[1]?.toLowerCase();
-    if (i === aar.length ? cv !== "pass" : (i === 1 ? cv !== "none" : cv !== "pass")) return false;
+    if (i === aar.length ? cv !== "pass" : (i === 1 ? cv !== "none" : cv !== "pass")) return "arc_chain";
   }
   const originalAuthentication = (byIndex(aar).get(1) ?? "").replace(/\r?\n[ \t]+/g, " ");
   return new RegExp(`\\bdkim=pass\\b[^;]*\\bheader\\.i=[^\\s]*@(?:${domainPattern})(?:\\s|;|$)`, "i").test(originalAuthentication) &&
-    new RegExp(`\\bdmarc=pass\\b[^;]*\\bheader\\.from=(?:${domainPattern})(?:\\s|;|$)`, "i").test(originalAuthentication);
+    new RegExp(`\\bdmarc=pass\\b[^;]*\\bheader\\.from=(?:${domainPattern})(?:\\s|;|$)`, "i").test(originalAuthentication) ? null : "original_authentication";
 }
 
 function headerEmails(headers: Header[], key: string): string[] | null {
@@ -143,6 +145,13 @@ function headerEmails(headers: Header[], key: string): string[] | null {
 
 /** Pure metadata check. It never reads snippet, MIME parts, or message body. */
 export function matchRecoveryEmail(scope: RecoveryEmailScope, message: MetadataMessage, mailboxEmail: string): RecoveryEmailEvidence | null {
+  const checked = checkRecoveryEmail(scope, message, mailboxEmail);
+  return "evidence" in checked ? checked.evidence : null;
+}
+
+/** The same check, naming the first rule that failed with a fixed code. */
+export function checkRecoveryEmail(scope: RecoveryEmailScope, message: MetadataMessage, mailboxEmail: string):
+  { evidence: RecoveryEmailEvidence } | { failed: string } {
   const requested = Date.parse(scope.requestedAt);
   const received = Number(message.internalDate);
   if (!uuid.test(scope.ticketId) || !uuid.test(scope.sourceObservationId) || !uuid.test(scope.mailboxAccountId) ||
@@ -151,9 +160,9 @@ export function matchRecoveryEmail(scope: RecoveryEmailScope, message: MetadataM
       !Number.isFinite(requested) || !Number.isSafeInteger(received) ||
       received < requested - 60_000 || received > requested + windowMs ||
       typeof message.id !== "string" || !messageIdPattern.test(message.id) ||
-      !Array.isArray(message.labelIds) || message.labelIds.some(v => ["SENT", "DRAFT", "TRASH", "SPAM"].includes(v))) return null;
+      !Array.isArray(message.labelIds) || message.labelIds.some(v => ["SENT", "DRAFT", "TRASH", "SPAM"].includes(v))) return { failed: "scope_or_window" };
   const headers = message.payload?.headers;
-  if (!Array.isArray(headers) || headers.length > 128 || headers.some(h => typeof h?.name !== "string" || typeof h.value !== "string" || h.value.length > 4096)) return null;
+  if (!Array.isArray(headers) || headers.length > 128 || headers.some(h => typeof h?.name !== "string" || typeof h.value !== "string" || h.value.length > 4096)) return { failed: "header_shape" };
   const sender = email(one(headers, "from") ?? "");
   const to = headerEmails(headers, "to");
   const delivered = headerEmails(headers, "delivered-to");
@@ -171,23 +180,41 @@ export function matchRecoveryEmail(scope: RecoveryEmailScope, message: MetadataM
   const senderAllowed = isForwarded
     ? recoverySenderDomains.has(senderDomain) && forwardedSenderMatchesPortal(senderDomain, scope.portalDomain)
     : domainMatches(senderDomain, scope.portalDomain);
-  if (!sender || !recipient || recipient !== scope.recipient || !deliveryMatches ||
-      !senderAllowed || !rawSubject ||
-      subjectKind(rawSubject) !== scope.kind || !signedDate || values(headers, "date").length !== 1 ||
-      !authenticated(headers, senderDomain)) return null;
+  if (!sender) return { failed: "sender" };
+  if (!recipient || recipient !== scope.recipient) return { failed: "recipient" };
+  if (!deliveryMatches) return { failed: isForwarded ? "forwarded_delivery" : "direct_delivery" };
+  if (!senderAllowed) return { failed: "sender_portal" };
+  if (!rawSubject || subjectKind(rawSubject) !== scope.kind) return { failed: "subject" };
+  if (!signedDate || values(headers, "date").length !== 1) return { failed: "date" };
+  const authentication = authenticationFailure(headers, senderDomain);
+  if (authentication) return { failed: `authentication:${authentication}` };
   const sent = Date.parse(signedDate);
-  if (!Number.isFinite(sent) || sent < requested - 60_000 || sent > requested + windowMs || sent > received + 60_000 || received - sent > windowMs) return null;
-  return { gmailMessageId: message.id, mailboxAccountId: scope.mailboxAccountId,
+  if (!Number.isFinite(sent) || sent < requested - 60_000 || sent > requested + windowMs || sent > received + 60_000 || received - sent > windowMs) return { failed: "date" };
+  return { evidence: { gmailMessageId: message.id, mailboxAccountId: scope.mailboxAccountId,
     ticketId: scope.ticketId, sourceObservationId: scope.sourceObservationId,
     portalDomain: scope.portalDomain, recipient, sender, subject: scope.kind,
-    receivedAt: new Date(received).toISOString() };
+    receivedAt: new Date(received).toISOString() } };
+}
+
+/** What a failed match may record: fixed codes, allowlisted domains, and the subject without digits. */
+export type RecoveryEmailTrace = (entry: Record<string, unknown>) => void;
+
+function traceMismatch(message: MetadataMessage, failed: string): Record<string, unknown> {
+  const headers = (Array.isArray(message.payload?.headers) ? message.payload!.headers : []) as Header[];
+  const senderDomain = email(one(headers, "from") ?? "")?.split("@")[1] ?? "";
+  const known = recoverySenderDomains.has(senderDomain);
+  return { failed, senderDomain: known ? senderDomain : "other",
+    ...(known && { subject: (one(headers, "subject") ?? "").replace(/\S*[\d@]\S*/g, "#").slice(0, 80),
+      dkimDomains: values(headers, "dkim-signature").map(raw => /(?:^|;)\s*d\s*=\s*([a-z0-9.-]{1,100})/i.exec(raw)?.[1]?.toLowerCase() ?? "?").slice(0, 4),
+      counts: Object.fromEntries(["to", "delivered-to", "x-forwarded-to", "received", "authentication-results", "arc-seal"]
+        .map(name => [name, values(headers, name).length])) }) };
 }
 
 type DbScope = { candidate_id: string; job_url: string; portal_origin: string; portal_key: string;
   login_email: string; event_type: string; occurred_at: string; identity_matched: boolean };
 
 /** Resolve the exact ticket and its candidate-attested account observation before touching Gmail. */
-export async function locateEmployerAccountRecoveryEmail(target: RecoveryEmailTarget): Promise<RecoveryEmailResult> {
+export async function locateEmployerAccountRecoveryEmail(target: RecoveryEmailTarget, trace?: RecoveryEmailTrace): Promise<RecoveryEmailResult> {
   if (![target.ticketId, target.sourceObservationId, target.mailboxAccountId].every(v => uuid.test(v))) return { status: "unverified" };
   const row = await queryOne<DbScope>(`SELECT a.candidate_id,q.job_url,e.portal_origin,e.portal_key,e.login_email,e.event_type,e.occurred_at,
     (lower(btrim(e.login_email)) IN (lower(btrim(coalesce(c.email,''))),lower(btrim(coalesce(c.account_email,''))))
@@ -233,6 +260,7 @@ export async function locateEmployerAccountRecoveryEmail(target: RecoveryEmailTa
     const recoveryFetch = fakeMode ? localFakeGmailFetch : (path: string, accessToken: string, init?: RequestInit) => gmailFetch(path,accessToken,init);
     const list = await (await recoveryFetch(`/messages?${new URLSearchParams({ q, maxResults: String(maxMessages), fields: "messages/id,nextPageToken" })}`, token,
       { signal: AbortSignal.timeout(8_000) })).json() as { messages?: { id?: unknown }[]; nextPageToken?: unknown };
+    trace?.({ listed: Array.isArray(list.messages) ? list.messages.length : 0 });
     if (list.nextPageToken || !Array.isArray(list.messages) || list.messages.length > maxMessages) return { status: "unverified" };
     const matches: RecoveryEmailEvidence[] = [];
     for (const item of list.messages) {
@@ -242,8 +270,9 @@ export async function locateEmployerAccountRecoveryEmail(target: RecoveryEmailTa
       const message = await (await recoveryFetch(`/messages/${encodeURIComponent(item.id)}?${params}`, token,
         { signal: AbortSignal.timeout(8_000) })).json() as MetadataMessage;
       if (message.id !== item.id) return { status: "unverified" };
-      const evidence = matchRecoveryEmail(scope, message, mailbox);
-      if (evidence) matches.push(evidence);
+      const checked = checkRecoveryEmail(scope, message, mailbox);
+      if ("evidence" in checked) matches.push(checked.evidence);
+      else trace?.(traceMismatch(message, checked.failed));
     }
     return matches.length === 1 ? { status: "verified", evidence: matches[0] } : { status: "unverified" };
   } catch {

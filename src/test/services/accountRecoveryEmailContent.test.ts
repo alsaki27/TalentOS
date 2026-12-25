@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractEmailVerificationCodeCandidates, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
+import { describeEmailLinks, extractEmailVerificationCodeCandidates, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
 
 describe("account recovery message extraction", () => {
   it("keeps only unique HTTPS portal reset links and excludes unrelated actions", () => {
@@ -67,5 +67,12 @@ describe("account recovery message extraction", () => {
       portalOrigin: "https://www.linkedin.com", receivedAt: "2026-12-12T12:00:00.000Z", now: Date.parse("2026-12-12T12:01:00.000Z"),
       subjectKind: "email_verification", html: "", text: "https://www.linkedin.com/verify?t=a",
     })).toHaveLength(0);
+  });
+
+  it("describes links by host and path shape without tokens, addresses or query values", () => {
+    const shapes = describeEmailLinks(
+      '<a href="https://acme.wd1.myworkdayjobs.com/en-US/External/activate/a1B2c3D4e5?redirect=%2Fsecret">Verify</a>',
+      "http://click.example.test/u/person@example.test/abc123");
+    expect(shapes).toEqual(["https://acme.wd1.myworkdayjobs.com/en-US/External/activate/*?*", "http://click.example.test/u/*/*"]);
   });
 });
