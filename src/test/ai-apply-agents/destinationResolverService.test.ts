@@ -11,6 +11,7 @@ vi.mock("@/server/services/aiApplyAgents/aiApplySuggestions", () => ({
 }));
 vi.mock("@/lib/ai/ai-apply-agents/runAiApplyAgent", () => ({ runAiApplyAgent: mocks.runAgent }));
 
+import { resolveDestinationSnapshot } from "@/lib/ai/ai-apply-agents/destinationResolver";
 import { runAiApplyDestinationResolver } from "@/server/services/aiApplyAgents/destinationResolverService";
 
 describe("destination resolver diagnostics", () => {
@@ -53,6 +54,13 @@ describe("destination resolver diagnostics", () => {
   const resolve = (job: Record<string, unknown>) => runAiApplyDestinationResolver({
     sourceUrl: "https://hiring.cafe/viewjob/abc", approvedEmployerDomains: [], redirectChain: [], pageHtml: "",
   }, { applicationId: "app", candidateId: "candidate" }, { fetchImpl: listing(job) });
+
+  it("does not trust page data after a redirect to another listing", () => {
+    const pageHtml = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { job: greenhouseJob } } })}</script>`;
+    const from = (redirectChain: string[]) => resolveDestinationSnapshot({ sourceUrl: "https://hiring.cafe/viewjob/abc", approvedEmployerDomains: [], redirectChain, pageHtml });
+    expect(from(["https://hiring.cafe/viewjob/other"]).selected).toBeNull();
+    expect(from(["https://www.hiring.cafe/viewjob/abc"]).method).toBe("page_data");
+  });
 
   it("builds the employer link from Hiring Cafe page data", async () => {
     mocks.getSetting.mockResolvedValue({ mode: "suggest" });

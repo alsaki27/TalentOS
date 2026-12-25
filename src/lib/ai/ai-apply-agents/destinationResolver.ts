@@ -166,7 +166,8 @@ export function resolveDestinationSnapshot(input: DestinationResolverInput): Des
 
   const sourceHost = source.hostname.toLowerCase();
   if (!AGGREGATOR_ROOTS.some((root) => isHostOrSubdomain(sourceHost, root))) return emptyResolution("unsupported_source");
-  const listed = readHiringCafeListing(input.pageHtml, finalUrl);
+  // A redirect to another page of the same site may show a different job.
+  const listed = finalUrl.pathname === source.pathname ? readHiringCafeListing(input.pageHtml, finalUrl) : null;
   if (listed === "expired") return emptyResolution("posting_expired");
   if (listed) {
     const found = candidate(listed.url, listed.host, listed.atsFamily, "Employer application destination", 0);
