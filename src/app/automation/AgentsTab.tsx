@@ -85,7 +85,7 @@ export function AgentsTab({ agents, preparation, canEdit, edits, savingId, onEdi
           <td><label className={styles.srOnly} htmlFor={modeId}>Mode for {agent.label}</label>
             <select id={modeId} value={mode} disabled={!canEdit}
               onChange={event => onEdit(agent.automationId, { mode: event.target.value as AgentMode, cap })}>
-              {AGENT_MODES.filter(option => option !== "auto" || !["ai_apply_recovery_coordinator", "ai_apply_freefall"].includes(agent.automationId))
+              {AGENT_MODES.filter(option => option !== "auto" || !["ai_apply_recovery_coordinator", "ai_apply_freefall", "ai_apply_question_normaliser"].includes(agent.automationId))
                 .map(option => <option key={option} value={option}>{option}</option>)}
             </select>
             {agent.automationId === "ai_apply_form_navigator" && mode === "suggest" && canEdit &&

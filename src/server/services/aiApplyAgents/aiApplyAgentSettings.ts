@@ -16,6 +16,7 @@ export const AI_APPLY_AGENT_IDS = [
   "account_recovery_link_selector",
   "ai_apply_destination_resolver",
   "ai_apply_freefall",
+  "ai_apply_question_normaliser",
 ] as const;
 
 export type AiApplyAgentId = (typeof AI_APPLY_AGENT_IDS)[number];
