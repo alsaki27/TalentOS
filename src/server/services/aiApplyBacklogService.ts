@@ -5,9 +5,9 @@ import { isEasyApplyTagsEnabled } from "@/lib/easyApply";
 import { queryOne } from "@/server/db/neon";
 import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
-import { dispatchReviewedAiTicket } from "./aiApplyRoutingService";
+import { dispatchReviewedAiTicket, pickupRoute } from "./aiApplyRoutingService";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
-import { browserPolicySiteJoin, configuredBrowserRoutePolicies, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
+import { configuredBrowserRoutePolicies, linkedInBrowserEnabled } from "./browserWorkerEmployerPolicy";
 import { browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, isAtsPreparationOnly, registeredAtsPreparationOrigins, workerHash } from "./browserWorkerQueueService";
 
 // Only pre-claim routing problems may be revisited without a new staff decision.
@@ -25,6 +25,9 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
   const atsOrigins = atsOnly ? registeredAtsPreparationOrigins(input) : [];
   const linkedinEnabled = linkedInBrowserEnabled();
   const prioritizeLinkedInEasyApply = linkedinEnabled && isEasyApplyTagsEnabled();
+  const route = pickupRoute("$3");
+  // A ticket with a verified route is judged by its destination, never as a LinkedIn posting.
+  const routeless = route.external ? " AND application_route.id IS NULL" : "";
   const discovered = await queryOne<{ application_id: string | null; reported_ids: string[] }>(`
     WITH worker AS MATERIALIZED (
       SELECT w.id,w.registered_by,to_jsonb(w)->'lab_controls' AS lab_controls,w.advertised_candidate_ids,w.browser_submission_origins,w.ats_preparation_origins FROM browser_worker_queue_workers w
@@ -46,7 +49,8 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       SELECT a.id,a.ae_reviewed_at,reviewer.user_id,coalesce(reviewer.user_id,w.registered_by) AS diagnostic_actor,h.reason AS previous_reason,
         j.company,c.status AS candidate_status,c.pipeline_stage,j.is_active AS posting_active,
         coalesce(nullif(btrim(j.apply_url),''),nullif(btrim(j.source_url),'')) AS posting_url,
-        ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL AS linkedin,site.policy,
+        ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL${routeless} AS linkedin,site.policy,
+        ${route.external ? "application_route.id IS NOT NULL AS routed," : ""}
         pcs.total AS pc_count,pcs.this_pc
         ${prioritizeLinkedInEasyApply ? `,CASE WHEN site.policy->>'kind'='linkedin_easy_apply'
           THEN (${easyApplyProjectionSql()} @> '{"platform":"linkedin","mode":"native"}'::jsonb) IS TRUE
@@ -54,7 +58,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       FROM worker w JOIN applications a ON a.candidate_id=ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","a.candidate_id")} AND a.candidate_id=ANY($2::uuid[])
         ${atsOnly ? `AND ${labPreparationProfileFree("w","a.candidate_id")}` : ""}
       JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
-      ${browserPolicySiteJoin("$3")}
+      ${route.join}
       LEFT JOIN browser_worker_queue_handoffs h ON h.application_id=a.id
       LEFT JOIN profiles reviewer ON reviewer.is_active AND reviewer.user_id=CASE WHEN h.reason='review_handoff_pending'
         THEN h.requested_by ELSE coalesce(a.ae_reviewed_by_user_id,a.reviewed_by_user_id,
@@ -63,6 +67,8 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
         SELECT count(*) AS total,bool_or(pc.id=w.id) AS this_pc FROM browser_worker_queue_workers pc
         WHERE pc.revoked_at IS NULL AND a.candidate_id=ANY(pc.advertised_candidate_ids) AND ${labProfileEnabled("pc","a.candidate_id")}
           AND (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' OR pc.last_seen_at>now()-interval '5 minutes')
+          ${route.external ? `AND (application_route.id IS NULL OR
+            (pc.application_route_support IS TRUE AND pc.last_seen_at>now()-interval '5 minutes'))` : ""}
           AND ((site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY(pc.ats_preparation_origins)) OR
             (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(pc.browser_submission_origins)))
       ) pcs
@@ -86,6 +92,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
         WHEN r.posting_active IS DISTINCT FROM true THEN 'posting_closed'
         WHEN r.posting_url IS NULL THEN 'posting_url_missing'
         ${linkedinEnabled ? "" : "WHEN r.linkedin AND r.policy IS NULL THEN 'linkedin_browser_submission_unavailable'"}
+        ${route.external ? "WHEN r.routed AND r.policy IS NULL THEN 'application_route_platform_not_qualified'" : ""}
         WHEN r.policy IS NULL THEN 'unsupported_platform'
         WHEN r.company IS NULL OR octet_length(btrim(r.company)) NOT BETWEEN 1 AND 160 OR r.company ~ '[[:cntrl:]]'
           THEN 'posting_company_unverified'

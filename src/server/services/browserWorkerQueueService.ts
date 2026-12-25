@@ -34,6 +34,7 @@ import { currentApprovedRevisionSql, recoverableStudioPdfSql } from "./approvedS
 import { getApprovedApplicationAnswers } from "./candidateApplicationFactsService";
 import { withPreparationEvidence, type PreparationEvidence } from "./preparationEvidence";
 import { isEmployerTermsAuthorizedForTicket } from "./employerTermsAuthorization";
+import { isWorkdayAccountAutomationAllowed } from "./workdayAccounts";
 import { resolveBrowserSubmissionFacts, SUBMISSION_FACTS_DIGEST_SQL, submissionProvider } from "./browserWorkerSubmissionProvider";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 import { workerFinalReviewPayload } from "./aiApplyAgents/eventSourceContracts";
@@ -1251,7 +1252,7 @@ export async function saveBrowserWorkerCredential(request: Request, requestId: u
          ), latest AS MATERIALIZED (
            SELECT id FROM candidate_employer_credential_versions
             WHERE candidate_id=$1::uuid AND application_id=$2::uuid AND portal_origin=$3
-              AND login_email=$4 AND source='worker_signup' AND state='pending'
+              AND login_email=$4 AND source IN ('worker_signup','worker_reset') AND state='pending'
             ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE
          ), promoted_worker AS (
            UPDATE candidate_employer_credential_versions v SET state='confirmed',confirmed_at=now()
@@ -1391,7 +1392,7 @@ export async function getBrowserWorkerCredential(request: Request, requestId: un
     );
     const workerRecord = aeRecord ? null : await queryOne<{ id:string; source:string; login_email: string; encrypted_password: string; state: "pending" | "confirmed" }>(
       `SELECT id,source,login_email,encrypted_password,state FROM candidate_employer_credential_versions
-        WHERE candidate_id=$1::uuid AND portal_origin=$2 AND source='worker_signup'
+        WHERE candidate_id=$1::uuid AND portal_origin=$2 AND source IN ('worker_signup','worker_reset')
           AND state IN ('pending','confirmed')
         ORDER BY CASE state WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 1`,
       [job.candidate_id,portalOrigin],
@@ -1432,7 +1433,7 @@ export async function getBrowserWorkerCredential(request: Request, requestId: un
       accountCreated: record.state === "confirmed", versionId:record.id,
       // Older v3 workers reject worker_signup; keep its provenance in storage/audit
       // and omit only this optional wire field while retaining version-bound outcomes.
-      ...(record.source === "worker_signup" ? {} : { source:record.source }) }, accountState: account?.state ?? null };
+      ...(record.source === "worker_signup" || record.source === "worker_reset" ? {} : { source:record.source }) }, accountState: account?.state ?? null };
   });
 }
 
@@ -1456,7 +1457,7 @@ export async function recordBrowserWorkerCredentialOutcome(request: Request, req
            confirmed_at=CASE WHEN $5='confirmed' THEN now() ELSE NULL END,
            invalidated_at=CASE WHEN $5='invalid' THEN now() ELSE NULL END
           WHERE id=$1::uuid AND candidate_id=$2::uuid
-            AND portal_origin=$4 AND source IN ('ae_signup','ae_reset','ae_login','worker_signup')
+            AND portal_origin=$4 AND source IN ('ae_signup','ae_reset','ae_login','worker_signup','worker_reset')
             AND (state='pending' OR ($5='invalid' AND state='confirmed'))
             AND EXISTS (SELECT 1 FROM candidate_employer_credential_version_events evidence
               WHERE evidence.version_id=candidate_employer_credential_versions.id
@@ -1600,7 +1601,11 @@ export function getBrowserQueueFacts(request: Request, value: unknown) {
       // Older workers ignore unknown response keys. The field is present only when it is true.
       const employerTermsAuthorized = await isEmployerTermsAuthorizedForTicket({ candidateId: job.candidate_id, jobUrl: job.job_url,
         policyOrigin: browser.origin, policyPortal: browser.portal, routeDestinationUrl: job.application_route_destination_url });
-      return withAccountEmail(employerTermsAuthorized ? { ...answers, employerTermsAuthorized: true as const } : answers);
+      const workdayAccountAutomation = await isWorkdayAccountAutomationAllowed({ queueLane: job.queue_lane,
+        portalAccessId: job.portal_access_id, playbookRequired: job.portal_playbook_required, jobUrl: job.job_url,
+        policyOrigin: browser.origin, policyPortal: browser.portal, accountEmail });
+      return withAccountEmail({ ...answers, ...(employerTermsAuthorized && { employerTermsAuthorized: true as const }),
+        ...(workdayAccountAutomation && { workdayAccountAutomation: true as const }) });
     }
     if (!config || job.browser_policy) return withAccountEmail(await getApprovedApplicationAnswers(job.candidate_id, job.job_id));
     const readDigest = () => queryOne<{ digest: string }>(

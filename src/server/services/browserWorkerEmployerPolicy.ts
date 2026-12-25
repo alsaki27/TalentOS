@@ -264,7 +264,10 @@ function linkedInPolicySql(jobUrl = BROWSER_QUEUE_JOB_URL_SQL) {
 
 // `j` is the ticket's posting. An original LinkedIn URL may carry tracking
 // parameters; both the receipt and immutable queue snapshot use its canonical ID.
-export function browserPolicySiteJoin(binding: string, postingUrl = source, allowLinkedInSubmit = true, linkedInCondition = "TRUE") {
+// The public lane reads the saved posting, never a route destination. A caller that
+// passes a route URL must say which tickets still use that posting.
+export function browserPolicySiteJoin(binding: string, postingUrl = source, allowLinkedInSubmit = true, linkedInCondition = "TRUE",
+  publicCondition = postingUrl === source ? "TRUE" : "FALSE") {
   const linkedInUrl = postingUrl === source ? BROWSER_QUEUE_JOB_URL_SQL : postingUrl;
   return `LEFT JOIN LATERAL (
     SELECT CASE WHEN policy->>'kind'='ats_preparation' THEN
@@ -273,7 +276,8 @@ export function browserPolicySiteJoin(binding: string, postingUrl = source, allo
     FROM jsonb_array_elements(${binding}::jsonb) policy WHERE ${employerJobUrlSql("policy", postingUrl)} IS NOT NULL
       AND ${postingScopeSql("policy",postingUrl)}
     ${allowLinkedInSubmit && linkedInBrowserEnabled() ? `UNION ALL SELECT ${linkedInPolicySql(linkedInUrl)} WHERE ${linkedInUrl} IS NOT NULL AND (${linkedInCondition})` : ""}
-    ${postingUrl === source && publicPreparationEnabled() ? `UNION ALL SELECT ${publicPolicySql(binding)}` : ""}
+    ${publicCondition !== "FALSE" && publicPreparationEnabled()
+      ? `UNION ALL SELECT ${publicPolicySql(binding)}${publicCondition === "TRUE" ? "" : ` WHERE ${publicCondition}`}` : ""}
     LIMIT 1) site ON true`;
 }
 
