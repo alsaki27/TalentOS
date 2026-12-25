@@ -15,7 +15,7 @@ import { RECEIPT_MATCHER_SYSTEM, receiptMatcherResponseSchema } from "./receiptM
 import { RECOVERY_COORDINATOR_SYSTEM, recoverySchema } from "./recoveryCoordinator";
 import { buildRecoveryLinkSelectorUserText, recoveryLinkSelectorResponseSchema, recoveryLinkSelectorSystemPrompt } from "./recoveryLinkSelector";
 import { buildReviewCheckerSystemPrompt, buildReviewCheckerUserText, REVIEW_CHECKER_RESPONSE_SCHEMA } from "./reviewChecker";
-import { STUCK_REMEDIES, STUCK_REMEDIES_V1, STUCK_STEP_PROMPTS, stuckStepSchema } from "./stuckStep";
+import { STUCK_REMEDIES, STUCK_REMEDIES_V1, STUCK_STEP_PROMPTS, type StuckRemedy, stuckStepSchema } from "./stuckStep";
 
 export interface CatalogEntry {
   /** The version the service records today. */
@@ -25,6 +25,8 @@ export interface CatalogEntry {
   /** Only for a version whose answers have another shape. */
   schemas?: Record<string, Record<string, unknown>>;
   maxTokens: number;
+  /** False for a golden case that a version cannot answer, such as a choice added after it. */
+  covers?: (version: string, input: any) => boolean;
   /** Null when code settles the case and no model is asked. */
   userText(input: any): string | null;
 }
@@ -52,5 +54,7 @@ export const PROMPT_CATALOG: Record<string, CatalogEntry> = {
   ai_apply_freefall: {
     ...STUCK_STEP_PROMPTS, schema: stuckStepSchema(STUCK_REMEDIES_V1), maxTokens: 300, userText: input => JSON.stringify(input),
     schemas: { "freefall-stuck-step-v2": stuckStepSchema(STUCK_REMEDIES) },
+    covers: (version, input) => version !== "freefall-stuck-step-v1" ||
+      input.choices.every((choice: StuckRemedy) => (STUCK_REMEDIES_V1 as readonly string[]).includes(choice)),
   },
 };

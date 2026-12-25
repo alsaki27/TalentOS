@@ -32,6 +32,8 @@ export async function replayAgent(agentId: string, entry: CatalogEntry, fixtures
   { challenger, parallel = 4 }: { challenger?: string; parallel?: number } = {}): Promise<ReplayResult> {
   if (challenger && !Object.hasOwn(entry.versions, challenger)) throw new Error(`${agentId} has no prompt version ${challenger}.`);
   const cases = fixtures.filter(fixture => fixture.agentId === agentId)
+    // Running the live prompt alone judges it only on what it can answer.
+    .filter(fixture => challenger || (entry.covers?.(entry.live, fixture.input) ?? true))
     .map(fixture => ({ fixture, userText: entry.userText(fixture.input) }))
     .filter((item): item is { fixture: Fixture; userText: string } => item.userText !== null);
   if (!cases.length) throw new Error(`${agentId} has no golden cases that need a model.`);
