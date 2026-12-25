@@ -547,3 +547,7 @@ The AE desk asks twelve standard declarations once per candidate (`src/lib/stand
 ## Stop records
 
 A worker that sends the header `X-TalentOS-Stop-Sites: 1` on its claim request gets `stopSites: true` for ATS preparation leases. It then posts `step: "observe"` to the stuck-step route once, at the final stop, with codes and numbers only. TalentOS keeps one row per claim in `ai_apply_agent_runs` (`ai_apply_freefall`, `freefall-observe-v1`, provider `deterministic`), whether or not Freefall is on. These rows do not count against Freefall's limits.
+
+## Closed-posting check
+
+Every minute, `/api/cron/posting-liveness` asks Greenhouse, Lever or Ashby about up to ten waiting tickets whose link was not checked in the last day. A posting the board no longer lists raises a "Posting closed" suggestion and holds the ticket's queued AI Apply work until an AE chooses "Still open" or the board lists it again. It uses no model, sends only the board name and posting ID, and does nothing until `sql/neon_fixes/218_ai_apply_posting_liveness.sql` is applied. Setting that automation inactive stops it.

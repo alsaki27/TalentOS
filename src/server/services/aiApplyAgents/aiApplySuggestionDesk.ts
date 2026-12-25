@@ -2,6 +2,7 @@ import { execute, query, queryOne } from "@/server/db/neon";
 import { classifyDestination, isDestinationResolverAggregatorSource, type DestinationAtsFamily } from "@/lib/ai/ai-apply-agents/destinationResolver";
 import { isExcludedLinkedInOrIndeedHost } from "@/lib/ai/ai-apply-agents/excludedPortals";
 import { pinnedJobUrlSql } from "../browserWorkerEmployerPolicy";
+import { currentPostingSuggestionSql } from "./postingLiveness";
 import { approvedHistorySql, currentApprovedFactSql, currentFactSql } from "./answerMemory";
 
 export interface AiApplyDeskSuggestion {
@@ -102,6 +103,7 @@ export async function listAiApplySuggestionDesk(viewerId: string, canManage: boo
        JOIN jobs j ON j.id=app.job_id
       WHERE s.status IN ('proposed','sending','accepting') AND ($2::boolean OR app.assigned_to_user_id=$1::uuid)
         AND ${currentAnswerDraft}
+        AND ${currentPostingSuggestionSql("s","j")}
         AND (s.kind <> 'recovery_plan' OR (
           app.applied_at IS NULL AND app.ae_applied_at IS NULL AND j.is_active IS TRUE
           AND COALESCE(app.application_stage,app.ae_stage)='ready_for_application'

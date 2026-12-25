@@ -30,10 +30,11 @@ export function NeedsYouTab({ desk, suggestions, pending, draftPrefills, onClaim
           <button type="button" disabled={pending === suggestion.id} onClick={() => onDecide(suggestion, "accepted")}>
             {suggestion.automation_id === "ai_apply_answer_matcher" ? "Accept matched answer"
               : suggestion.automation_id === "ai_apply_answer_drafter" ? "Open draft in answer form"
-                : suggestion.kind === "destination_resolution" ? "Approve destination & route ticket" : "Accept as reviewed"}
+                : suggestion.kind === "destination_resolution" ? "Approve destination & route ticket"
+                  : suggestion.kind === "posting_closed" ? "Confirm posting closed" : "Accept as reviewed"}
           </button>
           <button type="button" className={styles.secondary} disabled={pending === suggestion.id}
-            onClick={() => onDecide(suggestion, "rejected")}>Reject</button>
+            onClick={() => onDecide(suggestion, "rejected")}>{suggestion.kind === "posting_closed" ? "Still open" : "Reject"}</button>
         </div>
       </article>)}
     </section>
