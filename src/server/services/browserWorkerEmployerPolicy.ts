@@ -33,7 +33,7 @@ export interface AtsPreparationPolicy {
   receiptUrl?: never;
 }
 // jobUrls is server-side configuration. Never include it in a pinned policy or worker claim.
-interface AtsPreparationSite { kind: "ats_preparation"; origin: string; portal: AtsPortal; jobUrls?: string[] }
+interface AtsPreparationSite { kind: "ats_preparation"; origin: string; portal: AtsPortal; jobUrls?: string[]; allPostings?: true }
 export type BrowserSubmissionPolicy = EmployerBrowserPolicy | LinkedInPolicy | AtsPreparationPolicy;
 
 // Preparation may be enabled independently of final submission. Older worker
@@ -160,9 +160,13 @@ export function configuredAtsPreparationPolicies(): AtsPreparationSite[] {
 
 function configuredSite(value: unknown): AtsPreparationSite | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { postingPaths, ...raw } = value as Record<string,unknown>;
+  const { postingPaths, postings, ...raw } = value as Record<string,unknown>;
   if (Object.keys(raw).some(key => key !== "origin" && key !== "portal")) return null;
   const site = parseAtsPreparationSite({ ...raw, kind:"ats_preparation" });
+  // A reviewed tenant may accept every posting on its exact Workday host. This
+  // is an explicit opt-in and never combines with a posting list.
+  if (postings !== undefined) return site && postings === "all" && site.portal === "workday" &&
+    postingPaths === undefined ? { ...site, allPostings: true } : null;
   if (!site || postingPaths === undefined) return site;
 
   // A reviewed set of direct posting paths cannot grant an entire origin. Accept

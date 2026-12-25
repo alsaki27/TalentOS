@@ -96,6 +96,8 @@ An inspection-only worker reports `portal_discovery_only` and records a separate
 
 Ten additional Workday posting paths have exact native preparation policies. Other requisitions on those hosts stay eligible only for their own configured routes. The corresponding Lab 1 launcher uses `TALENTOS_MANUAL_ACCOUNT_POSTINGS` to keep these ten postings out of automatic account creation, sign-in and recovery. Deploy the matching worker and launch settings together. No job link, approval, database schema or submission permission changes.
 
+A Workday tenant entry with `"postings":"all"` accepts every posting on that exact host for preparation. It replaces the posting lists for the 18 reviewed tenants. It does not allow other tenants, and it does not add those tenants to ticketless credential capture. `TALENTOS_MANUAL_ACCOUNT_POSTINGS` lists single postings, so check account policy before a Lab PC prepares other postings on these tenants.
+
 ## Ticket answer recovery and Review drafts (21 December 2026)
 
 Approving the last required answer can restart only the ticket and worker request where it was approved. The answer stays available on future applications under its existing reuse rules. Profile edits, submission reviews and answers on other tickets do not request a restart. Staff can still reset a paused ticket individually.

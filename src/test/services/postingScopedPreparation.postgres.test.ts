@@ -66,7 +66,12 @@ describe.skipIf(!localPostgres)("scoped ATS dispatch and lease SQL", () => {
         checked++;
       }
     }
-    expect(checked).toBe(21);
+    expect(checked).toBe(2);
+    for (const site of config.filter(s => s.portal==="workday")) {
+      const jobUrl = site.origin+"/site/job/City/Designer_R1";
+      const policy: Policy = {kind:"ats_preparation",origin:site.origin,portal:"workday",jobUrl};
+      expect(await route(jobUrl)).toEqual({policy,current:true,capability:site.origin});
+    }
   },30000);
 
   it("leaves an incomplete Workday posting inspection-only and existing unscoped sites unchanged", async () => {
