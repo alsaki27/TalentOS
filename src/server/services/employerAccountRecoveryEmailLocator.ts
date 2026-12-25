@@ -36,6 +36,9 @@ const recoverySenderAuthDomains: Record<string, readonly string[]> = {
   "notifications.ukg.net": ["notifications.ukg.net", "ukg.net"],
   "alert.refer.io": ["alert.refer.io", "refer.io"],
   "otp.workday.com": ["otp.workday.com", "workday.com"],
+  // Candidate account mail: "<tenant>@myworkday.com", subject "Verify your candidate account".
+  // Every tenant shares this domain, so the link itself must still be on the ticket's own tenant.
+  "myworkday.com": ["myworkday.com"],
   "icims.com": ["icims.com"],
 };
 const recoverySenderDomains = new Set(Object.keys(recoverySenderAuthDomains));
@@ -44,6 +47,7 @@ const recoverySenderDomains = new Set(Object.keys(recoverySenderAuthDomains));
 // are not reliably tied to an ATS host remain intentionally unmapped.
 const recoverySenderPortalRoots: Record<string, readonly string[]> = {
   "otp.workday.com": ["myworkdayjobs.com"],
+  "myworkday.com": ["myworkdayjobs.com"],
   "paycomonline.com": ["paycomonline.net"],
   "notifications.ukg.net": ["ultipro.com"],
   "icims.com": ["icims.com"],
@@ -76,7 +80,7 @@ export function forwardedSenderMatchesPortal(senderDomain: string, portalDomain:
 
 function subjectKind(raw: string): RecoveryEmailScope["kind"] | null {
   const value = raw.trim().toLowerCase().replace(/\s+/g, " ");
-  if (/^(?:verify your email(?: address)?|confirm your email(?: address)?|email verification|confirm your account)$/.test(value)) return "email_verification";
+  if (/^(?:verify your email(?: address)?|confirm your email(?: address)?|email verification|confirm your account|verify your candidate account)$/.test(value)) return "email_verification";
   if (/^(?:reset your password|password reset|password reset request|reset password instructions)$/.test(value)) return "password_reset";
   return null;
 }

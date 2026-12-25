@@ -431,6 +431,7 @@ const reasons: Record<string, string> = {
   contact_screen_not_visible: "The expected contact step was not visible. Inspect the open application in the candidate's browser.",
   email_verification_code_unavailable: "TalentOS could not obtain a verified email code for this request. Review the employer email check in the candidate's browser.",
   email_verification_form_unverified: "The worker could not verify the employer's email verification form. An AE should inspect the page.",
+  employer_account_already_exists: "This candidate already has an account on the employer's site, and TalentOS has no password for it. Save the existing password in TalentOS, or reset it from the employer's sign-in page.",
   employer_account_credential_missing: "TalentOS has a recorded account but no usable saved sign-in for this employer. Review the candidate's account record before continuing.",
   employer_account_history_requires_review: "This employer account has an earlier incomplete account step. Review its history before creating or changing an account.",
   employer_account_not_found: "The worker has no usable saved sign-in for this employer. Review the account in the candidate's registered browser.",

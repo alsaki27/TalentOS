@@ -89,15 +89,15 @@ The last written record of the database switches is [14 December](../talentos-do
 | `ACCOUNT_RECOVERY_ENABLED` (password reset, email verification) | true, for the origins in `ACCOUNT_RECOVERY_ORIGINS`; the database switch also applies |
 | `ACCOUNT_RECOVERY_VERIFICATION_LINKS_ENABLED` | true |
 | `EXTENSION_TICKETLESS_CREDENTIALS_ENABLED` | true |
-| `AI_APPLY_BOT_TERMS_ACCEPTANCE_ENABLED` | not in `wrangler.toml` (off unless set as a secret) |
+| `AI_APPLY_BOT_TERMS_ACCEPTANCE_ENABLED` | true; each candidate still needs a recorded authorization |
 | `LAB_SIGNUP_VERIFICATION` | the one-time grant in `wrangler.toml` expired on 21 December |
-| `AI_APPLY_WORKDAY_ACCOUNTS_ENABLED` | not in `wrangler.toml` (off) |
+| `AI_APPLY_WORKDAY_ACCOUNTS_ENABLED` | true |
 
-#### Workday accounts without an AE (off)
+#### Workday accounts without an AE
 
 With `AI_APPLY_WORKDAY_ACCOUNTS_ENABLED` = `true`, mail recovery configured and the `account_recovery` database switch effective, the worker holding an AI Apply ticket on an exact `https://<tenant>.wd<n>.myworkdayjobs.com` origin may create the candidate's account, verify it from the shared inbox, sign in and reset a rejected password. The facts response carries `workdayAccountAutomation: true`; `ACCOUNT_RECOVERY_ORIGINS` need not list the tenant, and a mail link must be on that same origin. Tickets with a reviewed playbook or a tenant portal grant keep their own account policy. Terms still need `AI_APPLY_BOT_TERMS_ACCEPTANCE_ENABLED` and the candidate's authorization. CAPTCHA, SMS and authenticator screens go to a person, and nothing submits an application. The worker must run with `TALENTOS_ACCOUNT_RECOVERY_ENABLED=true`.
 
-Tested with synthetic pages and mail only. No real Workday tenant has been exercised. Mail is matched only from `otp.workday.com` with the subjects in `employerAccountRecoveryEmailLocator.ts`; check a real verification message before relying on it.
+No real account has been created yet. Mail is matched only from `otp.workday.com` and `myworkday.com`, with the subjects in `employerAccountRecoveryEmailLocator.ts`; check the first real verification message before running many tickets.
 
 ### Set outside the repository
 

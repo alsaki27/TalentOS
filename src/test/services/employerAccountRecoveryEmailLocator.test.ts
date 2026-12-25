@@ -46,17 +46,20 @@ describe("recovery email metadata matching", () => {
     expect(JSON.stringify(result)).not.toMatch(/AbcDef|token|code|body|snippet/i);
   });
 
-  it("accepts a Gmail-authenticated forwarded reset only for the exact candidate and shared inbox", () => {
+  it.each([
+    ["otp.workday.com", "no-reply", "Password reset", "password_reset"],
+    ["myworkday.com", "workday.acme", "Verify your candidate account", "email_verification"],
+  ] as const)("accepts forwarded %s mail only for the exact candidate and shared inbox", (senderDomain, localPart, subject, kind) => {
     const forwarded = message();
     const headers = forwarded.payload!.headers as { name: string; value: string }[];
     const sharedMailbox = "resets@agency.example.test";
     const workdayRecipient = "one@acme.myworkdayjobs.com";
-    const workdayScope = { ...scope, recipient: workdayRecipient, portalDomain: "acme.myworkdayjobs.com" };
-    const senderDomain = "otp.workday.com";
+    const workdayScope = { ...scope, recipient: workdayRecipient, portalDomain: "acme.myworkdayjobs.com", kind };
+    setHeader(forwarded, "Subject", subject);
     setHeader(forwarded, "To", workdayRecipient);
     setHeader(forwarded, "Delivered-To", workdayRecipient);
     headers.push({ name: "Delivered-To", value: sharedMailbox });
-    setHeader(forwarded, "From", `Workday <no-reply@${senderDomain}>`);
+    setHeader(forwarded, "From", `Workday <${localPart}@${senderDomain}>`);
     setHeader(forwarded, "DKIM-Signature", `v=1; d=${senderDomain}; s=mail; b=AbcDef12more; h=From:To:Subject:Date`);
     setHeader(forwarded, "Authentication-Results", `mx.google.com; arc=pass; dmarc=pass header.from=${senderDomain}; dkim=pass header.i=@${senderDomain} header.s=mail header.b=AbcDef12`);
     headers.splice(headers.findIndex(h => h.name === "Received"), 0,
@@ -72,7 +75,7 @@ describe("recovery email metadata matching", () => {
       { name: "ARC-Authentication-Results", value: `i=2; mx.google.com; dmarc=pass header.from=${senderDomain}; dkim=pass header.i=@${senderDomain}` },
       { name: "ARC-Authentication-Results", value: `i=1; mx.google.com; dmarc=pass header.from=${senderDomain}; dkim=pass header.i=@${senderDomain}` },
     );
-    expect(matchRecoveryEmail(workdayScope, forwarded, sharedMailbox)?.sender).toBe(`no-reply@${senderDomain}`);
+    expect(matchRecoveryEmail(workdayScope, forwarded, sharedMailbox)?.sender).toBe(`${localPart}@${senderDomain}`);
     // A sender allowlist alone is insufficient: the same authentic Workday
     // message cannot satisfy a ticket whose portal is from another ATS.
     expect(matchRecoveryEmail({ ...workdayScope, portalDomain: "careers.paycomonline.net" }, forwarded, sharedMailbox)).toBeNull();
@@ -100,6 +103,7 @@ describe("recovery email metadata matching", () => {
 
   it.each([
     ["otp.workday.com", "acme.myworkdayjobs.com", "careers.paycomonline.net"],
+    ["myworkday.com", "acme.myworkdayjobs.com", "careers.paycomonline.net"],
     ["paycomonline.com", "careers.paycomonline.net", "acme.myworkdayjobs.com"],
     ["notifications.ukg.net", "recruiting.ultipro.com", "careers-acme.icims.com"],
     ["icims.com", "careers-acme.icims.com", "recruiting.ultipro.com"],
@@ -110,6 +114,11 @@ describe("recovery email metadata matching", () => {
 
   it.each(["alert.refer.io", "bureauveritas.com"])("keeps sender %s unmapped pending evidence", sender => {
     expect(forwardedSenderMatchesPortal(sender, "acme.myworkdayjobs.com")).toBe(false);
+  });
+
+  it("does not extend Workday's candidate mail domain to look-alikes or subdomains", () => {
+    for (const sender of ["mail.myworkday.com", "myworkday.com.evil.test", "notmyworkday.com"])
+      expect(forwardedSenderMatchesPortal(sender, "acme.myworkdayjobs.com")).toBe(false);
   });
 
   it("rejects a Paycom sender for a Workday ticket", () => {
