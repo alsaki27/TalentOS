@@ -15,6 +15,7 @@ import { portalKey } from "@/lib/employerAccountObservation";
 import { BrowserWorkerQueueError, leaseHash, withQueueLease } from "@/server/services/browserWorkerQueueService";
 import { isAutomationEffective, isAutomationEnabledIgnoringPause } from "@/server/services/automationControls";
 import { isWorkdayTenantOrigin, workdayAccountsEnabled } from "@/server/services/workdayAccounts";
+import { employerAccountSiteForOrigin } from "@/server/services/employerAccountSites";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -45,9 +46,10 @@ function recoveryOrigins(): Set<string> {
 }
 
 // Exact configured origins, plus any Workday tenant while the owner's Workday
-// switch is on. The caller still binds the origin to its leased ticket.
+// switch is on, plus the other sites the owner switched on by name. The caller still binds the origin to its leased ticket.
 function recoveryOriginAllowed(origin: string): boolean {
-  return recoveryOrigins().has(origin) || (workdayAccountsEnabled() && isWorkdayTenantOrigin(origin));
+  return recoveryOrigins().has(origin) || (workdayAccountsEnabled() && isWorkdayTenantOrigin(origin)) ||
+    employerAccountSiteForOrigin(origin) !== null;
 }
 
 // Pause only stops NEW recovery; recoveries already holding a lease finish.
