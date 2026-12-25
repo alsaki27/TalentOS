@@ -30,7 +30,7 @@ export interface DestinationResolverOutput {
 
 export interface DestinationResolution {
   status: "resolved" | "ambiguous" | "unresolved";
-  method: "redirect" | "anchor" | "model" | "none";
+  method: "redirect" | "anchor" | "page_data" | "model" | "none";
   candidates: DestinationCandidate[];
   selected: DestinationCandidate | null;
   /** Fixed, redacted reason code for diagnosing an abstention; never contains page data or URLs. */
@@ -53,7 +53,8 @@ export type DestinationDiagnostic =
   | "response_body_error"
   | "invalid_snapshot"
   | "multiple_apply_candidates"
-  | "no_apply_candidate";
+  | "no_apply_candidate"
+  | "posting_expired";
 
 export type DestinationFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -165,6 +166,12 @@ export function resolveDestinationSnapshot(input: DestinationResolverInput): Des
 
   const sourceHost = source.hostname.toLowerCase();
   if (!AGGREGATOR_ROOTS.some((root) => isHostOrSubdomain(sourceHost, root))) return emptyResolution("unsupported_source");
+  const listed = readHiringCafeListing(input.pageHtml, finalUrl);
+  if (listed === "expired") return emptyResolution("posting_expired");
+  if (listed) {
+    const found = candidate(listed.url, listed.host, listed.atsFamily, "Employer application destination", 0);
+    return { status: "resolved", method: "page_data", candidates: [found], selected: found };
+  }
   const candidates = extractApplyCandidates(input.pageHtml, finalUrl, input.approvedEmployerDomains);
   if (candidates.length === 1) return { status: "resolved", method: "anchor", candidates, selected: candidates[0] };
   if (candidates.length > 1) return { status: "ambiguous", method: "none", candidates, selected: null, diagnostic: "multiple_apply_candidates" };
@@ -214,6 +221,38 @@ export function classifyDestination(hostname: string, approvedEmployerDomains: s
   for (const [family, roots] of ATS_ROOTS) if (roots.some((root) => isHostOrSubdomain(host, root))) return family;
   const approved = approvedEmployerDomains.map(normalizeHost).filter(Boolean);
   return approved.some((root) => isHostOrSubdomain(host, root)) ? "employer" : null;
+}
+
+// Hiring Cafe has no employer link in its markup. The page data names the job
+// board and the employer's own job number. The page's apply redirect is never
+// requested: robots.txt disallows it and it may count as an application click.
+const HIRING_CAFE_BOARDS: Record<string, { atsFamily: DestinationAtsFamily; host: string; jobId: RegExp; path: (board: string, id: string) => string }> = {
+  grnhse: { atsFamily: "greenhouse", host: "job-boards.greenhouse.io", jobId: /^[1-9][0-9]{0,17}$/, path: (board, id) => `/${board}/jobs/${id}` },
+  lever: { atsFamily: "lever", host: "jobs.lever.co", jobId: /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, path: (board, id) => `/${board}/${id}` },
+  ashby: { atsFamily: "ashby", host: "jobs.ashbyhq.com", jobId: /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, path: (board, id) => `/${board}/${id}` },
+};
+
+function readHiringCafeListing(html: string, page: URL): "expired" | { url: string; host: string; atsFamily: DestinationAtsFamily } | null {
+  const pageHost = page.hostname.toLowerCase();
+  if (!["hiring.cafe", "hiringcafe.com"].some(root => isHostOrSubdomain(pageHost, root))) return null;
+  const data = html.match(/<script\b[^>]*\bid="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i)?.[1];
+  if (!data) return null;
+  let job: unknown;
+  try { job = (JSON.parse(data) as { props?: { pageProps?: { job?: unknown } } }).props?.pageProps?.job; } catch { return null; }
+  if (!isRecord(job)) return null;
+  if (job.is_expired === true) return "expired";
+  const source = String(job.source);
+  if (job.is_expired !== false || !Object.hasOwn(HIRING_CAFE_BOARDS, source)) return null;
+  const board = HIRING_CAFE_BOARDS[source];
+  const token = String(job.board_token);
+  const [idSource, idToken, idNumber] = String(job.id).split("___");
+  // Greenhouse listings leave original_source_id empty.
+  const number = typeof job.original_source_id === "string" && job.original_source_id ? job.original_source_id
+    : idSource === source && idToken === token ? idNumber ?? "" : "";
+  // The stated apply host must agree: an employer that serves its own careers
+  // site would send the built board link somewhere else.
+  if (job.apply_host !== board.host || !/^[A-Za-z0-9_-]{1,100}$/.test(token) || !board.jobId.test(number)) return null;
+  return { url: `https://${board.host}${board.path(token, number)}`, host: board.host, atsFamily: board.atsFamily };
 }
 
 function extractApplyCandidates(html: string, base: URL, approvedEmployerDomains: string[]): DestinationCandidate[] {

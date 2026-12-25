@@ -50,6 +50,7 @@ export type AnswerTicket = {
   reusableAnswers?: ReusableTicketAnswer[];
 };
 export type AgentSuggestion = {
+  batch_ready?: boolean;
   id: string; automation_id: string; agent_label: string; kind: string;
   payload: Record<string, unknown>; evidence: Record<string, unknown>; created_at: string;
   application_id: string; app_number: number | null; candidate_id: string; candidate_name: string;

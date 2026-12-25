@@ -274,6 +274,26 @@ export default function AutomationPage() {
     } finally { busy.current = false; setPendingId(null); }
   }
 
+  // One request per link, so each keeps its own checks and routing.
+  async function confirmEmployerLinks(chosen: AgentSuggestion[]) {
+    if (busy.current) return;
+    busy.current = true; setPendingId("employer-links"); setError(""); setNotice("");
+    let saved = 0, queued = 0;
+    try {
+      for (const item of chosen) {
+        try {
+          const data = await send("/api/ae-assist/suggestions", "PATCH", { suggestionId: item.id, decision: "accepted", kind: item.kind });
+          saved += 1;
+          if ((data.route as { status?: string } | undefined)?.status === "queued") queued += 1;
+        } catch { /* Counted below. The link stays on the desk. */ }
+      }
+      setNotice(`${saved} of ${chosen.length} employer links confirmed, ${queued} routed for preparation.` +
+        (saved < chosen.length ? " The rest were not saved. Check them below." : "") + " Final Apply remains manual.");
+      await loadDesk();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not refresh the desk.");
+    } finally { busy.current = false; setPendingId(null); }
+  }
+
   const visibleTabs = useMemo(() => TABS.filter(name => !["Controls","Stopped tickets","Portal coverage","Application routes"].includes(name) || canEdit), [canEdit]);
 
   return <main className={styles.page}>
@@ -290,7 +310,8 @@ export default function AutomationPage() {
       {!overview && !error && <p role="status">Loading automation status...</p>}
       {tab === "Overview" && overview && <OverviewTab overview={overview} />}
       {tab === "Needs you" && <NeedsYouTab desk={desk} suggestions={suggestions} pending={pendingId}
-        draftPrefills={draftPrefills} onClaim={claimAnswerTicket} onDecide={decideSuggestion} canEdit={canEdit} />}
+        draftPrefills={draftPrefills} onClaim={claimAnswerTicket} onDecide={decideSuggestion}
+        onConfirmLinks={confirmEmployerLinks} canEdit={canEdit} />}
       {tab === "Stopped tickets" && canEdit && <StoppedTicketsTab />}
       {tab === "Application routes" && canEdit && <ApplicationRouteReviewPanel canApprove={role === "admin"} canResolve={canEdit} />}
       {tab === "Portal coverage" && canEdit && <PortalCoveragePanel canEdit={canEdit} />}

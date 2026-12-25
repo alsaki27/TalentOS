@@ -93,4 +93,26 @@ describe("AE AI Apply suggestion desk", () => {
     expect(mocks.execute.mock.calls[0][1]).toEqual(["10000000-0000-4000-8000-000000000003",
       "10000000-0000-4000-8000-000000000001", "edited", false, JSON.stringify({ note: "checked" })]);
   });
+
+  it("marks only approved-site links with a matching job number for one-click confirmation", async () => {
+    vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([
+      { origin: "https://job-boards.greenhouse.io", portal: "greenhouse" }]));
+    const url = (n: number) => `https://job-boards.greenhouse.io/acme/jobs/${n}00000`;
+    const row = (id: string, resolved: string, extra: Record<string, unknown> = {}) => ({ id,
+      resolved_url: resolved, host: new URL(resolved).hostname, ats_family: "greenhouse",
+      source_url: "https://hiring.cafe/viewjob/abc", company_website: null, method: "anchor", identities: [], ...extra });
+    mocks.query.mockResolvedValueOnce(["page", "recorded", "unknown", "site", "linkedin", "indeed"]
+      .map(id => ({ id, kind: "destination_resolution", status: "proposed" })))
+      .mockResolvedValueOnce([
+        row("page", url(1), { method: "page_data" }),
+        row("recorded", url(2), { identities: ["greenhouse:acme:200000"] }),
+        row("unknown", url(3)),
+        row("site", "https://jobs.lever.co/acme/10000000-0000-4000-8000-000000000001", { ats_family: "lever", method: "page_data" }),
+        row("linkedin", "https://www.linkedin.com/jobs/view/1234567", { method: "page_data" }),
+        row("indeed", "https://www.indeed.com/viewjob?jk=aabbccddeeff0011", { method: "page_data" }),
+      ]);
+    const desk = await listAiApplySuggestionDesk("10000000-0000-4000-8000-000000000001", true);
+    expect(desk.filter(item => item.batch_ready).map(item => item.id)).toEqual(["page", "recorded"]);
+    vi.unstubAllEnvs();
+  });
 });

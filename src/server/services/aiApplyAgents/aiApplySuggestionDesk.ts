@@ -1,7 +1,8 @@
 import { execute, query, queryOne } from "@/server/db/neon";
 import { classifyDestination, isDestinationResolverAggregatorSource, type DestinationAtsFamily } from "@/lib/ai/ai-apply-agents/destinationResolver";
 import { isExcludedLinkedInOrIndeedHost } from "@/lib/ai/ai-apply-agents/excludedPortals";
-import { pinnedJobUrlSql } from "../browserWorkerEmployerPolicy";
+import { configuredEmployerPolicies, pinnedJobUrlSql, registeredPreparationSites } from "../browserWorkerEmployerPolicy";
+import { extractAllIdentities } from "@/lib/jobUrlFingerprint";
 import { currentPostingSuggestionSql } from "./postingLiveness";
 import { approvedHistorySql, currentApprovedFactSql, currentFactSql } from "./answerMemory";
 
@@ -25,6 +26,8 @@ export interface AiApplyDeskSuggestion {
   listing_platform_source: string | null;
   application_platform_id: string | null;
   application_platform_status: string | null;
+  /** An employer link that may be confirmed together with others. */
+  batch_ready?: boolean;
 }
 
 // The same predicate must hold when displaying a draft and in the actual
@@ -89,7 +92,7 @@ export const currentAnswerDraft = `(
 )`;
 
 export async function listAiApplySuggestionDesk(viewerId: string, canManage: boolean): Promise<AiApplyDeskSuggestion[]> {
-  return query<AiApplyDeskSuggestion>(
+  const suggestions = await query<AiApplyDeskSuggestion>(
     `SELECT s.id::text, s.automation_id, a.label AS agent_label, s.kind, s.status, s.payload, s.evidence,
             s.created_at::text, s.application_id::text, s.candidate_id::text, c.name AS candidate_name,
             app.app_number, j.title AS job_title, j.company AS company_name,
@@ -125,6 +128,40 @@ export async function listAiApplySuggestionDesk(viewerId: string, canManage: boo
             AND q.result->>'reason'=s.payload->>'reason')))
       ORDER BY s.created_at DESC, s.id DESC LIMIT 100`, [viewerId, canManage],
   );
+  const ready = await batchReadyDestinations(suggestions
+    .filter(item => item.kind === "destination_resolution" && item.status === "proposed").map(item => item.id));
+  return suggestions.map(item => ready.has(item.id) ? { ...item, batch_ready: true } : item);
+}
+
+// One AE click may cover several employer links only when each one is on an
+// approved site and names the same job number as its own listing.
+export async function batchReadyDestinations(ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const rows = await query<DestinationSuggestionRow & { method: string | null; identities: string[] | null }>(
+    `SELECT s.id::text, s.application_id::text, app.job_id::text,
+            s.payload->>'resolvedUrl' AS resolved_url, s.payload->>'host' AS host,
+            s.payload->>'atsFamily' AS ats_family, s.evidence->>'method' AS method,
+            COALESCE(NULLIF(BTRIM(j.apply_url),''), BTRIM(j.source_url)) AS source_url, j.company_website,
+            ARRAY(SELECT ji.identity FROM job_identities ji WHERE ji.job_id=j.id) AS identities
+       FROM ai_apply_agent_suggestions s
+       JOIN applications app ON app.id=s.application_id AND app.candidate_id=s.candidate_id
+       JOIN jobs j ON j.id=app.job_id AND j.is_active IS TRUE
+      WHERE s.id=ANY($1::uuid[]) AND s.automation_id='ai_apply_destination_resolver'
+        AND COALESCE(app.application_stage, app.ae_stage)='ready_for_application'
+        AND app.applied_at IS NULL AND app.ae_applied_at IS NULL
+        AND app.status IN ('ready_for_application','assigned','in_progress','stacked')`, [ids],
+  );
+  const sites = [...registeredPreparationSites(), ...configuredEmployerPolicies()];
+  return new Set(rows.filter(row => {
+    const url = validateDestinationProposal(row);
+    if (!url) return false;
+    const site = sites.find(item => item.origin === new URL(url).origin);
+    if (!site || ("jobUrls" in site && site.jobUrls && !site.jobUrls.includes(url))) return false;
+    // A page-data link is built from the listing's own job number. Any other
+    // link needs that number already on record for this job.
+    return row.method === "page_data" ||
+      extractAllIdentities([url]).some(({ identity }) => row.identities?.includes(identity));
+  }).map(row => row.id));
 }
 
 export async function decideAiApplySuggestionForViewer(input: {

@@ -32,7 +32,7 @@ import { completeAiApplyHandoff, recoverForPollingPc, resumeAnsweredAiRuns } fro
 import { answerEvidenceSql } from '@/server/services/aiApplyRecoveryEvidence';
 import { getAiApplyRun } from "@/server/repositories/aiApplyRun";
 import { getWorkerResultQuestions } from "@/server/services/aiApplyAgents/ticketContext";
-import { applyAiApplyDestinationSuggestionForViewer } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
+import { applyAiApplyDestinationSuggestionForViewer, batchReadyDestinations } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
 import * as auth from "@/lib/auth";
 import * as extensionAuth from "@/lib/extensionAuth";
 import * as jobRepository from "@/server/repositories/jobsRepository";
@@ -1824,6 +1824,12 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         VALUES($1,$2,'ai_apply_destination_resolver',$3,$4,'destination_resolution',
           $5::jsonb,'{"method":"anchor"}'::jsonb)`, [suggestion, agentRun, ticket, owner,
         JSON.stringify({ resolvedUrl: destinationUrl, host: "job-boards.greenhouse.io", atsFamily: "greenhouse", method: "anchor", confidence: 1 })]);
+
+      // Real SQL for the one-click list: the link waits until its job number is on record.
+      await db.client!.query("CREATE TABLE IF NOT EXISTS job_identities(job_id uuid NOT NULL, identity text NOT NULL)");
+      expect([...await batchReadyDestinations([suggestion])]).toEqual([]);
+      await db.client!.query("INSERT INTO job_identities(job_id,identity) VALUES($1,'greenhouse:acme:123')", [posting]);
+      expect([...await batchReadyDestinations([suggestion])]).toEqual([suggestion]);
 
       const accepted = await applyAiApplyDestinationSuggestionForViewer({ suggestionId: suggestion, viewerId: actor, canManage: false });
       expect(accepted).toEqual({ applicationId: ticket, destinationUrl });
