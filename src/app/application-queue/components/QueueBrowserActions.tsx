@@ -75,7 +75,21 @@ export function QueueBrowserActions({ item, aiEnabled, workers, onQueued, onReco
   const legacyPrepare = !scopedRoute && !routeEnabled && !enrolled && !activity && ready && linkedIn &&
     ["approved", "not_required"].includes(item.review_status);
 
+  // Only what the row already holds: no extra request or query for the queue.
+  // Site and PC checks need the database, so the panel below covers those.
+  const atReady = (item.effective_application_stage ?? item.ae_stage) === "ready_for_application" &&
+    !item.applied_at && !item.ae_applied_at;
+  const notPickedUp = !aiEnabled || !atReady || activity || item.ai_apply_enrolled === undefined ? null
+    : !item.ai_apply_enrolled ? "not in the AI Apply pilot"
+    : item.source_type === "custom_interview" || !["ready_for_application", "assigned", "in_progress", "stacked"].includes(item.status)
+      ? "ticket status is not eligible"
+    : !reviewed ? "review is not recorded"
+    : item.candidates.status !== undefined && (item.candidates.status !== "active" || item.candidates.pipeline_stage !== "applying")
+      ? "candidate is not active and Applying"
+    : item.jobs?.is_active === false ? "job is closed" : null;
+
   return <>
+    {notPickedUp && <div className="queue-stage-meta">AI Apply will not pick this up: {notPickedUp}.</div>}
     {activity?.handoff && ready && <HandoffSummary activity={activity} compact />}
     {aiEnabled && humanRoute && ready && reviewed &&
       <div className="queue-stage-meta">Apply on site · Human action needed</div>}
