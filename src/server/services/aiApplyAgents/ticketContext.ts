@@ -34,6 +34,9 @@ const contextCache = new Map<string, { expiresAt: number; value: TicketContext }
  * sections are queried and returned. Cache entries are short-lived and scoped
  * to application + sorted needs; values are never logged.
  */
+/** The ticket was deleted. Its queued work can never finish. */
+export class TicketDeletedError extends Error {}
+
 export async function buildTicketContext(
   applicationId: string, needs: readonly TicketContextNeed[], matcherQuestions?: readonly string[],
 ): Promise<TicketContext> {
@@ -50,7 +53,7 @@ export async function buildTicketContext(
     `SELECT candidate_id::text AS "candidateId", job_id::text AS "jobId"
        FROM applications WHERE id = $1::uuid LIMIT 1`, [applicationId]);
   const row = identity[0];
-  if (!row) throw new Error("Application not found");
+  if (!row) throw new TicketDeletedError("Application not found");
   const context: TicketContext = { applicationId, candidateId: row.candidateId, jobId: row.jobId };
   const tasks: Promise<void>[] = [];
   if (matcherQuestions) {

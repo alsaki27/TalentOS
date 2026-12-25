@@ -12,6 +12,7 @@ import { normalizeApplicationQuestion } from "@/lib/candidateApplicationFacts";
 
 export const VERIFIER_MODEL = "qwen3.7-plus";
 export const VERIFIER_SUFFIX = "-verify-v1";
+export const VERIFIER_INSTRUCTION = " Independently verify the evidence. Abstain on missing or conflicting support. Return only the required JSON.";
 export type VerificationStatus = "agreed" | "disagreed" | "unavailable" | "not_independent" | "limited";
 export type Trigger = "unknown" | "uncertain" | "conflict" | "conversion" | "citation" | "review";
 
