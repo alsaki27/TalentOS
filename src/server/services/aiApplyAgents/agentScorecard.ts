@@ -52,7 +52,7 @@ export async function getAgentScorecard(weeks = 4): Promise<AgentScorecard> {
       GROUP BY 1,2,3 ORDER BY 1 DESC,2,3`, [span]);
   const claims = await query<ClaimWeek>(
     `SELECT ${week("started_at")} AS week, count(*)::int AS claimed,
-            count(*) FILTER (WHERE result->>'status'='prepared')::int AS reviewed
+            count(*) FILTER (WHERE result->>'status'='prepared' OR status IN ('prepared','submitted','submission_unknown'))::int AS reviewed
        FROM browser_worker_queue_jobs
       WHERE started_at >= ${since} AND queue_lane='ai_apply' AND status<>'leased'
       GROUP BY 1 ORDER BY 1 DESC`, [span]);

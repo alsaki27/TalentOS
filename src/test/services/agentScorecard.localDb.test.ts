@@ -36,7 +36,7 @@ describe.skipIf(!url)("agent scorecard in PostgreSQL", () => {
     await run("ai_apply_freefall", "freefall-stuck-step-v1", "ok", { remedy: "stop", source: "rule", result: "not_run" }, "deterministic");
     await run("ai_apply_freefall", "freefall-observe-v1", "ok", { reason: "posting_unavailable" }, "deterministic");
     await db.client.query(`INSERT INTO browser_worker_queue_jobs VALUES
-      ('ai_apply','prepared',now(),'{"status":"prepared"}'),('ai_apply','needs_human',now(),'{"status":"needs_human"}'),
+      ('ai_apply','prepared',now(),'{"status":"prepared"}'),('ai_apply','submitted',now(),'{"status":"submitted"}'),('ai_apply','needs_human',now(),'{"status":"needs_human"}'),
       ('ai_apply','leased',now(),null),(null,'prepared',now(),'{"status":"prepared"}')`);
   });
   afterAll(async () => {
@@ -50,7 +50,7 @@ describe.skipIf(!url)("agent scorecard in PostgreSQL", () => {
       { promptVersion: "v2", runs: 1, passed: 1, disagreed: 0, accepted: 0, edited: 1, rejected: 0, expired: 0, waiting: 0, tokens: 120, medianMs: 1000 },
     ]);
     expect(card.recoveries).toMatchObject([{ remedy: "restart", source: "rule", carriedOut: 2, cleared: 1 }]);
-    expect(card.claims).toMatchObject([{ claimed: 2, reviewed: 1 }]);
+    expect(card.claims).toMatchObject([{ claimed: 3, reviewed: 2 }]);
     expect(card.stops).toMatchObject([{ reason: "posting_unavailable", stops: 1 }]);
   });
 });
