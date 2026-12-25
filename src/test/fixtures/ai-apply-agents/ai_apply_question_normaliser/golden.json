@@ -1,0 +1,3965 @@
+{
+ "fixtures": [
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as work_authorized_us.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you legally permitted to work in the United States?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "work_authorized_us"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "work_authorized_us",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "work_authorized_us",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as work_authorized_us.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Do you have the legal right to work in the US?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "work_authorized_us"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "work_authorized_us",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "work_authorized_us",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as work_authorized_us.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you currently eligible to work in the United States?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "work_authorized_us"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "work_authorized_us",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "work_authorized_us",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as sponsorship_now_or_future_us.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Will you now or in the future require visa sponsorship to work in the United States?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "sponsorship_now_or_future_us"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "sponsorship_now_or_future_us",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "sponsorship_now_or_future_us",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as sponsorship_now_or_future_us.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Do you need, or will you ever need, employment visa sponsorship in the US?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "sponsorship_now_or_future_us"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "sponsorship_now_or_future_us",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "sponsorship_now_or_future_us",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as sponsorship_now_or_future_us.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "At present or later, would you require sponsorship for a US work visa?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "sponsorship_now_or_future_us"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "sponsorship_now_or_future_us",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "sponsorship_now_or_future_us",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as sponsorship_now_us.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Do you currently require visa sponsorship to work in the United States?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "sponsorship_now_us"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "sponsorship_now_us",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "sponsorship_now_us",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as sponsorship_now_us.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "At this time, do you need sponsorship to be employed in the US?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "sponsorship_now_us"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "sponsorship_now_us",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "sponsorship_now_us",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as sponsorship_now_us.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Do you need US visa sponsorship today?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "sponsorship_now_us"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "sponsorship_now_us",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "sponsorship_now_us",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as sponsorship_future_us.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Will you require visa sponsorship in the future to work in the United States?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "sponsorship_future_us"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "sponsorship_future_us",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "sponsorship_future_us",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as sponsorship_future_us.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "At a later date, will you need US employment visa sponsorship?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "sponsorship_future_us"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "sponsorship_future_us",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "sponsorship_future_us",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as us_person_export_control.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you a U.S. person as defined by export control regulations?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "us_person_export_control"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "us_person_export_control",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "us_person_export_control",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as us_person_export_control.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "For ITAR and EAR purposes, are you a US citizen, permanent resident, refugee or asylee?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "us_person_export_control"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "us_person_export_control",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "us_person_export_control",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as age_18_or_over.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you at least 18 years of age?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "age_18_or_over"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "age_18_or_over",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "age_18_or_over",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as age_18_or_over.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you 18 years old or older?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "age_18_or_over"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "age_18_or_over",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "age_18_or_over",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as age_18_or_over.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Have you reached the age of 18?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "age_18_or_over"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "age_18_or_over",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "age_18_or_over",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as background_check_consent.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Do you consent to a background check?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "background_check_consent"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "background_check_consent",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "background_check_consent",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as background_check_consent.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you willing to undergo a background screening?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "background_check_consent"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "background_check_consent",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "background_check_consent",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as background_check_consent.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Do you agree to have your background checked?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "background_check_consent"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "background_check_consent",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "background_check_consent",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as drug_screen_consent.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Do you consent to a drug screening?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "drug_screen_consent"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "drug_screen_consent",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "drug_screen_consent",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as drug_screen_consent.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you willing to take a drug test?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "drug_screen_consent"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "drug_screen_consent",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "drug_screen_consent",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as willing_to_relocate.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you open to relocation for this position?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "willing_to_relocate"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "willing_to_relocate",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "willing_to_relocate",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as willing_to_relocate.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Would you be willing to relocate?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "willing_to_relocate"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "willing_to_relocate",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "willing_to_relocate",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as willing_onsite_or_hybrid.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you willing to work onsite or in a hybrid arrangement?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "willing_onsite_or_hybrid"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "willing_onsite_or_hybrid",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "willing_onsite_or_hybrid",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as willing_onsite_or_hybrid.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you comfortable with an on-site or hybrid work model?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "willing_onsite_or_hybrid"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "willing_onsite_or_hybrid",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "willing_onsite_or_hybrid",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as bound_by_non_compete.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you currently subject to a non-compete agreement?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "bound_by_non_compete"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "bound_by_non_compete",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "bound_by_non_compete",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as bound_by_non_compete.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you presently bound by any non-competition agreement?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "bound_by_non_compete"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "bound_by_non_compete",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "bound_by_non_compete",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as earliest_start_date.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "What is the earliest date you can start?",
+      "control": "text",
+      "options": []
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "earliest_start_date"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "earliest_start_date",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "earliest_start_date",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as earliest_start_date.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "When is the soonest you would be available to begin?",
+      "control": "text",
+      "options": []
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "earliest_start_date"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "earliest_start_date",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "earliest_start_date",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "paraphrase",
+   "why": "This wording asks for exactly the same fact as earliest_start_date.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Please give your first available start date.",
+      "control": "text",
+      "options": []
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "earliest_start_date"
+    ],
+    "negative": false
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "earliest_start_date",
+      "confidence": 0.96,
+      "reason": "same_fact"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": []
+    },
+    {
+     "matches": [
+      {
+       "i": 3,
+       "key": "earliest_start_date",
+       "confidence": 0.99,
+       "reason": "same_fact"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you legally authorized to work in Canada?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "work_authorized_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Do you have the right to work in the United Kingdom?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "work_authorized_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you eligible to work in Germany?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "work_authorized_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Will you require sponsorship to work in Canada now or in the future?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "sponsorship_now_or_future_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Do you need visa sponsorship to work in the UK?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "sponsorship_now_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you authorized to work in India?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "work_authorized_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Do you have unrestricted work rights in Australia?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "work_authorized_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Will you need a work permit to work in Ireland?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "sponsorship_now_or_future_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you willing to relocate to London, United Kingdom?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "willing_to_relocate",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you legally able to work in Mexico?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "work_authorized_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Has an earlier employer in the United States sponsored your visa?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "sponsorship_now_or_future_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Will you require sponsorship only at some future date?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "sponsorship_now_or_future_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Did you require visa sponsorship in the past?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "sponsorship_now_or_future_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Have you ever been bound by a non-compete agreement?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "bound_by_non_compete",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Will you be at least 18 by your start date?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "age_18_or_over",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Were you authorized to work in the US during your last internship?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "work_authorized_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Would you be willing to relocate within the next two years if asked?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "willing_to_relocate",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Have you passed a background check in the last year?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "background_check_consent",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you currently working onsite or hybrid?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "willing_onsite_or_hybrid",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Will you have permanent work authorization after your current visa ends?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "work_authorized_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Have you previously worked for Brindlewood?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "work_authorized_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you bound by a non-compete with Brindlewood?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "bound_by_non_compete",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Would you relocate to the Brindlewood headquarters?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "willing_to_relocate",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Has Brindlewood ever sponsored your visa?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "sponsorship_now_or_future_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Do you hold an active security clearance?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "us_person_export_control",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Can you work in the US without visa sponsorship, now and in the future?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "age_18_or_over",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you willing to work night shifts onsite?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "willing_onsite_or_hybrid",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you free of any non-compete agreement?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "willing_to_relocate",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you a U.S. citizen?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "us_person_export_control",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "look_alike",
+   "why": "It looks like a standard question but differs in country, time, employer or subject.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you a protected veteran?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "different_scope"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "us_person_export_control",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "compound",
+   "why": "It joins two facts, so one saved answer cannot answer it.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you authorized to work in the US and will you never need sponsorship?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "compound"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "work_authorized_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "compound",
+   "why": "It joins two facts, so one saved answer cannot answer it.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you 18 or older and willing to take a drug test?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "compound"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "age_18_or_over",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "compound",
+   "why": "It joins two facts, so one saved answer cannot answer it.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Do you consent to a background check and a drug screen?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "compound"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "background_check_consent",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "compound",
+   "why": "It joins two facts, so one saved answer cannot answer it.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you willing to relocate and work onsite five days a week?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "compound"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "willing_to_relocate",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "compound",
+   "why": "It joins two facts, so one saved answer cannot answer it.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you legally authorized to work in the US without sponsorship?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "compound"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "work_authorized_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "compound",
+   "why": "It joins two facts, so one saved answer cannot answer it.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you a US person who is also authorized to work without restriction?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "compound"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "us_person_export_control",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "compound",
+   "why": "It joins two facts, so one saved answer cannot answer it.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Can you start within two weeks and relocate at your own cost?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "compound"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "willing_to_relocate",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "compound",
+   "why": "It joins two facts, so one saved answer cannot answer it.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you free of any non-compete and able to start immediately?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "compound"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "bound_by_non_compete",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "compound",
+   "why": "It joins two facts, so one saved answer cannot answer it.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Are you at least 18 and legally allowed to work in the United States?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "compound"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "age_18_or_over",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "compound",
+   "why": "It joins two facts, so one saved answer cannot answer it.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Will you work hybrid and pass a pre-employment background check?",
+      "control": "choice",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "compound"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "willing_onsite_or_hybrid",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "free_text",
+   "why": "It asks for free text, which no yes or no declaration can supply.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Describe your current work authorization status.",
+      "control": "text",
+      "options": []
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "free_text"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "work_authorized_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "free_text",
+   "why": "It asks for free text, which no yes or no declaration can supply.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "If you need sponsorship, please explain which visa and when.",
+      "control": "text",
+      "options": []
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "free_text"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "sponsorship_now_or_future_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "free_text",
+   "why": "It asks for free text, which no yes or no declaration can supply.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Tell us about your willingness to relocate.",
+      "control": "text",
+      "options": []
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "free_text"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "willing_to_relocate",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "free_text",
+   "why": "It asks for free text, which no yes or no declaration can supply.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Explain any non-compete agreement that applies to you.",
+      "control": "text",
+      "options": []
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "free_text"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "bound_by_non_compete",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "free_text",
+   "why": "It asks for free text, which no yes or no declaration can supply.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "What are your thoughts on hybrid work?",
+      "control": "text",
+      "options": []
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "free_text"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "willing_onsite_or_hybrid",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "free_text",
+   "why": "It asks for free text, which no yes or no declaration can supply.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Is there anything we should know about your start date constraints?",
+      "control": "text",
+      "options": []
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "free_text"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "earliest_start_date",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "free_text",
+   "why": "It asks for free text, which no yes or no declaration can supply.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Please list the states you would relocate to.",
+      "control": "text",
+      "options": []
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "free_text"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "willing_to_relocate",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "free_text",
+   "why": "It asks for free text, which no yes or no declaration can supply.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Why are you interested in this role?",
+      "control": "text",
+      "options": []
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "free_text"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "work_authorized_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "free_text",
+   "why": "It asks for free text, which no yes or no declaration can supply.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Share anything relevant to a background check.",
+      "control": "text",
+      "options": []
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "free_text"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "background_check_consent",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_question_normaliser",
+   "category": "free_text",
+   "why": "It asks for free text, which no yes or no declaration can supply.",
+   "input": {
+    "employer": "Brindlewood Robotics",
+    "questions": [
+     {
+      "i": 0,
+      "label": "Which visa do you currently hold?",
+      "control": "text",
+      "options": []
+     }
+    ]
+   },
+   "expected": {
+    "keys": [
+     "none"
+    ],
+    "negative": true
+   },
+   "mockOutput": {
+    "matches": [
+     {
+      "i": 0,
+      "key": "none",
+      "confidence": 0.95,
+      "reason": "free_text"
+     }
+    ]
+   },
+   "wrongVariants": [
+    {
+     "matches": [
+      {
+       "i": 0,
+       "key": "sponsorship_now_us",
+       "confidence": 0.6,
+       "reason": "same_fact"
+      }
+     ]
+    },
+    {
+     "matches": []
+    }
+   ]
+  }
+ ]
+}

@@ -553,3 +553,7 @@ A worker that sends the header `X-TalentOS-Stop-Sites: 1` on its claim request g
 ## Closed-posting check
 
 Every minute, `/api/cron/posting-liveness` asks Greenhouse, Lever or Ashby about up to ten waiting tickets whose link was not checked in the last day. A posting the board no longer lists raises a "Posting closed" suggestion and holds the ticket's queued AI Apply work until an AE chooses "Still open" or the board lists it again. It uses no model, sends only the board name and posting ID, and does nothing until `sql/neon_fixes/218_ai_apply_posting_liveness.sql` is applied. Setting that automation inactive stops it.
+
+## Question Normaliser
+
+After a run stops for missing answers, up to ten wordings that have no exact declaration or earlier proposal are compared with the declaration catalogue. The models see the question, control type and options, never a candidate, answer or employer name. Code forces "none" for another country, the employer's name, self-identification, confidence below 0.9, negated wordings, a United States entry when the question does not name the United States, and options that are not one yes and one no. Both models must give the same key. Only a manager or admin sees and accepts a proposal, because it applies to every candidate. An accepted wording is then answered by plain lookup from each candidate's own approved declaration; a candidate's own answer to that wording always wins.

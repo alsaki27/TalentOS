@@ -3,6 +3,7 @@ import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { recordAuditEvent } from "@/server/repositories/aiAdminAuditRepository";
 import { applyAiApplyDestinationSuggestionForViewer, decideAiApplySuggestionForViewer, listAiApplySuggestionDesk } from "@/server/services/aiApplyAgents/aiApplySuggestionDesk";
 import { releasePostingHold } from "@/server/services/aiApplyAgents/postingLiveness";
+import { acceptQuestionAlias } from "@/server/services/aiApplyAgents/questionAliases";
 import { routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { approveCandidateReplySuggestion, sendCandidateQuestionSuggestion } from "@/server/services/aiApplyAgents/candidateQuestionLoop";
 
@@ -76,6 +77,13 @@ export async function PATCH(request: NextRequest) {
           routeStatus: route.status, routeReason: route.reason } });
       return NextResponse.json({ status: "accepted", destinationUrl: applied.destinationUrl, route },
         { headers: { "Cache-Control": "no-store" } });
+    }
+    if (body.decision === "accepted" && body.kind === "question_alias") {
+      if (!await acceptQuestionAlias({ suggestionId: body.suggestionId, viewerId: context!.profile.user_id, canManage }))
+        return NextResponse.json({ error: "Suggestion is no longer available to you." }, { status: 404 });
+      await recordAuditEvent({ actorUserId: context!.profile.user_id, actorEmail: context!.profile.email,
+        action: "ai_apply_question_alias_accepted", metadata: { suggestionId: body.suggestionId } });
+      return NextResponse.json({ status: "saved" }, { headers: { "Cache-Control": "no-store" } });
     }
     const changed = await decideAiApplySuggestionForViewer({ suggestionId: body.suggestionId,
       viewerId: context!.profile.user_id, canManage,
