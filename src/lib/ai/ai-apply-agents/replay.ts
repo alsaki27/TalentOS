@@ -18,7 +18,7 @@ async function correctCases(entry: CatalogEntry, version: string, cases: Array<{
       const { fixture, userText } = next;
       let answer: string | null = null;
       try {
-        answer = await complete({ system: entry.versions[version], userText, schema: entry.schema,
+        answer = await complete({ system: entry.versions[version], userText, schema: entry.schemas?.[version] ?? entry.schema,
           maxTokens: entry.maxTokens, promptVersion: version });
         if (scoreFixture(fixture, JSON.parse(answer), false).correct) { correct.add(fixture); continue; }
       } catch { errors++; /* A failed or unreadable reply counts against the prompt. */ }
