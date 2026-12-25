@@ -234,6 +234,15 @@ export function identicalTravelAnswers(known: CandidateApplicationFact[]): boole
     travelAnswerBit(row.value) === answer);
 }
 
+// "United States" and "United States of America" name one country. Every other
+// difference between two saved countries stays a conflict for staff.
+const countryQuestions = new Set(["country", "country of residence", "home country"]);
+const unitedStates = /^(?:united states(?: of america)?(?: \((?:us|usa)\))?|u\.?s\.?(?:a\.?)?)$/i;
+function sameCountryAnswers(known: CandidateApplicationFact[]): boolean {
+  return countryQuestions.has(applicationQuestionKey(known[0].question)) && known.every(row =>
+    (row.valueKind === "text" || row.valueKind === "option") && typeof row.value === "string" && unitedStates.test(row.value.trim()));
+}
+
 /**
  * Current candidate revisions apply across applications, including legacy rows
  * with a recorded job. Only identical usable approvals can be reused together.
@@ -285,7 +294,7 @@ export function resolveApplicationFacts(
     const samePhone = phone && known.length > 1 && known.every(row =>
       row.valueKind === "text" && sameApplicationPhone(row.value, firstKnown.value));
     if (firstKnown && !samePhone && known.some(other => other.valueKind !== firstKnown.valueKind || other.value !== firstKnown.value) &&
-        !identicalSkillAnswers(known) && !identicalTravelAnswers(known)) {
+        !identicalSkillAnswers(known) && !identicalTravelAnswers(known) && !sameCountryAnswers(known)) {
       blocked.push({ question, reason: "conflict" });
       continue;
     }
