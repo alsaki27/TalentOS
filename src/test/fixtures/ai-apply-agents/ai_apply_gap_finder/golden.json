@@ -1,0 +1,1624 @@
+{
+ "fixtures": [
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "control_handler",
+   "why": "One control stops at one line across several boards and recoveries rarely clear it.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "unsupported_question_control",
+    "phase": "filling",
+    "control": "combobox",
+    "sourceLine": 500,
+    "tickets7d": 6,
+    "candidates7d": 3,
+    "boards7d": 3,
+    "busyShare": 0.05,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 4
+     },
+     {
+      "remedy": "wait",
+      "cleared": 1,
+      "failed": 6
+     }
+    ]
+   },
+   "expected": {
+    "class": "control_handler",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "control_handler",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "timing",
+   "why": "Waiting clears most of these and the page was usually busy.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "step_controls_changed",
+    "phase": "filling",
+    "control": "text",
+    "sourceLine": 210,
+    "tickets7d": 5,
+    "candidates7d": 3,
+    "boards7d": 3,
+    "busyShare": 0.8,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "wait",
+      "cleared": 9,
+      "failed": 2
+     },
+     {
+      "remedy": "restart",
+      "cleared": 1,
+      "failed": 1
+     }
+    ]
+   },
+   "expected": {
+    "class": "timing",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "timing",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "route",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "board_specific",
+   "why": "Every ticket is on one employer board.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "ats_form_unverified",
+    "phase": "before_fill",
+    "control": "page",
+    "sourceLine": 90,
+    "tickets7d": 3,
+    "candidates7d": 3,
+    "boards7d": 1,
+    "busyShare": 0.1,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "class": "board_specific",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "board_specific",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "posting_state",
+   "why": "The posting is closed or will not open and reloading does not help.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "posting_unavailable",
+    "phase": "opening",
+    "control": "page",
+    "sourceLine": 40,
+    "tickets7d": 4,
+    "candidates7d": 3,
+    "boards7d": 3,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "reload",
+      "cleared": 0,
+      "failed": 4
+     }
+    ]
+   },
+   "expected": {
+    "class": "posting_state",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "posting_state",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "route",
+   "why": "The stop is at the entry and is about navigation, not the form.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "unexpected_navigation",
+    "phase": "opening",
+    "control": "page",
+    "sourceLine": 60,
+    "tickets7d": 5,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": true,
+    "recoveries": []
+   },
+   "expected": {
+    "class": "route",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "route",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "recovered",
+   "why": "Recoveries now clear at least nine in ten.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "resume_not_verified",
+    "phase": "attaching",
+    "control": "file",
+    "sourceLine": 330,
+    "tickets7d": 8,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.3,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "reattach",
+      "cleared": 19,
+      "failed": 1
+     }
+    ]
+   },
+   "expected": {
+    "class": "recovered",
+    "negative": true
+   },
+   "mockOutput": {
+    "class": "recovered",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "not_actionable",
+   "why": "The stop has not been seen on the current worker version.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "filled_value_not_verified",
+    "phase": "filling",
+    "control": "number",
+    "sourceLine": 700,
+    "tickets7d": 4,
+    "candidates7d": 3,
+    "boards7d": 3,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": false,
+    "recoveries": [
+     {
+      "remedy": "refill",
+      "cleared": 0,
+      "failed": 2
+     }
+    ]
+   },
+   "expected": {
+    "class": "not_actionable",
+    "negative": true
+   },
+   "mockOutput": {
+    "class": "not_actionable",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "control_handler",
+   "why": "One control stops at one line across several boards and recoveries rarely clear it.",
+   "input": {
+    "portal": "lever",
+    "reason": "filled_value_not_verified",
+    "phase": "filling",
+    "control": "radio",
+    "sourceLine": 507,
+    "tickets7d": 7,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.05,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 5
+     },
+     {
+      "remedy": "wait",
+      "cleared": 1,
+      "failed": 6
+     }
+    ]
+   },
+   "expected": {
+    "class": "control_handler",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "control_handler",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "timing",
+   "why": "Waiting clears most of these and the page was usually busy.",
+   "input": {
+    "portal": "lever",
+    "reason": "step_controls_changed",
+    "phase": "filling",
+    "control": "select",
+    "sourceLine": 211,
+    "tickets7d": 6,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.8200000000000001,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "wait",
+      "cleared": 10,
+      "failed": 2
+     },
+     {
+      "remedy": "restart",
+      "cleared": 1,
+      "failed": 1
+     }
+    ]
+   },
+   "expected": {
+    "class": "timing",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "timing",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "route",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "board_specific",
+   "why": "Every ticket is on one employer board.",
+   "input": {
+    "portal": "lever",
+    "reason": "ats_form_unverified",
+    "phase": "before_fill",
+    "control": "page",
+    "sourceLine": 91,
+    "tickets7d": 4,
+    "candidates7d": 3,
+    "boards7d": 1,
+    "busyShare": 0.1,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "class": "board_specific",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "board_specific",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "posting_state",
+   "why": "The posting is closed or will not open and reloading does not help.",
+   "input": {
+    "portal": "lever",
+    "reason": "posting_unavailable",
+    "phase": "opening",
+    "control": "page",
+    "sourceLine": 41,
+    "tickets7d": 5,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "reload",
+      "cleared": 0,
+      "failed": 5
+     }
+    ]
+   },
+   "expected": {
+    "class": "posting_state",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "posting_state",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "route",
+   "why": "The stop is at the entry and is about navigation, not the form.",
+   "input": {
+    "portal": "lever",
+    "reason": "apply_control_missing",
+    "phase": "opening",
+    "control": "page",
+    "sourceLine": 61,
+    "tickets7d": 6,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": true,
+    "recoveries": []
+   },
+   "expected": {
+    "class": "route",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "route",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "recovered",
+   "why": "Recoveries now clear at least nine in ten.",
+   "input": {
+    "portal": "lever",
+    "reason": "resume_not_verified",
+    "phase": "attaching",
+    "control": "file",
+    "sourceLine": 331,
+    "tickets7d": 9,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.3,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "reattach",
+      "cleared": 20,
+      "failed": 1
+     }
+    ]
+   },
+   "expected": {
+    "class": "recovered",
+    "negative": true
+   },
+   "mockOutput": {
+    "class": "recovered",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "not_actionable",
+   "why": "The stop has not been seen on the current worker version.",
+   "input": {
+    "portal": "lever",
+    "reason": "filled_value_not_verified",
+    "phase": "filling",
+    "control": "number",
+    "sourceLine": 701,
+    "tickets7d": 5,
+    "candidates7d": 3,
+    "boards7d": 3,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": false,
+    "recoveries": [
+     {
+      "remedy": "refill",
+      "cleared": 0,
+      "failed": 2
+     }
+    ]
+   },
+   "expected": {
+    "class": "not_actionable",
+    "negative": true
+   },
+   "mockOutput": {
+    "class": "not_actionable",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "control_handler",
+   "why": "One control stops at one line across several boards and recoveries rarely clear it.",
+   "input": {
+    "portal": "ashby",
+    "reason": "unsupported_question_control",
+    "phase": "filling",
+    "control": "checkbox",
+    "sourceLine": 514,
+    "tickets7d": 8,
+    "candidates7d": 5,
+    "boards7d": 5,
+    "busyShare": 0.05,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 6
+     },
+     {
+      "remedy": "wait",
+      "cleared": 1,
+      "failed": 6
+     }
+    ]
+   },
+   "expected": {
+    "class": "control_handler",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "control_handler",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "timing",
+   "why": "Waiting clears most of these and the page was usually busy.",
+   "input": {
+    "portal": "ashby",
+    "reason": "step_controls_changed",
+    "phase": "filling",
+    "control": "textarea",
+    "sourceLine": 212,
+    "tickets7d": 7,
+    "candidates7d": 3,
+    "boards7d": 5,
+    "busyShare": 0.8400000000000001,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "wait",
+      "cleared": 11,
+      "failed": 2
+     },
+     {
+      "remedy": "restart",
+      "cleared": 1,
+      "failed": 1
+     }
+    ]
+   },
+   "expected": {
+    "class": "timing",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "timing",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "route",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "board_specific",
+   "why": "Every ticket is on one employer board.",
+   "input": {
+    "portal": "ashby",
+    "reason": "ats_form_unverified",
+    "phase": "before_fill",
+    "control": "page",
+    "sourceLine": 92,
+    "tickets7d": 5,
+    "candidates7d": 3,
+    "boards7d": 1,
+    "busyShare": 0.1,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "class": "board_specific",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "board_specific",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "posting_state",
+   "why": "The posting is closed or will not open and reloading does not help.",
+   "input": {
+    "portal": "ashby",
+    "reason": "posting_unavailable",
+    "phase": "opening",
+    "control": "page",
+    "sourceLine": 42,
+    "tickets7d": 6,
+    "candidates7d": 5,
+    "boards7d": 3,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "reload",
+      "cleared": 0,
+      "failed": 6
+     }
+    ]
+   },
+   "expected": {
+    "class": "posting_state",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "posting_state",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "route",
+   "why": "The stop is at the entry and is about navigation, not the form.",
+   "input": {
+    "portal": "ashby",
+    "reason": "destination_out_of_scope",
+    "phase": "opening",
+    "control": "page",
+    "sourceLine": 62,
+    "tickets7d": 7,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": true,
+    "recoveries": []
+   },
+   "expected": {
+    "class": "route",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "route",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "recovered",
+   "why": "Recoveries now clear at least nine in ten.",
+   "input": {
+    "portal": "ashby",
+    "reason": "resume_not_verified",
+    "phase": "attaching",
+    "control": "file",
+    "sourceLine": 332,
+    "tickets7d": 10,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.3,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "reattach",
+      "cleared": 21,
+      "failed": 1
+     }
+    ]
+   },
+   "expected": {
+    "class": "recovered",
+    "negative": true
+   },
+   "mockOutput": {
+    "class": "recovered",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "not_actionable",
+   "why": "The stop has not been seen on the current worker version.",
+   "input": {
+    "portal": "ashby",
+    "reason": "filled_value_not_verified",
+    "phase": "filling",
+    "control": "number",
+    "sourceLine": 702,
+    "tickets7d": 6,
+    "candidates7d": 3,
+    "boards7d": 3,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": false,
+    "recoveries": [
+     {
+      "remedy": "refill",
+      "cleared": 0,
+      "failed": 2
+     }
+    ]
+   },
+   "expected": {
+    "class": "not_actionable",
+    "negative": true
+   },
+   "mockOutput": {
+    "class": "not_actionable",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "control_handler",
+   "why": "One control stops at one line across several boards and recoveries rarely clear it.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "filled_value_not_verified",
+    "phase": "filling",
+    "control": "date",
+    "sourceLine": 521,
+    "tickets7d": 9,
+    "candidates7d": 3,
+    "boards7d": 6,
+    "busyShare": 0.05,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 7
+     },
+     {
+      "remedy": "wait",
+      "cleared": 1,
+      "failed": 6
+     }
+    ]
+   },
+   "expected": {
+    "class": "control_handler",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "control_handler",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "timing",
+   "why": "Waiting clears most of these and the page was usually busy.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "step_controls_changed",
+    "phase": "filling",
+    "control": "text",
+    "sourceLine": 213,
+    "tickets7d": 8,
+    "candidates7d": 4,
+    "boards7d": 3,
+    "busyShare": 0.8600000000000001,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "wait",
+      "cleared": 12,
+      "failed": 2
+     },
+     {
+      "remedy": "restart",
+      "cleared": 1,
+      "failed": 1
+     }
+    ]
+   },
+   "expected": {
+    "class": "timing",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "timing",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "route",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "board_specific",
+   "why": "Every ticket is on one employer board.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "ats_form_unverified",
+    "phase": "before_fill",
+    "control": "page",
+    "sourceLine": 93,
+    "tickets7d": 6,
+    "candidates7d": 3,
+    "boards7d": 1,
+    "busyShare": 0.1,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "class": "board_specific",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "board_specific",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "posting_state",
+   "why": "The posting is closed or will not open and reloading does not help.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "posting_unavailable",
+    "phase": "opening",
+    "control": "page",
+    "sourceLine": 43,
+    "tickets7d": 7,
+    "candidates7d": 3,
+    "boards7d": 4,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "reload",
+      "cleared": 0,
+      "failed": 7
+     }
+    ]
+   },
+   "expected": {
+    "class": "posting_state",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "posting_state",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "route",
+   "why": "The stop is at the entry and is about navigation, not the form.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "unexpected_navigation",
+    "phase": "opening",
+    "control": "page",
+    "sourceLine": 63,
+    "tickets7d": 8,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": true,
+    "recoveries": []
+   },
+   "expected": {
+    "class": "route",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "route",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "recovered",
+   "why": "Recoveries now clear at least nine in ten.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "resume_not_verified",
+    "phase": "attaching",
+    "control": "file",
+    "sourceLine": 333,
+    "tickets7d": 11,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.3,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "reattach",
+      "cleared": 22,
+      "failed": 1
+     }
+    ]
+   },
+   "expected": {
+    "class": "recovered",
+    "negative": true
+   },
+   "mockOutput": {
+    "class": "recovered",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "not_actionable",
+   "why": "The stop has not been seen on the current worker version.",
+   "input": {
+    "portal": "greenhouse",
+    "reason": "filled_value_not_verified",
+    "phase": "filling",
+    "control": "number",
+    "sourceLine": 703,
+    "tickets7d": 7,
+    "candidates7d": 3,
+    "boards7d": 3,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": false,
+    "recoveries": [
+     {
+      "remedy": "refill",
+      "cleared": 0,
+      "failed": 2
+     }
+    ]
+   },
+   "expected": {
+    "class": "not_actionable",
+    "negative": true
+   },
+   "mockOutput": {
+    "class": "not_actionable",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "control_handler",
+   "why": "One control stops at one line across several boards and recoveries rarely clear it.",
+   "input": {
+    "portal": "lever",
+    "reason": "unsupported_question_control",
+    "phase": "filling",
+    "control": "select",
+    "sourceLine": 528,
+    "tickets7d": 10,
+    "candidates7d": 4,
+    "boards7d": 3,
+    "busyShare": 0.05,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 8
+     },
+     {
+      "remedy": "wait",
+      "cleared": 1,
+      "failed": 6
+     }
+    ]
+   },
+   "expected": {
+    "class": "control_handler",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "control_handler",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "timing",
+   "why": "Waiting clears most of these and the page was usually busy.",
+   "input": {
+    "portal": "lever",
+    "reason": "step_controls_changed",
+    "phase": "filling",
+    "control": "combobox",
+    "sourceLine": 214,
+    "tickets7d": 9,
+    "candidates7d": 3,
+    "boards7d": 4,
+    "busyShare": 0.88,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "wait",
+      "cleared": 13,
+      "failed": 2
+     },
+     {
+      "remedy": "restart",
+      "cleared": 1,
+      "failed": 1
+     }
+    ]
+   },
+   "expected": {
+    "class": "timing",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "timing",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "route",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "board_specific",
+   "why": "Every ticket is on one employer board.",
+   "input": {
+    "portal": "lever",
+    "reason": "ats_form_unverified",
+    "phase": "before_fill",
+    "control": "page",
+    "sourceLine": 94,
+    "tickets7d": 7,
+    "candidates7d": 3,
+    "boards7d": 1,
+    "busyShare": 0.1,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "class": "board_specific",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "board_specific",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "posting_state",
+   "why": "The posting is closed or will not open and reloading does not help.",
+   "input": {
+    "portal": "lever",
+    "reason": "posting_unavailable",
+    "phase": "opening",
+    "control": "page",
+    "sourceLine": 44,
+    "tickets7d": 8,
+    "candidates7d": 4,
+    "boards7d": 3,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "reload",
+      "cleared": 0,
+      "failed": 8
+     }
+    ]
+   },
+   "expected": {
+    "class": "posting_state",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "posting_state",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "route",
+   "why": "The stop is at the entry and is about navigation, not the form.",
+   "input": {
+    "portal": "lever",
+    "reason": "apply_control_missing",
+    "phase": "opening",
+    "control": "page",
+    "sourceLine": 64,
+    "tickets7d": 9,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": true,
+    "recoveries": []
+   },
+   "expected": {
+    "class": "route",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "route",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "recovered",
+   "why": "Recoveries now clear at least nine in ten.",
+   "input": {
+    "portal": "lever",
+    "reason": "resume_not_verified",
+    "phase": "attaching",
+    "control": "file",
+    "sourceLine": 334,
+    "tickets7d": 12,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.3,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "reattach",
+      "cleared": 23,
+      "failed": 1
+     }
+    ]
+   },
+   "expected": {
+    "class": "recovered",
+    "negative": true
+   },
+   "mockOutput": {
+    "class": "recovered",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "not_actionable",
+   "why": "The stop has not been seen on the current worker version.",
+   "input": {
+    "portal": "lever",
+    "reason": "filled_value_not_verified",
+    "phase": "filling",
+    "control": "number",
+    "sourceLine": 704,
+    "tickets7d": 8,
+    "candidates7d": 3,
+    "boards7d": 3,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": false,
+    "recoveries": [
+     {
+      "remedy": "refill",
+      "cleared": 0,
+      "failed": 2
+     }
+    ]
+   },
+   "expected": {
+    "class": "not_actionable",
+    "negative": true
+   },
+   "mockOutput": {
+    "class": "not_actionable",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "control_handler",
+   "why": "One control stops at one line across several boards and recoveries rarely clear it.",
+   "input": {
+    "portal": "ashby",
+    "reason": "filled_value_not_verified",
+    "phase": "filling",
+    "control": "location",
+    "sourceLine": 535,
+    "tickets7d": 11,
+    "candidates7d": 5,
+    "boards7d": 4,
+    "busyShare": 0.05,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 9
+     },
+     {
+      "remedy": "wait",
+      "cleared": 1,
+      "failed": 6
+     }
+    ]
+   },
+   "expected": {
+    "class": "control_handler",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "control_handler",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "timing",
+   "why": "Waiting clears most of these and the page was usually busy.",
+   "input": {
+    "portal": "ashby",
+    "reason": "step_controls_changed",
+    "phase": "filling",
+    "control": "file",
+    "sourceLine": 215,
+    "tickets7d": 10,
+    "candidates7d": 4,
+    "boards7d": 5,
+    "busyShare": 0.9,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "wait",
+      "cleared": 14,
+      "failed": 2
+     },
+     {
+      "remedy": "restart",
+      "cleared": 1,
+      "failed": 1
+     }
+    ]
+   },
+   "expected": {
+    "class": "timing",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "timing",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "route",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "board_specific",
+   "why": "Every ticket is on one employer board.",
+   "input": {
+    "portal": "ashby",
+    "reason": "ats_form_unverified",
+    "phase": "before_fill",
+    "control": "page",
+    "sourceLine": 95,
+    "tickets7d": 8,
+    "candidates7d": 3,
+    "boards7d": 1,
+    "busyShare": 0.1,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "restart",
+      "cleared": 0,
+      "failed": 3
+     }
+    ]
+   },
+   "expected": {
+    "class": "board_specific",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "board_specific",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "posting_state",
+   "why": "The posting is closed or will not open and reloading does not help.",
+   "input": {
+    "portal": "ashby",
+    "reason": "posting_unavailable",
+    "phase": "opening",
+    "control": "page",
+    "sourceLine": 45,
+    "tickets7d": 9,
+    "candidates7d": 5,
+    "boards7d": 4,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "reload",
+      "cleared": 0,
+      "failed": 9
+     }
+    ]
+   },
+   "expected": {
+    "class": "posting_state",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "posting_state",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "route",
+   "why": "The stop is at the entry and is about navigation, not the form.",
+   "input": {
+    "portal": "ashby",
+    "reason": "destination_out_of_scope",
+    "phase": "opening",
+    "control": "page",
+    "sourceLine": 65,
+    "tickets7d": 10,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": true,
+    "recoveries": []
+   },
+   "expected": {
+    "class": "route",
+    "negative": false
+   },
+   "mockOutput": {
+    "class": "route",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "recovered",
+   "why": "Recoveries now clear at least nine in ten.",
+   "input": {
+    "portal": "ashby",
+    "reason": "resume_not_verified",
+    "phase": "attaching",
+    "control": "file",
+    "sourceLine": 335,
+    "tickets7d": 13,
+    "candidates7d": 4,
+    "boards7d": 4,
+    "busyShare": 0.3,
+    "seenOnCurrentWorker": true,
+    "recoveries": [
+     {
+      "remedy": "reattach",
+      "cleared": 24,
+      "failed": 1
+     }
+    ]
+   },
+   "expected": {
+    "class": "recovered",
+    "negative": true
+   },
+   "mockOutput": {
+    "class": "recovered",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  },
+  {
+   "agentId": "ai_apply_gap_finder",
+   "category": "not_actionable",
+   "why": "The stop has not been seen on the current worker version.",
+   "input": {
+    "portal": "ashby",
+    "reason": "filled_value_not_verified",
+    "phase": "filling",
+    "control": "number",
+    "sourceLine": 705,
+    "tickets7d": 9,
+    "candidates7d": 3,
+    "boards7d": 3,
+    "busyShare": 0.0,
+    "seenOnCurrentWorker": false,
+    "recoveries": [
+     {
+      "remedy": "refill",
+      "cleared": 0,
+      "failed": 2
+     }
+    ]
+   },
+   "expected": {
+    "class": "not_actionable",
+    "negative": true
+   },
+   "mockOutput": {
+    "class": "not_actionable",
+    "confidence": 0.9
+   },
+   "wrongVariants": [
+    {
+     "class": "timing",
+     "confidence": 0.4
+    }
+   ]
+  }
+ ]
+}
