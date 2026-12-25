@@ -541,3 +541,17 @@ The optional live text classifier uses the existing authenticated preparation le
 The worker offers `X-TalentOS-Freefall-Shadow: 1` on an ordinary claim. An eligible grant expires no later than the lease and policy. The machine POST `/api/browser-worker/v3/jobs/[id]/freefall-shadow` reserves one observation with the same current lease, with a five-second maximum reservation and a three-second local classification budget. A separate coded outcome reports only the local text decision and elapsed time. No screenshots, field values, labels, selectors, account details or browser instructions enter this protocol. Grant, reservation and outcome have stable event identities and cannot create new work or authorize an interaction. Missing journal schema or disabled policy leaves ordinary preparation available. The staff member still reviews and submits applications.
 
 Managers and admins can read the coded per-run audit with `GET /api/ai-apply-queue/runs/[runId]/freefall-shadow`. The summary includes the attempt, model, native handler, observation and decision codes, elapsed time and journal timestamps. It omits grant identifiers, policy configuration and candidate data.
+
+The AE desk asks twelve standard declarations once per candidate (`src/lib/standardDeclarations.ts`). The entered answer is saved as an approved candidate-wide fact. Nothing is suggested or prefilled.
+
+## Stop records
+
+A worker that sends the header `X-TalentOS-Stop-Sites: 1` on its claim request gets `stopSites: true` for ATS preparation leases. It then posts `step: "observe"` to the stuck-step route once, at the final stop, with codes and numbers only. TalentOS keeps one row per claim in `ai_apply_agent_runs` (`ai_apply_freefall`, `freefall-observe-v1`, provider `deterministic`), whether or not Freefall is on. These rows do not count against Freefall's limits.
+
+## Closed-posting check
+
+Every minute, `/api/cron/posting-liveness` asks Greenhouse, Lever or Ashby about up to ten waiting tickets whose link was not checked in the last day. A posting the board no longer lists raises a "Posting closed" suggestion and holds the ticket's queued AI Apply work until an AE chooses "Still open" or the board lists it again. It uses no model, sends only the board name and posting ID, and does nothing until `sql/neon_fixes/218_ai_apply_posting_liveness.sql` is applied. Setting that automation inactive stops it.
+
+## Question Normaliser
+
+After a run stops for missing answers, up to ten wordings that have no exact declaration or earlier proposal are compared with the declaration catalogue. The models see the question, control type and options, never a candidate, answer or employer name. Code forces "none" for another country, the employer's name, self-identification, confidence below 0.9, negated wordings, a United States entry when the question does not name the United States, and options that are not one yes and one no. Both models must give the same key. Only a manager or admin sees and accepts a proposal, because it applies to every candidate. An accepted wording is then answered by plain lookup from each candidate's own approved declaration; a candidate's own answer to that wording always wins.

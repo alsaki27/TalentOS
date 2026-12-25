@@ -4,6 +4,7 @@ import type { AnswerDrafterOutput } from "./answerDrafter";
 import type { FormNavigatorInput, FormNavigatorOutput } from "./formNavigator";
 import type { ReviewCheckerOutput } from "./reviewChecker";
 import type { BlockerTriageOutput } from "./blockerTriage";
+import type { NormaliserOutput } from "./questionNormaliser";
 import type { StuckOutput } from "./stuckStep";
 import type { PostingScreenerOutput } from "./postingScreener";
 import { normalizeApplicationQuestion } from "@/lib/candidateApplicationFacts";
@@ -42,6 +43,8 @@ export function verificationTrigger(agent: AiApplyAgentId, input: unknown, raw: 
     }
     case "ai_apply_posting_screener":
       return (result as PostingScreenerOutput).verdict === "hold" ? "conflict" : null;
+    case "ai_apply_question_normaliser":
+      return (result as NormaliserOutput).matches.some(match => match.key !== "none") ? "conflict" : null;
     case "ai_apply_freefall": {
       const plan = result as StuckOutput;
       return plan.remedy !== "stop" && plan.confidence < 0.85 ? "uncertain" : null;
@@ -108,6 +111,14 @@ export function reconcileOpinions<O>(agent: AiApplyAgentId, first: O, other: O |
       const a = first as PostingScreenerOutput, b = other as PostingScreenerOutput | null;
       const reasons = a.reasons.filter(reason => b?.reasons.some(item => item.code === reason.code));
       return finish(reasons.length ? { ...a, reasons } : null, reasons.length > 0 && reasons.length === a.reasons.length);
+    }
+    case "ai_apply_question_normaliser": {
+      // Keep a key only when both models give it.
+      const a = first as NormaliserOutput, b = other as NormaliserOutput | null;
+      const theirs = new Map(b?.matches.map(match => [match.i, match.key]));
+      const matches = a.matches.map(match => match.key === "none" || theirs.get(match.i) === match.key
+        ? match : { ...match, key: "none", reason: "unsure" as const });
+      return finish({ matches }, !!b && matches.every((match, at) => match.key === a.matches[at].key));
     }
     case "ai_apply_freefall": {
       const a = first as StuckOutput, b = other as StuckOutput | null;

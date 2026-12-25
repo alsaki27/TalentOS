@@ -103,6 +103,53 @@ describe("leased stuck step service", () => {
     expect(await handleStuckStep(request, job.id, report)).toEqual({ recorded: false });
     expect(mocks.record).toHaveBeenCalledTimes(1);
   });
+  const site = { reason: "missing_required_answers", phase: "filling", control: "select", position: 4, count: 12,
+    line: 2410, worker: "0.0.1", asked: ["select:4", "radio:9"] };
+  it("stores one stop record per claim, with Freefall off and on any ATS portal", async () => {
+    mocks.contract.mockResolvedValue(null);
+    mocks.withLease.mockImplementation(async (_request: Request, _id: unknown, run: (value: unknown) => Promise<unknown>) =>
+      run({ ...job, browser_policy: { kind: "ats_preparation", portal: "workday" } }));
+    mocks.queryOne.mockResolvedValueOnce({ seen: false }).mockResolvedValueOnce({ seen: true });
+    expect(await handleStuckStep(request, job.id, { step: "observe", stop: site })).toEqual({ recorded: true });
+    expect(await handleStuckStep(request, job.id, { step: "observe", stop: site })).toEqual({ recorded: false });
+    expect(mocks.record).toHaveBeenCalledTimes(1);
+    expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({ provider: "deterministic", applicationId: "app-1",
+      summary: { portal: "workday", ...site } }));
+    expect(mocks.runAgent).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["an extra key", { ...site, question: "Synthetic question" }],
+    ["free text as a reason", { ...site, reason: "Please tell us why" }],
+    ["free text as a control", { ...site, control: "Your name" }],
+    ["free text among the asked controls", { ...site, asked: ["select:4", "Do you need sponsorship?"] }],
+    ["free text as a worker version", { ...site, worker: "Jordan Example" }],
+    ["text where a line number belongs", { ...site, line: "2410" }],
+  ])("refuses a stop record with %s", async (_name, stop) => {
+    await expect(handleStuckStep(request, job.id, { step: "observe", stop })).rejects.toThrow("Invalid stuck step");
+    expect(mocks.withLease).not.toHaveBeenCalled();
+  });
+  const v2Request = new Request("https://localhost", { headers: { "X-TalentOS-Stuck-Steps": "2" } });
+  it("limits a second-contract worker to the offered recoveries, on the live prompt", async () => {
+    mocks.runAgent.mockResolvedValue({ mode: "suggest", outcome: "ok", output: { remedy: "refill", confidence: 0.9 } });
+    const body = { step: "advise", stop: { ...stop, reason: "filled_value_not_verified" }, choices: ["refill", "restart", "stop"] };
+    expect(await handleStuckStep(v2Request, job.id, body)).toEqual({ remedy: "refill" });
+    const options = mocks.runAgent.mock.calls[0][0];
+    expect(options.promptVersion).toBe("freefall-stuck-step-v1");
+    expect(options.responseSchema.properties.remedy.enum).toEqual(["refill", "restart", "stop"]);
+    expect(mocks.query.mock.calls[0][1].at(-1)).toEqual(["refill", "restart"]);
+  });
+  it("leaves a first-contract worker on the first prompt and schema", async () => {
+    await handleStuckStep(request, job.id, ask);
+    const options = mocks.runAgent.mock.calls[0][0];
+    expect(options.promptVersion).toBe("freefall-stuck-step-v1");
+    expect(options.responseSchema.properties.remedy.enum).toEqual(["wait", "restart", "stop"]);
+  });
+  it("accepts a posting that did not open, and still refuses text", () => {
+    const opening = { ...stop, reason: "posting_unavailable", phase: "opening", control: "none" };
+    expect(parseStuckRequest({ step: "advise", stop: opening, choices: ["reload", "stop"] })).not.toBeNull();
+    expect(parseStuckRequest({ step: "advise", stop: { ...opening, detail: "Synthetic page text" }, choices: ["reload", "stop"] })).toBeNull();
+    expect(parseStuckRequest({ step: "advise", stop: opening, choices: ["press_submit", "stop"] })).toBeNull();
+  });
   it("rejects anything outside the contract before touching the lease", async () => {
     await expect(handleStuckStep(request, job.id, { ...ask, page: "Synthetic" })).rejects.toThrow("Invalid stuck step");
     expect(mocks.withLease).not.toHaveBeenCalled();
