@@ -84,6 +84,7 @@ export const AI_APPLY_MIGRATIONS: ReadonlyArray<readonly [file: string, objects:
   ["215_ai_apply_review_proof", ["c:ai_apply_manual_packets.review_request_id", "f:guard_review_proof"]],
   ["216_ai_apply_proof_evidence", ["c:ai_apply_manual_packets.review_proof_id", "f:keep_review_evidence"]],
   ["217_ai_apply_freefall_agent", []],
+  ["219_ai_apply_question_normaliser", ["t:ai_apply_question_aliases"]],
 ];
 
 interface Probe { i: number; kind: string; name: string; tbl: string | null; contains: string | null }

@@ -31,7 +31,7 @@ describe("AI Apply outbox dispatcher", () => {
   it("limits event subscriptions, claims and housekeeping to the answer rollout", async () => {
     vi.stubEnv("TALENTOS_OUTBOX_SCOPE", "answers");
     expect(subscribedAgents("worker_result_stored")).toEqual([
-      "ai_apply_answer_matcher", "ai_apply_blocker_triage", "ai_apply_review_checker",
+      "ai_apply_answer_matcher", "ai_apply_blocker_triage", "ai_apply_review_checker", "ai_apply_question_normaliser",
     ]);
     expect(subscribedAgents("agent_answer_matched")).toEqual(["ai_apply_answer_drafter"]);
     expect(subscribedAgents("ticket_routed")).toEqual(["ai_apply_posting_screener"]);
@@ -40,7 +40,7 @@ describe("AI Apply outbox dispatcher", () => {
     }
     await dispatchAiApplyOutbox();
     const scope = ["ai_apply_answer_matcher", "ai_apply_answer_drafter", "ai_apply_review_checker", "ai_apply_blocker_triage",
-      "ai_apply_posting_screener"];
+      "ai_apply_posting_screener", "ai_apply_question_normaliser"];
     for (const [sql, params] of [...mocks.query.mock.calls, ...mocks.execute.mock.calls]) {
       expect(sql).toMatch(/automation_id\s*=\s*ANY\(\$\d+::text\[\]\)/);
       expect(params.at(-1)).toEqual(scope);

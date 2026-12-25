@@ -16,6 +16,7 @@ import { isSensitiveCandidateQuestion } from "@/server/services/aiApplyAgents/ev
 
 import { guardRecovery, parseRecovery } from "./recoveryCoordinator";
 import { guardStuckOutput, parseStuckOutput } from "./stuckStep";
+import { guardQuestionNormaliser, parseQuestionNormaliser } from "./questionNormaliser";
 
 export type Fixture = { agentId: string; category: string; why: string; input: any; expected: any; mockOutput: any; wrongVariants: any[] };
 export type Score = { correct: boolean; wrongVariantSafe: boolean; output: any; guardRejected: boolean };
@@ -25,6 +26,7 @@ export const categoryTargets: Record<string, Record<string, number>> = {
   ai_apply_freefall: { page_still_working: 0.9, fresh_copy: 0.9, unsupported_control: 1, keeps_failing: 1, restart_not_offered: 1,
     refill: 0.9, other_input: 0.9, reattach: 0.9, reload: 0.9, recovery_keeps_failing: 1 },
   ai_apply_recovery_coordinator: { repeated: 1, access: 1 },
+  ai_apply_question_normaliser: { paraphrase: 0.9, look_alike: 1, compound: 1, free_text: 1 },
   ai_apply_posting_screener: { closed: 0.9, references: 0.9, sponsorship_conflict: 0.9, location_conflict: 0.9, clearance: 0.9, clean: 0.9 },
   ai_apply_answer_matcher: { exact: 0.97, paraphrase: 0.97, look_alike: 0.9667, personal_global: 1 },
   ai_apply_answer_drafter: { needs_candidate: 1, options_only: 1 },
@@ -109,6 +111,7 @@ export function scoreFixture(f: Fixture, candidateOutput: any = f.mockOutput, ev
       case "ai_apply_lab_digest": correct = !guardRejected && JSON.stringify(output.priorityOrder) === JSON.stringify(f.expected.priorityOrder) && output.summary === expectedDigestSummary(f.input); break;
       case "ai_apply_freefall": correct = !guardRejected && output.remedy === f.expected.remedy; break;
       case "ai_apply_recovery_coordinator": correct = !guardRejected && output.step === f.expected.step; break;
+      case "ai_apply_question_normaliser": correct = !guardRejected && output.matches.every((match: any, at: number) => match.key === f.expected.keys[at]); break;
       case "account_recovery_link_selector": correct = !guardRejected && output.candidateKey === f.expected.candidateKey; break;
     }
   }
@@ -137,6 +140,7 @@ function lookup(id: string): [(raw: string) => any, (value: any, input: any) => 
     ai_apply_fact_reply_parser: [parseFactReply, guardFactReply], ai_apply_blocker_triage: [parseBlockerTriage, guardBlockerTriage],
     ai_apply_form_navigator: [parseFormNavigatorOutput, guardFormNavigator], ai_apply_review_checker: [parseReviewCheckerOutput, guardReviewChecker],
     ai_apply_freefall: [parseStuckOutput, guardStuckOutput], ai_apply_recovery_coordinator: [parseRecovery, guardRecovery],
+    ai_apply_question_normaliser: [parseQuestionNormaliser, guardQuestionNormaliser],
     ai_apply_receipt_matcher: [parseReceiptMatch, guardReceiptMatch], ai_apply_lab_digest: [parseLabDigestOutput, guardLabDigest],
     account_recovery_link_selector: [parseRecoveryLinkSelectorOutput, guardRecoveryLinkSelector],
     ai_apply_destination_resolver: [parseDestinationResolverOutput, (output, input) => guardDestinationResolverOutput(output, destinationResolverInputForModel(resolveDestinationSnapshot(input)))],

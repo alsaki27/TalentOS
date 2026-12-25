@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   requireCurrentUser: vi.fn(), applyDestination: vi.fn(), decide: vi.fn(), list: vi.fn(),
-  route: vi.fn(), audit: vi.fn(),
+  route: vi.fn(), audit: vi.fn(), release: vi.fn(),
 }));
 vi.mock("@/lib/auth", () => ({
   APPLICATION_WORKER_ROLES: ["admin", "manager", "application_engineer"],
@@ -13,6 +13,7 @@ vi.mock("@/server/services/aiApplyAgents/aiApplySuggestionDesk", () => ({
   decideAiApplySuggestionForViewer: mocks.decide,
   listAiApplySuggestionDesk: mocks.list,
 }));
+vi.mock("@/server/services/aiApplyAgents/postingLiveness", () => ({ releasePostingHold: mocks.release }));
 vi.mock("@/server/services/aiApplyRoutingService", () => ({ routeAiApplyTicket: mocks.route }));
 vi.mock("@/server/repositories/aiAdminAuditRepository", () => ({ recordAuditEvent: mocks.audit }));
 
@@ -32,6 +33,7 @@ beforeEach(() => {
     destinationUrl: "https://boards.greenhouse.io/acme/jobs/123" });
   mocks.route.mockResolvedValue({ status: "queued", requestId: "10000000-0000-4000-8000-000000000006", reason: null });
   mocks.audit.mockResolvedValue(undefined);
+  mocks.release.mockResolvedValue(undefined);
 });
 afterEach(() => { vi.resetAllMocks(); });
 
@@ -59,4 +61,13 @@ it("keeps ordinary review decisions on the generic path", async () => {
   expect(response.status).toBe(200);
   expect(mocks.decide).toHaveBeenCalledWith(expect.objectContaining({ suggestionId, decision: "rejected" }));
   expect(mocks.route).not.toHaveBeenCalled();
+});
+
+it("restarts pickup after a rejection, and keeps the saved decision if that fails", async () => {
+  mocks.decide.mockResolvedValue(true);
+  mocks.release.mockRejectedValue(new Error("database unavailable"));
+  const response = await PATCH(request({ suggestionId, decision: "rejected", kind: "posting_closed" }) as never);
+  expect(response.status).toBe(200);
+  expect(mocks.release).toHaveBeenCalledWith(suggestionId);
+  expect(mocks.audit).toHaveBeenCalled();
 });

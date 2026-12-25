@@ -15,6 +15,7 @@ import { RECEIPT_MATCHER_SYSTEM, receiptMatcherResponseSchema } from "./receiptM
 import { RECOVERY_COORDINATOR_SYSTEM, recoverySchema } from "./recoveryCoordinator";
 import { buildRecoveryLinkSelectorUserText, recoveryLinkSelectorResponseSchema, recoveryLinkSelectorSystemPrompt } from "./recoveryLinkSelector";
 import { buildReviewCheckerSystemPrompt, buildReviewCheckerUserText, REVIEW_CHECKER_RESPONSE_SCHEMA } from "./reviewChecker";
+import { buildQuestionNormaliserUserText, QUESTION_NORMALISER_SYSTEM, questionNormaliserSchema } from "./questionNormaliser";
 import { STUCK_REMEDIES, STUCK_REMEDIES_V1, STUCK_STEP_PROMPTS, type StuckRemedy, stuckStepSchema } from "./stuckStep";
 
 export interface CatalogEntry {
@@ -50,6 +51,7 @@ export const PROMPT_CATALOG: Record<string, CatalogEntry> = {
     const resolution = resolveDestinationSnapshot(input);
     return resolution.status === "ambiguous" ? JSON.stringify(destinationResolverInputForModel(resolution)) : null;
   }),
+  ai_apply_question_normaliser: entry("question-normaliser-v1", QUESTION_NORMALISER_SYSTEM, questionNormaliserSchema, 1500, buildQuestionNormaliserUserText),
   ai_apply_recovery_coordinator: entry("recovery-coordinator-v1", RECOVERY_COORDINATOR_SYSTEM, recoverySchema, 300),
   ai_apply_freefall: {
     ...STUCK_STEP_PROMPTS, schema: stuckStepSchema(STUCK_REMEDIES_V1), maxTokens: 300, userText: input => JSON.stringify(input),

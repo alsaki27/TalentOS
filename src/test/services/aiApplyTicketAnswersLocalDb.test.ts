@@ -382,6 +382,30 @@ describe.skipIf(!url)("AI ticket question approval in PostgreSQL", () => {
     expect((await getApprovedApplicationAnswers(otherCandidate,job,[globalQuestion])).blocked)
       .toEqual([{question:globalQuestion,reason:"unknown"}]);
   });
+  it("answers a confirmed wording from the saved declaration, on the ticket that asked and for the worker, until it is revoked", async () => {
+    const ticket = randomUUID(), run = randomUUID(), wording = "Have you reached the age of 18?";
+    vi.stubEnv("AI_APPLY_AGENTS_ENABLED", "true");
+    const sql = await readFile("sql/neon_fixes/219_ai_apply_question_normaliser.sql", "utf8");
+    await db.client!.query(sql.slice(0, sql.indexOf("INSERT INTO ai_automations")));
+    await db.client!.query("INSERT INTO applications(id,candidate_id,job_id,applied_at,ae_applied_at,application_stage,ae_stage,assigned_to_user_id) VALUES ($1,$2,$3,null,null,'ready_for_application',null,$4)", [ticket,candidate,job,actor]);
+    await db.client!.query(`INSERT INTO candidate_application_facts(id,candidate_id,section,question,question_key,value_kind,disposition,answer_value,
+      source_kind,source_ref,review_state,created_by_user_id,reviewed_by_user_id,reviewed_at)
+      VALUES ($1,$2,'Standard declarations','Are you at least 18 years of age?','are you at least 18 years of age?','boolean','known','true',
+      'candidate_attested','staff-entry:x','approved',$3,$3,now()-interval '1 day')`, [randomUUID(),candidate,actor]);
+    await db.client!.query(`INSERT INTO browser_worker_queue_jobs(id,application_id,candidate_id,job_id,job_url,queue_lane,status,result,created_at,completed_at)
+      VALUES($1,$2,$3,$4,'https://www.linkedin.com/jobs/view/12345','ai_apply','needs_human',$5,now(),now())`,
+      [run,ticket,candidate,job,JSON.stringify({reason:"missing_required_answers",missingQuestions:[wording],
+        missingQuestionChoices:[{question:wording,choices:["Yes","No"]}]})]);
+    const asked = async () => (await getAiTicketQuestions(ticket)).questions;
+    expect(await asked()).toEqual([wording]);
+    await db.client!.query(`INSERT INTO ai_apply_question_aliases(alias_key,question,declaration_key)
+      VALUES ('have you reached the age of 18?',$1,'age_18_or_over')`, [wording]);
+    expect(await asked()).toEqual([]);
+    expect((await getApprovedApplicationAnswers(candidate,job,undefined,"leased_ats_preparation")).answers[wording]).toBe("Yes");
+    expect((await getApprovedApplicationAnswers(otherCandidate,job)).answers).not.toHaveProperty([wording]);
+    await db.client!.query("UPDATE ai_apply_question_aliases SET revoked_at=now()");
+    expect(await asked()).toEqual([wording]);
+  });
   it("keeps the candidate answer when global storage has not been migrated", async () => {
     await db.client!.query("DROP TABLE global_application_answer_events,global_application_answers CASCADE");
     const fallbackQuestion = "How is the interview scheduled?", fallbackApplication = randomUUID(), fallbackRun = randomUUID();
