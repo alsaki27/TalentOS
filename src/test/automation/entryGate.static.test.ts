@@ -307,6 +307,22 @@ const ALLOWED_WRITES: Allowed[] = [
     gate: [/'ready_for_application','applied'/, /FROM changed/],
   },
   {
+    file: "src/server/services/browserWorkerReviewSubmitted.ts", verb: "UPDATE", table: "applications", count: 1,
+    why: "Records a staff member's own submission after the worker sees the employer's confirmation for that exact posting (ready_for_application -> applied); requires the worker's own prepared Review, ready stage, no applied_at, no staff takeover and no worker attempt, under the application lock.",
+    gate: [/coalesce\(a\.application_stage,a\.ae_stage\)='ready_for_application'/, /a\.applied_at IS NULL AND a\.ae_applied_at IS NULL/,
+      /NOT \(\$\{aiApplyManualTakeoverSql\("a"\)\}\)/, /confirmsPosting\(source\[0\]\.jobUrl, body\.confirmationUrl\)/],
+  },
+  {
+    file: "src/server/services/browserWorkerReviewSubmitted.ts", verb: "INSERT INTO", table: "application_events", count: 1,
+    why: "Audit row for the submission above; selects FROM changed (the gated UPDATE's RETURNING rows).",
+    gate: [/FROM changed/],
+  },
+  {
+    file: "src/server/services/browserWorkerReviewSubmitted.ts", verb: "INSERT INTO", table: "application_stage_history", count: 1,
+    why: "Stage history row for the submission above (ready_for_application -> applied); selects FROM changed.",
+    gate: [/'ready_for_application','applied'/, /FROM changed/],
+  },
+  {
     file: "src/app/api/ae-assist/answer-tickets/[id]/claim/route.ts", verb: "UPDATE", table: "applications", count: 1,
     why: "An AE claims an answer ticket by assigning it to themself; requires ready_for_application, unapplied, and a current ai_apply needs_human run that is missing answers.",
     gate: [/COALESCE\(a\.application_stage,a\.ae_stage\)='ready_for_application'/, /a\.applied_at IS NULL AND a\.ae_applied_at IS NULL/],

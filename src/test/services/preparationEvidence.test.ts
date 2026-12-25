@@ -121,6 +121,20 @@ describe("candidate-bound preparation evidence", () => {
     }
   });
 
+  it("sends an answer about the employer only to the posting it was written for", () => {
+    const question = "Why do you want to work here?";
+    const bank = approved(question, "The team builds software that hospitals rely on every day.");
+    const [proof] = Object.values(bank.evidence);
+    const staff = { ...bank, evidence: { [question]: { ...proof, sourceRef: "document:staff-entry:1:worker-request:2" } } };
+    const elsewhere = read({ profile: {}, resume: {} }, staff);
+    expect(elsewhere.answers).not.toHaveProperty(question);
+    expect(elsewhere.blocked).toEqual([{ question, reason: "unreviewed" }]);
+    expect(read({ profile: {}, resume: {}, sameJobRevisions: { [proof.factId]: proof.revision } }, staff).answers[question])
+      .toBe(bank.answers[question]);
+    const named = approved("Why Example Company?", "The team builds software that hospitals rely on every day.");
+    expect(read({ profile: {}, resume: {} }, named)).toEqual(named);
+  });
+
   it.each([
     ["github", "https://github.com/fixture/repository"], ["linkedin", "https://linkedin.com.example.org/in/fixture"],
     ["linkedin", "https://linkedin.com/company/fixture"], ["portfolio", "http://portfolio.example.org"],

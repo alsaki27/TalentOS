@@ -55,6 +55,25 @@ describe("candidate-job matching policy", () => {
     expect(result.hardGates.some((gate) => gate.includes("above the approved 7-year limit"))).toBe(true);
   });
 
+  test.each([
+    ["Example does not offer employment visa sponsorship of any kind, including H-1B, OPT, CPT, or TN visas.", "F-1 OPT", "", "Posting does not accept OPT or CPT work authorization"],
+    ["Example does not offer employment visa sponsorship of any kind, including H-1B, OPT, CPT, or TN visas.", "Permanent resident", "", null],
+    ["We do not offer visa sponsorship for this role.", "F-1 OPT", "", null],
+    ["Currently enrolled in a Master's program in engineering.", "F-1 OPT", "", "Posting is for current students and the resume shows no degree in progress"],
+    ["Must be currently pursuing a Ph.D. in physics.", "Citizen", "PhD Physics, expected May 2027", null],
+    ["Currently pursuing or recently completed a Bachelor's degree.", "Citizen", "", null],
+    ["Currently enrolled in a degree program or graduated within the last year.", "Citizen", "", null],
+  ])("checks student-only and student-visa rules: %s (%s)", (rule, visaStatus, education, gate) => {
+    const result = evaluateCandidateJob(
+      { workAuthorization: "Authorized to work", visaStatus, preferredLocations: "Illinois", resumeText: `${terms.join(" ")} ${education}` },
+      { activeTerms: terms, dismissedTerms: [], additionalRules: "" },
+      { title: "Civil Design Engineer", company: "Example", location: "Chicago, IL", seniorityLevel: "Associate", postedAt: "2026-08-07T12:00:00.000Z",
+        description: `${terms.join(" ")}. ${rule} The engineer prepares plans, calculations and reports for land development projects.` },
+      { now },
+    );
+    expect(result.hardGates).toEqual(gate ? [gate] : []);
+  });
+
   test("does not infer citizenship or clearance", () => {
     const result = evaluate({ description: `${terms.join(" ")}. Must be a U.S. citizen and hold an active secret security clearance.` });
     expect(result.outcome).toBe("rejected");

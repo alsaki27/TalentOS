@@ -4,6 +4,7 @@ import {
 } from "@/lib/candidateApplicationFacts";
 import { isGlobalApplicationAnswerQuestion, STAFF_REVIEW_PREFIX, type ReusableTicketAnswer } from "@/lib/globalApplicationAnswers";
 import { compensationAnswerIssue } from "@/lib/compensationAnswer";
+import { writtenAnswerIssue } from "@/lib/writtenAnswer";
 import { staffAnswerDefaults } from "./staffAnswerDefaults";
 import { priorAnswerRequestsSql, verifiedContactRecordings } from "./reportedAnswerReuse";
 import { approvedMatcherReferences } from "./aiApplyAgents/matcherReferences";
@@ -321,6 +322,8 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
   }
   const compensationIssue = !choiceReport && compensationAnswerIssue(body.question, body.answer);
   if (compensationIssue) throw new BrowserWorkerQueueError(400, compensationIssue);
+  const writtenIssue = !choiceReport && typeof body.question === "string" && writtenAnswerIssue(body.question, body.answer);
+  if (writtenIssue) throw new BrowserWorkerQueueError(400, writtenIssue);
   const defaultSection = run.reason === "missing_verified_contact" ? "Contact" : "Screening";
   const draft = parseApplicationFactDraft({ section: defaultSection, question: body.question, disposition: "known",
     valueKind: body.valueType, value: selectedOption ?? body.answer,
