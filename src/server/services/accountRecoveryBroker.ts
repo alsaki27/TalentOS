@@ -14,6 +14,7 @@ import { isExcludedRecoveryPortal } from "@/lib/ai/ai-apply-agents/recoveryLinkS
 import { portalKey } from "@/lib/employerAccountObservation";
 import { BrowserWorkerQueueError, leaseHash, withQueueLease } from "@/server/services/browserWorkerQueueService";
 import { isAutomationEffective, isAutomationEnabledIgnoringPause } from "@/server/services/automationControls";
+import { isWorkdayTenantOrigin, workdayAccountsEnabled } from "@/server/services/workdayAccounts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -43,6 +44,12 @@ function recoveryOrigins(): Set<string> {
   }).filter(Boolean));
 }
 
+// Exact configured origins, plus any Workday tenant while the owner's Workday
+// switch is on. The caller still binds the origin to its leased ticket.
+function recoveryOriginAllowed(origin: string): boolean {
+  return recoveryOrigins().has(origin) || (workdayAccountsEnabled() && isWorkdayTenantOrigin(origin));
+}
+
 // Pause only stops NEW recovery; recoveries already holding a lease finish.
 
 
@@ -60,7 +67,7 @@ async function pendingLabSignup(job:LabJob, origin:string) {
 async function assertRecoveryEnabled(origin: string, newWork = false, job?:LabJob, kind?:unknown): Promise<void> {
   if (process.env.ACCOUNT_RECOVERY_ENABLED !== "true" ||
       !await (newWork ? isAutomationEffective("account_recovery") : isAutomationEnabledIgnoringPause("account_recovery"))) throw new BrowserWorkerQueueError(404, "Account recovery is disabled");
-  if (isExcludedRecoveryPortal(origin) || (!recoveryOrigins().has(origin) &&
+  if (isExcludedRecoveryPortal(origin) || (!recoveryOriginAllowed(origin) &&
       !(job && await allowsLabSignup(job,kind,origin,pendingLabSignup)))) {
     throw new BrowserWorkerQueueError(403, "This portal is not enabled for automated account recovery");
   }
@@ -86,7 +93,7 @@ export async function requestEmployerAccountRecovery(request: Request, requestId
       !["password_reset", "email_verification"].includes(String(body.kind))) throw new BrowserWorkerQueueError(400, "Invalid recovery request");
   const origin = normalizedOrigin(body.origin);
   // For the temporary verification route, validate the lease before mailbox access.
-  const scoped = !recoveryOrigins().has(origin) && body.kind === "email_verification" &&
+  const scoped = !recoveryOriginAllowed(origin) && body.kind === "email_verification" &&
     process.env.LAB_SIGNUP_VERIFICATION?.split("|")[1] === origin;
   if (!scoped) await assertRecoveryEnabled(origin, true);
   const mailbox = scoped ? null : await activeRecoveryMailbox();
@@ -207,6 +214,8 @@ function isAllowedRecoveryLink(value: string, portalOrigin: string): boolean {
   let url: URL;
   try { url = new URL(value); } catch { return false; }
   if (url.protocol !== "https:" || url.username || url.password || isExcludedRecoveryPortal(url.origin)) return false;
+  // Every Workday tenant is a different employer: the ATS root is not enough.
+  if (isWorkdayTenantOrigin(portalOrigin)) return url.origin === portalOrigin;
   const host = url.hostname.toLowerCase();
   return allowedLinkHosts(portalOrigin).some(allowed => host === allowed || host.endsWith(`.${allowed}`));
 }
@@ -271,7 +280,8 @@ export async function reportEmployerRecoveryRequested(request: Request, requestI
     let secret: string;
     if (row.kind === "password_reset") {
       const links = extractRecoveryLinkCandidates({ portalOrigin: row.portal_origin, text: content.text, html: content.html,
-        receivedAt: located.evidence.receivedAt });
+        receivedAt: located.evidence.receivedAt }).filter(link => !isWorkdayTenantOrigin(row.portal_origin) ||
+          isAllowedRecoveryLink(link.url, row.portal_origin));
       if (!links.length) return { status: "waiting" as const };
       const selected = await chooseRecoveryLink(row, links, "password_reset");
       if (!selected) {
@@ -408,7 +418,15 @@ export async function reportEmployerRecoveryOutcome(request: Request, requestId:
           confirmed_at=CASE WHEN $4='confirmed' THEN now() ELSE NULL END,
           invalidated_at=CASE WHEN $4='invalid' THEN now() ELSE NULL END
         WHERE id=(SELECT credential_version_id FROM changed) AND state='pending' AND source IN ('worker_reset','worker_signup')
-          AND $4 <> 'pending' RETURNING id,candidate_id,application_id),
+          AND $4 <> 'pending'
+        RETURNING id,candidate_id,application_id,portal_origin,login_email,encrypted_password,created_by_worker_id),
+       mirror AS (INSERT INTO candidate_employer_credentials
+          (candidate_id,portal_origin,login_email,encrypted_password,state,confirmed_at,created_by_worker_id,updated_at)
+        SELECT candidate_id,portal_origin,login_email,encrypted_password,'confirmed',now(),created_by_worker_id,now()
+          FROM credential WHERE $4='confirmed'
+        ON CONFLICT (candidate_id,portal_origin) DO UPDATE SET login_email=EXCLUDED.login_email,
+          encrypted_password=EXCLUDED.encrypted_password,state='confirmed',confirmed_at=now(),
+          created_by_worker_id=EXCLUDED.created_by_worker_id,updated_at=now()),
        credential_event AS (INSERT INTO candidate_employer_credential_version_events
         (version_id,candidate_id,application_id,actor_worker_id,worker_request_id,action)
         SELECT c.id,c.candidate_id,c.application_id,ch.worker_id,ch.request_id,

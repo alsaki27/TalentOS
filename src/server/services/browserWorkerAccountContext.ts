@@ -35,7 +35,7 @@ export async function getBrowserWorkerAccountContext(request: Request, requestId
     const version = credentialCanBeBoundToPortal && account?.login_email ? await queryOne<CredentialRow>(
       `SELECT state,login_email,encrypted_password FROM candidate_employer_credential_versions
         WHERE candidate_id=$1::uuid AND portal_origin=$2 AND lower(login_email)=lower($3)
-          AND source IN ('ae_signup','ae_reset','ae_login','worker_signup')
+          AND source IN ('ae_signup','ae_reset','ae_login','worker_signup','worker_reset')
           AND state IN ('pending','confirmed')
         ORDER BY CASE state WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 1`,
       [job.candidate_id, origin, account.login_email]) : null;
