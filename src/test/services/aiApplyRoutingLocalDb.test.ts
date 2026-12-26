@@ -1670,16 +1670,17 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     } finally { vi.stubEnv("AI_APPLY_BROWSER_SUBMIT_SITES", undefined); }
   });
 
-  it("resets a re-reviewed ATS answer stop once, using the current review version and no stale worker ID", async () => {
+  it.each([["needs_human", "missing_required_answers"], ["failed", "approved_answers_load_failed"]] as const)(
+    "resets a re-reviewed ATS %s answer stop once, using the current review version and no stale worker ID", async (status, reason) => {
     const origin = "https://job-boards.greenhouse.io";
     vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
     vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal:"greenhouse", origin }]));
     try {
       const f = await resetFixture("missing_required_answers", false, origin + "/acme/jobs/42", true);
-      await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='needs_human',attempt=1,
-        completed_at=now()-interval '3 minutes',result_hash=repeat('d',64),
-        result='{"status":"needs_human","reason":"missing_required_answers","missingQuestions":["Commute?"]}'
-        WHERE id=$1`, [f.run]);
+      await db.client!.query(`UPDATE browser_worker_queue_jobs SET status=$2,attempt=1,
+        completed_at=now()-interval '3 minutes',result_hash=repeat('d',64),result=$3::jsonb
+        WHERE id=$1`, [f.run, status, JSON.stringify({status, reason,
+          ...(status === "needs_human" && {missingQuestions:["Commute?"]})})]);
       const old = await f.oldRun(), stale = await f.expected();
       await db.client!.query(`INSERT INTO browser_worker_queue_handoffs(application_id,requested_by)
         VALUES ($1,$2)`, [f.ticket, actor]);
