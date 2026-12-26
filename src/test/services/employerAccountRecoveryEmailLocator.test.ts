@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { checkRecoveryEmail, countForwardedMail, forwardedSenderMatchesPortal, matchRecoveryEmail, locateEmployerAccountRecoveryEmail, type MetadataMessage, type RecoveryEmailScope } from "@/server/services/employerAccountRecoveryEmailLocator";
+import { checkRecoveryEmail, countForwardedMail, forwardedSenderMatchesPortal, matchRecoveryEmail, locateEmployerAccountRecoveryEmail, traceAccountMail, type MetadataMessage, type RecoveryEmailScope } from "@/server/services/employerAccountRecoveryEmailLocator";
 import { queryOne } from "@/server/db/neon";
 import { getDecryptedGmailAccount, listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
 import { ensureFreshAccessToken } from "@/server/services/gmailSyncService";
@@ -207,6 +207,21 @@ describe("ticket-scoped Gmail lookup", () => {
     expect(searched()).toBe('deliveredto:one@example.test newer_than:365d "acme"');
     await countForwardedMail(["one@example.test"], 365, 'acme" OR from:x');
     expect(searched()).toBe("deliveredto:one@example.test newer_than:365d");
+  });
+
+  it("traces recent account mail with its folder and a masked subject only", async () => {
+    vi.mocked(listActiveSharedGmailAccount).mockResolvedValue({ id: mailboxAccountId, status: "active" } as never);
+    vi.mocked(getDecryptedGmailAccount).mockResolvedValue({ id: mailboxAccountId, status: "active", access_token: "fixture" } as never);
+    vi.mocked(ensureFreshAccessToken).mockResolvedValue("fixture");
+    vi.mocked(gmailFetch).mockResolvedValueOnce(Response.json({ messages: [{ id: "a1" }] }))
+      .mockResolvedValueOnce(Response.json({ id: "a1", internalDate: String(Date.parse(requestedAt)), labelIds: ["SPAM"], payload: { headers: [
+        { name: "From", value: "Acme <acme@otp.workday.com>" }, { name: "Subject", value: "Verify your candidate account Jane 123456" }] } }));
+    const found = await traceAccountMail("one@example.test", "acme");
+    expect(found).toEqual([{ from: "otp.workday.com", subject: "Verify your candidate account xxxx 999999", at: requestedAt, folder: "spam" }]);
+    const [list, metadata] = vi.mocked(gmailFetch).mock.calls.slice(-2).map(([path]) => new URLSearchParams(path.split("?")[1]));
+    expect(list.get("includeSpamTrash")).toBe("true");
+    expect(metadata.get("format")).toBe("metadata");
+    expect(await traceAccountMail("one@example.test", 'acme" OR from:x')).toBeNull();
   });
 
   it("uses Gmail metadata only and abstains on ambiguous results", async () => {

@@ -4,7 +4,7 @@ import { query, queryOne, sql } from "@/server/db/neon";
 import { encryptSecret, decryptSecret, isEncryptionAvailable } from "@/server/security/secretCrypto";
 import { listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
 import { localFakeGmailRequested, localFakeSharedMailboxAccount } from "@/server/services/localFakeGmailMailbox";
-import { countForwardedMail, locateEmployerAccountRecoveryEmail, readVerifiedEmployerAccountRecoveryMessage } from "@/server/services/employerAccountRecoveryEmailLocator";
+import { countForwardedMail, locateEmployerAccountRecoveryEmail, readVerifiedEmployerAccountRecoveryMessage, traceAccountMail } from "@/server/services/employerAccountRecoveryEmailLocator";
 import { describeEmailLinks, describeEmailWording, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
 import { readEmployerEmailVerificationCode } from "@/server/services/emailCodeReader";
 import { findApprovedLoginEmail } from "@/server/services/candidateAccountEmail";
@@ -291,10 +291,13 @@ export async function diagnoseAccountReadiness(): Promise<{ candidates: number; 
             v.source,v.state,v.created_at,v.confirmed_at,v.invalidated_at,lower(v.login_email) AS address
        FROM candidate_employer_credential_versions v JOIN candidates c ON c.id=v.candidate_id
       WHERE c.status='active' ORDER BY v.created_at DESC LIMIT 60`);
+  console.warn(`[account-readiness] ${JSON.stringify({ workdayMailToAnyone: await traceAccountMail() })}`);
   // Older mail that names the employer suggests that the candidate already had an account there.
   for (const { address, ...account } of accounts) {
     const [mailNamingEmployer] = await countForwardedMail([address], 365, account.employer.split(".")[0]);
-    console.warn(`[account-readiness] ${JSON.stringify({ ...account, mailNamingEmployer })}`);
+    const recent = Date.now() - Date.parse(String(account.created_at)) < 2 * 86_400_000;
+    const recentMail = recent ? await traceAccountMail(address, account.employer.split(".")[0]) : undefined;
+    console.warn(`[account-readiness] ${JSON.stringify({ ...account, mailNamingEmployer, ...(recent && { recentMail }) })}`);
   }
   return { candidates: candidates.length, accounts: accounts.length };
 }
