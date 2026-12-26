@@ -199,6 +199,18 @@ suite("Workday account lifecycle on disposable local Postgres (synthetic)", () =
       .resolves.toMatchObject({ state: "invalid" });
   });
 
+  it("reports a past sign-in after two refused sign-ups, so the worker does not register a third time", async () => {
+    await db.client.query("DELETE FROM employer_account_recovery_requests");
+    for (const table of ["credential_versions", "credentials", "accounts"]) await db.client.query(`DELETE FROM candidate_employer_${table}`);
+    for (const [password, accountState] of [["Synthetic!First-1", null], ["Synthetic!Second-2", "signin_submitted"]] as const) {
+      await save(password, false);
+      const stored = await read();
+      await queue.recordBrowserWorkerCredentialOutcome(request("POST"), ids.request,
+        { versionId: (stored.credential as { versionId: string }).versionId, outcome: "invalid_password" });
+      await expect(read()).resolves.toEqual({ credential: null, accountState });
+    }
+  });
+
   it("never follows a link to another Workday tenant or a look-alike host", async () => {
     await db.client.query("DELETE FROM employer_account_recovery_requests");
     for (const link of [
