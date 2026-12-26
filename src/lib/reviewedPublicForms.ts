@@ -11,11 +11,20 @@ const rippling = /^https:\/\/ats\.rippling\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?[a-z0-9
 const actalent = /^https:\/\/careers\.actalentservices\.com\/us\/en\/job\/[a-z0-9][a-z0-9-]{5,39}(?:\/[^/?#]*)?\/?$/i;
 const workable = /^https:\/\/apply\.workable\.com\/[a-z0-9][a-z0-9-]{0,99}\/j\/[a-z0-9]{6,20}(?:\/apply)?\/?$/i;
 const breezy = /^https:\/\/(?!www\.|app\.|api\.)[a-z0-9-]{1,63}\.breezy\.hr\/p\/[a-f0-9]{12}(?:-[a-z0-9-]{1,200})?(?:\/apply)?$/i;
+const pinpoint = /^https:\/\/(?!www\.|app\.|api\.|help\.)[a-z0-9][a-z0-9-]{0,62}\.pinpointhq\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?postings\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:\/applications\/new)?$/i;
+const personio = /^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.jobs\.personio\.(?:com|de)\/job\/[1-9]\d{0,17}(?:\/apply)?\/?(?:\?language=[a-z]{2})?$/i;
+const trakstar = /^https:\/\/(?!www\.|app\.)[a-z0-9][a-z0-9-]{0,62}\.hire\.trakstar\.com\/jobs\/[a-z0-9]{5,12}\/?(?:\?apply=true)?$/i;
+const jobvite = /^https:\/\/jobs\.jobvite\.com\/(?:careers\/)?[a-z0-9][a-z0-9_-]{0,99}\/job\/o[a-z0-9]{5,15}(?:\/apply)?$/i;
+// The last two are always named by their posting. Cornerstone repeats the employer after "?c=".
+const cornerstone = /^\/ux\/ats\/careersite\/[1-9]\d{0,5}\/home\/requisition\/[1-9]\d{0,9}$/i;
+const dayforce = /^https:\/\/jobs\.dayforcehcm\.com\/(?:[a-z]{2}-[a-z]{2}\/)?[a-z0-9][a-z0-9_-]{0,63}\/[a-z0-9][a-z0-9_-]{0,63}\/jobs\/[1-9]\d{0,9}$/i;
 
 export function reviewedPublicFormPosting(raw: string) {
   let url: URL;
   try { url = new URL(raw); } catch { return false; }
   if (url.href !== raw || url.username || url.password || url.hash) return false;
   if (url.origin === "https://jobs.smartrecruiters.com") return smartRecruiters.test(url.pathname) || smartForm.test(url.pathname);
-  return [teamtailor, bambooHr, rippling, actalent, workable, breezy].some(site => site.test(raw));
+  const employer = /^([a-z0-9][a-z0-9-]{0,62})\.csod\.com$/.exec(url.hostname)?.[1];
+  if (employer) return url.protocol === "https:" && !url.port && cornerstone.test(url.pathname) && url.searchParams.get("c")?.toLowerCase() === employer;
+  return [teamtailor, bambooHr, rippling, actalent, workable, breezy, pinpoint, personio, trakstar, jobvite, dayforce].some(site => site.test(raw));
 }
