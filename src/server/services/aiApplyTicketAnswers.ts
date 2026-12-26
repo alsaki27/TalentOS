@@ -18,7 +18,7 @@ import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError } from "./browserWorkerQueueService";
 import {
   listCandidateApplicationFacts, listCandidateApplicationFactsForCandidates, listGlobalApplicationAnswers,
-  loadApplicationFactProfile, loadApplicationFactProfiles, pendingReportedQuestions,
+  loadApplicationFactProfile, loadApplicationFactProfiles, pendingReportedQuestions, maxFacts,
 } from "./candidateApplicationFactsService";
 import { getAnswerMatcherSuggestionsForBatch, type AnswerMatcherBatchTask, type AnswerMatcherSourceValue } from "./aiApplyAgents/answerMatcherBatch";
 import type { AiApplyAnswerMatchSuggestion } from "@/lib/aiApplyAnswerMatcher";
@@ -375,7 +375,7 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
         AND ($17::uuid IS NULL OR NOT EXISTS (SELECT FROM ai_apply_answer_match_decisions
           WHERE suggestion_id=$17::uuid AND match_index=$18::smallint))
         AND ((CAST($8 AS uuid) IS NULL AND NOT EXISTS (SELECT FROM active) AND
-          (SELECT COUNT(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$2) < 500)
+          (SELECT COUNT(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$2) < ${maxFacts})
           OR ((SELECT count(*) FROM active)=1 AND EXISTS (
             SELECT FROM active WHERE id=$8 AND revision=$9 AND disposition <> 'declined')))
       ON CONFLICT (id,revision) DO NOTHING RETURNING id,revision
@@ -404,7 +404,7 @@ export async function approveAiTicketAnswer(applicationId: string, actor: string
         AND ($18::uuid IS NULL OR NOT EXISTS (SELECT FROM ai_apply_answer_match_decisions
           WHERE suggestion_id=$18::uuid AND match_index=$19::smallint))
         AND ((CAST($8 AS uuid) IS NULL AND NOT EXISTS (SELECT FROM active) AND
-          (SELECT COUNT(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$2) < 500)
+          (SELECT COUNT(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$2) < ${maxFacts})
           OR ((SELECT count(*) FROM active)=1 AND EXISTS (
             SELECT FROM active WHERE id=$8 AND revision=$9 AND disposition <> 'declined')))
       ON CONFLICT (id,revision) DO NOTHING RETURNING id,revision

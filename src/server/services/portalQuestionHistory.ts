@@ -9,7 +9,7 @@ import {
 } from "@/lib/candidateApplicationFacts";
 import { BrowserWorkerQueueError } from "./browserWorkerQueueService";
 import {
-  listCandidateApplicationFactsForCandidates, loadApplicationFactProfiles, listGlobalApplicationAnswers,
+  listCandidateApplicationFactsForCandidates, loadApplicationFactProfiles, listGlobalApplicationAnswers, maxFacts,
 } from "./candidateApplicationFactsService";
 import { staffAnswerDefaults } from "./staffAnswerDefaults";
 
@@ -165,7 +165,7 @@ export async function approvePreviousPortalQuestion(viewer: Viewer, input: unkno
       WHERE h.candidate_id=$3 AND h.id=$4 AND h.question=$5 AND ${access} AND NOT ${live()}
         AND NOT EXISTS (SELECT FROM candidate_portal_questions later WHERE later.candidate_id=h.candidate_id
           AND lower(later.question)=lower(h.question) AND (later.detected_at,later.id)>(h.detected_at,h.id))
-        AND (SELECT count(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$3)<500
+        AND (SELECT count(DISTINCT id) FROM candidate_application_facts WHERE candidate_id=$3)<${maxFacts}
         AND NOT EXISTS (SELECT FROM candidate_application_facts f WHERE f.candidate_id=$3
           AND f.section<>$10 AND f.question_key=ANY($11::text[]) AND f.review_state<>'revoked'
           AND NOT EXISTS (SELECT FROM candidate_application_facts n WHERE n.id=f.id AND n.revision>f.revision))
