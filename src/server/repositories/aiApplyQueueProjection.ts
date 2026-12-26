@@ -113,7 +113,9 @@ export function aiApplyManualTakeoverSql(application: "a" | "changed") {
 // may replace the pending review, never a new review or a background poll.
 export const canResetAnswerHandoffSql = `(ai_issue.reason='review_handoff_pending'
   AND ai_state.status='routing_blocked' AND ai_attempt.application_id IS NULL
-  AND ai_job.status='needs_human' AND ai_job.result->>'reason'='missing_required_answers'
+  AND ((ai_job.status='needs_human' AND ai_job.result->>'reason'='missing_required_answers')
+    -- The worker could not read the approved answers, so no form was filled.
+    OR (ai_job.status='failed' AND ai_job.result->>'reason'='approved_answers_load_failed'))
   AND ai_job.browser_policy->>'kind'='ats_preparation'
   AND ai_job.candidate_id=a.candidate_id AND ai_job.job_id=a.job_id
   AND ai_job.completed_at<ai_issue.created_at AND ai_job.completed_at<=now()-interval '2 minutes'
