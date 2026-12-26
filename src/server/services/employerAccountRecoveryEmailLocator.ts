@@ -83,6 +83,9 @@ function subjectKind(raw: string): RecoveryEmailScope["kind"] | null {
   const value = raw.trim().toLowerCase().replace(/\s+/g, " ");
   if (/^(?:verify your email(?: address)?|confirm your email(?: address)?|email verification|confirm your account|verify your candidate account)$/.test(value)) return "email_verification";
   if (/^(?:reset your password|password reset|password reset request|reset password instructions)$/.test(value)) return "password_reset";
+  // Workday calls the same thing a "candidate account" password. A notice that a password was already changed isn't a request.
+  if (/^(?:please )?(?:reset|change) (?:your |the )?(?:candidate |candidate home |workday )?(?:account )?password$/.test(value) ||
+      /^(?:your )?(?:candidate |candidate home |workday )?(?:account )?password reset(?: request| instructions| link)?$/.test(value)) return "password_reset";
   return null;
 }
 
