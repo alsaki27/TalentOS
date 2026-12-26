@@ -11,11 +11,14 @@ const rippling = /^https:\/\/ats\.rippling\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?[a-z0-9
 const actalent = /^https:\/\/careers\.actalentservices\.com\/us\/en\/job\/[a-z0-9][a-z0-9-]{5,39}(?:\/[^/?#]*)?\/?$/i;
 const workable = /^https:\/\/apply\.workable\.com\/[a-z0-9][a-z0-9-]{0,99}\/j\/[a-z0-9]{6,20}(?:\/apply)?\/?$/i;
 const breezy = /^https:\/\/(?!www\.|app\.|api\.)[a-z0-9-]{1,63}\.breezy\.hr\/p\/[a-f0-9]{12}(?:-[a-z0-9-]{1,200})?(?:\/apply)?$/i;
+// The worker reads Oracle postings without candidate material, except one that a
+// person approved and named on that PC (scripts/profile-trial.cjs).
+const oracle = /^https:\/\/[a-z0-9-]+\.fa\.(?:[a-z0-9-]+\.)?oraclecloud\.com\/hcmUI\/CandidateExperience\/[a-z]{2}(?:-[A-Za-z]{2,4})?\/sites\/[A-Za-z0-9_-]{1,60}\/job\/[A-Za-z0-9_-]{1,30}\/?$/;
 
 export function reviewedPublicFormPosting(raw: string) {
   let url: URL;
   try { url = new URL(raw); } catch { return false; }
   if (url.href !== raw || url.username || url.password || url.hash) return false;
   if (url.origin === "https://jobs.smartrecruiters.com") return smartRecruiters.test(url.pathname) || smartForm.test(url.pathname);
-  return [teamtailor, bambooHr, rippling, actalent, workable, breezy].some(site => site.test(raw));
+  return [teamtailor, bambooHr, rippling, actalent, workable, breezy, oracle].some(site => site.test(raw));
 }

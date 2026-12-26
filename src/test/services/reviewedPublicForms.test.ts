@@ -15,6 +15,7 @@ describe("public postings with a reviewed form", () => {
     "https://apply.workable.com/acme-1/j/D1AC787934/apply/",
     "https://acme-systems.breezy.hr/p/86758cfe94d8-design-engineer",
     "https://acme-systems.breezy.hr/p/86758cfe94d8-design-engineer/apply",
+    "https://acme.fa.us6.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1006842",
   ])("accepts %s", url => expect(reviewedPublicFormPosting(url)).toBe(true));
 
   it.each([
@@ -48,6 +49,9 @@ describe("public postings with a reviewed form", () => {
     "https://careers.actalentservices.com/us/en/jointalentnetwork",
     "https://careers.actalentservices.com.example.org/us/en/job/JP-006480265/Electrical-Designer",
     "https://apply.actalentservices.com/v1/s/",
+    "https://acme.fa.us6.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1006842/apply/email",
+    "https://acme.fa.us6.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1006842?utm=1",
+    "https://acme.fa.us6.oraclecloud.com.example.org/hcmUI/CandidateExperience/en/sites/CX_1/job/1006842",
     "not a url",
   ])("refuses %s", url => expect(reviewedPublicFormPosting(url)).toBe(false));
 });
