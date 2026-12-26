@@ -34,6 +34,7 @@ import { CandidateSubmissionRecords } from "@/components/candidates/CandidateSub
 import CandidateApplicationsDashboard from "@/components/candidates/CandidateApplicationsDashboard";
 import CustomInterviewHub from "@/components/candidates/CustomInterviewHub";
 import { CANDIDATE_PROFILE_TABS, initialCandidateProfileTab, type CandidateProfileTab } from "@/lib/candidateProfileTabs";
+import { proofHref } from "@/lib/proofFiles";
 import { CandidateLocationField } from "@/components/candidates/CandidateLocationField";
 
 interface BaseResumeSummary {
@@ -1502,7 +1503,7 @@ export default function CandidateProfilePage() {
                               <span className={`badge badge-${t.applicationStage ?? t.applicationStatus}`}>{t.applicationStage ?? t.applicationStatus ?? "assigned"}</span>
                               {t.appliedAt && <span className="muted" style={{ marginLeft: 6, fontSize: 11 }}>Applied {formatAppliedDate(t.appliedAt)}</span>}
                               {t.proofUrl && (
-                                <a href={t.proofUrl} target="_blank" rel="noreferrer" className="muted" style={{ marginLeft: 6, fontSize: 11 }}>
+                                <a href={proofHref(t.proofUrl)!} target="_blank" rel="noreferrer" className="muted" style={{ marginLeft: 6, fontSize: 11 }}>
                                   📎 {t.proofFilename || "proof"}
                                 </a>
                               )}

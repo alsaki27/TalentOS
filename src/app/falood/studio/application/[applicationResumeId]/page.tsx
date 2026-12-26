@@ -10,6 +10,7 @@ import KeywordPanel from "@/components/resume/KeywordPanel";
 import { formatPageFitSummary } from "@/lib/scoreScale";
 import { MIN_UTILIZATION, MAX_UTILIZATION } from "@/lib/falood/pageFitThresholds";
 import type { ResumePageMetrics } from "@/lib/falood/skarionPdfDocument";
+import { proofHref } from "@/lib/proofFiles";
 
 /* ──────────── interfaces ──────────── */
 
@@ -1505,7 +1506,7 @@ export default function ApplicationResumeStudioPage() {
             <>
               <span className={`badge badge-${applicationStatus}`}>{applicationStatus ?? "assigned"}</span>
               {applicationProof?.url && (
-                <a href={applicationProof.url} target="_blank" rel="noreferrer" className="muted" style={{ fontSize: 11 }}>
+                <a href={proofHref(applicationProof.url)!} target="_blank" rel="noreferrer" className="muted" style={{ fontSize: 11 }}>
                   📎 {applicationProof.filename || "proof"}
                 </a>
               )}
