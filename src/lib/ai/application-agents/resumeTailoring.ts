@@ -151,8 +151,22 @@ function emphasizeTool(text: string, jobText: string) {
   return "Using " + tool + ", " + action[0].toLowerCase() + action.slice(1) + detail + punctuation;
 }
 
+// A full stop here ends an abbreviation: "M.S.", "Ph.D.", "U.S.", an initial, or one of these words.
+const ABBREVIATED = /(?:^|[\s(,/])(?:[A-Za-z]{1,4}(?:\.[A-Za-z]{1,4})+|[A-Za-z]|Dr|Mr|Mrs|Ms|Prof|Sr|Jr|St|Mt|Ft|Inc|Co|Corp|Ltd|Bros|Univ|Dept|Eng|No|Nos|vs|etc|approx|est)\.$/i;
+
+/** Joins a piece that only looked like a sentence to the next one. Two real sentences may stay together, which moves neither apart. */
+function splitSentences(text: string): string[] {
+  const sentences: string[] = [];
+  for (const piece of text.split(/(?<=[.!?])\s+(?=[A-Z])/)) {
+    const last = sentences.length - 1;
+    if (last >= 0 && ABBREVIATED.test(sentences[last])) sentences[last] += " " + piece;
+    else sentences.push(piece);
+  }
+  return sentences;
+}
+
 function emphasizeSentence(text: string, jobText: string) {
-  const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z])/);
+  const sentences = splitSentences(text);
   if (sentences.length < 2 || sentences.some(s =>
     /^(?:I|It|They|These|This|That|Then|Afterwards?|Additionally|Also|Previously|However|Following|Before|After|When|While|Since|As a result)\b/i.test(s)
   )) return text;
