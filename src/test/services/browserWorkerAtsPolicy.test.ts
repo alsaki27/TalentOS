@@ -100,6 +100,10 @@ describe("preparation-only ATS policy", () => {
       expect(currentBrowserPolicy(policy,jobUrl)).toEqual(policy);
     }
     expect(registeredAtsPreparationOrigins({atsPreparationOrigins:[paylocity]})).toEqual([paylocity]);
+    const opening=paycom+"/v4/ats/web.php/portal/0123456789ABCDEF0123456789ABCDEF/jobs/351107";
+    const paycomPolicy={kind:"ats_preparation",origin:paycom,portal:"paycom",jobUrl:opening};
+    expect(currentBrowserPolicy(paycomPolicy,opening)).toEqual(paycomPolicy);
+    expect(registeredAtsPreparationOrigins({atsPreparationOrigins:[paycom]})).toEqual([paycom]);
     const unlisted="https://unlisted.wd5.myworkdayjobs.com/site/job/City/Designer_R1";
     expect(currentBrowserPolicy({kind:"ats_preparation",origin:new URL(unlisted).origin,portal:"workday",jobUrl:unlisted},unlisted)).toBeNull();
   });
