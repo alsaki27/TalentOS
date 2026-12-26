@@ -4,7 +4,7 @@ import { query, queryOne, sql } from "@/server/db/neon";
 import { encryptSecret, decryptSecret, isEncryptionAvailable } from "@/server/security/secretCrypto";
 import { listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
 import { localFakeGmailRequested, localFakeSharedMailboxAccount } from "@/server/services/localFakeGmailMailbox";
-import { countForwardedMail, locateEmployerAccountRecoveryEmail, readVerifiedEmployerAccountRecoveryMessage } from "@/server/services/employerAccountRecoveryEmailLocator";
+import { countForwardedMail, locateEmployerAccountRecoveryEmail, readVerifiedEmployerAccountRecoveryMessage, traceAccountMail } from "@/server/services/employerAccountRecoveryEmailLocator";
 import { describeEmailLinks, describeEmailWording, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
 import { readEmployerEmailVerificationCode } from "@/server/services/emailCodeReader";
 import { findApprovedLoginEmail } from "@/server/services/candidateAccountEmail";
@@ -286,12 +286,23 @@ export async function diagnoseAccountReadiness(): Promise<{ candidates: number; 
   const [month, days] = [await countForwardedMail(candidates.map(c => c.email), 30), await countForwardedMail(candidates.map(c => c.email), 2)];
   candidates.forEach((candidate, index) => console.warn(`[account-readiness] ${JSON.stringify({ candidate: candidate.first,
     id: candidate.id.slice(0, 8), mailLast30Days: month[index], mailLast2Days: days[index] })}`));
-  const accounts = await query<Record<string, unknown>>(
+  const accounts = await query<Record<string, unknown> & { employer: string; address: string }>(
     `SELECT split_part(btrim(coalesce(c.name,'')),' ',1) AS candidate,left(c.id::text,8) AS id,replace(v.portal_origin,'https://','') AS employer,
-            v.source,v.state,v.created_at,v.confirmed_at,v.invalidated_at
+            v.source,v.state,v.created_at,v.confirmed_at,v.invalidated_at,lower(v.login_email) AS address
        FROM candidate_employer_credential_versions v JOIN candidates c ON c.id=v.candidate_id
       WHERE c.status='active' ORDER BY v.created_at DESC LIMIT 60`);
-  for (const account of accounts) console.warn(`[account-readiness] ${JSON.stringify(account)}`);
+  console.warn(`[account-readiness] ${JSON.stringify({ workdayMailToAnyone: await traceAccountMail() })}`);
+  // Older mail that names the employer suggests that the candidate already had an account there.
+  for (const { address, ...account } of accounts) {
+    const [mailNamingEmployer] = await countForwardedMail([address], 365, account.employer.split(".")[0]);
+    const recent = Date.now() - Date.parse(String(account.created_at)) < 2 * 86_400_000;
+    // For a new account: did this address ever get Workday's verification mail, is its mail still arriving,
+    // and what did this employer send before?
+    const name = account.employer.split(".")[0];
+    const mail = recent && { recentMail: await traceAccountMail(address, name), verificationMail: await traceAccountMail(address, undefined, "verification"),
+      employerMail: await traceAccountMail(address, name, "employer"), newestMailAt: (await traceAccountMail(address, undefined, "newest"))?.[0]?.at ?? null };
+    console.warn(`[account-readiness] ${JSON.stringify({ ...account, mailNamingEmployer, ...mail })}`);
+  }
   return { candidates: candidates.length, accounts: accounts.length };
 }
 

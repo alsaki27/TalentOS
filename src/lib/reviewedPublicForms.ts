@@ -18,6 +18,9 @@ const jobvite = /^https:\/\/jobs\.jobvite\.com\/(?:careers\/)?[a-z0-9][a-z0-9_-]
 // The last two are always named by their posting. Cornerstone repeats the employer after "?c=".
 const cornerstone = /^\/ux\/ats\/careersite\/[1-9]\d{0,5}\/home\/requisition\/[1-9]\d{0,9}$/i;
 const dayforce = /^https:\/\/jobs\.dayforcehcm\.com\/(?:[a-z]{2}-[a-z]{2}\/)?[a-z0-9][a-z0-9_-]{0,63}\/[a-z0-9][a-z0-9_-]{0,63}\/jobs\/[1-9]\d{0,9}$/i;
+// The worker reads Oracle postings without candidate material, except one that a
+// person approved and named on that PC (scripts/profile-trial.cjs).
+const oracle = /^https:\/\/[a-z0-9-]+\.fa\.(?:[a-z0-9-]+\.)?oraclecloud\.com\/hcmUI\/CandidateExperience\/[a-z]{2}(?:-[A-Za-z]{2,4})?\/sites\/[A-Za-z0-9_-]{1,60}\/job\/[A-Za-z0-9_-]{1,30}\/?$/;
 
 export function reviewedPublicFormPosting(raw: string) {
   let url: URL;
@@ -26,5 +29,5 @@ export function reviewedPublicFormPosting(raw: string) {
   if (url.origin === "https://jobs.smartrecruiters.com") return smartRecruiters.test(url.pathname) || smartForm.test(url.pathname);
   const employer = /^([a-z0-9][a-z0-9-]{0,62})\.csod\.com$/.exec(url.hostname)?.[1];
   if (employer) return url.protocol === "https:" && !url.port && cornerstone.test(url.pathname) && url.searchParams.get("c")?.toLowerCase() === employer;
-  return [teamtailor, bambooHr, rippling, actalent, workable, breezy, pinpoint, personio, trakstar, jobvite, dayforce].some(site => site.test(raw));
+  return [teamtailor, bambooHr, rippling, actalent, workable, breezy, pinpoint, personio, trakstar, jobvite, dayforce, oracle].some(site => site.test(raw));
 }

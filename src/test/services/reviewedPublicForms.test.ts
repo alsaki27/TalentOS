@@ -26,6 +26,7 @@ describe("public postings with a reviewed form", () => {
     "https://acme.csod.com/ux/ats/careersite/4/home/requisition/1786?c=acme",
     "https://jobs.dayforcehcm.com/en-US/acme/CANDIDATEPORTAL/jobs/9795",
     "https://jobs.dayforcehcm.com/acme/CANDIDATEPORTAL/jobs/9795",
+    "https://acme.fa.us6.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1006842",
   ])("accepts %s", url => expect(reviewedPublicFormPosting(url)).toBe(true));
 
   it.each([
@@ -71,6 +72,9 @@ describe("public postings with a reviewed form", () => {
     "https://acme.csod.com/ux/ats/careersite/4/home?c=acme",
     "https://jobs.dayforcehcm.com/en-US/acme/CANDIDATEPORTAL/jobs/9795?x=1",
     "https://jobs.dayforcehcm.com.example.org/en-US/acme/CANDIDATEPORTAL/jobs/9795",
+    "https://acme.fa.us6.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1006842/apply/email",
+    "https://acme.fa.us6.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1006842?utm=1",
+    "https://acme.fa.us6.oraclecloud.com.example.org/hcmUI/CandidateExperience/en/sites/CX_1/job/1006842",
     "not a url",
   ])("refuses %s", url => expect(reviewedPublicFormPosting(url)).toBe(false));
 });
