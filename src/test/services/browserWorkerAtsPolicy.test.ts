@@ -94,6 +94,12 @@ describe("preparation-only ATS policy", () => {
       const policy={kind:"ats_preparation",origin,portal,jobUrl};
       expect(currentBrowserPolicy(policy,jobUrl)).toEqual(policy);
     }
+    for (const path of ["/Recruiting/Jobs/Details/4751823/Acme/Engineer","/Recruiting/Jobs/Apply/4751823"]) {
+      const jobUrl=paylocity+path;
+      const policy={kind:"ats_preparation",origin:paylocity,portal:"paylocity",jobUrl};
+      expect(currentBrowserPolicy(policy,jobUrl)).toEqual(policy);
+    }
+    expect(registeredAtsPreparationOrigins({atsPreparationOrigins:[paylocity]})).toEqual([paylocity]);
     const unlisted="https://unlisted.wd5.myworkdayjobs.com/site/job/City/Designer_R1";
     expect(currentBrowserPolicy({kind:"ats_preparation",origin:new URL(unlisted).origin,portal:"workday",jobUrl:unlisted},unlisted)).toBeNull();
   });
