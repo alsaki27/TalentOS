@@ -2,6 +2,7 @@ import { GmailHttpError, gmailFetch } from "@/lib/integrations/gmailApi";
 import { portalKey } from "@/lib/employerAccountObservation";
 import { queryOne } from "@/server/db/neon";
 import { getDecryptedGmailAccount, listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
+import { describeEmailWording } from "@/server/services/accountRecoveryEmailContent";
 import { ensureFreshAccessToken } from "@/server/services/gmailSyncService";
 import { isLocalFakeSharedMailboxId, localFakeGmailFetch, localFakeGmailRequested, localFakeGmailToken, localFakeSharedMailboxAccount } from "@/server/services/localFakeGmailMailbox";
 
@@ -237,6 +238,41 @@ export async function countForwardedMail(addresses: string[], days: number, word
     }
   }
   return counts;
+}
+
+export type AccountMailTrace = { from: string; subject: string; at: string; folder: "inbox" | "spam" | "trash" | "other" };
+
+/** Recent mail to one address from Workday or naming the employer, also in spam and trash. Without an address,
+ * Workday's own mail to anyone, which shows mail that was forwarded under another address. For the log only:
+ * sender domain, masked subject, time and folder. Opens headers, never a body. Null means the check failed. */
+export async function traceAccountMail(address?: string, employer?: string): Promise<AccountMailTrace[] | null> {
+  const recipient = address === undefined ? "" : email(address);
+  const shared = await listActiveSharedGmailAccount();
+  const account = shared && await getDecryptedGmailAccount(shared.id);
+  if (recipient === null || (employer !== undefined && !/^[a-z0-9-]{2,63}$/i.test(employer)) || !account || account.status !== "active") return null;
+  try {
+    const token = await ensureFreshAccessToken(account);
+    const params = new URLSearchParams({ q: `${recipient && `{deliveredto:${recipient} to:${recipient}} `}{from:myworkday.com from:otp.workday.com${employer ? ` "${employer}"` : ""}} newer_than:2d`,
+      maxResults: "8", includeSpamTrash: "true", fields: "messages/id" });
+    const list = await readGmailList(await gmailFetch(`/messages?${params}`, token, { signal: AbortSignal.timeout(8_000) }));
+    const found: AccountMailTrace[] = [];
+    for (const { id } of list.messages ?? []) {
+      if (typeof id !== "string" || !messageIdPattern.test(id)) continue;
+      const wanted = new URLSearchParams({ format: "metadata", metadataHeaders: "From" });
+      wanted.append("metadataHeaders", "Subject");
+      const message = await (await gmailFetch(`/messages/${id}?${wanted}`, token, { signal: AbortSignal.timeout(8_000) })).json() as MetadataMessage;
+      const headers = (Array.isArray(message.payload?.headers) ? message.payload.headers : []) as { name?: string; value?: string }[];
+      const header = (name: string) => headers.find(item => item.name?.toLowerCase() === name)?.value ?? "";
+      const labels = Array.isArray(message.labelIds) ? message.labelIds : [];
+      found.push({ from: /@([a-z0-9.-]{1,120})>?\s*$/i.exec(header("from"))?.[1]?.toLowerCase() ?? "", subject: describeEmailWording("", header("subject")).slice(0, 160),
+        at: new Date(Number(message.internalDate) || 0).toISOString(),
+        folder: labels.includes("SPAM") ? "spam" : labels.includes("TRASH") ? "trash" : labels.includes("INBOX") ? "inbox" : "other" });
+    }
+    return found;
+  } catch (error) {
+    console.warn(`[account-readiness] Mail trace failed (${error instanceof GmailHttpError ? error.status : "other"}).`);
+    return null;
+  }
 }
 
 type DbScope = { candidate_id: string; job_url: string; portal_origin: string; portal_key: string;
