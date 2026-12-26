@@ -19,7 +19,7 @@ import {
 } from "@/server/repositories/applicationResumeExportsRepository";
 import { ResumeDocument } from "@/lib/falood/types";
 import { currentExperienceIndices, employmentEndDate } from "@/lib/falood/currentEmployment";
-import { customSectionDateLabel, projectDescriptionBullets } from "@/lib/falood/resumeSectionOptions";
+import { customSectionDateLabel, projectDescriptionBullets, projectHeading } from "@/lib/falood/resumeSectionOptions";
 import { normalizeResumeContentForExport, visibleCertificationEntries, visibleDocumentExtras } from "@/lib/falood/resumeDocumentAdapters";
 import { query, execute } from "@/server/db/neon";
 import { withResumeEmail } from "@/lib/falood/resumeEmail";
@@ -314,8 +314,8 @@ function renderResumeAsMarkdownText(content: ResumeDocument): string {
   if (content.projects && content.projects.length > 0) {
     lines.push("## Projects");
     for (const p of content.projects) {
-      const techs = p.technologies?.length ? ` (${p.technologies.join(", ")})` : "";
-      lines.push(`### ${p.name}${techs}`);
+      const heading = projectHeading(p);
+      if (heading) lines.push(`### ${heading}`);
       const date = customSectionDateLabel(p);
       if (date) lines.push(`*${date}*`);
       if (p.descriptionType === "bullets") {

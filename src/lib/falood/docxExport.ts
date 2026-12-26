@@ -1,4 +1,4 @@
-import { customSectionDateLabel, projectDescriptionBullets } from "@/lib/falood/resumeSectionOptions";
+import { customSectionDateLabel, projectDescriptionBullets, projectHeading } from "@/lib/falood/resumeSectionOptions";
 // src/lib/falood/docxExport.ts
 // DOCX export — the brief explicitly says PDF+JSON are enough for MVP "if DOCX is too
 // much, but architecture should leave room for DOCX." Implemented directly since the
@@ -105,11 +105,9 @@ export function buildResumeDocxDocument(content: ResumeDocument): Document {
   if (content.projects && content.projects.length > 0) {
     children.push(sectionHeading("Projects"));
     for (const p of content.projects) {
-      children.push(datedParagraph(
-        p.name + (p.technologies?.length ? ` (${p.technologies.join(", ")})` : ""),
-        customSectionDateLabel(p),
-        { bold: true, before: 120 },
-      ));
+      const heading = projectHeading(p);
+      const date = customSectionDateLabel(p);
+      if (heading || date) children.push(datedParagraph(heading, date, { bold: true, before: 120 }));
       if (p.descriptionType === "bullets") {
         for (const line of projectDescriptionBullets(p.description || "")) children.push(new Paragraph({ text: line, bullet: { level: 0 } }));
       } else if (p.description) children.push(new Paragraph({ text: p.description }));

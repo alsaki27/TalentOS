@@ -149,8 +149,12 @@ function getInput(ctx: AgentContext) {
     return { ...item, id: `r${index}`, supported };
   });
   const projects = rows(base.projects).map(record).flatMap(project => {
-    const name = readResumeText(project.name ?? project.title);
-    return name ? [{ name, description: readResumeText(project.description), technologies: rows(project.technologies).map(readResumeText).filter(Boolean) }] : [];
+    // Some base resumes leave the project's name blank but describe real work.
+    // Keep those: dropping them silently removes a fact the candidate gave.
+    const name = readResumeText(project.name) || readResumeText(project.title);
+    const description = readResumeText(project.description) || rows(project.bullets).map(readResumeText).filter(Boolean).join("\n");
+    const technologies = rows(project.technologies).map(readResumeText).filter(Boolean);
+    return name || description || technologies.length ? [{ name, description, technologies }] : [];
   });
   const certifications = [...new Set([
     ...rows(base.certifications).map(item => readResumeText(record(item).name ?? item)),
