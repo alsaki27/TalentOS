@@ -202,6 +202,11 @@ describe("ticket-scoped Gmail lookup", () => {
     expect(await countForwardedMail(["one@example.test", "two@example.test", "three@example.test", "not an address"], 30)).toEqual([2, 0, null, null]);
     expect(ensureFreshAccessToken).toHaveBeenCalledWith(usable);
     expect(vi.mocked(gmailFetch).mock.calls.every(([path]) => path.startsWith("/messages?"))).toBe(true);
+    const searched = () => new URLSearchParams(vi.mocked(gmailFetch).mock.calls.at(-1)![0].split("?")[1]).get("q");
+    await countForwardedMail(["one@example.test"], 365, "acme");
+    expect(searched()).toBe('deliveredto:one@example.test newer_than:365d "acme"');
+    await countForwardedMail(["one@example.test"], 365, 'acme" OR from:x');
+    expect(searched()).toBe("deliveredto:one@example.test newer_than:365d");
   });
 
   it("uses Gmail metadata only and abstains on ambiguous results", async () => {

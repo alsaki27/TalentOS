@@ -1437,7 +1437,17 @@ export async function getBrowserWorkerCredential(request: Request, requestId: un
     }
     const record = aeRecord ?? workerRecord ?? (legacyRecord ? await materializeWorkerCredentialVersion(job, portalOrigin, legacyRecord) : null);
     if (legacyRecord && !record) throw new BrowserWorkerQueueError(409,"Legacy credential was superseded by newer verified history; retry this ticket");
-    if (!record) return { credential: null, accountState: account?.state ?? null };
+    if (!record) {
+      // Two sign-ups whose passwords were both refused: the address most likely has an account nobody
+      // here can open. Reporting a past sign-in makes the worker stop instead of registering again,
+      // which could lock that account.
+      const refused = account ? null : await queryOne<{ count: number }>(
+        `SELECT count(*)::int AS count FROM candidate_employer_credential_versions
+          WHERE candidate_id=$1::uuid AND portal_origin=$2 AND source IN ('ae_signup','worker_signup')
+            AND state='invalid' AND invalidated_at>now()-interval '30 days'`,
+        [job.candidate_id,portalOrigin]);
+      return { credential: null, accountState: account?.state ?? ((refused?.count ?? 0) >= 2 ? "signin_submitted" : null) };
+    }
     if (!record.encrypted_password.startsWith("enc:")) throw new BrowserWorkerQueueError(503, "Stored credential is not encrypted");
     await query(`INSERT INTO candidate_employer_credential_events
       (candidate_id,portal_origin,worker_id,request_id,action,login_email)

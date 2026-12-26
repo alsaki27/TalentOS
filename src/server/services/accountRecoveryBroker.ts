@@ -286,12 +286,16 @@ export async function diagnoseAccountReadiness(): Promise<{ candidates: number; 
   const [month, days] = [await countForwardedMail(candidates.map(c => c.email), 30), await countForwardedMail(candidates.map(c => c.email), 2)];
   candidates.forEach((candidate, index) => console.warn(`[account-readiness] ${JSON.stringify({ candidate: candidate.first,
     id: candidate.id.slice(0, 8), mailLast30Days: month[index], mailLast2Days: days[index] })}`));
-  const accounts = await query<Record<string, unknown>>(
+  const accounts = await query<Record<string, unknown> & { employer: string; address: string }>(
     `SELECT split_part(btrim(coalesce(c.name,'')),' ',1) AS candidate,left(c.id::text,8) AS id,replace(v.portal_origin,'https://','') AS employer,
-            v.source,v.state,v.created_at,v.confirmed_at,v.invalidated_at
+            v.source,v.state,v.created_at,v.confirmed_at,v.invalidated_at,lower(v.login_email) AS address
        FROM candidate_employer_credential_versions v JOIN candidates c ON c.id=v.candidate_id
       WHERE c.status='active' ORDER BY v.created_at DESC LIMIT 60`);
-  for (const account of accounts) console.warn(`[account-readiness] ${JSON.stringify(account)}`);
+  // Older mail that names the employer suggests that the candidate already had an account there.
+  for (const { address, ...account } of accounts) {
+    const [mailNamingEmployer] = await countForwardedMail([address], 365, account.employer.split(".")[0]);
+    console.warn(`[account-readiness] ${JSON.stringify({ ...account, mailNamingEmployer })}`);
+  }
   return { candidates: candidates.length, accounts: accounts.length };
 }
 

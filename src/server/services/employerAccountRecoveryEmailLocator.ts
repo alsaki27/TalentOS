@@ -215,9 +215,11 @@ async function readGmailList(response: Response): Promise<{ messages?: { id?: un
   return response.status === 204 ? { messages: [] } : response.json();
 }
 
-/** How many recent messages delivered to each address reached the shared mailbox. Counts only; opens no message. */
-export async function countForwardedMail(addresses: string[], days: number): Promise<(number | null)[]> {
+/** How many recent messages delivered to each address reached the shared mailbox. Counts only; opens no message.
+ * A word narrows the count to messages that mention it, such as an employer's name. */
+export async function countForwardedMail(addresses: string[], days: number, word?: string): Promise<(number | null)[]> {
   const shared = await listActiveSharedGmailAccount();
+  const mention = word && /^[a-z0-9-]{2,63}$/i.test(word) ? ` "${word}"` : "";
   // The listed record holds no usable token; only the decrypted one does.
   const account = shared && await getDecryptedGmailAccount(shared.id);
   if (!account || account.status !== "active") return addresses.map(() => null);
@@ -227,7 +229,7 @@ export async function countForwardedMail(addresses: string[], days: number): Pro
     const address = email(raw);
     if (!address) { counts.push(null); continue; }
     try {
-      const params = new URLSearchParams({ q: `deliveredto:${address} newer_than:${days}d`, maxResults: "100", fields: "messages/id" });
+      const params = new URLSearchParams({ q: `deliveredto:${address} newer_than:${days}d${mention}`, maxResults: "100", fields: "messages/id" });
       counts.push((await readGmailList(await gmailFetch(`/messages?${params}`, token, { signal: AbortSignal.timeout(8_000) }))).messages?.length ?? 0);
     } catch (error) {
       console.warn(`[account-readiness] Mail count failed (${error instanceof GmailHttpError ? error.status : "other"}).`);
