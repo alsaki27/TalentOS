@@ -151,7 +151,7 @@ export function parsePageModel(raw: unknown): FormNavigatorInput {
       !Array.isArray(model.stepHeadings) || model.stepHeadings.length > 12 ||
       !model.stepHeadings.every((value) => typeof value === "string" && value.length <= 240) ||
       !Array.isArray(model.controls) || model.controls.length > 160 ||
-      !Array.isArray(model.approvedFacts) || model.approvedFacts.length > 500) {
+      !Array.isArray(model.approvedFacts) || model.approvedFacts.length > 3000) {
     throw new BrowserWorkerQueueError(400, "Invalid page model shape");
   }
 

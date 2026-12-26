@@ -368,7 +368,7 @@ export function withPreparationEvidence(
     reserved.delete("LinkedIn URL");
   }
 
-  let remaining = 500 - Object.keys(answers).length - blocked.length;
+  let remaining = 3000 - Object.keys(answers).length - blocked.length;
   function add(label: string, value: string | undefined, sourceRef: string) {
     if (remaining <= 0 || !value || value.length > 1500 || reserved.has(label)) return;
     answers[label] = value;

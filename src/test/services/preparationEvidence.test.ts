@@ -433,8 +433,8 @@ describe("candidate-bound preparation evidence", () => {
       .toEqual(empty);
   });
 
-  it("respects the worker's 500-question wire limit without evicting approved or blocked entries", () => {
-    const blocked = Array.from({ length: 500 }, (_, i) => ({ question: "Fixture " + i, reason: "expired" as const }));
+  it("respects the worker's 3,000-question wire limit without evicting approved or blocked entries", () => {
+    const blocked = Array.from({ length: 3000 }, (_, i) => ({ question: "Fixture " + i, reason: "expired" as const }));
     const bank = { ...empty, blocked };
     expect(read({}, bank)).toEqual(bank);
   });

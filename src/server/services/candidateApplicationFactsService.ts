@@ -33,7 +33,8 @@ import { dismissalColumnsReady } from "./submissionSchema";
 import { deliverAiApplyStaffNotices } from "./aiApplyStaffNotifications";
 import { portableQuestionLabel, priorAnswerRequestsSql, priorPersonalAnswerApplies, verifiedContactRecordings, verifiedImportedProfilePhone } from "./reportedAnswerReuse";
 
-const maxFacts = 500;
+// Distinct answers one candidate can hold. The worker accepts this plus shared ones.
+export const maxFacts = 2000;
 // A referral source is about one application, but staff can approve it for every
 // job. What a candidate can do in one role stays an answer for that job.
 // The same expression is in the worker's browser-worker-facts.ts.
