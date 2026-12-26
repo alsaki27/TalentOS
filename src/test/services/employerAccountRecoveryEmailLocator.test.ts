@@ -222,6 +222,17 @@ describe("ticket-scoped Gmail lookup", () => {
     expect(list.get("includeSpamTrash")).toBe("true");
     expect(metadata.get("format")).toBe("metadata");
     expect(await traceAccountMail("one@example.test", 'acme" OR from:x')).toBeNull();
+    const queryFor = async (only: "verification" | "employer" | "newest") => {
+      vi.mocked(gmailFetch).mockClear();
+      await traceAccountMail("one@example.test", "acme", only);
+      return new URLSearchParams(vi.mocked(gmailFetch).mock.calls[0][0].split("?")[1]).get("q");
+    };
+    const to = "{deliveredto:one@example.test to:one@example.test} ";
+    expect(await queryFor("verification")).toBe(to + "from:otp.workday.com newer_than:365d");
+    expect(await queryFor("employer")).toBe(to + '"acme" newer_than:365d');
+    expect(await queryFor("newest")).toBe(to + "newer_than:365d");
+    // Never the newest mail of the whole mailbox.
+    expect(await traceAccountMail(undefined, "acme", "newest")).toBeNull();
   });
 
   it("uses Gmail metadata only and abstains on ambiguous results", async () => {

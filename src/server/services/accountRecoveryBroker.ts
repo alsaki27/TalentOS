@@ -296,8 +296,12 @@ export async function diagnoseAccountReadiness(): Promise<{ candidates: number; 
   for (const { address, ...account } of accounts) {
     const [mailNamingEmployer] = await countForwardedMail([address], 365, account.employer.split(".")[0]);
     const recent = Date.now() - Date.parse(String(account.created_at)) < 2 * 86_400_000;
-    const recentMail = recent ? await traceAccountMail(address, account.employer.split(".")[0]) : undefined;
-    console.warn(`[account-readiness] ${JSON.stringify({ ...account, mailNamingEmployer, ...(recent && { recentMail }) })}`);
+    // For a new account: did this address ever get Workday's verification mail, is its mail still arriving,
+    // and what did this employer send before?
+    const name = account.employer.split(".")[0];
+    const mail = recent && { recentMail: await traceAccountMail(address, name), verificationMail: await traceAccountMail(address, undefined, "verification"),
+      employerMail: await traceAccountMail(address, name, "employer"), newestMailAt: (await traceAccountMail(address, undefined, "newest"))?.[0]?.at ?? null };
+    console.warn(`[account-readiness] ${JSON.stringify({ ...account, mailNamingEmployer, ...mail })}`);
   }
   return { candidates: candidates.length, accounts: accounts.length };
 }
