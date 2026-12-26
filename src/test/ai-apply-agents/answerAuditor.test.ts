@@ -40,6 +40,14 @@ describe("answer auditor", () => {
     expect(guardAnswerAuditor({ flags: [flag({ againstId: "zz" })] }, input)).toHaveProperty("reject");
   });
 
+  it("flags an answer about one employer only when it could reach another", () => {
+    const flagged = (question: string) => (guardAnswerAuditor({ flags: [flag({ code: "wrong_company", againstId: null })] },
+      { resumeFacts: [], answers: [{ id: "a", question, value: "I admire Acme's bridges.", kind: "text" }] }) as { flags: unknown[] }).flags.length;
+    expect(["Why do you want to work at Acme?", "Why Acme?", "What is your interest in ACME?", "Why do you want to work here?"].map(flagged))
+      .toEqual([0, 0, 0, 0]);
+    expect(["Tell us about yourself", "What motivates you as an engineer?", "Cover letter"].map(flagged)).toEqual([1, 1, 1]);
+  });
+
   it("sends no password and records each finding once against an open ticket", async () => {
     database([]);
     run.mockResolvedValue({ mode: "suggest", outcome: "ok", runId: "run", output: { flags: [flag({ answerId: "a1", againstId: "a2" })] } });

@@ -1,6 +1,7 @@
 // The Answer Auditor checks one candidate's saved answers before they are reused.
 // It only points at answers a person should look at; it never writes one.
 
+import { employerSpecificQuestion } from "@/lib/writtenAnswer";
 import { OTHER_PLACES } from "./questionNormaliser";
 
 export const AUDIT_CODES = ["contradicts_answer", "unsupported_by_resume", "not_an_answer", "wrong_company"] as const;
@@ -37,6 +38,13 @@ const LEGAL_OR_SELF_ID = /\b(gender|race|racial|ethnicity|ethnic|hispanic|latino
 
 export function isOwnStatementQuestion(question: string): boolean {
   return LEGAL_OR_SELF_ID.test(question);
+}
+
+const MOTIVATION = /\b(?:why|interest(?:s|ed)?|excit\w*|motivat\w*|attract\w*|appeal\w*|passion\w*|drew|draws)\b/i;
+
+/** An answer about one employer belongs under a question that names it, and one about "this company" is never reused for another job. */
+function asksAboutOneEmployer(question: string): boolean {
+  return employerSpecificQuestion(question) || MOTIVATION.test(question) && /\S\s+(?!I\b)[A-Z][\p{L}\p{N}&.'-]*/u.test(question);
 }
 
 const TOPICS = [/\bsponsor/i, /\b(?:authori[sz]|eligible to work|right to work|work permit)/i, /\b(?:u\.?s\.? person|export control|itar)\b/i,
@@ -107,6 +115,7 @@ export function guardAnswerAuditor(output: AuditOutput, input: AuditInput): Audi
       const answer = answers.get(flag.answerId)!, against = answers.get(flag.againstId)!;
       if ((isOwnStatementQuestion(answer.question) || isOwnStatementQuestion(against.question)) && !sameStatement(answer, against)) return false;
     } else if (isOwnStatementQuestion(answers.get(flag.answerId)!.question)) return false;
+    if (flag.code === "wrong_company" && asksAboutOneEmployer(answers.get(flag.answerId)!.question)) return false;
     const key = auditFlagKey(flag);
     return !seen.has(key) && !!seen.add(key);
   }) };
