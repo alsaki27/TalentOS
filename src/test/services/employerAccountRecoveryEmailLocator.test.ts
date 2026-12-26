@@ -49,6 +49,20 @@ describe("recovery email metadata matching", () => {
     expect(checkRecoveryEmail(scope, changed, mail)).toEqual({ failed });
   });
 
+  it.each(["Reset your candidate account password", "Candidate Account Password Reset", "Reset Password", "Change your password"])(
+    "reads \"%s\" as a password reset", subject => {
+      const reset = message();
+      setHeader(reset, "Subject", subject);
+      expect(matchRecoveryEmail(scope, reset, mail)?.subject).toBe("password_reset");
+    });
+
+  it.each(["Your password was changed", "Your password reset was successful", "Verify your candidate account", "Password reset tips for job seekers"])(
+    "does not read \"%s\" as a password reset", subject => {
+      const other = message();
+      setHeader(other, "Subject", subject);
+      expect(checkRecoveryEmail(scope, other, mail)).toEqual({ failed: "subject" });
+    });
+
   it("returns only ticket-bound, safe metadata for one authenticated direct message", () => {
     const result = matchRecoveryEmail(scope, message(), mail);
     expect(result).toEqual({ gmailMessageId: "a1b2c3", mailboxAccountId, ticketId, sourceObservationId,
