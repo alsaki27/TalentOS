@@ -1,4 +1,4 @@
-import { customSectionDateLabel, projectDescriptionBullets } from "@/lib/falood/resumeSectionOptions";
+import { customSectionDateLabel, projectDescriptionBullets, projectHeading } from "@/lib/falood/resumeSectionOptions";
 // src/lib/falood/skarionPdfDocument.tsx
 // Renders a ResumeDocument into a PDF using jsPDF - same "Skarion Compact
 // Professional" layout intent as before (one page target, compact but readable,
@@ -224,10 +224,10 @@ function renderInternal(content: ResumeDocument): RenderResult {
       ensureSpace(lineHeight);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(baseFontSize - 0.5);
-      const title = p.name + (p.technologies?.length ? ` (${p.technologies.join(", ")})` : "");
+      const title = projectHeading(p);
       const date = customSectionDateLabel(p);
       if (date) writeWrapped(title, marginLeft, dateOnRow(date), baseFontSize - 0.5, { bold: true });
-      else {
+      else if (title) {
         horizontalOverflow ||= doc.getTextWidth(title) > contentWidth;
         doc.text(title, marginLeft, y);
         bumpY(lineHeight);

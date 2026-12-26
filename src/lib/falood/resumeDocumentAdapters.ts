@@ -46,7 +46,7 @@ export function normalizeResumeContentForExport(content: any): ResumeDocument {
     })),
     projects: (content.projects ?? []).map((p: any) => ({
       ...p,
-      name: p.name ?? p.title ?? "",
+      name: p.name || p.title || "",
     })),
   };
 }

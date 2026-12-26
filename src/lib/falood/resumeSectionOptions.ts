@@ -77,6 +77,14 @@ export function customSectionDateLabel(section: ResumeSectionDates): string {
   return [resumeMonthLabel(section.startDate), end].filter(Boolean).join(" – ");
 }
 
+// A project saved without a name still has a description worth printing, so its
+// heading can be empty. Renderers skip the heading row then.
+export function projectHeading(project: { name?: string; technologies?: string[] }): string {
+  const name = project.name?.trim() ?? "";
+  const technologies = project.technologies?.length ? project.technologies.join(", ") : "";
+  return name && technologies ? `${name} (${technologies})` : name || technologies;
+}
+
 export function projectDescriptionBullets(value: string): string[] {
   return value.split(/\r?\n/).map(line => line.trim().replace(/^[•*\-]\s+/, "")).filter(Boolean);
 }
