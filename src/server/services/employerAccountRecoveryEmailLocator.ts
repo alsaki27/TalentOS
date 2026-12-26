@@ -244,16 +244,19 @@ export type AccountMailTrace = { from: string; subject: string; at: string; fold
 
 /** Recent mail to one address from Workday or naming the employer, also in spam and trash. Without an address,
  * Workday's own mail to anyone, which shows mail that was forwarded under another address. For the log only:
- * sender domain, masked subject, time and folder. Opens headers, never a body. Null means the check failed. */
-export async function traceAccountMail(address?: string, employer?: string): Promise<AccountMailTrace[] | null> {
+ * sender domain, masked subject, time and folder. Opens headers, never a body. Null means the check failed.
+ * Over the past year it can also show only Workday's verification mail, only mail naming the employer, or the newest mail of any kind. */
+export async function traceAccountMail(address?: string, employer?: string, only?: "verification" | "employer" | "newest"): Promise<AccountMailTrace[] | null> {
   const recipient = address === undefined ? "" : email(address);
   const shared = await listActiveSharedGmailAccount();
   const account = shared && await getDecryptedGmailAccount(shared.id);
-  if (recipient === null || (employer !== undefined && !/^[a-z0-9-]{2,63}$/i.test(employer)) || !account || account.status !== "active") return null;
+  if (recipient === null || (employer !== undefined && !/^[a-z0-9-]{2,63}$/i.test(employer)) || (only && !recipient) || (only === "employer" && !employer) || !account || account.status !== "active") return null;
   try {
     const token = await ensureFreshAccessToken(account);
-    const params = new URLSearchParams({ q: `${recipient && `{deliveredto:${recipient} to:${recipient}} `}{from:myworkday.com from:otp.workday.com${employer ? ` "${employer}"` : ""}} newer_than:2d`,
-      maxResults: "8", includeSpamTrash: "true", fields: "messages/id" });
+    const wantedMail = only === "verification" ? "from:otp.workday.com newer_than:365d" : only === "employer" ? `"${employer}" newer_than:365d`
+      : only === "newest" ? "newer_than:365d" : `{from:myworkday.com from:otp.workday.com${employer ? ` "${employer}"` : ""}} newer_than:2d`;
+    const params = new URLSearchParams({ q: `${recipient && `{deliveredto:${recipient} to:${recipient}} `}${wantedMail}`,
+      maxResults: only === "newest" ? "1" : "8", includeSpamTrash: "true", fields: "messages/id" });
     const list = await readGmailList(await gmailFetch(`/messages?${params}`, token, { signal: AbortSignal.timeout(8_000) }));
     const found: AccountMailTrace[] = [];
     for (const { id } of list.messages ?? []) {
