@@ -5,8 +5,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
+import { proofHref } from "@/lib/proofFiles";
 import { query, queryOne, execute } from "@/server/db/neon";
-import { uploadFile, getPublicUrl } from "@/server/storage/storageApi";
+import { uploadFile } from "@/server/storage/storageApi";
 
 const MAX_PROOF_BYTES = 10 * 1024 * 1024;
 
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     metadata: { application_id: params.id, file_url: proofUrl, filename: file.name, size: file.size },
   });
 
-  return NextResponse.json(data, { status: 201 });
+  return NextResponse.json({ ...data, file_url: proofHref(data.file_url) }, { status: 201 });
 }
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
@@ -60,5 +61,5 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     'SELECT * FROM application_proofs WHERE application_id = $1 ORDER BY uploaded_at DESC',
     [params.id]
   );
-  return NextResponse.json(data ?? []);
+  return NextResponse.json((data ?? []).map((proof) => ({ ...proof, file_url: proofHref(proof.file_url) })));
 }
