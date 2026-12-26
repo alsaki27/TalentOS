@@ -12,8 +12,9 @@ const actalent = /^https:\/\/careers\.actalentservices\.com\/us\/en\/job\/[a-z0-
 const workable = /^https:\/\/apply\.workable\.com\/[a-z0-9][a-z0-9-]{0,99}\/j\/[a-z0-9]{6,20}(?:\/apply)?\/?$/i;
 const breezy = /^https:\/\/(?!www\.|app\.|api\.)[a-z0-9-]{1,63}\.breezy\.hr\/p\/[a-f0-9]{12}(?:-[a-z0-9-]{1,200})?(?:\/apply)?$/i;
 const pinpoint = /^https:\/\/(?!www\.|app\.|api\.|help\.)[a-z0-9][a-z0-9-]{0,62}\.pinpointhq\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?postings\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:\/applications\/new)?$/i;
-const personio = /^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.jobs\.personio\.(?:com|de)\/job\/[1-9]\d{0,17}(?:\/apply)?\/?(?:\?language=[a-z]{2})?$/i;
-const trakstar = /^https:\/\/(?!www\.|app\.)[a-z0-9][a-z0-9-]{0,62}\.hire\.trakstar\.com\/jobs\/[a-z0-9]{5,12}\/?(?:\?apply=true)?$/i;
+// Job boards add tracking parts to these two. The worker accepts the same ones.
+const personio = /^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.jobs\.personio\.(?:com|de)\/job\/[1-9]\d{0,17}(?:\/apply)?\/?(?:\?(?:(?:language=[a-z]{2}|(?:utm_[a-z]{2,20}|gh_src|_pc)=[a-z0-9%+_.-]{0,100})(?:&|$))+)?$/i;
+const trakstar = /^https:\/\/(?!www\.|app\.)[a-z0-9][a-z0-9-]{0,62}\.hire\.trakstar\.com\/jobs\/[a-z0-9]{5,12}\/?(?:\?(?:(?:apply=true|(?:utm_[a-z]+|source|src|ref|referrer|gclid|fbclid)=[\w.%+-]*)(?:&|$))+)?$/i;
 const jobvite = /^https:\/\/jobs\.jobvite\.com\/(?:careers\/)?[a-z0-9][a-z0-9_-]{0,99}\/job\/o[a-z0-9]{5,15}(?:\/apply)?$/i;
 // The last two are always named by their posting. Cornerstone repeats the employer after "?c=".
 const cornerstone = /^\/ux\/ats\/careersite\/[1-9]\d{0,5}\/home\/requisition\/[1-9]\d{0,9}$/i;

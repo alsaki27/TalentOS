@@ -21,6 +21,8 @@ describe("public postings with a reviewed form", () => {
     "https://acme.jobs.personio.de/job/2939177/apply?language=en",
     "https://acme.hire.trakstar.com/jobs/fk0uz2y/",
     "https://acme.hire.trakstar.com/jobs/fk0uz2y/?apply=true",
+    "https://acme.jobs.personio.de/job/2939177?language=de&utm_source=x",
+    "https://acme.hire.trakstar.com/jobs/fk0uz2y/?apply=true&source=LinkedIn",
     "https://jobs.jobvite.com/acme/job/oEs4Afwu",
     "https://jobs.jobvite.com/careers/acme/job/oEs4Afwu/apply",
     "https://acme.csod.com/ux/ats/careersite/4/home/requisition/1786?c=acme",
