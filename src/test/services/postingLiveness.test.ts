@@ -46,6 +46,20 @@ describe("closed posting check", () => {
     expect(await checkPosting(ashby, reply(200, { jobs: [{ id: "other" }] }))).toBe("closed");
   });
 
+  it("believes a job page that still opens over a board that says not found", async () => {
+    const lever = boardPosting(`https://jobs.lever.co/acme/${ID}/apply`)!;
+    const page = (status: number, location?: string) => vi.fn(async (url: string) => url.includes("api")
+      ? new Response("{}", { status: 404 }) : new Response(null, { status, headers: location ? { location } : {} }));
+    const open = page(200);
+    expect(await checkPosting(lever, open)).toBe("listed");
+    expect(open.mock.calls.map(([url]) => url)).toEqual([lever.apiUrl, `https://jobs.lever.co/acme/${ID}`]);
+    expect(await checkPosting(lever, page(404))).toBe("closed");
+    expect(await checkPosting(lever, page(403))).toBe("unknown");
+    expect(await checkPosting(greenhouse, page(302, "/acme?error=true"))).toBe("closed");
+    expect(await checkPosting(greenhouse, page(301, "https://job-boards.greenhouse.io/acme/jobs/4012345"))).toBe("unknown");
+    expect(await checkPosting(greenhouse, page(200))).toBe("unknown");
+  });
+
   it.each([
     ["a server error", greenhouse, reply(500)], ["rate limiting", greenhouse, reply(429)],
     ["another posting's record", greenhouse, reply(200, { id: 7 })], ["a missing Ashby board", ashby, reply(404)],

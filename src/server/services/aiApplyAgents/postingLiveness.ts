@@ -10,7 +10,7 @@ import { execute, query, queryOne } from "@/server/db/neon";
  */
 export const POSTING_LIVENESS_ID = "ai_apply_posting_liveness";
 
-export type BoardPosting = { apiUrl: string; vendor: "greenhouse" | "lever" | "ashby"; postingId: string };
+export type BoardPosting = { apiUrl: string; pageUrl: string; vendor: "greenhouse" | "lever" | "ashby"; postingId: string };
 export type PostingState = "listed" | "closed" | "unknown";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -24,17 +24,18 @@ export function boardPosting(jobUrl: string): BoardPosting | null {
   const path = url.pathname.replace(/\/+$/, "");
   if (url.hostname === "boards.greenhouse.io" || url.hostname === "job-boards.greenhouse.io") {
     const match = path.match(new RegExp(`^/(${BOARD})/jobs/([1-9][0-9]{0,17})$`));
-    return match && { vendor: "greenhouse", postingId: match[2],
+    return match && { vendor: "greenhouse", postingId: match[2], pageUrl: `https://${url.hostname}${path}`,
       apiUrl: `https://boards-api.greenhouse.io/v1/boards/${match[1]}/jobs/${match[2]}` };
   }
   if (url.hostname === "jobs.lever.co" || url.hostname === "jobs.eu.lever.co") {
     const match = path.match(new RegExp(`^/(${BOARD})/(${UUID})(?:/apply)?$`, "i"));
     const api = url.hostname === "jobs.eu.lever.co" ? "api.eu.lever.co" : "api.lever.co";
-    return match && { vendor: "lever", postingId: match[2], apiUrl: `https://${api}/v0/postings/${match[1]}/${match[2]}` };
+    return match && { vendor: "lever", postingId: match[2], pageUrl: `https://${url.hostname}/${match[1]}/${match[2]}`,
+      apiUrl: `https://${api}/v0/postings/${match[1]}/${match[2]}` };
   }
   if (url.hostname === "jobs.ashbyhq.com") {
     const match = path.match(new RegExp(`^/(${BOARD})/(${UUID})(?:/application)?$`, "i"));
-    return match && { vendor: "ashby", postingId: match[2].toLowerCase(),
+    return match && { vendor: "ashby", postingId: match[2].toLowerCase(), pageUrl: `https://${url.hostname}/${match[1]}/${match[2]}`,
       apiUrl: `https://api.ashbyhq.com/posting-api/job-board/${match[1]}` };
   }
   return null;
@@ -47,7 +48,7 @@ export async function checkPosting(posting: BoardPosting,
     const response = await read(posting.apiUrl);
     // Ashby lists a whole board, so a missing board says nothing about one posting.
     if (posting.vendor !== "ashby") {
-      if (response.status === 404 || response.status === 410) return "closed";
+      if (response.status === 404 || response.status === 410) return await checkPage(posting, read);
       if (!response.ok) return "unknown";
       const body = await response.json() as { id?: unknown };
       return String(body?.id ?? "").toLowerCase() === posting.postingId.toLowerCase() ? "listed" : "unknown";
@@ -64,10 +65,20 @@ export async function checkPosting(posting: BoardPosting,
   }
 }
 
+/** A board's API can say "not found" for a posting that people can still open and apply to. */
+async function checkPage(posting: BoardPosting, read: (url: string) => Promise<Response>): Promise<PostingState> {
+  const page = await read(posting.pageUrl);
+  if (page.status === 404 || page.status === 410) return "closed";
+  if (posting.vendor === "lever") return page.status === 200 ? "listed" : "unknown";
+  // Greenhouse sends a removed posting back to the board with this mark. Its other redirects say nothing.
+  const location = page.status >= 300 && page.status < 400 ? page.headers.get("location") : null;
+  return location && new URL(location, posting.pageUrl).searchParams.get("error") === "true" ? "closed" : "unknown";
+}
+
 function readBoard(url: string): Promise<Response> {
   // "manual", because Cloudflare rejects redirect "error" at this app's compatibility
   // date before it sends anything. A redirect is not ok, so it reads as "unknown".
-  return fetch(url, { headers: { Accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(8_000) });
+  return fetch(url, { headers: { Accept: /^https:\/\/(?:boards-)?api\./.test(url) ? "application/json" : "text/html" }, redirect: "manual", signal: AbortSignal.timeout(8_000) });
 }
 
 const jobUrlSql = (job: string) => `COALESCE(NULLIF(BTRIM(${job}.apply_url),''),BTRIM(${job}.source_url))`;
