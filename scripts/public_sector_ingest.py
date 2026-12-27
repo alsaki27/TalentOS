@@ -9,9 +9,9 @@ fetched only when its id is new and its title could fit.
 --match decides what fits:
   fields (default)  the fields and states of the candidates being placed now, from
                     GET /api/job-ceo/active-fields (totals only), matched the way
-                    the job pool does it. A posting that needs citizenship, a
-                    clearance or residency is kept only if someone there can take
-                    it. Kept postings are marked prematched, so Job CEO's
+                    the job pool does it. A posting that needs a security
+                    clearance, or that only a U.S. citizen may take, is left
+                    out. Kept postings are marked prematched, so Job CEO's
                     OSP/fiber/GIS/CAD check does not drop them.
   titles            the role-group keywords only, as for Actalent.
 Everything that fits is sent. --limit can cap a run, taking sources and fields in turn.
@@ -411,7 +411,7 @@ def build_payload(source: Source, stub: Stub) -> Dict[str, Any]:
     state = stub.get("state") or source["state"]
     place = re.sub(rf",\s*(?:{state}|US)\b.*$", "", stub.get("location") or "") if state else (stub.get("location") or "")
     location = ", ".join(p for p in (place.strip(), state, "USA") if p)
-    eligibility = [s.strip() for s in re.split(r"(?<!U\.S\.)(?<=[.!?])\s+|\n", description) if _ELIGIBILITY_RE.search(s)]
+    eligibility = [s.strip() for s in _SENTENCE_END.split(description) if _ELIGIBILITY_RE.search(s)]
     raw = {
         "source": f"publicsector-{source['id']}",
         "public_sector": True,
@@ -438,15 +438,33 @@ def build_payload(source: Source, stub: Stub) -> Dict[str, Any]:
     }
 
 
-# Wording that limits who may be hired. "U.S. citizen or permanent resident" and
-# "citizen or authorized to work" are not citizen-only.
+# The two things that rule a posting out: it needs a security clearance, or only a
+# U.S. citizen may be hired. Citizens and permanent residents are both placed, so
+# wording that also lets a permanent resident apply, or asks for residency in a
+# state, does not count.
+_CLEARANCE = re.compile(r"(?:security|secret|ts/sci|dod|doe [ql]) clearance|\bts/sci\b", re.IGNORECASE)
+_NO_CLEARANCE = re.compile(r"\bno (?:\w+ )?clearance|clearance (?:is )?not (?:required|needed)"
+                           r"|not require[^.]{0,30}clearance", re.IGNORECASE)
 _CITIZEN_ONLY = re.compile(
-    r"(?:must be|requires?|only) (?:a |an )?(?:u\.?s\.?|united states) citizen(?!s? or)"
-    r"|(?:(?:u\.?s\.?|united states) )citizenship (?:is )?(?:a )?requir"
-    r"|citizenship is required", re.IGNORECASE)
-_HOLDS_CLEARANCE = re.compile(r"(?:active|current) (?:(?:secret|top secret|ts/sci|security) )+clearance", re.IGNORECASE)
-_GETS_CLEARANCE = re.compile(r"(?:obtain|maintain|eligib\w+ for)[^.]{0,40}security clearance", re.IGNORECASE)
-_MUST_LIVE_THERE = re.compile(r"must (?:currently )?(?:reside in|be (?:a )?(?:current )?resident of)", re.IGNORECASE)
+    r"(?:must be|requires?|required to be|only) (?:a |an )?(?:u\.?s\.?|united states) citizen"
+    r"|(?:u\.?s\.?|united states) citizenship (?:is )?(?:a )?requir"
+    r"|(?:u\.?s\.?|united states) citizens only|citizenship is (?:a )?requir", re.IGNORECASE)
+_OTHERS_TOO = re.compile(r"permanent resident|green card|non-?citizen|work authori[sz]ation"
+                         r"|lawfully authori[sz]ed|(?:authori[sz]ed|authori[sz]ation|eligible|eligibility|permitted) to (?:legally )?work", re.IGNORECASE)
+_SENTENCE_END = re.compile(r"(?<!U\.S\.)(?<=[.!?])\s+|\n")
+
+
+def ruled_out(text: str) -> bool:
+    """True when some sentence asks for a clearance or for U.S. citizens alone."""
+    for sentence in _SENTENCE_END.split(text):
+        if _CITIZEN_ONLY.search(sentence) and not _OTHERS_TOO.search(sentence):
+            return True
+        if _CLEARANCE.search(sentence) and not _NO_CLEARANCE.search(sentence):
+            # "A clearance is preferred" asks for nothing.
+            if re.search(r"requir|must", sentence, re.IGNORECASE) or not re.search(
+                    r"prefer|desir|a plus", sentence, re.IGNORECASE):
+                return True
+    return False
 
 
 def fetch_active_fields(base_url: str, secret: str) -> Dict[str, Any]:
@@ -464,17 +482,6 @@ def places_for(active: Dict[str, Any], field: str, state: str) -> List[Dict[str,
         if item.get("field") == field:
             return [p for p in item.get("places") or [] if p.get("state") in (state, "anywhere")]
     return []
-
-
-def can_take(places: List[Dict[str, Any]], state: str, text: str) -> bool:
-    """False when the posting asks for something nobody in these groups has."""
-    if _MUST_LIVE_THERE.search(text):
-        places = [p for p in places if p.get("state") == state]
-    if _HOLDS_CLEARANCE.search(text):
-        return any(p.get("clearance") for p in places)
-    if _GETS_CLEARANCE.search(text) or _CITIZEN_ONLY.search(text):
-        return any(p.get("citizen") or p.get("clearance") for p in places)
-    return bool(places)
 
 
 def profiles_for(profiles: List[Profile], active: Dict[str, Any], state: str) -> List[Profile]:
@@ -504,8 +511,10 @@ def field_match(profiles: List[Profile], stub: Stub, active: Dict[str, Any]) -> 
     cache: dict = {}
     review = None
     state = stub.get("state") or ""
+    if ruled_out(stub["description"]):
+        return None
     for profile in profiles:
-        if not can_take(places_for(active, profile.id, state), state, stub["description"]):
+        if not places_for(active, profile.id, state):
             continue
         verdict, reason = evaluate(profile, posting, cache)
         # Skills without a fitting title are too often another job altogether.

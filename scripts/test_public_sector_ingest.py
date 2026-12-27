@@ -82,15 +82,17 @@ class ParserTests(unittest.TestCase):
         self.assertIsNone(ingest.field_match(profiles, {**stub, "state": "FL"}, active))
         self.assertIsNone(ingest.field_match(profiles, {**stub, "description": "Requires 10 years of experience."}, active))
 
-    def test_who_can_take_it(self):
-        nobody = [{"state": "anywhere", "citizen": False, "clearance": False}]
-        citizen = [{"state": "anywhere", "citizen": True, "clearance": False}]
-        self.assertFalse(ingest.can_take(nobody, "NY", "U.S. citizenship is required."))
-        self.assertTrue(ingest.can_take(citizen, "NY", "Applicants must be a U.S. citizen."))
-        self.assertTrue(ingest.can_take(nobody, "NY", "Must be a U.S. citizen or legally authorized to work."))
-        self.assertFalse(ingest.can_take(citizen, "NY", "Requires an active Secret clearance."))
-        self.assertFalse(ingest.can_take(citizen, "NY", "You must currently reside in New York."))
-        self.assertFalse(ingest.can_take([], "NY", "Anything."))
+    def test_ruled_out(self):
+        for text in ("U.S. citizenship is required.", "Applicants must be a U.S. citizen.",
+                     "Must be a U.S. Citizen or National.", "Requires an active Secret clearance.",
+                     "Must be able to obtain a security clearance.", "TS/SCI required; PMP preferred."):
+            self.assertTrue(ingest.ruled_out(text), text)
+        for text in ("Must be a U.S. citizen or permanent resident.", "Must be a U.S. citizen or legally authorized to work.",
+                     "We hire only U.S. citizens and lawfully authorized alien workers.",
+                     "U.S. citizenship is not required.", "No security clearance is needed.",
+                     "A security clearance is preferred.", "You must currently reside in New York.",
+                     "Vertical clearance surveys of bridges."):
+            self.assertFalse(ingest.ruled_out(text), text)
 
     def test_a_broken_list_keeps_what_was_read(self):
         def stubs():

@@ -10,9 +10,9 @@ Postings are matched to the fields and states of the candidates being placed
 now (status `active`, stage `applying`), read at run time from
 `GET /api/job-ceo/active-fields`, which returns totals only. Matching is the job
 pool's (senior roles, internships, faculty posts and roles asking for more than 5
-years are left out). A posting that requires U.S. citizenship, a clearance or
-current residency is kept only if a candidate in that field and state can take
-it. Kept postings are marked `prematched`, so Job CEO keeps them without the QA
+years are left out). Postings that need a security
+clearance, or that only a U.S. citizen may take, are left out. Ones open to
+permanent residents are kept, and residency wording alone drops nothing. Kept postings are marked `prematched`, so Job CEO keeps them without the QA
 Bouncer. There is no daily cap. If the totals cannot be read, nothing is sent.
 
 - Actalent's fiber/CAD/GIS title filter instead: set the repository variable
