@@ -34,8 +34,8 @@ export function parseScheduledAssessment(value: unknown, description: string, re
     if (typeof row[key] !== "string" || !allowed.includes(row[key] as T)) return invalid(`${key} is invalid`);
     return row[key] as T;
   };
-  if (!Array.isArray(row.requirements) || row.requirements.length < 3 || row.requirements.length > 6) {
-    return invalid("three to six core requirements are required");
+  if (!Array.isArray(row.requirements) || row.requirements.length < 3 || row.requirements.length > 10) {
+    return invalid("three to ten core requirements are required");
   }
   const seen = new Set<string>();
   const requirements = row.requirements.map((item: unknown): MatchRequirementEvidence => {
